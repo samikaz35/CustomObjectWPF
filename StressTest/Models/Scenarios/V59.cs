@@ -1,6 +1,7 @@
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -525,6 +526,18 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         ctx.VerifierEgal("", champ.Text, "TextBox : clic X efface le texte");
 
         // Validation : masque chiffres, texte invalide -> rouge + message.
+        // Le champ peut avoir hérité le focus clavier (élément
+        // focalisé du scénario précédent retiré de l'arbre : le
+        // focus retombe sur le premier élément focalisable de la
+        // zone) ; le trigger de focus (FocusedBorderBrush, bleu)
+        // gagnerait alors sur la bordure de repos et le scénario
+        // lirait du bleu sur un texte valide (constat round 2,
+        // TPL-02 : #FF0000FF obtenu au lieu du gris). On relâche
+        // le focus et on le prouve avant de lire les bordures.
+        Keyboard.ClearFocus();
+        await ctx.PomperAsync();
+        ctx.Verifier(!champ.IsKeyboardFocusWithin,
+            "prémisse TPL-02 : le champ ne doit pas avoir le focus pour lire la bordure de repos");
         champ.InputMask = "[0-9]+";
         champ.Text = "abc";
         await ctx.PomperAsync();
@@ -563,6 +576,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         champ.IsEnabled = false;
         await ctx.PomperAsync();
         Grid? grilleChamp = ValAide.Partie<Grid>(champ, "PART_FieldGrid");
+        ctx.Verifier(grilleChamp != null, "TextBox : PART_FieldGrid introuvable");
         ctx.VerifierEgal(0.5, grilleChamp!.Opacity, "TextBox désactivé : opacité");
         champ.IsEnabled = true;
 
@@ -582,6 +596,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         champ.Text = "xyz";
         await ctx.PomperAsync();
         Border? bordure2 = ValAide.Partie<Border>(champ, "PART_GlowBorder");
+        ctx.Verifier(bordure2 != null, "TextBox restylé : PART_GlowBorder introuvable");
         ctx.VerifierEgal(Brushes.Red, bordure2!.BorderBrush, "TextBox restylé : bordure invalide rouge");
         ctx.Journal("TextBox restylé : saisie + validation OK");
         champ.InputMask = null;
@@ -1124,7 +1139,12 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
         var panneau = new StackPanel();
         ctx.Zone.Children.Add(panneau);
 
-        var rtb = new RichTextBoxCustom { Width = 500, Height = 260 };
+        // ShowToolbar : sans lui, PART_ToolbarBorder est
+        // Collapsed (largeur 0) et RefreshDebordement déplace
+        // toute la barre dans le menu hamburger — PART_ToolbarPanel
+        // lit 0 enfant alors que les parties existent (constat
+        // round 2, TPL-03 ; L5F-01 prouve les parties présentes).
+        var rtb = new RichTextBoxCustom { Width = 500, Height = 260, ShowToolbar = true };
         panneau.Children.Add(rtb);
         await ctx.PomperAsync();
         rtb.UpdateLayout();
@@ -1486,7 +1506,7 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
     public override string Controle => "ExpanderCustom, RatingCustom, PaginationCustom, SegmentedControlCustom";
     public override string Description =>
         "Expander : parties PART_, clic en-tête déplie/replie (Expanded/Collapsed), flèche, voile de survol " +
-        "conditionnel du sous-template XAML (MultiTrigger : présent sans HeaderHoverBackground, absent avec — " +
+        "conditionnel du sous-template XAML (MultiDataTrigger : présent sans HeaderHoverBackground, absent avec — " +
         "remplace la reconstruction en code v56), fond du bandeau au survol, direction Up. Rating : 5 icônes " +
         "générées dans PART_StarsPanel, Value 3, Maximum=1000000 plafonné à 100 (v59), clic -> valeur. " +
         "Pagination : boutons générés dans PART_ButtonsPanel, clic page 3, MaxVisiblePages/TotalPages géants " +
@@ -1537,11 +1557,18 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         ctx.VerifierEgal(1, repliements, "Expander : événement Collapsed");
 
         // Voile de survol conditionnel : preuve structurelle du
-        // MultiTrigger (survol + HeaderHoverBackground null) dans le
-        // sous-template du bouton.
-        bool multiVoile = boutonEnTete.Template!.Triggers.OfType<MultiTrigger>()
-            .Any(mt => mt.Conditions.Any(cn => cn.Property == UIElement.IsMouseOverProperty));
-        ctx.Verifier(multiVoile, "Expander : MultiTrigger du voile absent du sous-template XAML");
+        // MultiDataTrigger (survol + HeaderHoverBackground null)
+        // dans le sous-template du bouton. MultiDataTrigger et
+        // non MultiTrigger (correctif 5 du round 1) : la
+        // condition IsMouseOver est un Binding RelativeSource
+        // Self — un MultiTrigger lèverait
+        // InvalidOperationException au scellage (Condition.Seal
+        // exige Property). Le scénario cherchait encore un
+        // MultiTrigger (constat round 2, TPL-05).
+        bool multiVoile = boutonEnTete.Template!.Triggers.OfType<MultiDataTrigger>()
+            .Any(mt => mt.Conditions.Any(cn =>
+                cn.Binding is Binding b && b.Path?.Path == "IsMouseOver"));
+        ctx.Verifier(multiVoile, "Expander : MultiDataTrigger du voile absent du sous-template XAML");
         // Survol runtime si forcible : sans couleur de survol, le
         // voile #1F000000 teinte le bouton ; avec, le bandeau prend
         // la couleur et le bouton reste transparent.
@@ -1600,6 +1627,7 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
 
         // Clic sur la 4e icône (coordonnées du panneau) -> Value 4.
         var racineNote = ValAide.Partie<Grid>(note, "PART_RootGrid");
+        ctx.Verifier(racineNote != null, "Rating : PART_RootGrid introuvable");
         double x4 = note.IconSize * 3 + note.IconSpacing * 3 + note.IconSize / 2;
         racineNote!.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
             { RoutedEvent = UIElement.MouseLeftButtonDownEvent, Source = racineNote });

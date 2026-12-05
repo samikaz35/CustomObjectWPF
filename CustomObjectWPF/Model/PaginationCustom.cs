@@ -755,6 +755,17 @@ public class PaginationCustom : Control
 
     private void OnTotalPagesChangedInternal()
     {
+        // Persistance W5 AVANT re-bornage (round 2, VAL-06) :
+        // la coercition DP est paresseuse — à cet instant,
+        // CurrentPage rend encore la valeur effective calculée
+        // sous l'ANCIEN TotalPages, alors que sa valeur de base
+        // peut être un 99999 posé pendant TotalPages=0 (effectif
+        // resté 1, donc aucun callback, donc jamais persisté).
+        // Persister d'abord cet effectif réécrit la base (99999
+        // -> 1) ; CoerceValue re-borne ensuite contre le nouveau
+        // TotalPages sans faire ressusciter la base fantôme
+        // (99999 borné à 10 donnait 10 au lieu de 1).
+        SetCurrentValue(CurrentPageProperty, CurrentPage);
         // TotalPages a bougé : CurrentPage se re-borne contre la
         // nouvelle valeur (si elle change, son callback reconstruit
         // déjà ; le RebuildButtons ici couvre le cas sans changement).

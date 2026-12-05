@@ -791,7 +791,13 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // l'offset a vraiment bougé).
     private void ScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (e.Delta == 0) return;
+        // Delta = 0 : avalé ici (Handled) pour que le OnMouseWheel
+        // natif de ScrollViewer ne le voie jamais en bulle — le
+        // natif fait MouseWheelUp quand Delta n'est pas < 0
+        // (sources WPF, ScrollViewer.OnMouseWheel), donc un
+        // Delta 0 défilait d'un cran vers le haut (VAL-34/VIE-06,
+        // round 2). Un Delta 0 ne doit rien défiler, nulle part.
+        if (e.Delta == 0) { e.Handled = true; return; }
         if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift) return;
 
         // Propriétaire unique (v58, lot B1) : un Handled déjà
@@ -912,6 +918,40 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             && ressources.Contains(cle))
         {
             trouvee = ressources[cle];
+        }
+        // Cause racine prouvée (2026-12-04, TPL-16 persistant) :
+        // SystemResources ne sert que les clés Type/ResourceKey —
+        // une clé string d'un dictionnaire de thème (Generic.xaml)
+        // est INVISIBLE à TryFindResource (source WPF
+        // SystemResources.FindResourceInternal). Avec un template
+        // consommateur (sans les copies locales du template de
+        // thème), la recherche ci-dessus échoue donc partout et
+        // la pastille du filet restait sans template. Le style de
+        // thème se résout par clé Type ; ses ressources et celles
+        // de son template portent les clés string du dictionnaire.
+        if (trouvee == null)
+        {
+            Style? style = TryFindResource(typeof(ScrollViewerCustom)) as Style;
+            while (style != null && trouvee == null)
+            {
+                if (style.Resources.Contains(cle))
+                {
+                    trouvee = style.Resources[cle];
+                    break;
+                }
+                foreach (SetterBase sb in style.Setters)
+                {
+                    if (sb is Setter setter
+                        && setter.Property == Control.TemplateProperty
+                        && setter.Value is ControlTemplate tpl
+                        && tpl.Resources.Contains(cle))
+                    {
+                        trouvee = tpl.Resources[cle];
+                        break;
+                    }
+                }
+                style = style.BasedOn;
+            }
         }
         return trouvee;
     }

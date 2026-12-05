@@ -1754,15 +1754,19 @@ public sealed class TxtSurligneurCouleurCourante : ScenarioBase
             Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Yellow,
                 $"Fond après pastille jaune (couleur courante) : {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu jaune");
 
-            // 2) Surligneur, changement de couleur (cyan). Une
-            // seule bascule : la pastille jaune de l'étape 1 a
-            // confirmé et fermé la palette ; une 2e bascule ici
-            // refermerait ce qu'on vient d'ouvrir (la pastille
-            // cliquée popup fermée n'applique rien).
+            // 2) Surligneur, changement de couleur (cyan).
+            // Ouverture idempotente (constat round 2, TXT-19) :
+            // le clic pastille de l'étape 1 ferme le dropdown du
+            // picker interne, PAS la popup RichTextBox
+            // (StaysOpen=true, session de recoloration — TXT-15
+            // recolore dans la même session). L'ancienne prémisse
+            // (« la pastille a fermé la palette ») faisait
+            // basculer une popup encore ouverte : elle se
+            // fermait. On ouvre seulement si fermée.
             ToutSelectionner();
-            Invoquer(rtb, "BasculerPopupSurligneur");
-            await ctx.PomperAsync();
             var popupSurligneur = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(rtb, "_popupSurligneur");
+            if (popupSurligneur?.IsOpen != true) Invoquer(rtb, "BasculerPopupSurligneur");
+            await ctx.PomperAsync();
             Exiger(popupSurligneur?.IsOpen == true,
                 "Surligneur : popup fermée avant la pastille cyan (prémisse du clic)");
             CliquerPastille(pickerSurligneur, Colors.Cyan);
@@ -1776,8 +1780,12 @@ public sealed class TxtSurligneurCouleurCourante : ScenarioBase
         ToutSelectionner();
         new TextRange(box.Document.ContentStart, box.Document.ContentEnd)
             .ApplyPropertyValue(TextElement.ForegroundProperty, new SolidColorBrush(Colors.Green));
-        Invoquer(rtb, "BasculerPopupCouleurTexte");
+        // Même ouverture idempotente qu'à l'étape 2 (TXT-19).
+        var popupTexte = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(rtb, "_popupCouleurTexte");
+        if (popupTexte?.IsOpen != true) Invoquer(rtb, "BasculerPopupCouleurTexte");
         await ctx.PomperAsync();
+        Exiger(popupTexte?.IsOpen == true,
+            "Couleur de texte : popup fermée avant la pastille verte (prémisse du clic)");
         ColorPickerCustom? pickerTexte = TxtAide.Champ<ColorPickerCustom>(rtb, "_pickerCouleurTexte");
         Exiger(pickerTexte != null, "Picker de couleur de texte introuvable");
         if (pickerTexte != null)

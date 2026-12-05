@@ -1,7 +1,7 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DatePickerCustom.cs:898 le 2026-12-04 — adaptations : DP DateFormat et CurrentCulture -> paramètres ; le try/catch FormatException v57 (C4, format invalide -> analyse libre) est dans le corps verbatim.
-// Extrait de DatePickerCustom.cs:812 le 2026-12-04 — adaptations : corps de SyncText : affectations du champ -> retours ; RefreshWatermark (affichage) retiré ; le try/catch FormatException v57 (C4, repli dd/MM/yyyy) est conservé tel quel.
-// Extrait de DatePickerCustom.cs:1187 le 2026-12-04 — adaptations : corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> retour de date.Date (v57 C15 : l'heure tapée est abandonnée, SelectedDate reste à minuit) ; SyncText() final (reformatage) -> retour de la date actuelle (frappe invalide jetée).
+// Extrait de DatePickerCustom.cs:906 le 2026-12-04 — adaptations : DP DateFormat et CurrentCulture -> paramètres ; le try/catch FormatException v57 (C4, format invalide -> analyse libre) est dans le corps verbatim.
+// Extrait de DatePickerCustom.cs:820 le 2026-12-04 — adaptations : corps de SyncText : affectations du champ -> retours ; RefreshWatermark (affichage) retiré ; le try/catch FormatException v57 (C4, repli dd/MM/yyyy) est conservé tel quel.
+// Extrait de DatePickerCustom.cs:1244 le 2026-12-04 — adaptations : corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> retour de date.Date (v57 C15 : l'heure tapée est abandonnée, SelectedDate reste à minuit) ; SyncText() final (reformatage) -> retour de la date actuelle (frappe invalide jetée).
 // Extrait de TimePickerCustom.cs:932 le 2026-12-04 — adaptations : verbatim sauf visibilité (modulo 24 h de l'affichage et des pas, v57 C14).
 // Extrait de TimePickerCustom.cs:941 le 2026-12-04 — adaptations : verbatim sauf visibilité (heure du jour [00:00, 24:00), v57 C10).
 // Extrait de TimePickerCustom.cs:1071 le 2026-12-04 — adaptations : verbatim sauf visibilité (saisies « 14h30 », « 9h05 », « 14h », « 14h30s05 », v57 C11b).

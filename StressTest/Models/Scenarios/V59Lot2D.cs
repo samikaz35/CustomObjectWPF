@@ -246,7 +246,29 @@ public sealed class Tpl06CardContentTemplate : ScenarioBase
             || BindingOperations.GetBindingExpressionBase(presentateur, propriete) != null;
         if (!expression && presentateur.TemplatedParent is ContentControl parent)
         {
-            object? ancien = parent.GetValue(propriete);
+            // Correspondance des DP (constat round 2, TPL-06/07) :
+            // Content/ContentTemplate/ContentTemplateSelector du
+            // présentateur sont des AddOwner des DP ContentControl —
+            // poser la DP du présentateur sur le parent pose la
+            // même DP. ContentStringFormat, lui, est un Register
+            // SÉPARÉ sur ContentPresenter (source WPF
+            // ContentPresenter.cs) : poser
+            // ContentPresenter.ContentStringFormatProperty sur le
+            // parent pose une autre DP, que le TemplateBinding
+            // (lié à ContentControl.ContentStringFormatProperty)
+            // ne transmet jamais — la sentinelle échouait alors
+            // que le TemplateBinding XAML transmet (preuve
+            // fonctionnelle 42 -> 0042 du scénario). On pose donc
+            // la DP du parent portant le même nom quand elle
+            // existe.
+            DependencyProperty proprieteParent = propriete;
+            if (parent.GetType().GetField(propriete.Name + "Property",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static)
+                is { } champ && champ.GetValue(null) is DependencyProperty dpParente)
+            {
+                proprieteParent = dpParente;
+            }
+            object? ancien = parent.GetValue(proprieteParent);
             object sentinelle = propriete.Name switch
             {
                 "Content" => "__sentinelle_tpl__",
@@ -257,9 +279,9 @@ public sealed class Tpl06CardContentTemplate : ScenarioBase
             };
             if (!ReferenceEquals(sentinelle, ancien))
             {
-                parent.SetValue(propriete, sentinelle);
+                parent.SetValue(proprieteParent, sentinelle);
                 expression = Equals(presentateur.GetValue(propriete), sentinelle);
-                parent.SetValue(propriete, ancien);
+                parent.SetValue(proprieteParent, ancien);
             }
         }
         ctx.Verifier(expression,

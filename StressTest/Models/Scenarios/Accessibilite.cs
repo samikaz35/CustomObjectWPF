@@ -448,14 +448,20 @@ public sealed class UiaValeursEtDocument : ScenarioBase
 
         // --- RichTextBox : Document + motif Text ---
         var rtb = new RichTextBoxCustom { Width = 600, Height = 200 };
-        // Peer interrogé avant tout layout (crash d'origine :
-        // DocumentRange levait « template pas encore appliqué ») :
-        // le peer doit appliquer le template à la demande.
+        rtb.Text = "Bonjour accessibilité";
+        // Peer interrogé avant tout layout et avant connexion à
+        // l'arbre (crash d'origine : DocumentRange levait
+        // « template pas encore appliqué » ; ApplyTemplate seul ne
+        // suffit pas sur un contrôle détaché, TemplateInternal est
+        // null tant que le style de thème n'est pas appliqué) :
+        // le peer doit résoudre le style implicite, appliquer le
+        // template à la demande, et exposer le texte déjà posé.
         var texteTot = UiaAide.Motif<ITextProvider>(UiaAide.PeerDe(rtb), "RichTextBox pré-layout");
         ctx.Verifier(texteTot.DocumentRange != null, "RichTextBox pré-layout : DocumentRange null");
+        string contenuTot = texteTot.DocumentRange.GetText(-1);
+        ctx.Verifier(contenuTot.Contains("Bonjour"),
+            $"RichTextBox pré-layout : DocumentRange [{contenuTot}] sans « Bonjour »");
         ctx.Zone.Children.Add(rtb);
-        await ctx.PomperAsync();
-        rtb.Text = "Bonjour accessibilité";
         await ctx.PomperAsync();
         AutomationPeer peerRtb = UiaAide.PeerDe(rtb);
         ctx.VerifierEgal(AutomationControlType.Document, peerRtb.GetAutomationControlType(), "RichTextBox type UIA");

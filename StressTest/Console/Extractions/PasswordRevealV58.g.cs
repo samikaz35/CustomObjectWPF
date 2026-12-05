@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de PasswordRevealCustom.cs:784 le 2026-12-04 — adaptations : verbatim sauf visibilité (W14 : négatif -> 0 illimité).
-// Extrait de PasswordRevealCustom.cs:2184 le 2026-12-04 — adaptations : verbatim sauf visibilité (largeur fixe : MinWidth quand Width est Auto, v58).
+// Extrait de PasswordRevealCustom.cs:2190 le 2026-12-04 — adaptations : verbatim sauf visibilité (largeur fixe : MinWidth quand Width est Auto, v58).
 
 #nullable enable
 

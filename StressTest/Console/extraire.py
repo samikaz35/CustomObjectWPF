@@ -518,14 +518,16 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
     ("corps", "NumericUpDownCustom.cs", "private void SyncTextFromValue()",
      "    public static string Formater(double valeur, string? format, CultureInfo culture)",
      [("if (_valueBox == null) return;\n", "format = PlafonnerFormat(format);\n"),
-      ("_valueBox.Text = Format != null && FormatValide(Format)\n"
+      ("string texte;\n", ""),
+      ("texte = Format != null && FormatValide(Format)\n"
        "                ? Value.ToString(Format, CultureInfo.CurrentCulture)\n"
        "                : Value.ToString(CultureInfo.CurrentCulture);",
        "return format != null && FormatValide(format)\n"
        "                ? valeur.ToString(format, culture)\n"
        "                : valeur.ToString(culture);"),
-      ("            _valueBox.Text = Value.ToString(CultureInfo.CurrentCulture);",
-       "            return valeur.ToString(culture);")],
+      ("            texte = Value.ToString(CultureInfo.CurrentCulture);",
+       "            return valeur.ToString(culture);"),
+      ("        if (_valueBox.Text != texte) _valueBox.Text = texte;\n", "")],
      None,
      "corps de SyncTextFromValue : affectations _valueBox.Text -> retours ; DP "
      "Value/Format et CurrentCulture -> paramètres ; le try/catch "
@@ -927,14 +929,12 @@ travail("AutoComplete.g.cs",
     ("methode", "AutoCompleteBoxCustom.cs", "public enum AutoCompleteFilterMode",
      None, None, "verbatim (énumération du mode de filtrage).", 0),
     ("texte", "\npublic static class AutoCompleteExtrait\n{\n"
-              + '    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();\n\n    // Compteurs des caches (v58, W7) : surface de test seulement,\n    // pour prouver que la recherche PropertyInfo est cachée\n    // (le compte ne bouge plus après la première résolution).\n    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;\n    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;\n    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;\n\n'),
-    ("methode", "AutoCompleteBoxCustom.cs", "private string GetDisplayText(object? item)",
-     [("private string GetDisplayText(object? item)",
-       "public static string GetDisplayText(object? item, string? displayMemberPath)")],
-     [(r"\bDisplayMemberPath\b", "displayMemberPath")],
-     "DP DisplayMemberPath -> paramètre ; la résolution passe par "
-     "GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), "
-     "extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.", 4),
+              + '    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();\n\n    // Compteurs des caches (v58, W7) : surface de test seulement,\n    // pour prouver que la recherche PropertyInfo est cachée\n    // (le compte ne bouge plus après la première résolution).\n    public static int NombreEntreesCacheProprietes => ComboSyncSim.NombreEntreesCacheProprietes;\n    public static int NombreEntreesCacheIndexeurs => ComboSyncSim.NombreEntreesCacheIndexeurs;\n    public static int NombreEntreesCacheSegments => ComboSyncSim.NombreEntreesCacheSegments;\n\n'),
+    ("texte", "    // GetDisplayText délègue à ComboBoxCustom."
+              "ResoudreTexteAffiche (round 2, L2A-02) : wrapper "
+              "vers l'extrait ComboBox, même résolution gardée.\n"
+              "    public static string GetDisplayText(object? item, string? displayMemberPath) =>\n"
+              "        ComboSyncSim.ResoudreTexteAffiche(item, displayMemberPath);\n\n"),
     ("methode", "AutoCompleteBoxCustom.cs",
      "private static object? GetPathValue(object? item, string? path)",
      [("BornesSecurite", "BornesExtrait"), ("private static object? GetPathValue", "public static object? GetPathValue")],
@@ -990,14 +990,12 @@ travail("SearchBox.g.cs",
         ["System", "System.Reflection"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class SearchBoxExtrait\n{\n"
-              + '    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();\n\n    // Compteurs des caches (v58, W7) : surface de test seulement,\n    // pour prouver que la recherche PropertyInfo est cachée\n    // (le compte ne bouge plus après la première résolution).\n    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;\n    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;\n    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;\n\n'),
-    ("methode", "SearchBoxCustom.cs", "private string GetSuggestionText(object? item)",
-     [("private string GetSuggestionText(object? item)",
-       "public static string GetSuggestionText(object? item, string? displayMemberPath)")],
-     [(r"\bDisplayMemberPath\b", "displayMemberPath")],
-     "DP DisplayMemberPath -> paramètre ; résolution par GetPathValue "
-     "(v57, C18 : chemins pointés, indexeurs, getters gardés), extrait "
-     "ci-dessous.", 4),
+              + '    private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();\n    private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();\n\n    // Compteurs des caches (v58, W7) : surface de test seulement,\n    // pour prouver que la recherche PropertyInfo est cachée\n    // (le compte ne bouge plus après la première résolution).\n    public static int NombreEntreesCacheProprietes => ComboSyncSim.NombreEntreesCacheProprietes;\n    public static int NombreEntreesCacheIndexeurs => ComboSyncSim.NombreEntreesCacheIndexeurs;\n    public static int NombreEntreesCacheSegments => ComboSyncSim.NombreEntreesCacheSegments;\n\n'),
+    ("texte", "    // GetSuggestionText délègue à ComboBoxCustom."
+              "ResoudreTexteAffiche (round 2, L2A-02) : wrapper "
+              "vers l'extrait ComboBox, même résolution gardée.\n"
+              "    public static string GetSuggestionText(object? item, string? displayMemberPath) =>\n"
+              "        ComboSyncSim.ResoudreTexteAffiche(item, displayMemberPath);\n\n"),
     ("methode", "SearchBoxCustom.cs",
      "private static object? GetPathValue(object? item, string? path)",
      [("BornesSecurite", "BornesExtrait"), ("private static object? GetPathValue", "public static object? GetPathValue")],
@@ -1064,8 +1062,8 @@ travail("RegexValidation.g.cs",
      "est dans le corps verbatim.", 4),
     ("methode", "TextBoxCustom.cs", "private void ValidateText()",
      [("private void ValidateText()", "public void ValidateText()"),
-      ("SetValue(IsValidPropertyKey, valid);", "IsValid = valid;"),
-      ("if (_errorTextBlock != null) _errorTextBlock.Text = message;",
+      ("if (IsValid != valid) SetValue(IsValidPropertyKey, valid);", "IsValid = valid;"),
+      ("if (_errorTextBlock != null && _errorTextBlock.Text != message)\n            _errorTextBlock.Text = message;",
        "MessageErreur = message;")],
      None,
      "SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture "
@@ -2059,6 +2057,7 @@ travail("ProgressBar.g.cs", ["System"], [
      [("private static object CoerceProgressValue(DependencyObject d, object baseValue)",
        "public static double CoerceBarre(double baseValue, double minimum, double maximum)"),
       ("var control = (ProgressBarCustom)d;\n", ""),
+      ("if (!coerced.Equals(v)) control.PlanifierCorrectionValeur();\n", ""),
       ("double lo = double.IsNaN(control.Minimum) ? 0.0 : control.Minimum;",
        "double lo = double.IsNaN(minimum) ? 0.0 : minimum;"),
       ("double hi = double.IsNaN(control.Maximum) ? lo : control.Maximum;",
@@ -2074,6 +2073,7 @@ travail("ProgressBar.g.cs", ["System"], [
      [("private static object CoerceProgressValue(DependencyObject d, object baseValue)",
        "public static double CoerceAnneau(double baseValue, double minimum, double maximum)"),
       ("var control = (CircularProgressBarCustom)d;\n", ""),
+      ("if (!coerced.Equals(v)) control.PlanifierCorrectionValeur();\n", ""),
       ("double lo = double.IsNaN(control.Minimum) ? 0.0 : control.Minimum;",
        "double lo = double.IsNaN(minimum) ? 0.0 : minimum;"),
       ("double hi = double.IsNaN(control.Maximum) ? lo : control.Maximum;",

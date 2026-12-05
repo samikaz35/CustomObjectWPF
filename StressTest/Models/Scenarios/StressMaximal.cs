@@ -2,6 +2,7 @@ using System.Collections.ObjectModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Text;
+using System.Windows.Input;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
@@ -427,20 +428,25 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         });
         ctx.Verifier(rendu < 15000, $"Rendu initial : {rendu} ms, attendu < 15000 (plafond documenté du scénario)");
 
-        Controls.RichTextBox? interne = TxtAide.BoiteInterne(rtb);
-        ctx.Verifier(interne != null, "RichTextBox interne introuvable après rendu géant");
-        int blocs = interne!.Document.Blocks.Count;
-        ctx.Journal($"Blocs rendus : {blocs}");
+        // Les blocs rendus vivent dans l'APERÇU (PART_PreviewBox),
+        // pas dans l'éditeur : le document source de l'éditeur
+        // compte 1 paragraphe (le texte brut), ce qui donnait
+        // « Blocs rendus : 1 » au round 2 alors que le rendu
+        // avait bien eu lieu (Δ mémoire +188 Mio au journal).
+        Controls.RichTextBox? apercu = TxtAide.BoiteApercu(rtb);
+        ctx.Verifier(apercu != null, "RichTextBox d'aperçu introuvable après rendu géant");
+        int blocs = apercu!.Document.Blocks.Count;
+        ctx.Journal($"Blocs rendus (aperçu) : {blocs}");
         ctx.Verifier(blocs > 1000 && blocs <= 10000,
             $"Blocs rendus = {blocs}, attendu entre 1000 et 10000 (plafond MaxBlocks)");
 
         await ctx.ChronometrerAsync("Défilement jusqu'au bout du document", async () =>
         {
-            interne.ScrollToEnd();
+            apercu.ScrollToEnd();
             await ctx.PomperAsync();
-            interne.UpdateLayout();
+            apercu.UpdateLayout();
         });
-        var defilement = WheelScrollHelper.FindInnerScrollViewer(interne);
+        var defilement = WheelScrollHelper.FindInnerScrollViewer(apercu);
         ctx.Journal($"Offset après ScrollToEnd : {defilement?.VerticalOffset:0} / {defilement?.ScrollableHeight:0}");
         ctx.Verifier(defilement != null && defilement.VerticalOffset > 0,
             "Le défilement n'a pas bougé sur le document géant");
@@ -467,8 +473,8 @@ public sealed class MaxMarkdownGeant : ScenarioBase
             rtb.UpdateLayout();
         });
         ctx.Verifier(renduSur < 15000, $"Rendu surplafond : {renduSur} ms, attendu < 15000");
-        int blocsSur = interne.Document.Blocks.Count;
-        string texteRendu = new TextRange(interne.Document.ContentStart, interne.Document.ContentEnd).Text;
+        int blocsSur = apercu.Document.Blocks.Count;
+        string texteRendu = new TextRange(apercu.Document.ContentStart, apercu.Document.ContentEnd).Text;
         ctx.Journal($"Surplafond : {blocsSur} blocs, texte rendu {texteRendu.Length} caractères (source {surplafond.Length})");
         ctx.Verifier(blocsSur <= 10000, $"Surplafond : {blocsSur} blocs > plafond MaxBlocks 10000");
         ctx.Verifier(texteRendu.Length <= 1_000_000,
@@ -710,7 +716,20 @@ public sealed class MaxFuitesFenetres : ScenarioBase
         long base0 = ctx.MemoireApresCollecte();
         ctx.Journal($"Base après échauffement (3 fenêtres) : {FabriqueStress.Kio(base0)}");
 
-        var (fenetres, controles) = await CreerFermerFenetresAsync(ctx, 50, 100);
+        // Rétention par la chaîne d'état async (même cause que
+        // VIE-01, constat round 2 : exactement 1 fenêtre et ses
+        // 31 contrôles vivants — la dernière) : la machine à
+        // états du scénario tient la tâche de
+        // CreerFermerFenetresAsync, dont le champ « fenetre »
+        // retient la dernière fenêtre fermée. Tâche nullée après
+        // await pour casser la chaîne avant le GC.
+        Task<(List<WeakReference<Window>> Fenetres, List<WeakReference<FrameworkElement>> Controles)>?
+            tacheFenetres = CreerFermerFenetresAsync(ctx, 50, 100);
+        var (fenetres, controles) = await tacheFenetres;
+        tacheFenetres = null;
+        Keyboard.ClearFocus();
+        Mouse.Capture(null);
+        await ctx.PomperAsync();
         await ctx.AttendreAsync(500); // minuteurs one-shot (Toast, popups) : laisser finir
         long apres = ctx.MemoireApresCollecte();
 
@@ -892,7 +911,14 @@ public sealed class MaxCollageMassif : ScenarioBase
                 {
                     case 0:
                         donnees.SetData(DataFormats.Xaml, SecEAide.XamlHostile);
-                        donnees.SetData(DataFormats.UnicodeText, "XAML-SECRET");
+                        // Repli texte SÛR distinct du marqueur XAML :
+                        // au round 2, le repli portait « XAML-SECRET »
+                        // lui-même — le marqueur collé comme texte
+                        // inerte faisait échouer l'assertion alors
+                        // qu'aucun XAML n'était instancié (SEC-22,
+                        // même politique, était vert). On prouve les
+                        // deux : le texte sûr colle, le XAML non.
+                        donnees.SetData(DataFormats.UnicodeText, "TEXTE-SUR-MAX09");
                         nomCharge = "XAML hostile";
                         break;
                     case 1:
@@ -922,10 +948,17 @@ public sealed class MaxCollageMassif : ScenarioBase
                 string texteDoc = new TextRange(interne.Document.ContentStart, interne.Document.ContentEnd).Text;
                 if (charge == 0)
                 {
+                    int conteneurs = CompterConteneurs(interne.Document);
+                    ctx.Journal($"Collage {i} (XAML hostile) : conteneurs UI={conteneurs}, " +
+                        $"bouton pwn={SecEAide.ContientBoutonPwn(ctx)}, texte sûr présent={texteDoc.Contains("TEXTE-SUR-MAX09")}");
                     ctx.Verifier(!texteDoc.Contains("XAML-SECRET"),
                         $"Collage {i} : le XAML hostile a traversé (marqueur XAML-SECRET présent)");
-                    ctx.VerifierEgal(0, CompterConteneurs(interne.Document),
+                    ctx.Verifier(texteDoc.Contains("TEXTE-SUR-MAX09"),
+                        $"Collage {i} : le repli texte sûr n'a pas collé (politique trop large)");
+                    ctx.VerifierEgal(0, conteneurs,
                         $"Collage {i} : un InlineUIContainer (bouton XAML) a été instancié");
+                    ctx.Verifier(!SecEAide.ContientBoutonPwn(ctx),
+                        $"Collage {i} : un Button pwn a été instancié (XAML parsé !)");
                     xamlRefuses++;
                 }
                 else if (charge == 1)

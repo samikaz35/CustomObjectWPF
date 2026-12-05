@@ -1,10 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de AutoCompleteBoxCustom.cs:26 le 2026-12-04 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:1183 le 2026-12-04 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1226 le 2026-12-04 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1246 le 2026-12-04 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1263 le 2026-12-04 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1325 le 2026-12-04 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1216 le 2026-12-04 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1236 le 2026-12-04 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1253 le 2026-12-04 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1315 le 2026-12-04 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
 // Extrait de HelpersInternes.cs:80 le 2026-12-04 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
 
 #nullable enable
@@ -32,26 +31,12 @@ public static class AutoCompleteExtrait
     // Compteurs des caches (v58, W7) : surface de test seulement,
     // pour prouver que la recherche PropertyInfo est cachée
     // (le compte ne bouge plus après la première résolution).
-    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;
-    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;
-    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;
-    public static string GetDisplayText(object? item, string? displayMemberPath)
-    {
-        if (item == null) return string.Empty;
-        try
-        {
-            if (!string.IsNullOrEmpty(displayMemberPath))
-            {
-                object? value = GetPathValue(item, displayMemberPath);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
-        }
-        catch
-        {
-            return string.Empty;
-        }
-    }
+    public static int NombreEntreesCacheProprietes => ComboSyncSim.NombreEntreesCacheProprietes;
+    public static int NombreEntreesCacheIndexeurs => ComboSyncSim.NombreEntreesCacheIndexeurs;
+    public static int NombreEntreesCacheSegments => ComboSyncSim.NombreEntreesCacheSegments;
+    // GetDisplayText délègue à ComboBoxCustom.ResoudreTexteAffiche (round 2, L2A-02) : wrapper vers l'extrait ComboBox, même résolution gardée.
+    public static string GetDisplayText(object? item, string? displayMemberPath) =>
+        ComboSyncSim.ResoudreTexteAffiche(item, displayMemberPath);
     public static object? GetPathValue(object? item, string? path)
     {
         if (item == null) return null;

@@ -193,9 +193,33 @@ public class CircularProgressBarCustom : Control
         double hi = double.IsNaN(control.Maximum) ? lo : control.Maximum;
         if (hi < lo) hi = lo;
         double v = (double)baseValue;
-        if (double.IsNaN(v) || v < lo) return lo;
-        if (v > hi) return hi;
-        return v;
+        double coerced = double.IsNaN(v) || v < lo ? lo : v > hi ? hi : v;
+        // Correction différée (round 2, VAL-24) : quand la
+        // coercition change la valeur (150 -> 100) mais que la
+        // valeur effective ne bouge pas (100 -> 100, pose
+        // SetCurrentValue(150) sur une barre déjà à 100), aucun
+        // callback ne part : la persistance d'OnValueChanged ne
+        // tourne pas et le Binding TwoWay pousse la valeur brute
+        // 150 au modèle. On planifie donc, hors du callback de
+        // coercition (jamais de SetValue dedans), une réécriture
+        // de la base à la valeur effective : le modèle reçoit
+        // 100 (contrat W3). Fusionnée par drapeau : une seule
+        // correction en attente à la fois.
+        if (!coerced.Equals(v)) control.PlanifierCorrectionValeur();
+        return coerced;
+    }
+
+    private bool _correctionValeurPlanifiee;
+
+    private void PlanifierCorrectionValeur()
+    {
+        if (_correctionValeurPlanifiee) return;
+        _correctionValeurPlanifiee = true;
+        Dispatcher.BeginInvoke(WPF.Threading.DispatcherPriority.DataBind, () =>
+        {
+            _correctionValeurPlanifiee = false;
+            SetCurrentValue(ValueProperty, Value);
+        });
     }
 
     /// <summary>

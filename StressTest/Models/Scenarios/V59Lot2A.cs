@@ -210,10 +210,19 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
         await ctx.PomperAsync();
 
         // --- AutoCompleteBox ---
+        // Items objets porteurs de Nom : avec DisplayMemberPath="Nom",
+        // une string rend "" (pas de propriété Nom) et le filtre ne
+        // matcherait rien (round 2 : popup fermée à tort). L'hostile
+        // reste en tête : texte vide, jamais énuméré.
         var auto = new AutoCompleteBoxCustom
         {
             Width = 320,
-            ItemsSource = new List<object?> { hostile, "Élément 1", "Élément 2" },
+            ItemsSource = new List<object?>
+            {
+                hostile,
+                new Dictionary<string, object?> { ["Nom"] = "Élément 1" },
+                new Dictionary<string, object?> { ["Nom"] = "Élément 2" }
+            },
             DisplayMemberPath = "Nom"
         };
         ctx.Zone.Children.Add(auto);
@@ -257,7 +266,12 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
         var recherche = new SearchBoxCustom
         {
             Width = 320,
-            ItemsSource = new List<object?> { hostile, "Élément 1", "Élément 2" },
+            ItemsSource = new List<object?>
+            {
+                hostile,
+                new Dictionary<string, object?> { ["Nom"] = "Élément 1" },
+                new Dictionary<string, object?> { ["Nom"] = "Élément 2" }
+            },
             DisplayMemberPath = "Nom"
         };
         ctx.Zone.Children.Add(recherche);

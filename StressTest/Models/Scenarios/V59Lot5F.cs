@@ -394,9 +394,17 @@ public sealed class L5f03DebordementSansPerte : ScenarioBase
         // total dépasse géométriquement la barre : le débordement
         // résiduel est légitime, mais l'ordre barre+menu doit
         // rester l'ordre déclaré et la bascule épinglée.
-        Exiger(barreRetour.Concat(menuRetour).SequenceEqual(Lot5FAide.OrdreDeclare)
-            && barreRetour.Contains("PART_BtnBasculeApercu"),
-            $"Retour 900 px : barre {barreRetour.Count}, menu {menuRetour.Count}, attendu 26 dans l'ordre déclaré, bascule épinglée");
+        // Épinglage = bascule en FIN de barre (contrat v58) :
+        // barre+menu ne reproduit l'ordre déclaré que bascule
+        // retirée des deux côtés — la concaténation brute
+        // contredisait l'épinglage qu'elle prétendait prouver
+        // (constat round 2, L5F-03 : barre 21 + menu 5, ordre
+        // visuel correct, bascule dernière de la barre).
+        Exiger(barreRetour.Count > 0 && barreRetour[^1] == "PART_BtnBasculeApercu",
+            $"Retour 900 px : bascule épinglée en fin de barre (barre {barreRetour.Count}, dernier : {(barreRetour.Count > 0 ? barreRetour[^1] : "<aucun>")})");
+        Exiger(barreRetour.Take(barreRetour.Count - 1).Concat(menuRetour)
+                .SequenceEqual(Lot5FAide.OrdreDeclare.Where(n => n != "PART_BtnBasculeApercu")),
+            $"Retour 900 px : barre {barreRetour.Count}, menu {menuRetour.Count}, attendu 26 dans l'ordre déclaré, bascule épinglée en fin de barre");
         rtb.Width = 1100;
         await ctx.PomperAsync();
         rtb.UpdateLayout();

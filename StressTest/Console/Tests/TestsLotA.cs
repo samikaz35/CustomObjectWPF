@@ -195,13 +195,17 @@ public static class TestsLotA
 
     public static void Test_LotA_W7_CacheIndexeurs()
     {
-        var liste = new List<string> { "alpha", "beta" };
+        // List<int> : type propre à ce test — les caches de
+        // chemin sont partagés entre les trois contrôles depuis
+        // la résolution commune (round 2) ; List<string> a pu
+        // être cachée par un test précédent.
+        var liste = new List<int> { 10, 20 };
         int avant = SearchBoxExtrait.NombreEntreesCacheIndexeurs;
         for (int i = 0; i < 50; i++)
-            Cadre.VerifierEgal("beta", SearchBoxExtrait.GetSuggestionText(liste, "[1]"),
+            Cadre.VerifierEgal("20", SearchBoxExtrait.GetSuggestionText(liste, "[1]"),
                 $"Indexeur [1] #{i} sur liste");
         Cadre.VerifierEgal(avant + 1, SearchBoxExtrait.NombreEntreesCacheIndexeurs,
-            "Cache indexeurs : 1 entrée pour List<string> (50 appels, 1 recherche)");
+            "Cache indexeurs : 1 entrée pour List<int> (50 appels, 1 recherche)");
 
         var film = new FilmLotA { Notes = new Dictionary<string, string> { ["public"] = "chef-d'oeuvre" } };
         Cadre.VerifierEgal("chef-d'oeuvre", SearchBoxExtrait.GetSuggestionText(film, "Notes[public]"),

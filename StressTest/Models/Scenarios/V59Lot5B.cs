@@ -139,7 +139,24 @@ public sealed class Tpl13ColorPickerTemplate : ScenarioBase
         {
             Exiger(ReferenceEquals(pastilles[0].Template, pastilles[1].Template),
                 "Pastilles : templates différents, attendu un seul template partagé (lot 2A).");
-            object? ressource = picker.TryFindResource("ColorPickerPresetButtonTemplate");
+            // La clé string vit dans ControlTemplate.Resources du
+            // style de thème : TryFindResource ne sert pas les clés
+            // string de thème (SystemResources, round 2 TPL-13).
+            // Résolution par le style de thème (clé Type).
+            object? ressource = null;
+            if (picker.TryFindResource(typeof(ColorPickerCustom)) is Style styleTheme)
+            {
+                foreach (SetterBase sb in styleTheme.Setters)
+                {
+                    if (sb is Setter setter
+                        && setter.Property == Control.TemplateProperty
+                        && setter.Value is ControlTemplate tpl
+                        && tpl.Resources.Contains("ColorPickerPresetButtonTemplate"))
+                    {
+                        ressource = tpl.Resources["ColorPickerPresetButtonTemplate"];
+                    }
+                }
+            }
             Exiger(ReferenceEquals(pastilles[0].Template, ressource),
                 "Pastilles : template différent de la ressource XAML ColorPickerPresetButtonTemplate.");
             pastilles[0].ApplyTemplate();
@@ -407,17 +424,23 @@ public sealed class Tpl14RangeSliderTemplate : ScenarioBase
         slider.UpperValue = 80;
         await ctx.PomperAsync();
 
-        // Glissement à delta NaN ignoré (plage infinie, changement nul sur l'axe).
+        // Bornes toujours finies (round 2, VAL-02) : Maximum=
+        // +Infini est coercé à 100, donc le glissement produit un
+        // delta fini (avant : plage infinie, delta NaN ignoré à
+        // dx=0 et saut à +Infini à dx=10).
         slider.Maximum = double.PositiveInfinity;
         await ctx.PomperAsync();
+        Exiger(slider.Maximum == 100,
+            $"Maximum=+Infini : relu {slider.Maximum}, attendu 100 (bornes finies VAL-02)");
         upper.RaiseEvent(new DragDeltaEventArgs(0, 5) { RoutedEvent = Thumb.DragDeltaEvent });
         await ctx.PomperAsync();
         Exiger(slider.UpperValue == 80,
-            $"Drag delta NaN (Maximum=+Infini, dx=0) : Upper {slider.UpperValue}, attendu 80 inchangé (avant : saut à +Infini)");
+            $"Drag dx=0 (Maximum coercé 100) : Upper {slider.UpperValue}, attendu 80 inchangé");
         upper.RaiseEvent(new DragDeltaEventArgs(10, 0) { RoutedEvent = Thumb.DragDeltaEvent });
         await ctx.PomperAsync();
-        Exiger(double.IsPositiveInfinity(slider.UpperValue),
-            $"Drag dx=10 plage infinie : Upper {slider.UpperValue}, attendu +Infini (delta infini borné par coercition)");
+        double attenduDrag = 80 + 10.0 / course * 100;
+        Exiger(double.IsFinite(slider.UpperValue) && Math.Abs(slider.UpperValue - attenduDrag) < 2,
+            $"Drag dx=10 bornes finies : Upper {slider.UpperValue}, attendu ≈{attenduDrag:0.0} fini (80 + 10/course×100)");
         slider.Maximum = 100;
         slider.UpperValue = 80;
         await ctx.PomperAsync();

@@ -272,19 +272,28 @@ public sealed class ValSliderBornes : ScenarioBase
         {
             fautes.Add($"Ticks contenant NaN : exception {ex.GetType().Name} : {ex.Message}");
         }
-        // Fréquence infinie (v57, C23) : ApplySnap ne doit plus
-        // produire NaN (0 * Infinity), Value reste finie bornée.
+        // Fréquence infinie/NaN : la validation WPF de
+        // TickFrequency (Slider de base, callback de validation
+        // de la DP) les rejette par ArgumentException — refus
+        // propre documenté, même patron que Value/Minimum NaN
+        // ci-dessus (parité base, crash VAL-01 round 2 : la pose
+        // directe sans garde levait). La valeur doit rester
+        // inchangée (0, posé pour le test de snap) et Value finie.
         slider.Ticks = null;
-        slider.TickFrequency = double.PositiveInfinity;
+        PoseRejetable("TickFrequency=+Infini", () => slider.TickFrequency = double.PositiveInfinity);
+        ctx.Journal($"TickFrequency relu après pose +Infini : {slider.TickFrequency}");
+        Exiger(slider.TickFrequency == 0,
+            $"TickFrequency=+Infini : relu {slider.TickFrequency}, attendu 0 inchangé (refus propre)");
         slider.Value = 42;
         await ctx.PomperAsync();
-        ctx.Journal($"Snap TickFrequency=+Infini, Value=42 → relu {slider.Value}");
-        Bornes(slider, "TickFrequency=+Infini");
-        slider.TickFrequency = double.NaN;
+        Bornes(slider, "TickFrequency=+Infini rejetée");
+        PoseRejetable("TickFrequency=NaN", () => slider.TickFrequency = double.NaN);
+        ctx.Journal($"TickFrequency relu après pose NaN : {slider.TickFrequency}");
+        Exiger(slider.TickFrequency == 0,
+            $"TickFrequency=NaN : relu {slider.TickFrequency}, attendu 0 inchangé (refus propre)");
         slider.Value = 42;
         await ctx.PomperAsync();
-        ctx.Journal($"Snap TickFrequency=NaN, Value=42 → relu {slider.Value}");
-        Bornes(slider, "TickFrequency=NaN");
+        Bornes(slider, "TickFrequency=NaN rejetée");
         slider.TickFrequency = 0;
         slider.IsSnapToTickEnabled = false;
 
@@ -1586,8 +1595,20 @@ public sealed class ValListBoxGros : ScenarioBase
         lb.SelectedIndex = 99999;
         await ctx.PomperAsync();
         ctx.Journal($"SelectedIndex=99999 → relu {lb.SelectedIndex}, Item {lb.SelectedItem}");
-        Exiger(lb.SelectedIndex == -1 && lb.SelectedItem == null,
-            $"SelectedIndex=99999 : relu {lb.SelectedIndex}/{lb.SelectedItem}, attendu -1/null");
+        // Parité Selector de base (round 2, VAL-09) :
+        // CoerceSelectedIndex rend UnsetValue quand l'index
+        // dépasse Items.Count, et le moteur DP traduit ce
+        // retour en « don't do the set / use previous value »
+        // (DependencyObject.cs) : la pose est refusée et la
+        // sélection précédente (49999) survit — pas de borne
+        // à Count-1, pas de retour à -1.
+        Exiger(lb.SelectedIndex == 49999 && Equals(lb.SelectedItem, "Ligne 49999"),
+            $"SelectedIndex=99999 : relu {lb.SelectedIndex}/{lb.SelectedItem}, attendu 49999/Ligne 49999 (refus par coercition, valeur précédente conservée)");
+
+        // Isolation de la rafale : effacer la sélection héritée
+        // de la sonde 99999, sinon ses 1000 ajouts donnent 1001.
+        lb.SelectedIndex = -1;
+        await ctx.PomperAsync();
 
         // Sélection multiple en rafale.
         lb.SelectionMode = SelectionMode.Multiple;
@@ -1610,6 +1631,14 @@ public sealed class ValListBoxGros : ScenarioBase
         var observable = new ObservableCollection<string>(gros.Take(100));
         lb.ItemsSource = observable;
         await ctx.PomperAsync();
+        // Parité Selector : au remplacement de source, les items
+        // encore présents restent sélectionnés (Ligne 0, 10, ...,
+        // 90 = 10 items) ; seuls les absents sortent. On épingle
+        // ce contrat, puis on isole la préparation du retrait.
+        ctx.Journal($"Après remplacement de source : SelectedItems {lb.SelectedItems.Count} (rétention parité Selector)");
+        Exiger(lb.SelectedItems.Count == 10,
+            $"Remplacement de source : SelectedItems {lb.SelectedItems.Count}, attendu 10 (items encore présents conservés, parité Selector)");
+        lb.SelectedItems.Clear();
         lb.SelectedItems.Add("Ligne 5");
         lb.SelectedItems.Add("Ligne 6");
         Exiger(lb.SelectedItems.Count == 2, $"Préparation : SelectedItems {lb.SelectedItems.Count}, attendu 2");
@@ -1779,9 +1808,21 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
         // pour lui, pas de crash ; l'item sain reste trouvable.
         ac.DisplayMemberPath = "Nom";
         ac.ItemsSource = new List<object> { new ValGetterPiege(), new ValCategorie { Id = 7, Nom = "Pomme saine" } };
+        // Re-focus explicite (round 2, VAL-10) : RefreshSuggestions
+        // n'ouvre la Popup que si le champ a le focus clavier
+        // (garde anti-ouverture au chargement XAML). Au round 2,
+        // la liste contenait bien 1 suggestion mais restait
+        // fermée : le focus avait quitté le champ pendant les
+        // sections précédentes (remplacements de source et
+        // fermetures de Popup enchaînés). Un utilisateur qui tape
+        // est focalisé par définition : on repose le focus comme
+        // lui, et on journalise l'élément focalisé pour que le
+        // journal tranche si ça se reproduit.
+        ac.Focus();
+        await ctx.PomperAsync();
         ac.Text = "Pomme";
         await ctx.PomperAsync();
-        ctx.Journal($"Getter piégé + item sain, texte « Pomme » → ouvert {ac.IsDropDownOpen}, suggestions {liste?.Items.Count}");
+        ctx.Journal($"Getter piégé + item sain, texte « Pomme » → ouvert {ac.IsDropDownOpen}, suggestions {liste?.Items.Count}, focus {Keyboard.FocusedElement?.GetType().Name}");
         Exiger(ac.IsDropDownOpen && liste != null && liste.Items.Count == 1,
             $"Getter piégé : {liste?.Items.Count} suggestions, attendu 1 (seul l'item sain, sans crash)");
         ac.Text = "Piégé";
@@ -2998,6 +3039,12 @@ public sealed class ValTabControlRetraits : ScenarioBase
         tc.SelectedIndex = 999;
         await ctx.PomperAsync();
         ctx.Journal($"SelectedIndex=999 → relu {tc.SelectedIndex}, Item {tc.SelectedItem}");
+        // Parité Selector (round 2, VAL-18) : CoerceSelectedIndex
+        // rend UnsetValue au-delà de Items.Count, traduit par le
+        // moteur DP en « don't do the set » : la pose est refusée
+        // et l'onglet auto-sélectionné (0) survit.
+        Exiger(tc.SelectedIndex == 0,
+            $"SelectedIndex=999 : relu {tc.SelectedIndex}, attendu 0 (refus par coercition, valeur précédente conservée)");
         Coherence(tc, "SelectedIndex=999");
         try
         {
@@ -3016,7 +3063,12 @@ public sealed class ValTabControlRetraits : ScenarioBase
         tc.SelectedItem = absent;
         await ctx.PomperAsync();
         ctx.Journal($"SelectedItem absent → Index relu {tc.SelectedIndex}, Item relu {(tc.SelectedItem as TabItem)?.Header}, Content {tc.SelectedContent}");
-        Exiger(tc.SelectedIndex == -1, $"SelectedItem absent : Index relu {tc.SelectedIndex}, attendu -1");
+        // Parité Selector (round 2, VAL-18) : CoerceSelectedItem
+        // rend UnsetValue pour un item hors Items, donc la pose
+        // est refusée et la sélection précédente (T0, index 0)
+        // survit — SelectedIndex ne tombe pas à -1.
+        Exiger(tc.SelectedIndex == 0 && (tc.SelectedItem as TabItem)?.Header as string == "T0",
+            $"SelectedItem absent : Index relu {tc.SelectedIndex}/Item {(tc.SelectedItem as TabItem)?.Header}, attendu 0/T0 (refus par coercition, sélection précédente conservée)");
 
         // SelectionChanged : une fois par changement effectif.
         tc.SelectedIndex = 0;
@@ -3582,8 +3634,8 @@ public sealed class ValPasswordExtremes : ScenarioBase
         "Mot de passe de 10 000 caractères, unicode/emoji/combinants, PasswordChar " +
         "« \\0 », MaxLength contourné en code, CustomRegex invalide et catastrophique " +
         "« (a+)+$ » sans timeout, RevealOnHover et IsPasswordRevealed martelés ×1000, " +
-        "force du mot de passe : les regex ASCII [A-Z] ne comptent pas « É » comme " +
-        "majuscule (sous-estimation pour les mots de passe français).";
+        "force du mot de passe : classes Unicode (É = majuscule, é = minuscule, " +
+        "v57) et longueur qui compense la variété à 12 caractères (round 2).";
 
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);

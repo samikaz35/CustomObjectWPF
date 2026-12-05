@@ -1,16 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TextBoxCustom.cs:1060 le 2026-12-04 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de TextBoxCustom.cs:1081 le 2026-12-04 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
-// Extrait de TextBoxCustom.cs:1110 le 2026-12-04 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
-// Extrait de TextBoxCustom.cs:1128 le 2026-12-04 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
+// Extrait de TextBoxCustom.cs:1062 le 2026-12-04 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de TextBoxCustom.cs:1083 le 2026-12-04 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
+// Extrait de TextBoxCustom.cs:1112 le 2026-12-04 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
+// Extrait de TextBoxCustom.cs:1130 le 2026-12-04 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
 // Extrait de PasswordBoxCustom.cs:674 le 2026-12-04 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
 // Extrait de PasswordBoxCustom.cs:695 le 2026-12-04 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
 // Extrait de PasswordBoxCustom.cs:728 le 2026-12-04 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
 // Extrait de PasswordBoxCustom.cs:743 le 2026-12-04 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
-// Extrait de PasswordRevealCustom.cs:1656 le 2026-12-04 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de PasswordRevealCustom.cs:1683 le 2026-12-04 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
-// Extrait de PasswordRevealCustom.cs:1716 le 2026-12-04 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
-// Extrait de PasswordRevealCustom.cs:1731 le 2026-12-04 — adaptations : verbatim sauf visibilité : l'original décide sur LongueurMotDePasse et matérialise par ExtraireMotDePasseTransitoire (v59, lot 3), repris ici comme membres du simulateur.
+// Extrait de PasswordRevealCustom.cs:1662 le 2026-12-04 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de PasswordRevealCustom.cs:1689 le 2026-12-04 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordRevealCustom.cs:1722 le 2026-12-04 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordRevealCustom.cs:1737 le 2026-12-04 — adaptations : verbatim sauf visibilité : l'original décide sur LongueurMotDePasse et matérialise par ExtraireMotDePasseTransitoire (v59, lot 3), repris ici comme membres du simulateur.
 
 #nullable enable
 
@@ -124,6 +124,11 @@ public sealed class MasqueTexteSim
                 message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
             }
         }
+        // Poses seulement sur changement (optimisation
+        // 2026-12-04, MAX-06) : ValidateText part à chaque
+        // frappe ; reposer la même valeur IsValid et le même
+        // message ne produit aucun effet visible mais coûte la
+        // machinerie DP à chaque caractère.
         IsValid = valid;
         MessageErreur = message;
     }

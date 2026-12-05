@@ -46,24 +46,49 @@ public sealed class VieNavigation50 : ScenarioBase
             var references = new List<WeakReference<FrameworkElement>>();
 
             // Échauffement : templates et caches statiques.
-            for (int i = 0; i < 3; i++)
-                await NaviguerAsync(ctx, references, i, null);
+            // Fonction locale + tâche nullée (voir plus bas) : la
+            // chaîne d'état async ne doit pas retenir la dernière
+            // page d'échauffement dans la base mémoire.
+            async Task Echauffement()
+            {
+                for (int i = 0; i < 3; i++)
+                    await NaviguerAsync(ctx, references, i, null);
+            }
+            Task? tacheEchauffement = Echauffement();
+            await tacheEchauffement;
+            tacheEchauffement = null;
             long base0 = ctx.MemoireApresCollecte();
             references.Clear();
             ctx.Journal($"Base après échauffement (3 navigations) : {FabriqueStress.Kio(base0)}");
 
             string[] noms = { "Dark", "Green", "Sunset", "Light" };
-            await ctx.ChronometrerAsync("50 navigations aller/retour", async () =>
+            // Rétention par la chaîne d'état async (cause prouvée
+            // par l'histogramme round 2, VIE-01 : exactement UNE
+            // page vivante, la dernière) : la machine à états du
+            // scénario tient la tâche attendue, qui tient celle de
+            // ChronometrerAsync, qui tient le lambda, qui tient la
+            // dernière NaviguerAsync — dont le champ « page »
+            // retient la page entière tant que le scénario roule.
+            // Une fuite d'abonnement statique retiendrait les 50
+            // pages. On casse la chaîne : fonction locale, tâche
+            // nullée après await, avant le GC.
+            async Task Navigations50()
             {
-                for (int i = 0; i < 50; i++)
+                await ctx.ChronometrerAsync("50 navigations aller/retour", async () =>
                 {
-                    ctx.Annulation.ThrowIfCancellationRequested();
-                    string? themePendant = i % 10 == 9 ? noms[(i / 10) % noms.Length] : null;
-                    await NaviguerAsync(ctx, references, 100 + i, themePendant);
-                    if (themePendant != null)
-                        ctx.Journal($"Navigation {i + 1}/50 : thème basculé pendant l'affichage ({ThemeManager.CurrentName}), mémoire {FabriqueStress.Kio(ctx.Memoire())}");
-                }
-            });
+                    for (int i = 0; i < 50; i++)
+                    {
+                        ctx.Annulation.ThrowIfCancellationRequested();
+                        string? themePendant = i % 10 == 9 ? noms[(i / 10) % noms.Length] : null;
+                        await NaviguerAsync(ctx, references, 100 + i, themePendant);
+                        if (themePendant != null)
+                            ctx.Journal($"Navigation {i + 1}/50 : thème basculé pendant l'affichage ({ThemeManager.CurrentName}), mémoire {FabriqueStress.Kio(ctx.Memoire())}");
+                    }
+                });
+            }
+            Task? tacheNavigations = Navigations50();
+            await tacheNavigations;
+            tacheNavigations = null;
 
             await ctx.AttendreAsync(600); // laisse les minuteurs one-shot se terminer
             // Correctif 2026-12-04 (VIE-01 : 33 vivantes = exactement
@@ -75,6 +100,8 @@ public sealed class VieNavigation50 : ScenarioBase
             // on pompe, puis on compte — et on journalise les types
             // vivants pour trancher au prochain run.
             Keyboard.ClearFocus();
+            Mouse.Capture(null);
+            Keyboard.Focus(ctx.Zone);
             await ctx.PomperAsync();
             await ctx.AttendreAsync(200);
             long apres = ctx.MemoireApresCollecte();

@@ -133,6 +133,26 @@ internal static class V58Aide
         return null;
     }
 
+    /// <summary>Diagnostic d'état de la pastille d'item d'un
+    /// conteneur (round 2, L4D-02/VAL-38) : distingue pastille
+    /// absente, cachée et texte vide dans les messages d'échec,
+    /// pour que le journal nomme le maillon fautif.</summary>
+    public static string EtatPastilleItem(DependencyObject conteneur)
+    {
+        Grid? racine = ValAide.TrouverTous<Grid>(conteneur)
+            .FirstOrDefault(g => g.Name == "itemRoot");
+        if (racine == null) return "itemRoot absent";
+        foreach (UIElement enfant in racine.Children)
+        {
+            if (enfant is Border b && b.Name != "itemBorder")
+            {
+                TextBlock? tb = ValAide.Trouver<TextBlock>(b);
+                return $"badge {b.Visibility}, texte=[{tb?.Text ?? "<aucun TextBlock>"}]";
+            }
+        }
+        return $"badge absent ({racine.Children.Count} enfants itemRoot)";
+    }
+
     /// <summary>Pastille (Border) du badge d'un contrôle : le
     /// Border visible portant le texte de badge demandé.</summary>
     public static Border? PastilleBadge(DependencyObject racine, string texte)
@@ -190,7 +210,12 @@ public sealed class Val34MoletteRelais : ScenarioBase
         ctx.Verifier(scrollListe != null, "ScrollViewer interne de la liste introuvable");
         ListBoxItem? premierItem = liste.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem;
         ctx.Verifier(premierItem != null, "Conteneur du premier item introuvable");
-        UIElement cible = premierItem!;
+        // Cible fraîche à chaque levée : après un ScrollToVerticalOffset,
+        // le conteneur capturé au départ peut être recyclé/déconnecté
+        // par la virtualisation — RaiseEvent sur un élément déconnecté
+        // ne traverse aucun handler (relais haut muet, round 2).
+        UIElement Cible() =>
+            liste.ItemContainerGenerator.ContainerFromIndex(0) as UIElement ?? liste;
 
         ctx.Journal($"Départ : liste offset {scrollListe!.VerticalOffset}/{scrollListe.ScrollableHeight}, page offset {page.VerticalOffset}/{page.ScrollableHeight}");
         Exiger(scrollListe.ScrollableHeight > 0, $"Liste : ScrollableHeight {scrollListe.ScrollableHeight}, attendu > 0 (25 items, hauteur 180)");
@@ -204,7 +229,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
         ctx.Journal($"Lignes par cran (système) : {lignesParCran}");
 
         // 1 cran bas (delta -120) = +lignesParCran items, page immobile.
-        V58Aide.LeverMolettePreview(cible, -120);
+        V58Aide.LeverMolettePreview(Cible(), -120);
         await ctx.PomperAsync();
         ctx.Journal($"1 cran bas : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset}");
         Exiger(scrollListe.VerticalOffset == lignesParCran,
@@ -214,7 +239,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
 
         // Crans jusqu'à la fin de la liste (25 items).
         for (int i = 0; i < 30 && scrollListe.VerticalOffset < scrollListe.ScrollableHeight - 0.5; i++)
-        { V58Aide.LeverMolettePreview(cible, -120); await ctx.PomperAsync(); }
+        { V58Aide.LeverMolettePreview(Cible(), -120); await ctx.PomperAsync(); }
         double finListe = scrollListe.ScrollableHeight;
         ctx.Journal($"9 crans : liste {scrollListe.VerticalOffset}/{finListe}, page {page.VerticalOffset}");
         Exiger(scrollListe.VerticalOffset >= finListe - 0.5,
@@ -224,7 +249,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
 
         // Cran suivant : relais — la page défile, la liste reste au bout.
         double pageAvant = page.VerticalOffset;
-        V58Aide.LeverMolettePreview(cible, -120);
+        V58Aide.LeverMolettePreview(Cible(), -120);
         await ctx.PomperAsync();
         ctx.Journal($"Cran de relais : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (avant {pageAvant})");
         Exiger(page.VerticalOffset > pageAvant,
@@ -236,7 +261,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
         scrollListe.ScrollToVerticalOffset(0);
         page.ScrollToVerticalOffset(600);
         await ctx.PomperAsync();
-        V58Aide.LeverMolettePreview(cible, 120);
+        V58Aide.LeverMolettePreview(Cible(), 120);
         await ctx.PomperAsync();
         ctx.Journal($"Relais haut : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (600 avant)");
         Exiger(scrollListe.VerticalOffset == 0,
@@ -373,24 +398,24 @@ public sealed class Val34MoletteRelais : ScenarioBase
         scrollListe.ScrollToVerticalOffset(0);
         page.ScrollToVerticalOffset(0);
         await ctx.PomperAsync();
-        V58Aide.LeverMolettePreview(cible, -60);
+        V58Aide.LeverMolettePreview(Cible(), -60);
         await ctx.PomperAsync();
         ctx.Journal($"Delta -60 : liste {scrollListe.VerticalOffset}");
         Exiger(scrollListe.VerticalOffset >= 1,
             $"Delta -60 : offset liste {scrollListe.VerticalOffset}, attendu ≥ 1 (1 cran minimum haute résolution)");
         double avantDelta1 = scrollListe.VerticalOffset;
-        V58Aide.LeverMolettePreview(cible, -1);
+        V58Aide.LeverMolettePreview(Cible(), -1);
         await ctx.PomperAsync();
         Exiger(scrollListe.VerticalOffset > avantDelta1,
             $"Delta -1 : offset liste {scrollListe.VerticalOffset}, attendu > {avantDelta1} (1 cran minimum)");
         double avantDelta0 = scrollListe.VerticalOffset;
-        V58Aide.LeverMolettePreview(cible, 0);
+        V58Aide.LeverMolettePreview(Cible(), 0);
         await ctx.PomperAsync();
         Exiger(scrollListe.VerticalOffset == avantDelta0,
             $"Delta 0 : offset liste {scrollListe.VerticalOffset}, attendu {avantDelta0} inchangé");
         try
         {
-            V58Aide.LeverMolettePreview(cible, int.MinValue);
+            V58Aide.LeverMolettePreview(Cible(), int.MinValue);
             await ctx.PomperAsync();
             ctx.Journal($"Delta int.MinValue : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (borné, pas de crash)");
             Exiger(scrollListe.VerticalOffset >= 0 && scrollListe.VerticalOffset <= scrollListe.ScrollableHeight,
@@ -531,8 +556,16 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
         // Sélectionner « renard » (offset 3..9 dans le texte rendu).
         void SelectionnerRenard()
         {
-            TextPointer debut = boite!.Document.ContentStart.GetPositionAtOffset(3, LogicalDirection.Forward)!;
-            TextPointer fin = boite.Document.ContentStart.GetPositionAtOffset(9, LogicalDirection.Forward)!;
+            // Offsets depuis le début du premier Run : depuis
+            // Document.ContentStart, GetPositionAtOffset compte
+            // les symboles début-de-paragraphe et début-de-Run
+            // (2), ce qui décalait la sélection de 2 caractères
+            // (« e rena » au lieu de « renard », constat round 2,
+            // TXT-15).
+            Run run = boite!.Document.Blocks.OfType<Paragraph>().First()
+                .Inlines.OfType<Run>().First();
+            TextPointer debut = run.ContentStart.GetPositionAtOffset(3, LogicalDirection.Forward)!;
+            TextPointer fin = run.ContentStart.GetPositionAtOffset(9, LogicalDirection.Forward)!;
             boite.Selection.Select(debut, fin);
             boite.Focus();
         }
@@ -1270,9 +1303,15 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
             return conteneur != null ? V58Aide.TextePastilleItem(conteneur) : null;
         }
 
+        string Etat(int index)
+        {
+            DependencyObject? conteneur = liste.ItemContainerGenerator.ContainerFromIndex(index);
+            return conteneur != null ? V58Aide.EtatPastilleItem(conteneur) : "conteneur absent";
+        }
+
         ctx.Journal($"Pastilles initiales : [0]={Pastille(0)}, [1]={Pastille(1)}, [2]={Pastille(2)}");
         Exiger(Pastille(0) == "B0" && Pastille(1) == "B1" && Pastille(2) == "B2",
-            $"Initiales : [{Pastille(0)},{Pastille(1)},{Pastille(2)}], attendu [B0,B1,B2]");
+            $"Initiales : [{Pastille(0)},{Pastille(1)},{Pastille(2)}], attendu [B0,B1,B2] ({Etat(0)})");
 
         // INPC à chaud.
         films[1].Badge = "NOUVEAU";
@@ -1280,7 +1319,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
         await ctx.AttendreAsync(50);
         ctx.Journal($"INPC films[1].Badge=NOUVEAU → pastille {Pastille(1)}");
         Exiger(Pastille(1) == "NOUVEAU",
-            $"INPC à chaud : pastille {Pastille(1)}, attendu NOUVEAU (Binding suit l'item, v58)");
+            $"INPC à chaud : pastille {Pastille(1)}, attendu NOUVEAU (Binding suit l'item, v58) ({Etat(1)})");
 
         // Recyclage : défiler loin, les pastilles suivent les items.
         ScrollViewer? scroll = ValAide.Trouver<ScrollViewer>(liste);

@@ -391,3 +391,84 @@ plafond regex texte 100 000 -> 1 000 000 ; mot de passe de plus
 de 65 536 caractères tronqué au lieu de lever ; survol du
 header Expander fonctionnel ; bascules de barre utilisables
 au lecteur d'écran.
+
+ADDENDUM — ROUND 2 (journal du 2026-12-04 19 h 56, Samuel)
+==========================================================
+Bilan round 2 : OK 151, Crash 4, Gel 1, Anomalie 37, Lent 17
+(210 verdicts ; round 1 : 95/13/2/64/17). 50 scénarios
+corrigés, 45 persistants, 3 régressions (2 = conséquences
+de changements assumés : SEC-21 repli nombre brut, TPL-14
+bornes finies), 9 nouveaux non-OK de première vue. Le
+round 2 a roulé sous F5 (débogueur) : durées et timeouts
+gonflés par les pauses ; le round 3 doit rouler en Release
+Ctrl+F5.
+
+Correctifs round 3 (3 équipes + intégration) :
+- UIA-08 : le peer RichTextBox résout le style implicite
+  (clé Type) et l'applique avant de déléguer — ApplyTemplate
+  seul ne peut pas marcher sur un contrôle détaché
+  (TemplateInternal null tant que le style de thème n'est
+  pas appliqué, source WPF). Un Style explicite garde la
+  main. Changement signalé : une interrogation UIA
+  pré-chargement peut poser le style implicite résolu.
+- SEC-23 (vrai bug) : images presse-papiers GDI
+  (System.Drawing.Bitmap) converties par réflexion,
+  plafond de pixels avant conversion ; les images GDI
+  collent maintenant.
+- MAX-09 : faux positif du scénario (le repli texte
+  portait le marqueur) ; assertions renforcées. SEC-13 :
+  le « +1 bouton » était le X d'une pastille TagBox ;
+  comptage par identités. MAX-04 : comptage des blocs
+  déplacé sur l'aperçu. SEC-20 : frontière 1 000 000.
+  SEC-29 : GEL = artefact F5 prouvé (timestamps),
+  timeout 120 s documenté, seuil Lent intact. VAL-01 :
+  TickFrequency infini refusé, parité WPF prouvée.
+- TPL-13/16 : les clés string de thème sont invisibles à
+  TryFindResource hors arbre (SystemResources) ; template
+  des pastilles déplacé dans ControlTemplate.Resources
+  (preuve BAML), filet de résolution par le style de
+  thème (ColorPicker + ScrollViewer). Aucun effet visuel.
+- L5F-05 : les éléments étrangers d'un template
+  consommateur gardent leur place déclarée après
+  débordement. TXT-03 : cache de rendu Markdown (source
+  identique + aucune édition de bloc). TXT-05 : caches
+  ScrollViewer + paragraphe visible. VIE-01/MAX-07 : la
+  « fuite » était la dernière page racinée par la machine
+  à états du scénario ; chaîne rompue avant GC.
+- VAL-06 : persistance de l'effectif avant re-coercition
+  TotalPages (la base 99999 ne ressuscite plus). VAL-24 :
+  réécriture différée de la base à la valeur effective —
+  le modèle TwoWay reçoit 100, y compris sur pose modèle
+  150 (changement signalé, contrat W3 renforcé).
+- PERSO-09 : DatePicker — focus calendrier à l'ouverture,
+  Échap ferme sans changer la date, focus rendu au champ
+  (changement signalé, parité DatePicker de base).
+- VAL-34/VIE-06 : Delta=0 avalé (ScrollViewer de base
+  défile vers le haut sur Delta=0) + NumericUpDown.
+- VAL-22 : Good = (10+ car. et 3+ types) ou (12+ car. et
+  2+ types) ; É comptait déjà (regex Unicode) — le seuil
+  était l'écart (changement signalé).
+- L4D-02/VAL-38 : pastilles d'items durcies (UpdateTarget
+  forcé, résolution directe si null, filet Loaded) +
+  diagnostics journalisés pour nommer le maillon si ça
+  persiste.
+- Scénarios alignés sur les contrats : L2A-02 (items
+  dictionnaires), VAL-09/VAL-18 (parité Selector prouvée
+  par sources : pose refusée, sélection conservée),
+  TPL-02 (focus), TPL-03 (ShowToolbar), TPL-05
+  (MultiDataTrigger), TPL-06/07 (DP ContentStringFormat),
+  TPL-09/10 (contrat BadgeHelper), L5F-03 (bascule
+  épinglée), TXT-15 (offsets Run), TXT-19 (ouverture
+  idempotente), TPL-14 (bornes finies), PERF-08 (zone de
+  travail Windows), SEC-21 (repli nombre brut).
+- Nouveaux scénarios HORM-01..18 (demande de Samuel) :
+  endurance 60 s, popups croisés 3 fenêtres, échelles
+  DPI, SendInput réel, parcours UIA, cultures extrêmes,
+  dates extrêmes, 5 000 contrôles, 1 000 popups, texte
+  5 M, 100 000 bindings, thèmes ×1 000, threads,
+  Markdown pathologique, Undo ×10 000, fenêtre extrême,
+  presse-papiers multi-formats, tempête d'événements.
+  Harnais : 228 scénarios (29 dangereux).
+Preuves : builds 0 erreur ×3 cibles + StressTest,
+console 288/288, vérificateur VERT, rapports régénérés
+(228 scénarios ; HORM jaunes, HORM-17 orange).

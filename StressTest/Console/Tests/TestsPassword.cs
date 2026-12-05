@@ -24,7 +24,18 @@ public static class TestsPassword
         Cadre.VerifierEgal(PasswordStrength.Good, F("aA1!aaaaaaa"), "11 caractères 4 types -> Good (pas encore Strong)");
         Cadre.VerifierEgal(PasswordStrength.Strong, F("aA1!aaaaaaaa"), "12 caractères 4 types -> Strong (frontière exacte)");
         Cadre.VerifierEgal(PasswordStrength.Good, F("aA1aaaaaaaaa"), "12 caractères 3 types -> Good");
-        Cadre.VerifierEgal(PasswordStrength.Fair, F("a1aaaaaaaaaa"), "12 caractères 2 types -> Fair");
+        Cadre.VerifierEgal(PasswordStrength.Good, F("a1aaaaaaaaaa"), "12 caractères 2 types -> Good (round 2 VAL-22 : la longueur compense la variété)");
+        Cadre.VerifierEgal(PasswordStrength.Fair, F("a1aaaaaaaaa"), "11 caractères 2 types -> Fair (frontière exacte du Bon à 12)");
+        // Accents (v57 C21, prouvés round 2 VAL-22) : É compte
+        // majuscule (\p{Lu}) et é minuscule (\p{Ll}), pas
+        // « spécial ». Cas discriminant : 10 caractères Lu+Nd+
+        // spécial = 3 types -> Good ; si É tombait en spécial
+        // (anciennes classes ASCII), il ne resterait que 2 types
+        // à 10 caractères -> Fair.
+        Cadre.VerifierEgal(PasswordStrength.Good, F("ÉÉÉÉÉÉÉÉ1!"), "10 caractères É(maj)+chiffre+spécial -> Good (É = majuscule, pas spécial)");
+        Cadre.VerifierEgal(PasswordStrength.Good, F("ÉÉÉÉÉÉÉÉÉÉÉ1"), "12 caractères É(maj)+chiffre -> Good (VAL-22)");
+        Cadre.VerifierEgal(PasswordStrength.Good, F("motdepasseé1"), "12 caractères minuscules+é+chiffre -> Good (VAL-22)");
+        Cadre.VerifierEgal(PasswordStrength.Good, F("ÉÉÉÉÉÉÉÉé1"), "10 caractères É(maj)+é(min)+chiffre -> Good (é = minuscule)");
         Cadre.VerifierEgal(PasswordStrength.Weak, F("aaaaaaaaaaaa"), "12 caractères 1 type -> Weak");
     }
 

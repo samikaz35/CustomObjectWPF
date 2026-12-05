@@ -170,12 +170,15 @@ IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
     "TXT-21",
     "TXT-22",
     "THM-01",
+    "HORM-01", "HORM-02", "HORM-03", "HORM-04", "HORM-05", "HORM-06",
+    "HORM-07", "HORM-08", "HORM-09", "HORM-10", "HORM-11", "HORM-12",
+    "HORM-13", "HORM-14", "HORM-15", "HORM-16", "HORM-17", "HORM-18",
 }
 
 # Orange = à revoir en premier : confirmations W, retests C, VIE-02,
 # et les demandes de Samuel du 2026-12-04 (TXT-19 surligneur couleur
 # courante, TXT-20 bouton unique/bascules). Orange prime sur jaune.
-IDS_ORANGE_V59 = {"VIE-02", "TXT-19", "TXT-20", "TXT-21", "TXT-22", "THM-01"}
+IDS_ORANGE_V59 = {"VIE-02", "TXT-19", "TXT-20", "TXT-21", "TXT-22", "THM-01", "HORM-17"}
 
 
 def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
@@ -1261,6 +1264,24 @@ ATTENDUS.update({
     'TXT-19': 'Sélection, ouverture du surligneur, clic sur la pastille jaune (couleur déjà courante) : le fond doit devenir jaune. Puis pastille cyan (changement de couleur) : fond cyan. Même chemin pour la couleur de texte : pastille de la couleur courante appliquée (session marquée).',
     'TXT-21': 'Template retiré puis restauré deux fois : aucun crash « document appartient déjà à un autre RichTextBox », même instance de Document, texte préservé.',
     'TXT-22': 'ScrollBarWidth NaN -> 12, négative -> 0, opacité bornée 0..1 ; barre interne à 18 px, pastille orange, flèches visibles avec ShowArrowButtons ; aperçu Markdown suit les mêmes propriétés.',
+    'HORM-01': "Boucle mixte 60 s (poses, popups, thèmes, éphémères) : mémoire bornée (+16 Mio max), aucune fuite d'abonnement après GC.",
+    'HORM-02': "Popups simultanés dans 3 fenêtres, fermeture croisée et retrait de parent pendant popup ouvert dans une autre fenêtre : aucun orphelin.",
+    'HORM-03': "LayoutTransform 0,5/1,5/2,0/3,0 : tailles finies >= 0, popup borné à l'échelle 2,0, aucun NaN de taille.",
+    'HORM-04': "Clic, frappe et molette SendInput réels : pipeline d'entrée Windows complet (focus, saisie, défilement), curseur restauré. Échec propre si la fenêtre perd le premier plan.",
+    'HORM-05': "Traversée bornée de l'arbre UIA des 31 contrôles ; patterns exercés pour vrai (RangeValue.SetValue, Value.SetValue, Toggle, Invoke).",
+    'HORM-06': "Cultures ar-EG/th-TH/tr-TR/fa-IR : date affichée invariante (29/02/2024, jamais 2567), heure 23:59, nombre relisible dans la culture (W13).",
+    'HORM-07': "DateTime.MinValue/MaxValue, 29 février 2000/1900/2024, 23:59:59 + pas : poses hors bornes coercées, relectures journalisées.",
+    'HORM-08': "5 000 contrôles (31 types en rotation) créés, mesurés et basculés de thème sous le seuil ; mémoire journalisée.",
+    'HORM-09': "1 000 ouvertures de popups en rafale : aucun orphelin, durée par bloc de 100 journalisée (dérive visible).",
+    'HORM-10': "Texte de 5 M caractères posé < 30 s, marqueur de fin présent, 100 FindNext < 20 s ; longueur relue journalisée si plafonnée.",
+    'HORM-11': "100 000 bindings TwoWay entrelacés : notifications exactement 100 000, valeurs finales cohérentes.",
+    'HORM-12': "1 000 bascules de thème sur page pleine : mémoire +8 Mio max, thème final exact.",
+    'HORM-13': "100 threads × 100 poses via Dispatcher : 10 000 poses exécutées, 0 exception de thread, valeurs finales cohérentes.",
+    'HORM-14': "Markdown pathologique (citations ×500, listes ×200, liens malformés ×10 000) : parse < 10 s, aucun lien javascript: instancié, aucun débordement de pile.",
+    'HORM-15': "Undo/Redo ×10 000 sur texte de 100k : intégrité par longueur et marqueurs après les deux rafales.",
+    'HORM-16': "Fenêtre 1×1 → 4000×3000, 3 rondes : tailles finies >= 0 à chaque extrême, contrôles survivent.",
+    'HORM-17': "Presse-papiers multi-formats (XAML+RTF+HTML+texte+image) ×50 : aucun Button instancié, contenu sain présent, presse-papiers restauré.",
+    'HORM-18': "Tempête de 10 000 poses sur 8 contrôles : compteurs d'événements exacts par contrôle (tolérance 1 documentée pour les sélecteurs).",
     'THM-01': 'Les 4 thèmes intégrés (Light, Dark, Green, Sunset) sont au registre sans RegisterTheme ; ApplyTheme par nom change CurrentName et la ressource ThemeBackground ; UnregisterTheme refuse les intégrés ; CloneTheme modifiable sans toucher l’original.',
     'TXT-20': "Clic principal surligneur : fond jaune ; deuxième clic : fond retiré ; troisième : fond jaune. Zone chevron : la palette s'ouvre ; clic intérieur : reste ouverte ; clic extérieur : se ferme ; Échap annule le choix et ferme ; glisser-dehors désarme la zone. Bouton principal couleur de texte : dernière couleur appliquée sans palette.",
     'UIA-01': 'Le peer offre IRangeValueProvider (bornes, SetValue) et IValueProvider (texte invariant).',

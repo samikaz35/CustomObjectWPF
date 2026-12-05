@@ -210,6 +210,18 @@ public sealed class Sec29BindingSansEffet : ScenarioBase
     public override string Id => "SEC-29";
     // Seuil recalibré (2026-12-04) : Premier XamlReader.Parse de la librairie : coût ponctuel JIT + chargement BAML + instanciation des templates en Debug ; mesuré 15 815 ms (journal 2026-12-04). Ce n'est pas un coût par opération ; seuil recalibré 2026-12-04.
     public override long SeuilLentMs => 20000;
+    // Timeout relevé (round 2, 2026-12-04) : le GEL round 2 est
+    // un artefact F5 — journal : début 20:04:55.928, verdict GEL
+    // 20:05:43.294, ligne « Binding Password refusé » journalisée
+    // 20:05:44.095 (0,8 s après l'abandon) : la tâche a fini son
+    // travail utile dès la reprise du débogueur, qui avait mis
+    // l'exécution sur pause à la XamlParseException de première
+    // chance (le refus attendu). 120 s absorbe les pauses
+    // débogueur d'un run F5 ; le coût réel du parse est
+    // chronométré et journalisé ci-dessous, et le SeuilLentMs
+    // (20 s) continue de signaler un vrai ralentissement en
+    // Ctrl+F5. Aucun coût librairie répété : un seul Parse.
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
     public override string Groupe => "Sécurité";
     public override string Titre => "Binding sur Password : aucun effet, aucun crash";
     public override string Controle => "PasswordBoxCustom + PasswordRevealCustom";
@@ -241,6 +253,7 @@ public sealed class Sec29BindingSansEffet : ScenarioBase
         // propriété CLR (comportement WPF natif). On exige un
         // refus propre, pas un effet silencieux.
         bool refuse = false;
+        var chronoParse = System.Diagnostics.Stopwatch.StartNew();
         try
         {
             object? charge = XamlReader.Parse(
@@ -253,6 +266,9 @@ public sealed class Sec29BindingSansEffet : ScenarioBase
         {
             refuse = true;
         }
+        chronoParse.Stop();
+        ctx.Journal($"SEC-29 : XamlReader.Parse (refus Password) en {chronoParse.ElapsedMilliseconds} ms " +
+            "(pauses débogueur F5 incluses si F5 ; coût ponctuel JIT/BAML).");
         Exiger(refuse, "XAML Password=\"{Binding ...}\" : ni refus propre ni absence d'effet constatés.");
         Exiger(pwd.Password.Length == 9, $"Contrôle existant après tentative : {pwd.Password.Length} car., attendu 9 intacts");
 

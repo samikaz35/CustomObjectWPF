@@ -875,16 +875,22 @@ public class NumericUpDownCustom : Control
         // Format invalide (ex. : Format="x" en XAML) : repli sur le
         // nombre brut au lieu de planter au premier affichage
         // (v57, C5 — même garde que TimePickerCustom, RA5.8).
+        string texte;
         try
         {
-            _valueBox.Text = Format != null && FormatValide(Format)
+            texte = Format != null && FormatValide(Format)
                 ? Value.ToString(Format, CultureInfo.CurrentCulture)
                 : Value.ToString(CultureInfo.CurrentCulture);
         }
         catch (FormatException)
         {
-            _valueBox.Text = Value.ToString(CultureInfo.CurrentCulture);
+            texte = Value.ToString(CultureInfo.CurrentCulture);
         }
+        // Pose seulement sur changement (optimisation
+        // 2026-12-04, MAX-06) : en rafale de bindings, la même
+        // valeur formatée re-posée invalidait la mise en page
+        // du champ interne sans rien changer à l'écran.
+        if (_valueBox.Text != texte) _valueBox.Text = texte;
     }
 
     // Plafond de saisie du champ interne (v59, lot 3B) : 256
@@ -1180,6 +1186,11 @@ public class NumericUpDownCustom : Control
         // marque pas l'événement comme traité, pour que la molette
         // défile la page (le ScrollViewer parent) au lieu du nombre.
         if (!IsMouseWheelEnabled) return;
+        // Delta = 0 (molette sans cran) : avalé sans changement —
+        // le ScrollViewer de base défile d'un cran vers le haut
+        // sur Delta=0, et la pose ci-dessous décrémenterait
+        // (constat round 2, famille VAL-34/VIE-06).
+        if (e.Delta == 0) { e.Handled = true; return; }
         SetCurrentValue(ValueProperty, Value + (e.Delta > 0 ? Increment : -Increment));
         e.Handled = true;
     }

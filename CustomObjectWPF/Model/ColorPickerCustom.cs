@@ -1909,12 +1909,14 @@ public class ColorPickerCustom : Control
     // XAML — la frontière du Popup bloque AncestorType).
 
     // Template d'une pastille : ressource XAML
-    // ColorPickerPresetButtonTemplate du dictionnaire
-    // ColorPickerCustom.xaml (bordure PART_PresetBorder,
+    // ColorPickerPresetButtonTemplate, dans les
+    // ControlTemplate.Resources du template du contrôle
+    // (ColorPickerCustom.xaml — bordure PART_PresetBorder,
     // survol par trigger), partagée par toutes les pastilles.
-    // Résolue une fois par instance via TryFindResource (la
-    // ressource vit dans le dictionnaire du contrôle, fusionné
-    // par Generic.xaml — patron TagBoxCustom, lot 3D). Repli :
+    // Résolue une fois par instance : recherche dans l'arbre,
+    // puis via le style de thème (les clés string d'un
+    // dictionnaire de thème sont invisibles à TryFindResource,
+    // voir plus bas). Repli :
     // si un style consommateur remplace le dictionnaire sans
     // fournir la ressource, le même template est construit en
     // code (BuildPresetButtonTemplate, coins et survol figés
@@ -1941,6 +1943,18 @@ public class ColorPickerCustom : Control
         {
             trouvee = ressourcesTemplate["ColorPickerPresetButtonTemplate"];
         }
+        // Cause racine prouvée (2026-12-04, TPL-13 persistant) :
+        // SystemResources ne sert que les clés Type/ResourceKey —
+        // une clé string d'un dictionnaire de thème (Generic.xaml)
+        // est INVISIBLE à TryFindResource (source WPF
+        // SystemResources.FindResourceInternal : les clés string
+        // retournent null). La résolution multi-source ci-dessus
+        // échouait donc partout hors arbre logique, et le repli
+        // code était pris en silence. Le style de thème, lui, se
+        // résout par clé Type ; le template vit maintenant dans
+        // ses ControlTemplate.Resources, retrouvées ici — y
+        // compris avec un template consommateur.
+        trouvee ??= RessourceStyleTheme("ColorPickerPresetButtonTemplate");
         if (trouvee is Controls.ControlTemplate ressource)
         {
             _presetButtonTemplate = ressource;
@@ -1950,6 +1964,34 @@ public class ColorPickerCustom : Control
         return BuildPresetButtonTemplate(
             PresetSwatchCornerRadius,
             PresetSwatchHoverBorderBrush ?? Media.Brushes.Black);
+    }
+
+    // Retrouve une ressource string du dictionnaire de thème
+    // via le style de thème (clé Type, seule voie que
+    // SystemResources sert pour Generic.xaml) : ressources du
+    // style puis de son template, en suivant BasedOn. Sert de
+    // filet quand la recherche dans l'arbre ne voit pas le
+    // dictionnaire de thème (contrôle détaché, template
+    // consommateur). Voir PresetButtonTemplate.
+    private object? RessourceStyleTheme(string cle)
+    {
+        Style? style = TryFindResource(typeof(ColorPickerCustom)) as Style;
+        while (style != null)
+        {
+            if (style.Resources.Contains(cle)) return style.Resources[cle];
+            foreach (SetterBase sb in style.Setters)
+            {
+                if (sb is Setter setter
+                    && setter.Property == Controls.Control.TemplateProperty
+                    && setter.Value is Controls.ControlTemplate tpl
+                    && tpl.Resources.Contains(cle))
+                {
+                    return tpl.Resources[cle];
+                }
+            }
+            style = style.BasedOn;
+        }
+        return null;
     }
 
     /// <summary>

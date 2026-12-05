@@ -620,6 +620,7 @@ public class DatePickerCustom : Control
     private Controls.TextBox? _dateTextBox;
     private Controls.Button? _calendarButton;
     private Popup? _calendarPopup;
+    private bool _rendreFocusALaFermeture;
 
     // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
     // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
@@ -743,6 +744,13 @@ public class DatePickerCustom : Control
                 if (!c._displayDateExplicite) c.AlignDisplayDateWithSelectedDate();
                 c.RefreshCalendar();
             }
+            // Fermeture (round 2, PERSO-09) : si le focus clavier
+            // est dans le calendrier (Popup_Opened l'y met), il
+            // faut le rendre au champ quand la Popup se ferme —
+            // sinon l'élément focalisé quitte l'arbre et le
+            // focus retombe sur la fenêtre ou un voisin.
+            if (!(bool)e.NewValue)
+                c._rendreFocusALaFermeture = c._calendar?.IsKeyboardFocusWithin == true;
             if (!SilentUpdate.IsSilent)
             {
                 c.RaiseEvent(new RoutedEventArgs(
@@ -1033,7 +1041,16 @@ public class DatePickerCustom : Control
 
         // On se désabonne d'abord (sécurité si le template est réappliqué).
         if (_calendarButton != null) _calendarButton.Click -= OnButtonClick;
-        if (_calendar != null) _calendar.SelectedDatesChanged -= OnCalendarSelected;
+        if (_calendar != null)
+        {
+            _calendar.SelectedDatesChanged -= OnCalendarSelected;
+            _calendar.KeyDown -= OnCalendarKeyDown;
+        }
+        if (_calendarPopup != null)
+        {
+            _calendarPopup.Opened -= Popup_Opened;
+            _calendarPopup.Closed -= Popup_Closed;
+        }
         if (_dropBorder != null) _dropBorder.SizeChanged -= DropBorder_SizeChanged;
         if (_dateTextBox != null)
         {
@@ -1054,7 +1071,16 @@ public class DatePickerCustom : Control
         Grid? fieldGrid = GetTemplateChild("PART_FieldGrid") as Grid;
 
         if (_calendarButton != null) _calendarButton.Click += OnButtonClick;
-        if (_calendar != null) _calendar.SelectedDatesChanged += OnCalendarSelected;
+        if (_calendar != null)
+        {
+            _calendar.SelectedDatesChanged += OnCalendarSelected;
+            _calendar.KeyDown += OnCalendarKeyDown;
+        }
+        if (_calendarPopup != null)
+        {
+            _calendarPopup.Opened += Popup_Opened;
+            _calendarPopup.Closed += Popup_Closed;
+        }
         if (_dateTextBox != null)
         {
             _dateTextBox.LostFocus += OnTextBoxLostFocus;
@@ -1150,6 +1176,37 @@ public class DatePickerCustom : Control
 
     // Date choisie à la souris dans le calendrier : on la prend, on
     // ferme, et le focus revient dans le champ.
+    // Focus des popups (round 2, PERSO-09 ; patron ComboBox) :
+    // à l'ouverture, le focus clavier entre dans le calendrier
+    // (flèches et Échap y travaillent tout de suite) ; à la
+    // fermeture, il revient au champ de date si c'est le
+    // calendrier qui le détenait.
+    private void Popup_Opened(object? sender, EventArgs e)
+    {
+        _calendar?.Focus();
+    }
+
+    private void Popup_Closed(object? sender, EventArgs e)
+    {
+        if (_rendreFocusALaFermeture)
+        {
+            _rendreFocusALaFermeture = false;
+            if (_dateTextBox != null) _dateTextBox.Focus();
+            else Focus();
+        }
+    }
+
+    // Échap dans le calendrier : ferme sans changer la date
+    // (parité DatePicker de base). Le KeyDown du Calendar de
+    // base ne marque pas Échap traité ; ce handler d'instance
+    // le reçoit en bulle depuis l'élément focalisé.
+    private void OnCalendarKeyDown(object sender, KeyEventArgs e)
+    {
+        if (e.Key != Key.Escape) return;
+        SetCurrentValue(IsDropDownOpenProperty, false);
+        e.Handled = true;
+    }
+
     private void OnCalendarSelected(object? sender, SelectionChangedEventArgs e)
     {
         if (_calendar == null || _calendarPopup == null) return;
@@ -1215,6 +1272,12 @@ public class DatePickerCustom : Control
     // champ, voir CommitText).
     private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
     {
+        if (e.Key == Key.Escape && IsDropDownOpen)
+        {
+            SetCurrentValue(IsDropDownOpenProperty, false);
+            e.Handled = true;
+            return;
+        }
         if (e.Key != Key.Enter) return;
         if (_dateTextBox == null) return;
         CommitText();

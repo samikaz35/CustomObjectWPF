@@ -40,7 +40,7 @@ public sealed class Tpl08FilePickerTemplateXaml : ScenarioBase
     public override string Titre => "Lot 3 : FilePicker — template, parties, états, dialogue borné";
     public override string Controle => "FilePickerCustom";
     public override string Description =>
-        "Style par défaut (Generic.xaml, BasedOn Control, DefaultStyleKey) et parties PART_ trouvées ; " +
+        "Style par défaut (Generic.xaml, aucun BasedOn Control, DefaultStyleKey) et parties PART_ trouvées ; " +
         "liaisons TemplateBinding (fond/bordure/coins) et Text TwoWay PropertyChanged vers SelectedFilePath ; " +
         "texte d'aide visible si chemin vide, masqué sinon et en mode bouton seul ; langue FR/EN/DE " +
         "(bouton + aide, valeurs explicites gagnantes) ; IsEditable pilote IsReadOnly et la frappe met à " +
@@ -74,10 +74,16 @@ public sealed class Tpl08FilePickerTemplateXaml : ScenarioBase
         // ne remplit PAS la propriété Style (null sans style explicite) : on prouve le contrat réel —
         // le style de thème se résout par TryFindResource(type) et le template est appliqué.
         ctx.Verifier(picker.TryFindResource(picker.GetType()) is Style && picker.Template != null, "FilePicker : style/template par défaut absent");
-        ctx.Verifier(picker.Style!.BasedOn?.TargetType == typeof(Control),
-            "FilePicker : style par défaut non BasedOn Control");
-        ctx.Verifier(ReferenceEquals(picker.Style, picker.TryFindResource(typeof(FilePickerCustom))),
-            "FilePicker : style appliqué != style par défaut Generic.xaml (DefaultStyleKey)");
+        // Style (propriété) reste null sans style explicite : on lit le
+        // BasedOn sur le style de thème résolu, pas sur picker.Style
+        // (NRE du round 2, 2026-12-04). Le style FilePicker n'a aucun
+        // BasedOn : BasedOn {x:Type Control} lèverait au scellage
+        // (correctif 1) — l'assertion exige donc « pas Control ».
+        Style? styleTheme = picker.TryFindResource(typeof(FilePickerCustom)) as Style;
+        ctx.Verifier(styleTheme != null && styleTheme.BasedOn?.TargetType != typeof(Control),
+            "FilePicker : style par défaut BasedOn Control (interdit, correctif 1)");
+        ctx.Verifier(styleTheme != null && styleTheme.TargetType == typeof(FilePickerCustom),
+            "FilePicker : style de thème != FilePickerCustom (DefaultStyleKey)");
 
         Grid? fieldGrid = ValAide.Partie<Grid>(picker, "PART_FieldGrid");
         Border? glowBorder = ValAide.Partie<Border>(picker, "PART_GlowBorder");

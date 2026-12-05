@@ -286,8 +286,9 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
     public override string Description =>
         "Pattern de 100000 caractères : invalide proprement (Masque invalide / RegexError " +
         "explicite), sans compilation. Pattern de 4096 caractères : fonctionne. Texte de " +
-        "100001 caractères qui matcherait : invalide sans lancer le regex ; 100000 : " +
-        "valide. Champ vide avec masque : valide (sémantique documentée, inchangée). " +
+        "1000001 caractères qui matcherait : invalide sans lancer le regex ; 1000000 : " +
+        "valide (plafond texte 1M, contrat SEC-15 du 2026-12-04). Champ vide avec masque : " +
+        "valide (sémantique documentée, inchangée). " +
         "Pattern catastrophique : toujours borné par le timeout de 100 ms.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
@@ -316,12 +317,12 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         Exiger(tb.IsValid, "Pattern de 4096 caractères : 4096 'a' invalides, attendu valides (frontière)");
 
         tb.InputMask = "[a-z]+";
-        tb.Text = new string('a', 100001);
+        tb.Text = new string('a', 1_000_001);
         await ctx.PomperAsync();
-        Exiger(!tb.IsValid, "Texte de 100001 caractères qui matche : valide, attendu invalide (plafond texte)");
-        tb.Text = new string('a', 100000);
+        Exiger(!tb.IsValid, "Texte de 1000001 caractères qui matche : valide, attendu invalide (plafond texte 1M)");
+        tb.Text = new string('a', 1_000_000);
         await ctx.PomperAsync();
-        Exiger(tb.IsValid, "Texte de 100000 caractères qui matche : invalide, attendu valide (frontière)");
+        Exiger(tb.IsValid, "Texte de 1000000 caractères qui matche : invalide, attendu valide (frontière 1M)");
         tb.Text = string.Empty;
         await ctx.PomperAsync();
         Exiger(tb.IsValid, "Champ vide avec masque : invalide, attendu valide (vide = valide, documenté)");
@@ -342,10 +343,14 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         Exiger(pwd.RegexError != null && pwd.RegexError.Contains("4096"),
             $"PasswordBox RegexError « {pwd.RegexError} », attendu une mention du plafond 4096");
         pwd.CustomRegex = "[a-z]+";
-        pwd.Password = new string('a', 100001);
+        pwd.Password = new string('a', 1_000_001);
         await ctx.PomperAsync();
         Exiger(!pwd.IsValid && pwd.IsRegexValid,
-            "PasswordBox mot de passe de 100001 caractères : attendu invalide, pattern valide");
+            "PasswordBox mot de passe de 1000001 caractères : attendu invalide, pattern valide (plafond 1M)");
+        pwd.Password = new string('a', 1_000_000);
+        await ctx.PomperAsync();
+        Exiger(pwd.IsValid && pwd.IsRegexValid,
+            "PasswordBox mot de passe de 1000000 caractères : attendu valide (frontière 1M)");
         pwd.Password = string.Empty;
         await ctx.PomperAsync();
         Exiger(pwd.IsValid, "PasswordBox mot de passe vide : invalide, attendu valide (vide = valide)");
@@ -357,6 +362,15 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         await ctx.PomperAsync();
         Exiger(!reveal.IsValid && !reveal.IsRegexValid && reveal.RegexError != null && reveal.RegexError.Contains("4096"),
             $"PasswordReveal pattern trop long : IsValid={reveal.IsValid}, IsRegexValid={reveal.IsRegexValid}, RegexError « {reveal.RegexError} »");
+        reveal.CustomRegex = "[a-z]+";
+        reveal.Password = new string('a', 1_000_001);
+        await ctx.PomperAsync();
+        Exiger(!reveal.IsValid && reveal.IsRegexValid,
+            "PasswordReveal mot de passe de 1000001 caractères : attendu invalide, pattern valide (plafond 1M)");
+        reveal.Password = new string('a', 1_000_000);
+        await ctx.PomperAsync();
+        Exiger(reveal.IsValid && reveal.IsRegexValid,
+            "PasswordReveal mot de passe de 1000000 caractères : attendu valide (frontière 1M)");
         reveal.CustomRegex = null;
         reveal.Password = new string('a', 200000);
         await ctx.PomperAsync();
@@ -383,8 +397,9 @@ public sealed class Sec21FormatPlafond : ScenarioBase
     public override string Description =>
         "Format de 300 caractères : valeur effective tronquée à 256, affichage égal au " +
         "format tronqué. Format légitime « 0.00 » inchangé. Littéral coupé par la " +
-        "troncature : émis borné sans crash (.NET le tolère) ; format invalide « x » : " +
-        "repli sur le nombre brut.";
+        "troncature (guillemet non fermé) : repli sur le nombre brut (contrat FormatValide " +
+        "VAL-03, 2026-12-04 — avant, .NET émettait le littéral tronqué) ; format invalide " +
+        "« x » : même repli.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -415,8 +430,8 @@ public sealed class Sec21FormatPlafond : ScenarioBase
 
         num.Format = "'" + new string('a', 300);
         await ctx.PomperAsync();
-        Exiger(champ.Text == new string('a', 255),
-            $"Littéral coupé : champ {champ.Text.Length} caractères, attendu 255 (littéral borné, .NET le tolère)");
+        Exiger(champ.Text == 1.5.ToString(CultureInfo.CurrentCulture),
+            $"Littéral coupé : champ « {champ.Text} », attendu le nombre brut (guillemet non fermé -> repli FormatValide, VAL-03)");
 
         num.Format = "x";
         await ctx.PomperAsync();

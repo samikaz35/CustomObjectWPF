@@ -836,9 +836,31 @@ public class ListBoxCustom : Controls.ListBox
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         base.PrepareContainerForItemOverride(element, item);
-        if (element is ListBoxItem conteneur &&
-            TrouverBadgeItem(conteneur, creer: CheminBadgeNormalise() != null) is Border badge)
-            LierBadgeItem(badge, item);
+        if (element is ListBoxItem conteneur)
+        {
+            if (TrouverBadgeItem(conteneur, creer: CheminBadgeNormalise() != null) is Border badge)
+            {
+                LierBadgeItem(badge, item);
+            }
+            else if (CheminBadgeNormalise() != null)
+            {
+                // Filet (round 2, L4D-02/VAL-38) : le template de
+                // ligne n'était pas encore instancié à la
+                // préparation (itemRoot introuvable), donc
+                // aucune pastille n'a pu naître. Loaded garantit
+                // un conteneur connecté et mesuré : on relance
+                // alors la création + liaison des pastilles.
+                conteneur.Loaded -= ConteneurChargePastilles;
+                conteneur.Loaded += ConteneurChargePastilles;
+            }
+        }
+    }
+
+    private void ConteneurChargePastilles(object sender, RoutedEventArgs e)
+    {
+        if (sender is ListBoxItem conteneur)
+            conteneur.Loaded -= ConteneurChargePastilles;
+        RefreshItemBadges(relier: true);
     }
 
     /// <summary>ClearContainerForItemOverride(DependencyObject, object).</summary>
@@ -1228,8 +1250,22 @@ public class ListBoxCustom : Controls.ListBox
             // résolution directe ci-dessous donne la valeur (ou
             // rien), sans crash.
         }
+        // Transfert forcé (round 2, L4D-02/VAL-38) : le moteur
+        // attache normalement le Binding de façon synchrone
+        // (AttachToContext First), mais si l'attache a été
+        // différée (conteneur pas encore connecté), GetValue
+        // rend le FallbackValue (null) — indistinguable d'une
+        // valeur légitimement null. UpdateTarget force le
+        // transfert quand le Worker existe ; si la valeur lue
+        // reste null ou UnsetValue, on résout le chemin
+        // directement sur l'item : une valeur null légitime
+        // (NombreNonLus = null) résout null et la pastille
+        // reste cachée, une valeur réelle s'affiche tout de
+        // suite, et le callback du Binding prend le relais dès
+        // que le moteur évalue (INPC à chaud inclus).
+        BindingOperations.GetBindingExpression(badge, ItemBadgeTextInternalProperty)?.UpdateTarget();
         object? valeur = badge.GetValue(ItemBadgeTextInternalProperty);
-        if (ReferenceEquals(valeur, DependencyProperty.UnsetValue))
+        if (valeur == null || ReferenceEquals(valeur, DependencyProperty.UnsetValue))
         {
             valeur = EssayerResoudreValeurBadge(item, chemin, out object? resolue) ? resolue : null;
         }
@@ -1276,7 +1312,23 @@ public class ListBoxCustom : Controls.ListBox
                 LierBadgeItem(badge, item);
             }
             else
-                AppliquerBadgeItem(badge, badge.GetValue(ItemBadgeTextInternalProperty));
+            {
+                // Même auto-guérison que LierBadgeItem : si le
+                // Binding n'a rien livré (valeur null/UnsetValue
+                // alors qu'un chemin est posé), la résolution
+                // directe donne la valeur réelle au lieu de
+                // recacher une pastille qui devrait s'afficher.
+                object? valeur = badge.GetValue(ItemBadgeTextInternalProperty);
+                string? chemin = CheminBadgeNormalise();
+                if (chemin != null && (valeur == null
+                    || ReferenceEquals(valeur, DependencyProperty.UnsetValue)))
+                {
+                    object? item = ItemContainerGenerator.ItemFromContainer(conteneur);
+                    if (ReferenceEquals(item, DependencyProperty.UnsetValue)) item = null;
+                    valeur = EssayerResoudreValeurBadge(item, chemin, out object? resolue) ? resolue : null;
+                }
+                AppliquerBadgeItem(badge, valeur);
+            }
         }
     }
 
@@ -1297,6 +1349,11 @@ public class ListBoxCustom : Controls.ListBox
     // scrollbar, pas le reste.
     private void ListBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé : le OnMouseWheel natif du ScrollViewer
+        // interne ferait MouseWheelUp en bulle (Delta non < 0 =
+        // haut, sources WPF) — un Delta 0 ne défile rien
+        // (VAL-34/VIE-06, round 2).
+        if (e.Delta == 0) { e.Handled = true; return; }
         ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(this);
         if (scroll == null) return;
         WheelScrollHelper.ScrollInnerList(scroll, e);

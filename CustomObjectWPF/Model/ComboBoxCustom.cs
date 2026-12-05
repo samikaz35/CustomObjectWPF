@@ -2641,6 +2641,9 @@ public class ComboBoxCustom : Control
     // la molette, la page défile normalement.
     private void DropDownList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé : le OnMouseWheel natif du ScrollViewer
+        // de la liste ferait MouseWheelUp en bulle (VAL-34/VIE-06).
+        if (e.Delta == 0) { e.Handled = true; return; }
         if (_listBox == null) return;
         ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(_listBox);
         if (scroll == null) return;

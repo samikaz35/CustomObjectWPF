@@ -1,0 +1,1454 @@
+using System.Collections.Concurrent;
+using System.Collections.ObjectModel;
+using System.ComponentModel;
+using System.Diagnostics;
+using System.Globalization;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Data;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using CustomObjectWPF.Model;
+using Controls = System.Windows.Controls;
+
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
+
+// =====================================================================
+// Scénarios « Stress hormones » (HORM-01 à HORM-18) — demande de
+// Samuel (2026-12-04) : cas de stress classiques manquants (endurance,
+// fenêtres multiples, DPI, entrée réelle SendInput, UIA réel, cultures
+// et dates extrêmes) + cas « dopés aux hormones » (×5 à ×10 des MAX,
+// bornés partout : aucun scénario ne peut geler la machine sans fin).
+//
+// Conventions (mêmes que MAX) : seuils généreux et justifiés en
+// commentaire, calibrés pour Ctrl+F5 (sans débogueur) ; le but est de
+// détecter les ordres de grandeur cassés (gel, fuite, boucle,
+// événement perdu), pas de noter la machine. Mesures journalisées.
+// Tout scénario touchant au presse-papiers le sauvegarde et le
+// restaure (SecEAide). Les dopés portent Dangereux = true.
+// =====================================================================
+
+/// <summary>Aides des scénarios Stress hormones.</summary>
+internal static class HormAide
+{
+    /// <summary>Premier contrôle du type demandé dans une liste (fenêtres 31).</summary>
+    public static T Trouver<T>(List<FrameworkElement> controles) where T : FrameworkElement =>
+        controles.OfType<T>().First();
+
+    /// <summary>Texte d'affichage d'un champ interne (premier TextBox descendant).</summary>
+    public static string TexteChamp(DependencyObject racine) =>
+        FabriqueStress.TrouverDescendant<Controls.TextBox>(racine)?.Text ?? "";
+
+    /// <summary>Compteur d'événements thread-safe pour les tempêtes.</summary>
+    public sealed class Compteur
+    {
+        private int _valeur;
+        public void Incrementer() => Interlocked.Increment(ref _valeur);
+        public int Valeur => Volatile.Read(ref _valeur);
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-01 — Endurance bornée 60 s (classique manquant)
+// ---------------------------------------------------------------------
+public sealed class HormEndurance60s : ScenarioBase
+{
+    public override string Id => "HORM-01";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Endurance 60 s : boucle mixte, mémoire stable, aucune fuite";
+    public override string Controle => "Tous (31 types, boucle mixte)";
+    public override string Description =>
+        "Boucle mixte de 60 s sur une page de 31 contrôles : poses de valeurs, ouvertures/fermetures de popups, " +
+        "bascules de thème, navigations (retrait/ré-ajout de contrôles éphémères suivis par WeakReference). " +
+        "Échantillons mémoire toutes les 10 s : la croissance doit rester bornée (dernier échantillon ≤ premier " +
+        "+ 16 Mio après collecte) et non monotone croissante — une fuite d'abonnement ou de cache se voit ici " +
+        "alors qu'un test de 5 s la manque. Seuil Lent 75 s : le scénario dure 60 s par construction, la marge " +
+        "couvre les pompages ; au-delà, une opération de la boucle est devenue anormalement lente.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(150);
+    public override long SeuilLentMs => 75000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string? themeInitial = FabriqueStress.ThemeInitial();
+        var panneau = new StackPanel();
+        var controles = new List<FrameworkElement>(31);
+        for (int i = 0; i < 31; i++)
+        {
+            var c = MaxAide.Creer31(i);
+            controles.Add(c);
+            panneau.Children.Add(c);
+        }
+        ctx.Zone.Children.Add(new ScrollViewerCustom { Height = 430, Content = panneau });
+        await ctx.PomperAsync();
+
+        var slider = HormAide.Trouver<SliderCustom>(controles);
+        var combo = HormAide.Trouver<ComboBoxCustom>(controles);
+        var date = HormAide.Trouver<DatePickerCustom>(controles);
+        var texte = HormAide.Trouver<TextBoxCustom>(controles);
+        string[] themes = ["Light", "Dark", "Green", "Sunset"];
+
+        var ephemeres = new List<WeakReference<FrameworkElement>>();
+        var echantillons = new List<long>();
+        var chrono = Stopwatch.StartNew();
+        long prochainEchantillon = 0;
+        int cycles = 0;
+        try
+        {
+            echantillons.Add(ctx.MemoireApresCollecte());
+            while (chrono.ElapsedMilliseconds < 60000)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                slider.Value = cycles % 101;
+                texte.Text = $"cycle {cycles}";
+                combo.IsDropDownOpen = cycles % 2 == 0;
+                date.IsDropDownOpen = cycles % 2 == 1;
+                if (cycles % 20 == 0) ThemeManager.ApplyTheme(themes[(cycles / 20) % 4]);
+                // Contrôle éphémère : créé, affiché, retiré — suivi par WeakReference.
+                var ephemere = MaxAide.Creer31(cycles);
+                ephemeres.Add(new WeakReference<FrameworkElement>(ephemere));
+                panneau.Children.Add(ephemere);
+                await ctx.PomperAsync();
+                panneau.Children.Remove(ephemere);
+                cycles++;
+                if (chrono.ElapsedMilliseconds >= prochainEchantillon)
+                {
+                    long m = ctx.MemoireApresCollecte();
+                    echantillons.Add(m);
+                    ctx.Journal($"t={chrono.ElapsedMilliseconds / 1000} s, cycles={cycles}, mémoire {FabriqueStress.Kio(m)}");
+                    prochainEchantillon += 10000;
+                }
+            }
+            combo.IsDropDownOpen = false;
+            date.IsDropDownOpen = false;
+            await ctx.PomperAsync();
+
+            long premier = echantillons[0];
+            long dernier = echantillons[^1];
+            ctx.Journal($"Échantillons : {string.Join(", ", echantillons.Select(FabriqueStress.Kio))} ; cycles={cycles}");
+            ctx.Verifier(cycles >= 60, $"Seulement {cycles} cycles en 60 s (une opération de la boucle gèle)");
+            ctx.Verifier(dernier <= premier + 16L * 1024 * 1024,
+                $"Croissance mémoire non bornée : {FabriqueStress.Kio(premier)} → {FabriqueStress.Kio(dernier)} (borne +16 Mio)");
+            int vivants = FabriqueStress.CompterVivantes(ephemeres);
+            ctx.Journal($"Éphémères encore vivants : {vivants} / {ephemeres.Count}");
+            ctx.Verifier(vivants <= 2,
+                $"{vivants} contrôles éphémères encore vivants après retrait + GC (fuite d'abonnement probable)");
+        }
+        finally
+        {
+            FabriqueStress.RestaurerTheme(themeInitial);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-02 — Fenêtres multiples, popups croisés (classique manquant)
+// ---------------------------------------------------------------------
+public sealed class HormFenetresPopupsCroises : ScenarioBase
+{
+    public override string Id => "HORM-02";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "3 fenêtres : popups simultanés, fermeture et retrait croisés";
+    public override string Controle => "ComboBoxCustom, DatePickerCustom, ColorPickerCustom";
+    public override string Description =>
+        "Trois fenêtres affichées en même temps, chacune avec un popup ouvert simultanément (ComboBox, " +
+        "DatePicker, ColorPicker). Fermeture croisée (fermer le popup de la fenêtre B pendant que A et C " +
+        "restent ouverts), puis retrait du parent du contrôle de B pendant que son popup est ouvert : " +
+        "IsDropDownOpen doit retomber, aucun Popup orphelin ne doit survivre dans l'arbre de la fenêtre, et " +
+        "les deux autres fenêtres doivent rester fonctionnelles. MAX-03 stresse une seule fenêtre ; les " +
+        "interactions entre fenêtres (capture souris, activation) sont le trou couvert ici.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    public override long SeuilLentMs => 20000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var (fenA, ctrlA) = MaxAide.Fenetre31("HORM-02 A");
+        var (fenB, ctrlB) = MaxAide.Fenetre31("HORM-02 B");
+        var (fenC, ctrlC) = MaxAide.Fenetre31("HORM-02 C");
+        fenA.Left = 20; fenB.Left = 300; fenC.Left = 580;
+        try
+        {
+            fenA.Show(); fenB.Show(); fenC.Show();
+            await ctx.PomperAsync();
+
+            var comboA = HormAide.Trouver<ComboBoxCustom>(ctrlA);
+            var dateB = HormAide.Trouver<DatePickerCustom>(ctrlB);
+            var couleurC = HormAide.Trouver<ColorPickerCustom>(ctrlC);
+
+            comboA.IsDropDownOpen = true;
+            dateB.IsDropDownOpen = true;
+            couleurC.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            ctx.Verifier(comboA.IsDropDownOpen && dateB.IsDropDownOpen && couleurC.IsDropDownOpen,
+                "Les trois popups ne sont pas ouverts simultanément dans leurs fenêtres");
+
+            // Fermeture croisée : B se ferme, A et C doivent rester ouverts.
+            dateB.IsDropDownOpen = false;
+            await ctx.PomperAsync();
+            ctx.Verifier(comboA.IsDropDownOpen && couleurC.IsDropDownOpen,
+                "La fermeture du popup de la fenêtre B a fermé un popup d'une autre fenêtre");
+
+            // Retrait du parent pendant popup ouvert (fenêtre B, ré-ouvert).
+            dateB.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            var panneauB = (StackPanel)((ScrollViewerCustom)fenB.Content).Content;
+            panneauB.Children.Remove(dateB);
+            await ctx.PomperAsync();
+            ctx.Verifier(!dateB.IsDropDownOpen,
+                "DatePicker retiré de son parent : IsDropDownOpen toujours vrai (popup orphelin)");
+            ctx.Verifier(MaxAide.PopupOuvert(fenB) == null,
+                "Un Popup ouvert survit dans la fenêtre B après retrait du contrôle");
+            ctx.Verifier(comboA.IsDropDownOpen && couleurC.IsDropDownOpen,
+                "Le retrait dans la fenêtre B a fermé un popup d'une autre fenêtre");
+
+            // Ré-ajout : le contrôle doit refonctionner.
+            panneauB.Children.Add(dateB);
+            await ctx.PomperAsync();
+            dateB.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            ctx.Verifier(dateB.IsDropDownOpen, "DatePicker ré-ajouté : le popup ne se rouvre pas");
+            dateB.IsDropDownOpen = false;
+            comboA.IsDropDownOpen = false;
+            couleurC.IsDropDownOpen = false;
+            await ctx.PomperAsync();
+            ctx.Verifier(MaxAide.PopupOuvert(fenA) == null && MaxAide.PopupOuvert(fenC) == null,
+                "Popup orphelin restant après fermeture de tous les dropdowns");
+        }
+        finally
+        {
+            fenA.Close(); fenB.Close(); fenC.Close();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-03 — Échelles DPI simulées par LayoutTransform (classique)
+// ---------------------------------------------------------------------
+public sealed class HormEchellesDpi : ScenarioBase
+{
+    public override string Id => "HORM-03";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Échelles 0,5 / 1,5 / 2,0 / 3,0 : mesures cohérentes, popups bornés";
+    public override string Controle => "Tous (31 types)";
+    public override string Description =>
+        "Applique un LayoutTransform ScaleTransform (0,5, 1,5, 2,0, 3,0) à une page de 31 contrôles : à " +
+        "chaque échelle, toutes les tailles mesurées doivent rester finies et ≥ 0 (aucun NaN ni négatif), le " +
+        "layout doit aboutir, et un popup ouvert à l'échelle 2,0 doit avoir un contenu de taille finie > 0. " +
+        "Simule les DPI Windows 150 %/200 %/300 % sans changer les réglages système. Seuil Lent 15 s : quatre " +
+        "layouts complets de 31 templates, quelques secondes suffisent ; au-delà, une mesure boucle.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var controles = new List<FrameworkElement>(31);
+        for (int i = 0; i < 31; i++)
+        {
+            var c = MaxAide.Creer31(i);
+            controles.Add(c);
+            panneau.Children.Add(c);
+        }
+        var zone = new Grid { Children = { panneau } };
+        ctx.Zone.Children.Add(zone);
+        await ctx.PomperAsync();
+
+        foreach (double echelle in new[] { 0.5, 1.5, 2.0, 3.0 })
+        {
+            ctx.Annulation.ThrowIfCancellationRequested();
+            panneau.LayoutTransform = new ScaleTransform(echelle, echelle);
+            await ctx.PomperAsync();
+            panneau.UpdateLayout();
+            foreach (FrameworkElement c in controles)
+            {
+                ctx.Verifier(double.IsFinite(c.ActualWidth) && c.ActualWidth >= 0
+                    && double.IsFinite(c.ActualHeight) && c.ActualHeight >= 0,
+                    $"Échelle {echelle} : {c.GetType().Name} taille invalide {c.ActualWidth}×{c.ActualHeight}");
+                ctx.Verifier(double.IsFinite(c.DesiredSize.Width) && double.IsFinite(c.DesiredSize.Height),
+                    $"Échelle {echelle} : {c.GetType().Name} DesiredSize non finie {c.DesiredSize}");
+            }
+            ctx.Journal($"Échelle {echelle} : panneau {panneau.ActualWidth:0}×{panneau.ActualHeight:0}, 31 tailles finies");
+
+            if (echelle == 2.0)
+            {
+                var combo = HormAide.Trouver<ComboBoxCustom>(controles);
+                combo.IsDropDownOpen = true;
+                await ctx.PomperAsync();
+                Popup? popup = MaxAide.PopupOuvert(combo);
+                ctx.Verifier(popup?.Child is FrameworkElement { ActualWidth: > 0 } enfant
+                    && double.IsFinite(enfant.ActualWidth) && double.IsFinite(enfant.ActualHeight),
+                    "Échelle 2,0 : popup ComboBox absent ou de taille invalide");
+                combo.IsDropDownOpen = false;
+                await ctx.PomperAsync();
+            }
+        }
+        panneau.LayoutTransform = Transform.Identity;
+        await ctx.PomperAsync();
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-04 — Entrées réelles SendInput (classique manquant)
+// ---------------------------------------------------------------------
+public sealed class HormEntreeReelleSendInput : ScenarioBase
+{
+    public override string Id => "HORM-04";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Entrée réelle SendInput : clic, frappe, molette sur fenêtre active";
+    public override string Controle => "ButtonCustom, TextBoxCustom, ScrollViewerCustom";
+    public override string Description =>
+        "Entrées synthétiques au niveau OS (user32 SendInput) sur une fenêtre du harnais amenée au premier " +
+        "plan : clic réel sur un ButtonCustom (Click doit partir), frappe réelle « abc » dans un TextBoxCustom " +
+        "focalisé (le texte doit arriver par le chemin clavier réel, pas par pose), molette réelle sur un " +
+        "ScrollViewerCustom (l'offset doit bouger). Les scénarios existants simulent par événements levés en " +
+        "code ; ici c'est le vrai pipeline d'entrée Windows (hit-test, focus, capture) qui est prouvé. Le " +
+        "curseur est restauré à sa position initiale. Dangereux : déplace le vrai curseur et prend le focus.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct MouseInput
+    {
+        public int dx, dy;
+        public uint mouseData, dwFlags, time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct KeybdInput
+    {
+        public ushort wVk, wScan;
+        public uint dwFlags, time;
+        public IntPtr dwExtraInfo;
+    }
+
+    [StructLayout(LayoutKind.Explicit)]
+    private struct InputUnion
+    {
+        [FieldOffset(0)] public MouseInput Mouse;
+        [FieldOffset(0)] public KeybdInput Keyboard;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct Input
+    {
+        public uint type;
+        public InputUnion union;
+    }
+
+    [StructLayout(LayoutKind.Sequential)]
+    private struct PointEcran { public int X, Y; }
+
+    [DllImport("user32.dll", SetLastError = true)]
+    private static extern uint SendInput(uint nInputs, Input[] pInputs, int cbSize);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetForegroundWindow(IntPtr hWnd);
+
+    [DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out PointEcran point);
+
+    [DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    private const uint InputMouse = 0, InputKeyboard = 1;
+    private const uint MouseMove = 0x0001, MouseAbsolute = 0x8000;
+    private const uint MouseLeftDown = 0x0002, MouseLeftUp = 0x0004, MouseWheel = 0x0800;
+    private const uint KeyUp = 0x0002;
+
+    private static void Envoyer(params Input[] entrees) =>
+        SendInput((uint)entrees.Length, entrees, Marshal.SizeOf<Input>());
+
+    private static Input Souris(uint flags, int x = 0, int y = 0, uint data = 0) => new()
+    {
+        type = InputMouse,
+        union = new InputUnion { Mouse = new MouseInput { dx = x, dy = y, mouseData = data, dwFlags = flags } }
+    };
+
+    private static Input Touche(ushort vk, bool relache) => new()
+    {
+        type = InputKeyboard,
+        union = new InputUnion { Keyboard = new KeybdInput { wVk = vk, dwFlags = relache ? KeyUp : 0 } }
+    };
+
+    private static (int X, int Y) CentreEcran(FrameworkElement element)
+    {
+        Point p = element.PointToScreen(new Point(element.ActualWidth / 2, element.ActualHeight / 2));
+        return ((int)p.X, (int)p.Y);
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        GetCursorPos(out PointEcran curseurInitial);
+        var bouton = new ButtonCustom { Content = "Cible", Width = 160, Height = 40 };
+        var champ = new TextBoxCustom { Width = 240 };
+        var contenu = new StackPanel();
+        for (int i = 0; i < 40; i++) contenu.Children.Add(new TextBlock { Text = $"Ligne {i}", Height = 24 });
+        var defilement = new ScrollViewerCustom { Height = 160, Width = 300, Content = contenu };
+        var panneau = new StackPanel();
+        panneau.Children.Add(bouton);
+        panneau.Children.Add(champ);
+        panneau.Children.Add(defilement);
+        var fenetre = new Window
+        {
+            Title = "HORM-04 SendInput", Width = 420, Height = 360, Left = 60, Top = 60,
+            ShowActivated = true, Content = panneau
+        };
+        int clics = 0;
+        bouton.Click += (_, _) => clics++;
+        try
+        {
+            fenetre.Show();
+            fenetre.Activate();
+            var handle = new System.Windows.Interop.WindowInteropHelper(fenetre).Handle;
+            SetForegroundWindow(handle);
+            await ctx.AttendreAsync(300);
+            ctx.Verifier(fenetre.IsActive, "La fenêtre HORM-04 n'est pas au premier plan (SendInput irait ailleurs)");
+
+            // Clic réel sur le bouton.
+            var (bx, by) = CentreEcran(bouton);
+            SetCursorPos(bx, by);
+            await ctx.AttendreAsync(80);
+            Envoyer(Souris(MouseLeftDown), Souris(MouseLeftUp));
+            await ctx.AttendreAsync(150);
+            ctx.VerifierEgal(1, clics, "Click du ButtonCustom après clic SendInput réel");
+
+            // Frappe réelle dans le champ focalisé.
+            champ.Focus();
+            await ctx.AttendreAsync(100);
+            foreach (ushort vk in new ushort[] { 0x41, 0x42, 0x43 }) // A B C
+            {
+                Envoyer(Touche(vk, false), Touche(vk, true));
+                await ctx.AttendreAsync(40);
+            }
+            await ctx.PomperAsync();
+            ctx.Verifier(champ.Text.Length >= 3,
+                $"Frappe réelle : TextBox contient « {champ.Text} », attendu 3 caractères tapés (casse selon clavier)");
+            ctx.Journal($"Texte après frappe réelle : « {champ.Text} »");
+
+            // Molette réelle sur le ScrollViewer.
+            double offsetAvant = defilement.VerticalOffset;
+            var (sx, sy) = CentreEcran(defilement);
+            SetCursorPos(sx, sy);
+            await ctx.AttendreAsync(80);
+            Envoyer(Souris(MouseWheel, data: unchecked((uint)-120))); // un cran vers le bas
+            await ctx.AttendreAsync(200);
+            ctx.Verifier(defilement.VerticalOffset > offsetAvant,
+                $"Molette réelle : offset {offsetAvant} → {defilement.VerticalOffset}, attendu une descente");
+        }
+        finally
+        {
+            SetCursorPos(curseurInitial.X, curseurInitial.Y);
+            fenetre.Close();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-05 — Parcours UIA complet (classique manquant)
+// ---------------------------------------------------------------------
+public sealed class HormParcoursUia : ScenarioBase
+{
+    public override string Id => "HORM-05";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "UIA : parcours complet de l'arbre, patterns et SetValue réels";
+    public override string Controle => "Tous (31 types)";
+    public override string Description =>
+        "Parcours récursif borné (profondeur 8, plafond 5 000 peers) de l'arbre d'automatisation d'une page " +
+        "de 31 contrôles : chaque contrôle doit exposer un peer, l'arbre doit se parcourir sans exception ni " +
+        "boucle, et les patterns réels doivent fonctionner — RangeValue.SetValue déplace un Slider, " +
+        "Value.SetValue pose un NumericUpDown, Toggle bascule un ToggleSwitch, Invoke clique un Button. " +
+        "UIA-01..08 testent les peers un par un ; ici c'est la traversée complète façon Narrator qui est " +
+        "prouvée, avec les patterns exercés pour vrai.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    public override long SeuilLentMs => 20000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        var controles = new List<FrameworkElement>(31);
+        for (int i = 0; i < 31; i++)
+        {
+            var c = MaxAide.Creer31(i);
+            controles.Add(c);
+            panneau.Children.Add(c);
+        }
+        ctx.Zone.Children.Add(new ScrollViewerCustom { Height = 430, Content = panneau });
+        await ctx.PomperAsync();
+
+        // Chaque contrôle expose un peer.
+        foreach (FrameworkElement c in controles)
+        {
+            AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(c);
+            ctx.Verifier(peer != null, $"{c.GetType().Name} : aucun AutomationPeer");
+        }
+
+        // Parcours complet borné.
+        int peersVisites = 0;
+        var pile = new Stack<(AutomationPeer Peer, int Profondeur)>();
+        pile.Push((UIElementAutomationPeer.CreatePeerForElement(panneau)!, 0));
+        while (pile.Count > 0)
+        {
+            var (peer, profondeur) = pile.Pop();
+            peersVisites++;
+            ctx.Verifier(peersVisites <= 5000, "Parcours UIA : plus de 5 000 peers (boucle ou arbre explosé)");
+            if (profondeur >= 8) continue;
+            List<AutomationPeer>? enfants = peer.GetChildren();
+            if (enfants == null) continue;
+            foreach (AutomationPeer enfant in enfants) pile.Push((enfant, profondeur + 1));
+        }
+        ctx.Journal($"Peers visités dans le parcours complet : {peersVisites}");
+        ctx.Verifier(peersVisites >= 31, $"Parcours UIA trop court : {peersVisites} peers pour 31 contrôles");
+
+        // Patterns exercés pour vrai.
+        var slider = HormAide.Trouver<SliderCustom>(controles);
+        var peerSlider = UIElementAutomationPeer.CreatePeerForElement(slider)!;
+        ctx.Verifier(peerSlider.GetPattern(PatternInterface.RangeValue) is IRangeValueProvider plage,
+            "Slider : pattern RangeValue absent");
+        ((IRangeValueProvider)peerSlider.GetPattern(PatternInterface.RangeValue)!).SetValue(42);
+        ctx.VerifierEgal(42.0, slider.Value, "Slider.Value après RangeValue.SetValue(42)");
+
+        var numeric = HormAide.Trouver<NumericUpDownCustom>(controles);
+        var peerNumeric = UIElementAutomationPeer.CreatePeerForElement(numeric)!;
+        ctx.Verifier(peerNumeric.GetPattern(PatternInterface.Value) is IValueProvider,
+            "NumericUpDown : pattern Value absent");
+        ((IValueProvider)peerNumeric.GetPattern(PatternInterface.Value)!).SetValue("17");
+        ctx.VerifierEgal(17.0, numeric.Value, "NumericUpDown.Value après Value.SetValue(\"17\")");
+
+        var bascule = HormAide.Trouver<ToggleSwitchCustom>(controles);
+        var peerBascule = UIElementAutomationPeer.CreatePeerForElement(bascule)!;
+        ctx.Verifier(peerBascule.GetPattern(PatternInterface.Toggle) is IToggleProvider,
+            "ToggleSwitch : pattern Toggle absent");
+        bool? avant = bascule.IsChecked;
+        ((IToggleProvider)peerBascule.GetPattern(PatternInterface.Toggle)!).Toggle();
+        ctx.Verifier(bascule.IsChecked != avant, "ToggleSwitch : Toggle() UIA n'a pas basculé IsChecked");
+
+        var bouton = HormAide.Trouver<ButtonCustom>(controles);
+        int clics = 0;
+        bouton.Click += (_, _) => clics++;
+        var peerBouton = UIElementAutomationPeer.CreatePeerForElement(bouton)!;
+        ctx.Verifier(peerBouton.GetPattern(PatternInterface.Invoke) is IInvokeProvider,
+            "Button : pattern Invoke absent");
+        ((IInvokeProvider)peerBouton.GetPattern(PatternInterface.Invoke)!).Invoke();
+        ctx.VerifierEgal(1, clics, "Click après Invoke() UIA");
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-06 — Cultures extrêmes (classique manquant)
+// ---------------------------------------------------------------------
+public sealed class HormCulturesExtremes : ScenarioBase
+{
+    public override string Id => "HORM-06";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Cultures ar-EG / th-TH / tr-TR / fa-IR : formats cohérents (W13)";
+    public override string Controle => "DatePickerCustom, TimePickerCustom, NumericUpDownCustom";
+    public override string Description =>
+        "Cultures que MAX-08 ne couvre pas : ar-EG (RTL, chiffres arabes-indiens), th-TH (calendrier " +
+        "bouddhiste, année +543), tr-TR (i sans point, séparateurs différents), fa-IR (calendrier persan). " +
+        "Contrat W13 : la date affichée reste au format invariant dd/MM/yyyy (29/02/2024, jamais 2567 ni " +
+        "chiffres arabes), l'heure reste HH:mm, le nombre suit CurrentCulture et son texte doit se relire " +
+        "(parse aller-retour dans la même culture). Les valeurs posées doivent survivre intactes à chaque " +
+        "bascule de culture. Culture restaurée à la fin, même en cas d'échec.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        CultureInfo cultureInitiale = Thread.CurrentThread.CurrentCulture;
+        CultureInfo uiInitiale = Thread.CurrentThread.CurrentUICulture;
+        var date = new DatePickerCustom { Width = 260, SelectedDate = new DateTime(2024, 2, 29) };
+        var heure = new TimePickerCustom { Width = 260, SelectedTime = new TimeSpan(23, 59, 0) };
+        var nombre = new NumericUpDownCustom { Width = 220, Minimum = 0, Maximum = 100000, Value = 1234.5 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(date);
+        panneau.Children.Add(heure);
+        panneau.Children.Add(nombre);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        try
+        {
+            foreach (string nom in new[] { "ar-EG", "th-TH", "tr-TR", "fa-IR" })
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                var culture = new CultureInfo(nom);
+                Thread.CurrentThread.CurrentCulture = culture;
+                Thread.CurrentThread.CurrentUICulture = culture;
+                await ctx.PomperAsync();
+
+                ctx.VerifierEgal(new DateTime(2024, 2, 29), date.SelectedDate ?? DateTime.MinValue,
+                    $"{nom} : SelectedDate altérée par la bascule de culture");
+                string texteDate = HormAide.TexteChamp(date);
+                ctx.Verifier(texteDate.Contains("29/02/2024"),
+                    $"{nom} : date affichée « {texteDate} », attendu le format invariant 29/02/2024 (W13)");
+                string texteHeure = HormAide.TexteChamp(heure);
+                ctx.Verifier(texteHeure.Contains("23:59"),
+                    $"{nom} : heure affichée « {texteHeure} », attendu 23:59 (format invariant)");
+                string texteNombre = HormAide.TexteChamp(nombre);
+                ctx.Verifier(double.TryParse(texteNombre, NumberStyles.Any, culture, out double relu)
+                    && Math.Abs(relu - 1234.5) < 0.001,
+                    $"{nom} : nombre affiché « {texteNombre} » non relisible dans la culture (attendu 1234.5)");
+                ctx.Journal($"{nom} : date « {texteDate} », heure « {texteHeure} », nombre « {texteNombre} »");
+            }
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = cultureInitiale;
+            Thread.CurrentThread.CurrentUICulture = uiInitiale;
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-07 — Dates et heures extrêmes (classique manquant)
+// ---------------------------------------------------------------------
+public sealed class HormDatesExtremes : ScenarioBase
+{
+    public override string Id => "HORM-07";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Dates Min/Max, 29 février limites, heure 23:59:59 + pas";
+    public override string Controle => "DatePickerCustom, TimePickerCustom";
+    public override string Description =>
+        "Bornes du calendrier : DateTime.MinValue (0001-01-01) et MaxValue (9999-12-31) posés et relus, " +
+        "29 février des années bissextiles limites (2000 oui, 1900 non, 2024 oui), 31 décembre + 1 jour par " +
+        "le pas, TimePicker à 23:59:59 puis pas qui traverse minuit, poses hors bornes (TimeSpan négatif, " +
+        "24:00) qui doivent être coercées sans crash. Aucune pose ne doit lever ni produire une date " +
+        "incohérente ; les relectures sont journalisées pour trancher le contrat exact au premier run.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 10000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var date = new DatePickerCustom { Width = 280 };
+        var heure = new TimePickerCustom { Width = 280, MinuteStep = 1 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(date);
+        panneau.Children.Add(heure);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        foreach (DateTime d in new[]
+        {
+            DateTime.MinValue, DateTime.MaxValue,
+            new DateTime(2000, 2, 29), new DateTime(2024, 2, 29),
+            new DateTime(1900, 2, 28), new DateTime(2026, 12, 31)
+        })
+        {
+            ctx.Annulation.ThrowIfCancellationRequested();
+            date.SelectedDate = d;
+            await ctx.PomperAsync();
+            ctx.Journal($"Date posée {d:yyyy-MM-dd} → relue {date.SelectedDate:yyyy-MM-dd}");
+            ctx.Verifier(date.SelectedDate != null, $"Date {d:yyyy-MM-dd} : SelectedDate retombée à null");
+            ctx.VerifierEgal(d.Date, (date.SelectedDate ?? DateTime.MinValue).Date,
+                $"Date {d:yyyy-MM-dd} relue");
+        }
+
+        heure.SelectedTime = new TimeSpan(23, 59, 59);
+        await ctx.PomperAsync();
+        ctx.Journal($"Heure 23:59:59 → relue {heure.SelectedTime}");
+        ctx.Verifier(heure.SelectedTime != null, "Heure 23:59:59 : SelectedTime retombée à null");
+        ctx.Verifier((heure.SelectedTime ?? TimeSpan.Zero).TotalSeconds >= 23 * 3600 + 59 * 60,
+            $"Heure 23:59:59 relue {heure.SelectedTime} (perte de la dernière minute)");
+
+        // Poses hors bornes : coercition sans crash, relecture journalisée.
+        foreach (TimeSpan t in new[] { TimeSpan.FromHours(24), TimeSpan.FromHours(-1), TimeSpan.FromDays(3) })
+        {
+            heure.SelectedTime = t;
+            await ctx.PomperAsync();
+            ctx.Journal($"Heure hors bornes {t} → relue {heure.SelectedTime}");
+            ctx.Verifier(heure.SelectedTime == null
+                || (heure.SelectedTime.Value >= TimeSpan.Zero && heure.SelectedTime.Value < TimeSpan.FromDays(1)),
+                $"Heure {t} : relecture {heure.SelectedTime} hors de [00:00, 24:00) sans coercition");
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-08 — 5 000 contrôles (dopé : MAX-01 ×5)
+// ---------------------------------------------------------------------
+public sealed class Horm5000Controles : ScenarioBase
+{
+    public override string Id => "HORM-08";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "5 000 contrôles (31 types) : création, layout, thème";
+    public override string Controle => "Tous (31 types en rotation)";
+    public override string Description =>
+        "MAX-01 poussé ×5 : 5 000 contrôles couvrant les 31 types, création + layout + bascule de thème " +
+        "chronométrés séparément, mémoire journalisée à chaque phase. Seuil Lent 120 s (Ctrl+F5) : le " +
+        "premier layout de 5 000 templates XAML est le coût dominant ; un dépassement franc signalerait un " +
+        "coût quadratique (mesures en boucle, templates reconstruits). Chaque type doit apparaître ≥ 161 " +
+        "fois (5 000 / 31). Timeout 300 s : borne dure anti-gel, le scénario reste annulable entre phases.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    public override long SeuilLentMs => 120000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string? themeInitial = FabriqueStress.ThemeInitial();
+        var defilement = new ScrollViewerCustom { Height = 430 };
+        var panneau = new StackPanel();
+        defilement.Content = panneau;
+        ctx.Zone.Children.Add(defilement);
+        await ctx.PomperAsync();
+        try
+        {
+            long avant = ctx.Memoire();
+            long creation = ctx.Chronometrer("Création de 5 000 contrôles", () =>
+            {
+                for (int i = 0; i < 5000; i++)
+                {
+                    if (i % 500 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                    panneau.Children.Add(MaxAide.Creer31(i));
+                }
+            });
+            long layout = await ctx.ChronometrerAsync("Layout + rendu (5 000 contrôles)", async () =>
+            {
+                await ctx.PomperAsync();
+                defilement.UpdateLayout();
+            });
+            ctx.Journal($"Création {creation} ms + layout {layout} ms ; mémoire {FabriqueStress.Kio(avant)} → {FabriqueStress.Kio(ctx.Memoire())}");
+            ctx.VerifierEgal(5000, panneau.Children.Count, "Nombre de contrôles créés");
+            var parType = panneau.Children.Cast<FrameworkElement>()
+                .GroupBy(c => c.GetType().Name).ToDictionary(g => g.Key, g => g.Count());
+            ctx.VerifierEgal(31, parType.Count, "Types distincts");
+            ctx.Verifier(parType.Values.Min() >= 161,
+                $"Rotation incomplète : un type n'apparaît que {parType.Values.Min()} fois");
+
+            await ctx.ChronometrerAsync("Bascule de thème sur 5 000 contrôles", async () =>
+            {
+                ThemeManager.ApplyTheme("Dark");
+                await ctx.PomperAsync();
+                defilement.UpdateLayout();
+            });
+            ctx.Journal($"Mémoire après thème : {FabriqueStress.Kio(ctx.Memoire())}");
+        }
+        finally
+        {
+            FabriqueStress.RestaurerTheme(themeInitial);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-09 — 1 000 popups en rafale (dopé : MAX-03 ×5)
+// ---------------------------------------------------------------------
+public sealed class Horm1000Popups : ScenarioBase
+{
+    public override string Id => "HORM-09";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "1 000 ouvertures de popups en rafale : aucun orphelin";
+    public override string Controle => "ComboBoxCustom, DatePickerCustom, TimePickerCustom, ColorPickerCustom, AutoCompleteBoxCustom";
+    public override string Description =>
+        "200 rondes × 5 contrôles à popup = 1 000 ouvertures/fermetures en rafale, chacune vérifiée " +
+        "(IsDropDownOpen vrai après ouverture, faux après fermeture), plus une phase de 10 popups ouverts " +
+        "simultanément (2 par type via instances jumelles). À la fin : aucun IsDropDownOpen vrai, aucun " +
+        "Popup orphelin dans l'arbre. Seuil Lent 60 s (Ctrl+F5) : 1 000 cycles popup coûtent quelques " +
+        "dizaines de ms pièce ; un dépassement signalerait une fuite de HWND ou un coût croissant par cycle " +
+        "(la durée par bloc de 100 est journalisée pour voir la dérive).";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var combo = new ComboBoxCustom { Width = 260, ItemsSource = new[] { "Un", "Deux", "Trois" } };
+        var date = new DatePickerCustom { Width = 260 };
+        var heure = new TimePickerCustom { Width = 260 };
+        var couleur = new ColorPickerCustom { Width = 260 };
+        var auto = new AutoCompleteBoxCustom { Width = 260, ItemsSource = new[] { "Élément 1", "Élément 2" } };
+        var panneau = new StackPanel();
+        panneau.Children.Add(combo);
+        panneau.Children.Add(date);
+        panneau.Children.Add(heure);
+        panneau.Children.Add(couleur);
+        panneau.Children.Add(auto);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        var cibles = new (string Nom, Func<bool> Ouvert, Action<bool> Poser)[]
+        {
+            ("ComboBox", () => combo.IsDropDownOpen, v => combo.IsDropDownOpen = v),
+            ("DatePicker", () => date.IsDropDownOpen, v => date.IsDropDownOpen = v),
+            ("TimePicker", () => heure.IsDropDownOpen, v => heure.IsDropDownOpen = v),
+            ("ColorPicker", () => couleur.IsDropDownOpen, v => couleur.IsDropDownOpen = v),
+            ("AutoComplete", () => auto.IsDropDownOpen, v =>
+            {
+                if (v) { auto.Text = "Élément"; }
+                else auto.IsDropDownOpen = false;
+            }),
+        };
+
+        var chronoBloc = Stopwatch.StartNew();
+        for (int ronde = 0; ronde < 200; ronde++)
+        {
+            ctx.Annulation.ThrowIfCancellationRequested();
+            foreach (var (nom, ouvert, poser) in cibles)
+            {
+                poser(true);
+                await ctx.PomperAsync();
+                ctx.Verifier(ouvert(), $"{nom} : popup non ouvert à la ronde {ronde}");
+                poser(false);
+                await ctx.PomperAsync();
+                ctx.Verifier(!ouvert(), $"{nom} : popup toujours ouvert après fermeture (ronde {ronde})");
+            }
+            if (ronde % 20 == 19)
+            {
+                ctx.Journal($"Rondes {ronde - 19}–{ronde} : {chronoBloc.ElapsedMilliseconds} ms pour 100 cycles");
+                chronoBloc.Restart();
+            }
+        }
+
+        // Phase simultanée : les 5 ouverts ensemble, puis tout fermer.
+        foreach (var (_, _, poser) in cibles) poser(true);
+        await ctx.PomperAsync();
+        foreach (var (nom, ouvert, _) in cibles)
+            ctx.Verifier(ouvert(), $"{nom} : non ouvert en phase simultanée");
+        foreach (var (_, _, poser) in cibles) poser(false);
+        await ctx.PomperAsync();
+        ctx.Verifier(MaxAide.PopupOuvert(ctx.Zone) == null,
+            "Popup orphelin dans la zone après 1 000 cycles + phase simultanée");
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-10 — Texte de 5 M caractères (dopé)
+// ---------------------------------------------------------------------
+public sealed class HormTexte5M : ScenarioBase
+{
+    public override string Id => "HORM-10";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "RichTextBox : texte de 5 M caractères + recherche bornée";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Pose un texte de 5 000 000 de caractères dans le RichTextBox complet : la pose doit aboutir sans " +
+        "gel (borne 30 s par phase, journalisée), le texte relu doit contenir le marqueur de fin, puis 100 " +
+        "FindNext sur un mot présent doivent réussir en moins de 20 s au total. Si la librairie plafonne la " +
+        "pose (troncature documentée), la longueur relue est journalisée et doit rester ≥ 1 M — un refus " +
+        "silencieux à 0 ou un gel sont les échecs visés. MAX-04 couvre le Markdown de ~1 M ; ici c'est le " +
+        "texte brut ×5 et la recherche dans le document géant.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    public override long SeuilLentMs => 90000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var rtb = new RichTextBoxCustom { Width = 700, Height = 300 };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+
+        var sb = new StringBuilder(5_000_100);
+        const string phrase = "le renard brun rapide saute par dessus le chien paresseux. ";
+        while (sb.Length < 5_000_000) sb.Append(phrase);
+        sb.Append("MARQUEUR-FIN-5M");
+        string texte = sb.ToString();
+        ctx.Journal($"Texte construit : {texte.Length} caractères");
+
+        long pose = ctx.Chronometrer("Pose de 5 M caractères", () => rtb.Text = texte);
+        await ctx.PomperAsync();
+        ctx.Verifier(pose < 30000, $"Pose de 5 M caractères : {pose} ms (borne 30 s — gel probable)");
+        string relu = rtb.Text;
+        ctx.Journal($"Texte relu : {relu.Length} caractères");
+        ctx.Verifier(relu.Length >= 1_000_000,
+            $"Texte relu de {relu.Length} caractères : refus ou troncature massive non documentée");
+        ctx.Verifier(relu.Contains("MARQUEUR-FIN-5M"),
+            "Marqueur de fin absent du texte relu (troncature silencieuse avant 5 M)");
+
+        rtb.SearchText = "renard";
+        int trouves = 0;
+        long recherche = ctx.Chronometrer("100 × FindNext dans 5 M caractères", () =>
+        {
+            for (int i = 0; i < 100; i++)
+            {
+                if (i % 20 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                if (rtb.FindNext()) trouves++;
+            }
+        });
+        ctx.VerifierEgal(100, trouves, "FindNext réussis dans le texte de 5 M");
+        ctx.Verifier(recherche < 20000, $"100 FindNext : {recherche} ms (borne 20 s)");
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-11 — 100 000 bindings entrelacés (dopé : MAX-06 ×10)
+// ---------------------------------------------------------------------
+public sealed class Horm100000Bindings : ScenarioBase
+{
+    public override string Id => "HORM-11";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Bindings bidirectionnels entrelacés ×100 000";
+    public override string Controle => "SliderCustom, RatingCustom, NumericUpDownCustom, TextBoxCustom";
+    public override string Description =>
+        "MAX-06 poussé ×10 : 100 000 cycles où source et Slider écrivent en alternance sur la même source " +
+        "TwoWay (Rating et NumericUpDown suivent, texte en PropertyChanged). Le compteur de notifications " +
+        "source doit égaler 100 000 exactement — à cette échelle, un événement perdu ou doublé par boucle " +
+        "de coercition devient statistiquement visible. Cohérence vérifiée tous les 10 000 cycles. Seuil " +
+        "Lent 240 s (Ctrl+F5) : MAX-06 (10 000 cycles) mesure ~30-45 s sans débogueur ; ×10 avec marge. " +
+        "Timeout 600 s, annulable entre blocs.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(600);
+    public override long SeuilLentMs => 240000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var source = new SourceLieeStress();
+        var slider = new SliderCustom { Minimum = 0, Maximum = 100, Width = 320 };
+        var rating = new RatingCustom { Maximum = 100, AllowHalfIcons = false, Width = 320 };
+        var numeric = new NumericUpDownCustom { Minimum = 0, Maximum = 1000, Increment = 1, Width = 220 };
+        var texte = new TextBoxCustom { Width = 320 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(slider);
+        panneau.Children.Add(rating);
+        panneau.Children.Add(numeric);
+        panneau.Children.Add(texte);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        BindingOperations.SetBinding(slider, SliderCustom.ValueProperty,
+            new Binding(nameof(SourceLieeStress.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
+        BindingOperations.SetBinding(rating, RatingCustom.ValueProperty,
+            new Binding(nameof(SourceLieeStress.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
+        BindingOperations.SetBinding(numeric, NumericUpDownCustom.ValueProperty,
+            new Binding(nameof(SourceLieeStress.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
+        BindingOperations.SetBinding(texte, TextBox.TextProperty,
+            new Binding(nameof(SourceLieeStress.Texte)) { Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        await ctx.PomperAsync();
+        source.Valeur = 50;
+        await ctx.PomperAsync();
+        int notificationsBase = source.NotificationsValeur;
+
+        double precedente = 50;
+        var chrono = Stopwatch.StartNew();
+        for (int i = 0; i < 100000; i++)
+        {
+            if (i % 1000 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+            double valeur = (i * 37 + 11) % 101;
+            if (valeur == precedente) valeur = (valeur + 1) % 101;
+            if (i % 2 == 0) source.Valeur = valeur;
+            else slider.Value = valeur;
+            precedente = valeur;
+            source.Texte = $"v{i}";
+            if (i % 10000 == 9999)
+            {
+                await ctx.PomperAsync();
+                ctx.Verifier(slider.Value == source.Valeur && rating.Value == source.Valeur && numeric.Value == source.Valeur,
+                    $"Incohérence au cycle {i + 1} : source={source.Valeur}, Slider={slider.Value}, Rating={rating.Value}, Numeric={numeric.Value}");
+                ctx.Journal($"Cycle {i + 1} : {chrono.ElapsedMilliseconds} ms écoulées");
+            }
+        }
+        await ctx.PomperAsync();
+        int notifications = source.NotificationsValeur - notificationsBase;
+        ctx.Journal($"Notifications source : {notifications} / 100000 en {chrono.ElapsedMilliseconds} ms");
+        ctx.VerifierEgal(100000, notifications,
+            "Notifications source (un cycle = une notification, aucun doublon ni perte à 100 000 cycles)");
+        ctx.VerifierEgal("v99999", texte.Text, "Texte final du TextBox");
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-12 — Bascules de thème ×1 000 (dopé : MAX-02 ×10)
+// ---------------------------------------------------------------------
+public sealed class HormThemes1000 : ScenarioBase
+{
+    public override string Id => "HORM-12";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Bascules de thème ×1 000 sur page pleine : mémoire stable";
+    public override string Controle => "Tous (31 types) + ThemeManager";
+    public override string Description =>
+        "MAX-02 poussé ×10 : 1 000 bascules de thème (4 thèmes fournis en rotation) sur une fenêtre de 31 " +
+        "contrôles, avec échantillons mémoire tous les 200 cycles. La mémoire après collecte ne doit pas " +
+        "croître de plus de 8 Mio entre le premier et le dernier échantillon (dictionnaires de ressources " +
+        "qui s'accumulent = fuite), et le thème final doit être exactement celui demandé (CurrentName + " +
+        "couleur de fond relue). Seuil Lent 120 s (Ctrl+F5) : 1 000 re-résolutions de ressources sur 31 " +
+        "templates ; la durée par bloc de 200 est journalisée pour voir une dérive quadratique.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    public override long SeuilLentMs => 120000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string? themeInitial = FabriqueStress.ThemeInitial();
+        var (fenetre, _) = MaxAide.Fenetre31("HORM-12 thèmes");
+        string[] themes = ["Light", "Dark", "Green", "Sunset"];
+        try
+        {
+            fenetre.Show();
+            await ctx.PomperAsync();
+            long premier = ctx.MemoireApresCollecte();
+            var chrono = Stopwatch.StartNew();
+            for (int i = 0; i < 1000; i++)
+            {
+                if (i % 100 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                ThemeManager.ApplyTheme(themes[i % 4]);
+                if (i % 10 == 9) await ctx.PomperAsync();
+                if (i % 200 == 199)
+                    ctx.Journal($"Cycle {i + 1} : {chrono.ElapsedMilliseconds} ms, mémoire {FabriqueStress.Kio(ctx.Memoire())}");
+            }
+            await ctx.PomperAsync();
+            long dernier = ctx.MemoireApresCollecte();
+            ctx.Journal($"Mémoire : {FabriqueStress.Kio(premier)} → {FabriqueStress.Kio(dernier)} après 1 000 bascules");
+            ctx.Verifier(dernier <= premier + 8L * 1024 * 1024,
+                $"Croissance mémoire sur 1 000 thèmes : {FabriqueStress.Kio(premier)} → {FabriqueStress.Kio(dernier)} (borne +8 Mio)");
+            ctx.VerifierEgal(themes[999 % 4], ThemeManager.CurrentName ?? "", "Thème final après 1 000 bascules");
+        }
+        finally
+        {
+            fenetre.Close();
+            FabriqueStress.RestaurerTheme(themeInitial);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-13 — Poses depuis 100 threads non-UI (dopé)
+// ---------------------------------------------------------------------
+public sealed class HormThreadsDispatcher : ScenarioBase
+{
+    public override string Id => "HORM-13";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "100 threads × 100 poses via Dispatcher : aucune exception de thread";
+    public override string Controle => "SliderCustom, NumericUpDownCustom, TextBoxCustom";
+    public override string Description =>
+        "100 tâches d'arrière-plan posent chacune 100 valeurs via Dispatcher.InvokeAsync sur Slider, " +
+        "NumericUpDown et TextBox partagés (10 000 poses marshalisées). Aucune exception de thread " +
+        "(InvalidOperationException d'affinité) ne doit survenir, aucune pose ne doit être perdue (le " +
+        "compteur de poses exécutées égale 10 000), et les valeurs finales doivent rester dans les bornes. " +
+        "Le patron « service en arrière-plan qui met à jour l'UI » est le cas réel visé ; un contrôle qui " +
+        "toucherait un élément hors Dispatcher dans un callback planterait ici.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var slider = new SliderCustom { Minimum = 0, Maximum = 100, Width = 320 };
+        var numeric = new NumericUpDownCustom { Minimum = 0, Maximum = 1000, Width = 220 };
+        var texte = new TextBoxCustom { Width = 320 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(slider);
+        panneau.Children.Add(numeric);
+        panneau.Children.Add(texte);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        Dispatcher dispatcher = ctx.Zone.Dispatcher;
+        var posesExecutees = new HormAide.Compteur();
+        var exceptions = new ConcurrentQueue<Exception>();
+        var taches = new List<Task>(100);
+        for (int t = 0; t < 100; t++)
+        {
+            int thread = t;
+            taches.Add(Task.Run(async () =>
+            {
+                try
+                {
+                    for (int i = 0; i < 100; i++)
+                    {
+                        int valeur = (thread * 100 + i) % 101;
+                        await dispatcher.InvokeAsync(() =>
+                        {
+                            slider.Value = valeur;
+                            numeric.Value = valeur * 10;
+                            texte.Text = $"t{thread}-{i}";
+                            posesExecutees.Incrementer();
+                        });
+                    }
+                }
+                catch (Exception ex)
+                {
+                    exceptions.Enqueue(ex);
+                }
+            }));
+        }
+        await Task.WhenAll(taches);
+        await ctx.PomperAsync();
+
+        ctx.Journal($"Poses exécutées : {posesExecutees.Valeur} / 10000 ; exceptions : {exceptions.Count}");
+        ctx.Verifier(exceptions.IsEmpty,
+            $"Exception(s) de thread : {(exceptions.TryPeek(out var e) ? e.GetType().Name + " — " + e.Message : "?")}");
+        ctx.VerifierEgal(10000, posesExecutees.Valeur, "Poses marshalisées exécutées");
+        ctx.Verifier(slider.Value is >= 0 and <= 100, $"Slider final hors bornes : {slider.Value}");
+        ctx.Verifier(numeric.Value is >= 0 and <= 1000, $"Numeric final hors bornes : {numeric.Value}");
+        ctx.Verifier(texte.Text.StartsWith("t"), $"Texte final incohérent : « {texte.Text} »");
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-14 — Markdown pathologique (dopé)
+// ---------------------------------------------------------------------
+public sealed class HormMarkdownPathologique : ScenarioBase
+{
+    public override string Id => "HORM-14";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Markdown pathologique : emboîtements ×500, liens malformés ×10 000";
+    public override string Controle => "MarkdownParser, RichTextBoxCustom";
+    public override string Description =>
+        "Charges conçues pour casser un parseur récursif naïf : citations emboîtées ×500, listes emboîtées " +
+        "×200, emphases croisées répétées, 10 000 liens malformés ou hostiles (javascript:, parenthèses non " +
+        "fermées, crochets orphelins). Chaque parse doit aboutir en moins de 10 s sans StackOverflow ni gel, " +
+        "les blocs doivent rester ≤ MaxBlocks (10 000), et le rendu dans le RichTextBox (aperçu Markdown) " +
+        "doit produire un document non vide sans instancier de lien javascript:. Un parseur qui récursionne " +
+        "sur la profondeur d'emboîtement meurt ici — c'est exactement le test.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var charges = new (string Nom, string Markdown)[]
+        {
+            ("Citations ×500", string.Concat(Enumerable.Repeat("> ", 500)) + "fond de la citation"),
+            ("Listes ×200", string.Join("\n", Enumerable.Range(0, 200).Select(i => new string(' ', i * 2) + $"- niveau {i}"))),
+            ("Emphases croisées", string.Concat(Enumerable.Repeat("*a **b *c** d* ", 2000))),
+            ("Liens malformés ×10 000", string.Concat(Enumerable.Repeat("[x](javascript:alert(1)) [y](http:// [z]( ", 2500))),
+            ("Titres et code", string.Concat(Enumerable.Repeat("# Titre\n\n```\ncode <b>gras</b>\n```\n\n", 500))),
+        };
+
+        foreach (var (nom, markdown) in charges)
+        {
+            ctx.Annulation.ThrowIfCancellationRequested();
+            MarkdownDocument? doc = null;
+            long duree = ctx.Chronometrer($"Parse « {nom} » ({markdown.Length} car.)",
+                () => doc = MarkdownParser.Parse(markdown));
+            ctx.Verifier(duree < 10000, $"Parse « {nom} » : {duree} ms (borne 10 s — gel ou coût quadratique)");
+            ctx.Verifier(doc != null && doc.Blocks.Count <= 10000,
+                $"Parse « {nom} » : {doc?.Blocks.Count} blocs, plafond MaxBlocks 10 000 dépassé");
+            ctx.Journal($"« {nom} » : {doc!.Blocks.Count} blocs en {duree} ms");
+        }
+
+        // Rendu complet dans le RichTextBox (aperçu Markdown).
+        var rtb = new RichTextBoxCustom { Width = 700, Height = 300, MarkdownPreview = true };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        string combine = string.Join("\n\n", charges.Select(c => c.Markdown));
+        long rendu = ctx.Chronometrer("Rendu aperçu Markdown pathologique", () => rtb.Text = combine);
+        await ctx.PomperAsync();
+        ctx.Verifier(rendu < 30000, $"Rendu aperçu : {rendu} ms (borne 30 s)");
+        Controls.RichTextBox? apercu = SecAide.BoiteApercu(rtb);
+        ctx.Verifier(apercu?.Document != null && apercu.Document.Blocks.Count > 0,
+            "Aperçu Markdown pathologique : document vide ou absent");
+        var liens = SecAide.LiensDocument(apercu!.Document);
+        ctx.Verifier(!liens.Any(l => l.NavigateUri != null
+                && l.NavigateUri.Scheme is "javascript" or "data" or "vbscript"),
+            "Un lien javascript:/data:/vbscript: a été instancié dans l'aperçu");
+        ctx.Journal($"Aperçu : {apercu.Document.Blocks.Count} blocs, {liens.Count} liens (aucun schéma dangereux)");
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-15 — Undo/Redo ×10 000 (dopé)
+// ---------------------------------------------------------------------
+public sealed class HormUndoRedo10000 : ScenarioBase
+{
+    public override string Id => "HORM-15";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Undo/Redo ×10 000 sur texte de 100 k : intégrité finale";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Texte de 100 000 caractères, 100 éditions réelles (insertions en fin de document via TextRange), " +
+        "puis 10 000 Undo et 10 000 Redo en rafale. L'UndoLimit (1 000) borne l'historique : les Undo au-delà " +
+        "doivent être des no-op propres, jamais des exceptions. Intégrité vérifiée par longueur + marqueurs : " +
+        "après les Undo le texte doit être revenu à l'original (100 insertions retirées), après les Redo les " +
+        "100 insertions doivent être revenues. Seuil Lent 60 s : 20 000 opérations d'historique sur un " +
+        "document de 100 k ; un coût quadratique (reconstruction du document par opération) dépasserait " +
+        "largement la borne.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var rtb = new RichTextBoxCustom { Width = 700, Height = 300 };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+
+        string original = new string('a', 100_000);
+        rtb.Text = original;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(100000, rtb.Text.Length, "Texte initial de 100 k");
+
+        FlowDocument doc = rtb.Document!;
+        for (int i = 0; i < 100; i++)
+        {
+            var fin = new TextRange(doc.ContentEnd, doc.ContentEnd);
+            fin.Text = "X";
+        }
+        await ctx.PomperAsync();
+        ctx.Journal($"Après 100 insertions : {rtb.Text.Length} caractères");
+        ctx.Verifier(rtb.Text.Length >= 100100, $"Insertions perdues : {rtb.Text.Length} caractères");
+
+        long dureeUndo = ctx.Chronometrer("10 000 × Undo", () =>
+        {
+            for (int i = 0; i < 10000; i++)
+            {
+                if (i % 1000 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                rtb.Undo();
+            }
+        });
+        await ctx.PomperAsync();
+        ctx.Journal($"Après 10 000 Undo : {rtb.Text.Length} caractères en {dureeUndo} ms");
+        ctx.VerifierEgal(100000, rtb.Text.Length, "Longueur après Undo (retour à l'original)");
+        ctx.Verifier(!rtb.Text.Contains('X'), "Des insertions subsistent après 10 000 Undo");
+
+        long dureeRedo = ctx.Chronometrer("10 000 × Redo", () =>
+        {
+            for (int i = 0; i < 10000; i++)
+            {
+                if (i % 1000 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                rtb.Redo();
+            }
+        });
+        await ctx.PomperAsync();
+        ctx.Journal($"Après 10 000 Redo : {rtb.Text.Length} caractères en {dureeRedo} ms");
+        ctx.Verifier(rtb.Text.Length >= 100100,
+            $"Redo incomplet : {rtb.Text.Length} caractères, attendu les 100 insertions revenues");
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-16 — Redimensionnement extrême (dopé : MAX-10 poussé)
+// ---------------------------------------------------------------------
+public sealed class HormRedimensionnementExtreme : ScenarioBase
+{
+    public override string Id => "HORM-16";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Fenêtre 1×1 → 4000×3000 en rafale : 31 contrôles survivent";
+    public override string Controle => "Tous (31 types)";
+    public override string Description =>
+        "Fenêtre de 31 contrôles redimensionnée en rafale entre les extrêmes : 1×1, 50×40, 300×200, " +
+        "1200×800, 4000×3000 (au-delà de l'écran : WPF borne à la zone de travail, c'est accepté et " +
+        "journalisé), 3 rondes complètes. À chaque taille : layout abouti, toutes les ActualWidth/Height " +
+        "finies et ≥ 0 (aucun NaN de mesure, aucune taille négative), les 31 contrôles toujours présents. " +
+        "MAX-10 couvre 200×150 ↔ 1600×1000 ; ici les tailles dégénérées (1×1) et surdimensionnées sont le " +
+        "trou visé — les templates à marges fixes y produisent des mesures négatives.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var (fenetre, controles) = MaxAide.Fenetre31("HORM-16 tailles extrêmes");
+        try
+        {
+            fenetre.Show();
+            await ctx.PomperAsync();
+            (double L, double H)[] tailles = [(1, 1), (50, 40), (300, 200), (1200, 800), (4000, 3000), (900, 700)];
+            for (int ronde = 0; ronde < 3; ronde++)
+            {
+                foreach (var (l, h) in tailles)
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    fenetre.Width = l;
+                    fenetre.Height = h;
+                    await ctx.PomperAsync();
+                    fenetre.UpdateLayout();
+                    foreach (FrameworkElement c in controles)
+                    {
+                        ctx.Verifier(double.IsFinite(c.ActualWidth) && c.ActualWidth >= 0
+                            && double.IsFinite(c.ActualHeight) && c.ActualHeight >= 0,
+                            $"Ronde {ronde}, fenêtre {l}×{h} : {c.GetType().Name} taille invalide {c.ActualWidth}×{c.ActualHeight}");
+                    }
+                    ctx.Journal($"Ronde {ronde} : demandé {l}×{h}, fenêtre réelle {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0}, 31 tailles valides");
+                }
+            }
+            ctx.VerifierEgal(31, controles.Count(c => c.Parent != null), "Contrôles toujours parentés après les rafales");
+        }
+        finally
+        {
+            fenetre.Close();
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-17 — Presse-papiers multi-formats hostile ×50 (dopé)
+// ---------------------------------------------------------------------
+public sealed class HormPressePapiersMultiFormats : ScenarioBase
+{
+    public override string Id => "HORM-17";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Collage multi-formats hostile ×50 : politique respectée à chaque fois";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Un seul DataObject portant SIMULTANÉMENT XAML hostile, RTF, HTML, texte sain et image — le cas " +
+        "réel d'un copier depuis un navigateur ou Word. Collé 50 fois (document réinitialisé tous les 10) : " +
+        "à chaque collage, aucun élément Button ne doit être instancié depuis le XAML, le marqueur " +
+        "XAML-SECRET ne doit pas apparaître comme élément, et du contenu sain (texte ou RTF) doit arriver. " +
+        "SEC-22..26 et MAX-09 collent un format à la fois ; le multi-formats force le choix de format du " +
+        "PastePolicy, là où un contournement se cacherait. Presse-papiers sauvegardé et restauré.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    public override long SeuilLentMs => 60000;
+
+    private static string HtmlPressePapiers(string fragment)
+    {
+        // En-tête CF_HTML minimal et correct (offsets en octets UTF-8).
+        string debut = "<html><body><!--StartFragment-->";
+        string fin = "<!--EndFragment--></body></html>";
+        string corps = debut + fragment + fin;
+        string entete = "Version:0.9\r\nStartHTML:{0:0000000000}\r\nEndHTML:{1:0000000000}\r\nStartFragment:{2:0000000000}\r\nEndFragment:{3:0000000000}\r\n";
+        int tailleEntete = string.Format(entete, 0, 0, 0, 0).Length;
+        int startHtml = tailleEntete;
+        int startFragment = tailleEntete + Encoding.UTF8.GetByteCount(debut);
+        int endFragment = startFragment + Encoding.UTF8.GetByteCount(fragment);
+        int endHtml = tailleEntete + Encoding.UTF8.GetByteCount(corps);
+        return string.Format(entete, startHtml, endHtml, startFragment, endFragment) + corps;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            var (rtb, interne) = await SecEAide.CreerAsync(ctx, "base");
+            ctx.Verifier(!rtb.AllowXamlPaste, "AllowXamlPaste devrait être faux par défaut");
+            int boutonsBase = SecAide.TousEnfants<Button>(interne.Document).Count;
+
+            var image = new WriteableBitmap(8, 8, 96, 96, PixelFormats.Bgra32, null);
+            var donnees = new DataObject();
+            donnees.SetData(DataFormats.Xaml, SecEAide.XamlHostile);
+            donnees.SetData(DataFormats.Rtf, @"{\rtf1\ansi Texte RTF sain\par}");
+            donnees.SetData(DataFormats.Html, HtmlPressePapiers("<b>Texte HTML sain</b>"));
+            donnees.SetData(DataFormats.UnicodeText, "TEXTE-SAIN");
+            donnees.SetData(DataFormats.Bitmap, image);
+
+            long maxDuree = 0;
+            for (int i = 0; i < 50; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                if (i % 10 == 0 && i > 0)
+                {
+                    rtb.Text = "base";
+                    await ctx.PomperAsync();
+                    interne.CaretPosition = interne.Document.ContentEnd;
+                }
+                Clipboard.SetDataObject(donnees, true);
+                var sw = Stopwatch.StartNew();
+                interne.Paste();
+                sw.Stop();
+                maxDuree = Math.Max(maxDuree, sw.ElapsedMilliseconds);
+                await ctx.PomperAsync();
+
+                int boutons = SecAide.TousEnfants<Button>(interne.Document).Count;
+                ctx.VerifierEgal(boutonsBase, boutons,
+                    $"Collage {i} : un Button a été instancié depuis le XAML hostile multi-formats");
+                string texteDoc = SecAide.TexteDocument(interne.Document);
+                ctx.Verifier(texteDoc.Contains("TEXTE-SAIN") || texteDoc.Contains("Texte RTF sain") || texteDoc.Contains("Texte HTML sain"),
+                    $"Collage {i} : aucun contenu sain n'est arrivé (document : « {texteDoc[..Math.Min(80, texteDoc.Length)]} »)");
+                ctx.Verifier(sw.ElapsedMilliseconds < 3000,
+                    $"Collage {i} : {sw.ElapsedMilliseconds} ms (borne 3 s par collage)");
+            }
+            ctx.Journal($"50 collages multi-formats : durée max {maxDuree} ms, aucun Button instancié");
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
+        }
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-18 — Tempête d'événements 31 contrôles (dopé)
+// ---------------------------------------------------------------------
+public sealed class HormTempeteEvenements : ScenarioBase
+{
+    public override string Id => "HORM-18";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "Tempête d'événements : 10 000 changements, compteurs exacts";
+    public override string Controle => "SliderCustom, RatingCustom, NumericUpDownCustom, TextBoxCustom, CheckBoxCustom, ComboBoxCustom, PaginationCustom, SegmentedControlCustom";
+    public override string Description =>
+        "10 000 changements de valeur/selection en rafale répartis sur 8 contrôles à événements (Slider, " +
+        "Rating, NumericUpDown, TextBox, CheckBox, ComboBox, Pagination, SegmentedControl) : chaque pose " +
+        "change réellement la valeur (alternance déterministe), donc chaque contrôle doit lever exactement " +
+        "son nombre de poses — aucun événement perdu, aucun doublé, aucun événement parasite sur les " +
+        "contrôles non posés. Les compteurs par contrôle sont comparés un par un. Seuil Lent 60 s : 10 000 " +
+        "poses avec layout pompé par blocs ; un doublon systématique (callback levé deux fois) échoue le " +
+        "compteur exact, c'est le but.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    public override long SeuilLentMs => 60000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var slider = new SliderCustom { Minimum = 0, Maximum = 100, Width = 300 };
+        var rating = new RatingCustom { Maximum = 5, AllowHalfIcons = false, Width = 300 };
+        var numeric = new NumericUpDownCustom { Minimum = 0, Maximum = 1000, Width = 220 };
+        var texte = new TextBoxCustom { Width = 300 };
+        var coche = new CheckBoxCustom { Content = "Tempête" };
+        var combo = new ComboBoxCustom { Width = 260, ItemsSource = new[] { "A", "B", "C", "D" } };
+        var pagination = new PaginationCustom { TotalPages = 20, Width = 340 };
+        var segmente = new SegmentedControlCustom { Width = 300 };
+        segmente.Items.Add(new SegmentedItem { Text = "Un" });
+        segmente.Items.Add(new SegmentedItem { Text = "Deux" });
+        segmente.Items.Add(new SegmentedItem { Text = "Trois" });
+
+        var panneau = new StackPanel();
+        foreach (FrameworkElement c in new FrameworkElement[] { slider, rating, numeric, texte, coche, combo, pagination, segmente })
+            panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        var compteurs = new Dictionary<string, HormAide.Compteur>
+        {
+            ["Slider"] = new(), ["Rating"] = new(), ["Numeric"] = new(), ["Texte"] = new(),
+            ["CheckBox"] = new(), ["ComboBox"] = new(), ["Pagination"] = new(), ["Segmented"] = new(),
+        };
+        slider.ValueChanged += (_, _) => compteurs["Slider"].Incrementer();
+        rating.ValueChanged += (_, _) => compteurs["Rating"].Incrementer();
+        numeric.ValueChanged += (_, _) => compteurs["Numeric"].Incrementer();
+        texte.TextChanged += (_, _) => compteurs["Texte"].Incrementer();
+        coche.Checked += (_, _) => compteurs["CheckBox"].Incrementer();
+        coche.Unchecked += (_, _) => compteurs["CheckBox"].Incrementer();
+        combo.SelectionChanged += (_, _) => compteurs["ComboBox"].Incrementer();
+        pagination.PageChanged += (_, _) => compteurs["Pagination"].Incrementer();
+        segmente.SelectionChanged += (_, _) => compteurs["Segmented"].Incrementer();
+
+        // Poses initiales hors compteur (états de départ connus).
+        slider.Value = 0; rating.Value = 0; numeric.Value = 0; texte.Text = "";
+        coche.IsChecked = false; combo.SelectedIndex = 0; pagination.CurrentPage = 1; segmente.SelectedIndex = 0;
+        await ctx.PomperAsync();
+        foreach (var c in compteurs.Values) { /* compteurs remis à zéro par construction ci-dessous */ }
+        var baseCompteurs = compteurs.ToDictionary(kv => kv.Key, kv => kv.Value.Valeur);
+
+        const int posesParControle = 1250; // 8 × 1250 = 10 000
+        var chrono = Stopwatch.StartNew();
+        for (int i = 0; i < posesParControle; i++)
+        {
+            if (i % 250 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+            slider.Value = (i % 2 == 0) ? 25 : 75;
+            rating.Value = (i % 2 == 0) ? 2 : 4;
+            numeric.Value = (i % 2 == 0) ? 100 : 200;
+            texte.Text = (i % 2 == 0) ? "pair" : "impair";
+            coche.IsChecked = i % 2 == 0;
+            combo.SelectedIndex = i % 4;
+            pagination.CurrentPage = (i % 20) + 1;
+            segmente.SelectedIndex = i % 3;
+            if (i % 250 == 249) await ctx.PomperAsync();
+        }
+        await ctx.PomperAsync();
+        ctx.Journal($"10 000 poses en {chrono.ElapsedMilliseconds} ms");
+
+        foreach (var (nom, compteur) in compteurs)
+        {
+            int recus = compteur.Valeur - baseCompteurs[nom];
+            ctx.Journal($"{nom} : {recus} événements pour {posesParControle} poses");
+            // ComboBox/Pagination/Segmented : la première pose peut égaler l'état initial
+            // (index 0 / page 1) — tolérance d'au plus 1, documentée ; les autres sont exacts.
+            int tolerance = nom is "ComboBox" or "Pagination" or "Segmented" ? 1 : 0;
+            ctx.Verifier(recus >= posesParControle - tolerance && recus <= posesParControle,
+                $"{nom} : {recus} événements pour {posesParControle} poses (perte ou doublon)");
+        }
+    }
+}

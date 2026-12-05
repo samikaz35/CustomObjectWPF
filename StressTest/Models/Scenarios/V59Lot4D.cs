@@ -220,9 +220,9 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
         string? badge0 = V58Aide.TextePastilleItem(c0);
         string? badge1 = V58Aide.TextePastilleItem(c1);
         string? badge2 = V58Aide.TextePastilleItem(c2);
-        Exiger(badge0 == "3", $"Pastille ligne 0 : « {badge0} », attendu « 3 »");
-        Exiger(badge1 == null, $"Pastille ligne 1 (null) : « {badge1} », attendu aucune");
-        Exiger(badge2 == "7", $"Pastille ligne 2 : « {badge2} », attendu « 7 »");
+        Exiger(badge0 == "3", $"Pastille ligne 0 : « {badge0} », attendu « 3 » ({V58Aide.EtatPastilleItem(c0)})");
+        Exiger(badge1 == null, $"Pastille ligne 1 (null) : « {badge1} », attendu aucune ({V58Aide.EtatPastilleItem(c1)})");
+        Exiger(badge2 == "7", $"Pastille ligne 2 : « {badge2} », attendu « 7 » ({V58Aide.EtatPastilleItem(c2)})");
 
         // Clic réel au centre de la 3e ligne.
         bool clique = await V58Aide.CliquerAsync(ctx, c2,

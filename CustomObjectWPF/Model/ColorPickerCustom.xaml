@@ -119,36 +119,6 @@
     <CornerRadius x:Key="ColorPickerPresetCornerRadius">4</CornerRadius>
     <SolidColorBrush x:Key="ColorPickerPresetHoverBrush" Color="Black"/>
 
-    <!-- Sous-template d'une pastille de la palette : une
-         bordure dont le fond est la couleur (Background du
-         Button), bordure et épaisseur du Button, coins et
-         bordure de survol du ColorPicker. Template PARTAGÉ par
-         toutes les pastilles (lot 2A) ; résolu en code par
-         TryFindResource (patron TagBoxCustom, lot 3D), avec
-         repli code identique si la ressource est absente.
-         Coins et survol passent par DynamicResource : les
-         pastilles vivent dans un Popup, dont la frontière
-         bloque AncestorType vers le ColorPicker (précédent
-         ComboBoxCustom, lot 4B) — la recherche de ressource,
-         elle, remonte l'arbre logique jusqu'à PART_PresetGrid,
-         où le code pose les valeurs de l'instance
-         (PresetSwatchCornerRadius, PresetSwatchHoverBorderBrush
-         ou noir). Converti de l'ancien
-         BuildPresetButtonTemplate(). -->
-    <ControlTemplate x:Key="ColorPickerPresetButtonTemplate" TargetType="Button">
-        <Border x:Name="PART_PresetBorder"
-                Background="{TemplateBinding Background}"
-                BorderBrush="{TemplateBinding BorderBrush}"
-                BorderThickness="{TemplateBinding BorderThickness}"
-                CornerRadius="{DynamicResource ColorPickerPresetCornerRadius}"/>
-        <ControlTemplate.Triggers>
-            <!-- Survol : la bordure prend la couleur de survol (noir par défaut). -->
-            <Trigger Property="IsMouseOver" Value="True">
-                <Setter TargetName="PART_PresetBorder" Property="BorderBrush"
-                        Value="{DynamicResource ColorPickerPresetHoverBrush}"/>
-            </Trigger>
-        </ControlTemplate.Triggers>
-    </ControlTemplate>
 
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <local:ColorToBrushConverter x:Key="ColorToBrush"/>
@@ -244,6 +214,41 @@
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
+        <!-- Sous-template d'une pastille de la palette : une
+             bordure dont le fond est la couleur (Background du
+             Button), bordure et épaisseur du Button, coins et
+             bordure de survol du ColorPicker. Template PARTAGÉ par
+             toutes les pastilles (lot 2A) ; résolu en code (recherche
+             arbre, puis style de thème — les clés string d'un
+             dictionnaire de thème sont invisibles à
+             TryFindResource, voir PresetButtonTemplate), avec
+             repli code identique si la ressource est absente
+             partout. Vit dans ControlTemplate.Resources pour
+             que la résolution par le style de thème la trouve
+             même avec un template consommateur (TPL-13).
+             Coins et survol passent par DynamicResource : les
+             pastilles vivent dans un Popup, dont la frontière
+             bloque AncestorType vers le ColorPicker (précédent
+             ComboBoxCustom, lot 4B) — la recherche de ressource,
+             elle, remonte l'arbre logique jusqu'à PART_PresetGrid,
+             où le code pose les valeurs de l'instance
+             (PresetSwatchCornerRadius, PresetSwatchHoverBorderBrush
+             ou noir). Converti de l'ancien
+             BuildPresetButtonTemplate(). -->
+        <ControlTemplate x:Key="ColorPickerPresetButtonTemplate" TargetType="Button">
+            <Border x:Name="PART_PresetBorder"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{DynamicResource ColorPickerPresetCornerRadius}"/>
+            <ControlTemplate.Triggers>
+                <!-- Survol : la bordure prend la couleur de survol (noir par défaut). -->
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="PART_PresetBorder" Property="BorderBrush"
+                            Value="{DynamicResource ColorPickerPresetHoverBrush}"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
                     </ControlTemplate.Resources>
                     <Grid x:Name="PART_FieldGrid">
                         <!-- Couche fond/bordure : c'est elle qui porte la lueur néon. -->

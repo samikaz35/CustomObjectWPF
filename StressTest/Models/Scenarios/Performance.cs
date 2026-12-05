@@ -820,11 +820,17 @@ public sealed class PerfRedimensionnement : ScenarioBase
                 fenetre.UpdateLayout();
             });
 
-            ctx.Journal($"Taille finale réelle : {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0} (demandé 1600×1200)");
+            // Hauteur atteignable : Windows plafonne une fenêtre à la
+            // zone de travail (Top=40 + 1200 dépasse l'écran de
+            // Samuel : 1100 obtenus au round 2). Le scénario prouve
+            // que le layout suit la taille réelle, pas le plafond OS.
+            double hauteurAtteignable = Math.Min(1200,
+                SystemParameters.WorkArea.Height - (fenetre.Top - SystemParameters.WorkArea.Top));
+            ctx.Journal($"Taille finale réelle : {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0} (demandé 1600×1200, hauteur atteignable {hauteurAtteignable:0})");
             ctx.Verifier(Math.Abs(fenetre.ActualWidth - 1600) <= 8,
                 $"ActualWidth final {fenetre.ActualWidth:0} ≠ 1600 (±8) : le dernier layout n'a pas suivi");
-            ctx.Verifier(Math.Abs(fenetre.ActualHeight - 1200) <= 8,
-                $"ActualHeight final {fenetre.ActualHeight:0} ≠ 1200 (±8)");
+            ctx.Verifier(Math.Abs(fenetre.ActualHeight - hauteurAtteignable) <= 8,
+                $"ActualHeight final {fenetre.ActualHeight:0} ≠ hauteur atteignable {hauteurAtteignable:0} (±8) : le dernier layout n'a pas suivi");
             ctx.VerifierEgal(100, panneau.Children.Count, "Contrôles survivants après la tempête");
         }
         finally

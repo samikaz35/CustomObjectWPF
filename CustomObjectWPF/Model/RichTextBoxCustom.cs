@@ -1289,6 +1289,13 @@ public class RichTextBoxCustom : Control
     private bool _majBarre; // garde : RefreshBarreOutils ne doit pas redéclencher les handlers des combos
     private bool _syncPicker; // garde : ne pas appliquer la couleur quand on synchronise le picker en code
     private readonly List<FrameworkElement> _barreItems = new();
+    // Ordre déclaré du panneau à l'application du template
+    // (éléments gérés ET étrangers d'un template consommateur) :
+    // le débordement réordonne les panneaux selon cet ordre au
+    // lieu de ré-ajouter les éléments gérés en fin de panneau
+    // (correctif 2026-12-04, L5F-05 : un élément étranger resté
+    // en place se retrouvait en tête de barre).
+    private readonly List<UIElement> _ordrePanneau = new();
     private readonly List<FrameworkElement> _separateurs = new();
 
     private Controls.ComboBox? _comboPolice;
@@ -2196,11 +2203,37 @@ public class RichTextBoxCustom : Control
         e.Handled = true;
     }
 
+    // Cache du dernier rendu d'aperçu (optimisation 2026-12-04,
+    // TXT-03) : basculer Source/Aperçu sans changement de texte
+    // re-parsait et re-rendait tout le document (10 000 blocs :
+    // le parse + la création du FlowDocument dominent). Le
+    // cache est clé sur la source EXACTE (égalité ordinale) et
+    // sur l'instance du document encore en place ; toute
+    // édition de bloc l'invalide (le document d'aperçu est
+    // muté par le conteneur d'édition), donc aucun rendu
+    // périmé ne peut être servi après une édition.
+    private string? _apercuSourceCache;
+    private FlowDocument? _apercuDocCache;
+    private bool _apercuEditionTouchee;
+
     private void RendreApercu()
     {
         if (_previewBox == null || !MarkdownPreview) return;
         ScrollViewer? scroll = ObtenirScrollViewerInterne(_previewBox, ref _scrollApercu);
         double offset = scroll?.VerticalOffset ?? 0;
+        string sourceActuelle = Text ?? string.Empty;
+        if (!_editionEnCours && !_apercuEditionTouchee
+            && _apercuDocCache != null
+            && ReferenceEquals(_previewBox.Document, _apercuDocCache)
+            && string.Equals(sourceActuelle, _apercuSourceCache, StringComparison.Ordinal))
+        {
+            if (scroll != null && offset > 0)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
+                    () => scroll.ScrollToVerticalOffset(offset));
+            }
+            return;
+        }
         // Rendu via les pièces publiques (v59) : le même parseur et
         // le même renderer que les consommateurs de la librairie.
         // La correspondance bloc rendu ↔ source se reconstruit en
@@ -2221,6 +2254,9 @@ public class RichTextBoxCustom : Control
                 source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
         }
         _previewBox.Document = rendu;
+        _apercuSourceCache = source;
+        _apercuDocCache = rendu;
+        _apercuEditionTouchee = false;
         if (scroll != null && offset > 0)
         {
             Dispatcher.BeginInvoke(DispatcherPriority.Loaded,
@@ -2450,6 +2486,7 @@ public class RichTextBoxCustom : Control
         doc.Blocks.Remove(bloc.Bloc);
         _editeurBloc = editeur;
         _editionEnCours = true;
+        _apercuEditionTouchee = true; // le document d'aperçu va être muté (cache TXT-03)
 
         int caret = Math.Clamp(offsetRendu, 0, editeur.Text.Length);
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
@@ -2490,6 +2527,7 @@ public class RichTextBoxCustom : Control
         _previewBox.Document.Blocks.Add(conteneur);
         _editeurBloc = editeur;
         _editionEnCours = true;
+        _apercuEditionTouchee = true; // le document d'aperçu va être muté (cache TXT-03)
 
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
         {
@@ -2830,18 +2868,45 @@ public class RichTextBoxCustom : Control
         // Paragraph.BringIntoView ne défilait pas de façon fiable
         // dans le ScrollViewer interne (offset resté à 0, TXT-16).
         AmenerOccurrenceEnVue(boite, debut);
-        if (focus) boite.Focus();
+        if (focus && !boite.IsKeyboardFocusWithin) boite.Focus();
         return true;
     }
+
+    // Dernier paragraphe amené en vue et état associé
+    // (optimisation 2026-12-04, TXT-05) : en rafale FindNext
+    // dans un même paragraphe entièrement visible, le
+    // GetCharacterRect par occurrence est du travail répété —
+    // si le paragraphe, la version du texte et l'offset de
+    // défilement n'ont pas changé, l'occurrence est encore
+    // visible. Toute édition (_carteVersion), tout défilement
+    // manuel (offset différent) ou tout changement de
+    // paragraphe repasse par le calcul complet.
+    private Paragraph? _ameneParagraphe;
+    private long _ameneVersion = -1;
+    private double _ameneOffset;
+    private bool _ameneParagrapheVisible;
 
     // Fait défiler le ScrollViewer interne pour amener le
     // caractère visé dans le tiers supérieur de la vue. Repli
     // sur BringIntoView si la géométrie n'est pas encore prête.
-    private static void AmenerOccurrenceEnVue(Controls.RichTextBox boite, TextPointer debut)
+    private void AmenerOccurrenceEnVue(Controls.RichTextBox boite, TextPointer debut)
     {
         try
         {
-            ScrollViewer? scroll = TrouverScrollViewerInterne(boite);
+            // ScrollViewer en cache (ObtenirScrollViewerInterne) :
+            // TrouverScrollViewerInterne refaisait un parcours
+            // d'arbre visuel à chaque FindNext (TXT-05).
+            ScrollViewer? scroll = boite == _previewBox
+                ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
+                : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
+            Paragraph? paragraphe = debut.Paragraph;
+            if (scroll != null && paragraphe != null && _ameneParagrapheVisible
+                && ReferenceEquals(paragraphe, _ameneParagraphe)
+                && _ameneVersion == _carteVersion
+                && scroll.VerticalOffset == _ameneOffset)
+            {
+                return;
+            }
             Rect rect = debut.GetCharacterRect(LogicalDirection.Forward);
             if (scroll == null || rect.IsEmpty
                 || double.IsNaN(rect.Top) || double.IsInfinity(rect.Top))
@@ -2853,16 +2918,48 @@ public class RichTextBoxCustom : Control
             // Déjà entièrement visible : aucun défilement (évite un
             // ScrollToVerticalOffset + relayout par FindNext en
             // rafale, optimisation 2026-12-04 TXT-05).
-            if (rect.Top >= 0 && rect.Bottom <= viewport) return;
+            if (rect.Top >= 0 && rect.Bottom <= viewport)
+            {
+                MemoriserParagrapheVisible(paragraphe, scroll, viewport);
+                return;
+            }
             double cible = scroll.VerticalOffset + rect.Top
                 - Math.Max(0, (viewport - rect.Height) / 3);
             if (cible < 0) cible = 0;
             if (Math.Abs(cible - scroll.VerticalOffset) > 0.5)
                 scroll.ScrollToVerticalOffset(cible);
+            // Après défilement, la visibilité du paragraphe entier
+            // n'est pas prouvée : le prochain FindNext recalcule
+            // une fois, puis le cache prend le relais si le
+            // paragraphe tient dans la vue.
+            _ameneParagraphe = paragraphe;
+            _ameneVersion = _carteVersion;
+            _ameneOffset = scroll.VerticalOffset;
+            _ameneParagrapheVisible = false;
         }
         catch (Exception)
         {
             debut.Paragraph?.BringIntoView();
+        }
+    }
+
+    // Mémorise qu'un paragraphe tient entièrement dans la vue
+    // (bornes ContentStart/ContentEnd dans le viewport) : les
+    // FindNext suivants dans ce paragraphe, sans édition ni
+    // défilement, n'ont aucun calcul de géométrie à refaire.
+    private void MemoriserParagrapheVisible(Paragraph? paragraphe, ScrollViewer scroll, double viewport)
+    {
+        _ameneParagraphe = paragraphe;
+        _ameneVersion = _carteVersion;
+        _ameneOffset = scroll.VerticalOffset;
+        _ameneParagrapheVisible = false;
+        if (paragraphe == null) return;
+        Rect haut = paragraphe.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+        Rect bas = paragraphe.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+        if (!haut.IsEmpty && !bas.IsEmpty
+            && haut.Top >= 0 && bas.Bottom <= viewport)
+        {
+            _ameneParagrapheVisible = true;
         }
     }
 
@@ -3803,7 +3900,8 @@ public class RichTextBoxCustom : Control
         bool hasText = EstPresent(source, DataFormats.Text);
         bool hasRtf = EstPresent(source, DataFormats.Rtf);
         bool hasBitmap = EstPresent(source, DataFormats.Bitmap)
-            || EstPresent(source, "DeviceIndependentBitmap");
+            || EstPresent(source, "DeviceIndependentBitmap")
+            || EstPresent(source, "System.Drawing.Bitmap");
         bool hasXaml = EstPresent(source, DataFormats.Xaml);
         bool hasXamlPackage = EstPresent(source, DataFormats.XamlPackage);
         bool hasOther = AFormatsInconnus(source);
@@ -3829,13 +3927,21 @@ public class RichTextBoxCustom : Control
         long bitmapPixels = -1;
         if (hasBitmap)
         {
-            // Lecture robuste (2026-12-04) : selon la source, le
-            // presse-papiers livre l'image en Bitmap, en DIB ou
-            // via GetImage — on essaie les trois avant de
-            // conclure (échec fermé seulement si aucune ne donne
-            // de BitmapSource).
-            payload.Bitmap = LireDonnee(source, DataFormats.Bitmap) as BitmapSource
-                ?? LireDonnee(source, "DeviceIndependentBitmap") as BitmapSource;
+            // Lecture robuste : selon la source, le
+            // presse-papiers livre l'image en BitmapSource, en
+            // DIB, ou en System.Drawing.Bitmap (presse-papiers
+            // natif : formats [Bitmap, System.Drawing.Bitmap] au
+            // journal SEC-23 — GetData("Bitmap") non générique
+            // rend alors un Bitmap GDI, pas un BitmapSource, et
+            // DataObject.GetImage fait le même cast : les deux
+            // rendaient null et l'image légitime était refusée).
+            // On convertit donc aussi le Bitmap GDI (par
+            // réflexion, sans référence compile-time à
+            // System.Drawing : encodage PNG en mémoire, plafond
+            // de pixels vérifié AVANT conversion).
+            payload.Bitmap = ConvertirEnBitmapSource(LireDonnee(source, DataFormats.Bitmap))
+                ?? ConvertirEnBitmapSource(LireDonnee(source, "DeviceIndependentBitmap"))
+                ?? ConvertirEnBitmapSource(LireDonnee(source, "System.Drawing.Bitmap"));
             if (payload.Bitmap == null && source is DataObject objetImage)
             {
                 try { payload.Bitmap = objetImage.GetImage(); }
@@ -3913,12 +4019,57 @@ public class RichTextBoxCustom : Control
         }
     }
 
+    // Convertit une donnée image du presse-papiers en
+    // BitmapSource : BitmapSource tel quel ; System.Drawing
+    // .Bitmap/.Image par réflexion (Save PNG en mémoire puis
+    // BitmapImage OnLoad gelée). Le plafond de pixels est
+    // vérifié sur Width/Height avant toute conversion (une
+    // image géante ne doit pas coûter un encodage). Échec
+    // fermé : null, la politique refusera le format.
+    private static BitmapSource? ConvertirEnBitmapSource(object? donnee)
+    {
+        if (donnee is BitmapSource source) return source;
+        if (donnee == null) return null;
+        Type type = donnee.GetType();
+        if (type.FullName != "System.Drawing.Bitmap"
+            && type.FullName != "System.Drawing.Image")
+            return null;
+        try
+        {
+            int largeur = (int)(type.GetProperty("Width")?.GetValue(donnee) ?? 0);
+            int hauteur = (int)(type.GetProperty("Height")?.GetValue(donnee) ?? 0);
+            if (largeur <= 0 || hauteur <= 0
+                || (long)largeur * hauteur > PastePolicy.MaxImagePixels)
+                return null;
+            Type? typeFormat = type.Assembly.GetType("System.Drawing.Imaging.ImageFormat");
+            object? png = typeFormat?.GetProperty("Png")?.GetValue(null);
+            var sauver = type.GetMethod("Save",
+                new[] { typeof(System.IO.Stream), typeFormat! });
+            if (png == null || sauver == null) return null;
+            using var flux = new System.IO.MemoryStream();
+            sauver.Invoke(donnee, new[] { flux, png });
+            flux.Position = 0;
+            var image = new BitmapImage();
+            image.BeginInit();
+            image.CacheOption = BitmapCacheOption.OnLoad;
+            image.StreamSource = flux;
+            image.EndInit();
+            image.Freeze();
+            return image;
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+    }
+
     private static bool EstFormatConnu(string format)
         => string.Equals(format, DataFormats.UnicodeText, StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.Text, StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.Rtf, StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.Bitmap, StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, "DeviceIndependentBitmap", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, "System.Drawing.Bitmap", StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.Xaml, StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.XamlPackage, StringComparison.OrdinalIgnoreCase);
 
@@ -4245,6 +4396,7 @@ public class RichTextBoxCustom : Control
     private void CollecterItemsBarre()
     {
         _barreItems.Clear();
+        _ordrePanneau.Clear();
         _separateurs.Clear();
         var separateurs = new HashSet<FrameworkElement>();
         for (int i = 1; i <= 7; i++)
@@ -4260,6 +4412,7 @@ public class RichTextBoxCustom : Control
         }
         foreach (UIElement enfant in _toolbarPanel.Children)
         {
+            _ordrePanneau.Add(enfant);
             if (enfant is FrameworkElement element && reconnus.Contains(element))
             {
                 _barreItems.Add(element);
@@ -5909,6 +6062,67 @@ public class RichTextBoxCustom : Control
         _hamburgerBtn.Visibility = resteReel
             ? Visibility.Visible
             : Visibility.Collapsed;
+
+        // Ordre déclaré (correctif 2026-12-04, L5F-05) : les
+        // retraits/ré-ajouts ci-dessus remettent les éléments
+        // gérés en fin de panneau ; un élément étranger déclaré
+        // par un template consommateur (jamais retiré) se
+        // retrouvait donc en tête au lieu de sa place déclarée.
+        // On réordonne chaque panneau selon l'ordre déclaré à
+        // l'application du template ; la bascule épinglée reste
+        // en fin de barre (contrat visuel v58), les éléments
+        // ajoutés après coup (hors ordre déclaré) gardent leur
+        // ordre relatif après les éléments déclarés.
+        ReordonnerPanneau(_toolbarPanel, basculeEnFin: true);
+        ReordonnerPanneau(_overflowPanel, basculeEnFin: false);
+    }
+
+    // Réordonne les enfants d'un panneau de barre selon
+    // _ordrePanneau (ordre déclaré au template), sans changer
+    // leur panneau : seuls les déplacements internes sont
+    // faits. basculeEnFin : la bascule Source/Aperçu épinglée
+    // est forcée en dernière position de la barre.
+    private void ReordonnerPanneau(Panel panneau, bool basculeEnFin)
+    {
+        var presents = new HashSet<UIElement>();
+        foreach (UIElement enfant in panneau.Children) presents.Add(enfant);
+        var souhaite = new List<UIElement>(panneau.Children.Count);
+        foreach (UIElement declare in _ordrePanneau)
+        {
+            if (presents.Contains(declare) && declare != _btnBasculeApercu)
+                souhaite.Add(declare);
+        }
+        foreach (UIElement enfant in panneau.Children)
+        {
+            if (!souhaite.Contains(enfant) && enfant != _btnBasculeApercu)
+                souhaite.Add(enfant);
+        }
+        if (_btnBasculeApercu != null && presents.Contains(_btnBasculeApercu))
+        {
+            if (basculeEnFin)
+            {
+                souhaite.Add(_btnBasculeApercu);
+            }
+            else
+            {
+                int rang = _ordrePanneau.IndexOf(_btnBasculeApercu);
+                int position = souhaite.Count;
+                for (int i = 0; i < souhaite.Count; i++)
+                {
+                    int rangI = _ordrePanneau.IndexOf(souhaite[i]);
+                    if (rangI >= 0 && rang >= 0 && rangI > rang) { position = i; break; }
+                }
+                souhaite.Insert(position, _btnBasculeApercu);
+            }
+        }
+        for (int i = 0; i < souhaite.Count; i++)
+        {
+            if (panneau.Children[i] != souhaite[i])
+            {
+                panneau.Children.Remove(souhaite[i]);
+                panneau.Children.Insert(i, souhaite[i]);
+            }
+        }
     }
 
     #endregion
@@ -5931,8 +6145,9 @@ public class RichTextBoxCustom : Control
 /// Peer d'accessibilité (UIA) de <see cref="RichTextBoxCustom"/> :
 /// type Document, motif Text délégué au peer du RichTextBox
 /// interne (le vrai document, sa sélection et ses plages). Avant
-/// l'application du template, les plages sont vides et
-/// DocumentRange lève InvalidOperationException.
+/// l'application du template, le peer force l'application (style
+/// implicite résolu à la demande) ; DocumentRange ne lève que si
+/// aucun style n'est résoluble.
 /// </summary>
 public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, ITextProvider
 {
@@ -5948,9 +6163,24 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
             // Un client UIA peut interroger le peer avant le premier
             // layout (template pas encore appliqué) : on applique le
             // template à la demande plutôt que de lever (crash
-            // UIA-08). ApplyTemplate est sans effet si déjà appliqué.
+            // UIA-08). ApplyTemplate seul ne suffit pas sur un
+            // contrôle détaché : FrameworkElement.ApplyTemplate ne
+            // fait rien tant que TemplateInternal est null, et le
+            // style de thème (qui pose Template) n'est appliqué qu'à
+            // la connexion à l'arbre. On résout donc le style
+            // implicite (celui que WPF appliquerait : ressources de
+            // l'app, sinon Generic.xaml via DefaultStyleKey) et on
+            // le pose comme Style seulement si aucun Style local
+            // n'existe — un Style explicite du consommateur, posé
+            // avant ou après, garde toujours la main.
             if (Controle.BoiteInterneUIA == null)
+            {
+                if (Controle.ReadLocalValue(FrameworkElement.StyleProperty)
+                        == DependencyProperty.UnsetValue
+                    && Controle.TryFindResource(typeof(RichTextBoxCustom)) is Style styleImplicite)
+                    Controle.Style = styleImplicite;
                 Controle.ApplyTemplate();
+            }
             return Controle.BoiteInterneUIA is { } boite
                 ? UIElementAutomationPeer.CreatePeerForElement(boite) as ITextProvider
                 : null;

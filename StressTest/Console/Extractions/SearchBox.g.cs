@@ -1,9 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de SearchBoxCustom.cs:1957 le 2026-12-04 — adaptations : DP DisplayMemberPath -> paramètre ; résolution par GetPathValue (v57, C18 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous.
-// Extrait de SearchBoxCustom.cs:2001 le 2026-12-04 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de SearchBoxCustom.cs:2021 le 2026-12-04 — adaptations : verbatim.
-// Extrait de SearchBoxCustom.cs:2038 le 2026-12-04 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de SearchBoxCustom.cs:2100 le 2026-12-04 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de SearchBoxCustom.cs:1991 le 2026-12-04 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de SearchBoxCustom.cs:2011 le 2026-12-04 — adaptations : verbatim.
+// Extrait de SearchBoxCustom.cs:2028 le 2026-12-04 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de SearchBoxCustom.cs:2090 le 2026-12-04 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
 
 #nullable enable
 
@@ -21,26 +20,12 @@ public static class SearchBoxExtrait
     // Compteurs des caches (v58, W7) : surface de test seulement,
     // pour prouver que la recherche PropertyInfo est cachée
     // (le compte ne bouge plus après la première résolution).
-    public static int NombreEntreesCacheProprietes => _cacheProprietesChemin.Count;
-    public static int NombreEntreesCacheIndexeurs => _cacheIndexeursChemin.Count;
-    public static int NombreEntreesCacheSegments => _cacheSegmentsChemin.Count;
-    public static string GetSuggestionText(object? item, string? displayMemberPath)
-    {
-        if (item == null) return string.Empty;
-        try
-        {
-            if (!string.IsNullOrEmpty(displayMemberPath))
-            {
-                object? value = GetPathValue(item, displayMemberPath);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
-        }
-        catch
-        {
-            return string.Empty;
-        }
-    }
+    public static int NombreEntreesCacheProprietes => ComboSyncSim.NombreEntreesCacheProprietes;
+    public static int NombreEntreesCacheIndexeurs => ComboSyncSim.NombreEntreesCacheIndexeurs;
+    public static int NombreEntreesCacheSegments => ComboSyncSim.NombreEntreesCacheSegments;
+    // GetSuggestionText délègue à ComboBoxCustom.ResoudreTexteAffiche (round 2, L2A-02) : wrapper vers l'extrait ComboBox, même résolution gardée.
+    public static string GetSuggestionText(object? item, string? displayMemberPath) =>
+        ComboSyncSim.ResoudreTexteAffiche(item, displayMemberPath);
     public static object? GetPathValue(object? item, string? path)
     {
         if (item == null) return null;

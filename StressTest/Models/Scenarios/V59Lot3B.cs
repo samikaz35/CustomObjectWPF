@@ -286,12 +286,18 @@ public sealed class Tpl09NumericTemplate : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(bordure.Effect == null, "Numeric Néon éteint : effet retiré");
 
-        int enfantsAvant = racine.Children.Count;
+        // La pastille est attachée dès OnApplyTemplate (contrat
+        // BadgeHelper : null = Collapsed) : elle compte déjà
+        // dans les enfants avant pose du texte (constat round 2,
+        // TPL-09/10). On prouve présence + transitions de
+        // visibilité, pas un +1 d'enfants.
+        Border? badge = racine.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, bordure));
+        ctx.Verifier(badge != null && badge.Visibility != Visibility.Visible,
+            "Numeric badge sans texte : pastille présente et masquée");
         n.BadgeText = "3";
         await ctx.PomperAsync();
-        Border? badge = racine.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, bordure));
-        ctx.Verifier(badge != null && badge.Visibility == Visibility.Visible && racine.Children.Count == enfantsAvant + 1,
-            "Numeric badge : bordure ajoutée à PART_RootGrid et visible");
+        ctx.Verifier(badge!.Visibility == Visibility.Visible,
+            "Numeric badge : pastille visible avec BadgeText");
         n.BadgeText = null;
         await ctx.PomperAsync();
         ctx.Verifier(badge!.Visibility != Visibility.Visible, "Numeric badge retiré : masqué");
@@ -596,12 +602,15 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         ctx.Verifier(bordure!.Effect != null && tb.Effect == null, "TagBox Néon : effet sur PART_GlowBorder seulement");
         tb.Neon = false;
 
-        int enfantsAvant = racine.Children.Count;
+        // Même contrat BadgeHelper que TPL-09 : pastille attachée
+        // dès OnApplyTemplate, présence + visibilité prouvées.
+        Border? badge = racine.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, bordure));
+        ctx.Verifier(badge != null && badge.Visibility != Visibility.Visible,
+            "TagBox badge sans texte : pastille présente et masquée");
         tb.BadgeText = "2";
         await ctx.PomperAsync();
-        Border? badge = racine.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, bordure));
-        ctx.Verifier(badge != null && badge.Visibility == Visibility.Visible && racine.Children.Count == enfantsAvant + 1,
-            "TagBox badge : bordure ajoutée à PART_RootGrid et visible");
+        ctx.Verifier(badge!.Visibility == Visibility.Visible,
+            "TagBox badge : pastille visible avec BadgeText");
         tb.BadgeText = null;
         await ctx.PomperAsync();
         ctx.Verifier(badge!.Visibility != Visibility.Visible, "TagBox badge retiré : masqué");

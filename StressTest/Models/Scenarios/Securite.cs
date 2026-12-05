@@ -1133,8 +1133,40 @@ public sealed class Sec13InjectionXamlHtml : ScenarioBase
         await ctx.PomperAsync();
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
-        int boutonsAvant = SecAide.TousEnfants<Controls.Button>(ctx.Zone).Count;
-        ctx.Journal($"Boutons dans l'arbre avant charges : {boutonsAvant} (templates inclus).");
+        // Identités des boutons avant charges : le comptage brut
+        // est fragile (les templates réalisent leurs parties
+        // paresseusement et le TagBox crée un vrai bouton X par
+        // pastille — le « 2 → 3 » du round 2 était le X du tag
+        // ajouté, pas un élément parsé). On compare les
+        // identités et on n'accepte comme nouveaux que les
+        // boutons dynamiques légitimes (X de pastille TagBox,
+        // parties PART_* de template), en plus des preuves
+        // directes ci-dessous (conteneurs UI = 0, aucun pwn).
+        static string IdentiteBouton(Controls.Button b)
+        {
+            string ancetre = "?";
+            DependencyObject? courant = b;
+            while (courant != null)
+            {
+                if (courant is TagBoxCustom) { ancetre = "TagBox"; break; }
+                if (courant is RichTextBoxCustom) { ancetre = "RichTextBox"; break; }
+                if (courant is TextBoxCustom) { ancetre = "TextBox"; break; }
+                if (courant is CardCustom) { ancetre = "Card"; break; }
+                courant = courant is Visual || courant is System.Windows.Media.Media3D.Visual3D
+                    ? VisualTreeHelper.GetParent(courant)
+                    : LogicalTreeHelper.GetParent(courant);
+            }
+            string contenu = b.Content switch
+            {
+                string texte => texte,
+                TextBlock tb => tb.Text,
+                _ => b.Content?.GetType().Name ?? "null"
+            };
+            return $"{ancetre}|{b.Name}|{contenu}";
+        }
+        var boutonsAvant = SecAide.TousEnfants<Controls.Button>(ctx.Zone)
+            .Select(IdentiteBouton).ToList();
+        ctx.Journal($"Boutons avant charges : [{string.Join(" ; ", boutonsAvant)}].");
 
         tb.Text = chargeXaml;
         carte.Title = chargeXaml;
@@ -1183,10 +1215,25 @@ public sealed class Sec13InjectionXamlHtml : ScenarioBase
         ctx.Verifier(conteneurs == 0,
             $"Conteneurs UI dans l'aperçu : {conteneurs}, attendu 0 (aucun élément créé depuis le texte).");
 
-        int boutonsApres = SecAide.TousEnfants<Controls.Button>(ctx.Zone).Count;
-        ctx.Journal($"Boutons après charges : {boutonsApres} (avant : {boutonsAvant}).");
-        ctx.Verifier(boutonsApres == boutonsAvant,
-            $"Des éléments Button ont été créés depuis le texte : {boutonsAvant} → {boutonsApres}.");
+        var boutonsApres = SecAide.TousEnfants<Controls.Button>(ctx.Zone)
+            .Select(IdentiteBouton).ToList();
+        ctx.Journal($"Boutons après charges : [{string.Join(" ; ", boutonsApres)}].");
+        // Nouveaux boutons légitimes seulement : X de pastille
+        // TagBox (Tag = le tag, contenu « × ») ou partie de
+        // template PART_* réalisée paresseusement. Un Button
+        // parsé depuis le texte vivrait dans un InlineUIContainer
+        // du document (prouvé 0 ci-dessus) avec Content « pwn ».
+        var restants = new List<string>(boutonsAvant);
+        var illegitimes = new List<string>();
+        foreach (string id in boutonsApres)
+        {
+            if (restants.Remove(id)) continue;
+            bool legitime = id.StartsWith("TagBox|", StringComparison.Ordinal)
+                || id.Contains("|PART_", StringComparison.Ordinal);
+            if (!legitime) illegitimes.Add(id);
+        }
+        ctx.Verifier(illegitimes.Count == 0,
+            $"Boutons créés depuis le texte (ni X TagBox ni PART_*) : [{string.Join(" ; ", illegitimes)}].");
         bool pwn = SecAide.TousEnfants<Controls.Button>(ctx.Zone)
             .Any(b => b.Content as string == "pwn");
         ctx.Verifier(!pwn, "Un Button Content=\"pwn\" existe dans l'arbre : le XAML a été parsé !");

@@ -426,6 +426,14 @@ public sealed class Sec23CollageLegitime : ScenarioBase
                 catch (ExternalException) { await ctx.AttendreAsync(50); }
             }
             ctx.Journal($"Presse-papiers image : ContainsImage={Clipboard.ContainsImage()}, formats=[{string.Join(", ", Clipboard.GetDataObject()?.GetFormats(false) ?? Array.Empty<string>())}]");
+            // Diagnostic round 2 : le presse-papiers natif livre
+            // [Bitmap, System.Drawing.Bitmap] et GetData("Bitmap")
+            // non générique rend un Bitmap GDI (pas un
+            // BitmapSource) — la librairie convertit ce chemin.
+            object? brut = Clipboard.GetDataObject()?.GetData(DataFormats.Bitmap);
+            BitmapSource? viaGetImage = Clipboard.GetImage();
+            ctx.Journal($"Image brute : GetData(Bitmap)={brut?.GetType().FullName ?? "null"}, " +
+                $"GetImage={viaGetImage?.PixelWidth}x{viaGetImage?.PixelHeight}");
             interne.Paste();
             await ctx.PomperAsync();
             ctx.Verifier(SecEAide.ContientImage(interne.Document),

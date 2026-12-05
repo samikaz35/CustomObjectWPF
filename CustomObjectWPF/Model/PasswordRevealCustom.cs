@@ -1307,8 +1307,9 @@ public class PasswordRevealCustom : Control
     /// majuscule Unicode (\p{Lu}), chiffre Unicode (\p{Nd}), spécial
     /// (tout le reste) — puis longueur en caractères Unicode (v57) +
     /// variété ensemble : Fort = 12 caractères ou plus ET les 4 types ;
-    /// Bon = 10 ou plus ET au moins 3 types ; Moyen = 8 ou plus ET au
-    /// moins 2 types ; Faible = tout le reste (dont vide).
+    /// Bon = 10 ou plus ET au moins 3 types, ou 12 ou plus ET au
+    /// moins 2 types (la longueur compense la variété) ; Moyen = 8
+    /// ou plus ET au moins 2 types ; Faible = tout le reste (dont vide).
     /// </summary>
     public static readonly DependencyProperty ShowPasswordStrengthProperty =
         DependencyProperty.Register(
@@ -1379,7 +1380,12 @@ public class PasswordRevealCustom : Control
     // exige longueur + variété ensemble — plus le niveau est haut,
     // plus il faut des deux :
     //   Fort : 12 caractères ou plus ET les 4 types.
-    //   Bon : 10 caractères ou plus ET au moins 3 types sur 4.
+    //   Bon : 10 caractères ou plus ET au moins 3 types sur 4,
+    //         ou 12 caractères ou plus ET au moins 2 types
+    //         (round 2, VAL-22 : à 12 caractères, la longueur
+    //         compense une variété de 2 types — 36^12 ≈ 2^62
+    //         dépasse les 62^10 ≈ 2^59,5 du Bon à 10/3 ; avant,
+    //         « motdepasseé1 » (12 car., 2 types) restait Moyen).
     //   Moyen : 8 caractères ou plus ET au moins 2 types sur 4.
     //   Faible : tout le reste (dont vide).
     private static PasswordStrength ComputeStrength(string password)
@@ -1413,7 +1419,7 @@ public class PasswordRevealCustom : Control
             if (longueur >= 12) break;
         }
         if (longueur >= 12 && types == 4) return PasswordStrength.Strong;
-        if (longueur >= 10 && types >= 3) return PasswordStrength.Good;
+        if ((longueur >= 10 && types >= 3) || (longueur >= 12 && types >= 2)) return PasswordStrength.Good;
         if (longueur >= 8 && types >= 2) return PasswordStrength.Fair;
         return PasswordStrength.Weak;
     }

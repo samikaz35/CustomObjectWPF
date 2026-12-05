@@ -944,8 +944,10 @@ public class TextBoxCustom : Controls.TextBox
     private void RefreshClearButton()
     {
         if (_clearButton == null) return;
-        _clearButton.Visibility = ShowClearButton && !string.IsNullOrEmpty(Text)
+        Visibility souhaitee = ShowClearButton && !string.IsNullOrEmpty(Text)
             ? Visibility.Visible : Visibility.Collapsed;
+        if (_clearButton.Visibility != souhaitee)
+            _clearButton.Visibility = souhaitee;
     }
 
     // Couleur du X (teinte). Au survol, ClearIconHoverColor gagne.
@@ -1179,8 +1181,14 @@ public class TextBoxCustom : Controls.TextBox
                 message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
             }
         }
-        SetValue(IsValidPropertyKey, valid);
-        if (_errorTextBlock != null) _errorTextBlock.Text = message;
+        // Poses seulement sur changement (optimisation
+        // 2026-12-04, MAX-06) : ValidateText part à chaque
+        // frappe ; reposer la même valeur IsValid et le même
+        // message ne produit aucun effet visible mais coûte la
+        // machinerie DP à chaque caractère.
+        if (IsValid != valid) SetValue(IsValidPropertyKey, valid);
+        if (_errorTextBlock != null && _errorTextBlock.Text != message)
+            _errorTextBlock.Text = message;
     }
 
     #endregion
