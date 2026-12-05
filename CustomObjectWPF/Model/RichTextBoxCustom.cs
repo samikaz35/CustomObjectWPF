@@ -427,6 +427,162 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
 
+    // Scrollbar (nouveau v59) : mêmes noms, mêmes types, mêmes
+    // défauts que ScrollViewerCustom et ListBoxCustom (un seul
+    // design de scrollbar, RA5.8). Appliquées aux deux champs
+    // internes (éditeur et aperçu Markdown) par le style
+    // RichTextBoxScrollBarStyle du template.
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar. Défaut : gris clair
+    /// #FFC8C8C8 (voir ScrollViewerCustom.DefaultScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarThumbBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarThumbBrush),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush));
+
+    /// <summary>
+    /// Couleur de la piste de la scrollbar. Défaut : gris très clair
+    /// #FFF0F0F0 (voir ScrollViewerCustom.DefaultScrollBarTrackBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackBrush),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush));
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar au survol. Défaut :
+    /// gris moyen #FFA8A8A8 (voir ScrollViewerCustom.DefaultScrollBarHoverBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarHoverBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarHoverBrush),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush));
+
+    /// <summary>
+    /// Couleur de la pastille de la scrollbar pendant le drag.
+    /// Défaut : gris foncé #FF808080 (voir
+    /// ScrollViewerCustom.DefaultScrollBarPressedBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarPressedBrushProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarPressedBrush),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush));
+
+    /// <summary>
+    /// Largeur de la scrollbar, en px. Défaut : 12 (voir
+    /// ScrollViewerCustom.DefaultScrollBarWidth). Non finie =
+    /// ramenée à 12, négative = 0 (même coercition que
+    /// ScrollViewerCustom).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarWidthProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarWidth),
+            typeof(double),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth, null, CoerceScrollBarWidth));
+
+    private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Max(0, v) : ScrollViewerCustom.DefaultScrollBarWidth;
+    }
+
+    /// <summary>
+    /// Coins arrondis de la pastille de la scrollbar. Défaut : 6
+    /// (voir ScrollViewerCustom.DefaultScrollBarCornerRadius).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarCornerRadius),
+            typeof(CornerRadius),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Opacité de la scrollbar (0 = invisible, 1 = opaque).
+    /// Défaut : 1 (voir ScrollViewerCustom.DefaultScrollBarOpacity).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarOpacityProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarOpacity),
+            typeof(double),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity, null, CoerceScrollBarOpacity));
+
+    private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+    }
+
+    /// <summary>
+    /// Affiche des flèches aux deux bouts de la scrollbar (haut /
+    /// bas) pour défiler ligne par ligne. Faux par défaut.
+    /// </summary>
+    public static readonly DependencyProperty ShowArrowButtonsProperty =
+        DependencyProperty.Register(
+            nameof(ShowArrowButtons),
+            typeof(bool),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(false));
+
+    /// <summary>
+    /// Coins arrondis de la PISTE de la scrollbar (la barre
+    /// extérieure, pas la pastille). Défaut : 6, comme la pastille
+    /// (voir ScrollViewerCustom.DefaultScrollBarCornerRadius) :
+    /// la barre forme une pilule.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarTrackCornerRadiusProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarTrackCornerRadius),
+            typeof(CornerRadius),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar (quand ShowArrowButtons
+    /// est vrai). null (défaut) = transparent.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowBackground),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Fond des flèches de la scrollbar quand la souris est
+    /// dessus. null (défaut) = garde ScrollBarArrowBackground.
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowHoverBackgroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowHoverBackground),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(null));
+
+    /// <summary>
+    /// Couleur des triangles des flèches de la scrollbar (quand
+    /// ShowArrowButtons est vrai). null (défaut) = la couleur de
+    /// la pastille (ScrollBarThumbBrush).
+    /// </summary>
+    public static readonly DependencyProperty ScrollBarArrowForegroundProperty =
+        DependencyProperty.Register(
+            nameof(ScrollBarArrowForeground),
+            typeof(Brush),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(null));
+
     // Badge (pastille sur un coin, comme le Néon) : les 6 DPs sont
     // déclarés ici, le rendu est factorisé dans BadgeHelper (Common.cs).
     /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
@@ -794,6 +950,114 @@ public class RichTextBoxCustom : Control
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la pastille de la scrollbar.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar.")]
+    public Brush ScrollBarThumbBrush
+    {
+        get => (Brush)GetValue(ScrollBarThumbBrushProperty);
+        set => SetValue(ScrollBarThumbBrushProperty, value);
+    }
+
+    /// <summary>Couleur de la piste de la scrollbar.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la piste de la scrollbar.")]
+    public Brush ScrollBarTrackBrush
+    {
+        get => (Brush)GetValue(ScrollBarTrackBrushProperty);
+        set => SetValue(ScrollBarTrackBrushProperty, value);
+    }
+
+    /// <summary>Couleur de la pastille de la scrollbar au survol.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar au survol.")]
+    public Brush ScrollBarHoverBrush
+    {
+        get => (Brush)GetValue(ScrollBarHoverBrushProperty);
+        set => SetValue(ScrollBarHoverBrushProperty, value);
+    }
+
+    /// <summary>Couleur de la pastille de la scrollbar pendant le drag.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la pastille de la scrollbar pendant le drag.")]
+    public Brush ScrollBarPressedBrush
+    {
+        get => (Brush)GetValue(ScrollBarPressedBrushProperty);
+        set => SetValue(ScrollBarPressedBrushProperty, value);
+    }
+
+    /// <summary>Largeur de la scrollbar, en px.</summary>
+    [Category("Apparence")]
+    [Description("Largeur de la scrollbar, en px.")]
+    public double ScrollBarWidth
+    {
+        get => (double)GetValue(ScrollBarWidthProperty);
+        set => SetValue(ScrollBarWidthProperty, value);
+    }
+
+    /// <summary>Coins arrondis de la pastille de la scrollbar.</summary>
+    [Category("Apparence")]
+    [Description("Coins arrondis de la pastille de la scrollbar.")]
+    public CornerRadius ScrollBarCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarCornerRadiusProperty);
+        set => SetValue(ScrollBarCornerRadiusProperty, value);
+    }
+
+    /// <summary>Opacité de la scrollbar (0 = invisible, 1 = opaque).</summary>
+    [Category("Apparence")]
+    [Description("Opacité de la scrollbar (0 = invisible, 1 = opaque).")]
+    public double ScrollBarOpacity
+    {
+        get => (double)GetValue(ScrollBarOpacityProperty);
+        set => SetValue(ScrollBarOpacityProperty, value);
+    }
+
+    /// <summary>Affiche des flèches aux deux bouts de la scrollbar.</summary>
+    [Category("Apparence")]
+    [Description("Affiche des flèches aux deux bouts de la scrollbar.")]
+    public bool ShowArrowButtons
+    {
+        get => (bool)GetValue(ShowArrowButtonsProperty);
+        set => SetValue(ShowArrowButtonsProperty, value);
+    }
+
+    /// <summary>Coins arrondis de la piste de la scrollbar.</summary>
+    [Category("Apparence")]
+    [Description("Coins arrondis de la piste de la scrollbar.")]
+    public CornerRadius ScrollBarTrackCornerRadius
+    {
+        get => (CornerRadius)GetValue(ScrollBarTrackCornerRadiusProperty);
+        set => SetValue(ScrollBarTrackCornerRadiusProperty, value);
+    }
+
+    /// <summary>Fond des flèches de la scrollbar.</summary>
+    [Category("Apparence")]
+    [Description("Fond des flèches de la scrollbar.")]
+    public Brush ScrollBarArrowBackground
+    {
+        get => (Brush)GetValue(ScrollBarArrowBackgroundProperty);
+        set => SetValue(ScrollBarArrowBackgroundProperty, value);
+    }
+
+    /// <summary>Fond des flèches de la scrollbar au survol.</summary>
+    [Category("Apparence")]
+    [Description("Fond des flèches de la scrollbar au survol.")]
+    public Brush ScrollBarArrowHoverBackground
+    {
+        get => (Brush)GetValue(ScrollBarArrowHoverBackgroundProperty);
+        set => SetValue(ScrollBarArrowHoverBackgroundProperty, value);
+    }
+
+    /// <summary>Couleur des triangles des flèches de la scrollbar.</summary>
+    [Category("Apparence")]
+    [Description("Couleur des triangles des flèches de la scrollbar.")]
+    public Brush ScrollBarArrowForeground
+    {
+        get => (Brush)GetValue(ScrollBarArrowForegroundProperty);
+        set => SetValue(ScrollBarArrowForegroundProperty, value);
+    }
+
     /// <summary>
     /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par défaut
     /// (pas de pastille) ; chaîne vide = pastille sans texte (point).
@@ -1081,6 +1345,19 @@ public class RichTextBoxCustom : Control
     // derniere occurrence trouvee par FindNext / FindPrevious (-1 =
     // aucune). Sert de point de depart a la recherche suivante.
     private int _positionRecherche = -1;
+
+    // Cache de cartographie de recherche (optimisation
+    // 2026-12-04, TXT-05) : FindNext/FindPrevious reconstruisaient
+    // le texte brut complet à chaque appel (5000 FindNext =
+    // 5000 balayages du document). La carte est réutilisée tant
+    // que le texte ne change pas (version incrémentée à chaque
+    // LeverTextChanged) et que la boîte visée est la même
+    // (éditeur vs aperçu).
+    private int _carteVersion;
+    private Controls.RichTextBox? _carteBoite;
+    private int _carteVersionCache = -1;
+    private string _carteTexteCache = string.Empty;
+    private List<SegmentTexte> _carteSegmentsCache = new();
 
     // ScrollViewer interne de chaque zone (editeur / apercu), trouve
     // paresseusement pour la molette (v53, C3).
@@ -1711,6 +1988,7 @@ public class RichTextBoxCustom : Control
     // d'outils) n'est jamais retenue : seul l'événement l'est.
     private void LeverTextChanged()
     {
+        _carteVersion++; // invalide la cartographie de recherche (optimisation 2026-12-04)
         if (!SilentUpdate.IsSilent) TextChanged?.Invoke(this, EventArgs.Empty);
         // Accessibilité (UIA) : le texte du document a changé.
         if (AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextChanged))
@@ -2547,10 +2825,45 @@ public class RichTextBoxCustom : Control
         // Ramener l'occurrence dans la vue (v58) : sélectionner un
         // texte hors écran ne faisait rien voir (constat v57 : « le
         // bouton rechercher ne fait rien » quand le résultat était
-        // plus bas dans le document).
-        debut.Paragraph?.BringIntoView();
+        // plus bas dans le document). Défilement calculé depuis le
+        // rectangle du caractère (correctif 2026-12-04) :
+        // Paragraph.BringIntoView ne défilait pas de façon fiable
+        // dans le ScrollViewer interne (offset resté à 0, TXT-16).
+        AmenerOccurrenceEnVue(boite, debut);
         if (focus) boite.Focus();
         return true;
+    }
+
+    // Fait défiler le ScrollViewer interne pour amener le
+    // caractère visé dans le tiers supérieur de la vue. Repli
+    // sur BringIntoView si la géométrie n'est pas encore prête.
+    private static void AmenerOccurrenceEnVue(Controls.RichTextBox boite, TextPointer debut)
+    {
+        try
+        {
+            ScrollViewer? scroll = TrouverScrollViewerInterne(boite);
+            Rect rect = debut.GetCharacterRect(LogicalDirection.Forward);
+            if (scroll == null || rect.IsEmpty
+                || double.IsNaN(rect.Top) || double.IsInfinity(rect.Top))
+            {
+                debut.Paragraph?.BringIntoView();
+                return;
+            }
+            double viewport = scroll.ViewportHeight > 0 ? scroll.ViewportHeight : boite.ActualHeight;
+            // Déjà entièrement visible : aucun défilement (évite un
+            // ScrollToVerticalOffset + relayout par FindNext en
+            // rafale, optimisation 2026-12-04 TXT-05).
+            if (rect.Top >= 0 && rect.Bottom <= viewport) return;
+            double cible = scroll.VerticalOffset + rect.Top
+                - Math.Max(0, (viewport - rect.Height) / 3);
+            if (cible < 0) cible = 0;
+            if (Math.Abs(cible - scroll.VerticalOffset) > 0.5)
+                scroll.ScrollToVerticalOffset(cible);
+        }
+        catch (Exception)
+        {
+            debut.Paragraph?.BringIntoView();
+        }
     }
 
     // Un segment de texte brut : un Run du document et l'index de
@@ -2588,6 +2901,8 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private (string Texte, List<SegmentTexte> Segments) CartographierTexte(Controls.RichTextBox boite)
     {
+        if (ReferenceEquals(_carteBoite, boite) && _carteVersionCache == _carteVersion)
+            return (_carteTexteCache, _carteSegmentsCache);
         var segments = new List<SegmentTexte>();
         var texte = new StringBuilder();
         bool dejaEcrit = false;
@@ -2651,7 +2966,11 @@ public class RichTextBoxCustom : Control
                     break; // Table, BlockUIContainer, InlineUIContainer : pas de texte brut ici
             }
         }
-        return (texte.ToString(), segments);
+        _carteBoite = boite;
+        _carteVersionCache = _carteVersion;
+        _carteTexteCache = texte.ToString();
+        _carteSegmentsCache = segments;
+        return (_carteTexteCache, segments);
     }
 
     /// <summary>
@@ -2671,18 +2990,32 @@ public class RichTextBoxCustom : Control
     {
         if (index >= texte.Length) return boite.Document.ContentEnd;
         if (index <= 0) return boite.Document.ContentStart;
-        foreach (SegmentTexte segment in segments)
+        // Recherche binaire (optimisation 2026-12-04, TXT-05) :
+        // les segments sont triés par IndexDebut ; l'ancien
+        // balayage linéaire coûtait O(segments) par FindNext.
+        int bas = 0, haut = segments.Count - 1, candidat = -1;
+        while (bas <= haut)
         {
+            int milieu = bas + (haut - bas) / 2;
+            if (segments[milieu].IndexDebut <= index)
+            {
+                candidat = milieu;
+                bas = milieu + 1;
+            }
+            else haut = milieu - 1;
+        }
+        if (candidat >= 0)
+        {
+            SegmentTexte segment = segments[candidat];
             int fin = segment.IndexDebut + segment.Texte.Length;
-            if (index >= segment.IndexDebut && index <= fin)
-            {
+            if (index <= fin)
                 return segment.Debut.GetPositionAtOffset(index - segment.IndexDebut);
-            }
-            if (index < segment.IndexDebut)
-            {
-                // Index dans un séparateur "\r\n" : début du Run suivant.
-                return segment.Debut;
-            }
+            // Index dans un séparateur "\r\n" : début du Run suivant.
+            if (candidat + 1 < segments.Count) return segments[candidat + 1].Debut;
+        }
+        else if (segments.Count > 0)
+        {
+            return segments[0].Debut;
         }
         return boite.Document.ContentEnd;
     }
@@ -2764,6 +3097,13 @@ public class RichTextBoxCustom : Control
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        // Réapplication du template : l'ancien champ interne
+        // détient encore le Document (un FlowDocument ne peut
+        // appartenir qu'à un seul RichTextBox) ; on le libère
+        // avant de le poser sur le nouveau champ, sinon
+        // ArgumentException « Le document appartient déjà à un
+        // autre RichTextBox » (constat test v59).
+        Controls.RichTextBox? ancienInner = _innerBox;
 
         // On se désabonne d'abord (sécurité si le template est réappliqué).
         if (_innerBox != null)
@@ -2850,6 +3190,12 @@ public class RichTextBoxCustom : Control
             // deux) ; PreviewDragOver/PreviewDrop refusent tôt ce
             // que la politique rejette (voir la région Collage
             // sécurisé).
+            // Historique d'annulation relevé (2026-12-04) : le
+            // défaut WPF (100) tronquait l'Undo d'une longue
+            // session d'édition (500 frappes + 500 Undo laissaient
+            // 401 caractères, TXT-07). 1000 entrées bornent la
+            // mémoire (deltas de texte seulement).
+            _innerBox.UndoLimit = 1000;
             DataObject.AddPastingHandler(_innerBox, InnerBox_Pasting);
             _innerBox.PreviewDragOver += Editeur_PreviewDragOver;
             _innerBox.PreviewDrop += Editeur_PreviewDrop;
@@ -2916,6 +3262,12 @@ public class RichTextBoxCustom : Control
             }
             else if (!ReferenceEquals(_innerBox.Document, Document))
             {
+                if (ancienInner != null
+                    && !ReferenceEquals(ancienInner, _innerBox)
+                    && ReferenceEquals(ancienInner.Document, Document))
+                {
+                    ancienInner.Document = new FlowDocument();
+                }
                 _innerBox.Document = Document;
             }
         }
@@ -3450,7 +3802,8 @@ public class RichTextBoxCustom : Control
         bool hasUnicode = EstPresent(source, DataFormats.UnicodeText);
         bool hasText = EstPresent(source, DataFormats.Text);
         bool hasRtf = EstPresent(source, DataFormats.Rtf);
-        bool hasBitmap = EstPresent(source, DataFormats.Bitmap);
+        bool hasBitmap = EstPresent(source, DataFormats.Bitmap)
+            || EstPresent(source, "DeviceIndependentBitmap");
         bool hasXaml = EstPresent(source, DataFormats.Xaml);
         bool hasXamlPackage = EstPresent(source, DataFormats.XamlPackage);
         bool hasOther = AFormatsInconnus(source);
@@ -3476,7 +3829,18 @@ public class RichTextBoxCustom : Control
         long bitmapPixels = -1;
         if (hasBitmap)
         {
-            payload.Bitmap = LireDonnee(source, DataFormats.Bitmap) as BitmapSource;
+            // Lecture robuste (2026-12-04) : selon la source, le
+            // presse-papiers livre l'image en Bitmap, en DIB ou
+            // via GetImage — on essaie les trois avant de
+            // conclure (échec fermé seulement si aucune ne donne
+            // de BitmapSource).
+            payload.Bitmap = LireDonnee(source, DataFormats.Bitmap) as BitmapSource
+                ?? LireDonnee(source, "DeviceIndependentBitmap") as BitmapSource;
+            if (payload.Bitmap == null && source is DataObject objetImage)
+            {
+                try { payload.Bitmap = objetImage.GetImage(); }
+                catch (Exception) { payload.Bitmap = null; }
+            }
             if (payload.Bitmap != null)
             {
                 bitmapPixels = (long)payload.Bitmap.PixelWidth
@@ -3554,6 +3918,7 @@ public class RichTextBoxCustom : Control
             || string.Equals(format, DataFormats.Text, StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.Rtf, StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.Bitmap, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(format, "DeviceIndependentBitmap", StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.Xaml, StringComparison.OrdinalIgnoreCase)
             || string.Equals(format, DataFormats.XamlPackage, StringComparison.OrdinalIgnoreCase);
 
@@ -3734,6 +4099,26 @@ public class RichTextBoxCustom : Control
         if (_btnRecherche != null) _btnRecherche.Click += BtnRecherche_Click;
         if (_btnBasculeApercu != null) _btnBasculeApercu.Click += BtnBasculeApercu_Click;
 
+        // Bascules via UIA (correctif 2026-12-04) : le Toggle()
+        // d'automatisation appelle OnToggle (Checked/Unchecked)
+        // sans lever Click — les lecteurs d'écran basculaient
+        // l'état sans appliquer le formatage. Checked/Unchecked
+        // planifient l'action en différé ; le Click souris/clavier
+        // marque son passage et annule le différé (pas de double
+        // application). PoserCoche passe sous _majBarre : ignoré.
+        BrancherBasculeUIA(_btnGras);
+        BrancherBasculeUIA(_btnItalique);
+        BrancherBasculeUIA(_btnSouligne);
+        BrancherBasculeUIA(_btnBarre);
+        BrancherBasculeUIA(_btnSurligneur);
+        BrancherBasculeUIA(_btnAlignGauche);
+        BrancherBasculeUIA(_btnAlignCentre);
+        BrancherBasculeUIA(_btnAlignDroite);
+        BrancherBasculeUIA(_btnAlignJustifie);
+        BrancherBasculeUIA(_btnPuces);
+        BrancherBasculeUIA(_btnNumeros);
+        BrancherBasculeUIA(_btnBasculeApercu);
+
         CreerPopupsBarre();
 
         // Placement initial : les parties sont déjà enfants du
@@ -3817,6 +4202,18 @@ public class RichTextBoxCustom : Control
         if (_btnEffacer != null) _btnEffacer.Click -= BtnEffacer_Click;
         if (_btnRecherche != null) _btnRecherche.Click -= BtnRecherche_Click;
         if (_btnBasculeApercu != null) _btnBasculeApercu.Click -= BtnBasculeApercu_Click;
+        DecablerBasculeUIA(_btnGras);
+        DecablerBasculeUIA(_btnItalique);
+        DecablerBasculeUIA(_btnSouligne);
+        DecablerBasculeUIA(_btnBarre);
+        DecablerBasculeUIA(_btnSurligneur);
+        DecablerBasculeUIA(_btnAlignGauche);
+        DecablerBasculeUIA(_btnAlignCentre);
+        DecablerBasculeUIA(_btnAlignDroite);
+        DecablerBasculeUIA(_btnAlignJustifie);
+        DecablerBasculeUIA(_btnPuces);
+        DecablerBasculeUIA(_btnNumeros);
+        DecablerBasculeUIA(_btnBasculeApercu);
     }
 
     // Les 19 parties interactives de la barre (2 combos +
@@ -3907,6 +4304,56 @@ public class RichTextBoxCustom : Control
     // Handlers des boutons de la barre : mêmes corps que les
     // anciennes lambdas de construction, en méthodes nommées
     // pour pouvoir se désabonner à la réapplication du template.
+    // Dernier bouton bascule ayant reçu un vrai Click (souris ou
+    // clavier) : son Checked/Unchecked différé est annulé.
+    private Controls.Primitives.ToggleButton? _basculeClicRecu;
+
+    private void BrancherBasculeUIA(Controls.Primitives.ToggleButton? bouton)
+    {
+        if (bouton == null) return;
+        bouton.Checked += Bascule_CheckedUnchecked;
+        bouton.Unchecked += Bascule_CheckedUnchecked;
+        bouton.Click += Bascule_ClickMarqueur;
+    }
+
+    private void DecablerBasculeUIA(Controls.Primitives.ToggleButton? bouton)
+    {
+        if (bouton == null) return;
+        bouton.Checked -= Bascule_CheckedUnchecked;
+        bouton.Unchecked -= Bascule_CheckedUnchecked;
+        bouton.Click -= Bascule_ClickMarqueur;
+    }
+
+    private void Bascule_ClickMarqueur(object sender, RoutedEventArgs e)
+    {
+        if (sender is Controls.Primitives.ToggleButton bouton) _basculeClicRecu = bouton;
+    }
+
+    private void Bascule_CheckedUnchecked(object sender, RoutedEventArgs e)
+    {
+        if (_majBarre || sender is not Controls.Primitives.ToggleButton bouton) return;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(() =>
+        {
+            if (ReferenceEquals(_basculeClicRecu, bouton))
+            {
+                _basculeClicRecu = null;
+                return;
+            }
+            if (bouton == _btnGras) BasculerGras();
+            else if (bouton == _btnItalique) BasculerItalique();
+            else if (bouton == _btnSouligne) BasculerSouligne();
+            else if (bouton == _btnBarre) BasculerBarre();
+            else if (bouton == _btnSurligneur) BasculerSurligneur();
+            else if (bouton == _btnAlignGauche) AppliquerAlignement(TextAlignment.Left);
+            else if (bouton == _btnAlignCentre) AppliquerAlignement(TextAlignment.Center);
+            else if (bouton == _btnAlignDroite) AppliquerAlignement(TextAlignment.Right);
+            else if (bouton == _btnAlignJustifie) AppliquerAlignement(TextAlignment.Justify);
+            else if (bouton == _btnPuces) BasculerPuces();
+            else if (bouton == _btnNumeros) BasculerNumeros();
+            else if (bouton == _btnBasculeApercu) MarkdownPreview = !MarkdownPreview;
+        }));
+    }
+
     private void BtnGras_Click(object sender, RoutedEventArgs e) => BasculerGras();
 
     private void BtnItalique_Click(object sender, RoutedEventArgs e) => BasculerItalique();
@@ -5045,37 +5492,22 @@ public class RichTextBoxCustom : Control
         if (e.Delta == 0) return false;
         if (e.Delta > 0 && scroll.VerticalOffset <= 0) return false;
         if (e.Delta < 0 && scroll.VerticalOffset >= scroll.ScrollableHeight) return false;
-        int lignes = LignesPourMolette(e.Delta, SystemParameters.WheelScrollLines);
-        double offsetInitial = scroll.VerticalOffset;
-        for (int i = 0; i < lignes; i++)
-        {
-            double avant = scroll.VerticalOffset;
-            if (e.Delta > 0) scroll.LineUp();
-            else scroll.LineDown();
-            // Bout atteint : l'offset ne bouge plus, on arrête au
-            // lieu d'itérer à vide jusqu'à lignes (v57, W2).
-            // VerticalOffset est à jour dès LineUp/LineDown
-            // retourne (défilement physique et logique).
-            if (scroll.VerticalOffset == avant) break;
-        }
-        // Rien n'a bougé : faux, l'appelant relaie au parent
-        // (même règle que ScrollInnerList : Handled seulement si
-        // le défilement a vraiment bougé).
-        if (scroll.VerticalOffset == offsetInitial) return false;
+        // Cible directe (2026-12-04, VAL-34) : l'ancienne boucle
+        // LineUp/LineDown lisait VerticalOffset après chaque pas
+        // — en défilement physique, l'offset ne reflète le pas
+        // qu'à la passe de layout suivante : la boucle cassait
+        // après un pas, l'appelant relayait à la page, et les
+        // deux défilaient (double défilement). Même calcul que
+        // WheelScrollHelper.ScrollInnerList (RA5.8) : cible
+        // bornée en une fois, Handled seulement si on a bougé.
+        double pasLigne = scroll.CanContentScroll ? 1.0 : 16.0;
+        double cible = WheelScrollHelper.OffsetCible(
+            scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta,
+            SystemParameters.WheelScrollLines, pasLigne);
+        if (cible == scroll.VerticalOffset) return false;
+        scroll.ScrollToVerticalOffset(cible);
         e.Handled = true;
         return true;
-    }
-
-    // Lignes a defiler pour un Delta de molette : un cran = 120,
-    // molette haute resolution = un cran minimum, WheelScrollLines
-    // <= 0 (reglage Windows « une page a la fois », -1) = 3 lignes.
-    private static int LignesPourMolette(int delta, int lignesParCran)
-    {
-        int abs = delta == int.MinValue ? int.MaxValue : Math.Abs(delta);
-        int crans = abs / 120;
-        if (crans == 0) crans = 1;
-        int lignes = crans * lignesParCran;
-        return lignes <= 0 ? 3 : lignes;
     }
 
     // Cherche le ScrollViewer interne dans l'arbre visuel (il n'a pas
@@ -5390,13 +5822,6 @@ public class RichTextBoxCustom : Control
             _toolbarPanel.Children.Add(item);
         }
 
-        // Largeur dispo = largeur de la barre moins la place réservée
-        // au hamburger (28 + marges) : on la réserve toujours, pour
-        // que la mesure soit stable (sinon l'apparition du hamburger
-        // réduit la place et fait déborder un élément de plus).
-        double dispo = _toolbarBorder.ActualWidth - 44;
-        if (dispo < 40) dispo = 40;
-
         // Réserve de la bascule épinglée : les autres éléments se
         // partagent le reste, la bascule garde sa place en fin de
         // barre (ordre visuel inchangé).
@@ -5407,16 +5832,44 @@ public class RichTextBoxCustom : Control
             reserveBascule = _btnBasculeApercu.DesiredSize.Width
                 + _btnBasculeApercu.Margin.Left + _btnBasculeApercu.Margin.Right;
         }
-        double dispoAutres = dispo - reserveBascule;
-        if (dispoAutres < 0) dispoAutres = 0;
+
+        // Mesure unique de chaque élément (hors bascule).
+        var largeurs = new Dictionary<FrameworkElement, double>();
+        double totalAutres = 0;
+        foreach (FrameworkElement item in _barreItems)
+        {
+            if (item == _btnBasculeApercu) continue;
+            item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
+            double largeur = item.DesiredSize.Width + item.Margin.Left + item.Margin.Right;
+            largeurs[item] = largeur;
+            totalAutres += largeur;
+        }
+
+        // Deux passes (correctif 2026-12-04) : si tout tient dans
+        // la barre sans hamburger, aucune réserve n'est soustraite
+        // (avant, les 44 px réservés en permanence faisaient
+        // déborder le dernier séparateur à 900 px et le hamburger
+        // apparaissait pour un séparateur masqué). Sinon, la
+        // réserve hamburger (28 + marges) stabilise la mesure.
+        double dispoAutres;
+        if (totalAutres + reserveBascule <= _toolbarBorder.ActualWidth - 8)
+        {
+            dispoAutres = totalAutres;
+        }
+        else
+        {
+            double dispo = _toolbarBorder.ActualWidth - 44;
+            if (dispo < 40) dispo = 40;
+            dispoAutres = dispo - reserveBascule;
+            if (dispoAutres < 0) dispoAutres = 0;
+        }
 
         double cumule = 0;
         bool deborde = false;
         foreach (FrameworkElement item in _barreItems)
         {
             if (item == _btnBasculeApercu) continue; // épinglée ou exclue, déjà placée
-            item.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity));
-            double largeur = item.DesiredSize.Width + item.Margin.Left + item.Margin.Right;
+            double largeur = largeurs[item];
             if (!deborde && cumule + largeur <= dispoAutres)
             {
                 cumule += largeur;
@@ -5436,7 +5889,24 @@ public class RichTextBoxCustom : Control
                 _overflowPanel.Children.Add(item);
             }
         }
-        _hamburgerBtn.Visibility = _overflowPanel.Children.Count > 0
+
+        // Un débordement composé uniquement de séparateurs ne
+        // justifie pas le hamburger : ils reviennent dans la
+        // barre (suffixe de _barreItems, l'ordre est gardé).
+        bool resteReel = _overflowPanel.Children
+            .OfType<FrameworkElement>().Any(i => !_separateurs.Contains(i));
+        if (!resteReel)
+        {
+            foreach (FrameworkElement item in _overflowPanel.Children
+                .OfType<FrameworkElement>().ToList())
+            {
+                _overflowPanel.Children.Remove(item);
+                item.Visibility = Visibility.Visible;
+                item.HorizontalAlignment = HorizontalAlignment.Left;
+                _toolbarPanel.Children.Add(item);
+            }
+        }
+        _hamburgerBtn.Visibility = resteReel
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -5471,10 +5941,21 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     private RichTextBoxCustom Controle => (RichTextBoxCustom)Owner;
 
-    private ITextProvider? FournisseurInterne =>
-        Controle.BoiteInterneUIA is { } boite
-            ? UIElementAutomationPeer.CreatePeerForElement(boite) as ITextProvider
-            : null;
+    private ITextProvider? FournisseurInterne
+    {
+        get
+        {
+            // Un client UIA peut interroger le peer avant le premier
+            // layout (template pas encore appliqué) : on applique le
+            // template à la demande plutôt que de lever (crash
+            // UIA-08). ApplyTemplate est sans effet si déjà appliqué.
+            if (Controle.BoiteInterneUIA == null)
+                Controle.ApplyTemplate();
+            return Controle.BoiteInterneUIA is { } boite
+                ? UIElementAutomationPeer.CreatePeerForElement(boite) as ITextProvider
+                : null;
+        }
+    }
 
     /// <inheritdoc/>
     protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Document;
@@ -5505,5 +5986,6 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     /// <inheritdoc/>
     public ITextRangeProvider RangeFromPoint(Point point) =>
-        FournisseurInterne?.RangeFromPoint(point)!;
+        FournisseurInterne?.RangeFromPoint(point)
+        ?? throw new InvalidOperationException("Le template du RichTextBoxCustom n'est pas encore appliqué.");
 }

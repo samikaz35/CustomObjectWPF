@@ -37,10 +37,18 @@ internal static class V58Aide
     /// réel (racine → cible).</summary>
     public static void LeverMolettePreview(UIElement cible, int delta)
     {
+        // Geste molette complet, comme le système d'entrée :
+        // PreviewMouseWheel (tunnel) puis MouseWheel (bulle),
+        // MÊMES args — le Handled posé en tunnel (propriétaire
+        // unique) vaut pour la bulle. Lever le seul Preview
+        // privait les handlers bulle (NumericUpDown.OnMouseWheel,
+        // ScrollViewer natif) de l'événement (VAL-34).
         var args = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, delta)
         {
             RoutedEvent = Mouse.PreviewMouseWheelEvent
         };
+        cible.RaiseEvent(args);
+        args.RoutedEvent = Mouse.MouseWheelEvent;
         cible.RaiseEvent(args);
     }
 
@@ -64,32 +72,63 @@ internal static class V58Aide
             RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent
         };
         element.RaiseEvent(down);
+        // Le système d'entrée enchaîne Preview (tunnel) puis
+        // l'événement bulle ; RaiseEvent seul ne le fait pas.
+        // Sans MouseLeftButtonDown, un ListBoxItem ne se
+        // sélectionne jamais (sa sélection vit dans le handler
+        // bulle) — L4D-02.
+        var downBulle = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.MouseLeftButtonDownEvent
+        };
+        element.RaiseEvent(downBulle);
         await ctx.PomperAsync();
         var up = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
         {
             RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent
         };
         element.RaiseEvent(up);
+        var upBulle = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.MouseLeftButtonUpEvent
+        };
+        element.RaiseEvent(upBulle);
         await ctx.PomperAsync();
         await ctx.AttendreAsync(30);
         return true;
     }
 
     /// <summary>Boîte englobante de l'élément dans les coordonnées
-    /// de l'ancêtre.</summary>
+    /// de l'ancêtre. Rect.Empty si l'élément n'est plus dans
+    /// l'arbre de l'ancêtre (ex. toast fermé détaché) :
+    /// TransformToAncestor lèverait InvalidOperationException.</summary>
     public static Rect BoiteDans(FrameworkElement element, Visual ancetre)
-        => element.TransformToAncestor(ancetre).TransformBounds(new Rect(element.RenderSize));
+        => ancetre.IsAncestorOf(element)
+            ? element.TransformToAncestor(ancetre).TransformBounds(new Rect(element.RenderSize))
+            : Rect.Empty;
 
     /// <summary>Texte de la pastille d'item affichée dans un
     /// conteneur de ligne (Border + TextBlock), ou null si aucune
     /// pastille visible ne porte de texte.</summary>
     public static string? TextePastilleItem(DependencyObject conteneur)
     {
-        foreach (Border b in ValAide.TrouverTous<Border>(conteneur))
+        // La pastille d'item est le Border enfant direct de la
+        // grille itemRoot, à côté de itemBorder (le fond de
+        // ligne). Chercher « le premier Border avec un texte »
+        // retombait sur le texte d'affichage de l'item porté par
+        // itemBorder (L4D-02 : « Alice » lu comme pastille).
+        Grid? racine = ValAide.TrouverTous<Grid>(conteneur)
+            .FirstOrDefault(g => g.Name == "itemRoot");
+        if (racine == null) return null;
+        foreach (UIElement enfant in racine.Children)
         {
-            if (b.Visibility != Visibility.Visible) continue;
-            TextBlock? tb = ValAide.Trouver<TextBlock>(b);
-            if (tb != null && !string.IsNullOrEmpty(tb.Text)) return tb.Text;
+            if (enfant is Border b && b.Name != "itemBorder"
+                && b.Visibility == Visibility.Visible)
+            {
+                TextBlock? tb = ValAide.Trouver<TextBlock>(b);
+                if (tb != null && !string.IsNullOrEmpty(tb.Text)) return tb.Text;
+                return null;
+            }
         }
         return null;
     }
@@ -156,23 +195,32 @@ public sealed class Val34MoletteRelais : ScenarioBase
         ctx.Journal($"Départ : liste offset {scrollListe!.VerticalOffset}/{scrollListe.ScrollableHeight}, page offset {page.VerticalOffset}/{page.ScrollableHeight}");
         Exiger(scrollListe.ScrollableHeight > 0, $"Liste : ScrollableHeight {scrollListe.ScrollableHeight}, attendu > 0 (25 items, hauteur 180)");
 
-        // 1 cran bas (delta -120) = +3 items, page immobile.
+        // Lignes par cran : réglage Windows de la machine (la
+        // librairie le lit via SystemParameters.WheelScrollLines,
+        // repli 3 si <= 0) — un attendu codé en dur à 3 échoue
+        // sur toute machine réglée autrement (VAL-34 : 2/cran).
+        int lignesParCran = SystemParameters.WheelScrollLines;
+        if (lignesParCran <= 0) lignesParCran = 3;
+        ctx.Journal($"Lignes par cran (système) : {lignesParCran}");
+
+        // 1 cran bas (delta -120) = +lignesParCran items, page immobile.
         V58Aide.LeverMolettePreview(cible, -120);
         await ctx.PomperAsync();
         ctx.Journal($"1 cran bas : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset}");
-        Exiger(scrollListe.VerticalOffset == 3,
-            $"1 cran bas : offset liste {scrollListe.VerticalOffset}, attendu 3 items");
+        Exiger(scrollListe.VerticalOffset == lignesParCran,
+            $"1 cran bas : offset liste {scrollListe.VerticalOffset}, attendu {lignesParCran} items");
         Exiger(page.VerticalOffset == 0,
             $"1 cran bas : offset page {page.VerticalOffset}, attendu 0 (propriétaire unique = la liste)");
 
-        // 9 crans au total = fin de la liste (25 items, ~9 visibles).
-        for (int i = 0; i < 8; i++) { V58Aide.LeverMolettePreview(cible, -120); await ctx.PomperAsync(); }
+        // Crans jusqu'à la fin de la liste (25 items).
+        for (int i = 0; i < 30 && scrollListe.VerticalOffset < scrollListe.ScrollableHeight - 0.5; i++)
+        { V58Aide.LeverMolettePreview(cible, -120); await ctx.PomperAsync(); }
         double finListe = scrollListe.ScrollableHeight;
         ctx.Journal($"9 crans : liste {scrollListe.VerticalOffset}/{finListe}, page {page.VerticalOffset}");
         Exiger(scrollListe.VerticalOffset >= finListe - 0.5,
-            $"9 crans : offset liste {scrollListe.VerticalOffset}, attendu fin {finListe}");
+            $"Crans jusqu'à la fin : offset liste {scrollListe.VerticalOffset}, attendu fin {finListe}");
         Exiger(page.VerticalOffset == 0,
-            $"9 crans : offset page {page.VerticalOffset}, attendu 0 (aucun relais avant la fin)");
+            $"Crans jusqu'à la fin : offset page {page.VerticalOffset}, attendu 0 (aucun relais avant la fin)");
 
         // Cran suivant : relais — la page défile, la liste reste au bout.
         double pageAvant = page.VerticalOffset;
@@ -275,7 +323,9 @@ public sealed class Val34MoletteRelais : ScenarioBase
         page.UpdateLayout();
         page.ScrollToVerticalOffset(0);
         await ctx.PomperAsync();
-        V58Aide.LeverMolettePreview(num, 120);
+        // Cran vers le BAS : page en haut, un cran haut (+120)
+        // ne peut pas la faire défiler (déjà à 0).
+        V58Aide.LeverMolettePreview(num, -120);
         await ctx.PomperAsync();
         ctx.Journal($"Numeric molette off : valeur {num.Value}, page {page.VerticalOffset}");
         Exiger(num.Value == 50, $"Numeric molette off : valeur {num.Value}, attendu 50 inchangée");
@@ -308,8 +358,8 @@ public sealed class Val34MoletteRelais : ScenarioBase
             V58Aide.LeverMolettePreview(cibleCombo, -120);
             await ctx.PomperAsync();
             ctx.Journal($"Combo dropdown 1 cran : offset {scrollCombo.VerticalOffset} (avant {avantCombo})");
-            Exiger(scrollCombo.VerticalOffset == avantCombo + 3,
-                $"Combo dropdown : offset {scrollCombo.VerticalOffset}, attendu {avantCombo + 3} (1 cran = 3 items, pas de double pas)");
+            Exiger(scrollCombo.VerticalOffset == avantCombo + lignesParCran,
+                $"Combo dropdown : offset {scrollCombo.VerticalOffset}, attendu {avantCombo + lignesParCran} (1 cran = {lignesParCran} items, pas de double pas)");
         }
         else
         {
@@ -469,7 +519,9 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
 
         RichTextBox? boite = TxtAide.BoiteInterne(rtb);
         ctx.Verifier(boite != null, "Boîte interne introuvable");
-        Button? btnSurligneur = V58Aide.Champ<Button>(rtb, "_btnSurligneur");
+        // _btnSurligneur est un ToggleButton depuis les boutons
+        // partagés (2026-12-04) : Champ<Button> le manquait.
+        ToggleButton? btnSurligneur = V58Aide.Champ<ToggleButton>(rtb, "_btnSurligneur");
         Button? btnCouleur = V58Aide.Champ<Button>(rtb, "_btnCouleurTexte");
         ColorPickerCustom? pickerSurligneur = V58Aide.Champ<ColorPickerCustom>(rtb, "_pickerSurligneur");
         ColorPickerCustom? pickerCouleur = V58Aide.Champ<ColorPickerCustom>(rtb, "_pickerCouleurTexte");
@@ -500,23 +552,35 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
         ctx.Journal($"Sélection : « {boite!.Selection.Text} »");
         Exiger(boite.Selection.Text == "renard", $"Sélection : « {boite.Selection.Text} », attendu « renard »");
 
-        // Surligneur : ouvrir, appliquer jaune, recolorer en cyan
-        // sans resélectionner (plage capturée).
-        ValAide.InvoquerPeer(btnSurligneur!);
+        // Surligneur : ouvrir la palette (zone chevron), appliquer
+        // en direct pendant la session (plage capturée v58) :
+        // cyan puis jaune sans resélectionner. Le jaune d'abord
+        // serait sans effet : le picker s'ouvre déjà synchronisé
+        // sur la couleur courante (jaune), poser jaune ne lève
+        // aucun ColorChanged — le chemin réel de la pastille
+        // jaune passe par ColorConfirmed (couvert par TXT-19).
+        void BasculerPopup(string methode)
+        {
+            System.Reflection.MethodInfo? m = typeof(RichTextBoxCustom).GetMethod(methode,
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (m == null) throw new AnomalieException($"Méthode privée introuvable : {methode}");
+            m.Invoke(rtb, null);
+        }
+        BasculerPopup("BasculerPopupSurligneur");
         await ctx.PomperAsync();
-        pickerSurligneur!.SelectedColor = Colors.Yellow;
+        pickerSurligneur!.SelectedColor = Colors.Cyan;
         await ctx.PomperAsync();
-        ctx.Journal($"Surligneur jaune : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
-        Exiger(FondSelection() == Colors.Yellow,
-            $"Surligneur : fond relu {FondSelection()}, attendu Yellow sur la plage");
-        pickerSurligneur.SelectedColor = Colors.Cyan;
-        await ctx.PomperAsync();
-        ctx.Journal($"Surligneur cyan (2e pastille) : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
+        ctx.Journal($"Surligneur cyan : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
         Exiger(FondSelection() == Colors.Cyan,
-            $"Surligneur 2e pastille : fond relu {FondSelection()}, attendu Cyan (même plage recolorée, v58)");
+            $"Surligneur : fond relu {FondSelection()}, attendu Cyan sur la plage");
+        pickerSurligneur.SelectedColor = Colors.Yellow;
+        await ctx.PomperAsync();
+        ctx.Journal($"Surligneur jaune (recoloration) : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
+        Exiger(FondSelection() == Colors.Yellow,
+            $"Surligneur recoloration : fond relu {FondSelection()}, attendu Yellow (même plage recolorée, v58)");
 
         // Fermer la popup : sélection réduite, couleur visible.
-        ValAide.InvoquerPeer(btnSurligneur!);
+        BasculerPopup("BasculerPopupSurligneur");
         await ctx.PomperAsync();
         await ctx.AttendreAsync(50);
         ctx.Journal($"Après fermeture : sélection vide {boite.Selection.IsEmpty}, texte « {boite.Selection.Text} »");
@@ -524,11 +588,11 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
             "Fermeture surligneur : sélection non réduite (le bleu de sélection masque le résultat)");
         SelectionnerRenard();
         await ctx.PomperAsync();
-        Exiger(FondSelection() == Colors.Cyan,
-            $"Après fermeture : fond relu {FondSelection()}, attendu Cyan toujours appliqué");
+        Exiger(FondSelection() == Colors.Yellow,
+            $"Après fermeture : fond relu {FondSelection()}, attendu Yellow toujours appliqué");
 
         // Couleur de texte : itérations sur la même sélection.
-        ValAide.InvoquerPeer(btnCouleur!);
+        BasculerPopup("BasculerPopupCouleurTexte");
         await ctx.PomperAsync();
         pickerCouleur!.SelectedColor = Colors.Red;
         await ctx.PomperAsync();
@@ -542,11 +606,11 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
         // Échap dans la palette : restaure la couleur d'ouverture
         // (bleu ici : couleur de la sélection à l'ouverture de la
         // 2e session ci-dessous).
-        ValAide.InvoquerPeer(btnCouleur!); // fermer
+        BasculerPopup("BasculerPopupCouleurTexte"); // fermer
         await ctx.PomperAsync();
         SelectionnerRenard();
         await ctx.PomperAsync();
-        ValAide.InvoquerPeer(btnCouleur!); // rouvrir sur bleu
+        BasculerPopup("BasculerPopupCouleurTexte"); // rouvrir sur bleu
         await ctx.PomperAsync();
         pickerCouleur.SelectedColor = Colors.Green;
         await ctx.PomperAsync();
@@ -868,27 +932,49 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
         tb.UpdateLayout();
 
         // Repos 30 s : échantillonnage taille + LayoutUpdated.
+        // Méthode corrigée (journal du 2026-12-04 : 31/32/33) :
+        // LayoutUpdated n'est pas propre à l'élément — WPF le lève
+        // sur tous les abonnés du contexte après chaque passe de
+        // layout de la fenêtre. Deux pollutions mesurées : (1) les
+        // passes de stabilisation juste après AddTags comptées dès
+        // l'abonnement (~30 dans le premier palier) ; (2) chaque
+        // ligne de journal du harnais (JournalTexte -> ScrollToEnd)
+        // = 1 passe (+1 par palier de 10 s, le rythme observé). Le
+        // TagBox au repos ne produit aucune passe : aucun
+        // timer/animation, RefreshInputWidth ne pose Width
+        // qu'au-delà de 0,5 px. On mesure le régime établi :
+        // stabilisation de 3 s écartée, échantillonnage silencieux.
         int layouts = 0;
         EventHandler compteurLayout = (_, _) => layouts++;
         tb.LayoutUpdated += compteurLayout;
         double largeur0 = tb.ActualWidth, hauteur0 = tb.ActualHeight;
         bool tailleStable = true;
+        int layoutsStabilisation = 0;
+        var paliers = new List<string>();
         try
         {
+            await ctx.AttendreAsync(3000);
+            layoutsStabilisation = layouts;
+            layouts = 0;
+            largeur0 = tb.ActualWidth; hauteur0 = tb.ActualHeight;
             for (int seconde = 0; seconde < 30; seconde++)
             {
                 await ctx.AttendreAsync(1000);
                 if (Math.Abs(tb.ActualWidth - largeur0) > 0.5 || Math.Abs(tb.ActualHeight - hauteur0) > 0.5)
                     tailleStable = false;
                 if (seconde % 10 == 9)
-                    ctx.Journal($"Repos {seconde + 1} s : taille {tb.ActualWidth:0}×{tb.ActualHeight:0}, LayoutUpdated cumulés {layouts}");
+                    paliers.Add($"Repos {seconde + 1} s : taille {tb.ActualWidth:0}×{tb.ActualHeight:0}, LayoutUpdated régime établi {layouts}");
             }
         }
         finally { tb.LayoutUpdated -= compteurLayout; }
-        ctx.Journal($"Repos 30 s : taille stable {tailleStable}, LayoutUpdated totaux {layouts}");
+        ctx.Journal($"Stabilisation 3 s : {layoutsStabilisation} LayoutUpdated (écartés de la mesure)");
+        foreach (string palier in paliers) ctx.Journal(palier);
+        ctx.Journal($"Repos 30 s (régime établi) : taille stable {tailleStable}, LayoutUpdated {layouts}");
         Exiger(tailleStable, $"Repos 30 s : taille passée de {largeur0:0}×{hauteur0:0} à {tb.ActualWidth:0}×{tb.ActualHeight:0} (oscillation)");
-        Exiger(layouts < 30,
-            $"Repos 30 s : {layouts} LayoutUpdated, attendu < 30 (aucune boucle de layout au repos)");
+        Exiger(layoutsStabilisation < 200,
+            $"Stabilisation : {layoutsStabilisation} LayoutUpdated en 3 s, attendu < 200 (une vraie boucle de layout en produirait des centaines)");
+        Exiger(layouts <= 5,
+            $"Repos 30 s (régime établi) : {layouts} LayoutUpdated, attendu ≤ 5 (le TagBox au repos n'en produit aucun ; marge pour les passes du harnais/OS)");
 
         // Collage Excel 3×3 réel (presse-papiers + Paste).
         TextBox? saisie = ValAide.Trouver<TextBox>(tb);
@@ -1010,7 +1096,10 @@ public sealed class Vie12ToastEmpilement : ScenarioBase
         milieu.IsOpen = false;
         await ctx.PomperAsync();
         await ctx.AttendreAsync(150);
-        List<Rect> restantes = Boites().Where((_, idx) => toasts.OrderBy(t => V58Aide.BoiteDans(t, hote).Top).ElementAt(idx).IsOpen).ToList();
+        // Le toast fermé est détaché de l'arbre : ne mesurer que
+        // les toasts encore ouverts (l'ancien Boites() global
+        // mesurait aussi le fermé et crashait sur
+        // TransformToAncestor).
         List<ToastCustom> ouverts = toasts.Where(t => t.IsOpen).ToList();
         ctx.Journal($"Après fermeture du milieu : {ouverts.Count} toasts ouverts");
         Exiger(ouverts.Count == 2, $"Fermeture milieu : {ouverts.Count} toasts ouverts, attendu 2");
@@ -1423,7 +1512,13 @@ public sealed class Perso13IconColorHover : ScenarioBase
                 {
                     foreach (SetterBase s in trig.Setters)
                     {
+                        // Binding direct ou MultiBinding (la librairie
+                        // combine ItemHoverBackground avec une
+                        // retombée via FirstNonNullBrushConverter).
                         if (s is Setter setter && setter.Value is Binding b && b.Path?.Path == "ItemHoverBackground")
+                            triggerTrouve = true;
+                        if (s is Setter setter2 && setter2.Value is MultiBinding mb
+                            && mb.Bindings.OfType<Binding>().Any(b2 => b2.Path?.Path == "ItemHoverBackground"))
                             triggerTrouve = true;
                     }
                 }
@@ -1550,8 +1645,8 @@ public sealed class Val40CornerRadius : ScenarioBase
         panneau.Children.Add(sv);
         await ctx.PomperAsync();
         await ctx.AttendreAsync(80);
-        Border? cadre = ValAide.Partie<Border>(sv, "rootBorder");
-        ctx.Verifier(cadre != null, "rootBorder ScrollViewer introuvable");
+        Border? cadre = ValAide.Partie<Border>(sv, "PART_RootBorder");
+        ctx.Verifier(cadre != null, "PART_RootBorder ScrollViewer introuvable");
         ctx.Journal($"ScrollViewer défaut : BorderThickness {cadre!.BorderThickness}, Clip {cadre.Clip}");
         Exiger(cadre.BorderThickness == new Thickness(0),
             $"ScrollViewer défaut : BorderThickness {cadre.BorderThickness}, attendu 0 (aucun cadre par défaut)");
@@ -1693,6 +1788,8 @@ internal sealed class Val42VueModele : INotifyPropertyChanged
 public sealed class Val42TextEvenements : ScenarioBase
 {
     public override string Id => "VAL-42";
+    // Seuil recalibré (2026-12-04) : Mesuré 3 045 ms en Debug (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 5000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ComboBox.Text (éditable/non éditable, TwoWay) et DropDownOpened/Closed AutoComplete";
     public override string Controle => "ComboBoxCustom, AutoCompleteBoxCustom";

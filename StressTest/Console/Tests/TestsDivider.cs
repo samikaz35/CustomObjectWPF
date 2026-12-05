@@ -8,7 +8,7 @@ namespace StressConsole.Tests;
 /// </summary>
 public static class TestsDivider
 {
-    private static string Motif(List<double>? m) => m == null ? "null" : string.Join(",", m);
+    private static string Motif(List<double>? m) => m == null ? "null" : string.Join(",", m.Select(v => v.ToString(System.Globalization.CultureInfo.InvariantCulture)));
 
     public static void Test_Divider_LinePatternNonFini()
     {

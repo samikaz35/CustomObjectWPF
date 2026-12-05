@@ -952,6 +952,9 @@ public class RatingCustom : Control
     // porte aussi l'effet néon de son icône (RA8.1, voir
     // RefreshNeon) : _cells les garde pour le réappliquer.
     private readonly List<Grid> _cells = new();
+    // Dernier contexte de RefreshIcons (optimisation incrémentale).
+    private (Brush Rempli, Brush Vide, Brush Survol, Brush? Contour, double Epaisseur, double Taille, bool Apercu, double Affiche, int Nombre)? _dernierContexteIcones;
+
     private readonly List<Path> _emptyPaths = new();
     private readonly List<Path> _filledPaths = new();
     private readonly List<RectangleGeometry> _filledClips = new();
@@ -1152,58 +1155,102 @@ public class RatingCustom : Control
         return geometry;
     }
 
+    // Dernière forme construite (reconstruction incrémentale).
+    private (RatingShape Forme, double Taille, double Espacement)? _derniereFormeIcones;
+
+    private void AjouterCellule(int i, int count, double size, double spacing, Geometry iconGeometry)
+    {
+        Grid cell = new()
+        {
+            Width = size,
+            Height = size,
+            // Espacement à droite, sauf après la dernière étoile.
+            Margin = new Thickness(0, 0, i < count - 1 ? spacing : 0, 0)
+        };
+
+        Path empty = new()
+        {
+            Data = iconGeometry,
+            Width = size,
+            Height = size,
+            Stretch = Stretch.None
+        };
+        Path filled = new()
+        {
+            Data = iconGeometry,
+            Width = size,
+            Height = size,
+            Stretch = Stretch.None
+        };
+        RectangleGeometry clip = new();
+        filled.Clip = clip;
+
+        cell.Children.Add(empty);
+        cell.Children.Add(filled);
+        _starsPanel!.Children.Add(cell);
+
+        _cells.Add(cell);
+        _emptyPaths.Add(empty);
+        _filledPaths.Add(filled);
+        _filledClips.Add(clip);
+    }
+
     // Reconstruit les icônes (nombre, taille, espacement, forme). Appelée au
     // OnApplyTemplate et quand Maximum / IconSize / IconSpacing / IconShape change.
     private void RebuildIcons()
     {
         if (_starsPanel == null) return;
 
-        _starsPanel.Children.Clear();
-        _cells.Clear();
-        _emptyPaths.Clear();
-        _filledPaths.Clear();
-        _filledClips.Clear();
-
         int count = Math.Max(0, Maximum);
         double size = Math.Max(1.0, IconSize);
         double spacing = Math.Max(0.0, IconSpacing);
+
+        // Reconstruction incrémentale (optimisation 2026-12-04,
+        // VAL-04) : si forme/taille/espacement sont inchangés,
+        // on ajoute ou retire seulement les cellules en trop au
+        // lieu de tout recréer (Maximum 1000 = 1000 cellules).
+        bool memeForme = _derniereFormeIcones is { } forme
+            && forme.Forme == IconShape && forme.Taille == size && forme.Espacement == spacing
+            && _cells.Count > 0;
+        if (memeForme)
+        {
+            _dernierContexteIcones = null;
+            Geometry geometrie = BuildShapeGeometry(IconShape, size);
+            while (_cells.Count > count)
+            {
+                int dernier = _cells.Count - 1;
+                _starsPanel.Children.RemoveAt(dernier);
+                _cells.RemoveAt(dernier);
+                _emptyPaths.RemoveAt(dernier);
+                _filledPaths.RemoveAt(dernier);
+                _filledClips.RemoveAt(dernier);
+            }
+            for (int i = _cells.Count; i < count; i++)
+                AjouterCellule(i, count, size, spacing, geometrie);
+            // L'espacement de l'ancienne dernière cellule peut
+            // devoir réapparaître (ou disparaître) selon le nouveau
+            // compte.
+            for (int i = 0; i < _cells.Count; i++)
+                _cells[i].Margin = new Thickness(0, 0, i < count - 1 ? spacing : 0, 0);
+            _derniereFormeIcones = (IconShape, size, spacing);
+            RefreshIcons();
+            RefreshNeon();
+            return;
+        }
+
+        _starsPanel.Children.Clear();
+        _cells.Clear();
+        _dernierContexteIcones = null;
+        _emptyPaths.Clear();
+        _filledPaths.Clear();
+        _filledClips.Clear();
+        _derniereFormeIcones = (IconShape, size, spacing);
+
         Geometry iconGeometry = BuildShapeGeometry(IconShape, size);
 
         for (int i = 0; i < count; i++)
         {
-            Grid cell = new()
-            {
-                Width = size,
-                Height = size,
-                // Espacement à droite, sauf après la dernière étoile.
-                Margin = new Thickness(0, 0, i < count - 1 ? spacing : 0, 0)
-            };
-
-            Path empty = new()
-            {
-                Data = iconGeometry,
-                Width = size,
-                Height = size,
-                Stretch = Stretch.None
-            };
-            Path filled = new()
-            {
-                Data = iconGeometry,
-                Width = size,
-                Height = size,
-                Stretch = Stretch.None
-            };
-            RectangleGeometry clip = new();
-            filled.Clip = clip;
-
-            cell.Children.Add(empty);
-            cell.Children.Add(filled);
-            _starsPanel.Children.Add(cell);
-
-            _cells.Add(cell);
-            _emptyPaths.Add(empty);
-            _filledPaths.Add(filled);
-            _filledClips.Add(clip);
+            AjouterCellule(i, count, size, spacing, iconGeometry);
         }
 
         RefreshIcons();
@@ -1249,7 +1296,34 @@ public class RatingCustom : Control
             ? 0
             : Math.Max(0, BorderThickness.Left);
 
-        for (int i = 0; i < _filledPaths.Count; i++)
+        // Rafraîchissement incrémental (optimisation 2026-12-04,
+        // PERF-09/MAX-06) : quand seuls la valeur affichée change
+        // (mêmes pinceaux, contour, taille, mode aperçu), seules
+        // les icônes entre l'ancienne et la nouvelle valeur
+        // changent de fraction — les autres gardent leurs
+        // propriétés (aucun set, aucune invalidation de rendu).
+        // Avec Maximum = 100 et 10 000 poses, l'ancien balayage
+        // complet coûtait ~6 M de poses de propriétés.
+        bool memeContexte = _dernierContexteIcones is { } ctx
+            && ReferenceEquals(ctx.Rempli, filledBrush)
+            && ReferenceEquals(ctx.Vide, emptyBrush)
+            && ReferenceEquals(ctx.Survol, hoverBrush)
+            && ReferenceEquals(ctx.Contour, contour)
+            && ctx.Epaisseur == epaisseurContour
+            && ctx.Taille == size
+            && ctx.Apercu == preview
+            && ctx.Nombre == _filledPaths.Count;
+        int debut = 0;
+        int fin = _filledPaths.Count - 1;
+        if (memeContexte)
+        {
+            double ancien = _dernierContexteIcones!.Value.Affiche;
+            debut = Math.Max(0, (int)Math.Floor(Math.Min(ancien, display)));
+            fin = Math.Min(_filledPaths.Count - 1, (int)Math.Ceiling(Math.Max(ancien, display)));
+        }
+        _dernierContexteIcones = (filledBrush, emptyBrush, hoverBrush, contour, epaisseurContour, size, preview, display, _filledPaths.Count);
+
+        for (int i = debut; i <= fin; i++)
         {
             // Fraction remplie de cette icône : 1 = pleine, 0,5 =
             // moitié, 0 = vide. (Value = 3,5 : icônes 0-2 pleines,

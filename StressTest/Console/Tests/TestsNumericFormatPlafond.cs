@@ -42,13 +42,15 @@ public static class TestsNumericFormatPlafond
         Cadre.Verifier(NumericExtrait.Formater(7, litteral, Fr).Contains(new string('x', 250)),
             "Format légitime long (253 caractères) : littéral conservé en entier");
 
-        // Littéral coupé par la troncature : .NET ne lève pas
-        // (vérifié : le littéral non fermé est émis tel quel) —
-        // l'affichage reste borné, aucun crash. Le repli nombre
-        // brut (v57, C5) couvre les formats vraiment invalides.
+        // Littéral coupé par la troncature : guillemet non fermé.
+        // VAL-03 (journal 2026-12-04) : FormatValide rejette un
+        // format au guillemet non fermé et retombe sur le nombre
+        // brut (avant : .NET émettait le littéral tronqué tel
+        // quel, 255 'a'). Affichage borné, aucun crash, et plus
+        // de texte parasite issu d'un format cassé.
         string coupe = NumericExtrait.Formater(1.5, "'" + new string('a', 300), Fr);
-        Cadre.VerifierEgal(new string('a', 255), coupe,
-            "Littéral coupé à 256 : émis borné (255 'a'), pas de crash");
+        Cadre.VerifierEgal(1.5.ToString(Fr), coupe,
+            "Littéral coupé à 256 : guillemet non fermé -> repli nombre brut (VAL-03)");
         Cadre.VerifierEgal(1.5.ToString(Fr), NumericExtrait.Formater(1.5, "x", Fr),
             "Format invalide « x » : repli sur le nombre brut (v57, C5)");
     }

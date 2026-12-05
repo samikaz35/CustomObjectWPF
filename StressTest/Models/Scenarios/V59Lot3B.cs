@@ -89,7 +89,10 @@ public sealed class Tpl09NumericTemplate : ScenarioBase
         // =============================================================
         // 1) Template appliqué + parties.
         // =============================================================
-        ctx.Verifier(n.Style != null && n.Template != null, "Numeric : style/template par défaut absent");
+        // NOTE (correctif 2026-12-04) : en WPF, le style de thème (DefaultStyleKey -> Generic.xaml)
+        // ne remplit PAS la propriété Style (null sans style explicite) : on prouve le contrat réel —
+        // le style de thème se résout par TryFindResource(type) et le template est appliqué.
+        ctx.Verifier(n.TryFindResource(n.GetType()) is Style && n.Template != null, "Numeric : style/template par défaut absent");
         Grid? racine = ValAide.Partie<Grid>(n, "PART_RootGrid");
         Border? bordure = ValAide.Partie<Border>(n, "PART_GlowBorder");
         TextBox? boite = ValAide.Partie<TextBox>(n, "PART_ValueBox");
@@ -432,7 +435,7 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         // =============================================================
         // 1) Template appliqué + parties.
         // =============================================================
-        ctx.Verifier(tb.Style != null && tb.Template != null, "TagBox : style/template par défaut absent");
+        ctx.Verifier(tb.TryFindResource(tb.GetType()) is Style && tb.Template != null, "TagBox : style/template par défaut absent");
         Grid? racine = ValAide.Partie<Grid>(tb, "PART_RootGrid");
         Border? bordure = ValAide.Partie<Border>(tb, "PART_GlowBorder");
         TextBlock? aide = ValAide.Partie<TextBlock>(tb, "PART_Watermark");

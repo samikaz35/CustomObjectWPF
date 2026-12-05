@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de PaginationCustom.cs:969 le 2026-12-02 — adaptations : DP CurrentPage/TotalPages/MaxVisiblePages -> paramètres ; corps inchangé. Dans l'original, CurrentPage lu ici est la valeur EFFECTIVE (déjà bornée par CoerceCurrentPage) : les tests composent les deux.
-// Extrait de PaginationCustom.cs:670 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le garde 'd is not PaginationCustom' (toujours faux quand le callback roule) est retiré.
-// Extrait de PaginationCustom.cs:680 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de PaginationCustom.cs:696 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé (plafond 100 v59).
+// Extrait de PaginationCustom.cs:1050 le 2026-12-04 — adaptations : DP CurrentPage/TotalPages/MaxVisiblePages -> paramètres ; corps inchangé. Dans l'original, CurrentPage lu ici est la valeur EFFECTIVE (déjà bornée par CoerceCurrentPage) : les tests composent les deux.
+// Extrait de PaginationCustom.cs:706 le 2026-12-04 — adaptations : callback DP -> fonction pure ; le garde 'd is not PaginationCustom' (toujours faux quand le callback roule) est retiré.
+// Extrait de PaginationCustom.cs:716 le 2026-12-04 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de PaginationCustom.cs:732 le 2026-12-04 — adaptations : callback DP -> fonction pure ; corps inchangé (plafond 100 v59).
 
 #nullable enable
 

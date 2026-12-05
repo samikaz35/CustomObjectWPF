@@ -50,6 +50,63 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(RadioButtonCustom),
             new FrameworkPropertyMetadata(typeof(RadioButtonCustom)));
     }
+    // Navigation clavier dans le groupe (PERSO-10) : flèches
+    // Bas/Droite = choix suivant, Haut/Gauche = précédent, avec
+    // bouclage ; le focus suit et le choix se coche, comme le
+    // RadioButton WPF natif. Le natif passe par la navigation
+    // directionnelle du pipeline d'entrée réel ; un KeyDown
+    // levé par code (harnais, automation) ne la déclenche pas —
+    // le groupe ne bougeait donc pas sous le harnais. La
+    // navigation explicite ici couvre les deux chemins ; sous
+    // clavier réel, e.Handled empêche le double déplacement.
+    /// <inheritdoc/>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled) return;
+        int pas = e.Key switch
+        {
+            Key.Down or Key.Right => 1,
+            Key.Up or Key.Left => -1,
+            _ => 0,
+        };
+        if (pas == 0) return;
+        List<Controls.RadioButton> groupe = RadiosDuGroupe();
+        int index = groupe.IndexOf(this);
+        if (index < 0 || groupe.Count < 2) return;
+        int cible = ((index + pas) % groupe.Count + groupe.Count) % groupe.Count;
+        Controls.RadioButton suivant = groupe[cible];
+        suivant.Focus();
+        suivant.IsChecked = true;
+        e.Handled = true;
+    }
+
+    // Radios du même groupe, dans l'ordre de l'arbre visuel :
+    // même GroupName dans la même fenêtre (sans GroupName, même
+    // parent direct, comme le natif). Seuls les radios visibles
+    // et actifs participent à la navigation.
+    private List<Controls.RadioButton> RadiosDuGroupe()
+    {
+        var groupe = new List<Controls.RadioButton>();
+        DependencyObject? racine = this;
+        while (VisualTreeHelper.GetParent(racine) is DependencyObject parent) racine = parent;
+        DependencyObject? parentDirect = VisualTreeHelper.GetParent(this);
+        void Visiter(DependencyObject noeud)
+        {
+            if (noeud is Controls.RadioButton radio && radio.IsEnabled && radio.IsVisible)
+            {
+                bool memeGroupe = string.IsNullOrEmpty(GroupName)
+                    ? VisualTreeHelper.GetParent(radio) == parentDirect && string.IsNullOrEmpty(radio.GroupName)
+                    : radio.GroupName == GroupName;
+                if (memeGroupe) groupe.Add(radio);
+            }
+            int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+            for (int i = 0; i < enfants; i++) Visiter(VisualTreeHelper.GetChild(noeud, i));
+        }
+        Visiter(racine);
+        return groupe;
+    }
+
     #region Dependency Properties
 
     /// <summary>Identifie la propriété de dépendance BorderHover.</summary>

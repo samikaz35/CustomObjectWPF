@@ -46,6 +46,28 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new FrameworkPropertyMetadata(typeof(CheckBoxCustom)));
     }
+    // Bascule (clic, Espace, pair d'automatisation : les trois
+    // passent par OnToggle). Correctif VAL-23 (journal StressTest
+    // du 2026-12-04), même contrat que ToggleSwitchCustom (RA5.8) :
+    // le OnToggle de base WPF envoie null vers false dans TOUS les
+    // cas. En deux états, un IsChecked null posé par code
+    // basculait donc vers false — un clic « décochait » une case
+    // déjà décochée. Contrat de la librairie : en deux états,
+    // null -> true ; en trois états, le cycle WPF établi est
+    // préservé tel quel (false -> true -> null -> false, donc
+    // null -> false). SetCurrentValue comme la base : un Binding
+    // TwoWay survit.
+    /// <summary>OnToggle().</summary>
+    protected override void OnToggle()
+    {
+        bool? suivant = IsChecked == true
+            ? IsThreeState ? (bool?)null : false
+            : IsChecked == false
+                ? true
+                : IsThreeState ? (bool?)false : true;
+        SetCurrentValue(IsCheckedProperty, suivant);
+    }
+
     #region Dependency Properties
 
     /// <summary>Identifie la propriété de dépendance CornerRadius.</summary>

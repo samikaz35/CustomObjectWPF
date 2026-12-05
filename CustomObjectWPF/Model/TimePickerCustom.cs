@@ -1267,7 +1267,8 @@ public class TimePickerCustom : Control
         if (_timeTextBox != null)
         {
             _timeTextBox.LostFocus -= OnTextBoxLostFocus;
-            _timeTextBox.KeyDown -= OnTextBoxKeyDown;
+            _timeTextBox.RemoveHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown));
+            _timeTextBox.RemoveHandler(Keyboard.KeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown));
             _timeTextBox.TextChanged -= OnTextBoxTextChanged;
         }
 
@@ -1306,7 +1307,17 @@ public class TimePickerCustom : Control
         if (_timeTextBox != null)
         {
             _timeTextBox.LostFocus += OnTextBoxLostFocus;
-            _timeTextBox.KeyDown += OnTextBoxKeyDown;
+            // handledEventsToo : TextBoxBase marque Up/Down comme
+            // traités (curseur) avant les handlers d'instance ;
+            // un abonnement KeyDown simple ne les reçoit jamais
+            // (VAL-12).
+            // PreviewKeyDown en plus (correctif 2026-12-04, TPL-12) :
+            // la phase tunnel arrive avant la consommation Up/Down de
+            // TextBoxBase ; le handler marque Handled, donc le KeyDown
+            // jumelé n'est pas levé ensuite (pas de double pas). Le
+            // KeyDown direct reste branché pour les levées sans preview.
+            _timeTextBox.AddHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown), true);
+            _timeTextBox.AddHandler(Keyboard.KeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown), true);
             _timeTextBox.TextChanged += OnTextBoxTextChanged;
         }
         if (_timePopup != null)
@@ -1442,8 +1453,11 @@ public class TimePickerCustom : Control
 
     // Entrée = valider l'heure tapée (pareil que quand on quitte le
     // champ, voir CommitText). Flèche haut / bas = + / − un pas de
-    // minutes (MinuteStep) : le TextBox de base ne touche pas à ces
-    // touches (pas de double déplacement, RA4.3).
+    // minutes (MinuteStep). Branché avec handledEventsToo : en
+    // KeyDown simple, le handler de classe de TextBoxBase consomme
+    // Up/Down pour le curseur et marque l'événement traité avant
+    // les handlers d'instance (VAL-12) ; le curseur d'un champ
+    // monoligne ne bouge pas visiblement (pas de double pas, RA4.3).
     private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
     {
         if (_timeTextBox == null) return;

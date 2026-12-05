@@ -1199,8 +1199,8 @@ public class SegmentedControlCustom : Control
         {
             peer.RaisePropertyChangedEvent(
                 SelectionPatternIdentifiers.SelectionProperty,
-                ancien != null ? new IRawElementProviderSimple[] { (IRawElementProviderSimple)ancien } : Array.Empty<IRawElementProviderSimple>(),
-                nouveau != null ? new IRawElementProviderSimple[] { (IRawElementProviderSimple)nouveau } : Array.Empty<IRawElementProviderSimple>());
+                ancien != null ? new IRawElementProviderSimple[] { peer.FournisseurDe(ancien) } : Array.Empty<IRawElementProviderSimple>(),
+                nouveau != null ? new IRawElementProviderSimple[] { peer.FournisseurDe(nouveau) } : Array.Empty<IRawElementProviderSimple>());
         }
         ancien?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
         nouveau?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
@@ -1806,12 +1806,22 @@ public class SegmentedControlCustomAutomationPeer : FrameworkElementAutomationPe
     /// <summary>Vrai dès qu'il y a des items : un segment reste toujours actif (Selection).</summary>
     public bool IsSelectionRequired => _owner.SelectedIndex >= 0;
 
+    // ProviderFromPeer est protégé : ce relais interne donne au
+    // contrôle le IRawElementProviderSimple d'un peer d'item sans
+    // cast direct (un AutomationPeer ne se caste pas en provider).
+    internal IRawElementProviderSimple FournisseurDe(AutomationPeer peer) =>
+        ProviderFromPeer(peer);
+
     /// <summary>Retourne le peer du segment sélectionné (Selection).</summary>
     public IRawElementProviderSimple[] GetSelection()
     {
         AutomationPeer? peer = _owner.PeerSegmentUia(_owner.SelectedIndex);
+        // ProviderFromPeer : un AutomationPeer n'implémente pas
+        // IRawElementProviderSimple lui-même ; c'est le provider
+        // enveloppé qu'attendent les clients UIA (cast direct =
+        // InvalidCastException, crashs UIA-06/VIE-09/VAL-19).
         return peer != null
-            ? new IRawElementProviderSimple[] { (IRawElementProviderSimple)peer }
+            ? new IRawElementProviderSimple[] { ProviderFromPeer(peer) }
             : Array.Empty<IRawElementProviderSimple>();
     }
 }

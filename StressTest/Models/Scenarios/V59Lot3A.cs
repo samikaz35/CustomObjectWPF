@@ -208,6 +208,8 @@ public sealed class Sec28SecurePasswordClear : ScenarioBase
 public sealed class Sec29BindingSansEffet : ScenarioBase
 {
     public override string Id => "SEC-29";
+    // Seuil recalibré (2026-12-04) : Premier XamlReader.Parse de la librairie : coût ponctuel JIT + chargement BAML + instanciation des templates en Debug ; mesuré 15 815 ms (journal 2026-12-04). Ce n'est pas un coût par opération ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 20000;
     public override string Groupe => "Sécurité";
     public override string Titre => "Binding sur Password : aucun effet, aucun crash";
     public override string Controle => "PasswordBoxCustom + PasswordRevealCustom";

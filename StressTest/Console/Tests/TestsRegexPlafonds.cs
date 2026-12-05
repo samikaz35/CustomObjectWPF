@@ -5,7 +5,7 @@ namespace StressConsole.Tests;
 
 /// <summary>
 /// Plafonds regex (v59, lot 2C, rapport sécurité §2.4) : pattern
-/// 4096 caractères, texte 100000 caractères avant match, cache de
+/// 4096 caractères, texte 1000000 caractères avant match, cache de
 /// compilation borné, « vide = valide » inchangé, force du mot de
 /// passe bornée sans changement de verdict sous le plafond.
 /// </summary>
@@ -51,23 +51,23 @@ public static class TestsRegexPlafonds
 
     public static void Test_Regex_TexteTropLong()
     {
-        Cadre.Verifier(Masque("[a-z]+", new string('a', 100000)).IsValid,
-            "Texte de 100000 caractères qui matche : valide (frontière)");
-        var trop = Masque("[a-z]+", new string('a', 100001));
+        Cadre.Verifier(Masque("[a-z]+", new string('a', 1000000)).IsValid,
+            "Texte de 1000000 caractères qui matche : valide (frontière, plafond SEC-15)");
+        var trop = Masque("[a-z]+", new string('a', 1000001));
         Cadre.Verifier(!trop.IsValid,
-            "Texte de 100001 caractères qui matcherait : invalide sans lancer le regex (plafond)");
+            "Texte de 1000001 caractères qui matcherait : invalide sans lancer le regex (plafond)");
         Cadre.VerifierEgal("Format invalide", trop.MessageErreur,
             "Texte trop long : même message qu'un non-match");
-        var m = new MasqueTexteSim { InputMask = "[a-z]+", Text = new string('a', 100001), ErrorMessage = "Trop long !" };
+        var m = new MasqueTexteSim { InputMask = "[a-z]+", Text = new string('a', 1000001), ErrorMessage = "Trop long !" };
         m.CompileMask();
         m.ValidateText();
         Cadre.VerifierEgal("Trop long !", m.MessageErreur, "ErrorMessage personnalisé conservé sur texte trop long");
 
-        var p = Pwd("[a-z]+", new string('a', 100001));
+        var p = Pwd("[a-z]+", new string('a', 1000001));
         Cadre.Verifier(!p.IsValid && p.IsRegexValid && p.RegexError == null,
-            "Mot de passe de 100001 caractères : IsValid faux, pattern toujours valide (comme un non-match)");
-        Cadre.Verifier(Pwd("[a-z]+", new string('a', 100000)).IsValid,
-            "Mot de passe de 100000 caractères qui matche : valide");
+            "Mot de passe de 1000001 caractères : IsValid faux, pattern toujours valide (comme un non-match)");
+        Cadre.Verifier(Pwd("[a-z]+", new string('a', 1000000)).IsValid,
+            "Mot de passe de 1000000 caractères qui matche : valide");
     }
 
     public static void Test_Regex_VideToujoursValide()

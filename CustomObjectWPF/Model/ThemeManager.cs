@@ -96,17 +96,18 @@ public class Theme
         };
     }
 
-    // Copie d'un pinceau pour Clone() : gelé = partagé (immuable,
-    // donc sans danger) ; non gelé = cloné (copie profonde du
-    // Freezable : dégradés et transformations suivent), pour que la
-    // copie ne partage jamais un pinceau modifiable avec l'original.
-    // Les thèmes fournis créent leurs SolidColorBrush sans Freeze() :
-    // sans ce clonage, changer la couleur d'un pinceau de la copie
-    // changerait aussi le thème d'origine. null reste null (un
-    // pinceau posé à null en code est recopié tel quel).
+    // Copie d'un pinceau pour Clone() : toujours cloné (copie
+    // profonde du Freezable : dégradés et transformations suivent),
+    // pour que la copie ne partage jamais un pinceau avec
+    // l'original. Un pinceau gelé partagé resterait immuable :
+    // personnaliser le clone en place (clone.Accent.Color = ...)
+    // lèverait InvalidOperationException (crash PERSO-11) —
+    // Clone() d'un Freezable gelé retourne une copie modifiable.
+    // null reste null (un pinceau posé à null en code est recopié
+    // tel quel).
     private static Brush CopierPinceau(Brush? pinceau)
     {
-        if (pinceau == null || pinceau.IsFrozen) return pinceau!;
+        if (pinceau == null) return pinceau!;
         return (Brush)pinceau.Clone();
     }
 }

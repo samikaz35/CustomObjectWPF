@@ -89,6 +89,8 @@
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
 
+    <local:ComboBoxDisplayTextConverter x:Key="ComboBoxDisplayText"/>
+
     <Style TargetType="{x:Type local:ComboBoxCustom}">
         <Setter Property="Template">
             <Setter.Value>
@@ -111,6 +113,23 @@
                                 </Trigger>
                             </ControlTemplate.Triggers>
                         </ControlTemplate>
+                        <!-- Template des items : texte résolu par la
+                             librairie (ComboBoxDisplayTextConverter),
+                             pas par le DisplayMemberPath de WPF —
+                             le moteur de binding de WPF énumère les
+                             items IDictionary sans protection et un
+                             dictionnaire hostile crashe l'ouverture
+                             (L2A-02). -->
+                        <DataTemplate x:Key="ComboBoxItemTextTemplate">
+                            <TextBlock>
+                                <TextBlock.Text>
+                                    <MultiBinding Converter="{StaticResource ComboBoxDisplayText}">
+                                        <Binding />
+                                        <Binding Path="DisplayMemberPath" RelativeSource="{RelativeSource AncestorType={x:Type local:ComboBoxCustom}}"/>
+                                    </MultiBinding>
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </DataTemplate>
                     </ControlTemplate.Resources>
                     <Grid x:Name="PART_FieldGrid">
                         <!-- Couche fond/bordure : c'est elle qui porte la lueur néon. -->
@@ -178,7 +197,7 @@
                                      style ListBox de l'hôte. -->
                                 <ListBox x:Name="PART_ListBox" Background="Transparent" BorderThickness="0"
                                          Foreground="{TemplateBinding Foreground}"
-                                         DisplayMemberPath="{TemplateBinding DisplayMemberPath}"
+                                         ItemTemplate="{StaticResource ComboBoxItemTextTemplate}"
                                          SelectedItem="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
                                          MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                          VirtualizingStackPanel.IsVirtualizing="True"

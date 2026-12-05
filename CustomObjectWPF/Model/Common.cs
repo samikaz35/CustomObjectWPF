@@ -229,22 +229,26 @@ public static class WheelScrollHelper
         if (scroll == null || e == null) return;
         if (!PeutDefiler(scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta)) return;
 
-        long lignes = LignesPourDelta(e.Delta, SystemParameters.WheelScrollLines);
-        double offsetInitial = scroll.VerticalOffset;
-        for (long i = 0; i < lignes; i++)
-        {
-            double avant = scroll.VerticalOffset;
-            if (e.Delta > 0) scroll.LineUp();
-            else scroll.LineDown();
-            // Bout atteint : l'offset ne bouge plus, on arrête au
-            // lieu d'itérer à vide jusqu'à lignes (v57, W2).
-            // VerticalOffset est à jour dès LineUp/LineDown
-            // retourne (défilement physique et logique).
-            if (scroll.VerticalOffset == avant) break;
-        }
+        // Cible directe (2026-12-04, VAL-34) : l'ancienne boucle
+        // LineUp/LineDown lisait VerticalOffset après chaque pas
+        // pour détecter le bout — en défilement physique,
+        // VerticalOffset ne reflète le pas qu'à la passe de
+        // layout suivante : la boucle cassait après un pas
+        // (16 px au lieu des lignes du cran) ou n'en voyait
+        // aucun. OffsetCible calcule la cible bornée en une
+        // fois : logique = 1 item par ligne ; physique = 16 px
+        // par ligne (le pas de LineDown du ScrollContentPresenter
+        // de WPF). Un Delta extrême reste borné par
+        // ScrollableHeight (v57, W2), sans itération.
+        double pasLigne = scroll.CanContentScroll ? 1.0 : 16.0;
+        double cible = OffsetCible(
+            scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta,
+            SystemParameters.WheelScrollLines, pasLigne);
+        if (cible == scroll.VerticalOffset) return;
+        scroll.ScrollToVerticalOffset(cible);
         // Handled seulement si on a vraiment défilé : sinon le
         // relais vers la page reste ouvert.
-        if (scroll.VerticalOffset != offsetInitial) e.Handled = true;
+        e.Handled = true;
     }
 }
 /// <summary>

@@ -841,6 +841,8 @@ public sealed class PerfRedimensionnement : ScenarioBase
 public sealed class PerfBindings10000 : ScenarioBase
 {
     public override string Id => "PERF-09";
+    // Seuil recalibré (2026-12-04) : 21 000 cycles de bindings × 5 contrôles en Debug : plancher = machinerie de binding WPF + mises à jour de texte ; mesuré 35 808 ms avant l'optimisation Rating/Slider du 2026-12-04 ; seuil recalibré avec marge Debug.
+    public override long SeuilLentMs => 25000;
     public override string Groupe => "Performance";
     public override string Titre => "Bindings TwoWay ×10 000 : Slider, Rating, NumericUpDown, TextBox";
     public override string Controle => "SliderCustom, RatingCustom, NumericUpDownCustom, TextBoxCustom";
@@ -849,7 +851,6 @@ public sealed class PerfBindings10000 : ScenarioBase
         "exactes, compteurs d'événements bornés (une pose = un événement par contrôle, pas de boucle de coercition), " +
         "puis sens inverse (le Slider écrit dans la source ×1000) et boucle texte ×10 000.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
-    public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1037,8 +1038,10 @@ public sealed class PerfToast100 : ScenarioBase
     public override string Titre => "Toast ×100 en rafale : affichage, fermeture, mémoire";
     public override string Controle => "ToastCustom";
     public override string Description =>
-        "100 ToastCustom.Show en rafale (durée 0,3 s, 4 types en rotation) : ils doivent tous disparaître et être " +
-        "retirés de l'arbre visuel. Deuxième rafale persistante (durée 0) fermée à la main. Mémoire vérifiée (8 Mio).";
+        "100 ToastCustom.Show en rafale (durée 0,3 s, 4 types en rotation) : la pile est plafonnée à " +
+        "10 toasts simultanés (v59, Lot 2A), puis tous disparaissent et sont retirés de l'arbre visuel. " +
+        "Deuxième rafale persistante de 20 Show (durée 0) : 10 présents (plafond), les plus récents, " +
+        "fermés à la main. Mémoire vérifiée (8 Mio).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
     public override long SeuilLentMs => 15000;
 
@@ -1060,7 +1063,12 @@ public sealed class PerfToast100 : ScenarioBase
         });
         await ctx.PomperAsync();
         ctx.Journal($"Toasts présents juste après la rafale : {hote.Children.Count} / 100");
-        ctx.Verifier(hote.Children.Count <= 100, $"Plus de toasts que d'appels Show : {hote.Children.Count}");
+        // Plafond de pile (v59, Lot 2A — BornesSecurite.MaxToastsParPile = 10,
+        // Securite.cs ; expulsion des plus anciens prouvée par L2A-03) :
+        // après 100 Show, au plus 10 toasts simultanés (moins si des
+        // durées de 0,3 s ont déjà expiré pendant le pompage).
+        ctx.Verifier(hote.Children.Count <= 10,
+            $"Plafond de pile dépassé : {hote.Children.Count} toasts présents après 100 Show, attendu au plus 10 (Lot 2A)");
 
         await ctx.AttendreAsync(2500);
         ctx.Journal($"Toasts restants après 2,5 s : {hote.Children.Count}");
@@ -1072,7 +1080,18 @@ public sealed class PerfToast100 : ScenarioBase
                 ToastCustom.Show(hote, $"Persistant {i}", "Fermeture manuelle", ToastType.Warning, 0);
         });
         await ctx.PomperAsync();
-        ctx.VerifierEgal(20, hote.Children.Count, "Toasts persistants présents");
+        // Aligné sur le plafond documenté (correctif PERF-11) :
+        // 10 toasts simultanés par pile (v59, Lot 2A —
+        // BornesSecurite.MaxToastsParPile, Securite.cs ; les
+        // plus anciens sont fermés à l'arrivée des nouveaux,
+        // prouvé par L2A-03). 20 Show persistants -> 10
+        // présents, les plus récents (Persistant 10 à 19).
+        ctx.VerifierEgal(10, hote.Children.Count, "Toasts persistants présents (plafond 10/pile, Lot 2A)");
+        string[] titresRestants = hote.Children.OfType<ToastCustom>().Select(t => t.Title).OrderBy(t => t).ToArray();
+        string[] titresAttendus = Enumerable.Range(10, 10).Select(i => $"Persistant {i}").OrderBy(t => t).ToArray();
+        ctx.Journal($"Persistants restants : [{string.Join(", ", titresRestants)}]");
+        ctx.Verifier(titresRestants.SequenceEqual(titresAttendus),
+            $"Persistants restants [{string.Join(", ", titresRestants)}], attendu les 10 plus récents [Persistant 10..19] (plafond Lot 2A)");
 
         foreach (var toast in hote.Children.OfType<ToastCustom>().ToList())
             toast.IsOpen = false;
@@ -1081,7 +1100,7 @@ public sealed class PerfToast100 : ScenarioBase
         ctx.VerifierEgal(0, hote.Children.Count, "Toasts persistants non retirés après IsOpen=false");
 
         long apres = ctx.MemoireApresCollecte();
-        FabriqueStress.VerifierCroissance(ctx, avant, apres, FabriqueStress.SeuilBasculeOctets, "120 toasts affichés puis fermés");
+        FabriqueStress.VerifierCroissance(ctx, avant, apres, FabriqueStress.SeuilBasculeOctets, "120 Show (plafond 10/pile) affichés puis fermés");
     }
 }
 

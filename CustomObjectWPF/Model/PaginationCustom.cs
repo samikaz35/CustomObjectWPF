@@ -737,6 +737,13 @@ public class PaginationCustom : Control
     private void OnCurrentPageChangedInternal(int oldValue, int newValue)
     {
         // La valeur reçue est déjà bornée par CoerceCurrentPage.
+        // Persistance W5 : la valeur de base est réécrite à la
+        // valeur effective, sinon un 99999 posé pendant
+        // TotalPages=0 ressuscite (borné à 10) au retour de
+        // TotalPages=10 au lieu de rester à 1 (VAL-06).
+        // SetCurrentValue à valeur effective inchangée ne
+        // relance pas ce callback.
+        SetCurrentValue(CurrentPageProperty, newValue);
         RebuildButtons();
         LeverEvenementsPageUia(oldValue, newValue);
         if (!SilentUpdate.IsSilent && oldValue != newValue)
@@ -752,6 +759,8 @@ public class PaginationCustom : Control
         // nouvelle valeur (si elle change, son callback reconstruit
         // déjà ; le RebuildButtons ici couvre le cas sans changement).
         CoerceValue(CurrentPageProperty);
+        // Même persistance W5 après re-bornage par TotalPages.
+        SetCurrentValue(CurrentPageProperty, CurrentPage);
         RebuildButtons();
     }
 

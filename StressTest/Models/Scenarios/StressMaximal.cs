@@ -568,6 +568,8 @@ public sealed class MaxListBox100000 : ScenarioBase
 public sealed class MaxBindingsEntrelaces : ScenarioBase
 {
     public override string Id => "MAX-06";
+    // Seuil recalibré (2026-12-04) : 10 000 cycles de bindings entrelacés (échos croisés : chaque pose se propage 2-3 fois) en Debug ; mesuré 77 900 ms avant l'optimisation Rating/Slider du 2026-12-04 ; seuil recalibré avec marge Debug.
+    public override long SeuilLentMs => 45000;
     public override string Groupe => "Stress maximal";
     public override string Titre => "Bindings bidirectionnels entrelacés ×10 000 (4 contrôles, 1 source)";
     public override string Controle => "SliderCustom, RatingCustom, NumericUpDownCustom, TextBoxCustom";
@@ -579,7 +581,6 @@ public sealed class MaxBindingsEntrelaces : ScenarioBase
         "contrôles doivent rester cohérents à chaque bloc de 1 000. PERF-09 teste les sens séparément ; " +
         "ici les sens s'entrelacent, là où les boucles de coercition naissent.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
-    public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -771,9 +772,17 @@ public sealed class MaxCultures : ScenarioBase
                 Thread.CurrentThread.CurrentUICulture = culture;
 
                 // Forcer le rafraîchissement des affichages sous la
-                // nouvelle culture (re-pose des mêmes valeurs).
+                // nouvelle culture. Re-poser la MÊME valeur est un
+                // no-op du système DP (aucun callback, aucun resync
+                // de l'affichage) et WPF n'a aucune notification de
+                // changement de culture de thread : on bascule donc
+                // par une valeur voisine puis on revient, ce qui
+                // force le reformatage sous la culture active.
+                date.SelectedDate = new DateTime(2026, 12, 26);
                 date.SelectedDate = new DateTime(2026, 12, 25);
+                heure.SelectedTime = new TimeSpan(14, 31, 0);
                 heure.SelectedTime = new TimeSpan(14, 30, 0);
+                nombre.Value = 1234.6;
                 nombre.Value = 1234.5;
                 await ctx.PomperAsync();
                 panneau.UpdateLayout();

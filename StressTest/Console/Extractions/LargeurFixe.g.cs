@@ -1,11 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de SearchBoxCustom.cs:1870 le 2026-12-02 — adaptations : verbatim sauf visibilité et nom (largeur fixe SearchBox, v58).
-// Extrait de PasswordBoxCustom.cs:976 le 2026-12-02 — adaptations : verbatim sauf visibilité et nom (largeur fixe PasswordBox, v58).
-// Extrait de AutoCompleteBoxCustom.cs:1952 le 2026-12-02 — adaptations : verbatim sauf visibilité et nom (largeur fixe AutoComplete, v58).
-// Extrait de NumericUpDownCustom.cs:1127 le 2026-12-02 — adaptations : verbatim sauf visibilité et nom (largeur fixe NumericUpDown, v58).
-// Extrait de ComboBoxCustom.cs:2913 le 2026-12-02 — adaptations : verbatim sauf visibilité et nom (largeur fixe ComboBox, v58).
-// Extrait de TextBoxCustom.cs:867 le 2026-12-02 — adaptations : verbatim sauf visibilité et nom (largeur fixe TextBox, v58).
-// Extrait de ToggleSwitchCustom.cs:588 le 2026-12-02 — adaptations : verbatim sauf visibilité (marge droite de la pastille, bordure de piste comprise, v58).
+// Extrait de SearchBoxCustom.cs:1931 le 2026-12-04 — adaptations : verbatim sauf visibilité et nom (largeur fixe SearchBox, v58).
+// Extrait de PasswordBoxCustom.cs:1049 le 2026-12-04 — adaptations : verbatim sauf visibilité et nom (largeur fixe PasswordBox, v58).
+// Extrait de AutoCompleteBoxCustom.cs:2006 le 2026-12-04 — adaptations : verbatim sauf visibilité et nom (largeur fixe AutoComplete, v58).
+// Extrait de NumericUpDownCustom.cs:1232 le 2026-12-04 — adaptations : verbatim sauf visibilité et nom (largeur fixe NumericUpDown, v58).
+// Extrait de ComboBoxCustom.cs:3071 le 2026-12-04 — adaptations : verbatim sauf visibilité et nom (largeur fixe ComboBox, v58).
+// Extrait de TextBoxCustom.cs:897 le 2026-12-04 — adaptations : verbatim sauf visibilité et nom (largeur fixe TextBox, v58).
+// Extrait de ToggleSwitchCustom.cs:614 le 2026-12-04 — adaptations : verbatim sauf visibilité (marge droite de la pastille, bordure de piste comprise, v58).
 
 #nullable enable
 

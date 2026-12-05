@@ -304,7 +304,14 @@ public class PasswordBoxCustom : Control
     public string Password
     {
         get => ExtraireMotDePasseTransitoire();
-        set => PoserMotDePasse(SecurePasswordHelper.CreerSecureString(value), synchroniserInterne: true);
+        set
+        {
+            // Longueur brute retenue avant troncature SecureString
+            // (65536) : la borne de validation regex doit voir le
+            // dépassement même si le stockage est tronqué (SEC-20).
+            _longueurPoseeBrute = value?.Length ?? 0;
+            PoserMotDePasse(SecurePasswordHelper.CreerSecureString(value), synchroniserInterne: true);
+        }
     }
 
     /// <summary>
@@ -321,7 +328,11 @@ public class PasswordBoxCustom : Control
     /// PasswordBox.Clear(). Lève PasswordChanged si le champ
     /// n'était pas déjà vide.
     /// </summary>
-    public void Clear() => PoserMotDePasse(new SecureString(), synchroniserInterne: true);
+    public void Clear()
+    {
+        _longueurPoseeBrute = 0;
+        PoserMotDePasse(new SecureString(), synchroniserInterne: true);
+    }
 
     /// <summary>Coins arrondis du champ.</summary>
     [Category("Apparence")]
@@ -661,7 +672,7 @@ public class PasswordBoxCustom : Control
     // au-delà). Mêmes valeurs que TextBoxCustom et
     // PasswordRevealCustom (RA5.8).
     internal const int LongueurMaxPatternRegex = 4096;
-    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int LongueurMaxTexteRegex = 1000000;
     internal const int RegexCacheMax = 32;
 
     // Cache de compilation borné (v59, lot 2C) : un Binding qui
@@ -749,7 +760,7 @@ public class PasswordBoxCustom : Control
             IsRegexValid = true;
             RegexError = null;
         }
-        else if (LongueurMotDePasse > LongueurMaxTexteRegex)
+        else if (LongueurMotDePasseValidation > LongueurMaxTexteRegex)
         {
             // Mot de passe géant (v59, lot 2C) : invalide sans
             // lancer le regex (agrégat par frappe sur le thread
@@ -813,6 +824,16 @@ public class PasswordBoxCustom : Control
     // Longueur du mot de passe sans le matérialiser (v59, lot 3).
     private int LongueurMotDePasse => _motDePasseSecurise.Length;
 
+    // Longueur de la dernière pose par la propriété Password
+    // (avant troncature à 65536), -1 si le contenu vient de la
+    // frappe. Sert uniquement à la borne de validation regex.
+    private int _longueurPoseeBrute = -1;
+
+    private int LongueurMotDePasseValidation =>
+        _longueurPoseeBrute > _motDePasseSecurise.Length
+            ? _longueurPoseeBrute
+            : _motDePasseSecurise.Length;
+
     private string ExtraireMotDePasseTransitoire() =>
         SecurePasswordHelper.ExtrairePrefixe(_motDePasseSecurise, int.MaxValue);
 
@@ -824,11 +845,17 @@ public class PasswordBoxCustom : Control
     // nouveau est consommé : disposé si inchangé, adopté sinon.
     private void PoserMotDePasse(SecureString nouveau, bool synchroniserInterne)
     {
+        // Frappe (synchroniserInterne faux) : le contenu stocké
+        // redevient la vérité, la longueur brute posée s'efface.
+        if (!synchroniserInterne) _longueurPoseeBrute = -1;
         if (SecurePasswordHelper.SecureStringsEgaux(_motDePasseSecurise, nouveau))
         {
             nouveau.Dispose();
             if (synchroniserInterne) SyncPasswordToInner();
             RefreshWatermark();
+            // Même stockage tronqué mais longueur brute différente
+            // (deux poses > 65536) : la validation doit suivre.
+            ValidateCustomRegex();
             return;
         }
         _motDePasseSecurise.Dispose();

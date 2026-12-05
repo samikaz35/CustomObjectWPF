@@ -1,26 +1,26 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:1653 le 2026-12-02 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Common.cs:1694 le 2026-12-02 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Common.cs:1735 le 2026-12-02 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Common.cs:1776 le 2026-12-02 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Common.cs:1822 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1840 le 2026-12-02 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Common.cs:1850 le 2026-12-02 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
-// Extrait de Common.cs:1076 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1079 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1082 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1085 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1088 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1091 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1099 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1108 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1121 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1140 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1154 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1168 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1181 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1192 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de Common.cs:1211 le 2026-12-02 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:162 le 2026-12-04 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
+// Extrait de Langues.cs:203 le 2026-12-04 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Langues.cs:244 le 2026-12-04 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Langues.cs:285 le 2026-12-04 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Langues.cs:331 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:349 le 2026-12-04 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Langues.cs:359 le 2026-12-04 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
+// Extrait de Securite.cs:45 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:48 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:51 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:54 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:57 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:60 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:68 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:77 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:90 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:109 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:123 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:137 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:150 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:161 le 2026-12-04 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:180 le 2026-12-04 — adaptations : verbatim sauf visibilité.
 
 #nullable enable
 
@@ -40,8 +40,8 @@ public static class StringTableExtrait
         { "RichTextBox_Toolbar_Italic", "Italique" },
         { "RichTextBox_Toolbar_Underline", "Souligné" },
         { "RichTextBox_Toolbar_Strikethrough", "Barré" },
-        { "RichTextBox_Toolbar_TextColor", "Couleur du texte" },
-        { "RichTextBox_Toolbar_Highlight", "Surligneur" },
+        { "RichTextBox_Toolbar_TextColor", "Couleur du texte (chevron : choisir la couleur)" },
+        { "RichTextBox_Toolbar_Highlight", "Surligneur (chevron : choisir la couleur)" },
         { "RichTextBox_Toolbar_AlignLeft", "Aligner à gauche" },
         { "RichTextBox_Toolbar_AlignCenter", "Centrer" },
         { "RichTextBox_Toolbar_AlignRight", "Aligner à droite" },
@@ -80,8 +80,8 @@ public static class StringTableExtrait
         { "RichTextBox_Toolbar_Italic", "Italic" },
         { "RichTextBox_Toolbar_Underline", "Underline" },
         { "RichTextBox_Toolbar_Strikethrough", "Strikethrough" },
-        { "RichTextBox_Toolbar_TextColor", "Text color" },
-        { "RichTextBox_Toolbar_Highlight", "Highlight" },
+        { "RichTextBox_Toolbar_TextColor", "Text color (chevron: choose color)" },
+        { "RichTextBox_Toolbar_Highlight", "Highlight (chevron: choose color)" },
         { "RichTextBox_Toolbar_AlignLeft", "Align left" },
         { "RichTextBox_Toolbar_AlignCenter", "Align center" },
         { "RichTextBox_Toolbar_AlignRight", "Align right" },
@@ -120,8 +120,8 @@ public static class StringTableExtrait
         { "RichTextBox_Toolbar_Italic", "Kursiv" },
         { "RichTextBox_Toolbar_Underline", "Unterstrichen" },
         { "RichTextBox_Toolbar_Strikethrough", "Durchgestrichen" },
-        { "RichTextBox_Toolbar_TextColor", "Textfarbe" },
-        { "RichTextBox_Toolbar_Highlight", "Hervorheben" },
+        { "RichTextBox_Toolbar_TextColor", "Textfarbe (Pfeil: Farbe wählen)" },
+        { "RichTextBox_Toolbar_Highlight", "Hervorheben (Pfeil: Farbe wählen)" },
         { "RichTextBox_Toolbar_AlignLeft", "Linksbündig" },
         { "RichTextBox_Toolbar_AlignCenter", "Zentriert" },
         { "RichTextBox_Toolbar_AlignRight", "Rechtsbündig" },
@@ -160,8 +160,8 @@ public static class StringTableExtrait
         { "RichTextBox_Toolbar_Italic", "Cursiva" },
         { "RichTextBox_Toolbar_Underline", "Subrayado" },
         { "RichTextBox_Toolbar_Strikethrough", "Tachado" },
-        { "RichTextBox_Toolbar_TextColor", "Color del texto" },
-        { "RichTextBox_Toolbar_Highlight", "Resaltar" },
+        { "RichTextBox_Toolbar_TextColor", "Color del texto (flecha: elegir color)" },
+        { "RichTextBox_Toolbar_Highlight", "Resaltar (flecha: elegir color)" },
         { "RichTextBox_Toolbar_AlignLeft", "Alinear a la izquierda" },
         { "RichTextBox_Toolbar_AlignCenter", "Centrar" },
         { "RichTextBox_Toolbar_AlignRight", "Alinear a la derecha" },

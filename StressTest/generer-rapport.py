@@ -167,12 +167,15 @@ IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
     "TPL-11", "TPL-12", "TPL-13", "TPL-14", "TPL-15", "TPL-16",
     "TPL-17", "TXT-19", "TXT-20", "UIA-01", "UIA-02", "UIA-03",
     "UIA-04", "UIA-05", "UIA-06", "UIA-07", "UIA-08"
+    "TXT-21",
+    "TXT-22",
+    "THM-01",
 }
 
 # Orange = à revoir en premier : confirmations W, retests C, VIE-02,
 # et les demandes de Samuel du 2026-12-04 (TXT-19 surligneur couleur
 # courante, TXT-20 bouton unique/bascules). Orange prime sur jaune.
-IDS_ORANGE_V59 = {"VIE-02", "TXT-19", "TXT-20"}
+IDS_ORANGE_V59 = {"VIE-02", "TXT-19", "TXT-20", "TXT-21", "TXT-22", "THM-01"}
 
 
 def tableau(doc, en_tetes, lignes, largeurs_cm=None, taille=9.5):
@@ -1256,6 +1259,9 @@ ATTENDUS.update({
     'TPL-16': 'Le template XAML (BasedOn ScrollViewer) expose PART_RootBorder, PART_RootGrid, PART_Corner, PART_ScrollContentPresenter, PART_VerticalScrollBar et PART_HorizontalScrollBar (contrat natif) ; chaque barre porte son PART_Track déclaratif (pastille Min 20 + zones de page), les liaisons ScrollBar* (largeur, opacité, couleurs, flèches, rayons avec repli CornerRadius) suivent, Value suit les offsets, le cadre CornerRadius détoure le contenu, la molette garde son arbitrage (propriétaire unique, relais au bout), et un template consommateur sans pastille est complété par le filet ConfigureScrollBarTrack.',
     'TPL-17': "Le template XAML expose PART_RootGrid, PART_GlowBorder, PART_TitleText, PART_MessageText, PART_CloseButton, PART_ProgressTrack et PART_ProgressFill ; les lignes vides sont masquées, le X ferme sans lever Click, le clic lève Click puis ferme, IsOpen pilote la visibilité par trigger, la progression suit Duration (ScaleX décroissant, couleurs, hauteur, coins), Type colore sans écraser un pinceau consommateur, le Néon est sur PART_GlowBorder, la pastille Badge est ajoutée à PART_RootGrid, et l'empilement Show (écart 8 px) tient après conversion.",
     'TXT-19': 'Sélection, ouverture du surligneur, clic sur la pastille jaune (couleur déjà courante) : le fond doit devenir jaune. Puis pastille cyan (changement de couleur) : fond cyan. Même chemin pour la couleur de texte : pastille de la couleur courante appliquée (session marquée).',
+    'TXT-21': 'Template retiré puis restauré deux fois : aucun crash « document appartient déjà à un autre RichTextBox », même instance de Document, texte préservé.',
+    'TXT-22': 'ScrollBarWidth NaN -> 12, négative -> 0, opacité bornée 0..1 ; barre interne à 18 px, pastille orange, flèches visibles avec ShowArrowButtons ; aperçu Markdown suit les mêmes propriétés.',
+    'THM-01': 'Les 4 thèmes intégrés (Light, Dark, Green, Sunset) sont au registre sans RegisterTheme ; ApplyTheme par nom change CurrentName et la ressource ThemeBackground ; UnregisterTheme refuse les intégrés ; CloneTheme modifiable sans toucher l’original.',
     'TXT-20': "Clic principal surligneur : fond jaune ; deuxième clic : fond retiré ; troisième : fond jaune. Zone chevron : la palette s'ouvre ; clic intérieur : reste ouverte ; clic extérieur : se ferme ; Échap annule le choix et ferme ; glisser-dehors désarme la zone. Bouton principal couleur de texte : dernière couleur appliquée sans palette.",
     'UIA-01': 'Le peer offre IRangeValueProvider (bornes, SetValue) et IValueProvider (texte invariant).',
     'UIA-02': 'Le peer offre IRangeValueProvider (0..Maximum) et IValueProvider ; SetValue pose la note.',

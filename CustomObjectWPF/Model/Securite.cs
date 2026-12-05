@@ -194,15 +194,27 @@ internal static class BornesSecurite
 /// </summary>
 internal static class SecurePasswordHelper
 {
-    // Crée un SecureString depuis une chaîne (null = vide). La
-    // chaîne source reste celle de l'appelant : inévitable à
-    // cette frontière, documentée sur Password.
+    // Plafond dur de SecureString : AppendChar lève
+    // ArgumentOutOfRangeException au-delà (crash SEC-20 sur un
+    // mot de passe de 100001 caractères). Le PasswordBox de base
+    // lève aussi dans ce cas ; la librairie tronque plutôt que
+    // de planter (durcissement : aucune entrée ne doit crasher
+    // l'hôte). Les contrôles retiennent la longueur posée pour
+    // que la borne de validation regex (100000) voie toujours
+    // le dépassement.
+    internal const int LongueurMaxSecureString = 65536;
+
+    // Crée un SecureString depuis une chaîne (null = vide),
+    // tronquée à LongueurMaxSecureString. La chaîne source reste
+    // celle de l'appelant : inévitable à cette frontière,
+    // documentée sur Password.
     internal static SecureString CreerSecureString(string? valeur)
     {
         SecureString securise = new();
         if (valeur != null)
         {
-            foreach (char c in valeur) securise.AppendChar(c);
+            int limite = Math.Min(valeur.Length, LongueurMaxSecureString);
+            for (int i = 0; i < limite; i++) securise.AppendChar(valeur[i]);
         }
         return securise;
     }

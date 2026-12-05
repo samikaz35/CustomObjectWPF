@@ -77,6 +77,8 @@
 
     <SolidColorBrush x:Key="RichTextBoxToolbarActiveFallbackBrush" Color="#FFC7E8F3" />
 
+    <BooleanToVisibilityConverter x:Key="RichTextBoxBoolToVisibility" />
+
     <Style TargetType="{x:Type local:RichTextBoxCustom}"
           >
         <Setter Property="Template">
@@ -191,6 +193,231 @@
                                     </ControlTemplate>
                                 </Setter.Value>
                             </Setter>
+                        </Style>
+                    <ControlTemplate x:Key="RichTextBoxScrollBarThumbTemplate" TargetType="{x:Type Thumb}">
+                            <Border x:Name="thumbBorder">
+                                <Border.Background>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                        <Binding Path="ScrollBarThumbBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                        <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarThumbBrush}"/>
+                                    </MultiBinding>
+                                </Border.Background>
+                                <Border.CornerRadius>
+                                    <Binding Path="ScrollBarCornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                </Border.CornerRadius>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="thumbBorder" Property="Background">
+                                        <Setter.Value>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                                <Binding Path="ScrollBarHoverBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarHoverBrush}"/>
+                                            </MultiBinding>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                                <Trigger Property="IsDragging" Value="True">
+                                    <Setter TargetName="thumbBorder" Property="Background">
+                                        <Setter.Value>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                                <Binding Path="ScrollBarPressedBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarPressedBrush}"/>
+                                            </MultiBinding>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+
+                        <Style x:Key="RichTextBoxScrollBarPageButtonStyle" TargetType="{x:Type RepeatButton}">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                        <Border Background="Transparent">
+                                            <ContentPresenter Content="{TemplateBinding Content}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <Style x:Key="RichTextBoxScrollBarArrowButtonStyle" TargetType="{x:Type RepeatButton}">
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="{x:Type RepeatButton}">
+                                        <Border x:Name="arrowBorder">
+                                            <Border.Background>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                                    <Binding Path="ScrollBarArrowBackground" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                    <Binding Source="{x:Static Brushes.Transparent}"/>
+                                                </MultiBinding>
+                                            </Border.Background>
+                                            <ContentPresenter Content="{TemplateBinding Content}"
+                                                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="arrowBorder" Property="Background">
+                                                    <Setter.Value>
+                                                        <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                                            <Binding Path="ScrollBarArrowHoverBackground" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                            <Binding Path="ScrollBarArrowBackground" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                            <Binding Source="{x:Static Brushes.Transparent}"/>
+                                                        </MultiBinding>
+                                                    </Setter.Value>
+                                                </Setter>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+
+                        <ControlTemplate x:Key="RichTextBoxScrollBarVerticalTemplate" TargetType="{x:Type ScrollBar}">
+                            <Grid SnapsToDevicePixels="True" Background="Transparent">
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="*"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+                                <Border Grid.RowSpan="3">
+                                    <Border.Background>
+                                        <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                            <Binding Path="ScrollBarTrackBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                            <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarTrackBrush}"/>
+                                        </MultiBinding>
+                                    </Border.Background>
+                                    <Border.CornerRadius>
+                                        <Binding Path="ScrollBarTrackCornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                    </Border.CornerRadius>
+                                </Border>
+                                <Track x:Name="PART_Track" Grid.Row="1" IsDirectionReversed="True" Orientation="Vertical"
+                                       Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                                       Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                       ViewportSize="{TemplateBinding ViewportSize}">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Style="{StaticResource RichTextBoxScrollBarPageButtonStyle}" Focusable="False"
+                                                      Command="{x:Static ScrollBar.PageUpCommand}"/>
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Style="{StaticResource RichTextBoxScrollBarPageButtonStyle}" Focusable="False"
+                                                      Command="{x:Static ScrollBar.PageDownCommand}"/>
+                                    </Track.IncreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <!-- Taille mini 20 px : reste attrapable quand
+                                             le contenu est très long. -->
+                                        <Thumb Template="{StaticResource RichTextBoxScrollBarThumbTemplate}" Focusable="False" MinHeight="20"/>
+                                    </Track.Thumb>
+                                </Track>
+                                <RepeatButton Grid.Row="0" Style="{StaticResource RichTextBoxScrollBarArrowButtonStyle}" Focusable="False"
+                                              Command="{x:Static ScrollBar.LineUpCommand}"
+                                              Visibility="{Binding ShowArrowButtons, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}, Converter={StaticResource RichTextBoxBoolToVisibility}}">
+                                    <Path Data="M 0,6 L 4,0 L 8,6 Z" Width="8" Height="8" Margin="2">
+                                        <Path.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                                <Binding Path="ScrollBarArrowForeground" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Path="ScrollBarThumbBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarThumbBrush}"/>
+                                            </MultiBinding>
+                                        </Path.Fill>
+                                    </Path>
+                                </RepeatButton>
+                                <RepeatButton Grid.Row="2" Style="{StaticResource RichTextBoxScrollBarArrowButtonStyle}" Focusable="False"
+                                              Command="{x:Static ScrollBar.LineDownCommand}"
+                                              Visibility="{Binding ShowArrowButtons, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}, Converter={StaticResource RichTextBoxBoolToVisibility}}">
+                                    <Path Data="M 0,0 L 4,6 L 8,0 Z" Width="8" Height="8" Margin="2">
+                                        <Path.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                                <Binding Path="ScrollBarArrowForeground" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Path="ScrollBarThumbBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarThumbBrush}"/>
+                                            </MultiBinding>
+                                        </Path.Fill>
+                                    </Path>
+                                </RepeatButton>
+                            </Grid>
+                        </ControlTemplate>
+
+                        <ControlTemplate x:Key="RichTextBoxScrollBarHorizontalTemplate" TargetType="{x:Type ScrollBar}">
+                            <Grid SnapsToDevicePixels="True" Background="Transparent">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <Border Grid.ColumnSpan="3">
+                                    <Border.Background>
+                                        <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                            <Binding Path="ScrollBarTrackBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                            <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarTrackBrush}"/>
+                                        </MultiBinding>
+                                    </Border.Background>
+                                    <Border.CornerRadius>
+                                        <Binding Path="ScrollBarTrackCornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                    </Border.CornerRadius>
+                                </Border>
+                                <Track x:Name="PART_Track" Grid.Column="1" IsDirectionReversed="False" Orientation="Horizontal"
+                                       Minimum="{TemplateBinding Minimum}" Maximum="{TemplateBinding Maximum}"
+                                       Value="{Binding Value, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}"
+                                       ViewportSize="{TemplateBinding ViewportSize}">
+                                    <Track.DecreaseRepeatButton>
+                                        <RepeatButton Style="{StaticResource RichTextBoxScrollBarPageButtonStyle}" Focusable="False"
+                                                      Command="{x:Static ScrollBar.PageLeftCommand}"/>
+                                    </Track.DecreaseRepeatButton>
+                                    <Track.IncreaseRepeatButton>
+                                        <RepeatButton Style="{StaticResource RichTextBoxScrollBarPageButtonStyle}" Focusable="False"
+                                                      Command="{x:Static ScrollBar.PageRightCommand}"/>
+                                    </Track.IncreaseRepeatButton>
+                                    <Track.Thumb>
+                                        <Thumb Template="{StaticResource RichTextBoxScrollBarThumbTemplate}" Focusable="False" MinWidth="20"/>
+                                    </Track.Thumb>
+                                </Track>
+                                <RepeatButton Grid.Column="0" Style="{StaticResource RichTextBoxScrollBarArrowButtonStyle}" Focusable="False"
+                                              Command="{x:Static ScrollBar.LineLeftCommand}"
+                                              Visibility="{Binding ShowArrowButtons, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}, Converter={StaticResource RichTextBoxBoolToVisibility}}">
+                                    <Path Data="M 6,0 L 0,4 L 6,8 Z" Width="8" Height="8" Margin="2">
+                                        <Path.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                                <Binding Path="ScrollBarArrowForeground" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Path="ScrollBarThumbBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarThumbBrush}"/>
+                                            </MultiBinding>
+                                        </Path.Fill>
+                                    </Path>
+                                </RepeatButton>
+                                <RepeatButton Grid.Column="2" Style="{StaticResource RichTextBoxScrollBarArrowButtonStyle}" Focusable="False"
+                                              Command="{x:Static ScrollBar.LineRightCommand}"
+                                              Visibility="{Binding ShowArrowButtons, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}, Converter={StaticResource RichTextBoxBoolToVisibility}}">
+                                    <Path Data="M 0,0 L 6,4 L 0,8 Z" Width="8" Height="8" Margin="2">
+                                        <Path.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrushConverter}">
+                                                <Binding Path="ScrollBarArrowForeground" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Path="ScrollBarThumbBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}"/>
+                                                <Binding Source="{x:Static local:ScrollViewerCustom.DefaultScrollBarThumbBrush}"/>
+                                            </MultiBinding>
+                                        </Path.Fill>
+                                    </Path>
+                                </RepeatButton>
+                            </Grid>
+                        </ControlTemplate>
+
+                        <!-- Style des barres de défilement des champs internes
+                             (nouveau v59) : mêmes templates que ScrollViewerCustom,
+                             liés aux propriétés ScrollBar* du RichTextBoxCustom. -->
+                        <Style x:Key="RichTextBoxScrollBarStyle" TargetType="{x:Type ScrollBar}">
+                            <Setter Property="Opacity" Value="{Binding ScrollBarOpacity, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}}"/>
+                            <Style.Triggers>
+                                <Trigger Property="Orientation" Value="Vertical">
+                                    <Setter Property="Template" Value="{StaticResource RichTextBoxScrollBarVerticalTemplate}"/>
+                                    <Setter Property="Width" Value="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}}"/>
+                                </Trigger>
+                                <Trigger Property="Orientation" Value="Horizontal">
+                                    <Setter Property="Template" Value="{StaticResource RichTextBoxScrollBarHorizontalTemplate}"/>
+                                    <Setter Property="Height" Value="{Binding ScrollBarWidth, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}}"/>
+                                </Trigger>
+                            </Style.Triggers>
                         </Style>
                     </ControlTemplate.Resources>
                     <Grid x:Name="PART_FieldGrid">
@@ -468,7 +695,11 @@
                                          FontWeight="{TemplateBinding FontWeight}"
                                          FontStretch="{TemplateBinding FontStretch}"
                                          Margin="{TemplateBinding Padding}"
-                                         Padding="0" />
+                                         Padding="0">
+                                <RichTextBox.Resources>
+                                    <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource RichTextBoxScrollBarStyle}" />
+                                </RichTextBox.Resources>
+                            </RichTextBox>
                             <RichTextBox x:Name="PART_PreviewBox"
                                          Background="Transparent" BorderThickness="0"
                                          IsReadOnly="True" IsDocumentEnabled="True"
@@ -479,7 +710,11 @@
                                          FontFamily="{TemplateBinding FontFamily}"
                                          FontSize="{TemplateBinding FontSize}"
                                          Margin="{TemplateBinding Padding}"
-                                         Padding="0" />
+                                         Padding="0">
+                                <RichTextBox.Resources>
+                                    <Style TargetType="{x:Type ScrollBar}" BasedOn="{StaticResource RichTextBoxScrollBarStyle}" />
+                                </RichTextBox.Resources>
+                            </RichTextBox>
                             <TextBlock x:Name="PART_Watermark"
                                        VerticalAlignment="Top" HorizontalAlignment="Left"
                                        IsHitTestVisible="False" Visibility="Collapsed"

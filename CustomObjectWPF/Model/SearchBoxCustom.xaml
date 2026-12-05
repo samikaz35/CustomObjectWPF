@@ -66,6 +66,8 @@
 
     <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
 
+    <local:ComboBoxDisplayTextConverter x:Key="ComboBoxDisplayText"/>
+
     <Style TargetType="{x:Type local:SearchBoxCustom}" BasedOn="{StaticResource {x:Type TextBox}}">
         <Setter Property="Template">
             <Setter.Value>
@@ -88,6 +90,23 @@
                                                   HorizontalAlignment="Center" VerticalAlignment="Center"/>
                             </Border>
                         </ControlTemplate>
+                                            <!-- Template des suggestions : texte résolu par la
+                             librairie (ComboBoxDisplayTextConverter),
+                             pas par le DisplayMemberPath de WPF — le
+                             moteur de binding de WPF énumère les items
+                             IDictionary sans protection et un
+                             dictionnaire hostile crashe l'ouverture
+                             (L2A-02, même patron que ComboBoxCustom). -->
+                        <DataTemplate x:Key="SearchBoxSuggestionTextTemplate">
+                            <TextBlock>
+                                <TextBlock.Text>
+                                    <MultiBinding Converter="{StaticResource ComboBoxDisplayText}">
+                                        <Binding />
+                                        <Binding Path="DisplayMemberPath" RelativeSource="{RelativeSource AncestorType={x:Type local:SearchBoxCustom}}"/>
+                                    </MultiBinding>
+                                </TextBlock.Text>
+                            </TextBlock>
+                        </DataTemplate>
                     </ControlTemplate.Resources>
                     <Grid x:Name="PART_FieldGrid">
                         <Border x:Name="PART_GlowBorder"
@@ -207,7 +226,7 @@
                                          BorderThickness="0"
                                          Foreground="{TemplateBinding Foreground}"
                                          FontSize="{TemplateBinding FontSize}"
-                                         DisplayMemberPath="{TemplateBinding DisplayMemberPath}"
+                                         ItemTemplate="{StaticResource SearchBoxSuggestionTextTemplate}"
                                          MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                          VirtualizingStackPanel.IsVirtualizing="True"
                                          VirtualizingStackPanel.VirtualizationMode="Recycling"/>

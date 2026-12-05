@@ -105,6 +105,15 @@ public class ProgressBarCustom : Control
     {
         if (d is ProgressBarCustom control)
         {
+            // Persistance de la valeur effective (VAL-24) : la
+            // coercition seule laisse la valeur de base hors
+            // bornes (150) — un Binding TwoWay la repoussait
+            // telle quelle au modèle, et un Maximum remonté la
+            // ressuscitait. Réécrire la base à la valeur
+            // effective fait remonter la valeur bornée au modèle
+            // (SetCurrentValue à effective inchangée ne relance
+            // pas ce callback).
+            control.SetCurrentValue(ValueProperty, (double)e.NewValue);
             control.RefreshFill();
             control.LeverEvenementValeurUia((double)e.OldValue, (double)e.NewValue);
             if (!SilentUpdate.IsSilent)
@@ -144,6 +153,9 @@ public class ProgressBarCustom : Control
             // nouvel intervalle (v57, W3) — CoerceValue lève
             // OnValueChanged si la valeur effective bouge.
             control.CoerceValue(ValueProperty);
+            // Re-coercition propagée : la base suit la valeur
+            // effective re-bornée (VAL-24).
+            control.SetCurrentValue(ValueProperty, control.Value);
             control.RefreshFill();
             control.LeverEvenementBorneUia(
                 e.Property == MinimumProperty

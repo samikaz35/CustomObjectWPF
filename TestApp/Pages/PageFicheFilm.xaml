@@ -96,7 +96,9 @@
                                   Margin="0,0,0,12"
                                   Foreground="{DynamicResource ThemeForeground}"
                                   Background="{DynamicResource ThemeBackground}"
-                                  BorderBrush="{DynamicResource ThemeBorder}" />
+                                  BorderBrush="{DynamicResource ThemeBorder}"
+                                  ScrollBarThumbBrush="{DynamicResource ThemeAccent}"
+                                  ScrollBarWidth="10" ShowArrowButtons="True" />
 
         <!-- Aperçu via le renderer PUBLIC (v59, Lot 1B) : la même
              critique rendue par MarkdownParser + MarkdownRenderer

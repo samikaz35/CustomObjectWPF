@@ -70,7 +70,10 @@ public sealed class Tpl08FilePickerTemplateXaml : ScenarioBase
         // =============================================================
         // 1) Style par défaut + parties + liaisons structurelles.
         // =============================================================
-        ctx.Verifier(picker.Style != null && picker.Template != null, "FilePicker : style/template par défaut absent");
+        // NOTE (correctif 2026-12-04) : en WPF, le style de thème (DefaultStyleKey -> Generic.xaml)
+        // ne remplit PAS la propriété Style (null sans style explicite) : on prouve le contrat réel —
+        // le style de thème se résout par TryFindResource(type) et le template est appliqué.
+        ctx.Verifier(picker.TryFindResource(picker.GetType()) is Style && picker.Template != null, "FilePicker : style/template par défaut absent");
         ctx.Verifier(picker.Style!.BasedOn?.TargetType == typeof(Control),
             "FilePicker : style par défaut non BasedOn Control");
         ctx.Verifier(ReferenceEquals(picker.Style, picker.TryFindResource(typeof(FilePickerCustom))),

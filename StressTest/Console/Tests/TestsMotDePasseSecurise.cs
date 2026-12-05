@@ -69,6 +69,19 @@ public static class TestsMotDePasseSecurise
             MotDePasseSecuriseExtrait.ExtrairePrefixe);
     }
 
+    public static void Test_SecureString_Plafond65536()
+    {
+        // SEC-20 : au-delà de 65536 caractères, AppendChar lève
+        // ArgumentOutOfRangeException — CreerSecureString tronque
+        // au plafond au lieu de planter.
+        using SecureString geant = MotDePasseSecuriseExtrait.CreerSecureString(new string('a', 100001));
+        Cadre.Verifier(geant.Length == 65536,
+            $"Plafond SecureString : longueur {geant.Length}, attendu 65536 (tronqué, sans exception)");
+        using SecureString limite = MotDePasseSecuriseExtrait.CreerSecureString(new string('b', 65536));
+        Cadre.Verifier(limite.Length == 65536,
+            $"Frontière exacte : longueur {limite.Length}, attendu 65536");
+    }
+
     public static void Test_SecureString_EgaliteFuzz()
     {
         // Fuzz seedé : égalité SecureString == égalité de chaînes.

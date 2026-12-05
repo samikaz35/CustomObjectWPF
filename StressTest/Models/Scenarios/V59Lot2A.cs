@@ -172,6 +172,43 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
 
+        // Ouverture avec l'item hostile dans la liste (crash
+        // d'origine : le DisplayMemberPath de WPF énumérait le
+        // dictionnaire hostile pendant le Measure, 81 s de
+        // boucles de layout). Le texte des items passe maintenant
+        // par la résolution gardée : hostile -> vide, normal ->
+        // « Normal », et l'ouverture doit être rapide.
+        combo.DisplayMemberPath = "Nom";
+        long dureeOuverture = await ctx.ChronometrerAsync("Ouverture dropdown hostile", async () =>
+        {
+            combo.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(80);
+        });
+        ctx.Verifier(combo.IsDropDownOpen, "Combo : dropdown non ouvert avec item hostile");
+        ctx.Verifier(dureeOuverture < 5000,
+            $"Combo : ouverture avec item hostile en {dureeOuverture} ms, attendu < 5000 ms");
+        ListBox? liste = ValAide.Partie<ListBox>(combo, "PART_ListBox");
+        ctx.Verifier(liste != null, "Combo : PART_ListBox introuvable");
+        if (liste != null)
+        {
+            var textes = new List<string>();
+            for (int i = 0; i < liste.Items.Count; i++)
+            {
+                if (liste.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem conteneur)
+                {
+                    conteneur.ApplyTemplate();
+                    TextBlock? tb = ValAide.Trouver<TextBlock>(conteneur);
+                    textes.Add(tb?.Text ?? "<absent>");
+                }
+            }
+            ctx.Journal($"Combo hostile : textes des items = [{string.Join(" | ", textes)}]");
+            ctx.Verifier(textes.Count == 3 && textes[0] == "" && textes[1] == "Normal",
+                $"Combo : textes attendus [vide, Normal, ...], obtenus [{string.Join(" | ", textes)}]");
+        }
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
         // --- AutoCompleteBox ---
         var auto = new AutoCompleteBoxCustom
         {
@@ -192,6 +229,30 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(!auto.IsDropDownOpen, "AutoComplete : aucune suggestion -> Popup fermée");
 
+        // Filtre vide : l'item hostile est AFFICHÉ (texte vide par
+        // la résolution gardée, jamais énuméré par le binding WPF
+        // — même patron que ComboBox, intégration 2026-12-04).
+        auto.Text = "";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Verifier(auto.IsDropDownOpen, "AutoComplete : suggestions ouvertes filtre vide (hostile affiché)");
+        ListBox? listeAuto = ValAide.Partie<ListBox>(auto, "PART_SuggestionListBox");
+        if (listeAuto != null)
+        {
+            var textesAuto = new List<string>();
+            for (int i = 0; i < listeAuto.Items.Count; i++)
+            {
+                if (listeAuto.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem conteneur)
+                {
+                    conteneur.ApplyTemplate();
+                    textesAuto.Add(ValAide.Trouver<TextBlock>(conteneur)?.Text ?? "<absent>");
+                }
+            }
+            ctx.Journal($"AutoComplete hostile : textes = [{string.Join(" | ", textesAuto)}]");
+            ctx.Verifier(textesAuto.Count == 3 && textesAuto[0] == "" && textesAuto[1] == "Élément 1",
+                $"AutoComplete : textes attendus [vide, Élément 1, ...], obtenus [{string.Join(" | ", textesAuto)}]");
+        }
+
         // --- SearchBox ---
         var recherche = new SearchBoxCustom
         {
@@ -208,6 +269,29 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
         ctx.Journal($"SearchBox hostile : IsDropDownOpen={recherche.IsDropDownOpen}");
         ctx.Verifier(recherche.IsDropDownOpen,
             "SearchBox : suggestions ouvertes malgré l'item hostile en tête de source");
+
+        // Filtre vide : hostile affiché en texte vide (même
+        // patron que ComboBox, intégration 2026-12-04).
+        recherche.Text = "";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Verifier(recherche.IsDropDownOpen, "SearchBox : suggestions ouvertes filtre vide (hostile affiché)");
+        ListBox? listeRecherche = ValAide.Partie<ListBox>(recherche, "PART_SuggestionListBox");
+        if (listeRecherche != null)
+        {
+            var textesRecherche = new List<string>();
+            for (int i = 0; i < listeRecherche.Items.Count; i++)
+            {
+                if (listeRecherche.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem conteneur)
+                {
+                    conteneur.ApplyTemplate();
+                    textesRecherche.Add(ValAide.Trouver<TextBlock>(conteneur)?.Text ?? "<absent>");
+                }
+            }
+            ctx.Journal($"SearchBox hostile : textes = [{string.Join(" | ", textesRecherche)}]");
+            ctx.Verifier(textesRecherche.Count == 3 && textesRecherche[0] == "" && textesRecherche[1] == "Élément 1",
+                $"SearchBox : textes attendus [vide, Élément 1, ...], obtenus [{string.Join(" | ", textesRecherche)}]");
+        }
     }
 }
 
@@ -355,6 +439,7 @@ public sealed class L2A05SuiviDeplacementRetrait : ScenarioBase
         ctx.Verifier(popup?.Child is FrameworkElement, "ComboBox : contenu de Popup introuvable");
         var contenu = (FrameworkElement)popup!.Child!;
         Point avant = contenu.PointToScreen(new Point(0, 0));
+        Point comboAvant = combo.PointToScreen(new Point(0, 0));
         ctx.Journal($"Popup avant déplacement : {avant}");
 
         panneau.Margin = new Thickness(60, 40, 0, 0);
@@ -362,10 +447,17 @@ public sealed class L2A05SuiviDeplacementRetrait : ScenarioBase
         await ctx.AttendreAsync(150);
         await ctx.PomperAsync();
         Point apres = contenu.PointToScreen(new Point(0, 0));
+        Point comboApres = combo.PointToScreen(new Point(0, 0));
         ctx.Journal($"Popup après déplacement : {apres}");
         ctx.Verifier(combo.IsDropDownOpen, "ComboBox : Popup fermée par le déplacement (suivi cassé ?)");
-        ctx.Verifier(Math.Abs(apres.X - avant.X - 60) < 3 && Math.Abs(apres.Y - avant.Y - 40) < 3,
-            $"ComboBox : la Popup n'a pas suivi le parent ({avant} -> {apres}, attendu +60/+40)");
+        // Comparaison au déplacement RÉEL du propriétaire mesuré
+        // dans les mêmes unités (PointToScreen = px physiques) :
+        // un attendu absolu +60/+40 suppose une échelle DPI de
+        // 100 %, fausse sur un écran à 125/150/200 %.
+        double deplacementX = comboApres.X - comboAvant.X;
+        double deplacementY = comboApres.Y - comboAvant.Y;
+        ctx.Verifier(Math.Abs(apres.X - avant.X - deplacementX) < 3 && Math.Abs(apres.Y - avant.Y - deplacementY) < 3,
+            $"ComboBox : la Popup n'a pas suivi le parent ({avant} -> {apres}, propriétaire {comboAvant} -> {comboApres})");
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
 

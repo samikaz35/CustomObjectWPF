@@ -450,7 +450,7 @@ public sealed class Tpl12TimePickerTemplate : ScenarioBase
         tp.MinuteStep = 1;
         tp.SelectedTime = new TimeSpan(10, 0, 0);
         await ctx.PomperAsync();
-        Exiger(ValAide.LeverTouche(boite, Key.Up), "Touche Haut non levée sur le champ");
+        Exiger(ValAide.LeverTouche(boite, Key.Up, preview: true), "Touche Haut non levée sur le champ");
         await ctx.PomperAsync();
         Exiger(tp.SelectedTime == new TimeSpan(10, 1, 0),
             $"Clavier Haut : {tp.SelectedTime}, attendu 10:01 (pas de minutes)");

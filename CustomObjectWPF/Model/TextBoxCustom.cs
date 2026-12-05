@@ -1050,9 +1050,15 @@ public class TextBoxCustom : Controls.TextBox
     // centaines de caractères). LongueurMaxTexteRegex : au-delà,
     // le texte est invalide sans lancer le regex. RegexCacheMax :
     // nombre de patterns compilés gardés en cache (purge totale
-    // au-delà).
+    // au-delà). Plafond texte aligné sur le plafond documenté
+    // de 1M caractères (correctif SEC-15, 2026-12-04 : à
+    // 100 000, un collage légitime de 1 Mo était déclaré
+    // invalide sans validation). La protection anti-DoS tient
+    // toujours : le timeout de 100 ms borne chaque match, et un
+    // pattern catastrophique tombe en timeout (texte invalide),
+    // jamais en gel.
     internal const int LongueurMaxPatternRegex = 4096;
-    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int LongueurMaxTexteRegex = 1000000;
     internal const int RegexCacheMax = 32;
 
     // Cache de compilation borné (v59, lot 2C) : un Binding qui

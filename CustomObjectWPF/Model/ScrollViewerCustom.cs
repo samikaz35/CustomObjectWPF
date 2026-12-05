@@ -897,6 +897,25 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// (template de la barre pas appliqué), on réessaie au
     /// prochain tour de message.
     /// </summary>
+    // Résolution des ressources de barre (correctif 2026-12-04,
+    // TPL-16) : TryFindResource depuis le contrôle seul peut
+    // échouer pour une clé de dictionnaire de thème (constaté au
+    // harnais : pastille du filet sans template). On cherche
+    // d'abord depuis la barre elle-même — élément du template,
+    // sa recherche traverse les ressources du template (copies
+    // locales) puis le thème — ensuite depuis le contrôle, puis
+    // les ressources du template directement.
+    private object? ResoudreRessourceBarre(ScrollBar barre, string cle)
+    {
+        object? trouvee = barre.TryFindResource(cle) ?? TryFindResource(cle);
+        if (trouvee == null && Template?.Resources is ResourceDictionary ressources
+            && ressources.Contains(cle))
+        {
+            trouvee = ressources[cle];
+        }
+        return trouvee;
+    }
+
     private void ConfigureScrollBarTrack(ScrollBar barre, bool reessai = false)
     {
         if (barre.Template?.FindName("PART_Track", barre) is not Track track)
@@ -926,7 +945,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         Thumb pouce = new()
         {
             Focusable = false,
-            Template = TryFindResource("ScrollBarThumbTemplate") as ControlTemplate
+            Template = ResoudreRessourceBarre(barre, "ScrollBarThumbTemplate") as ControlTemplate
         };
         if (verticale) pouce.MinHeight = 20.0;
         else pouce.MinWidth = 20.0;
@@ -934,7 +953,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
         // Zones de page : des RepeatButtons transparents (style
         // XAML partagé), commande = une page dans la direction.
-        Style? styleRepeat = TryFindResource("ScrollBarPageButtonStyle") as Style;
+        Style? styleRepeat = ResoudreRessourceBarre(barre, "ScrollBarPageButtonStyle") as Style;
         RepeatButton pageAvant = new()
         {
             Style = styleRepeat,

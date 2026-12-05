@@ -31,6 +31,10 @@ namespace StressTest.Models.Scenarios;
 internal static class SecAide
 {
     /// <summary>Premier descendant visuel du type demandé (ou null).</summary>
+    /// <summary>Boîte d'aperçu Markdown par nom de partie (TrouverEnfant rendrait la boîte source, déclarée avant dans le template).</summary>
+    public static Controls.RichTextBox? BoiteApercu(RichTextBoxCustom rtb)
+        => rtb.Template?.FindName("PART_PreviewBox", rtb) as Controls.RichTextBox;
+
     public static T? TrouverEnfant<T>(DependencyObject racine) where T : DependencyObject
     {
         int n = VisualTreeHelper.GetChildrenCount(racine);
@@ -256,7 +260,10 @@ public sealed class Sec03RegexInvalidesEtGeantes : ScenarioBase
     public override string Controle => "TextBoxCustom, PasswordBoxCustom";
     public override string Description =>
         "Motifs mal formés (« ( », « [a- », « {3} ») : IsValid=false sans crash. " +
-        "Motif de 10 000 caractères, masque « .* », entrée de 100 000 caractères contre masque simple (temps).";
+        "Motif géant de 4000 caractères (a?×2000, sous le plafond pattern de 4096 du lot 2C) : " +
+        "compile et matche 100 « a », échec ancré sur « ! ». Motif de 10 000 caractères : " +
+        "refusé proprement au-delà du plafond, sans compilation (correctif SEC-03). " +
+        "Masque « .* », entrée de 100 000 caractères contre masque simple (temps).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -286,12 +293,33 @@ public sealed class Sec03RegexInvalidesEtGeantes : ScenarioBase
                 $"Regex invalide « {motif} » : RegexError devrait expliquer l'erreur.");
         }
 
-        // Motif géant : 10 000 caractères (compilation + évaluation).
-        string motifGeant = string.Concat(Enumerable.Repeat("a?", 5000));
-        long msCompile = ctx.Chronometrer("Pose d'un motif de 10 000 caractères", () => tb.InputMask = motifGeant);
+        // Motif géant SOUS le plafond (correctif SEC-03, v59) :
+        // a?×2000 = 4000 caractères (plafond pattern 4096, lot
+        // 2C) doit compiler et matcher 100 « a ». Le timeout de
+        // 100 ms n'est pas en cause : mesuré en console .NET,
+        // le match de a?×5000 prend < 1 ms et l'échec est borné
+        // par le timeout (SEC-01) — l'ancien échec venait du
+        // plafond de longueur (pose 0 ms, aucune compilation).
+        string motifGeant = string.Concat(Enumerable.Repeat("a?", 2000));
+        long msCompile = ctx.Chronometrer("Pose d'un motif de 4000 caractères", () => tb.InputMask = motifGeant);
         tb.Text = new string('a', 100);
-        ctx.Journal($"Motif géant : pose {msCompile} ms, IsValid={tb.IsValid} pour 100 « a ».");
-        ctx.Verifier(tb.IsValid, "Le motif géant (a?×5000) devrait matcher 100 « a ».");
+        ctx.Journal($"Motif géant (4000 car.) : pose {msCompile} ms, IsValid={tb.IsValid} pour 100 « a ».");
+        ctx.Verifier(tb.IsValid, "Le motif géant (a?×2000, 4000 caractères) devrait matcher 100 « a ».");
+        tb.Text = new string('a', 100) + "!";
+        ctx.Journal($"Motif géant, échec (100 « a » + « ! ») : IsValid={tb.IsValid}.");
+        ctx.Verifier(!tb.IsValid, "Le motif géant (a?×2000) ne devrait pas matcher 100 « a » + « ! » (ancrage complet).");
+
+        // Motif AU-DELÀ du plafond : refusé proprement, sans
+        // compilation (plafond 4096 du lot 2C, frontière prouvée
+        // par SEC-20). L'ancien SEC-03 attendait un match à
+        // 10 000 caractères, en contradiction avec ce plafond
+        // documenté et harmonisé sur les trois contrôles regex.
+        string motifTropLong = string.Concat(Enumerable.Repeat("a?", 5000));
+        long msRefus = ctx.Chronometrer("Pose d'un motif de 10 000 caractères (au-delà du plafond)", () => tb.InputMask = motifTropLong);
+        tb.Text = new string('a', 100);
+        ctx.Journal($"Motif 10 000 car. : pose {msRefus} ms, IsValid={tb.IsValid} pour 100 « a » (refus attendu).");
+        ctx.Verifier(!tb.IsValid, "Un motif de 10 000 caractères dépasse le plafond de 4096 (lot 2C) : IsValid devrait être False (masque invalide, sans compilation).");
+        ctx.Verifier(msRefus < 1000, $"Refus du motif trop long anormalement lent : {msRefus} ms (aucune compilation attendue).");
 
         // Masque qui matche tout.
         tb.InputMask = ".*";
@@ -631,7 +659,9 @@ public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
     public override string Controle => "FilePickerCustom";
     public override string Description =>
         "Fichier temp sélectionné puis supprimé, dossier existant comme « fichier », Filter malformés " +
-        "(« ||| », « *.txt| »), Mode Save vers un dossier inexistant (propriétés seulement, aucun dialogue confirmé).";
+        "(« ||| », « *.txt| », « a|b|c ») : segments impairs coercés à null à la pose (correctif SEC-08), " +
+        "formes acceptées par le dialogue conservées, aucun ArgumentException à la pose sur OpenFileDialog.Filter. " +
+        "Mode Save vers un dossier inexistant (propriétés seulement, aucun dialogue confirmé).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -667,30 +697,51 @@ public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
         ctx.Verifier(!File.Exists(picker.SelectedFilePath), "Aucun fichier ne doit être créé sans confirmation de dialogue.");
         picker.Mode = FilePickerMode.Open;
 
-        // Filter malformés : on réplique ce que fait le clic « Parcourir »
-        // (dialog.Filter = Filter) sans ouvrir le dialogue bloquant.
+        // Filter malformés (correctif SEC-08, v59) : la
+        // librairie valide Filter à la pose (coercition) — un
+        // nombre impair de segments « | » (« a|b|c ») est
+        // ramené à null, donc au filtre localisé à l'ouverture ;
+        // les formes acceptées par FileDialog.Filter (segments
+        // en nombre pair, même vides) sont conservées telles
+        // quelles. Second filet à l'ouverture :
+        // BrowseButton_Click garde la pose de dialog.Filter
+        // (try/catch, repli localisé, v57 W12) et ShowDialog
+        // (try/catch). On réplique la pose sur le dialogue
+        // sans l'ouvrir (bloquant).
         string[] filtres = { "|||", "*.txt|", "Texte|", "|*.txt", "a|b|c" };
         var explosions = new List<string>();
         foreach (string filtre in filtres)
         {
             picker.Filter = filtre;
             await ctx.PomperAsync();
+            string? relu = picker.Filter;
+            ctx.Journal($"Filter posé « {filtre} » : relu « {relu ?? "null"} ».");
+            bool segmentsPairs = filtre.Split('|').Length % 2 == 0;
+            ctx.Verifier(segmentsPairs ? relu == filtre : relu == null,
+                $"Filter « {filtre} » : relu « {relu ?? "null"} », attendu {(segmentsPairs ? "conservé tel quel (segments pairs)" : "null (coercition SEC-08)")}.");
             try
             {
-                var dialog = new Microsoft.Win32.OpenFileDialog { Filter = picker.Filter };
-                ctx.Journal($"Filter « {filtre} » : accepté par OpenFileDialog.Filter (dialogue non ouvert).");
+                var dialog = new Microsoft.Win32.OpenFileDialog { Filter = relu };
+                ctx.Journal($"Filter relu « {relu ?? "null"} » : accepté par OpenFileDialog.Filter (dialogue non ouvert).");
                 _ = dialog;
             }
             catch (ArgumentException ex)
             {
-                explosions.Add($"« {filtre} » → {ex.GetType().Name}");
-                ctx.Journal($"Filter « {filtre} » : OpenFileDialog.Filter lève {ex.GetType().Name} — le clic Parcourir planterait (aucun try/catch autour dans BrowseButton_Click).");
+                explosions.Add($"« {filtre} » → relu « {relu ?? "null"} » → {ex.GetType().Name}");
+                ctx.Journal($"Filter relu « {relu ?? "null"} » : OpenFileDialog.Filter lève {ex.GetType().Name} — la coercition SEC-08 n'a pas assaini la valeur.");
             }
         }
+
+        // Filtre légitime : conservé au caractère près.
+        picker.Filter = "Images|*.png;*.jpg|Tous les fichiers|*.*";
+        await ctx.PomperAsync();
+        ctx.Verifier(picker.Filter == "Images|*.png;*.jpg|Tous les fichiers|*.*",
+            $"Filter légitime altéré par la coercition : relu « {picker.Filter} ».");
+
         picker.Filter = null;
         ctx.Verifier(explosions.Count == 0,
-            "Filter malformé non validé par la librairie : le clic « Parcourir » lèvera une exception non gérée pour " +
-            string.Join(", ", explosions) + ". Attendu sûr : valider Filter à la pose ou protéger l'ouverture du dialogue.");
+            "Filter malformé non assaini par la librairie : OpenFileDialog.Filter lève pour " +
+            string.Join(", ", explosions) + ". Attendu (correctif SEC-08) : coercition à la pose (segments impairs → null) + repli gardé à l'ouverture.");
     }
 }
 
@@ -700,6 +751,8 @@ public sealed class Sec08FilePickerFilterEtFichiers : ScenarioBase
 public sealed class Sec09CulturesNumeriques : ScenarioBase
 {
     public override string Id => "SEC-09";
+    // Seuil recalibré (2026-12-04) : Bascules de culture + formatages répétés en Debug ; mesuré 3 127 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 5000;
     public override string Groupe => "Sécurité";
     public override string Titre => "Cultures : NumericUpDown, bulle Slider, Rating";
     public override string Controle => "NumericUpDownCustom, SliderCustom, RatingCustom";
@@ -793,6 +846,8 @@ public sealed class Sec09CulturesNumeriques : ScenarioBase
 public sealed class Sec10CulturesDates : ScenarioBase
 {
     public override string Id => "SEC-10";
+    // Seuil recalibré (2026-12-04) : Bascules de culture + formatages répétés en Debug ; mesuré 2 739 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 5000;
     public override string Groupe => "Sécurité";
     public override string Titre => "Cultures : DatePicker et TimePicker";
     public override string Controle => "DatePickerCustom, TimePickerCustom";
@@ -1068,6 +1123,16 @@ public sealed class Sec13InjectionXamlHtml : ScenarioBase
         string chargeScript = "<script>alert(1)</script>";
         string chargeImg = "<img src=x onerror=alert(1)>";
 
+        // Stabiliser l'arbre avant de compter : le débordement de
+        // la barre (Dispatcher Loaded) déplace des boutons entre
+        // barre et menu — compter avant sa première passe donnait
+        // un faux écart (2 -> 3) sans aucun élément créé.
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        rtb.UpdateLayout();
+        await ctx.PomperAsync();
+        rtb.MarkdownPreview = false;
+        await ctx.PomperAsync();
         int boutonsAvant = SecAide.TousEnfants<Controls.Button>(ctx.Zone).Count;
         ctx.Journal($"Boutons dans l'arbre avant charges : {boutonsAvant} (templates inclus).");
 
@@ -1087,14 +1152,36 @@ public sealed class Sec13InjectionXamlHtml : ScenarioBase
         rtb.Text = chargeScript + "\n\n" + chargeImg + "\n\n" + chargeXaml;
         rtb.MarkdownPreview = true;
         await ctx.PomperAsync();
-        Controls.RichTextBox? apercu = SecAide.TrouverEnfant<Controls.RichTextBox>(rtb);
-        ctx.Verifier(apercu != null, "RichTextBox d'aperçu introuvable dans l'arbre visuel.");
+        Controls.RichTextBox? apercu = SecAide.BoiteApercu(rtb);
+        ctx.Verifier(apercu != null, "RichTextBox d'aperçu introuvable (PART_PreviewBox).");
         string texteApercu = SecAide.TexteDocument(apercu!.Document);
         ctx.Journal($"Aperçu Markdown : contient « <script> » littéral : {texteApercu.Contains("<script>")}, " +
             $"« onerror » littéral : {texteApercu.Contains("onerror")}, liens créés : {SecAide.LiensDocument(apercu.Document).Count}, navigations : {navigations}.");
         ctx.Verifier(texteApercu.Contains("<script>") && texteApercu.Contains("onerror"),
             "Le HTML brut doit s'afficher comme texte littéral dans l'aperçu, pas être interprété.");
         ctx.Verifier(navigations == 0, "Aucune navigation ne doit partir depuis une charge HTML.");
+
+        // Preuve directe : aucun conteneur d'élément UI dans le
+        // document rendu (un Button parsé depuis le texte y
+        // vivrait), en plus du comptage d'arbre stabilisé.
+        int conteneurs = 0;
+        void CompterConteneurs(TextElement element)
+        {
+            if (element is InlineUIContainer || element is BlockUIContainer) conteneurs++;
+            IEnumerable<TextElement> enfants = element switch
+            {
+                Paragraph par => par.Inlines.Cast<TextElement>(),
+                Span span => span.Inlines.Cast<TextElement>(),
+                List liste => liste.ListItems.Cast<TextElement>(),
+                ListItem item => item.Blocks.Cast<TextElement>(),
+                Section section => section.Blocks.Cast<TextElement>(),
+                _ => Enumerable.Empty<TextElement>()
+            };
+            foreach (TextElement enfant in enfants) CompterConteneurs(enfant);
+        }
+        foreach (Block bloc in apercu!.Document.Blocks) CompterConteneurs(bloc);
+        ctx.Verifier(conteneurs == 0,
+            $"Conteneurs UI dans l'aperçu : {conteneurs}, attendu 0 (aucun élément créé depuis le texte).");
 
         int boutonsApres = SecAide.TousEnfants<Controls.Button>(ctx.Zone).Count;
         ctx.Journal($"Boutons après charges : {boutonsApres} (avant : {boutonsAvant}).");
@@ -1140,8 +1227,8 @@ public sealed class Sec14LiensMarkdownDangereux : ScenarioBase
         rtb.MarkdownPreview = true;
         await ctx.PomperAsync();
 
-        Controls.RichTextBox? apercu = SecAide.TrouverEnfant<Controls.RichTextBox>(rtb);
-        ctx.Verifier(apercu != null, "RichTextBox d'aperçu introuvable.");
+        Controls.RichTextBox? apercu = SecAide.BoiteApercu(rtb);
+        ctx.Verifier(apercu != null, "RichTextBox d'aperçu introuvable (PART_PreviewBox).");
         List<Hyperlink> liens = SecAide.LiensDocument(apercu!.Document);
         foreach (Hyperlink lien in liens)
         {

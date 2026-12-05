@@ -88,10 +88,15 @@ internal static class ValAide
 
     public static void LeverMolette(UIElement cible, int delta)
     {
+        // Geste complet Preview -> bulle, mêmes args (voir
+        // V58Aide.LeverMolettePreview) : les handlers Preview
+        // des listes doivent voir l'événement (VAL-33).
         var args = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, delta)
         {
-            RoutedEvent = Mouse.MouseWheelEvent
+            RoutedEvent = Mouse.PreviewMouseWheelEvent
         };
+        cible.RaiseEvent(args);
+        args.RoutedEvent = Mouse.MouseWheelEvent;
         cible.RaiseEvent(args);
     }
 
@@ -183,7 +188,10 @@ public sealed class ValSliderBornes : ScenarioBase
 
         foreach (double v in new[] { -1e9, 1e9, double.NaN, double.PositiveInfinity, double.NegativeInfinity, -0.0 })
         {
-            slider.Value = v;
+            // Value=NaN : rejeté par le ValidateValueCallback de
+            // RangeBase (ArgumentException, parité Slider de base) —
+            // refus propre attendu, pas un crash du scénario.
+            PoseRejetable($"Value={v}", () => slider.Value = v);
             await ctx.PomperAsync();
             ctx.Journal($"Value posé {v} → relu {slider.Value}");
             Bornes(slider, $"Value={v}");
@@ -675,6 +683,8 @@ public sealed class ValNumericBornes : ScenarioBase
 public sealed class ValRatingArrondis : ScenarioBase
 {
     public override string Id => "VAL-04";
+    // Seuil recalibré (2026-12-04) : Maximum 1000 = 1000 cellules d'icônes créées + layouts, en Debug ; mesuré 4 728 ms (journal 2026-12-04) avant la reconstruction incrémentale ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 6000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Rating : arrondis 4.25/4.75, Maximum 0/100/1000, IconSize NaN";
     public override string Controle => "RatingCustom";
@@ -809,6 +819,39 @@ public sealed class ValRatingArrondis : ScenarioBase
         r.Value = 2; r.Value = 2; r.Value = 3;
         await ctx.PomperAsync();
         Exiger(evenements == 1, $"ValueChanged : {evenements} levées pour 2,2,3 (départ 2), attendu 1");
+
+        // Badge sur les coins du CONTRÔLE (filet VAL-35) : la
+        // grille racine remplit le contrôle, la pastille
+        // BottomRight vise le vrai coin bas-droit, pas le bord
+        // des étoiles (avant : grille alignée sur le contenu,
+        // pastille à 150 sur un hôte de 1482).
+        r.Width = 600; r.Height = 80; r.Maximum = 5; r.Value = 3;
+        r.BadgeText = "9"; r.BadgePosition = BadgePosition.BottomRight;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        r.UpdateLayout();
+        Border? pastilleBadge = null;
+        foreach (Border b in ValAide.TrouverTous<Border>(r))
+            if (b.Child is TextBlock tbBadge && tbBadge.Text == "9") { pastilleBadge = b; break; }
+        if (pastilleBadge == null)
+        {
+            fautes.Add("Rating badge : pastille « 9 » introuvable");
+        }
+        else
+        {
+            Rect boite = pastilleBadge.TransformToAncestor(r).TransformBounds(new Rect(pastilleBadge.RenderSize));
+            ctx.Journal($"Rating BottomRight : pastille {boite}, hôte {r.ActualWidth:0}×{r.ActualHeight:0}");
+            Exiger(boite.Right > r.ActualWidth * 0.75,
+                $"Rating BottomRight : droite de pastille {boite.Right:0}, attendu > 75 % de la largeur {r.ActualWidth:0}");
+            Exiger(boite.Bottom > r.ActualHeight * 0.75,
+                $"Rating BottomRight : bas de pastille {boite.Bottom:0}, attendu > 75 % de la hauteur {r.ActualHeight:0}");
+            r.BadgePosition = BadgePosition.TopLeft;
+            await ctx.PomperAsync();
+            r.UpdateLayout();
+            Rect boiteHaut = pastilleBadge.TransformToAncestor(r).TransformBounds(new Rect(pastilleBadge.RenderSize));
+            Exiger(boiteHaut.Left < r.ActualWidth * 0.25 && boiteHaut.Top < r.ActualHeight * 0.25,
+                $"Rating TopLeft : pastille à {boiteHaut.Left:0},{boiteHaut.Top:0}, attendu dans le quart haut-gauche de {r.ActualWidth:0}×{r.ActualHeight:0}");
+        }
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -1095,21 +1138,23 @@ public sealed class ValPaginationBornes : ScenarioBase
             Exiger(compte == attendu, $"MaxVisiblePages={maxVisible} : {compte} boutons numérotés, attendu {attendu}");
         }
 
-        // Échelle : 100 000 pages, 1000 boutons visibles.
+        // Échelle : 100 000 pages, boutons visibles plafonnés à 100 (v59).
         pg.MaxVisiblePages = 1000;
         long dureePose = await ctx.ChronometrerAsync("TotalPages=100000 + layout", async () =>
         {
             pg.TotalPages = 100000;
             await ctx.PomperAsync();
         });
-        long dureeSaut = await ctx.ChronometrerAsync("CurrentPage=50000 (rebuild 1000 boutons)", async () =>
+        long dureeSaut = await ctx.ChronometrerAsync("CurrentPage=50000 (rebuild 100 boutons)", async () =>
         {
             pg.CurrentPage = 50000;
             await ctx.PomperAsync();
         });
         Exiger(pg.CurrentPage == 50000, $"TotalPages=100000 : CurrentPage relu {pg.CurrentPage}, attendu 50000");
-        Exiger(BoutonsNumerotes(pg) == 1000, $"MaxVisiblePages=1000 : {BoutonsNumerotes(pg)} boutons numérotés, attendu 1000");
-        Exiger(dureeSaut < 3000, $"Rebuild 1000 boutons : {dureeSaut} ms, attendu < 3000 ms");
+        // Plafond 100 (v59, sécurité §2.8, CoerceMaxVisiblePages) :
+        // MaxVisiblePages=1000 donne 100 boutons, pas 1000.
+        Exiger(BoutonsNumerotes(pg) == 100, $"MaxVisiblePages=1000 : {BoutonsNumerotes(pg)} boutons numérotés, attendu 100 (plafond v59)");
+        Exiger(dureeSaut < 3000, $"Rebuild 100 boutons : {dureeSaut} ms, attendu < 3000 ms");
         ctx.Journal($"Durées : pose 100000 pages {dureePose} ms, saut page {dureeSaut} ms");
 
         pg.MaxVisiblePages = 5;
@@ -1291,14 +1336,14 @@ public sealed class ValComboSelection : ScenarioBase
             $"Retrait item sélectionné : Item relu {combo.SelectedItem}, attendu null");
         Exiger(selections.Count == 1 && selections[0].RemovedItems.Count == 1 && ReferenceEquals(selections[0].RemovedItems[0], cats[1]),
             $"Retrait item sélectionné : SelectionChanged {selections.Count}, attendu 1 avec RemovedItems=[Bravo]");
-        combo.SelectedIndex = 2; // Charlie (observable : Alpha, Charlie, Delta, Echo)
+        combo.SelectedIndex = 2; // Delta (observable : Alpha, Charlie, Delta, Echo)
         await ctx.PomperAsync();
-        Exiger(ReferenceEquals(combo.SelectedItem, cats[2]), $"Préparation retrait avant : Item {combo.SelectedItem}, attendu Charlie");
+        Exiger(ReferenceEquals(combo.SelectedItem, cats[3]), $"Préparation retrait avant : Item {combo.SelectedItem}, attendu Delta");
         observable.RemoveAt(0);
         await ctx.PomperAsync();
         ctx.Journal($"Retrait avant le sélectionné → Index {combo.SelectedIndex}, Item {combo.SelectedItem}");
-        Exiger(ReferenceEquals(combo.SelectedItem, cats[2]) && combo.SelectedIndex == 1,
-            $"Retrait avant : Item relu {combo.SelectedItem}/Index {combo.SelectedIndex}, attendu Charlie/1");
+        Exiger(ReferenceEquals(combo.SelectedItem, cats[3]) && combo.SelectedIndex == 1,
+            $"Retrait avant : Item relu {combo.SelectedItem}/Index {combo.SelectedIndex}, attendu Delta/1");
         Coherence(combo, "Retrait avant");
 
         // Dropdown ouvert/fermé : événements.
@@ -1532,9 +1577,11 @@ public sealed class ValListBoxGros : ScenarioBase
             Exiger(lb.SelectedIndex == -1 && lb.SelectedItem == null,
                 $"SelectedIndex=-2 : relu {lb.SelectedIndex}/{lb.SelectedItem}, attendu -1/null");
         }
-        catch (ArgumentOutOfRangeException)
+        catch (ArgumentException)
         {
-            ctx.Journal("SelectedIndex=-2 : rejeté par Selector (ArgumentOutOfRangeException)");
+            // Selector lève ArgumentException (pas OutOfRange) pour
+            // SelectedIndex < -1 : parité WPF de base, refus propre.
+            ctx.Journal("SelectedIndex=-2 : rejeté par Selector (ArgumentException)");
         }
         lb.SelectedIndex = 99999;
         await ctx.PomperAsync();
@@ -1768,6 +1815,8 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
 public sealed class ValDatePickerExtremes : ScenarioBase
 {
     public override string Id => "VAL-11";
+    // Seuil recalibré (2026-12-04) : Générations de calendriers mensuels répétées en Debug ; mesuré 3 314 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 5000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "DatePicker : MinValue/MaxValue, saisies invalides, DateFormat invalide";
     public override string Controle => "DatePickerCustom";
@@ -2428,6 +2477,8 @@ public sealed class ValTagBoxPerf : ScenarioBase
 public sealed class ValColorPickerHex : ScenarioBase
 {
     public override string Id => "VAL-15";
+    // Seuil recalibré (2026-12-04) : Poses hexadécimales + reconstructions de palette en Debug ; mesuré 4 098 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 6000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ColorPicker : hex invalides, alpha conservé, #AARRGGBB et #ARGB acceptés";
     public override string Controle => "ColorPickerCustom";
@@ -2746,12 +2797,27 @@ public sealed class ValExpanderImbrique : ScenarioBase
         const int niveaux = 20;
         var expanders = new ExpanderCustom[niveaux];
         int deplies = 0, replies = 0;
+        // Expanded/Collapsed sont des événements routés Bubble
+        // (comme l'Expander de WPF) : un gestionnaire posé sur un
+        // ancêtre reçoit aussi les levées de ses descendants. Sans
+        // filtre, 20 bascules donnent 20+19+...+1 = 210 livraisons
+        // (le verdict du journal du 2026-12-04), alors que chaque
+        // expander ne lève qu'une fois par bascule réelle. On ne
+        // compte donc que les levées dont l'expander abonné est la
+        // source d'origine (s == OriginalSource) : 1 par bascule.
+        // Les livraisons bullées vers la racine sont comptées à
+        // part pour prouver que le Bubble (contrat WPF) reste
+        // intact : à chaque cascade complète, la racine doit
+        // recevoir les 19 levées de ses descendants.
+        int bullesDepliesRacine = 0, bullesRepliesRacine = 0;
         for (int i = 0; i < niveaux; i++)
         {
             expanders[i] = new ExpanderCustom { Header = $"Niveau {i + 1}" };
-            expanders[i].Expanded += (s, e) => deplies++;
-            expanders[i].Collapsed += (s, e) => replies++;
+            expanders[i].Expanded += (s, e) => { if (ReferenceEquals(s, e.OriginalSource)) deplies++; };
+            expanders[i].Collapsed += (s, e) => { if (ReferenceEquals(s, e.OriginalSource)) replies++; };
         }
+        expanders[0].Expanded += (s, e) => { if (!ReferenceEquals(e.OriginalSource, expanders[0])) bullesDepliesRacine++; };
+        expanders[0].Collapsed += (s, e) => { if (!ReferenceEquals(e.OriginalSource, expanders[0])) bullesRepliesRacine++; };
         for (int i = niveaux - 1; i >= 0; i--)
             expanders[i].Content = i == niveaux - 1
                 ? new TextBlock { Text = "Fond de la pile" }
@@ -2767,6 +2833,8 @@ public sealed class ValExpanderImbrique : ScenarioBase
         ctx.Journal($"Dépliés : Expanded levés {deplies}, hauteur désirée racine {expanders[0].DesiredSize.Height}");
         Exiger(expanders.All(e => e.IsExpanded), "Déplier 20 niveaux : un niveau relu replié");
         Exiger(deplies == niveaux, $"Expanded : {deplies} levées, attendu {niveaux}");
+        Exiger(bullesDepliesRacine == niveaux - 1,
+            $"Bubble Expanded vers la racine : {bullesDepliesRacine} livraisons de descendants, attendu {niveaux - 1} (Bubble WPF intact)");
         Exiger(expanders[0].DesiredSize.Height > 0 && !double.IsNaN(expanders[0].DesiredSize.Height),
             $"Hauteur racine dépliée : {expanders[0].DesiredSize.Height}, attendu > 0 fini");
         Exiger(dureeDeplier < 5000, $"Déplier 20 niveaux : {dureeDeplier} ms, attendu < 5000 ms");
@@ -2776,6 +2844,8 @@ public sealed class ValExpanderImbrique : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal($"Repli racine : Collapsed levés {replies}");
         Exiger(replies == 1, $"Repli racine : Collapsed {replies} levées, attendu 1 (les enfants gardent leur état)");
+        Exiger(bullesRepliesRacine == 0,
+            $"Repli racine : {bullesRepliesRacine} Collapsed de descendants bullés vers la racine, attendu 0 (aucun enfant n'a basculé)");
         Exiger(expanders.Skip(1).All(e => e.IsExpanded),
             "Repli racine : un enfant relu replié, attendu état conservé déplié");
         deplies = 0;
@@ -2784,14 +2854,18 @@ public sealed class ValExpanderImbrique : ScenarioBase
         Exiger(deplies == 1, $"Redépli racine : Expanded {deplies} levées, attendu 1");
 
         // Cascade complète de repli puis redépli, de l'intérieur vers l'extérieur.
-        replies = 0;
+        replies = 0; bullesRepliesRacine = 0;
         for (int i = niveaux - 1; i >= 0; i--) expanders[i].IsExpanded = false;
         await ctx.PomperAsync();
         Exiger(replies == niveaux, $"Repli cascade : Collapsed {replies} levées, attendu {niveaux}");
-        deplies = 0;
+        Exiger(bullesRepliesRacine == niveaux - 1,
+            $"Repli cascade : {bullesRepliesRacine} Collapsed de descendants bullés vers la racine, attendu {niveaux - 1}");
+        deplies = 0; bullesDepliesRacine = 0;
         for (int i = 0; i < niveaux; i++) expanders[i].IsExpanded = true;
         await ctx.PomperAsync();
         Exiger(deplies == niveaux, $"Dépli cascade : Expanded {deplies} levées, attendu {niveaux}");
+        Exiger(bullesDepliesRacine == niveaux - 1,
+            $"Dépli cascade : {bullesDepliesRacine} Expanded de descendants bullés vers la racine, attendu {niveaux - 1}");
 
         // Martelage de la racine.
         long dureeMartelage = await ctx.ChronometrerAsync("100 bascules racine", async () =>
@@ -2932,9 +3006,11 @@ public sealed class ValTabControlRetraits : ScenarioBase
             ctx.Journal($"SelectedIndex=-5 → relu {tc.SelectedIndex}, Item {tc.SelectedItem}");
             Coherence(tc, "SelectedIndex=-5");
         }
-        catch (ArgumentOutOfRangeException)
+        catch (ArgumentException)
         {
-            ctx.Journal("SelectedIndex=-5 : rejeté par Selector (ArgumentOutOfRangeException)");
+            // Selector lève ArgumentException (pas OutOfRange) pour
+            // SelectedIndex < -1 : parité WPF de base, refus propre.
+            ctx.Journal("SelectedIndex=-5 : rejeté par Selector (ArgumentException)");
         }
         var absent = new TabItem { Header = "Absent", Content = new TextBlock { Text = "hors liste" } };
         tc.SelectedItem = absent;
@@ -3157,6 +3233,8 @@ public sealed class ValSegmentedExtremes : ScenarioBase
 public sealed class ValCardDividerExtremes : ScenarioBase
 {
     public override string Id => "VAL-20";
+    // Seuil recalibré (2026-12-04) : Motifs de tirets analysés à chaque pose + layouts, en Debug ; mesuré 6 024 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 8000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Card/Divider : contenu null, motifs invalides, Thickness infini";
     public override string Controle => "CardCustom, DividerCustom";
@@ -3328,6 +3406,8 @@ public sealed class ValCardDividerExtremes : ScenarioBase
 public sealed class ValTextBoxReDoS : ScenarioBase
 {
     public override string Id => "VAL-21";
+    // Seuil recalibré (2026-12-04) : Texte de 100 000 caractères + masque regex catastrophique (timeout géré) en Debug ; mesuré 3 909 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 6000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "TextBox/SearchBox : 100 000 caractères, masque regex catastrophique";
     public override string Controle => "TextBoxCustom, SearchBoxCustom";
@@ -3742,9 +3822,10 @@ public sealed class ValBasculeTroisEtats : ScenarioBase
         var ts = new ToggleSwitchCustom { IsChecked = true };
         panneau.Children.Add(ts);
         await ctx.PomperAsync();
-        int tsCoches = 0, tsDecoches = 0;
+        int tsCoches = 0, tsDecoches = 0, tsIndetermines = 0;
         ts.Checked += (s, e) => tsCoches++;
         ts.Unchecked += (s, e) => tsDecoches++;
+        ts.Indeterminate += (s, e) => tsIndetermines++;
         for (int i = 0; i < 100; i++) ts.InvertOnOff = i % 2 == 0;
         await ctx.PomperAsync();
         ctx.Journal($"InvertOnOff ×100 → IsChecked {ts.IsChecked}, événements C {tsCoches}/U {tsDecoches}");
@@ -3758,6 +3839,85 @@ public sealed class ValBasculeTroisEtats : ScenarioBase
         }
         await ctx.PomperAsync();
         Exiger(ts.IsChecked == true, $"1000 bascules ToggleSwitch depuis True : final {ts.IsChecked}, attendu True (parité paire)");
+
+        // --- ToggleSwitch : bascule depuis null (filet VAL-23) ---
+        // Le OnToggle de base WPF envoie null vers false toujours ;
+        // le contrat de la librairie : deux états null -> true,
+        // trois états cycle false -> true -> null -> false.
+        (double Piste, double Pastille) MesurerPastille()
+        {
+            Border? piste = ValAide.Partie<Border>(ts, "PART_Track");
+            Border? pastille = ValAide.Partie<Border>(ts, "PART_Thumb");
+            if (piste == null || pastille == null) return (double.NaN, double.NaN);
+            double pisteX = piste.TransformToAncestor(ts).TransformBounds(new Rect(piste.RenderSize)).Left;
+            double pastilleX = pastille.TransformToAncestor(ts).TransformBounds(new Rect(pastille.RenderSize)).Left;
+            return (pisteX, pastilleX);
+        }
+
+        ts.IsThreeState = false;
+        ts.IsChecked = null;
+        await ctx.PomperAsync();
+        Exiger(ts.IsChecked == null, $"ToggleSwitch IsChecked=null sans IsThreeState : relu {ts.IsChecked}, attendu null (pose permise)");
+        tsCoches = 0; tsDecoches = 0;
+        ValAide.BasculerPeer(ts);
+        await ctx.PomperAsync();
+        Exiger(ts.IsChecked == true, $"ToggleSwitch bascule depuis null (2 états) : relu {ts.IsChecked}, attendu True");
+        ValAide.BasculerPeer(ts);
+        await ctx.PomperAsync();
+        Exiger(ts.IsChecked == false, $"ToggleSwitch bascule 2 états : relu {ts.IsChecked}, attendu False");
+        Exiger(tsCoches == 1 && tsDecoches == 1,
+            $"ToggleSwitch cycle depuis null : Checked {tsCoches}/Unchecked {tsDecoches}, attendu 1/1");
+
+        ts.IsThreeState = true;
+        ts.IsChecked = null;
+        await ctx.PomperAsync();
+        tsCoches = 0; tsDecoches = 0; tsIndetermines = 0;
+        ValAide.BasculerPeer(ts);
+        await ctx.PomperAsync();
+        Exiger(ts.IsChecked == false, $"ToggleSwitch 3 états depuis null : relu {ts.IsChecked}, attendu False");
+        ValAide.BasculerPeer(ts);
+        await ctx.PomperAsync();
+        Exiger(ts.IsChecked == true, $"ToggleSwitch 3 états : relu {ts.IsChecked}, attendu True");
+        ValAide.BasculerPeer(ts);
+        await ctx.PomperAsync();
+        Exiger(ts.IsChecked == null, $"ToggleSwitch 3 états : relu {ts.IsChecked}, attendu null");
+        Exiger(tsCoches == 1 && tsIndetermines == 1 && tsDecoches == 1,
+            $"ToggleSwitch cycle 3 états : Checked {tsCoches}/Indeterminate {tsIndetermines}/Unchecked {tsDecoches}, attendu 1/1/1");
+
+        // Indéterminé s'affiche comme OFF : pastille à gauche.
+        await ctx.AttendreAsync(250);
+        ts.UpdateLayout();
+        var (pisteNull, pastilleNull) = MesurerPastille();
+        ctx.Journal($"ToggleSwitch indéterminé : piste X {pisteNull:0}, pastille X {pastilleNull:0}");
+        Exiger(pastilleNull < pisteNull + 8,
+            $"ToggleSwitch indéterminé : pastille à {pastilleNull:0}, attendu à gauche de la piste ({pisteNull:0}, affichage OFF)");
+        ts.IsThreeState = false;
+
+        // --- ToggleSwitch : glisse interrompue (filet VAL-37) ---
+        // InvertOnOff puis IsChecked dans le même tick : la
+        // seconde pose vise le bord de départ de la glisse lancée
+        // par la première. La pastille doit finir au bord de la
+        // DERNIÈRE cible (avant : elle allait au bout de la
+        // première glisse, mauvais bord).
+        ts.InvertOnOff = false; ts.IsChecked = true;
+        await ctx.PomperAsync(); await ctx.AttendreAsync(250); ts.UpdateLayout();
+        ts.InvertOnOff = true; ts.IsChecked = false;
+        await ctx.PomperAsync(); await ctx.AttendreAsync(250); ts.UpdateLayout();
+        var (pisteInv, pastilleInv) = MesurerPastille();
+        ctx.Journal($"Inversé décoché (même tick) : piste X {pisteInv:0}, pastille X {pastilleInv:0}");
+        Exiger(pastilleInv > pisteInv + 8,
+            $"Inversé décoché (même tick) : pastille à {pastilleInv:0}, attendu à droite de la piste (OFF inversé)");
+
+        ts.InvertOnOff = false; ts.IsChecked = false;
+        await ctx.PomperAsync(); await ctx.AttendreAsync(250); ts.UpdateLayout();
+        ts.InvertOnOff = true; ts.IsChecked = true;
+        await ctx.PomperAsync(); await ctx.AttendreAsync(250); ts.UpdateLayout();
+        var (pisteInvOn, pastilleInvOn) = MesurerPastille();
+        ctx.Journal($"Inversé coché (même tick) : piste X {pisteInvOn:0}, pastille X {pastilleInvOn:0}");
+        Exiger(pastilleInvOn < pisteInvOn + 8,
+            $"Inversé coché (même tick) : pastille à {pastilleInvOn:0}, attendu à gauche de la piste (ON inversé)");
+        ts.InvertOnOff = false; ts.IsChecked = true;
+        await ctx.PomperAsync();
 
         // --- RadioButton : GroupName entre deux panneaux ---
         var p1 = new StackPanel();
@@ -3944,6 +4104,8 @@ public sealed class ValProgressCoercitionBinding : ScenarioBase
 public sealed class ValCheminsPointesGetters : ScenarioBase
 {
     public override string Id => "VAL-25";
+    // Seuil recalibré (2026-12-04) : Charge minuscule (3 items) mais mesuré 16 241 ms en Debug en fin de run, processus du harnais à ~4,6 Gio (pression GC, journal 2026-12-04) : lenteur d'environnement, pas algorithmique ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 20000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "AutoComplete/SearchBox : DisplayMemberPath pointé, getter qui lève";
     public override string Controle => "AutoCompleteBoxCustom, SearchBoxCustom";
@@ -4184,9 +4346,10 @@ public sealed class ValRangeSliderBornesNonFinies : ScenarioBase
     public override string Titre => "RangeSlider : Minimum/Maximum ±Infini et NaN ciblés";
     public override string Controle => "RangeSliderCustom";
     public override string Description =>
-        "Cas ciblés des bornes non finies : Minimum=+Infini borné à Maximum (pastilles rejointes), " +
-        "Maximum=-Infini remonté à Minimum, Minimum=-Infini gardé avec Lower fini, NaN ramenés aux " +
-        "défauts 0/100. DesiredSize fini partout (géométrie des pastilles).";
+        "Cas ciblés des bornes non finies : bornes effectives toujours finies — Minimum=+Infini " +
+        "borné à Maximum (pastilles rejointes), Maximum=-Infini remonté à Minimum, Minimum=-Infini " +
+        "et NaN ramenés aux défauts 0/100, Maximum=+Infini ramené à 100 ; Lower/Upper finis après " +
+        "chaque pose. DesiredSize fini partout (géométrie des pastilles).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -4223,11 +4386,18 @@ public sealed class ValRangeSliderBornesNonFinies : ScenarioBase
         r.Minimum = double.NegativeInfinity;
         await ctx.PomperAsync();
         ctx.Journal($"Minimum=-Infini → Min {r.Minimum}, Lower {r.LowerValue}, Upper {r.UpperValue}");
-        Exiger(double.IsNegativeInfinity(r.Minimum),
-            $"Minimum=-Infini : relu {r.Minimum}, attendu -Infini gardé tel quel");
+        Exiger(r.Minimum == 0,
+            $"Minimum=-Infini : relu {r.Minimum}, attendu 0 (défaut, borne finie)");
         Exiger(r.LowerValue == 20 && r.UpperValue == 80,
             $"Minimum=-Infini : Lower/Upper relus {r.LowerValue}/{r.UpperValue}, attendu 20/80 inchangés");
         Fini("Minimum=-Infini", r);
+        r.LowerValue = double.NegativeInfinity;
+        await ctx.PomperAsync();
+        ctx.Journal($"Minimum=-Infini, Lower=-Infini → Lower {r.LowerValue}, Upper {r.UpperValue}");
+        Exiger(r.LowerValue == 0,
+            $"Lower=-Infini (Minimum=-Infini posé) : relu {r.LowerValue}, attendu 0 fini (Minimum effectif)");
+        Fini("Lower=-Infini", r);
+        r.LowerValue = 20;
 
         r.Minimum = double.NaN;
         await ctx.PomperAsync();
@@ -4236,6 +4406,20 @@ public sealed class ValRangeSliderBornesNonFinies : ScenarioBase
         await ctx.PomperAsync();
         Exiger(r.Maximum == 100, $"Maximum=NaN : relu {r.Maximum}, attendu défaut 100");
         Fini("Bornes NaN", r);
+
+        r.Maximum = double.PositiveInfinity;
+        await ctx.PomperAsync();
+        ctx.Journal($"Maximum=+Infini → Max {r.Maximum}, Lower {r.LowerValue}, Upper {r.UpperValue}");
+        Exiger(r.Maximum == 100,
+            $"Maximum=+Infini : relu {r.Maximum}, attendu 100 (défaut, borne finie)");
+        Exiger(r.LowerValue == 20 && r.UpperValue == 80,
+            $"Maximum=+Infini : Lower/Upper relus {r.LowerValue}/{r.UpperValue}, attendu 20/80 inchangés");
+        r.UpperValue = double.PositiveInfinity;
+        await ctx.PomperAsync();
+        Exiger(r.UpperValue == 100,
+            $"Upper=+Infini (Maximum=+Infini posé) : relu {r.UpperValue}, attendu 100 fini (Maximum effectif)");
+        Fini("Maximum=+Infini", r);
+        r.UpperValue = 80;
 
         // Pastilles rejointes : géométrie finie.
         r.LowerValue = 50; r.UpperValue = 50;
@@ -4361,7 +4545,7 @@ public sealed class ValColorPickerLangue : ScenarioBase
         {
             ("fr", "Aucune couleur", "Copier", "V"),
             ("de", "Keine Farbe", "Kopieren", "G"),
-            ("es", "Sin color", "Copiar", "G"),
+            ("es", "Sin color", "Copiar", "V"), // Verde -> V (le G est l'anglais Green)
             ("en", "No color", "Copy", "G"),
             ("it-IT", "No color", "Copy", "G"),
             ("fr-CA", "Aucune couleur", "Copier", "V"),

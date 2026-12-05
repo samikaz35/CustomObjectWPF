@@ -71,6 +71,15 @@ internal sealed class PopupFollowHelper
     private readonly Func<bool>? _suiviAutorise;
     private readonly bool _suivrePosition;
     private Point _dernierePosition;
+    // Écart écran (px physiques) entre le contenu du Popup et le
+    // propriétaire, capturé à l'ouverture : la position attendue
+    // du Popup = position du propriétaire + cet écart. La
+    // correction itérative (SuivreCible) ramène l'écart réel à
+    // l'écart capturé, quel que soit le comportement de
+    // repositionnement du Popup (le simple décalage +1/-1 ne
+    // déplaçait que partiellement, L2A-05 : +30/+20 pour +60/+40).
+    private Vector _ecartPopup;
+    private bool _ecartCapture;
     private bool _suiviActif;
     private bool _attache;
 
@@ -137,6 +146,14 @@ internal sealed class PopupFollowHelper
         }
         if (PresentationSource.FromVisual(_owner) == null) return;
         _dernierePosition = _owner.PointToScreen(new Point(0, 0));
+        _ecartCapture = false;
+        Popup? popup = _getPopup?.Invoke();
+        if (popup?.Child is FrameworkElement contenu
+            && PresentationSource.FromVisual(contenu) != null)
+        {
+            _ecartPopup = contenu.PointToScreen(new Point(0, 0)) - _dernierePosition;
+            _ecartCapture = true;
+        }
         if (!_suiviActif)
         {
             _suiviActif = true;
@@ -162,6 +179,34 @@ internal sealed class PopupFollowHelper
         _fermerAuDechargement?.Invoke();
     }
 
+    // Ramène le contenu du Popup à sa position attendue
+    // (propriétaire + écart capturé à l'ouverture) en ajustant
+    // les décalages de l'erreur mesurée, convertie en DIP via
+    // l'échelle du Popup. Sans écart capturé (contenu pas encore
+    // présenté à l'ouverture), repli sur le décalage +1/-1
+    // historique qui force le repositionnement.
+    private void CorrigerPosition(Popup popup, Point positionProprietaire)
+    {
+        if (_ecartCapture && popup.Child is FrameworkElement contenu
+            && PresentationSource.FromVisual(contenu) is PresentationSource source)
+        {
+            Point attendu = positionProprietaire + _ecartPopup;
+            Point reel = contenu.PointToScreen(new Point(0, 0));
+            Vector erreur = attendu - reel;
+            if (Math.Abs(erreur.X) < 0.5 && Math.Abs(erreur.Y) < 0.5) return;
+            double echelleX = source.CompositionTarget.TransformToDevice.M11;
+            double echelleY = source.CompositionTarget.TransformToDevice.M22;
+            if (echelleX <= 0) echelleX = 1;
+            if (echelleY <= 0) echelleY = 1;
+            popup.HorizontalOffset += erreur.X / echelleX;
+            popup.VerticalOffset += erreur.Y / echelleY;
+            return;
+        }
+        double decalage = popup.HorizontalOffset;
+        popup.HorizontalOffset = decalage + 1;
+        popup.HorizontalOffset = decalage;
+    }
+
     private void SuivreCible(object? sender, EventArgs e)
     {
         if (_repositionner != null)
@@ -180,11 +225,20 @@ internal sealed class PopupFollowHelper
         if (position != _dernierePosition)
         {
             _dernierePosition = position;
-            // Force le Popup à se repositionner sous son champ : on
-            // bouge le décalage de 1 px puis on le remet (sans clignotement).
-            double decalage = popup.HorizontalOffset;
-            popup.HorizontalOffset = decalage + 1;
-            popup.HorizontalOffset = decalage;
+            CorrigerPosition(popup, position);
+            // Le repositionnement du Popup peut n'appliquer qu'une
+            // partie du déplacement (L2A-05) et ne redéclenche pas
+            // LayoutUpdated chez le propriétaire : on revérifie
+            // l'écart au cycle suivant et on corrige le résidu.
+            _owner.Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() =>
+                {
+                    Popup? p2 = _getPopup?.Invoke();
+                    if (p2 == null || !p2.IsOpen || !_suiviActif) return;
+                    if (PresentationSource.FromVisual(_owner) == null) return;
+                    CorrigerPosition(p2, _owner.PointToScreen(new Point(0, 0)));
+                }));
         }
     }
 }

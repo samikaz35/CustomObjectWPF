@@ -57,7 +57,10 @@ public sealed class Tpl01PariteTemplatesXaml : ScenarioBase
         await ctx.PomperAsync();
         div.UpdateLayout();
 
-        ctx.Verifier(div.Style != null, "Divider : Style par défaut absent (Generic.xaml non chargé ?)");
+        // NOTE (correctif 2026-12-04) : en WPF, le style de thème (DefaultStyleKey -> Generic.xaml)
+        // ne remplit PAS la propriété Style (null sans style explicite) : on prouve le contrat réel —
+        // le style de thème se résout par TryFindResource(type) et le template est appliqué.
+        ctx.Verifier(div.TryFindResource(div.GetType()) is Style, "Divider : Style par défaut absent (Generic.xaml non chargé ?)");
         ctx.Verifier(div.Template != null, "Divider : Template absent après layout");
 
         Grid? racine = ValAide.Partie<Grid>(div, "PART_RootGrid");
@@ -168,7 +171,7 @@ public sealed class Tpl01PariteTemplatesXaml : ScenarioBase
         await ctx.PomperAsync();
         carte.UpdateLayout();
 
-        ctx.Verifier(carte.Style != null, "Card : Style par défaut absent (Generic.xaml non chargé ?)");
+        ctx.Verifier(carte.TryFindResource(carte.GetType()) is Style, "Card : Style par défaut absent (Generic.xaml non chargé ?)");
         ctx.Verifier(carte.Template != null, "Card : Template absent après layout");
 
         Grid? grille = ValAide.Partie<Grid>(carte, "PART_RootGrid");
@@ -403,7 +406,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         await ctx.PomperAsync();
         toggle.UpdateLayout();
 
-        ctx.Verifier(toggle.Style != null && toggle.Template != null, "Toggle : style/template par défaut absent");
+        ctx.Verifier(toggle.TryFindResource(toggle.GetType()) is Style && toggle.Template != null, "Toggle : style/template par défaut absent");
         Border? piste = ValAide.Partie<Border>(toggle, "PART_Track");
         Border? pastille = ValAide.Partie<Border>(toggle, "PART_Thumb");
         ContentPresenter? libelle = ValAide.Partie<ContentPresenter>(toggle, "PART_ContentPresenter");
@@ -498,7 +501,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         await ctx.PomperAsync();
         champ.UpdateLayout();
 
-        ctx.Verifier(champ.Style != null && champ.Template != null, "TextBox : style/template par défaut absent");
+        ctx.Verifier(champ.TryFindResource(champ.GetType()) is Style && champ.Template != null, "TextBox : style/template par défaut absent");
         ScrollViewer? hote = ValAide.Partie<ScrollViewer>(champ, "PART_ContentHost");
         Border? bordure = ValAide.Partie<Border>(champ, "PART_GlowBorder");
         TextBlock? aide = ValAide.Partie<TextBlock>(champ, "PART_Watermark");
@@ -611,7 +614,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         await ctx.PomperAsync();
         bouton.UpdateLayout();
 
-        ctx.Verifier(bouton.Style != null && bouton.Template != null, "Button : style/template par défaut absent");
+        ctx.Verifier(bouton.TryFindResource(bouton.GetType()) is Style && bouton.Template != null, "Button : style/template par défaut absent");
         Border? fond = ValAide.Partie<Border>(bouton, "PART_GlowBorder");
         Image? icone = ValAide.Partie<Image>(bouton, "PART_IconImage");
         Ellipse? spinner = ValAide.Partie<Ellipse>(bouton, "PART_LoadingSpinner");
@@ -739,7 +742,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         await ctx.PomperAsync();
         slider.UpdateLayout();
 
-        ctx.Verifier(slider.Style != null && slider.Template != null, "Slider : style/template par défaut absent");
+        ctx.Verifier(slider.TryFindResource(slider.GetType()) is Style && slider.Template != null, "Slider : style/template par défaut absent");
         Border? pisteSlider = ValAide.Partie<Border>(slider, "PART_Track");
         Thumb? pastilleSlider = ValAide.Partie<Thumb>(slider, "PART_Thumb");
         ctx.Verifier(pisteSlider != null && pastilleSlider != null, "Slider : parties PART_ introuvables");
@@ -1126,7 +1129,7 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
         await ctx.PomperAsync();
         rtb.UpdateLayout();
 
-        ctx.Verifier(rtb.Style != null, "RichTextBox : Style par défaut absent (Generic.xaml non chargé ?)");
+        ctx.Verifier(rtb.TryFindResource(rtb.GetType()) is Style, "RichTextBox : Style par défaut absent (Generic.xaml non chargé ?)");
         ctx.Verifier(rtb.Template != null, "RichTextBox : Template absent après layout");
 
         var champ = ValAide.Partie<Grid>(rtb, "PART_FieldGrid");
@@ -1292,7 +1295,7 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         chk.UpdateLayout();
 
-        ctx.Verifier(chk.Style != null && chk.Template != null, "CheckBox : style/template par défaut absent");
+        ctx.Verifier(chk.TryFindResource(chk.GetType()) is Style && chk.Template != null, "CheckBox : style/template par défaut absent");
         Border? caseBordure = ValAide.Partie<Border>(chk, "PART_CheckBoxBorder");
         Path? crochet = ValAide.Partie<Path>(chk, "PART_OptionMark");
         ContentPresenter? libelle = ValAide.Partie<ContentPresenter>(chk, "PART_ContentPresenter");
@@ -1362,7 +1365,7 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         radio.UpdateLayout();
 
-        ctx.Verifier(radio.Style != null && radio.Template != null, "Radio : style/template par défaut absent");
+        ctx.Verifier(radio.TryFindResource(radio.GetType()) is Style && radio.Template != null, "Radio : style/template par défaut absent");
         Border? cercle = ValAide.Partie<Border>(radio, "PART_RadioBorder");
         Ellipse? point = ValAide.Partie<Ellipse>(radio, "PART_OptionDot");
         Grid? grilleRadio = ValAide.Partie<Grid>(radio, "PART_RootGrid");
@@ -1395,7 +1398,7 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         barre.UpdateLayout();
 
-        ctx.Verifier(barre.Style != null && barre.Template != null, "ProgressBar : style/template par défaut absent");
+        ctx.Verifier(barre.TryFindResource(barre.GetType()) is Style && barre.Template != null, "ProgressBar : style/template par défaut absent");
         Border? piste = ValAide.Partie<Border>(barre, "PART_TrackBorder");
         Border? remplissage = ValAide.Partie<Border>(barre, "PART_FillBorder");
         Border? clipIndet = ValAide.Partie<Border>(barre, "PART_IndeterminateClip");
@@ -1439,7 +1442,7 @@ public sealed class Tpl04PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         anneau.UpdateLayout();
 
-        ctx.Verifier(anneau.Style != null && anneau.Template != null, "Circular : style/template par défaut absent");
+        ctx.Verifier(anneau.TryFindResource(anneau.GetType()) is Style && anneau.Template != null, "Circular : style/template par défaut absent");
         Ellipse? pisteAnneau = ValAide.Partie<Ellipse>(anneau, "PART_TrackEllipse");
         Path? arc = ValAide.Partie<Path>(anneau, "PART_FillPath");
         TextBlock? pctAnneau = ValAide.Partie<TextBlock>(anneau, "PART_PercentageText");
@@ -1508,7 +1511,7 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         exp.UpdateLayout();
 
-        ctx.Verifier(exp.Style != null && exp.Template != null, "Expander : style/template par défaut absent");
+        ctx.Verifier(exp.TryFindResource(exp.GetType()) is Style && exp.Template != null, "Expander : style/template par défaut absent");
         Border? fondExp = ValAide.Partie<Border>(exp, "PART_GlowBorder");
         Border? bandeau = ValAide.Partie<Border>(exp, "PART_HeaderBand");
         Button? boutonEnTete = ValAide.Partie<Button>(exp, "PART_HeaderButton");
@@ -1580,7 +1583,7 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         note.UpdateLayout();
 
-        ctx.Verifier(note.Style != null && note.Template != null, "Rating : style/template par défaut absent");
+        ctx.Verifier(note.TryFindResource(note.GetType()) is Style && note.Template != null, "Rating : style/template par défaut absent");
         StackPanel? etoiles = ValAide.Partie<StackPanel>(note, "PART_StarsPanel");
         ctx.Verifier(etoiles != null, "Rating : PART_StarsPanel introuvable");
         ctx.VerifierEgal(5, etoiles!.Children.Count, "Rating Maximum=5 : icônes générées");
@@ -1634,7 +1637,7 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         pages.UpdateLayout();
 
-        ctx.Verifier(pages.Style != null && pages.Template != null, "Pagination : style/template par défaut absent");
+        ctx.Verifier(pages.TryFindResource(pages.GetType()) is Style && pages.Template != null, "Pagination : style/template par défaut absent");
         StackPanel? boutons = ValAide.Partie<StackPanel>(pages, "PART_ButtonsPanel");
         Border? cadre = ValAide.Partie<Border>(pages, "PART_GlowBorder");
         ctx.Verifier(boutons != null && cadre != null, "Pagination : une partie PART_ est introuvable");
@@ -1672,7 +1675,7 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         await ctx.PomperAsync();
         seg.UpdateLayout();
 
-        ctx.Verifier(seg.Style != null && seg.Template != null, "Segmented : style/template par défaut absent");
+        ctx.Verifier(seg.TryFindResource(seg.GetType()) is Style && seg.Template != null, "Segmented : style/template par défaut absent");
         Grid? segments = ValAide.Partie<Grid>(seg, "PART_SegmentsPanel");
         Border? groupe = ValAide.Partie<Border>(seg, "PART_GroupBorder");
         ctx.Verifier(segments != null && groupe != null, "Segmented : une partie PART_ est introuvable");

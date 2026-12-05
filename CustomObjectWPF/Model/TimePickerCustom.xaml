@@ -426,14 +426,20 @@
                             <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
                         </Trigger>
                         <!-- Sections du sélecteur (lot 5A) : visibles selon
+                             TimeFormat. RelativeSource Self (pas TemplatedParent) :
+                             le binding d'un DataTrigger de template est attaché au
+                             conteneur (le contrôle), TemplatedParent viserait un
+                             niveau trop haut et le trigger ne tirerait jamais
+                             (correctif 2026-12-04, TPL-12). -->
+                        <!-- (ancien commentaire) Sections du sélecteur (lot 5A) : visibles selon
                              TimeFormat, sans reconstruction du template.
                              Détection Contains ordinale, comme l'ancien
                              code ("ss" / "fff" ; "ff" seul non détecté). -->
-                        <DataTrigger Binding="{Binding TimeFormat, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TimeFormatContains}, ConverterParameter=ss}" Value="True">
+                        <DataTrigger Binding="{Binding TimeFormat, RelativeSource={RelativeSource Self}, Converter={StaticResource TimeFormatContains}, ConverterParameter=ss}" Value="True">
                             <Setter TargetName="PART_SecondSeparator" Property="Visibility" Value="Visible"/>
                             <Setter TargetName="PART_SecondColumn" Property="Visibility" Value="Visible"/>
                         </DataTrigger>
-                        <DataTrigger Binding="{Binding TimeFormat, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource TimeFormatContains}, ConverterParameter=fff}" Value="True">
+                        <DataTrigger Binding="{Binding TimeFormat, RelativeSource={RelativeSource Self}, Converter={StaticResource TimeFormatContains}, ConverterParameter=fff}" Value="True">
                             <Setter TargetName="PART_MillisecondSeparator" Property="Visibility" Value="Visible"/>
                             <Setter TargetName="PART_MillisecondColumn" Property="Visibility" Value="Visible"/>
                         </DataTrigger>

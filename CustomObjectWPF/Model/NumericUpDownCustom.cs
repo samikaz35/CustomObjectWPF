@@ -848,6 +848,27 @@ public class NumericUpDownCustom : Control
         return Math.Clamp(value, min, max);
     }
 
+    // Un format à guillemet non fermé (« 0' % ») ne lève pas de
+    // FormatException en .NET : il produit un littéral tronqué
+    // (« 3 % ») au lieu du repli nombre brut (v57, C5). On le
+    // détecte donc nous-mêmes : sections '...' et "..." équilibrées,
+    // antislash = échappement du caractère suivant.
+    private static bool FormatValide(string format)
+    {
+        char guillemet = '\0';
+        for (int i = 0; i < format.Length; i++)
+        {
+            char c = format[i];
+            if (guillemet != '\0')
+            {
+                if (c == guillemet) guillemet = '\0';
+            }
+            else if (c == '\\') i++;
+            else if (c == '\'' || c == '"') guillemet = c;
+        }
+        return guillemet == '\0';
+    }
+
     private void SyncTextFromValue()
     {
         if (_valueBox == null) return;
@@ -856,7 +877,7 @@ public class NumericUpDownCustom : Control
         // (v57, C5 — même garde que TimePickerCustom, RA5.8).
         try
         {
-            _valueBox.Text = Format != null
+            _valueBox.Text = Format != null && FormatValide(Format)
                 ? Value.ToString(Format, CultureInfo.CurrentCulture)
                 : Value.ToString(CultureInfo.CurrentCulture);
         }
@@ -1011,7 +1032,7 @@ public class NumericUpDownCustom : Control
         if (_valueBox != null)
         {
             _valueBox.LostFocus -= ValueBox_LostFocus;
-            _valueBox.KeyDown -= ValueBox_KeyDown;
+            _valueBox.RemoveHandler(Keyboard.KeyDownEvent, new KeyEventHandler(ValueBox_KeyDown));
         }
         if (_upButton != null) _upButton.Click -= UpButton_Click;
         if (_downButton != null) _downButton.Click -= DownButton_Click;
@@ -1030,7 +1051,15 @@ public class NumericUpDownCustom : Control
         if (_valueBox != null)
         {
             _valueBox.LostFocus += ValueBox_LostFocus;
-            _valueBox.KeyDown += ValueBox_KeyDown;
+            // handledEventsToo : le handler de classe de
+            // TextBoxBase marque Up/Down comme traités (curseur)
+            // avant les handlers d'instance — un abonnement
+            // KeyDown simple ne les voit jamais, les flèches
+            // étaient mortes au clavier réel comme au harnais
+            // (VAL-03). On reçoit donc aussi les événements déjà
+            // traités ; le déplacement de curseur d'un champ
+            // monoligne est sans effet visible.
+            _valueBox.AddHandler(Keyboard.KeyDownEvent, new KeyEventHandler(ValueBox_KeyDown), true);
         }
         if (_upButton != null) _upButton.Click += UpButton_Click;
         if (_downButton != null) _downButton.Click += DownButton_Click;

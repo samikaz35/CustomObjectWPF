@@ -48,7 +48,7 @@ internal static class Lot5FAide
     public static T? Partie<T>(RichTextBoxCustom rtb, string nom) where T : DependencyObject
         => rtb.Template?.FindName(nom, rtb) as T;
 
-    /// <summary>Bascule un ToggleButton par son pair d'automatisation (chemin OnClick réel).</summary>
+    /// <summary>Bascule un ToggleButton par son pair d'automatisation (Toggle() UIA : OnToggle, sans Click — la librairie applique l'action via Checked/Unchecked différés).</summary>
     public static bool Basculer(UIElement element)
     {
         AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(element);
@@ -357,7 +357,8 @@ public sealed class L5f03DebordementSansPerte : ScenarioBase
             $"320 px : hamburger {hamburger.Visibility}, menu {menu320.Count} éléments, attendu Visible/>0");
         Exiger(barre320.Count + menu320.Count == 25,
             $"320 px : total {barre320.Count + menu320.Count}, attendu 25 (aucune perte)");
-        Exiger(barre320.Concat(menu320).SequenceEqual(ordre900),
+        Exiger(barre320.Concat(menu320).SequenceEqual(
+                Lot5FAide.OrdreDeclare.Where(n => n != "PART_BtnBasculeApercu")),
             "320 px : ordre barre+menu différent de l'ordre déclaré");
         var instances = panneau.Children.OfType<UIElement>().Concat(debordement.Children.OfType<UIElement>()).ToList();
         Exiger(instances.Distinct().Count() == 25, "320 px : une instance apparaît deux fois (doublon de déplacement)");
@@ -386,10 +387,24 @@ public sealed class L5f03DebordementSansPerte : ScenarioBase
         await ctx.PomperAsync();
         rtb.UpdateLayout();
         await ctx.PomperAsync();
+        List<string> barreRetour = Lot5FAide.NomsEnfants(panneau);
+        List<string> menuRetour = Lot5FAide.NomsEnfants(debordement);
+        ctx.Journal($"Retour 900 px : barre [{string.Join(", ", barreRetour)}] ; menu [{string.Join(", ", menuRetour)}]");
+        // À 900 px avec la bascule épinglée (MinWidth 110), le
+        // total dépasse géométriquement la barre : le débordement
+        // résiduel est légitime, mais l'ordre barre+menu doit
+        // rester l'ordre déclaré et la bascule épinglée.
+        Exiger(barreRetour.Concat(menuRetour).SequenceEqual(Lot5FAide.OrdreDeclare)
+            && barreRetour.Contains("PART_BtnBasculeApercu"),
+            $"Retour 900 px : barre {barreRetour.Count}, menu {menuRetour.Count}, attendu 26 dans l'ordre déclaré, bascule épinglée");
+        rtb.Width = 1100;
+        await ctx.PomperAsync();
+        rtb.UpdateLayout();
+        await ctx.PomperAsync();
         List<string> ordreRetour = Lot5FAide.NomsEnfants(panneau);
         Exiger(ordreRetour.SequenceEqual(Lot5FAide.OrdreDeclare) && debordement.Children.Count == 0
             && hamburger.Visibility == Visibility.Collapsed,
-            $"Retour 900 px : barre {ordreRetour.Count}, menu {debordement.Children.Count}, hamburger {hamburger.Visibility}, attendu 26 dans l'ordre déclaré/0/Collapsed");
+            $"Retour 1100 px : barre {ordreRetour.Count}, menu {debordement.Children.Count}, hamburger {hamburger.Visibility}, attendu 26 dans l'ordre déclaré/0/Collapsed");
 
         ctx.Journal("L5F-03 : débordement sans perte, ordre et épinglage vérifiés.");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
@@ -483,14 +498,24 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         popupRecherche.IsOpen = false;
         await ctx.PomperAsync();
 
-        // Couleur du texte à 900 px.
+        // Couleur du texte à 900 px. Bouton unique (2026-12-04) :
+        // le clic principal applique la dernière couleur, la zone
+        // chevron ouvre la palette — on arme la zone comme le
+        // relâchement souris le ferait.
+        void InvoquerChevron(Button bouton)
+        {
+            System.Reflection.FieldInfo? champ = typeof(RichTextBoxCustom).GetField(
+                "_clicZoneChevron", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            champ?.SetValue(rtb, true);
+            Lot5FAide.Invoquer(bouton);
+        }
         rtb.Width = 900;
         await ctx.PomperAsync();
         rtb.UpdateLayout();
         await ctx.PomperAsync();
         rtb.SelectAll();
         await ctx.PomperAsync();
-        Lot5FAide.Invoquer(btnCouleur);
+        InvoquerChevron(btnCouleur);
         await ctx.AttendreAsync(60);
         Exiger(popupCouleur.IsOpen, "Couleur : popup fermée après invocation de PART_BtnCouleurTexte");
         Exiger(ReferenceEquals(popupCouleur.PlacementTarget, btnCouleur),
@@ -502,9 +527,9 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
             $"Couleur appliquée : avant-plan relu {avantPlan}, attendu rouge");
         Exiger((barreCouleur.Fill as SolidColorBrush)?.Color == Colors.Red,
             $"Barre de couleur : {(barreCouleur.Fill as SolidColorBrush)?.Color}, attendu rouge");
-        Lot5FAide.Invoquer(btnCouleur);
+        InvoquerChevron(btnCouleur);
         await ctx.PomperAsync();
-        Exiger(!popupCouleur.IsOpen, "Couleur : popup encore ouverte après 2e invocation (bascule)");
+        Exiger(!popupCouleur.IsOpen, "Couleur : popup encore ouverte après 2e invocation chevron (bascule)");
         Exiger(interne.Selection.IsEmpty,
             "Couleur fermée : sélection non réduite (la couleur appliquée doit se voir sans le bleu de sélection)");
 

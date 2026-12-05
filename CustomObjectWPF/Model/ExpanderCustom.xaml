@@ -71,7 +71,7 @@
                             <ControlTemplate.Triggers>
                                 <MultiDataTrigger>
                                     <MultiDataTrigger.Conditions>
-                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource TemplatedParent}}" Value="True"/>
+                                        <Condition Binding="{Binding IsMouseOver, RelativeSource={RelativeSource Self}}" Value="True"/>
                                         <Condition Binding="{Binding HeaderHoverBackground, RelativeSource={RelativeSource AncestorType={x:Type local:ExpanderCustom}}}" Value="{x:Null}"/>
                                     </MultiDataTrigger.Conditions>
                                     <Setter TargetName="PART_HeaderButtonBorder" Property="Background" Value="#1F000000"/>

@@ -122,8 +122,14 @@ public sealed class Tpl15TabControlTemplate : ScenarioBase
 
         // Style d'onglet par défaut : posé par le style (source Style).
         Exiger(onglets.ItemContainerStyle != null, "ItemContainerStyle par défaut absent (setter du style XAML ?)");
-        Exiger(DependencyPropertyHelper.GetValueSource(onglets, ItemsControl.ItemContainerStyleProperty).BaseValueSource == BaseValueSource.Style,
-            "ItemContainerStyle par défaut : source ≠ Style (le setter du style par défaut ne s'applique pas)");
+        // Correctif 2026-12-04 : le style par défaut est le style de
+        // THÈME (DefaultStyleKey -> Generic.xaml) : sa source de
+        // valeur est DefaultStyle, pas Style (réservé aux styles
+        // explicites/implicites de ressources). On accepte les deux :
+        // ce qui compte est que le setter s'applique sans valeur locale.
+        BaseValueSource sourceIcs = DependencyPropertyHelper.GetValueSource(onglets, ItemsControl.ItemContainerStyleProperty).BaseValueSource;
+        Exiger(sourceIcs == BaseValueSource.DefaultStyle || sourceIcs == BaseValueSource.Style,
+            $"ItemContainerStyle par défaut : source {sourceIcs}, attendu DefaultStyle/Style (le setter du style par défaut ne s'applique pas)");
 
         // Couleurs d'onglet + chevauchement (position Top).
         onglets.SelectedIndex = 0;

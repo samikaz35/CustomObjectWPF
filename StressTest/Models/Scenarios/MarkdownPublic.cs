@@ -499,12 +499,22 @@ public sealed class Md05HostileRendu : ScenarioBase
         long dureeEmph = ctx.Chronometrer("Render 5000 emphases",
             () => docEmph = MarkdownRenderer.Render(emphases));
         ctx.Verifier(dureeEmph < 5000, "5000 emphases : " + dureeEmph + " ms, attendu < 5000");
+        // Valeur LOCALE seulement : FontWeight hérite du Span
+        // parent, l'italique imbriqué lisait Bold par héritage
+        // et doublait le compte (10000 au lieu de 5000).
         int gras = 0;
+        int italique = 0;
         foreach (Inline inline in MdAide.TousInlines(docEmph!))
         {
-            if (inline is Span span && span.FontWeight == FontWeights.Bold) gras++;
+            if (inline is Span span
+                && span.ReadLocalValue(TextElement.FontWeightProperty) is FontWeight poids
+                && poids == FontWeights.Bold) gras++;
+            if (inline is Span spanI
+                && spanI.ReadLocalValue(TextElement.FontStyleProperty) is FontStyle style
+                && style == FontStyles.Italic) italique++;
         }
         ctx.VerifierEgal(5000, gras, "5000 emphases : 5000 Span gras rendus");
+        ctx.VerifierEgal(5000, italique, "5000 emphases : 5000 Span italiques imbriqués rendus");
 
         // « ** » x5000 : littéral, aucun Span gras. (Entouré de texte :
         // seul sur une ligne, ce serait une règle ***.)
@@ -513,7 +523,9 @@ public sealed class Md05HostileRendu : ScenarioBase
         int grasEtoiles = 0;
         foreach (Inline inline in MdAide.TousInlines(docEtoiles))
         {
-            if (inline is Span span && span.FontWeight == FontWeights.Bold) grasEtoiles++;
+            if (inline is Span span
+                && span.ReadLocalValue(TextElement.FontWeightProperty) is FontWeight poidsE
+                && poidsE == FontWeights.Bold) grasEtoiles++;
         }
         ctx.VerifierEgal(0, grasEtoiles, "** x5000 : aucun gras (paires vides littérales)");
         ctx.VerifierEgal(mdEtoiles.Length, MdAide.TexteBloc(docEtoiles.Blocks.FirstBlock!).Length,

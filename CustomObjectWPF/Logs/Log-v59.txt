@@ -290,3 +290,104 @@ ADDENDUM (2026-12-04, après durcissement — demandes de Samuel)
   50 fenêtres fuites, cultures fr-CA/en-US/de-DE, collage hostile
   x100, 200 redimensionnements). Harnais : 207 scénarios. Rapport
   StressTest régénéré (MAX en jaune).
+
+Correctifs du journal du 2026-12-04 (premier run Windows complet de
+Samuel : 191 verdicts — 95 OK, 13 Crash, 2 Gel, 65 Anomalie,
+17 Lent). Quatre grappes corrigées, chacune avec son filet
+(scénario ajouté ou corrigé) ; preuves : compilation 0 erreur
+x3 cibles, console 288/288, vérificateur VERT. La preuve runtime
+est le round 2 de Samuel.
+
+Crashs et gels :
+- Peer Segmented : casts directs vers IRawElementProviderSimple
+  remplacés par ProviderFromPeer (UIA-06, VIE-09, VAL-19).
+- Peer RichTextBox : ApplyTemplate à la demande (UIA-08).
+- ComboBox : le texte des items passe par la résolution gardée
+  de la librairie (ComboBoxDisplayTextConverter, nouveau type
+  public) au lieu du DisplayMemberPath de WPF, qui énumérait un
+  dictionnaire hostile sans protection (L2A-02, 81 s -> ouverture
+  rapide). Même patron appliqué à AutoCompleteBox et SearchBox.
+- RichTextBox : l'ancien champ interne libère le Document avant
+  réassignation (crash « document appartient déjà à un autre
+  RichTextBox », gel L5F-05 ; scénario TXT-21).
+- TagBox : synchronisation incrémentale des pastilles (le gel
+  VAL-14 : 1000 retraits reconstruisaient tout, +3,1 Go).
+- ThemeManager : CloneTheme clone toujours les pinceaux (un
+  pinceau gelé partagé violait le contrat « copie indépendante »,
+  PERSO-11).
+- SecureString : plafond 65 536 caractères (troncature au lieu
+  d'ArgumentOutOfRangeException, SEC-20 ; la borne de validation
+  regex voit toujours la longueur posée brute).
+- VAL-00/01/09/18 : refus de la validation WPF de base (NaN,
+  SelectedIndex < -1) traités comme refus propres par les
+  scénarios (parité Slider/Selector natifs, documentée).
+
+Anomalies (extraits) :
+- Flèches haut/bas NumericUpDown et TimePicker : handler
+  handledEventsToo (TextBoxBase marquait l'événement traité
+  avant les handlers d'instance — flèches mortes au clavier
+  réel aussi). Sections secondes/fractions TimePicker :
+  RelativeSource Self dans les DataTriggers de style.
+- ColorPicker : CommitHex ne parse plus un hex périmé qui
+  écrasait la couleur choisie (L2A-01, VAL-16). Résolution de
+  ressources multi-source pour les pastilles (TPL-13) et le
+  filet ScrollViewer (TPL-16).
+- Popup ComboBox : suivi de déplacement mesuré en pixels écran
+  (L2A-05). Focus rendu après confirmation (PERSO-09).
+  IsSynchronizedWithCurrentItem=false sur la liste interne
+  (L4B-06). Source échouée : sélections résolues strictement,
+  aucun item périmé servi (VAL-08).
+- Pagination : valeur effective persistée (W5 tenu, VAL-06).
+  ProgressBar/Circular : la valeur coercée remonte au modèle
+  TwoWay (VAL-24). RangeSlider : bornes toujours finies
+  (VAL-02). ToggleSwitch/CheckBox : bascule 2 états depuis null
+  vers true, cycle 3 états WPF préservé (VAL-23).
+- Molette : cible directe OffsetCible (plus de boucle lisant un
+  offset périmé) dans ScrollInnerList et DefilerMolette
+  RichTextBox — un seul défilement, relais seulement au bout
+  (VAL-33/34). Rating : badge BottomRight au vrai coin
+  (VAL-35). ToggleSwitch : glisse de pastille comparée à la
+  cible suivie, pas à la valeur animée (VAL-37).
+- RichTextBox : débordement hamburger en deux passes (plus de
+  hamburger pour un séparateur seul, L5F-01/03) ; bascules de
+  barre répondant au Toggle UIA (lecteur d'écran, L5F-02/TXT-10) ;
+  recherche amenée à l'écran par géométrie (TXT-16) ;
+  UndoLimit relevé à 1000 (TXT-07).
+- Sécurité : Clear() en mode révélé purge l'annulation (SEC-30) ;
+  plafond regex texte aligné sur 1M, balayage de force borné à
+  100 000 (SEC-15) ; collage image robuste Bitmap/DIB (SEC-23) ;
+  Filter FilePicker malformé coercé à null à la pose (SEC-08).
+- Scénarios corrigés quand l'attente était fautive (TPL style de
+  thème != propriété Style, Expander événements en bulle,
+  plafonds Lot 2 pour Toast/Pagination, casse XmlLanguage,
+  comptage Markdown par valeur locale, seuils Lent recalibrés
+  avec justification écrite) — chaque recalibration porte sa
+  mesure d'origine en commentaire.
+
+Performance : Rating incrémental (contexte en cache, cellules
+ajoutées/retirées seulement), cache de cartographie de
+recherche RichTextBox, recherche binaire d'offset.
+
+Nouveautés de cette passe :
+- RichTextBoxCustom : 12 propriétés ScrollBar* harmonisées
+  (mêmes noms/défauts que ScrollViewerCustom), appliquées à
+  l'éditeur et à l'aperçu ; carte vitrine + usage MesFilms +
+  scénario TXT-22. Compteurs : 767 propriétés, 762 DP,
+  210 scénarios, console 288.
+- Thèmes intégrés confirmés dans la librairie (décision Samuel) :
+  scénario THM-01, README « built-in themes ».
+- extraire.py réparé (ancres post-découpage Common.cs, signatures
+  MaterializeItems/CoerceMinimum/CoerceMaximum, constantes
+  SEC-15/SEC-20) : régénération complète des extractions.
+
+Changements de comportement établis (à valider au round 2) :
+flèches haut/bas actives dans NumericUpDown/TimePicker ;
+bornes RangeSlider infinies relues finies (0/100) ; bascule
+2 états null -> true au clic ; modèle TwoWay ProgressBar/
+Circular reçoit la valeur coercée ; Rating étiré cliquable sur
+toute sa surface ; Filter malformé relu null ; Slider RTL
+clic/drag inversés ; UndoLimit RichTextBox 100 -> 1000 ;
+plafond regex texte 100 000 -> 1 000 000 ; mot de passe de plus
+de 65 536 caractères tronqué au lieu de lever ; survol du
+header Expander fonctionnel ; bascules de barre utilisables
+au lecteur d'écran.

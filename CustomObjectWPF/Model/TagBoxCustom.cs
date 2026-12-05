@@ -1372,7 +1372,11 @@ public class TagBoxCustom : Control
         // Accessibilité (UIA) : la valeur exposée (tags joints)
         // vient de changer ; l'ancienne valeur jointe n'est pas
         // reconstituée, les clients relisent la valeur.
-        LeverChangementValeurUIA(null, TexteValeurUIA());
+        // Jointure seulement si un client UIA écoute : joindre
+        // 1000 tags à chaque changement coûtait O(n) par frappe
+        // même sans aucun client (VAL-14).
+        if (AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged))
+            LeverChangementValeurUIA(null, TexteValeurUIA());
         // Miroir de présence (v59, lot 2C), mis à jour AVANT de
         // lever les événements : un handler TagAdded qui appelle
         // TryAddTag en réentrance voit déjà le tag ajouté (comme
@@ -1436,8 +1440,87 @@ public class TagBoxCustom : Control
                 TagsChangedEvent, e.Action, ajoutes, enleves));
         }
 
-        RebuildTags();
+        SynchroniserPastilles(e);
         RefreshWatermark();
+    }
+
+    // Synchronisation incrémentale des pastilles (VAL-14) : un
+    // ajout/retrait unitaire ne reconstruit plus les 1000
+    // pastilles (O(n²) + bindings jetés retenus par le moteur de
+    // binding = 30 s et +3 Go sur 1000 retraits). Ajout : insertion
+    // à NewStartingIndex ; retrait : suppression à
+    // OldStartingIndex ; remplacement : substitution ; Reset et
+    // tout cas incohérent (réentrance d'un handler, plafond de
+    // rendu franchi) : RebuildTags complet. Les événements sont
+    // déjà levés avant cet appel, comme avant.
+    private void SynchroniserPastilles(NotifyCollectionChangedEventArgs e)
+    {
+        if (_suspensionsRebuild > 0)
+        {
+            _rebuildEnAttente = true;
+            return;
+        }
+        if (_tagsPanel == null) return;
+        int compte = Tags?.Count ?? 0;
+        // Plafond de rendu franchi (avant ou après) : le mapping
+        // index -> pastille n'est plus 1:1, rebuild complet.
+        if (compte > PlafondTotalTags || _tagsPanel.Children.Count - 1 > PlafondTotalTags)
+        {
+            RebuildTags();
+            return;
+        }
+        try
+        {
+            Brush fond = EffectiveTagBackground();
+            Brush texte = EffectiveTagForeground();
+            double espacement = AssainirEspacement(TagSpacing);
+            switch (e.Action)
+            {
+                case NotifyCollectionChangedAction.Add when e.NewItems != null && e.NewStartingIndex >= 0:
+                    for (int i = 0; i < e.NewItems.Count; i++)
+                    {
+                        if (e.NewItems[i] is string ajoute)
+                            _tagsPanel.Children.Insert(e.NewStartingIndex + i,
+                                BuildTagPill(ajoute, fond, texte, espacement));
+                    }
+                    break;
+                case NotifyCollectionChangedAction.Remove when e.OldItems != null && e.OldStartingIndex >= 0:
+                    for (int i = 0; i < e.OldItems.Count; i++)
+                        _tagsPanel.Children.RemoveAt(e.OldStartingIndex);
+                    break;
+                case NotifyCollectionChangedAction.Replace when e.NewItems != null && e.OldItems != null && e.NewStartingIndex >= 0:
+                    for (int i = 0; i < e.NewItems.Count; i++)
+                    {
+                        if (e.NewItems[i] is string remplace)
+                            _tagsPanel.Children[e.NewStartingIndex + i] =
+                                BuildTagPill(remplace, fond, texte, espacement);
+                    }
+                    break;
+                case NotifyCollectionChangedAction.Move when e.OldItems != null && e.OldStartingIndex >= 0 && e.NewStartingIndex >= 0:
+                    UIElement deplacee = _tagsPanel.Children[e.OldStartingIndex];
+                    _tagsPanel.Children.RemoveAt(e.OldStartingIndex);
+                    _tagsPanel.Children.Insert(e.NewStartingIndex, deplacee);
+                    break;
+                default:
+                    RebuildTags();
+                    return;
+            }
+            // Cohérence finale : pastilles + champ de saisie.
+            if (_tagsPanel.Children.Count != compte + 1)
+            {
+                RebuildTags();
+                return;
+            }
+            _gelPanneau = -1;
+            PlanifierRefreshInputWidth();
+        }
+        catch
+        {
+            // Réentrance (un handler a modifié Tags pendant les
+            // événements) ou index incohérent : le rebuild complet
+            // rétablit l'état exact.
+            RebuildTags();
+        }
     }
 
     /// <summary>
@@ -1853,9 +1936,9 @@ public class TagBoxCustom : Control
             Foreground = texte,
             VerticalAlignment = VerticalAlignment.Center
         };
-        libelle.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { Source = this });
+        // FontSize par héritage (la pastille vit dans l'arbre du
+        // TagBox) : un Binding par pastille retenait les pastilles
+        // jetées dans le moteur de binding (fuite mémoire VAL-14).
         ligne.Children.Add(libelle);
 
         Controls.TextBlock croix = new()

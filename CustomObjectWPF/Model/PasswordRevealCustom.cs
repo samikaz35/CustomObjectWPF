@@ -1001,7 +1001,14 @@ public class PasswordRevealCustom : Control
     public string Password
     {
         get => ExtraireMotDePasseTransitoire();
-        set => PoserMotDePasse(SecurePasswordHelper.CreerSecureString(value));
+        set
+        {
+            // Longueur brute retenue avant troncature SecureString
+            // (65536) : la borne de validation regex doit voir le
+            // dépassement même si le stockage est tronqué (SEC-20).
+            _longueurPoseeBrute = value?.Length ?? 0;
+            PoserMotDePasse(SecurePasswordHelper.CreerSecureString(value));
+        }
     }
 
     /// <summary>
@@ -1019,7 +1026,11 @@ public class PasswordRevealCustom : Control
     /// PasswordBox.Clear(). Lève PasswordChanged si le champ
     /// n'était pas déjà vide.
     /// </summary>
-    public void Clear() => PoserMotDePasse(new SecureString());
+    public void Clear()
+    {
+        _longueurPoseeBrute = 0;
+        PoserMotDePasse(new SecureString());
+    }
 
     /// <summary>True = mot de passe visible (mode texte), False = masqué (mode mot de passe).</summary>
     [Category("Comportement")]
@@ -1379,13 +1390,13 @@ public class PasswordRevealCustom : Control
         // passe géant collé (MaxLength 0 par défaut) chaque frappe
         // coûtait 4 scans complets plus un comptage complet des
         // scalaires. Les types sont cherchés dans les
-        // LongueurMaxTexteRegex premiers caractères (plafond
+        // LongueurMaxBalayageForce premiers caractères (plafond
         // documenté : un type présent seulement au-delà ne compte
         // pas) et la longueur n'est comptée que jusqu'à 12, le plus
         // haut seuil (au-delà, le verdict ne change plus : les
         // comparaisons >= 8 / >= 10 / >= 12 sont inchangées).
-        string balaye = password.Length > LongueurMaxTexteRegex
-            ? password.Substring(0, LongueurMaxTexteRegex)
+        string balaye = password.Length > LongueurMaxBalayageForce
+            ? password.Substring(0, LongueurMaxBalayageForce)
             : password;
         int types = 0;
         if (LowerRegex.IsMatch(balaye)) types++;
@@ -1441,7 +1452,7 @@ public class PasswordRevealCustom : Control
     // la couleur du niveau (rouge / orange / jaune-vert / vert).
     private void RefreshStrength()
     {
-        Strength = ComputeStrength(SecurePasswordHelper.ExtrairePrefixe(_motDePasseSecurise, LongueurMaxTexteRegex));
+        Strength = ComputeStrength(SecurePasswordHelper.ExtrairePrefixe(_motDePasseSecurise, LongueurMaxBalayageForce));
         IsStrongEnough = Strength >= MinimumStrength;
         if (_strengthBar == null) return;
         _strengthBar.Visibility = ShowPasswordStrength
@@ -1643,7 +1654,13 @@ public class PasswordRevealCustom : Control
     // (purge totale au-delà). Mêmes valeurs que TextBoxCustom et
     // PasswordBoxCustom (RA5.8).
     internal const int LongueurMaxPatternRegex = 4096;
-    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int LongueurMaxTexteRegex = 1000000;
+
+    // Plafond du balayage de force (ComputeStrength) : distinct
+    // du plafond regex ci-dessus — le balayage de types reste
+    // borné à 100000 caractères (plafond documenté v59 lot 2C,
+    // inchangé par l'alignement SEC-15 du plafond regex).
+    internal const int LongueurMaxBalayageForce = 100000;
     internal const int RegexCacheMax = 32;
 
     // Cache de compilation borné (v59, lot 2C) : un Binding qui
@@ -1731,7 +1748,7 @@ public class PasswordRevealCustom : Control
             IsRegexValid = true;
             RegexError = null;
         }
-        else if (LongueurMotDePasse > LongueurMaxTexteRegex)
+        else if (LongueurMotDePasseValidation > LongueurMaxTexteRegex)
         {
             // Mot de passe géant (v59, lot 2C) : invalide sans
             // lancer le regex (agrégat par frappe sur le thread
@@ -1826,6 +1843,16 @@ public class PasswordRevealCustom : Control
     // Longueur du mot de passe sans le matérialiser (v59, lot 3).
     private int LongueurMotDePasse => _motDePasseSecurise.Length;
 
+    // Longueur de la dernière pose par la propriété Password
+    // (avant troncature à 65536), -1 si le contenu vient de la
+    // frappe. Sert uniquement à la borne de validation regex.
+    private int _longueurPoseeBrute = -1;
+
+    private int LongueurMotDePasseValidation =>
+        _longueurPoseeBrute > _motDePasseSecurise.Length
+            ? _longueurPoseeBrute
+            : _motDePasseSecurise.Length;
+
     private string ExtraireMotDePasseTransitoire() =>
         SecurePasswordHelper.ExtrairePrefixe(_motDePasseSecurise, int.MaxValue);
 
@@ -1842,6 +1869,9 @@ public class PasswordRevealCustom : Control
             nouveau.Dispose();
             SyncPasswordToBoxes();
             RefreshWatermark();
+            // Même stockage tronqué mais longueur brute différente
+            // (deux poses > 65536) : la validation doit suivre.
+            ValidateCustomRegex();
             return;
         }
         _motDePasseSecurise.Dispose();
@@ -1897,7 +1927,13 @@ public class PasswordRevealCustom : Control
                 if (IsPasswordRevealed)
                 {
                     transitoire ??= ExtraireMotDePasseTransitoire();
-                    if (_txtBox.Text != transitoire) PoserTexteInterne(transitoire);
+                    // Clear en mode révélé (correctif SEC-30,
+                    // 2026-12-04) : vider par ViderTexteInterne,
+                    // qui purge aussi la pile d'annulation — une
+                    // pose vide ordinaire laissait CanUndo vrai et
+                    // le clair récupérable par Undo.
+                    if (transitoire.Length == 0) ViderTexteInterne();
+                    else if (_txtBox.Text != transitoire) PoserTexteInterne(transitoire);
                 }
                 else
                 {
@@ -1971,6 +2007,7 @@ public class PasswordRevealCustom : Control
         if (_isSyncing || _pwdBox == null) return;
         // Adoption via SecurePassword (copie du champ interne) :
         // la frappe masquée ne crée aucune chaîne côté librairie.
+        _longueurPoseeBrute = -1; // frappe : le stocké redevient la vérité
         PoserMotDePasse(_pwdBox.SecurePassword);
     }
 
@@ -1979,6 +2016,7 @@ public class PasswordRevealCustom : Control
         if (_isSyncing || _txtBox == null) return;
         // Frappe en mode révélé : TextBox.Text est déjà la
         // chaîne transitoire du mode visible (voir Password).
+        _longueurPoseeBrute = -1; // frappe : le stocké redevient la vérité
         PoserMotDePasse(SecurePasswordHelper.CreerSecureString(_txtBox.Text));
     }
 

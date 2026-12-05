@@ -1,16 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RangeSliderCustom.cs:969 le 2026-12-02 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
-// Extrait de RangeSliderCustom.cs:962 le 2026-12-02 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
-// Extrait de RangeSliderCustom.cs:978 le 2026-12-02 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:989 le 2026-12-02 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1018 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
-// Extrait de RangeSliderCustom.cs:1427 le 2026-12-02 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
-// Extrait de RangeSliderCustom.cs:1035 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
-// Extrait de RangeSliderCustom.cs:1079 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1085 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1046 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1068 le 2026-12-02 — adaptations : garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.
-// Extrait de RangeSliderCustom.cs:1477 le 2026-12-02 — adaptations : delta de glissement (v59, lot 5B) : visibilité public ; corps inchangé (delta NaN -> null, delta infini conservé pour bornage par coercition).
+// Extrait de RangeSliderCustom.cs:1025 le 2026-12-04 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
+// Extrait de RangeSliderCustom.cs:1013 le 2026-12-04 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
+// Extrait de RangeSliderCustom.cs:1040 le 2026-12-04 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1051 le 2026-12-04 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1083 le 2026-12-04 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
+// Extrait de RangeSliderCustom.cs:1554 le 2026-12-04 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
+// Extrait de RangeSliderCustom.cs:1103 le 2026-12-04 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
+// Extrait de RangeSliderCustom.cs:1150 le 2026-12-04 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1156 le 2026-12-04 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1117 le 2026-12-04 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1139 le 2026-12-04 — adaptations : garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.
+// Extrait de RangeSliderCustom.cs:1604 le 2026-12-04 — adaptations : delta de glissement (v59, lot 5B) : visibilité public ; corps inchangé (delta NaN -> null, delta infini conservé pour bornage par coercition).
 
 #nullable enable
 
@@ -20,14 +20,25 @@ namespace StressConsole.Extractions;
 
 public static class RangeSliderExtrait
 {
-    public static double EffectiveMaximum(double maximum)
+    public static double EffectiveMaximum(double maximum, double minimum = 0)
     {
-        return double.IsNaN(maximum) ? 100.0 : maximum;
+        // Filet fini : -infini lu ici vaut minimum (ou 0 si
+        // minimum n'est pas fini non plus), NaN / +infini valent
+        // le défaut 100 — les mêmes replis que CoerceMaximum.
+        if (double.IsFinite(maximum)) return maximum;
+        if (double.IsNegativeInfinity(maximum))
+            return double.IsFinite(minimum) ? minimum : 0.0;
+        return 100.0;
     }
     public static double EffectiveMinimum(double minimum, double maximum)
     {
-        double min = double.IsNaN(minimum) ? 0.0 : minimum;
-        double max = EffectiveMaximum(maximum);
+        double max = EffectiveMaximum(maximum, minimum);
+        // Filet fini : +infini lu ici vaut Maximum (les pastilles
+        // se rejoignent), NaN / -infini valent le défaut 0 — les
+        // mêmes replis que CoerceMinimum.
+        double min = double.IsFinite(minimum)
+            ? minimum
+            : double.IsPositiveInfinity(minimum) ? max : 0.0;
         return min > max ? max : min;
     }
     public static double ClampLower(double value, double minimum, double upperValue, double maximum)
@@ -35,7 +46,7 @@ public static class RangeSliderExtrait
         double min = EffectiveMinimum(minimum, maximum);
         if (double.IsNaN(value)) return min;
         double haut = Math.Min(upperValue, EffectiveMaximum(maximum));
-        if (haut < min) haut = min;
+        if (double.IsNaN(haut) || haut < min) haut = min;
         return Math.Clamp(value, min, haut);
     }
     public static double ClampUpper(double value, double minimum, double lowerValue, double maximum)
@@ -43,15 +54,15 @@ public static class RangeSliderExtrait
         double max = EffectiveMaximum(maximum);
         if (double.IsNaN(value)) return max;
         double bas = Math.Max(lowerValue, EffectiveMinimum(minimum, maximum));
-        if (bas > max) bas = max;
+        if (double.IsNaN(bas) || bas > max) bas = max;
         return Math.Clamp(value, bas, max);
     }
     public static double CoerceMinimum(double baseValue, double maximum)
     {
         double v = baseValue;
-        if (double.IsNaN(v)) return 0.0;
-        if (double.IsPositiveInfinity(v) && v > maximum)
-            return maximum;
+        if (double.IsNaN(v) || double.IsNegativeInfinity(v)) return 0.0;
+        if (double.IsPositiveInfinity(v))
+            return double.IsFinite(maximum) ? maximum : 100.0;
         return v;
     }
     public static double RatioOf(double value, double range, double minimum, double maximum)
@@ -64,8 +75,13 @@ public static class RangeSliderExtrait
     public static double CoerceMaximum(double baseValue, double minimum)
     {
         double v = baseValue;
-        if (double.IsNaN(v)) v = 100.0;
-        return double.IsFinite(minimum) && v < minimum ? minimum : v;
+        if (double.IsNaN(v) || double.IsPositiveInfinity(v)) v = 100.0;
+        if (double.IsFinite(minimum) && v < minimum)
+            return minimum;
+        // Filet : -infini sans Minimum fini (inatteignable une fois
+        // CoerceMinimum passé) retombe sur 0 plutôt que de laisser
+        // une borne non finie.
+        return double.IsFinite(v) ? v : 0.0;
     }
     public static double CoerceSmallChange(double baseValue)
     {

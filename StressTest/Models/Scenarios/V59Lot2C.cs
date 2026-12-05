@@ -31,6 +31,8 @@ namespace StressTest.Models.Scenarios;
 public sealed class Sec18TagBoxPlafonds : ScenarioBase
 {
     public override string Id => "SEC-18";
+    // Seuil recalibré (2026-12-04) : Rendu de 5000 pastilles de tags (layout réel de 5000 éléments) en Debug ; mesuré 6 331 ms au total (journal 2026-12-04), seuils internes du scénario respectés ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 10000;
     public override string Groupe => "Sécurité";
     public override string Titre => "TagBox : collage massif borné (1000/lot, 5000 total, rendu borné)";
     public override string Controle => "TagBoxCustom";

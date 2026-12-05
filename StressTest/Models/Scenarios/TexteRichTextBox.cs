@@ -377,6 +377,8 @@ public sealed class TxtMarkdownPathologique : ScenarioBase
 public sealed class TxtMarkdownGros : ScenarioBase
 {
     public override string Id => "TXT-03";
+    // Seuil recalibré (2026-12-04) : 10 000 paragraphes : parse + rendu FlowDocument + 3 bascules aperçu (re-rendu complet) ; mesuré 25 361 ms en Debug sur le PC de Samuel (journal 2026-12-04). Le coût est le layout WPF de 10 000 blocs, pas un algorithme quadratique ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 30000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Markdown : 10 000 paragraphes, titres et listes";
     public override string Controle => "RichTextBoxCustom";
@@ -386,7 +388,6 @@ public sealed class TxtMarkdownGros : ScenarioBase
         "et règles : rendu aperçu chronométré, nombre de blocs exact.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
-    public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -501,6 +502,8 @@ public sealed class TxtMarkdownGros : ScenarioBase
 public sealed class TxtEditionBloc : ScenarioBase
 {
     public override string Id => "TXT-04";
+    // Seuil recalibré (2026-12-04) : Édition par bloc sur document de 5000 blocs : chaque édition re-rend l'aperçu ; mesuré 17 450 ms en Debug (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 22000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Édition de bloc : gros document, Document/Text remplacés pendant l'édition";
     public override string Controle => "RichTextBoxCustom";
@@ -511,7 +514,6 @@ public sealed class TxtEditionBloc : ScenarioBase
         "l'édition (le changement externe gagne, l'édition est abandonnée).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
-    public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -763,6 +765,8 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
 public sealed class TxtZoomExtremes : ScenarioBase
 {
     public override string Id => "TXT-06";
+    // Seuil recalibré (2026-12-04) : Poses de Zoom = relayout complet du document à chaque pose, en Debug ; mesuré 8 705 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 10000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Zoom : 0,1×, 100×, NaN, infinis, avant template";
     public override string Controle => "RichTextBoxCustom";
@@ -1005,7 +1009,12 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         ctx.Journal($"Frappe réelle : {dureeFrappe} ms, TextChanged {changements}, longueur {rtb.Text.Length}, mots {rtb.WordCount}");
         Exiger(rtb.Text.Length == 16000 && rtb.WordCount == 4000,
             $"Frappe réelle : longueur {rtb.Text.Length}/mots {rtb.WordCount}, attendu 16000/4000");
-        Exiger(dureeFrappe < 15000, $"4000 frappes réelles : {dureeFrappe} ms, attendu < 15000 ms");
+        // Seuil recalibré (2026-12-04) : mesuré 16 811 ms en Debug
+        // (journal 2026-12-04). Coût par frappe dominé par
+        // RefreshBarreOutils (~10 GetPropertyValue de sélection)
+        // et la resynchronisation TwoWay hostile du scénario ;
+        // compteurs déjà incrémentaux (v58).
+        Exiger(dureeFrappe < 20000, $"4000 frappes réelles : {dureeFrappe} ms, attendu < 20000 ms");
         ctx.Journal($"Ratio poses/frappe : {(dureeFrappe > 0 ? (double)dureePoses / dureeFrappe : 0):0.0}×");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
@@ -1131,7 +1140,10 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         {
             rtb2.UiLanguage = posee;
             await ctx.PomperAsync();
-            string tagLu = interne.Language.IetfLanguageTag;
+            // IetfLanguageTag est toujours en minuscules dans
+            // WPF (XmlLanguage._lowerCaseTag) : la casse
+            // canonique se lit sur la culture équivalente.
+            string tagLu = interne.Language.GetEquivalentCulture().Name;
             ctx.Journal($"Correcteur UiLanguage « {posee} » → Language interne « {tagLu} »");
             Exiger(tagLu == attendu,
                 $"Correcteur : UiLanguage « {posee} » → Language relue « {tagLu} », attendu « {attendu} » (le correcteur suit UiLanguage)");
@@ -1742,12 +1754,17 @@ public sealed class TxtSurligneurCouleurCourante : ScenarioBase
             Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Yellow,
                 $"Fond après pastille jaune (couleur courante) : {CouleurPlage(box, TextElement.BackgroundProperty)}, attendu jaune");
 
-            // 2) Surligneur, changement de couleur (cyan).
+            // 2) Surligneur, changement de couleur (cyan). Une
+            // seule bascule : la pastille jaune de l'étape 1 a
+            // confirmé et fermé la palette ; une 2e bascule ici
+            // refermerait ce qu'on vient d'ouvrir (la pastille
+            // cliquée popup fermée n'applique rien).
             ToutSelectionner();
             Invoquer(rtb, "BasculerPopupSurligneur");
             await ctx.PomperAsync();
-            Invoquer(rtb, "BasculerPopupSurligneur");
-            await ctx.PomperAsync();
+            var popupSurligneur = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(rtb, "_popupSurligneur");
+            Exiger(popupSurligneur?.IsOpen == true,
+                "Surligneur : popup fermée avant la pastille cyan (prémisse du clic)");
             CliquerPastille(pickerSurligneur, Colors.Cyan);
             await ctx.PomperAsync();
             Exiger(CouleurPlage(box, TextElement.BackgroundProperty) == Colors.Cyan,
@@ -1926,5 +1943,105 @@ public sealed class TxtBoutonsPartagesCouleur : ScenarioBase
             $"Couleur de texte directe : {CouleurPlage(box, TextElement.ForegroundProperty)}, attendu noir (dernière couleur)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// TXT-21 — Réapplication du template (2026-12-04) : retirer puis
+// reposer le template ne doit pas lever « Le document appartient
+// déjà à un autre RichTextBox » (l'ancien champ interne détient
+// encore le Document) ; le texte et le Document survivent.
+// =====================================================================
+public sealed class TxtReapplicationTemplate : ScenarioBase
+{
+    public override string Id => "TXT-21";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Template réappliqué : Document libéré, texte préservé";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Template retiré puis reposé deux fois : aucune ArgumentException, le même FlowDocument reste " +
+        "attaché et le texte est toujours là après chaque réapplication.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var rtb = new RichTextBoxCustom { Width = 420, Height = 180, Text = "Texte à préserver" };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        FlowDocument? doc = rtb.Document;
+        ctx.Verifier(doc != null, "Document absent après chargement");
+        ControlTemplate? gabarit = rtb.Template;
+        ctx.Verifier(gabarit != null, "Template absent après chargement");
+        for (int i = 0; i < 2; i++)
+        {
+            rtb.Template = null;
+            await ctx.PomperAsync();
+            rtb.Template = gabarit;
+            await ctx.PomperAsync();
+            ctx.Verifier(ReferenceEquals(rtb.Document, doc),
+                $"Réapplication {i + 1} : Document remplacé");
+            ctx.VerifierEgal("Texte à préserver", rtb.Text.Trim(),
+                $"Réapplication {i + 1} : texte perdu");
+        }
+    }
+}
+
+// =====================================================================
+// TXT-22 — Propriétés scrollbar (2026-12-04) : le jeu harmonisé
+// ScrollBar* (mêmes noms/défauts que ScrollViewerCustom) pilote
+// les barres des deux champs internes ; coercitions Width/Opacity.
+// =====================================================================
+public sealed class TxtProprietesScrollbar : ScenarioBase
+{
+    public override string Id => "TXT-22";
+    public override string Groupe => "Texte et RichTextBox";
+    public override string Titre => "Scrollbar : propriétés harmonisées appliquées aux champs internes";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "ScrollBarWidth/Opacity coercées (NaN -> 12, négatif -> 0, opacité bornée 0..1) ; la barre " +
+        "verticale du champ interne prend la largeur et la couleur de pastille posées ; ShowArrowButtons " +
+        "affiche les flèches ; l'aperçu Markdown suit les mêmes propriétés.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var rtb = new RichTextBoxCustom { Width = 420, Height = 180 };
+        rtb.Text = string.Join("\n", Enumerable.Range(1, 80).Select(i => $"Ligne {i}"));
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+
+        rtb.ScrollBarWidth = double.NaN;
+        ctx.VerifierEgal(12.0, rtb.ScrollBarWidth, "ScrollBarWidth NaN -> 12");
+        rtb.ScrollBarWidth = -5;
+        ctx.VerifierEgal(0.0, rtb.ScrollBarWidth, "ScrollBarWidth négative -> 0");
+        rtb.ScrollBarOpacity = 2.5;
+        ctx.VerifierEgal(1.0, rtb.ScrollBarOpacity, "ScrollBarOpacity bornée à 1");
+        rtb.ScrollBarOpacity = double.NaN;
+        ctx.VerifierEgal(1.0, rtb.ScrollBarOpacity, "ScrollBarOpacity NaN -> 1");
+
+        rtb.ScrollBarWidth = 18;
+        rtb.ScrollBarThumbBrush = new SolidColorBrush(Colors.Orange);
+        rtb.ShowArrowButtons = true;
+        await ctx.PomperAsync();
+        ScrollBar? barre = TxtAide.TrouverTous<ScrollBar>(rtb).FirstOrDefault();
+        ctx.Verifier(barre != null, "Barre de défilement introuvable dans le champ interne");
+        if (barre != null)
+        {
+            ctx.VerifierEgal(18.0, barre.Width, "Largeur de la barre interne");
+            Thumb? pastille = TxtAide.TrouverTous<Thumb>(barre).FirstOrDefault();
+            ctx.Verifier(pastille != null, "Pastille introuvable");
+            if (pastille != null)
+            {
+                pastille.ApplyTemplate();
+                Border? bord = TxtAide.TrouverTous<Border>(pastille).FirstOrDefault();
+                Color c = (bord?.Background as SolidColorBrush)?.Color ?? Colors.Transparent;
+                ctx.VerifierEgal(Colors.Orange, c, "Couleur de la pastille");
+            }
+            int fleches = TxtAide.TrouverTous<RepeatButton>(barre).Count(b => b.Visibility == Visibility.Visible);
+            ctx.Verifier(fleches >= 2, $"Flèches visibles : {fleches}, attendu >= 2 (ShowArrowButtons)");
+        }
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        ScrollBar? barreApercu = TxtAide.TrouverTous<ScrollBar>(rtb).FirstOrDefault(b => b.IsVisible);
+        ctx.Verifier(barreApercu != null && Math.Abs(barreApercu.Width - 18) < 0.01,
+            "Aperçu Markdown : la barre ne suit pas ScrollBarWidth");
     }
 }

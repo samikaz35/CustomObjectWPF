@@ -1,11 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de AutoCompleteBoxCustom.cs:26 le 2026-12-02 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:1136 le 2026-12-02 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1179 le 2026-12-02 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1199 le 2026-12-02 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1216 le 2026-12-02 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1278 le 2026-12-02 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de Common.cs:1270 le 2026-12-02 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
+// Extrait de AutoCompleteBoxCustom.cs:26 le 2026-12-04 — adaptations : verbatim (énumération du mode de filtrage).
+// Extrait de AutoCompleteBoxCustom.cs:1183 le 2026-12-04 — adaptations : DP DisplayMemberPath -> paramètre ; la résolution passe par GetPathValue (v57, C8 : chemins pointés, indexeurs, getters gardés), extrait ci-dessous ; le try/catch de repli est dans le corps verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1226 le 2026-12-04 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1246 le 2026-12-04 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1263 le 2026-12-04 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1325 le 2026-12-04 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de HelpersInternes.cs:80 le 2026-12-04 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
 
 #nullable enable
 

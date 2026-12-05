@@ -1184,6 +1184,12 @@ public class ComboBoxCustom : Control
     private INotifyCollectionChanged? _observedCollection;
 
     private enum SelectionRequestKind { None, Item, Index, Value }
+    // Matérialisation de la source échouée (énumérateur qui
+    // lève, W6) : le cache vide est alors définitif, pas « pas
+    // encore matérialisé » — les demandes Index/Value se
+    // résolvent strictement (effacées) au lieu de rester en
+    // attente avec un SelectedIndex optimiste (VAL-08).
+    private bool _sourceEchouee;
     private SelectionRequestKind _pendingKind = SelectionRequestKind.None;
     private object? _pendingItemOrValue;
     private int _pendingIndex;
@@ -1202,6 +1208,7 @@ public class ComboBoxCustom : Control
     // la fermeture au déchargement — avant, ce mécanisme était
     // recopié dans chaque contrôle à popup.
     private readonly PopupFollowHelper _suiviPopup;
+    private bool _rendreFocusALaFermeture;
 
     #endregion
 
@@ -1377,6 +1384,14 @@ public class ComboBoxCustom : Control
         }
         if (_itemsCache.Count == 0)
         {
+            if (_sourceEchouee)
+            {
+                // Source définitivement vide (W6) : pas d'attente,
+                // pas d'index optimiste — résolution stricte.
+                _pendingKind = SelectionRequestKind.None;
+                SyncSelection(null, oldItem, -1, null);
+                return;
+            }
             _pendingKind = SelectionRequestKind.Index;
             _pendingIndex = index;
             SyncSelection(null, oldItem, index, null);
@@ -1412,6 +1427,12 @@ public class ComboBoxCustom : Control
         }
         if (_itemsCache.Count == 0)
         {
+            if (_sourceEchouee)
+            {
+                _pendingKind = SelectionRequestKind.None;
+                SyncSelection(null, oldItem, -1, null);
+                return;
+            }
             _pendingKind = SelectionRequestKind.Value;
             _pendingItemOrValue = value;
             SyncSelection(null, oldItem, -1, value);
@@ -1548,7 +1569,7 @@ public class ComboBoxCustom : Control
         // la vue dédiée pointe sur cette liste, la remplacer
         // la laisserait sur un cache périmé.
         _itemsCache.Clear();
-        _itemsCache.AddRange(MaterializeItems(newSource));
+        _itemsCache.AddRange(MaterializeItems(newSource, out _sourceEchouee));
         RafraichirVueDediee();
 
         if (_itemsCache.Count > 0)
@@ -1613,7 +1634,7 @@ public class ComboBoxCustom : Control
         if (!applique)
         {
             _itemsCache.Clear();
-            _itemsCache.AddRange(MaterializeItems(ItemsSource));
+            _itemsCache.AddRange(MaterializeItems(ItemsSource, out _sourceEchouee));
         }
         RafraichirVueDediee();
 
@@ -1924,9 +1945,10 @@ public class ComboBoxCustom : Control
     // source est alors traitée comme vide (la sélection suit les
     // règles d'une liste vidée), sans planter le chargement ni le
     // CollectionChanged qui a déclenché la rematérialisation.
-    private static List<object?> MaterializeItems(System.Collections.IEnumerable? source)
+    private static List<object?> MaterializeItems(System.Collections.IEnumerable? source, out bool echouee)
     {
         List<object?> items = new();
+        echouee = false;
         if (source == null) return items;
         try
         {
@@ -1941,6 +1963,9 @@ public class ComboBoxCustom : Control
         }
         catch
         {
+            // Énumérateur qui lève (W6) : source vide définitive,
+            // aucun item partiel ne survit.
+            echouee = true;
             return new List<object?>();
         }
         return items;
@@ -2184,6 +2209,16 @@ public class ComboBoxCustom : Control
     {
         if (d is ComboBoxCustom c)
         {
+            // Fermeture : si le focus clavier est dans la liste
+            // (cas normal, Popup_Opened l'y met), il faut le
+            // rendre au contrôle quand la Popup se ferme —
+            // sinon l'élément focalisé quitte l'arbre visuel et
+            // le focus retombe sur la fenêtre (PERSO-09 : la
+            // fermeture programmatique après confirmation
+            // perdait le focus ; les chemins Échap/Entrée/clic
+            // appelaient Focus() à la main, pas celui-ci).
+            if (!(bool)e.NewValue)
+                c._rendreFocusALaFermeture = c._listBox?.IsKeyboardFocusWithin == true;
             if (!SilentUpdate.IsSilent)
             {
                 c.RaiseEvent(new RoutedEventArgs(
@@ -2220,17 +2255,25 @@ public class ComboBoxCustom : Control
     /// (v57, RA5.8 — même garde que AutoCompleteBoxCustom ; le
     /// getter, lui, est déjà gardé par GetPathValue).
     /// </summary>
-    private string GetDisplayText(object? item)
+    private string GetDisplayText(object? item) => ResoudreTexteAffiche(item, DisplayMemberPath);
+
+    // Résolution du texte d'affichage partagée avec le template
+    // des items (ComboBoxDisplayTextConverter) : même résolution
+    // gardée que SelectedValuePath (chemins pointés, indexeurs,
+    // garde dictionnaire, bornes 512/32), ToString qui lève = "".
+    // Le template des items passe par ici plutôt que par le
+    // DisplayMemberPath de WPF : le moteur de binding de WPF
+    // énumère les items IDictionary (EnumerableCollectionView)
+    // sans protection et un dictionnaire hostile crashe le
+    // Measure du dropdown (L2A-02).
+    internal static string ResoudreTexteAffiche(object? item, string? displayMemberPath)
     {
         if (item == null) return string.Empty;
         try
         {
-            if (!string.IsNullOrEmpty(DisplayMemberPath))
+            if (!string.IsNullOrEmpty(displayMemberPath))
             {
-                // Même résolution que SelectedValuePath (v56) : les chemins
-                // pointés ("Genre.Nom") et les indexeurs marchent aussi
-                // pour l'affichage.
-                object? value = GetPathValue(item, DisplayMemberPath);
+                object? value = GetPathValue(item, displayMemberPath);
                 return value?.ToString() ?? string.Empty;
             }
             return item.ToString() ?? string.Empty;
@@ -2718,6 +2761,15 @@ public class ComboBoxCustom : Control
             // porter notre filtre). Posée avant l'abonnement
             // SelectionChanged : l'attache de la vue ne doit pas
             // router un changement de sélection fabriqué.
+            // Pas de synchronisation avec l'élément courant de la
+            // vue : par défaut (null), un Selector lié à une
+            // CollectionView suit sa monnaie — au Refresh du
+            // filtre, la monnaie saute au premier item visible et
+            // la ListBox « sélectionne » sans geste, ce que
+            // ListBox_SelectionChanged routait en choix explicite
+            // (L4B-06 : taper forçait la sélection). La sélection
+            // est pilotée par SyncSelection/SyncListBoxHighlight.
+            _listBox.IsSynchronizedWithCurrentItem = false;
             _listBox.ItemsSource = _vueDediee;
             // Template de la liste (scrollbar custom) : gardé en
             // code (BuildDropDownListTemplate, bindings
@@ -2793,6 +2845,11 @@ public class ComboBoxCustom : Control
     private void Popup_Closed(object? sender, EventArgs e)
     {
         _suiviPopup.ArreterSuivi();
+        if (_rendreFocusALaFermeture)
+        {
+            _rendreFocusALaFermeture = false;
+            Focus();
+        }
         // La liste se referme : on retire le filtre pour la prochaine
         // ouverture (tous les éléments reviennent).
         ClearFilter();
@@ -3214,4 +3271,30 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         if (!Controle.EssayerSelectionnerTexteUIA(value ?? string.Empty))
             throw new ArgumentException("Aucun élément ne porte ce texte.", nameof(value));
     }
+}
+
+/// <summary>
+/// Convertisseur du template des items de
+/// <see cref="ComboBoxCustom"/> : valeurs = (item,
+/// DisplayMemberPath), retour = texte d'affichage résolu par la
+/// résolution gardée de la librairie (même que le champ fermé).
+/// Remplace le DisplayMemberPath de WPF sur la liste interne :
+/// le moteur de binding de WPF énumère les items
+/// <see cref="System.Collections.IDictionary"/> sans protection
+/// (un dictionnaire hostile crashait l'ouverture du dropdown,
+/// scénario L2A-02).
+/// </summary>
+public class ComboBoxDisplayTextConverter : IMultiValueConverter
+{
+    /// <inheritdoc/>
+    public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+    {
+        object? item = values.Length > 0 ? values[0] : null;
+        string? chemin = values.Length > 1 ? values[1] as string : null;
+        return ComboBoxCustom.ResoudreTexteAffiche(item, chemin);
+    }
+
+    /// <inheritdoc/>
+    public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture) =>
+        throw new NotSupportedException();
 }

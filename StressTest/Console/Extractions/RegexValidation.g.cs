@@ -1,16 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TextBoxCustom.cs:1024 le 2026-12-02 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de TextBoxCustom.cs:1045 le 2026-12-02 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
-// Extrait de TextBoxCustom.cs:1074 le 2026-12-02 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
-// Extrait de TextBoxCustom.cs:1092 le 2026-12-02 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
-// Extrait de PasswordBoxCustom.cs:633 le 2026-12-02 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de PasswordBoxCustom.cs:654 le 2026-12-02 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
-// Extrait de PasswordBoxCustom.cs:687 le 2026-12-02 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
-// Extrait de PasswordBoxCustom.cs:702 le 2026-12-02 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
-// Extrait de PasswordRevealCustom.cs:1596 le 2026-12-02 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
-// Extrait de PasswordRevealCustom.cs:1617 le 2026-12-02 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
-// Extrait de PasswordRevealCustom.cs:1650 le 2026-12-02 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
-// Extrait de PasswordRevealCustom.cs:1665 le 2026-12-02 — adaptations : verbatim sauf visibilité : l'original décide sur LongueurMotDePasse et matérialise par ExtraireMotDePasseTransitoire (v59, lot 3), repris ici comme membres du simulateur.
+// Extrait de TextBoxCustom.cs:1060 le 2026-12-04 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de TextBoxCustom.cs:1081 le 2026-12-04 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> null sans compilation, purge totale à 32 entrées.
+// Extrait de TextBoxCustom.cs:1110 le 2026-12-04 — adaptations : verbatim sauf visibilité. Le Regex v57 est construit ancré strict (\A(?:...)\z) avec timeout de 100 ms (dans ObtenirRegexMasque, v59 lot 2C) ; le catch RegexMatchTimeoutException de ValidateText est dans le corps verbatim.
+// Extrait de TextBoxCustom.cs:1128 le 2026-12-04 — adaptations : SetValue(IsValidPropertyKey, valid) -> affectation IsValid ; écriture dans le TextBlock d'erreur -> MessageErreur. Logique de décision inchangée (timeout v57 -> invalide, dans le corps verbatim).
+// Extrait de PasswordBoxCustom.cs:674 le 2026-12-04 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de PasswordBoxCustom.cs:695 le 2026-12-04 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordBoxCustom.cs:728 le 2026-12-04 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordBoxCustom.cs:743 le 2026-12-04 — adaptations : verbatim sauf visibilité : l'original pose IsValid/IsRegexValid/RegexError par leurs wrappers CLR, repris ici comme propriétés.
+// Extrait de PasswordRevealCustom.cs:1656 le 2026-12-04 — adaptations : plafonds regex (v59, lot 2C : pattern 4096, texte 100000, cache 32), verbatim.
+// Extrait de PasswordRevealCustom.cs:1683 le 2026-12-04 — adaptations : cache de compilation borné (v59, lot 2C), verbatim : pattern trop long -> erreur explicite sans compilation, purge totale à 32 entrées.
+// Extrait de PasswordRevealCustom.cs:1716 le 2026-12-04 — adaptations : verbatim sauf visibilité (Regex v57 ancré strict \A...\z, timeout 100 ms, dans ObtenirRegexCustom v59 lot 2C).
+// Extrait de PasswordRevealCustom.cs:1731 le 2026-12-04 — adaptations : verbatim sauf visibilité : l'original décide sur LongueurMotDePasse et matérialise par ExtraireMotDePasseTransitoire (v59, lot 3), repris ici comme membres du simulateur.
 
 #nullable enable
 
@@ -36,7 +36,7 @@ public sealed class MasqueTexteSim
     private static readonly Dictionary<string, Regex?> CacheMasques = new(StringComparer.Ordinal);
     private static readonly object VerrouCacheMasques = new();
     internal const int LongueurMaxPatternRegex = 4096;
-    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int LongueurMaxTexteRegex = 1000000;
     internal const int RegexCacheMax = 32;
     private static Regex? ObtenirRegexMasque(string pattern)
     {
@@ -136,6 +136,8 @@ public sealed class RegexMotDePasseSim
     public string? CustomRegex { get; set; }
     public string Password { get; set; } = string.Empty;
     private int LongueurMotDePasse => Password.Length;
+    private int _longueurPoseeBrute = -1;
+    private int LongueurMotDePasseValidation => _longueurPoseeBrute > LongueurMotDePasse ? _longueurPoseeBrute : LongueurMotDePasse;
     private string ExtraireMotDePasseTransitoire() => Password;
     public bool IsValid { get; private set; } = true;
     public bool IsRegexValid { get; private set; } = true;
@@ -146,7 +148,7 @@ public sealed class RegexMotDePasseSim
     private static readonly Dictionary<string, (Regex? Regex, string? Erreur)> CacheRegexCustom = new(StringComparer.Ordinal);
     private static readonly object VerrouCacheRegexCustom = new();
     internal const int LongueurMaxPatternRegex = 4096;
-    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int LongueurMaxTexteRegex = 1000000;
     internal const int RegexCacheMax = 32;
     private static (Regex? Regex, string? Erreur) ObtenirRegexCustom(string pattern)
     {
@@ -203,7 +205,7 @@ public sealed class RegexMotDePasseSim
             IsRegexValid = true;
             RegexError = null;
         }
-        else if (LongueurMotDePasse > LongueurMaxTexteRegex)
+        else if (LongueurMotDePasseValidation > LongueurMaxTexteRegex)
         {
             // Mot de passe géant (v59, lot 2C) : invalide sans
             // lancer le regex (agrégat par frappe sur le thread
@@ -252,6 +254,8 @@ public sealed class RegexMotDePasseRevealSim
     public string? CustomRegex { get; set; }
     public string? Password { get; set; }
     private int LongueurMotDePasse => Password?.Length ?? 0;
+    private int _longueurPoseeBrute = -1;
+    private int LongueurMotDePasseValidation => _longueurPoseeBrute > LongueurMotDePasse ? _longueurPoseeBrute : LongueurMotDePasse;
     private string ExtraireMotDePasseTransitoire() => Password ?? string.Empty;
     public bool IsValid { get; private set; } = true;
     public bool IsRegexValid { get; private set; } = true;
@@ -262,7 +266,13 @@ public sealed class RegexMotDePasseRevealSim
     private static readonly Dictionary<string, (Regex? Regex, string? Erreur)> CacheRegexCustom = new(StringComparer.Ordinal);
     private static readonly object VerrouCacheRegexCustom = new();
     internal const int LongueurMaxPatternRegex = 4096;
-    internal const int LongueurMaxTexteRegex = 100000;
+    internal const int LongueurMaxTexteRegex = 1000000;
+
+    // Plafond du balayage de force (ComputeStrength) : distinct
+    // du plafond regex ci-dessus — le balayage de types reste
+    // borné à 100000 caractères (plafond documenté v59 lot 2C,
+    // inchangé par l'alignement SEC-15 du plafond regex).
+    internal const int LongueurMaxBalayageForce = 100000;
     internal const int RegexCacheMax = 32;
     private static (Regex? Regex, string? Erreur) ObtenirRegexCustom(string pattern)
     {
@@ -319,7 +329,7 @@ public sealed class RegexMotDePasseRevealSim
             IsRegexValid = true;
             RegexError = null;
         }
-        else if (LongueurMotDePasse > LongueurMaxTexteRegex)
+        else if (LongueurMotDePasseValidation > LongueurMaxTexteRegex)
         {
             // Mot de passe géant (v59, lot 2C) : invalide sans
             // lancer le regex (agrégat par frappe sur le thread

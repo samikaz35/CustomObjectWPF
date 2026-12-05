@@ -196,9 +196,12 @@ public class RangeSliderCustom : Control
 
     /// <summary>
     /// La plus petite valeur possible. Défaut : 0. Si Minimum monte
-    /// au-dessus de Maximum, Maximum est remonté à Minimum. Un
-    /// Minimum +infini est borné à Maximum (correctif v57, C6) :
-    /// il ne remonte pas Maximum à l'infini.
+    /// au-dessus de Maximum, Maximum est remonté à Minimum. Les
+    /// bornes effectives sont toujours finies : Minimum NaN ou
+    /// -infini est ramené au défaut 0, Minimum +infini est borné à
+    /// Maximum (correctif v57, C6 ; -infini corrigé après le
+    /// journal StressTest du 2026-12-04, VAL-02) — LowerValue et
+    /// UpperValue restent donc finis en tout temps.
     /// </summary>
     public static readonly DependencyProperty MinimumProperty =
         DependencyProperty.Register(
@@ -220,7 +223,11 @@ public class RangeSliderCustom : Control
 
     /// <summary>
     /// La plus grande valeur possible. Défaut : 100. Si Maximum
-    /// descend sous Minimum, il est remonté à Minimum.
+    /// descend sous Minimum, il est remonté à Minimum. Les bornes
+    /// effectives sont toujours finies : Maximum NaN ou +infini est
+    /// ramené au défaut 100, Maximum -infini est remonté à
+    /// Minimum — LowerValue et UpperValue restent donc finis en
+    /// tout temps.
     /// </summary>
     public static readonly DependencyProperty MaximumProperty =
         DependencyProperty.Register(
@@ -992,27 +999,38 @@ public class RangeSliderCustom : Control
     // mécanisme de RangeBase). Les négatifs restent possibles dès
     // que Minimum < 0 : rien ici ne connaît le 0.
     //
-    // Bornes effectives pour les bornages ci-dessous. CoerceMinimum
-    // borne déjà un Minimum +infini à Maximum et CoerceMaximum
-    // remonte un Maximum fini sous Minimum : Minimum <= Maximum
-    // tient donc toujours. Ces deux helpers sont le filet de
-    // sécurité qui garantit LowerValue <= UpperValue même si une
-    // borne non finie arrivait jusqu'ici (ex. : Minimum = +∞ lu
-    // avant sa re-coercition, correctif v57 C6) : une inversion
-    // est ramenée à Maximum, les deux pastilles se rejoignent là
-    // au lieu de se croiser. NaN ne passe pas les coercitions
-    // (Minimum -> 0, Maximum -> 100) ; les gardes NaN ici sont
-    // défensives.
+    // Bornes effectives pour les bornages ci-dessous. Les
+    // coercitions des bornes garantissent déjà des bornes finies
+    // et Minimum <= Maximum (CoerceMinimum / CoerceMaximum :
+    // NaN et infinis « ouverts » ramenés aux défauts 0 / 100,
+    // +infini de Minimum borné à Maximum, -infini de Maximum
+    // remonté à Minimum). Ces deux helpers sont le filet de
+    // sécurité qui garantit des bornes effectives FINIES et
+    // LowerValue <= UpperValue même si une borne non finie
+    // arrivait jusqu'ici (ex. : borne lue pendant une
+    // re-coercition) : une inversion est ramenée à Maximum, les
+    // deux pastilles se rejoignent là au lieu de se croiser.
     private double EffectiveMinimum()
     {
-        double min = double.IsNaN(Minimum) ? 0.0 : Minimum;
         double max = EffectiveMaximum();
+        // Filet fini : +infini lu ici vaut Maximum (les pastilles
+        // se rejoignent), NaN / -infini valent le défaut 0 — les
+        // mêmes replis que CoerceMinimum.
+        double min = double.IsFinite(Minimum)
+            ? Minimum
+            : double.IsPositiveInfinity(Minimum) ? max : 0.0;
         return min > max ? max : min;
     }
 
     private double EffectiveMaximum()
     {
-        return double.IsNaN(Maximum) ? 100.0 : Maximum;
+        // Filet fini : -infini lu ici vaut Minimum (ou 0 si
+        // Minimum n'est pas fini non plus), NaN / +infini valent
+        // le défaut 100 — les mêmes replis que CoerceMaximum.
+        if (double.IsFinite(Maximum)) return Maximum;
+        if (double.IsNegativeInfinity(Maximum))
+            return double.IsFinite(Minimum) ? Minimum : 0.0;
+        return 100.0;
     }
 
     // Borne à [Minimum, min(UpperValue, Maximum)], refuse NaN (il
@@ -1024,7 +1042,7 @@ public class RangeSliderCustom : Control
         double min = EffectiveMinimum();
         if (double.IsNaN(value)) return min;
         double haut = Math.Min(UpperValue, EffectiveMaximum());
-        if (haut < min) haut = min;
+        if (double.IsNaN(haut) || haut < min) haut = min;
         return Math.Clamp(value, min, haut);
     }
 
@@ -1035,7 +1053,7 @@ public class RangeSliderCustom : Control
         double max = EffectiveMaximum();
         if (double.IsNaN(value)) return max;
         double bas = Math.Max(LowerValue, EffectiveMinimum());
-        if (bas > max) bas = max;
+        if (double.IsNaN(bas) || bas > max) bas = max;
         return Math.Clamp(value, bas, max);
     }
 
@@ -1049,40 +1067,49 @@ public class RangeSliderCustom : Control
         return d is RangeSliderCustom c ? c.ClampUpper((double)baseValue) : baseValue;
     }
 
-    // Minimum NaN (Binding erroné) : ramené au défaut 0, sinon
-    // toutes les comparaisons tombent à faux et plus rien n'est borné.
-    // Minimum +infini (correctif v57, C6) : borné à Maximum. Avant,
-    // CoerceMaximum ne remontait Maximum que pour un Minimum fini,
-    // donc Minimum = +∞ laissait Maximum à 100 et le bornage
-    // donnait LowerValue = +∞, UpperValue = 100 : l'invariant
-    // LowerValue <= UpperValue était cassé. Un Minimum fini
-    // au-dessus de Maximum ne change pas : Maximum remonte à
-    // Minimum, comme documenté. Minimum = -infini reste tel quel
-    // (il ne dépasse jamais Maximum, l'invariant tient).
+    // Bornes toujours finies (contrat VAL-02 / VAL-28). Minimum
+    // NaN (Binding erroné) : ramené au défaut 0, sinon toutes les
+    // comparaisons tombent à faux et plus rien n'est borné.
+    // Minimum -infini : ramené au défaut 0 aussi. Avant (journal
+    // StressTest du 2026-12-04, VAL-02), -infini restait tel quel
+    // et LowerValue = -infini donnait LowerValue = -∞ : l'invariant
+    // « valeurs finies » était cassé. Minimum +infini (correctif
+    // v57, C6) : borné à Maximum. Avant, CoerceMaximum ne
+    // remontait Maximum que pour un Minimum fini, donc Minimum =
+    // +∞ laissait Maximum à 100 et le bornage donnait LowerValue =
+    // +∞, UpperValue = 100 : l'invariant LowerValue <= UpperValue
+    // était cassé. Un Minimum fini au-dessus de Maximum ne change
+    // pas : Maximum remonte à Minimum, comme documenté.
     private static object CoerceMinimum(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        if (double.IsNaN(v)) return 0.0;
-        if (d is RangeSliderCustom c && double.IsPositiveInfinity(v) && v > c.Maximum)
-            return c.Maximum;
+        if (double.IsNaN(v) || double.IsNegativeInfinity(v)) return 0.0;
+        if (d is RangeSliderCustom c && double.IsPositiveInfinity(v))
+            return double.IsFinite(c.Maximum) ? c.Maximum : 100.0;
         return v;
     }
 
-    // Maximum NaN : ramené au défaut 100. Maximum sous Minimum :
-    // remonté à Minimum (le comportement documenté depuis toujours,
-    // mais en valeur effective : la source du Binding garde sa
-    // valeur, elle n'est plus réécrite). Un Minimum +infini ne
-    // remonte pas Maximum à l'infini (garde IsFinite ci-dessous) :
-    // c'est Minimum qui est borné à Maximum (CoerceMinimum), et
+    // Maximum NaN ou +infini : ramené au défaut 100 (bornes
+    // toujours finies, contrat VAL-02 / VAL-28 : avant, +infini
+    // restait tel quel et UpperValue = +infini donnait +∞).
+    // Maximum sous Minimum — -infini compris — : remonté à
+    // Minimum (le comportement documenté depuis toujours, mais en
+    // valeur effective : la source du Binding garde sa valeur,
+    // elle n'est plus réécrite). Un Minimum +infini ne remonte pas
+    // Maximum à l'infini (garde IsFinite ci-dessous) : c'est
+    // Minimum qui est borné à Maximum (CoerceMinimum), et
     // OnMaximumChangedInternal re-borne Minimum quand Maximum
     // bouge.
     private static object CoerceMaximum(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        if (double.IsNaN(v)) v = 100.0;
-        return d is RangeSliderCustom c && double.IsFinite(c.Minimum) && v < c.Minimum
-            ? c.Minimum
-            : v;
+        if (double.IsNaN(v) || double.IsPositiveInfinity(v)) v = 100.0;
+        if (d is RangeSliderCustom c && double.IsFinite(c.Minimum) && v < c.Minimum)
+            return c.Minimum;
+        // Filet : -infini sans Minimum fini (inatteignable une fois
+        // CoerceMinimum passé) retombe sur 0 plutôt que de laisser
+        // une borne non finie.
+        return double.IsFinite(v) ? v : 0.0;
     }
 
     // Garde géométrique : taille NaN = course NaN = marge NaN

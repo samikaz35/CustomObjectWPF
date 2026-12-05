@@ -158,14 +158,40 @@ public sealed class Tpl07ContentTemplateHarmonise : ScenarioBase
     private static List<string> Textes(FrameworkElement controle)
         => ValAide.TrouverTous<TextBlock>(controle).Select(tb => tb.Text).ToList();
 
+    // Preuve qu'une propriété du présentateur est liée au parent de
+    // template. ReadLocalValue ne suffit pas : sur un ContentPresenter
+    // de template compilé (BAML), la liaison n'apparaît pas comme
+    // valeur locale (constaté au journal 2026-12-04 : UnsetValue
+    // alors que le XAML pose bien {TemplateBinding ...}). On accepte
+    // donc, par ordre : une expression de liaison retrouvée
+    // (BindingExpressionBase — forme BAML du TemplateBinding — ou
+    // TemplateBindingExpression), sinon la transmission effective
+    // prouvée par une valeur sentinelle posée sur le parent.
     private static void VerifierTemplateBinding(ContexteScenario ctx, ContentPresenter presentateur, DependencyProperty propriete, string nom)
     {
         object? valeurLocale = presentateur.ReadLocalValue(propriete);
-        string obtenu = valeurLocale == DependencyProperty.UnsetValue
-            ? "aucune valeur locale"
-            : valeurLocale?.GetType().Name ?? "null";
-        ctx.Verifier(valeurLocale is TemplateBindingExpression,
-            $"{nom} du présentateur n'est pas un TemplateBinding (obtenu : {obtenu})");
+        bool expression = valeurLocale is TemplateBindingExpression
+            || BindingOperations.GetBindingExpressionBase(presentateur, propriete) != null;
+        if (!expression && presentateur.TemplatedParent is ContentControl parent)
+        {
+            object? ancien = parent.GetValue(propriete);
+            object sentinelle = propriete.Name switch
+            {
+                "Content" => "__sentinelle_tpl__",
+                "ContentTemplate" => new DataTemplate(),
+                "ContentTemplateSelector" => new DataTemplateSelector(),
+                "ContentStringFormat" => "{0:__tpl__}",
+                _ => ancien!,
+            };
+            if (!ReferenceEquals(sentinelle, ancien))
+            {
+                parent.SetValue(propriete, sentinelle);
+                expression = Equals(presentateur.GetValue(propriete), sentinelle);
+                parent.SetValue(propriete, ancien);
+            }
+        }
+        ctx.Verifier(expression,
+            $"{nom} du présentateur n'est pas lié au parent de template (ni expression, ni transmission sentinelle)");
     }
 
     private static DataTemplate TemplateFilm()

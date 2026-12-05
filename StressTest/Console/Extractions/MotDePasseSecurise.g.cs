@@ -1,8 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:2143 le 2026-12-02 — adaptations : verbatim sauf visibilité (null = vide).
-// Extrait de Common.cs:2156 le 2026-12-02 — adaptations : verbatim sauf visibilité (comparaison BSTR, tampons effacés).
-// Extrait de Common.cs:2180 le 2026-12-02 — adaptations : verbatim sauf visibilité (copie défensive).
-// Extrait de Common.cs:2201 le 2026-12-02 — adaptations : verbatim sauf visibilité (préfixe borné).
+// Extrait de Securite.cs:205 le 2026-12-04 — adaptations : verbatim sauf visibilité (plafond SecureString 65536, SEC-20).
+// Extrait de Securite.cs:211 le 2026-12-04 — adaptations : verbatim sauf visibilité (null = vide).
+// Extrait de Securite.cs:225 le 2026-12-04 — adaptations : verbatim sauf visibilité (comparaison BSTR, tampons effacés).
+// Extrait de Securite.cs:249 le 2026-12-04 — adaptations : verbatim sauf visibilité (copie défensive).
+// Extrait de Securite.cs:270 le 2026-12-04 — adaptations : verbatim sauf visibilité (préfixe borné).
 
 #nullable enable
 
@@ -15,12 +16,14 @@ namespace StressConsole.Extractions;
 // SecurePasswordHelper de Common.cs (v59, lot 3).
 public static class MotDePasseSecuriseExtrait
 {
+    public const int LongueurMaxSecureString = 65536;
     public static SecureString CreerSecureString(string? valeur)
     {
         SecureString securise = new();
         if (valeur != null)
         {
-            foreach (char c in valeur) securise.AppendChar(c);
+            int limite = Math.Min(valeur.Length, LongueurMaxSecureString);
+            for (int i = 0; i < limite; i++) securise.AppendChar(valeur[i]);
         }
         return securise;
     }

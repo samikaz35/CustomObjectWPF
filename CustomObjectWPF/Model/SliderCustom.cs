@@ -759,16 +759,14 @@ public class SliderCustom : Slider
         // La pastille voyage sur (piste - sa propre taille)
         double pos = ratio * Math.Max(0, TrackLength() - ThumbSize);
 
-        if (Orientation == Orientation.Horizontal)
-        {
-            _thumb.Margin = new Thickness(pos, 0, 0, 0);
-        }
-        else
-        {
-            // Vertical : 0 en bas. Avec VerticalAlignment=Bottom,
-            // une marge basse = pos place la pastille en haut quand Value = max.
-            _thumb.Margin = new Thickness(0, 0, 0, pos);
-        }
+        // Garde d'égalité (optimisation 2026-12-04, PERF-09) :
+        // les cycles d'écho TwoWay reposent souvent la même
+        // position ; éviter le set (et l'invalidation d'arrange
+        // qu'il déclenche) quand la marge ne change pas.
+        Thickness marge = Orientation == Orientation.Horizontal
+            ? new Thickness(pos, 0, 0, 0)
+            : new Thickness(0, 0, 0, pos);
+        if (_thumb.Margin != marge) _thumb.Margin = marge;
     }
 
     private void Thumb_DragDelta(object sender, DragDeltaEventArgs e)
@@ -781,7 +779,12 @@ public class SliderCustom : Slider
 
         if (Orientation == Orientation.Horizontal)
         {
-            newValue = Value + e.HorizontalChange / travel * range;
+            // RTL : la piste est miroir (minimum à droite) —
+            // tirer vers la droite diminue (PERSO-06, vrai bug
+            // RTL : la position de la pastille se miroir toute
+            // seule via l'alignement, pas le drag ni le clic).
+            double sens = FlowDirection == FlowDirection.RightToLeft ? -1 : 1;
+            newValue = Value + sens * e.HorizontalChange / travel * range;
         }
         else
         {
@@ -821,6 +824,9 @@ public class SliderCustom : Slider
         if (Orientation == Orientation.Horizontal)
         {
             ratio = (p.X - ThumbSize / 2) / travel;
+            // RTL : p.X est physique (depuis la gauche) mais le
+            // minimum est à droite — le ratio s'inverse.
+            if (FlowDirection == FlowDirection.RightToLeft) ratio = 1 - ratio;
         }
         else
         {

@@ -66,8 +66,28 @@ public sealed class VieNavigation50 : ScenarioBase
             });
 
             await ctx.AttendreAsync(600); // laisse les minuteurs one-shot se terminer
+            // Correctif 2026-12-04 (VIE-01 : 33 vivantes = exactement
+            // une page, 49/50 collectées) : une fuite d'abonnement
+            // statique retiendrait les 50 pages ; une seule page
+            // retenue pointe une racine transitoire (focus clavier
+            // ou souris sur un contrôle de la dernière page, tenue
+            // par le périphérique d'entrée). On relâche le focus,
+            // on pompe, puis on compte — et on journalise les types
+            // vivants pour trancher au prochain run.
+            Keyboard.ClearFocus();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(200);
             long apres = ctx.MemoireApresCollecte();
             int vivantes = FabriqueStress.CompterVivantes(references);
+            if (vivantes > 0)
+            {
+                var typesVivants = references
+                    .Select(r => r.TryGetTarget(out FrameworkElement? el) ? el.GetType().Name : null)
+                    .Where(n => n != null)
+                    .GroupBy(n => n!)
+                    .Select(g => $"{g.Key}×{g.Count()}");
+                ctx.Journal($"Types encore vivants : {string.Join(", ", typesVivants)}");
+            }
             ctx.Journal($"Instances de pages encore vivantes : {vivantes} / {references.Count}");
             ctx.Verifier(vivantes == 0,
                 $"{vivantes} instance(s) de pages détruites encore vivante(s) après 50 navigations + GC forcé (fuite d'abonnement probable)");
@@ -1093,8 +1113,28 @@ public sealed class VieFenetres20 : ScenarioBase
             });
 
             await ctx.AttendreAsync(600); // laisse les minuteurs one-shot se terminer
+            // Correctif 2026-12-04 (VIE-01 : 33 vivantes = exactement
+            // une page, 49/50 collectées) : une fuite d'abonnement
+            // statique retiendrait les 50 pages ; une seule page
+            // retenue pointe une racine transitoire (focus clavier
+            // ou souris sur un contrôle de la dernière page, tenue
+            // par le périphérique d'entrée). On relâche le focus,
+            // on pompe, puis on compte — et on journalise les types
+            // vivants pour trancher au prochain run.
+            Keyboard.ClearFocus();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(200);
             long apres = ctx.MemoireApresCollecte();
             int vivantes = FabriqueStress.CompterVivantes(references);
+            if (vivantes > 0)
+            {
+                var typesVivants = references
+                    .Select(r => r.TryGetTarget(out FrameworkElement? el) ? el.GetType().Name : null)
+                    .Where(n => n != null)
+                    .GroupBy(n => n!)
+                    .Select(g => $"{g.Key}×{g.Count()}");
+                ctx.Journal($"Types encore vivants : {string.Join(", ", typesVivants)}");
+            }
             ctx.Journal($"Instances de fenêtres fermées encore vivantes : {vivantes} / {references.Count}");
             ctx.Verifier(vivantes == 0,
                 $"{vivantes} instance(s) encore vivante(s) après 20 fermetures + GC forcé (abonnement statique non libéré probable)");

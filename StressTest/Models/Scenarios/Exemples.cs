@@ -18,7 +18,7 @@ public sealed class ExempleSliderNan : ScenarioBase
     public override string Titre => "Exemple : Slider Value = NaN";
     public override string Controle => "SliderCustom";
     public override string Description =>
-        "Pose Value = NaN, +Infini, -Infini : la valeur doit rester dans [Minimum, Maximum] et aucun crash.";
+        "Pose Value = NaN, +Infini, -Infini : NaN est rejeté proprement par RangeBase (parité Slider de base), ±Infini coercé ; la valeur reste dans [Minimum, Maximum].";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -28,7 +28,18 @@ public sealed class ExempleSliderNan : ScenarioBase
 
         foreach (double v in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
         {
-            slider.Value = v;
+            // Parité WPF de base : RangeBase rejette NaN pour Value
+            // (ArgumentException du ValidateValueCallback, comme le
+            // Slider de Microsoft). Un refus propre est le
+            // comportement sûr attendu ; ±Infini est coercé aux bornes.
+            try
+            {
+                slider.Value = v;
+            }
+            catch (ArgumentException ex)
+            {
+                ctx.Journal($"Value posé à {v} → rejeté par RangeBase ({ex.GetType().Name}), valeur inchangée");
+            }
             await ctx.PomperAsync();
             ctx.Journal($"Value posé à {v} → relu {slider.Value}");
             ctx.Verifier(!double.IsNaN(slider.Value), $"Value est restée NaN après pose de {v}");

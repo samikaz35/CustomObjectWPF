@@ -251,8 +251,11 @@ public sealed class UiaSegmentedControl : ScenarioBase
 
         IRawElementProviderSimple[] choisis = selection.GetSelection();
         ctx.VerifierEgal(1, choisis.Length, "SegmentedControl nombre d'items choisis");
-        var itemChoisi = UiaAide.Motif<ISelectionItemProvider>(choisis[0] as AutomationPeer
-            ?? throw new AnomalieException("SegmentedControl : item choisi sans peer"), "SegmentedControl item");
+        // Chemin client UIA réel : GetSelection retourne des
+        // providers (ProviderFromPeer), pas des peers — le motif
+        // se demande au provider, comme Narrator/Inspect.
+        var itemChoisi = choisis[0].GetPatternProvider(SelectionItemPatternIdentifiers.Pattern.Id) as ISelectionItemProvider
+            ?? throw new AnomalieException("SegmentedControl : item choisi sans motif SelectionItem");
         ctx.Verifier(itemChoisi.IsSelected, "SegmentedControl : l'item choisi devrait être IsSelected");
 
         // Choisir le troisième item par son peer.
@@ -445,6 +448,11 @@ public sealed class UiaValeursEtDocument : ScenarioBase
 
         // --- RichTextBox : Document + motif Text ---
         var rtb = new RichTextBoxCustom { Width = 600, Height = 200 };
+        // Peer interrogé avant tout layout (crash d'origine :
+        // DocumentRange levait « template pas encore appliqué ») :
+        // le peer doit appliquer le template à la demande.
+        var texteTot = UiaAide.Motif<ITextProvider>(UiaAide.PeerDe(rtb), "RichTextBox pré-layout");
+        ctx.Verifier(texteTot.DocumentRange != null, "RichTextBox pré-layout : DocumentRange null");
         ctx.Zone.Children.Add(rtb);
         await ctx.PomperAsync();
         rtb.Text = "Bonjour accessibilité";

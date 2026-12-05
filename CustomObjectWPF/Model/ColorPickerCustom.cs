@@ -958,6 +958,14 @@ public class ColorPickerCustom : Control
     // mêmes curseurs pour réécrire SelectedColor (boucle infinie).
     private bool _isSyncing;
 
+    // Frappe hex non validée : posé par HexBox_TextChanged hors
+    // synchronisation. CommitHex ne parse le champ que si
+    // l'utilisateur l'a réellement modifié — sinon un texte hex
+    // périmé (pose programmatique pendant que le champ gardait le
+    // focus logique du Popup) écrasait la couleur choisie à la
+    // perte de focus (L2A-01, VAL-16).
+    private bool _hexModifie;
+
     // Photo de l'état à l'ouverture de la Popup (nouveau v56) :
     // sert à décider, à la fermeture, si un choix a été fait
     // (ColorConfirmed) et à restaurer l'état si l'utilisateur
@@ -1261,7 +1269,7 @@ public class ColorPickerCustom : Control
             // On n'écrase pas la frappe en cours : si l'utilisateur
             // est en train de taper dans le champ Hex, son texte
             // reste tel quel jusqu'à Entrée / perte de focus.
-            if (_hexBox != null && !_hexBox.IsFocused)
+            if (_hexBox != null && !_hexModifie)
                 _hexBox.Text = ToHex(couleur);
             RefreshHexWatermark();
         }
@@ -1422,6 +1430,7 @@ public class ColorPickerCustom : Control
     // Frappe dans le champ Hex : le watermark apparaît / disparaît.
     private void HexBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
     {
+        if (!_isSyncing) _hexModifie = true;
         RefreshHexWatermark();
     }
 
@@ -1460,6 +1469,15 @@ public class ColorPickerCustom : Control
     private void CommitHex()
     {
         if (_hexBox == null) return;
+        if (!_hexModifie)
+        {
+            // Aucune frappe à valider : le champ se resynchronise
+            // sur la couleur courante au lieu de la réécrire.
+            _hexBox.Text = ToHex(SelectedColor);
+            RefreshHexWatermark();
+            return;
+        }
+        _hexModifie = false;
         if (TryParseHex(_hexBox.Text, out Media.Color couleur))
         {
             _choixExplicite = true;
@@ -1713,11 +1731,24 @@ public class ColorPickerCustom : Control
         // État initial (RA6.2) : la palette, les curseurs et le champ
         // Hex reflètent SelectedColor dès l'affichage.
         RefreshPresets();
+        if (_presetButtonTemplate == null)
+        {
+            // Le repli code a servi (ressource pas encore résolue) :
+            // réessayer une fois chargé dans l'arbre (correctif
+            // 2026-12-04, TPL-13).
+            Loaded += PresetTemplateLoadedRetry;
+        }
         RefreshFromColor();
         RefreshNeon();
         AttachBadge(fieldGrid);
         RefreshBadge();
         RefreshLangueUi();
+    }
+
+    private void PresetTemplateLoadedRetry(object sender, RoutedEventArgs e)
+    {
+        Loaded -= PresetTemplateLoadedRetry;
+        RefreshPresets();
     }
 
     private void FieldButton_Click(object sender, RoutedEventArgs e)
@@ -1769,6 +1800,7 @@ public class ColorPickerCustom : Control
         _suiviPopup.ArreterSuivi();
         // La Popup se referme : une frappe hex non validée est
         // annulée, le champ reprend la couleur courante.
+        _hexModifie = false;
         if (_hexBox != null && !_hexBox.IsFocused)
             _hexBox.Text = ToHex(SelectedColor);
     }
@@ -1802,6 +1834,7 @@ public class ColorPickerCustom : Control
         {
             _restauration = false;
         }
+        _hexModifie = false;
         if (_hexBox != null) _hexBox.Text = ToHex(SelectedColor);
         SetCurrentValue(IsDropDownOpenProperty, false);
         Focus();
@@ -1891,7 +1924,24 @@ public class ColorPickerCustom : Control
     {
         if (_presetButtonTemplate != null) return _presetButtonTemplate;
 
-        if (TryFindResource("ColorPickerPresetButtonTemplate") is Controls.ControlTemplate ressource)
+        // Résolution multi-source (correctif 2026-12-04, TPL-13) :
+        // TryFindResource depuis le contrôle seul peut échouer au
+        // premier OnApplyTemplate (recherche de thème pas encore
+        // aboutie dans le contexte du harnais) alors que la
+        // ressource existe dans le dictionnaire fusionné. On essaie
+        // aussi depuis la grille des pastilles (dans le template :
+        // sa recherche traverse les ressources du template et le
+        // thème du parent) et les ressources du template lui-même.
+        // Le repli code ne sert que si la ressource est réellement
+        // absente partout (style consommateur sans le dictionnaire).
+        object? trouvee = TryFindResource("ColorPickerPresetButtonTemplate")
+            ?? _presetGrid?.TryFindResource("ColorPickerPresetButtonTemplate");
+        if (trouvee == null && Template?.Resources is ResourceDictionary ressourcesTemplate
+            && ressourcesTemplate.Contains("ColorPickerPresetButtonTemplate"))
+        {
+            trouvee = ressourcesTemplate["ColorPickerPresetButtonTemplate"];
+        }
+        if (trouvee is Controls.ControlTemplate ressource)
         {
             _presetButtonTemplate = ressource;
             return ressource;

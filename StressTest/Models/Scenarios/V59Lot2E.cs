@@ -419,9 +419,13 @@ public sealed class Sec23CollageLegitime : ScenarioBase
             }
             image.WritePixels(new Int32Rect(0, 0, 8, 8), pixels, 8 * 4, 0);
             image.Freeze();
-            var bitmap = new DataObject();
-            bitmap.SetData(DataFormats.Bitmap, image);
-            await SecEAide.PoserPressePapiersAsync(ctx, bitmap);
+            // SetImage : le chemin canonique WPF (Bitmap + DIB).
+            for (int essai = 0; essai < 5; essai++)
+            {
+                try { Clipboard.SetImage(image); break; }
+                catch (ExternalException) { await ctx.AttendreAsync(50); }
+            }
+            ctx.Journal($"Presse-papiers image : ContainsImage={Clipboard.ContainsImage()}, formats=[{string.Join(", ", Clipboard.GetDataObject()?.GetFormats(false) ?? Array.Empty<string>())}]");
             interne.Paste();
             await ctx.PomperAsync();
             ctx.Verifier(SecEAide.ContientImage(interne.Document),

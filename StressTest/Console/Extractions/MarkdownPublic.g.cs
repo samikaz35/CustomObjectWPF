@@ -1,19 +1,19 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de MarkdownParser.cs:40 le 2026-12-02 — adaptations : verbatim (modèle public, v59).
-// Extrait de MarkdownParser.cs:81 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:116 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:141 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:171 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:197 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:216 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:243 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:277 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:291 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:308 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:326 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:343 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:364 le 2026-12-02 — adaptations : verbatim.
-// Extrait de MarkdownParser.cs:397 le 2026-12-02 — adaptations : verbatim sauf nom de classe (réplique Segmenter/AjouterInline, C24/C25/C3/C13 ; limites v59 : taille, blocs, profondeur, contrôles bruts refusés dans les URL).
+// Extrait de MarkdownParser.cs:40 le 2026-12-04 — adaptations : verbatim (modèle public, v59).
+// Extrait de MarkdownParser.cs:81 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:116 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:141 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:171 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:197 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:216 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:243 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:277 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:291 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:308 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:326 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:343 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:364 le 2026-12-04 — adaptations : verbatim.
+// Extrait de MarkdownParser.cs:397 le 2026-12-04 — adaptations : verbatim sauf nom de classe (réplique Segmenter/AjouterInline, C24/C25/C3/C13 ; limites v59 : taille, blocs, profondeur, contrôles bruts refusés dans les URL).
 
 #nullable enable
 

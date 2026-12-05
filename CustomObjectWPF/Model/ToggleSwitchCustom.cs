@@ -554,8 +554,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
         // se répare qu'au premier clic. Les clics suivants passent par
         // l'animation en code de RefreshTrackAndThumb (v53 : plus de
         // trigger de glisse, voir le template XAML).
-        if (_thumb != null)
-            _thumb.Margin = MargePastille(PastilleAGauche(EstOn(), InvertOnOff));
+        // Nouvelle pastille (template réappliqué) : la cible
+        // suivie repart de zéro, sinon PoserPastille croirait la
+        // pastille déjà en place.
+        _margeCiblePastille = null;
+        PoserPastille(MargePastille(PastilleAGauche(EstOn(), InvertOnOff)), animer: false);
         RefreshTrackAndThumb();
     }
 
@@ -614,6 +617,45 @@ public class ToggleSwitchCustom : Controls.CheckBox
         return double.IsFinite(bords) ? Math.Clamp(23 - bords, 0, 23) : 23;
     }
 
+    // Cible de la glisse en cours (ou dernière cible atteinte).
+    // Correctif VAL-37 (journal StressTest du 2026-12-04) : le
+    // code comparait _thumb.Margin à la cible pour décider de
+    // lancer la glisse — mais Margin relue pendant une animation
+    // vaut la valeur ANIMÉE, pas la cible. InvertOnOff=true puis
+    // IsChecked=false dans le même tick : la première pose lance
+    // la glisse vers la gauche (départ = marge droite), la
+    // seconde vise la droite, égale à la valeur animée de départ
+    // : rien ne relançait, et la glisse vers la gauche allait au
+    // bout (pastille à gauche alors que OFF inversé va à droite).
+    // On compare donc à la CIBLE suivie ici, jamais à la valeur
+    // animée : une cible différente relance toujours la glisse,
+    // qui repart de la position animée courante.
+    private Thickness? _margeCiblePastille;
+
+    private void PoserPastille(Thickness cible, bool animer)
+    {
+        if (_thumb == null) return;
+        if (_margeCiblePastille == cible) return;
+        _margeCiblePastille = cible;
+        if (animer && IsLoaded)
+        {
+            var glisse = new ThicknessAnimation
+            {
+                To = cible,
+                Duration = new Duration(TimeSpan.FromMilliseconds(150))
+            };
+            _thumb.BeginAnimation(FrameworkElement.MarginProperty, glisse);
+        }
+        else
+        {
+            // Pose directe : on retire d'abord l'animation, sinon
+            // sa valeur animée continuerait d'écraser la marge
+            // locale posée ici.
+            _thumb.BeginAnimation(FrameworkElement.MarginProperty, null);
+            _thumb.Margin = cible;
+        }
+    }
+
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
@@ -623,8 +665,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
         // la pastille se replace tout de suite, sans glisse (ce
         // n'est pas un changement d'état). Null-guarded (RA6.1) :
         // le template n'est peut-être pas encore appliqué.
-        if (e.Property == BorderThicknessProperty && _thumb != null)
-            _thumb.Margin = MargePastille(PastilleAGauche(EstOn(), InvertOnOff));
+        if (e.Property == BorderThicknessProperty)
+            PoserPastille(MargePastille(PastilleAGauche(EstOn(), InvertOnOff)), animer: false);
     }
 
     // Ordre horizontal (v58, rotation 180 sans texte à l'envers) :
@@ -720,24 +762,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
             }
             // Glisse vers le bord voulu (MargePastille tient compte
             // de la bordure de piste). Le bord ON est la droite en
-            // normal, la gauche en inversé.
-            Thickness cible = MargePastille(PastilleAGauche(on, InvertOnOff));
-            if (_thumb.Margin != cible)
-            {
-                if (!IsLoaded)
-                {
-                    _thumb.Margin = cible;
-                }
-                else
-                {
-                    var glisse = new ThicknessAnimation
-                    {
-                        To = cible,
-                        Duration = new Duration(TimeSpan.FromMilliseconds(150))
-                    };
-                    _thumb.BeginAnimation(FrameworkElement.MarginProperty, glisse);
-                }
-            }
+            // normal, la gauche en inversé. PoserPastille compare
+            // à la cible suivie, pas à la marge animée (VAL-37) ;
+            // avant le chargement, pose directe (état initial, pas
+            // un mouvement).
+            PoserPastille(MargePastille(PastilleAGauche(on, InvertOnOff)), animer: true);
         }
     }
 
@@ -755,6 +784,38 @@ public class ToggleSwitchCustom : Controls.CheckBox
         base.OnUnchecked(e);
         RefreshTrackAndThumb();
         RefreshContent();
+    }
+
+    /// <summary>OnIndeterminate(RoutedEventArgs).</summary>
+    protected override void OnIndeterminate(RoutedEventArgs e)
+    {
+        base.OnIndeterminate(e);
+        // Indéterminé (null) s'affiche comme OFF (EstOn) : sans ce
+        // rafraîchissement, passer de coché à null en trois états
+        // gardait la piste et la pastille en position ON.
+        RefreshTrackAndThumb();
+        RefreshContent();
+    }
+
+    // Bascule (clic, Espace, pair d'automatisation : les trois
+    // passent par OnToggle). Correctif VAL-23 (journal StressTest
+    // du 2026-12-04) : le OnToggle de base WPF envoie null vers
+    // false dans TOUS les cas (IsChecked.HasValue). En deux états,
+    // un IsChecked null posé par code basculait donc vers false —
+    // un clic « éteignait » un interrupteur déjà éteint. Contrat
+    // de la librairie : en deux états, null -> true ; en trois
+    // états, le cycle WPF établi est préservé tel quel
+    // (false -> true -> null -> false, donc null -> false).
+    // SetCurrentValue comme la base : un Binding TwoWay survit.
+    /// <summary>OnToggle().</summary>
+    protected override void OnToggle()
+    {
+        bool? suivant = IsChecked == true
+            ? IsThreeState ? (bool?)null : false
+            : IsChecked == false
+                ? true
+                : IsThreeState ? (bool?)false : true;
+        SetCurrentValue(IsCheckedProperty, suivant);
     }
 
     // Libellé (à droite en normal, à gauche en inversé) :

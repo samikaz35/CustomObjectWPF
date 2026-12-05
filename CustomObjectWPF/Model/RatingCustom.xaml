@@ -14,7 +14,14 @@
            PART_RootGrid   : Grid racine (fond Transparent pour
                              capter les clics partout, RA7.1 ;
                              handlers souris branchés en code ;
-                             badge en surimpression)
+                             badge en surimpression). Elle remplit
+                             tout le contrôle (aucun alignement
+                             Left/Center : correctif VAL-35 du
+                             2026-12-04 — alignée sur le contenu,
+                             elle bornait le coin du badge aux
+                             étoiles au lieu du coin du contrôle) ;
+                             seul PART_StarsPanel reste aligné
+                             à gauche et centré.
            PART_StarsPanel : StackPanel horizontal hôte des
                              cellules d'icônes (rempli en code) -->
 
@@ -26,8 +33,7 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:RatingCustom}">
-                    <Grid x:Name="PART_RootGrid" Background="Transparent"
-                          HorizontalAlignment="Left" VerticalAlignment="Center">
+                    <Grid x:Name="PART_RootGrid" Background="Transparent">
                         <StackPanel x:Name="PART_StarsPanel" Orientation="Horizontal"
                                     HorizontalAlignment="Left" VerticalAlignment="Center"/>
                     </Grid>

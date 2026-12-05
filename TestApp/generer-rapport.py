@@ -295,6 +295,8 @@ SECTIONS.append({
          "attendu": "L'ordre du dropdown et des listes suit l'ordre de la source (vue dédiée v59) ; filtrer dans un ComboBox ne modifie pas les autres listes."},
         {"a_tester": "Basculer le thème sombre puis revenir au clair, ouvrir la couleur d'accent et confirmer « aucune couleur »",
          "attendu": "La bascule de thème reste instantanée partout ; « aucune couleur » retire l'accent personnalisé et l'accent du thème de base revient."},
+        {"a_tester": "Faire défiler une critique longue (vue Source puis aperçu) et regarder la barre de défilement",
+         "attendu": "La barre suit l'accent du thème (pastille colorée), largeur 10, flèches haut/bas visibles et fonctionnelles — propriétés ScrollBar* du RichTextBox (nouveau v59)."},
         {"a_tester": "Coller du texte formaté (RTF) dans la critique, puis coller un gros texte",
          "attendu": "Le RTF colle avec sa mise en forme ; le gros texte colle sans gel (collage XAML bloqué par défaut, repli sûr — v59)."},
     ],

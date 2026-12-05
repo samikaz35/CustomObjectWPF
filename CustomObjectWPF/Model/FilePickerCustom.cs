@@ -177,6 +177,37 @@ public class FilePickerCustom : Control
         return (string?)baseValue ?? string.Empty;
     }
 
+    // Coercition du Filter (correctif SEC-08, v59) : FileDialog
+    // valide son Filter au setter et lève ArgumentException
+    // quand le nombre de segments séparés par « | » est impair
+    // (« a|b|c », « *.txt » seul...) — avant ce correctif, la
+    // valeur mal formée restait stockée telle quelle et seul
+    // le catch de BrowseButton_Click évitait le plantage du
+    // clic « Parcourir ». Ici, un filtre non vide à segments
+    // impairs est ramené à null dès la pose : la valeur relue
+    // est null, donc le filtre localisé « tous les fichiers »
+    // à l'ouverture (sémantique v56 du null), et aucune pose
+    // ultérieure de dialog.Filter ne peut lever pour cette
+    // valeur. null et "" passent inchangés ("" = posé tel
+    // quel, repli au setter gardé par le catch, contrat
+    // console TestsFilePicker) ; tout filtre à segments pairs
+    // — y compris à segments vides (« ||| », « *.txt| »),
+    // acceptés par le dialogue — est conservé au caractère
+    // près, quelle que soit sa longueur (le repli de longueur
+    // reste à l'ouverture, FilePickerDialogue.FiltreAPoser).
+    // Un Binding n'est pas détruit : seule la valeur
+    // effective est assainie, comme les autres coercitions.
+    private static object CoerceFilter(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string filtre || filtre.Length == 0) return baseValue;
+        int segments = 1;
+        foreach (char c in filtre)
+        {
+            if (c == '|') segments++;
+        }
+        return segments % 2 == 0 ? filtre : null!;
+    }
+
     /// <summary>
     /// Filtre de la boîte de dialogue, au format Windows :
     /// "Nom|*.ext|Nom|*.ext". null (défaut, v56) = filtre
@@ -188,6 +219,12 @@ public class FilePickerCustom : Control
     /// (v57, W12) : à l'ouverture, le dialogue retombe sur le filtre
     /// localisé « tous les fichiers » au lieu de lever
     /// ArgumentException comme un OpenFileDialog classique.
+    /// Correctif SEC-08 (v59) : un filtre non vide au nombre
+    /// impair de segments « | » (« a|b|c », « *.txt » seul) est
+    /// de plus ramené à null dès la pose (coercition, voir
+    /// CoerceFilter) — la valeur relue est null et le dialogue
+    /// s'ouvre sur le filtre localisé ; la protection à
+    /// l'ouverture reste en place en second filet.
     /// Un filtre de plus de 4096 caractères retombe aussi sur le
     /// filtre localisé (v59 : borne anti-abus, aucun filtre
     /// légitime n'approche cette longueur). Le filtre guide le
@@ -199,7 +236,7 @@ public class FilePickerCustom : Control
             nameof(Filter),
             typeof(string),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, CoerceFilter));
 
     /// <summary>
     /// Titre de la boîte de dialogue. null (défaut, v56) = titre
@@ -1208,9 +1245,11 @@ public class FilePickerCustom : Control
         }
         catch (Exception)
         {
-            // Filtre mal formé (v57, W12) : le setter de Filter
-            // lève — on retombe sur le filtre localisé « tous les
-            // fichiers » au lieu de planter l'ouverture.
+            // Second filet (v57, W12) : la coercition SEC-08 a
+            // déjà ramené tout filtre mal formé à null, mais si
+            // le setter de Filter lève malgré tout, on retombe
+            // sur le filtre localisé « tous les fichiers » au
+            // lieu de planter l'ouverture.
             try { dialog.Filter = filtreLocalise; } catch (Exception) { }
         }
         try

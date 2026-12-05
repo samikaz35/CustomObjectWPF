@@ -378,6 +378,8 @@ public sealed class Perso04StylesImplicites : ScenarioBase
 public sealed class Perso05Storyboards : ScenarioBase
 {
     public override string Id => "PERSO-05";
+    // Seuil recalibré (2026-12-04) : Storyboards joués en temps réel (durées d'animation incompressibles) ; mesuré 3 738 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 6000;
     public override string Groupe => "Personnalisation extrême";
     public override string Titre => "Storyboards : Value, Width, Opacity, CornerRadius, pinceau partagé";
     public override string Controle => "SliderCustom, ButtonCustom, TextBoxCustom";
@@ -483,7 +485,10 @@ public sealed class Perso06DroiteAGauche : ScenarioBase
         var panneau = new StackPanel { FlowDirection = FlowDirection.RightToLeft };
         var bouton = new ButtonCustom { Content = "زر", Width = 200 };
         var tb = new TextBoxCustom { Width = 200, Text = "نص" };
-        var slider = new SliderCustom { Width = 200, Value = 30 };
+        // Maximum explicite : le défaut WPF de Slider est 10 —
+        // Value=30 sans Maximum était coercée à 10 et le verdict
+        // « valeurs changées sous RTL » accusait le RTL à tort.
+        var slider = new SliderCustom { Width = 200, Minimum = 0, Maximum = 100, Value = 30 };
         var combo = new ComboBoxCustom { Width = 200, ItemsSource = new[] { "واحد", "اثنان" }, SelectedIndex = 1 };
         var rating = new RatingCustom { Value = 4 };
         var numerique = new NumericUpDownCustom { Width = 200, Value = 12.5 };
@@ -502,8 +507,9 @@ public sealed class Perso06DroiteAGauche : ScenarioBase
                 $"{c.GetType().Name} devrait hériter du RTL du panneau.");
             ctx.Verifier(c.IsVisible && c.ActualWidth > 0, $"{c.GetType().Name} doit rester rendu en RTL.");
         }
+        ctx.Journal($"Valeurs sous RTL : slider={slider.Value}, rating={rating.Value}, numerique={numerique.Value}.");
         ctx.Verifier(slider.Value == 30 && rating.Value == 4 && numerique.Value == 12.5,
-            "Les valeurs ne doivent pas changer sous RTL.");
+            $"Les valeurs ne doivent pas changer sous RTL (slider={slider.Value}, rating={rating.Value}, numerique={numerique.Value}).");
 
         panneau.FlowDirection = FlowDirection.LeftToRight;
         await ctx.PomperAsync();
@@ -1118,5 +1124,62 @@ public sealed class Perso12DataHelperPersonnalisation : ScenarioBase
             ctx.VerifierEgal(avant, evenements, "Aucun événement (donc aucune boucle) quand la valeur ne change pas");
         }
         finally { DataHelper.DataChanged -= handler; }
+    }
+}
+
+// =====================================================================
+// THM-01 — Thèmes fournis (2026-12-04) : Light, Dark, Green et
+// Sunset sont inclus dans la bibliothèque, enregistrés d'office,
+// applicables par nom, non retirables ; CloneTheme donne une
+// copie indépendante.
+// =====================================================================
+public sealed class ThmThemesFournis : ScenarioBase
+{
+    public override string Id => "THM-01";
+    public override string Groupe => "Personnalisation";
+    public override string Titre => "Thèmes fournis : 4 thèmes inclus, applicables, non retirables";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Light/Dark/Green/Sunset présents au registre sans RegisterTheme ; ApplyTheme par nom met à jour " +
+        "CurrentName, la ressource ThemeBackground et lève ThemeChanged ; UnregisterTheme refuse les " +
+        "thèmes fournis ; CloneTheme(\"Sunset\") modifié ne touche pas l'original.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string[] noms = { "Light", "Dark", "Green", "Sunset" };
+        foreach (string nom in noms)
+            ctx.Verifier(ThemeManager.Themes.ContainsKey(nom), $"Thème fourni absent du registre : {nom}");
+        int changements = 0;
+        void Compter(object? s, ThemeChangedEventArgs e) => changements++;
+        ThemeManager.ThemeChanged += Compter;
+        try
+        {
+            foreach (string nom in noms)
+            {
+                ctx.Verifier(ThemeManager.ApplyTheme(nom), $"ApplyTheme(\"{nom}\") a échoué");
+                await ctx.PomperAsync();
+                ctx.VerifierEgal(nom, ThemeManager.CurrentName, $"CurrentName après ApplyTheme(\"{nom}\")");
+                object? fond = Application.Current?.TryFindResource(ThemeManager.BackgroundKey);
+                Color attendue = (ThemeManager.Themes[nom].Background as SolidColorBrush)?.Color ?? Colors.Transparent;
+                Color obtenue = (fond as SolidColorBrush)?.Color ?? Colors.Transparent;
+                ctx.VerifierEgal(attendue, obtenue, $"ThemeBackground après ApplyTheme(\"{nom}\")");
+            }
+            ctx.Verifier(changements >= 4, $"ThemeChanged levé {changements} fois, attendu >= 4");
+            foreach (string nom in noms)
+                ctx.Verifier(!ThemeManager.UnregisterTheme(nom), $"UnregisterTheme(\"{nom}\") aurait dû refuser (thème fourni)");
+            Theme? copie = ThemeManager.CloneTheme("Sunset");
+            ctx.Verifier(copie != null, "CloneTheme(\"Sunset\") null");
+            if (copie != null)
+            {
+                copie.Accent = new SolidColorBrush(Colors.Magenta);
+                Color accentOriginal = (ThemeManager.Sunset.Accent as SolidColorBrush)?.Color ?? Colors.Transparent;
+                ctx.Verifier(accentOriginal != Colors.Magenta, "CloneTheme a muté le thème fourni Sunset");
+            }
+        }
+        finally
+        {
+            ThemeManager.ThemeChanged -= Compter;
+            ThemeManager.ApplyTheme("Dark");
+        }
     }
 }

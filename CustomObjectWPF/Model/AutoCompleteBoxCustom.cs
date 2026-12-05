@@ -1180,23 +1180,13 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     /// getter (ou un ToString) qui lève donne "" au lieu de planter
     /// le filtrage à chaque frappe.
     /// </summary>
-    private string GetDisplayText(object? item)
-    {
-        if (item == null) return string.Empty;
-        try
-        {
-            if (!string.IsNullOrEmpty(DisplayMemberPath))
-            {
-                object? value = GetPathValue(item, DisplayMemberPath);
-                return value?.ToString() ?? string.Empty;
-            }
-            return item.ToString() ?? string.Empty;
-        }
-        catch
-        {
-            return string.Empty;
-        }
-    }
+    // Résolution partagée avec le template des suggestions
+    // (ComboBoxDisplayTextConverter) : même résolution gardée
+    // que ComboBoxCustom (RA5.8, L2A-02) — le template ne passe
+    // plus par le DisplayMemberPath de WPF, qui énumère les
+    // items IDictionary sans protection.
+    private string GetDisplayText(object? item) =>
+        ComboBoxCustom.ResoudreTexteAffiche(item, DisplayMemberPath);
 
     // Caches de résolution de chemin (nouveau v58, W7) : la
     // recherche PropertyInfo par réflexion (segments du chemin,

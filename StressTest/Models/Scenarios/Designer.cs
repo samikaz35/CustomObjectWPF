@@ -82,11 +82,23 @@ public sealed class DsgTaillesDepot : ScenarioBase
         }
 
         // Contenus par défaut (setters de style, écrasables par le
-        // consommateur qui pose son propre Content).
-        ctx.VerifierEgal<object?>("Button", new ButtonCustom().Content, "ButtonCustom Content par défaut");
-        ctx.VerifierEgal<object?>("CheckBox", new CheckBoxCustom().Content, "CheckBoxCustom Content par défaut");
-        ctx.VerifierEgal<object?>("RadioButton", new RadioButtonCustom().Content, "RadioButtonCustom Content par défaut");
-        ctx.VerifierEgal<object?>("Card", new CardCustom().Content, "CardCustom Content par défaut");
+        // consommateur qui pose son propre Content). Correctif
+        // 2026-12-04 : le style de thème ne s'applique qu'une fois
+        // l'élément connecté à l'arbre (comme au dépôt dans le
+        // designer VS) — lire Content sur une instance jamais
+        // ajoutée rend null à tort. On connecte, on pompe, on lit.
+        async Task<object?> ContenuConnecte(FrameworkElement controle)
+        {
+            ctx.Zone.Children.Add(controle);
+            await ctx.PomperAsync();
+            object? contenu = (controle as ContentControl)?.Content;
+            ctx.Zone.Children.Remove(controle);
+            return contenu;
+        }
+        ctx.VerifierEgal<object?>("Button", await ContenuConnecte(new ButtonCustom()), "ButtonCustom Content par défaut");
+        ctx.VerifierEgal<object?>("CheckBox", await ContenuConnecte(new CheckBoxCustom()), "CheckBoxCustom Content par défaut");
+        ctx.VerifierEgal<object?>("RadioButton", await ContenuConnecte(new RadioButtonCustom()), "RadioButtonCustom Content par défaut");
+        ctx.VerifierEgal<object?>("Card", await ContenuConnecte(new CardCustom()), "CardCustom Content par défaut");
 
         // Le consommateur écrase le défaut en posant son contenu.
         var bouton = new ButtonCustom { Content = "Personnalisé" };
