@@ -37,6 +37,16 @@ namespace StressTest.Models.Scenarios;
 /// items dictionnaires sans garde (L2A-02) ; la résolution gardée
 /// doit rendre un texte vide sans lever.
 /// </summary>
+// IFormattable hostile (balayage démarrage 2026-12-06) :
+// ToString(format) lève autre chose qu'une FormatException —
+// le convertisseur gardé doit retomber sur le texte brut.
+internal sealed class FormattableHostileAudit : IFormattable
+{
+    public string ToString(string? format, IFormatProvider? formatProvider) =>
+        throw new InvalidOperationException("format hostile");
+    public override string ToString() => "formattable-hostile";
+}
+
 internal sealed class DicoHostileAudit : IDictionary
 {
     public object? this[object key]
@@ -533,7 +543,11 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         {
             Width = 300,
             Height = 100,
-            ItemsSource = new List<object> { "alpha", new object(), "beta" },
+            // Balayage démarrage (2026-12-06) : item null
+            // (SelectTemplate appelé avec content null par
+            // ContentPresenter — item.GetType() levait),
+            // types valeur (int, enum, DateTime) et object nu.
+            ItemsSource = new List<object?> { "alpha", null, 42, DayOfWeek.Friday, new DateTime(2026, 12, 6), new object(), "beta" },
         };
         ctx.Zone.Children.Add(listeNue);
         await ctx.PomperAsync();
@@ -541,10 +555,10 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         listeNue.Arrange(new Rect(0, 0, 300, 100));
         await ctx.PomperAsync();
         int conteneursNus = 0;
-        for (int i = 0; i < 3; i++)
+        for (int i = 0; i < 7; i++)
             if (listeNue.ItemContainerGenerator.ContainerFromIndex(i) != null) conteneursNus++;
-        ctx.Verifier(conteneursNus == 3,
-            $"ListBox items string/object sans template : {conteneursNus}/3 conteneur(s) généré(s)");
+        ctx.Verifier(conteneursNus == 7,
+            $"ListBox items string/null/valeur/object sans template : {conteneursNus}/7 conteneur(s) généré(s)");
         List<string> textesNus = ValAide.TrouverTous<TextBlock>(listeNue).Select(x => x.Text).ToList();
         ctx.Verifier(textesNus.Contains("alpha") && textesNus.Contains("beta"),
             $"ListBox items string/object sans template : textes [{string.Join(" | ", textesNus)}]");
@@ -565,6 +579,74 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
             if (ongletsNus.ItemContainerGenerator.ContainerFromIndex(i) != null) conteneursOnglets++;
         ctx.Verifier(conteneursOnglets == 2,
             $"TabControl items string/object sans template : {conteneursOnglets}/2 conteneur(s) généré(s)");
+
+        // Contenus null des présentateurs contenu (même trou
+        // SelectTemplate) : Button/Card/CheckBox sans Content
+        // et TabItem explicite Header=null mesurent sans lever.
+        var boutonVide = new ButtonCustom { Width = 120, Height = 32 };
+        var carteVide = new CardCustom { Width = 160, Height = 80 };
+        var caseVide = new CheckBoxCustom { Width = 120, Height = 24 };
+        ctx.Zone.Children.Add(boutonVide);
+        ctx.Zone.Children.Add(carteVide);
+        ctx.Zone.Children.Add(caseVide);
+        await ctx.PomperAsync();
+        boutonVide.Measure(new Size(120, 32));
+        boutonVide.Arrange(new Rect(0, 0, 120, 32));
+        carteVide.Measure(new Size(160, 80));
+        carteVide.Arrange(new Rect(0, 0, 160, 80));
+        caseVide.Measure(new Size(120, 24));
+        caseVide.Arrange(new Rect(0, 0, 120, 24));
+        await ctx.PomperAsync();
+        ctx.Verifier(boutonVide.IsMeasureValid && carteVide.IsMeasureValid && caseVide.IsMeasureValid,
+            "Button/Card/CheckBox Content=null : mesure invalide après Arrange");
+
+        var ongletsExplicites = new TabControlCustom { Width = 300, Height = 120 };
+        ongletsExplicites.Items.Add(new TabItem { Header = null, Content = "contenu" });
+        ongletsExplicites.Items.Add(new TabItem { Header = "onglet-b", Content = "contenu" });
+        ctx.Zone.Children.Add(ongletsExplicites);
+        await ctx.PomperAsync();
+        ongletsExplicites.Measure(new Size(300, 120));
+        ongletsExplicites.Arrange(new Rect(0, 0, 300, 120));
+        await ctx.PomperAsync();
+        ctx.Verifier(ongletsExplicites.IsMeasureValid,
+            "TabItem Header=null : mesure invalide après Arrange");
+
+        // IFormattable hostile + ItemStringFormat : le
+        // convertisseur gardé retombe sur le texte brut au
+        // lieu de laisser remonter l'exception du format.
+        var listeFormatHostile = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 80,
+            ItemStringFormat = "{0:xyz}",
+            ItemsSource = new List<object> { new FormattableHostileAudit() },
+        };
+        ctx.Zone.Children.Add(listeFormatHostile);
+        await ctx.PomperAsync();
+        listeFormatHostile.Measure(new Size(300, 80));
+        listeFormatHostile.Arrange(new Rect(0, 0, 300, 80));
+        await ctx.PomperAsync();
+        List<string> textesFormatHostile = ValAide.TrouverTous<TextBlock>(listeFormatHostile).Select(x => x.Text).ToList();
+        ctx.Verifier(textesFormatHostile.Contains("formattable-hostile"),
+            $"IFormattable hostile + ItemStringFormat : textes [{string.Join(" | ", textesFormatHostile)}]");
+
+        // ComboBox : item null dans la source, liste ouverte
+        // (ListeSuggestions, même sélecteur gardé).
+        var comboNull = new ComboBoxCustom
+        {
+            Width = 200,
+            ItemsSource = new List<object?> { "un", null, "deux" },
+        };
+        ctx.Zone.Children.Add(comboNull);
+        await ctx.PomperAsync();
+        comboNull.Measure(new Size(200, 40));
+        comboNull.Arrange(new Rect(0, 0, 200, 40));
+        comboNull.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(comboNull.IsDropDownOpen,
+            "ComboBox item null : liste non ouverte après pose");
+        comboNull.IsDropDownOpen = false;
+        await ctx.PomperAsync();
     }
 }
 

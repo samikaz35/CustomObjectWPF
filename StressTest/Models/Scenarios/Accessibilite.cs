@@ -1584,6 +1584,39 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal(1, peerBetaHostile!.GetPositionInSet(), "ListBox hostile : PositionInSet de Beta");
         ctx.VerifierEgal(2, peerBetaHostile.GetSizeOfSet(), "ListBox hostile : SizeOfSet");
 
+        // Facteur commun UIA-11/15 (run 7d037b0) : hostile
+        // NON réalisé (hors viewport) cherché par nom vide.
+        // La base connecte le peer à la création
+        // (TrySetParentInfo) et FindItemByProperty commence
+        // par ResetChildrenCache ; sans les deux, le cache
+        // d'enfants calculé avant la création du peer
+        // hostile restait valide et ValidateConnected
+        // rendait null (provider introuvable). Ici : hostile
+        // à l'index 35 d'une liste de 40, jamais réalisé,
+        // aucune lecture d'enfants avant la recherche.
+        var sourceLongue = new List<object>();
+        for (int i = 0; i < 40; i++) sourceLongue.Add($"Item {i}");
+        sourceLongue[35] = new ObjetHashHostile();
+        var listeLongue = new ListBoxCustom { Width = 260, Height = 100, ItemsSource = sourceLongue };
+        ctx.Zone.Children.Add(listeLongue);
+        await ctx.PomperAsync();
+        ctx.Verifier(listeLongue.ItemContainerGenerator.ContainerFromIndex(35) == null,
+            "ListBox longue hostile : le conteneur 35 devrait être non réalisé (filet hors viewport)");
+        var conteneurLong = UiaAide.MotifClient<IItemContainerProvider>(
+            UiaAide.PeerDe(listeLongue), PatternInterface.ItemContainer, "ListBox longue hostile");
+        IRawElementProviderSimple? hostileLoin = conteneurLong.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, string.Empty);
+        ctx.Verifier(hostileLoin != null,
+            "ListBox longue hostile : FindItemByProperty(nom vide) ne trouve pas l'hostile hors viewport");
+        ctx.VerifierEgal(string.Empty,
+            hostileLoin!.GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string,
+            "ListBox longue hostile : nom UIA de l'hostile hors viewport");
+        IRawElementProviderSimple? apresLoin = conteneurLong.FindItemByProperty(
+            hostileLoin, AutomationElementIdentifiers.NameProperty.Id, string.Empty);
+        ctx.Verifier(apresLoin == null,
+            "ListBox longue hostile : pagination après l'hostile hors viewport doit rendre null");
+        ctx.Zone.Children.Remove(listeLongue);
+
         // Cache de peers par référence borné sous churn
         // (re-vérification 2026-12-05, UIA-11) : la valeur du
         // cache était forte et ItemAutomationPeer retient

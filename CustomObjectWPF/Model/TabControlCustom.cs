@@ -1251,7 +1251,11 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
     {
         ItemAutomationPeer? parReference = PeerParReference(item);
-        if (parReference != null) return parReference;
+        if (parReference != null)
+        {
+            UiaHelper.ConnecterPeerItem(parReference, this);
+            return parReference;
+        }
         try
         {
             ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
@@ -1274,6 +1278,7 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
                 ItemAutomationPeer peer = CreateItemAutomationPeer(item);
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
+                UiaHelper.ConnecterPeerItem(peer, this);
                 BrancherWrapperParIndex(peer, item);
                 return peer;
             }
@@ -1410,8 +1415,12 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
 
     private IRawElementProviderSimple? ChercherItemGarde(
         IRawElementProviderSimple? startAfter, int propertyId, object? value)
-        => UiaHelper.ChercherItem(Controle, FindOrCreateItemAutomationPeer, ProviderFromPeer,
+    {
+        // Parité base : ResetChildrenCache d'abord (UIA-11/15).
+        ResetChildrenCache();
+        return UiaHelper.ChercherItem(Controle, FindOrCreateItemAutomationPeer, ProviderFromPeer,
             fournisseur => PeerFromProvider(fournisseur), startAfter, propertyId, value);
+    }
 
     private IRawElementProviderSimple[] SelectionGardee()
     {

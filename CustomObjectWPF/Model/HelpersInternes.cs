@@ -1091,7 +1091,11 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
     {
         ItemAutomationPeer? parReference = PeerParReference(item);
-        if (parReference != null) return parReference;
+        if (parReference != null)
+        {
+            UiaHelper.ConnecterPeerItem(parReference, this);
+            return parReference;
+        }
         try
         {
             ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
@@ -1114,6 +1118,7 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
                 ItemAutomationPeer peer = CreateItemAutomationPeer(item);
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
+                UiaHelper.ConnecterPeerItem(peer, this);
                 BrancherWrapperParIndex(peer, item);
                 return peer;
             }
@@ -1250,8 +1255,12 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
 
     private IRawElementProviderSimple? ChercherItemGarde(
         IRawElementProviderSimple? startAfter, int propertyId, object? value)
-        => UiaHelper.ChercherItem(Liste, FindOrCreateItemAutomationPeer, ProviderFromPeer,
+    {
+        // Parité base : ResetChildrenCache d'abord (UIA-11/15).
+        ResetChildrenCache();
+        return UiaHelper.ChercherItem(Liste, FindOrCreateItemAutomationPeer, ProviderFromPeer,
             fournisseur => PeerFromProvider(fournisseur), startAfter, propertyId, value);
+    }
 
     private IRawElementProviderSimple[] SelectionGardee()
     {
@@ -1870,6 +1879,28 @@ internal static class UiaHelper
     /// GetSupportedPropertyValue lève autre chose que
     /// ElementNotAvailable.
     /// </summary>
+    // Connexion d'un peer d'item créé hors stockage natif,
+    // comme la base : FindOrCreateItemAutomationPeer appelle
+    // peer.TrySetParentInfo(this), qui pose _hwnd et _parent
+    // (AutomationPeer.TrySetParentInfo, sources WPF).
+    // Sans elle, ProviderFromPeer -> ElementProxy.StaticWrap
+    // -> ValidateConnected rend null tant que le cache
+    // d'enfants ne contient pas le peer — FindItemByProperty
+    // ne trouvait jamais l'item hostile non réalisé
+    // (UIA-11/15). TrySetParentInfo est interne à
+    // PresentationFramework : réflexion gardée, repli silencieux
+    // (le ResetChildrenCache de ChercherItemGarde connecte
+    // alors par l'arbre, comme ValidateConnected le prévoit).
+    private static readonly System.Reflection.MethodInfo? MethodeTrySetParentInfo =
+        typeof(AutomationPeer).GetMethod("TrySetParentInfo",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    internal static void ConnecterPeerItem(ItemAutomationPeer peer, AutomationPeer parent)
+    {
+        try { MethodeTrySetParentInfo?.Invoke(peer, new object[] { parent }); }
+        catch { /* Connexion au mieux : l'arbre connectera via GetChildren. */ }
+    }
+
     internal static IRawElementProviderSimple? ChercherItem(
         ItemsControl controle,
         Func<object, ItemAutomationPeer?> trouverPeer,

@@ -1598,3 +1598,56 @@ WPF) + garde CleTemplateImplicite (un sélecteur ne lève jamais
 pendant Measure). Filet VAL-60 : ListBoxCustom et TabControlCustom
 avec items string/object nus, sans DisplayMemberPath ni
 ItemTemplate — mesure, conteneurs et textes sans lever.
+
+[Balayage famille démarrage 2026-12-06 — chemins de première mesure]
+Balayage proactif des chemins qui peuvent lever pendant
+Measure/première mesure (famille du correctif 7d037b0) :
+- Mécanisme des 2 NRE du run 082116 (UIA-09, VIE-01) :
+  ContentPresenter.ChooseTemplate appelle SelectTemplate
+  avec content == null sans garde (sources WPF) ;
+  SelecteurTexteAfficheGarde lisait item.GetType() ->
+  NullReferenceException pendant Measure (Button/CheckBox/
+  Card sans Content, item null, en-tête TabItem null).
+  Correctif de la région SelectTemplate : équipe du chat
+  principal. Frères couverts par le même sélecteur :
+  ListeSuggestions (ComboBox/SearchBox/AutoComplete) et
+  en-têtes TabItem (PoserSelecteurEnTeteGarde) ; aucun autre
+  DataTemplateSelector dans la librairie.
+- TexteAfficheGardeConverter : le catch du string.Format
+  ne couvrait que FormatException ; un IFormattable hostile
+  levait autre chose — catch élargi, repli texte brut.
+- Résolutions de ressources des chemins OnApplyTemplate
+  gardées (ColorPicker PresetButtonTemplate/RessourceStyle-
+  Theme, ScrollViewer ResoudreRessourceBarre, TagBox
+  RemoveButtonTemplate/PillStyle, Common RefreshInterne) :
+  une ressource différée consommatrice qui lève à sa
+  réalisation retombe sur le repli code/thème au lieu de
+  remonter pendant la première mesure.
+- Filets VAL-60 étendus : items null/int/enum/DateTime,
+  Button/Card/CheckBox Content=null, TabItem Header=null,
+  IFormattable hostile + ItemStringFormat, ComboBox item
+  null liste ouverte. (Les filets null dépendent du
+  correctif SelectTemplate de l'équipe principale.)
+
+- Correctif SelectTemplate item null (run 7d037b0, UIA-09/
+  VIE-01) : ContentPresenter.ChooseTemplate appelle
+  SelectTemplate(null, ...) pour un contenu vide ;
+  item.GetType() levait NRE pendant Measure. Garde en
+  entrée : item null -> aucun template. Seul
+  DataTemplateSelector de la librairie (balayage fait).
+- UIA-11/15 racine (run 7d037b0, prouvée par les sources
+  WPF) : FindItemByProperty(nom vide) ne trouvait pas
+  l'item hostile NON réalisé. ProviderFromPeer ->
+  ElementProxy.StaticWrap -> ValidateConnected exige
+  _parent/_hwnd ou la présence dans le cache d'enfants ;
+  la base connecte le peer à la création
+  (TrySetParentInfo) et FindItemByProperty commence par
+  ResetChildrenCache. Notre repli par référence ne
+  faisait ni l'un ni l'autre : le cache d'enfants calculé
+  avant la création du peer hostile restait valide et
+  ValidateConnected rendait null. Correctifs : connexion
+  du peer à la création (TrySetParentInfo par réflexion
+  gardée, retentée au cache hit) + ResetChildrenCache en
+  tête de ChercherItemGarde (ListBox, TabControl,
+  ListeSuggestions). Filet UIA-11 : hostile hors viewport
+  (index 35/40, conteneur non réalisé asserté).

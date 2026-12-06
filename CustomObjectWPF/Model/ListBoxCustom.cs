@@ -1929,7 +1929,15 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
     {
         ItemAutomationPeer? parReference = PeerParReference(item);
-        if (parReference != null) return parReference;
+        if (parReference != null)
+        {
+            // Connexion retentée : à la création, le peer parent
+            // pouvait ne pas encore avoir de HWND (TrySetParentInfo
+            // rend faux) ; sans _parent/_hwnd, ProviderFromPeer
+            // rend null via ValidateConnected (UIA-11/15).
+            UiaHelper.ConnecterPeerItem(parReference, this);
+            return parReference;
+        }
         try
         {
             ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
@@ -1952,6 +1960,13 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
                 ItemAutomationPeer peer = CreateItemAutomationPeer(item);
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
+                // Connexion comme la base (TrySetParentInfo,
+                // ItemsControlAutomationPeer.FindOrCreateItemAutomationPeer) :
+                // sans _parent/_hwnd, ElementProxy.StaticWrap ->
+                // ValidateConnected rend null et FindItemByProperty
+                // ne trouve jamais l'item hostile non réalisé
+                // (UIA-11/15, prouvé par les sources WPF).
+                UiaHelper.ConnecterPeerItem(peer, this);
                 BrancherWrapperParIndex(peer, item);
                 return peer;
             }
@@ -2094,8 +2109,16 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
 
     private IRawElementProviderSimple? ChercherItemGarde(
         IRawElementProviderSimple? startAfter, int propertyId, object? value)
-        => UiaHelper.ChercherItem(Controle, FindOrCreateItemAutomationPeer, ProviderFromPeer,
+    {
+        // Parité base : FindItemByProperty commence par
+        // ResetChildrenCache (sources WPF) — sans lui, le
+        // cache d'enfants calculé avant la création du peer
+        // hostile reste « valide » et ValidateConnected ne
+        // trouve jamais le peer dans l'arbre (UIA-11/15).
+        ResetChildrenCache();
+        return UiaHelper.ChercherItem(Controle, FindOrCreateItemAutomationPeer, ProviderFromPeer,
             fournisseur => PeerFromProvider(fournisseur), startAfter, propertyId, value);
+    }
 
     private IRawElementProviderSimple[] SelectionGardee()
     {
@@ -2797,6 +2820,13 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
 
     public override DataTemplate? SelectTemplate(object item, DependencyObject container)
     {
+        // Contenu null (présentateur vide) : ContentPresenter
+        // appelle quand même ChooseTemplate -> SelectTemplate
+        // avec item null ; un sélecteur ne lève jamais pendant
+        // Measure (NRE run 7d037b0, UIA-09/VIE-01 : item.GetType()
+        // sur null dans le test de template implicite). Aucun
+        // template pour aucun contenu, comme le natif.
+        if (item == null) return null;
         // Un item élément visuel s'affiche lui-même et un
         // ItemTemplate consommateur gagne sur le texte
         // gardé : rendre null laisse ContentPresenter
@@ -2941,9 +2971,11 @@ internal sealed class TexteAfficheGardeConverter : IMultiValueConverter
             {
                 return string.Format(culture, format, valeur);
             }
-            catch (FormatException)
+            catch
             {
-                // Format invalide : texte brut, comme un Binding
+                // Format invalide OU IFormattable hostile dont
+                // ToString(format) lève autre chose qu'une
+                // FormatException : texte brut, comme un Binding
                 // dont le StringFormat échoue retombe sur la
                 // valeur convertie.
             }
