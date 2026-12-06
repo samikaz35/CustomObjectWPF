@@ -172,7 +172,11 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         "couleur de teinte, il doit s'afficher non teinté sans crash ni allocation géante " +
         "(garde de dimensions). Une petite icône monochrome se teinte comme avant " +
         "(pixels vérifiés, alpha gardé), la deuxième teinte de même couleur vient du " +
-        "cache (même instance). Frontière : 2000x2000 teinté, 2001x2000 non teinté.";
+        "cache (même instance). Frontière : 2000x2000 teinté, 2001x2000 non teinté. " +
+        "Décision 20 (une passe) : différentiel contre l'ancien enchaînement " +
+        "(conversion + byte[] + recopie) sur Bgra32, Rgb24, Pbgra32, alpha partiel, " +
+        "tout transparent, 1x1 et DPI 192, et allocations d'une teinte 256x256 non " +
+        "cachée journalisées et bornées (< 2x le tampon final).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
 
@@ -211,6 +215,48 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         byte[] pixels = new byte[bmp.PixelHeight * stride];
         bmp.CopyPixels(pixels, stride, 0);
         return pixels;
+    }
+
+    // Oracle « ancien pipeline » (décision 20) : conversion
+    // FormatConvertedBitmap systématique, byte[] intermédiaire,
+    // boucle de teinte historique. Le résultat une-passe doit
+    // produire exactement ces pixels.
+    private static byte[] AncienneTeinteAttendue(BitmapSource source, Color couleur)
+    {
+        var converti = new FormatConvertedBitmap(source, PixelFormats.Bgra32, null, 0);
+        int stride = converti.PixelWidth * 4;
+        byte[] pixels = new byte[converti.PixelHeight * stride];
+        converti.CopyPixels(pixels, stride, 0);
+        for (int n = 0; n + 3 < pixels.Length; n += 4)
+        {
+            if (pixels[n + 3] > 0)
+            {
+                pixels[n] = couleur.B;
+                pixels[n + 1] = couleur.G;
+                pixels[n + 2] = couleur.R;
+            }
+        }
+        return pixels;
+    }
+
+    private static BitmapSource Fixture(int largeur, int hauteur, double dpi, PixelFormat format, byte[] pixels)
+    {
+        int octetsParPixel = format.BitsPerPixel / 8;
+        var bmp = BitmapSource.Create(largeur, hauteur, dpi, dpi, format, null,
+            pixels, largeur * octetsParPixel);
+        bmp.Freeze();
+        return bmp;
+    }
+
+    private static BitmapSource Source256()
+    {
+        byte[] pixels = new byte[256 * 256 * 4];
+        for (int n = 0; n < pixels.Length; n += 4)
+        {
+            pixels[n] = 30; pixels[n + 1] = 30; pixels[n + 2] = 30;
+            pixels[n + 3] = (byte)(n % 5 == 0 ? 128 : 255);
+        }
+        return Fixture(256, 256, 96, PixelFormats.Bgra32, pixels);
     }
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -292,6 +338,84 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
             .Any(b => b != null && b.PixelWidth == 2 && LirePixels(b).SequenceEqual(new byte[] { 255, 0, 0, 255, 10, 20, 30, 0 }));
         Exiger(oeilTeinte, "PasswordReveal œil petit : teinte bleue introuvable (pixels [255,0,0,255, 10,20,30,0])");
         ctx.Journal("TextBox et PasswordReveal : géant non teinté, petit teinté comme avant");
+
+        // Décision 20 — différentiel formats réels via le X du
+        // TextBox (teinte sans porte monochrome) : le résultat
+        // une-passe doit égaler l'oracle ancien pipeline, DPI
+        // et dimensions compris.
+        (string Nom, BitmapSource Source)[] fixtures =
+        {
+            ("Bgra32 alpha partiel 4x2", Fixture(4, 2, 96, PixelFormats.Bgra32, new byte[]
+            {
+                0, 0, 0, 255, 10, 20, 30, 128, 200, 100, 50, 1, 9, 9, 9, 0,
+                255, 255, 255, 254, 1, 2, 3, 64, 0, 0, 255, 255, 40, 40, 40, 0,
+            })),
+            ("Rgb24 3x2", Fixture(3, 2, 96, PixelFormats.Rgb24, new byte[]
+            {
+                255, 0, 0, 0, 255, 0, 0, 0, 255,
+                10, 20, 30, 200, 150, 100, 0, 0, 0,
+            })),
+            ("Pbgra32 alpha partiel 3x2", Fixture(3, 2, 96, PixelFormats.Pbgra32, new byte[]
+            {
+                0, 0, 128, 128, 64, 64, 64, 128, 255, 255, 255, 255,
+                10, 20, 30, 0, 1, 1, 1, 64, 0, 0, 0, 255,
+            })),
+            ("Tout transparent 2x2", Fixture(2, 2, 96, PixelFormats.Bgra32, new byte[]
+            {
+                10, 20, 30, 0, 200, 100, 50, 0, 1, 2, 3, 0, 255, 255, 255, 0,
+            })),
+            ("1x1 opaque", Fixture(1, 1, 96, PixelFormats.Bgra32, new byte[] { 5, 6, 7, 255 })),
+            ("1x1 transparent", Fixture(1, 1, 96, PixelFormats.Bgra32, new byte[] { 5, 6, 7, 0 })),
+            ("Bgra32 DPI 192 2x1", Fixture(2, 1, 192, PixelFormats.Bgra32, new byte[]
+            {
+                0, 0, 0, 255, 10, 20, 30, 0,
+            })),
+        };
+        foreach ((string nom, BitmapSource sourceFixture) in fixtures)
+        {
+            tb.ClearIcon = sourceFixture;
+            await ctx.PomperAsync();
+            if (imgX?.Source is BitmapSource obtenu && !ReferenceEquals(obtenu, sourceFixture))
+            {
+                byte[] attendu = AncienneTeinteAttendue(sourceFixture, Colors.Red);
+                byte[] pixelsObtenus = LirePixels(obtenu);
+                Exiger(pixelsObtenus.SequenceEqual(attendu),
+                    $"Différentiel {nom} : pixels [{string.Join(",", pixelsObtenus)}], " +
+                    $"attendu ancien pipeline [{string.Join(",", attendu)}]");
+                Exiger(obtenu.Format == PixelFormats.Bgra32
+                    && obtenu.PixelWidth == sourceFixture.PixelWidth
+                    && obtenu.PixelHeight == sourceFixture.PixelHeight
+                    && obtenu.DpiX == sourceFixture.DpiX && obtenu.DpiY == sourceFixture.DpiY,
+                    $"Différentiel {nom} : format/dimensions/DPI {obtenu.Format} " +
+                    $"{obtenu.PixelWidth}x{obtenu.PixelHeight} @{obtenu.DpiX}x{obtenu.DpiY}, " +
+                    $"attendu Bgra32 {sourceFixture.PixelWidth}x{sourceFixture.PixelHeight} " +
+                    $"@{sourceFixture.DpiX}x{sourceFixture.DpiY}");
+            }
+            else
+            {
+                Exiger(false, $"Différentiel {nom} : source non teintée ou absente, attendu un bitmap teinté");
+            }
+        }
+        ctx.Journal("Différentiel une passe : 7 fixtures égales à l'ancien pipeline (pixels, format, DPI)");
+
+        // Décision 20 — allocations d'une teinte 256x256 non
+        // cachée (source fraîche à chaque pose, cache par
+        // instance). Pose synchrone : le callback teinte avant
+        // le retour de SetValue. Échauffement d'abord (JIT,
+        // pool du scan monochrome) ; la mesure exclut la pompe.
+        tb.ClearIcon = Source256();
+        await ctx.PomperAsync();
+        BitmapSource sourceMesuree = Source256();
+        long avantAlloc = GC.GetAllocatedBytesForCurrentThread();
+        tb.ClearIcon = sourceMesuree;
+        long allocations = GC.GetAllocatedBytesForCurrentThread() - avantAlloc;
+        const int octets256 = 256 * 256 * 4;
+        ctx.Journal($"Teinte 256x256 une passe : {allocations} octets alloués " +
+            $"(tampon final {octets256} octets, borne < {2 * octets256})");
+        Exiger(imgX?.Source is BitmapSource teinte256 && teinte256.PixelWidth == 256,
+            "Teinte 256x256 : bitmap teinté 256 introuvable après la pose mesurée");
+        Exiger(allocations < 2L * octets256,
+            $"Teinte 256x256 : {allocations} octets alloués, borne < {2L * octets256} (2x le tampon final)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

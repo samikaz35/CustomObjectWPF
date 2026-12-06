@@ -296,6 +296,14 @@ public sealed class PerfListBox50000 : ScenarioBase
         "puis 1000 sélections aléatoires (graine fixe) avec compteur SelectionChanged. " +
         "Seuil Lent généreux (20 s) : un chargement non virtualisé dépasserait largement.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : chronos mesurés — chargement 50 000
+    // items 20-189 ms, ScrollIntoView 6-359 ms, 1 000
+    // sélections aléatoires 142-1 127 ms (dominant). La
+    // virtualisation est prouvée par ces chiffres ; total
+    // max 2 982 ms. Seuil 20 000 sans mesure à l'appui
+    // (×6,7 le max) : signalé, conservé comme garde contre
+    // un chargement non virtualisé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -367,10 +375,29 @@ public sealed class PerfComboBox50000 : ScenarioBase
         "(chaque frappe refiltre la vue), puis sélectionne SelectedIndex = 49999 et rouvre. " +
         "Seuil Lent 20 s : le filtre O(n) par frappe est le coût cherché.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : frappes filtre mesurées 17-179 ms par
+    // caractère, ouverture 60-270 ms, réouverture 41-169 ms
+    // (journaux 2026-12-05/06). Lent du round 5 complet
+    // (31 583 ms) : les chronos ne somment que ~650 ms, le
+    // solde (~30,8 s) est dans la phase finale après la
+    // réouverture, non chronométrée jusqu'ici. Coût dominant
+    // de ce Lent à nommer au prochain run : chrono de phase
+    // finale ajouté ci-dessous. Seuil 20 000 conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var elements = Enumerable.Range(0, 50000).Select(i => $"Produit {i:00000}").ToList();
         var combo = new ComboBoxCustom { Width = 380, IsEditable = true, MaxDropDownHeight = 320 };
         ctx.Zone.Children.Add(combo);
@@ -443,6 +470,7 @@ public sealed class PerfComboBox50000 : ScenarioBase
             await ctx.PomperAsync();
             combo.UpdateLayout();
         });
+        ChronoAudit("Jusqu'à la réouverture (chronos fins ci-dessus)");
         ctx.Verifier(combo.IsDropDownOpen, "Réouverture impossible après sélection lointaine");
 
         combo.SelectedIndex = 0;
@@ -450,6 +478,7 @@ public sealed class PerfComboBox50000 : ScenarioBase
         ctx.VerifierEgal(0, combo.SelectedIndex, "SelectedIndex revenu à 0");
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -466,6 +495,14 @@ public sealed class PerfAutoComplete50000 : ScenarioBase
         "Tape « Suggestion 49999 » caractère par caractère sur 50 000 suggestions : chaque frappe est chronométrée " +
         "(le filtrage Contains parcourt toute la source). Inclut une frappe sans résultat (« zzz ») et l'effacement.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : frappes mesurées
+    // 1-49 ms par caractère en régime établi (première
+    // frappe 441 ms au round 5 complet : échauffement du
+    // filtre) ; total max 2 346 ms. Dominant : le filtrage
+    // Contains O(n) par frappe sur 50 000 suggestions,
+    // mesuré linéaire et faible. Seuil 20 000 sans mesure
+    // à l'appui (×8,5 le max) : signalé, conservé comme
+    // garde contre un filtre quadratique.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -535,6 +572,12 @@ public sealed class Perf500Controles : ScenarioBase
         "quelques secondes sur une machine lente (c'est le constat cherché).";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : layout + rendu des
+    // 500 contrôles mesurés 2 912-12 663 ms (dominant,
+    // journaux 2026-12-05/06) ; création 9-36 ms, bascules
+    // de thème 69-1 867 ms. Total max 14 769 ms. Seuil
+    // 30 000 = max mesuré ×2, conservé : le premier layout
+    // de 500 templates est le coût cherché.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -616,6 +659,12 @@ public sealed class PerfBasculesTheme : ScenarioBase
         "100 bascules de thème en rotation sur 100 contrôles mixtes, pompage à chaque bascule : temps total, " +
         "compteur ThemeChanged exact (100), croissance mémoire nette après GC forcé (seuil 8 Mio).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : 100 bascules de thème
+    // mesurées 2 636-7 736 ms (chrono du scénario, dominant) ;
+    // total max 11 757 ms. Coût : ré-évaluation des
+    // ressources DynamicResource de 100 contrôles par
+    // bascule + pompes. Seuil 20 000 = max mesuré + marge
+    // ~70 %, conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -670,10 +719,26 @@ public sealed class PerfBasculesLangue : ScenarioBase
         "100 bascules UiLanguage (fr/en/de/es + langue inconnue « xx » → repli anglais) sur 10 RichTextBoxCustom " +
         "et 10 FilePickerCustom : chaque bascule reconstruit les textes d'interface. Temps + mémoire (seuil 8 Mio).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : 100 bascules UiLanguage
+    // mesurées 1 072-2 264 ms (chrono du scénario) ; total
+    // max 5 587 ms, le solde étant les vérifications relues
+    // entre bascules — nommé par le chrono de reste
+    // ci-dessous. Seuil 20 000 sans mesure à l'appui
+    // (×3,6 le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         var defilement = new ScrollViewerCustom { Height = 430, Content = panneau };
         ctx.Zone.Children.Add(defilement);
@@ -705,6 +770,7 @@ public sealed class PerfBasculesLangue : ScenarioBase
                 await ctx.PomperAsync();
             }
         });
+        ChronoAudit("100 bascules de langue (chrono fin ci-dessus)");
         ctx.Journal($"UiLanguage finale (RichTextBox[0]) : {riches[0].UiLanguage}, (FilePicker[0]) : {fichiers[0].UiLanguage}");
         ctx.VerifierEgal("xx", riches[0].UiLanguage, "UiLanguage relue après la 100e bascule");
 
@@ -715,6 +781,7 @@ public sealed class PerfBasculesLangue : ScenarioBase
 
         long apres = ctx.MemoireApresCollecte();
         FabriqueStress.VerifierCroissance(ctx, avant, apres, FabriqueStress.SeuilBasculeOctets, "100 bascules de langue");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -731,10 +798,27 @@ public sealed class PerfNeon200 : ScenarioBase
         "200 contrôles mixtes : bascule Neon=true partout (un DropShadowEffect par contrôle), layout, puis Neon=false. " +
         "Mesure le coût des effets et vérifie que la mémoire redescend (seuil 8 Mio après extinction + GC).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : Néon ON mesuré
+    // 26-299 ms, OFF 2-24 ms (200 contrôles) ; total
+    // 1 359-5 279 ms. Le dominant n'est donc pas le Néon :
+    // création + premier layout des 200 contrôles et
+    // vérifications — nommés par les chronos ci-dessous.
+    // Seuil 20 000 sans mesure à l'appui (×3,8 le max) :
+    // signalé à l'audit, conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var defilement = FabriqueStress.CreerZoneMixte(200, out var panneau);
         ctx.Zone.Children.Add(defilement);
         await ctx.PomperAsync();
@@ -742,6 +826,7 @@ public sealed class PerfNeon200 : ScenarioBase
         long avant = ctx.MemoireApresCollecte();
 
         int appliques = 0;
+        ChronoAudit("Création + premier layout des 200 contrôles");
         await ctx.ChronometrerAsync("Néon ON sur 200 contrôles + layout", async () =>
         {
             foreach (FrameworkElement c in panneau.Children)
@@ -762,8 +847,10 @@ public sealed class PerfNeon200 : ScenarioBase
             defilement.UpdateLayout();
         });
 
+        ChronoAudit("Néon ON/OFF (chronos fins ci-dessus)");
         long apres = ctx.MemoireApresCollecte();
         FabriqueStress.VerifierCroissance(ctx, avant, apres, FabriqueStress.SeuilBasculeOctets, "Néon allumé puis éteint (200 contrôles)");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -781,6 +868,11 @@ public sealed class PerfRedimensionnement : ScenarioBase
         "force un layout complet. Dangereux : la fenêtre clignote et le layout peut prendre quelques secondes au total.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : 200 redimensionnements
+    // mesurés 2 102-8 304 ms (chrono du scénario, dominant :
+    // re-layout complet de 100 contrôles par taille) ; total
+    // max 13 532 ms. Seuil 30 000 = max mesuré ×2,2,
+    // conservé.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1112,6 +1204,13 @@ public sealed class PerfToast100 : ScenarioBase
         "Deuxième rafale persistante de 20 Show (durée 0) : 10 présents (plafond), les plus récents, " +
         "fermés à la main. Mémoire vérifiée (8 Mio).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : dominant par
+    // construction — l'attente d'expiration délibérée de
+    // 2 500 ms (+ 200 ms finale) sur un total mesuré de
+    // 3 305-3 847 ms ; les 100 Show ne coûtent que
+    // 145-269 ms (chrono du scénario). Seuil 15 000 sans
+    // mesure à l'appui (×3,9 le max) : signalé à l'audit,
+    // conservé comme garde.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1187,6 +1286,13 @@ public sealed class PerfProgressIndetermine : ScenarioBase
         "complet : les horloges d'animation doivent s'arrêter au déchargement (0 instance vivante après GC). " +
         "Seconde phase : retrait/ré-ajout des mêmes instances, l'animation doit repartir sans crash.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 1 917-2 501 ms. Dominant par construction : 1 500 ms
+    // d'attentes délibérées (500 ms d'animation + 400 ms
+    // avant collecte + 300 + 300 ms de ré-ajout) ; le solde
+    // (création des 75 barres + collectes GC) est nommé par
+    // les chronos ci-dessous. Seuil 15 000 sans mesure à
+    // l'appui (×6 le max) : signalé, conservé.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1276,16 +1382,33 @@ public sealed class PerfScrollImbriques : ScenarioBase
         "10 ScrollViewerCustom imbriqués les uns dans les autres, contenu long à chaque niveau : défilement " +
         "programmatique (milieu, fin, retour) chronométré niveau par niveau, offsets vérifiés dans [0, ScrollableHeight].";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : défilements par niveau
+    // mesurés 1-44 ms (10 niveaux) ; total max 1 789 ms. Le
+    // dominant est donc la construction des 10 ScrollViewer
+    // imbriqués + pompes, nommée par le chrono ci-dessous.
+    // Seuil 15 000 sans mesure à l'appui (×8,4 le max) :
+    // signalé à l'audit, conservé comme garde.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var niveaux = new List<ScrollViewerCustom>();
         ScrollViewerCustom externe = ConstruireNiveau(0, niveaux);
         ctx.Zone.Children.Add(externe);
         await ctx.PomperAsync();
         externe.UpdateLayout();
         ctx.Journal($"Niveaux construits : {niveaux.Count}");
+        ChronoAudit("Construction des 10 ScrollViewer imbriqués");
 
         long total = 0;
         for (int n = 0; n < niveaux.Count; n++)
@@ -1313,6 +1436,7 @@ public sealed class PerfScrollImbriques : ScenarioBase
             });
         }
         ctx.Journal($"Total des défilements (10 niveaux × 3) : {total} ms");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 
     private static ScrollViewerCustom ConstruireNiveau(int niveau, List<ScrollViewerCustom> niveaux)
@@ -1349,6 +1473,12 @@ public sealed class PerfRichText10000 : ScenarioBase
         "figer l'interface quelques secondes par bascule sur une machine lente.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : bascule 1 vers Aperçu
+    // mesurée 3 864-6 366 ms (rendu froid de 10 000 blocs,
+    // dominant), bascules suivantes 16-972 ms (cache) ;
+    // pose du texte 267-616 ms ; totaux récents
+    // 10 401-14 238 ms. Seuil 30 000 conservé : il borne
+    // le rendu froid + 20 re-rendus.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

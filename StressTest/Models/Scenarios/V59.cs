@@ -452,8 +452,28 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
 
+    // Audit SeuilLentMs 2026-12-06 : seuil explicite
+    // (dépassements réguliers du défaut : 2 033-3 264 ms
+    // sur 6 runs). Dominant par construction : 1 500 ms
+    // d'attentes d'animation (6 × 250 ms, glissements de
+    // 150 ms) ; le solde (pompes layout des 4 pilotes
+    // Toggle/TextBox/Button/Slider) est nommé par les
+    // chronos par pilote ci-dessous. Seuil 4 000 = max
+    // mesuré + marge ~22 %.
+    public override long SeuilLentMs => 4000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         ctx.Zone.Children.Add(panneau);
 
@@ -546,6 +566,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         ctx.Journal("Toggle sans parties : survécu");
 
         // =============================================================
+        ChronoAudit("Pilote ToggleSwitchCustom (attentes d'animation incluses)");
         // TextBoxCustom
         // =============================================================
         var champ = new TextBoxCustom
@@ -672,6 +693,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         ctx.Journal("TextBox sans PART_ContentHost : survécu (le restyler doit fournir l'hôte — contrat TextBoxBase)");
 
         // =============================================================
+        ChronoAudit("Pilote TextBoxCustom");
         // ButtonCustom
         // =============================================================
         var bouton = new ButtonCustom
@@ -853,6 +875,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         ctx.Journal("Button sans parties : survécu");
 
         // =============================================================
+        ChronoAudit("Pilote ButtonCustom");
         // SliderCustom
         // =============================================================
         var slider = new SliderCustom { Width = 300, Minimum = 0, Maximum = 100, Value = 50, SmallChange = 5 };
@@ -907,6 +930,12 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         // style Slider natif (hérité via BasedOn) échangeait
         // notre template contre le template vertical natif.
         // Le template doit rester LE NÔTRE (même instance).
+        // Re-vérification 2026-12-06 : sous Fluent, le style
+        // natif échange AUSSI en Horizontal (orientation par
+        // défaut) — le trigger correctif Horizontal a été
+        // ajouté ; la recherche PART_Track (Border) ci-dessus
+        // échoue si le template Fluent a pris la place, et
+        // l'identité ci-dessous couvre l'aller-retour.
         ctx.Verifier(ReferenceEquals(templateHorizontal, slider.Template),
             "Slider vertical : template échangé (trigger du thème non battu)");
         ctx.VerifierEgal(slider.TrackHeight, pisteSlider.Width, "Slider vertical : largeur piste = TrackHeight");
@@ -992,6 +1021,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         ctx.Journal("Slider sans parties : survécu");
 
         ctx.Journal("TPL-02 terminé : parité Toggle/TextBox/Button/Slider prouvée.");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 
     // Template consommateur ToggleSwitch : mêmes PART_, fond jaune racine.

@@ -479,6 +479,13 @@ public sealed class Md05HostileRendu : ScenarioBase
         "Render(document null) = ArgumentNullException.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : rendus mesurés
+    // (journal 20261206-084834) : 200 000 '[' 36 ms, 5 000
+    // emphases 452 ms, 2 M 'a' 19 ms, 20 000 paragraphes
+    // 252 ms ; total max 1 312 ms. Dominant : les emphases
+    // (scan linéaire prouvé, aucun quadratique). Seuil
+    // 20 000 sans mesure à l'appui (×15 le max) : signalé,
+    // conservé comme garde anti-quadratique.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

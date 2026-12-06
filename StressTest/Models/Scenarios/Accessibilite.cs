@@ -1650,6 +1650,33 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             hostileStockage2, AutomationElementIdentifiers.NameProperty.Id, "Item 36");
         ctx.Verifier(apresStockage != null,
             "ListBox stockage hostile : pagination après l'hostile ne rend pas Item 36");
+        // Cores wrapper restants (re-vérification peers
+        // 2026-12-06) : GetItemStatusCore,
+        // IsRequiredForFormCore, IsPasswordCore,
+        // IsContentElementCore et IsControlElementCore
+        // d'ItemAutomationPeer passent par GetWrapper,
+        // donc ContainerFromItem (Equals linéaire) — lire
+        // ces propriétés sur l'item sain APRÈS l'hostile
+        // levait « Equals hostile » vers le client. Les
+        // getters publics AutomationPeer appellent les
+        // cores directement (chemin discriminant).
+        var methodePeerItem = UiaAide.PeerDe(listeStockage).GetType().GetMethod(
+            "FindOrCreateItemAutomationPeer",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(methodePeerItem != null,
+            "ListBox stockage hostile : FindOrCreateItemAutomationPeer introuvable (filet cores wrapper)");
+        var peerApresHostile = (AutomationPeer)methodePeerItem!.Invoke(
+            UiaAide.PeerDe(listeStockage), new object[] { sourceLongue[36] })!;
+        ctx.VerifierEgal(string.Empty, peerApresHostile.GetItemStatus(),
+            "ListBox stockage hostile : ItemStatus de l'item après l'hostile");
+        ctx.Verifier(!peerApresHostile.IsRequiredForForm(),
+            "ListBox stockage hostile : IsRequiredForForm de l'item après l'hostile");
+        ctx.Verifier(!peerApresHostile.IsPassword(),
+            "ListBox stockage hostile : IsPassword de l'item après l'hostile");
+        ctx.Verifier(peerApresHostile.IsContentElement(),
+            "ListBox stockage hostile : IsContentElement de l'item après l'hostile");
+        ctx.Verifier(peerApresHostile.IsControlElement(),
+            "ListBox stockage hostile : IsControlElement de l'item après l'hostile");
         listeStockage.SelectedIndex = 35;
         await ctx.PomperAsync();
         var selectionStockage = UiaAide.MotifClient<ISelectionProvider>(
@@ -1711,6 +1738,37 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal(string.Empty,
             ongletHostileTrouve!.GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string,
             "TabControl hostile : nom UIA de l'item hostile (peer par référence, nom gardé vide)");
+        // Même filet cores wrapper que ListBox (re-vérif.
+        // peers 2026-12-06), onglet sain APRÈS l'hostile :
+        // ContainerFromItem compare l'hostile d'abord.
+        var betaApresHostile = new ObjetNomme { Nom = "Beta" };
+        var ongletsApres = new TabControlCustom
+        {
+            Width = 320, Height = 180, DisplayMemberPath = nameof(ObjetNomme.Nom),
+            ItemsSource = new List<object> { new ObjetHashHostile(), betaApresHostile }
+        };
+        ctx.Zone.Children.Add(ongletsApres);
+        await ctx.PomperAsync();
+        AutomationPeer peerOngletsApres = UiaAide.PeerDe(ongletsApres);
+        var methodePeerOnglet = peerOngletsApres.GetType().GetMethod(
+            "FindOrCreateItemAutomationPeer",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(methodePeerOnglet != null,
+            "TabControl hostile : FindOrCreateItemAutomationPeer introuvable (filet cores wrapper)");
+        var peerBetaApres = (AutomationPeer)methodePeerOnglet!.Invoke(
+            peerOngletsApres, new object[] { betaApresHostile })!;
+        ctx.VerifierEgal(string.Empty, peerBetaApres.GetItemStatus(),
+            "TabControl hostile : ItemStatus de l'onglet après l'hostile");
+        ctx.Verifier(!peerBetaApres.IsRequiredForForm(),
+            "TabControl hostile : IsRequiredForForm de l'onglet après l'hostile");
+        ctx.Verifier(!peerBetaApres.IsPassword(),
+            "TabControl hostile : IsPassword de l'onglet après l'hostile");
+        ctx.Verifier(peerBetaApres.IsContentElement(),
+            "TabControl hostile : IsContentElement de l'onglet après l'hostile");
+        ctx.Verifier(peerBetaApres.IsControlElement(),
+            "TabControl hostile : IsControlElement de l'onglet après l'hostile");
+        ctx.Zone.Children.Remove(ongletsApres);
+        await ctx.PomperAsync();
         int ongletsExposes = 0;
         foreach (AutomationPeer enfant in peerOngletsHostiles.GetChildren())
             if (enfant.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider) ongletsExposes++;
@@ -1772,13 +1830,16 @@ public sealed class UiaStructurels : ScenarioBase
     public override string Id => "UIA-12";
     public override string Groupe => "Accessibilité";
     public override string Titre => "Expander, Card, Divider, ScrollViewer, Toast, Segmented : structure UIA";
-    public override string Controle => "ExpanderCustom, CardCustom, DividerCustom, ScrollViewerCustom, ToastCustom, SegmentedControlCustom";
+    public override string Controle => "ExpanderCustom, CardCustom, DividerCustom, ScrollViewerCustom, ToastCustom, SegmentedControlCustom, ButtonCustom, ListBoxCustom";
     public override string Description =>
         "Expander nommé par son Header (pas son Content), bouton d'en-tête nommé et focalisable par SetFocus, " +
         "Binding OneWay sur IsExpanded survivant à Expand UIA, direction Up ; Card nommée par Title ; Divider " +
         "nommé par Text avec Orientation ; ScrollViewer SetScrollPercent bornes/NaN et Scroll ; Toast fermé " +
         "hors vue Control, LiveSetting Off/Assertive respectés, X nommé ; Segmented PositionInSet, enfants " +
-        "sans badge, peer périmé ElementNotAvailable après reconstruction.";
+        "sans badge, peer périmé ElementNotAvailable après reconstruction ; badge Raw-only " +
+        "(décision 19) : pastille et texte du badge hors vues Control/Content, aucun enfant orphelin, " +
+        "et texte du badge annoncé en ItemStatus par le chemin client (Button, Card, ListBox + items : " +
+        "texte, point localisé, null, plafond 256, ItemStatus posé prioritaire, événement de changement).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1939,8 +2000,242 @@ public sealed class UiaStructurels : ScenarioBase
             "Segmented : Select sur peer périmé doit lever ElementNotAvailable");
         UiaAide.ExigerLeve<ElementNotAvailableException>(() => { _ = itemBeta.IsSelected; },
             "Segmented : IsSelected sur peer périmé doit lever ElementNotAvailable");
+        // Peer périmé, état et géométrie (re-vérification
+        // peers 2026-12-06) : IsEnabled, IsKeyboardFocusable,
+        // BoundingRectangle, IsOffscreen, ClickablePoint et
+        // Orientation hérités de FrameworkElementAutomationPeer
+        // lisaient la Border détachée sans ElementNotAvailable.
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => segmentBetaPerime.IsEnabled(),
+            "Segmented : IsEnabled sur peer périmé doit lever ElementNotAvailable");
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => segmentBetaPerime.IsKeyboardFocusable(),
+            "Segmented : IsKeyboardFocusable sur peer périmé doit lever ElementNotAvailable");
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => segmentBetaPerime.GetBoundingRectangle(),
+            "Segmented : BoundingRectangle sur peer périmé doit lever ElementNotAvailable");
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => segmentBetaPerime.IsOffscreen(),
+            "Segmented : IsOffscreen sur peer périmé doit lever ElementNotAvailable");
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => segmentBetaPerime.GetClickablePoint(),
+            "Segmented : ClickablePoint sur peer périmé doit lever ElementNotAvailable");
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => segmentBetaPerime.GetOrientation(),
+            "Segmented : Orientation sur peer périmé doit lever ElementNotAvailable");
         ctx.VerifierEgal(2, peerSegmente.GetChildren().Count, "Segmented : enfants après reconstruction");
-        ctx.Journal("Expander/Card/Divider/ScrollViewer/Toast/Segmented : structure UIA OK");
+        // --- Badge Raw-only (décision 19, défaut) : la pastille
+        // et son texte sont hors vues Control/Content sur un
+        // contrôle à marche visuelle de base (Button), pas
+        // seulement chez Segmented qui exclut à la main.
+        var boutonBadge = new ButtonCustom { Content = "Valider", BadgeText = "3", Width = 200 };
+        ctx.Zone.Children.Add(boutonBadge);
+        await ctx.PomperAsync();
+        AutomationPeer peerBoutonBadge = UiaAide.PeerDe(boutonBadge);
+        Border? pastilleBadge = null;
+        TextBlock? texteBadge = null;
+        void ChercherBadge(DependencyObject noeud)
+        {
+            int nombre = VisualTreeHelper.GetChildrenCount(noeud);
+            for (int i = 0; i < nombre; i++)
+            {
+                DependencyObject enfant = VisualTreeHelper.GetChild(noeud, i);
+                if (enfant is Border b && b.Child is TextBlock tb && tb.Text == "3")
+                { pastilleBadge = b; texteBadge = tb; }
+                ChercherBadge(enfant);
+            }
+        }
+        ChercherBadge(boutonBadge);
+        ctx.Verifier(pastilleBadge != null && texteBadge != null, "Badge : pastille « 3 » introuvable");
+        AutomationPeer peerPastille = UiaAide.PeerDe(pastilleBadge!);
+        ctx.Verifier(!peerPastille.IsControlElement() && !peerPastille.IsContentElement(),
+            "Badge : peer de la pastille en vue Control/Content (Raw-only violé)");
+        AutomationPeer peerTexteBadge = UiaAide.PeerDe(texteBadge!);
+        ctx.Verifier(!peerTexteBadge.IsControlElement() && !peerTexteBadge.IsContentElement(),
+            "Badge : peer du texte en vue Control/Content (Raw-only violé)");
+        foreach (AutomationPeer enfant in peerBoutonBadge.GetChildren())
+        {
+            ctx.Verifier(enfant.GetName() != "3",
+                "Badge : enfant UIA orphelin « 3 » sous le bouton (Raw-only violé)");
+            ctx.Verifier(!ReferenceEquals(enfant, peerPastille) && !ReferenceEquals(enfant, peerTexteBadge),
+                "Badge : peer de pastille/texte dans les enfants du bouton (Raw-only violé)");
+        }
+        // --- Badge en ItemStatus (décision 19, Samuel
+        // 2026-12-06) : le texte de la pastille est annoncé
+        // avec son propriétaire, prouvé par le chemin client
+        // réel (AutomationElement + GetCurrentPropertyValue),
+        // pas par cast du peer. Trois familles : Button,
+        // Card, ListBox (badge du contrôle + pastilles
+        // d'item). La pastille elle-même reste Raw-only
+        // (assertions ci-dessus) : aucun doublon d'annonce.
+        AutomationProperties.SetAutomationId(boutonBadge, "UIA12-BADGE-BTN");
+        var carteBadge = new CardCustom { Title = "Alertes", Content = "Contenu", BadgeText = "Nouveau", Width = 240 };
+        AutomationProperties.SetAutomationId(carteBadge, "UIA12-BADGE-CARD");
+        ctx.Zone.Children.Add(carteBadge);
+        var listeBadge = new ListBoxCustom
+        {
+            Width = 260, Height = 140, BadgeText = "2",
+            DisplayMemberPath = "Nom", ItemBadgeTextPath = "Badge"
+        };
+        AutomationProperties.SetAutomationId(listeBadge, "UIA12-BADGE-LIST");
+        var conversations = new List<ConversationBadge>
+        {
+            new("Alice", "3"), new("Bob", null), new("Chloé", "0")
+        };
+        listeBadge.ItemsSource = conversations;
+        ctx.Zone.Children.Add(listeBadge);
+        await ctx.PomperAsync();
+
+        AutomationElement ElementClient(string automationId)
+        {
+            var el = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
+            ctx.Verifier(el != null, $"Badge ItemStatus : AutomationElement {automationId} introuvable");
+            return el!;
+        }
+        static string StatutClient(AutomationElement el)
+            => el.GetCurrentPropertyValue(AutomationElement.ItemStatusProperty) as string ?? string.Empty;
+
+        var elementBoutonBadge = ElementClient("UIA12-BADGE-BTN");
+        ctx.VerifierEgal("3", StatutClient(elementBoutonBadge),
+            "Badge ItemStatus : Button BadgeText=\"3\" non annoncé en ItemStatus");
+        // Aucun enfant orphelin dans l'arbre client : le « 3 »
+        // ne doit exister que comme ItemStatus du bouton.
+        ctx.Verifier(elementBoutonBadge.FindFirst(TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.NameProperty, "3")) == null,
+            "Badge ItemStatus : descendant client nommé « 3 » (doublon d'annonce)");
+
+        // Événement de changement : BadgeText 3 -> 7 lève le
+        // PropertyChanged ItemStatus chez le client attaché.
+        int evStatutBadge = 0;
+        string? dernierStatutBadge = null;
+        AutomationPropertyChangedEventHandler gestionnaireStatut = (s, e) =>
+        {
+            if (e.Property == AutomationElement.ItemStatusProperty)
+            {
+                evStatutBadge++;
+                dernierStatutBadge = e.NewValue as string;
+            }
+        };
+        Automation.AddAutomationPropertyChangedEventHandler(elementBoutonBadge, TreeScope.Element,
+            gestionnaireStatut, AutomationElement.ItemStatusProperty);
+        try
+        {
+            boutonBadge.BadgeText = "7";
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            ctx.Journal($"Badge ItemStatus : événements ItemStatus après BadgeText=7 : {evStatutBadge}, dernier=[{dernierStatutBadge}]");
+            ctx.Verifier(evStatutBadge >= 1, "Badge ItemStatus : aucun événement ItemStatus après changement de BadgeText");
+            ctx.VerifierEgal("7", dernierStatutBadge ?? string.Empty,
+                "Badge ItemStatus : NewValue de l'événement != nouveau badge");
+            ctx.VerifierEgal("7", StatutClient(elementBoutonBadge),
+                "Badge ItemStatus : ItemStatus ne suit pas BadgeText=7");
+        }
+        finally
+        {
+            Automation.RemoveAutomationPropertyChangedEventHandler(elementBoutonBadge, gestionnaireStatut);
+        }
+
+        // Mode point : marqueur neutre localisé, jamais un glyphe.
+        boutonBadge.BadgeText = "";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("notification", StatutClient(elementBoutonBadge),
+            "Badge ItemStatus : point non annoncé « notification »");
+        boutonBadge.Language = System.Windows.Markup.XmlLanguage.GetLanguage("de-DE");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("Benachrichtigung", StatutClient(elementBoutonBadge),
+            "Badge ItemStatus : point non localisé (de-DE attendu « Benachrichtigung »)");
+        boutonBadge.Language = System.Windows.Markup.XmlLanguage.GetLanguage("fr-FR");
+
+        // Badge masqué : aucun statut.
+        boutonBadge.BadgeText = null;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(string.Empty, StatutClient(elementBoutonBadge),
+            "Badge ItemStatus : BadgeText null laisse un ItemStatus");
+
+        // Plafond d'affichage 256, partagé avec le rendu,
+        // paire de substitution jamais cassée.
+        boutonBadge.BadgeText = new string('x', 300);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(256, StatutClient(elementBoutonBadge).Length,
+            "Badge ItemStatus : plafond 256 non appliqué à l'annonce");
+        boutonBadge.BadgeText = new string('x', 255) + "\U0001F600";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(255, StatutClient(elementBoutonBadge).Length,
+            "Badge ItemStatus : paire de substitution cassée au plafond");
+
+        // ItemStatus posé par l'app : prioritaire sur le badge
+        // (l'app donne le sens), badge repris quand il est retiré.
+        boutonBadge.BadgeText = "3";
+        AutomationProperties.SetItemStatus(boutonBadge, "3 non lus");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("3 non lus", StatutClient(elementBoutonBadge),
+            "Badge ItemStatus : ItemStatus posé par l'app non prioritaire");
+        AutomationProperties.SetItemStatus(boutonBadge, string.Empty);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("3", StatutClient(elementBoutonBadge),
+            "Badge ItemStatus : badge non repris après retrait de l'ItemStatus posé");
+
+        // Card : même sémantique, famille groupe.
+        var elementCarteBadge = ElementClient("UIA12-BADGE-CARD");
+        ctx.VerifierEgal("Nouveau", StatutClient(elementCarteBadge),
+            "Badge ItemStatus : Card BadgeText non annoncé");
+        carteBadge.BadgeText = null;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(string.Empty, StatutClient(elementCarteBadge),
+            "Badge ItemStatus : Card BadgeText null laisse un ItemStatus");
+
+        // ListBox : badge du contrôle, puis pastilles d'item.
+        var elementListeBadge = ElementClient("UIA12-BADGE-LIST");
+        ctx.VerifierEgal("2", StatutClient(elementListeBadge),
+            "Badge ItemStatus : ListBox BadgeText non annoncé");
+        AutomationElement ElementItemClient(string nom)
+        {
+            // ListItem + nom : le TextBlock de contenu porte le
+            // même nom, seul l'item porte l'ItemStatus du badge.
+            var el = elementListeBadge.FindFirst(TreeScope.Descendants,
+                new AndCondition(
+                    new PropertyCondition(AutomationElement.NameProperty, nom),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)));
+            ctx.Verifier(el != null, $"Badge ItemStatus : item client « {nom} » introuvable");
+            return el!;
+        }
+        ctx.VerifierEgal("3", StatutClient(ElementItemClient("Alice")),
+            "Badge ItemStatus : pastille d'item Alice non annoncée");
+        ctx.VerifierEgal(string.Empty, StatutClient(ElementItemClient("Bob")),
+            "Badge ItemStatus : item sans pastille (null) annonce un statut");
+        ctx.VerifierEgal("0", StatutClient(ElementItemClient("Chloé")),
+            "Badge ItemStatus : pastille d'item « 0 » non annoncée");
+        conversations[0].Badge = "5";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("5", StatutClient(ElementItemClient("Alice")),
+            "Badge ItemStatus : pastille d'item ne suit pas INPC (3 -> 5)");
+        conversations[0].Badge = "";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("notification", StatutClient(ElementItemClient("Alice")),
+            "Badge ItemStatus : point d'item non annoncé « notification »");
+        conversations[0].Badge = null;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(string.Empty, StatutClient(ElementItemClient("Alice")),
+            "Badge ItemStatus : pastille d'item retirée laisse un statut");
+
+        ctx.Journal("Expander/Card/Divider/ScrollViewer/Toast/Segmented/Badge : structure UIA OK");
+    }
+
+    // Item de la ListBox du bloc Badge ItemStatus : Badge
+    // suit INPC comme la pastille (null = rien, "" = point).
+    private sealed class ConversationBadge : INotifyPropertyChanged
+    {
+        private string? _badge;
+        public ConversationBadge(string nom, string? badge) { Nom = nom; _badge = badge; }
+        public string Nom { get; }
+        public string? Badge
+        {
+            get => _badge;
+            set
+            {
+                if (_badge == value) return;
+                _badge = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Badge)));
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
     }
 
     private sealed class SourceOuverture : INotifyPropertyChanged
@@ -2045,6 +2340,41 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal(0, combo.SelectedIndex, "ComboBox : Invoke du 1er item n'a pas sélectionné");
         ctx.Verifier(!combo.IsDropDownOpen, "ComboBox : Invoke n'a pas fermé la liste");
+        // Gros ComboBox fermé (résiduels 2026-12-06) :
+        // énumération des peers virtuels + positions en
+        // O(1) (tableau de positions caché, plus de copie
+        // ni d'IndexOf par item lu). Exactitude prouvée
+        // aux bornes et après mutation (invalidation du
+        // cache de positions) ; durée journalisée.
+        var comboGros = new ComboBoxCustom();
+        var itemsGros = new System.Collections.ObjectModel.ObservableCollection<string>();
+        for (int i = 0; i < 5000; i++) itemsGros.Add($"item-{i}");
+        comboGros.ItemsSource = itemsGros;
+        ctx.Zone.Children.Add(comboGros);
+        await ctx.PomperAsync();
+        AutomationPeer peerGros = UiaAide.PeerDe(comboGros);
+        long dureeEnumeration = await ctx.ChronometrerAsync("ComboBox 5000 fermé : énumération + positions", async () =>
+        {
+            var enfantsGros = peerGros.GetChildren()
+                .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+            ctx.VerifierEgal(5000, enfantsGros.Count, "ComboBox 5000 fermé : peers virtuels énumérés");
+            ctx.VerifierEgal(1, enfantsGros[0].GetPositionInSet(), "ComboBox 5000 : PositionInSet du 1er");
+            ctx.VerifierEgal(5000, enfantsGros[4999].GetPositionInSet(), "ComboBox 5000 : PositionInSet du dernier");
+            ctx.VerifierEgal(5000, enfantsGros[4999].GetSizeOfSet(), "ComboBox 5000 : SizeOfSet");
+            ctx.VerifierEgal("item-4999", enfantsGros[4999].GetName(), "ComboBox 5000 : nom du dernier item");
+            await ctx.PomperAsync();
+        });
+        ctx.Journal($"ComboBox 5000 fermé : énumération + positions {dureeEnumeration} ms");
+        ctx.Verifier(dureeEnumeration < 10000,
+            $"ComboBox 5000 fermé : énumération {dureeEnumeration} ms, attendu < 10000 (quadratique suspect)");
+        itemsGros.RemoveAt(0);
+        await ctx.PomperAsync();
+        var enfantsApresRetrait = peerGros.GetChildren()
+            .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+        ctx.VerifierEgal(4999, enfantsApresRetrait.Count, "ComboBox 5000 après retrait : peers énumérés");
+        ctx.VerifierEgal("item-1", enfantsApresRetrait[0].GetName(), "ComboBox 5000 après retrait : 1er item décalé");
+        ctx.VerifierEgal(1, enfantsApresRetrait[0].GetPositionInSet(), "ComboBox 5000 après retrait : PositionInSet recalculée (cache de positions périmé ?)");
+        ctx.VerifierEgal(4999, enfantsApresRetrait[4998].GetSizeOfSet(), "ComboBox 5000 après retrait : SizeOfSet recalculée");
 
         // --- FilePicker : bouton Parcourir atteignable (non invoqué).
         var fichier = new FilePickerCustom();

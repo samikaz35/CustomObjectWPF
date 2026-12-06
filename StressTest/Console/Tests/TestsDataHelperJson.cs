@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using StressConsole.Extractions;
 
 namespace StressConsole.Tests;
@@ -14,6 +15,29 @@ namespace StressConsole.Tests;
 public static class TestsDataHelperJson
 {
     private const string Marqueur = "{\"format\":\"CustomObjectWPF.Data;v1\"";
+
+    // Compte les TraceWarning de rejet DataHelper (borne
+    // dépassée) : le rejet mémoïsé ne doit émettre qu'une
+    // fois par instance de chaîne.
+    private sealed class EcouteurRejets : TraceListener
+    {
+        public int Rejets;
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message) { }
+        public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? message)
+        {
+            if (message != null && message.Contains("rejetée", StringComparison.Ordinal)) Rejets++;
+        }
+        // Trace.TraceWarning(format, args) arrive par CET
+        // overload (le message formaté n'est jamais construit
+        // pour l'overload message) : sans lui, les rejets
+        // émis en format+args sont invisibles (prouvé
+        // 2026-12-06 après régénération des extractions).
+        public override void TraceEvent(TraceEventCache? eventCache, string source, TraceEventType eventType, int id, string? format, params object?[]? args)
+        {
+            if (format != null && format.Contains("rejetée", StringComparison.Ordinal)) Rejets++;
+        }
+    }
 
     private static void VerifierDicosEgaux(
         Dictionary<string, string> attendu, Dictionary<string, string> obtenu, string quoi)
@@ -451,6 +475,42 @@ public static class TestsDataHelperJson
         var (reluGeant, duree) = Cadre.Chronometrer(() => DataHelperExtrait.ParseData(geantJson));
         Cadre.VerifierEgal(0, reluGeant.Count, "JSON de 2M caractères : vide (borne)");
         Cadre.Verifier(duree < 2000, $"JSON 2M rejeté vite : {duree} ms");
+        // Rejet mémoïsé (résiduels 2026-12-06) : la même
+        // instance trop longue relue ne ré-émet pas le
+        // TraceWarning et rend le même dictionnaire caché
+        // (avant : warning à chaque Get, spam sur Data
+        // hostile relu en boucle). Une NOUVELLE instance
+        // égale repart pour un warning (clé = instance).
+        var ecouteur = new EcouteurRejets();
+        Trace.Listeners.Add(ecouteur);
+        try
+        {
+            string tropLongue = new string('q', 1_000_001);
+            var rejete1 = DataHelperExtrait.ParseData(tropLongue);
+            var rejete2 = DataHelperExtrait.ParseData(tropLongue);
+            Cadre.Verifier(ReferenceEquals(rejete1, rejete2),
+                "Rejet mémoïsé : même instance trop longue = même dictionnaire vide caché");
+            Cadre.VerifierEgal(0, rejete2.Count, "Rejet mémoïsé : dictionnaire vide");
+            Cadre.VerifierEgal(1, ecouteur.Rejets,
+                $"Rejet mémoïsé : TraceWarning émis {ecouteur.Rejets} fois pour 2 lectures de la même instance, attendu 1");
+            Cadre.VerifierEgal(null, DataHelperExtrait.GetDataValue(tropLongue, "k"),
+                "Rejet mémoïsé : GetDataValue null sur chaîne trop longue");
+            Cadre.VerifierEgal(1, ecouteur.Rejets,
+                "Rejet mémoïsé : GetDataValue ne ré-émet pas le TraceWarning");
+            string tropLongue2 = new string('q', 1_000_001);
+            DataHelperExtrait.ParseData(tropLongue2);
+            Cadre.VerifierEgal(2, ecouteur.Rejets,
+                "Rejet mémoïsé : une nouvelle instance égale émet son propre TraceWarning");
+            // Blanc mémoïsé : même instance = même dictionnaire.
+            string blanc = new string(' ', 999_999);
+            Cadre.Verifier(ReferenceEquals(
+                    DataHelperExtrait.ParseData(blanc), DataHelperExtrait.ParseData(blanc)),
+                "Blanc mémoïsé : même instance de blanc = dictionnaire caché (pas de re-balayage)");
+        }
+        finally
+        {
+            Trace.Listeners.Remove(ecouteur);
+        }
     }
 
     // ----------------------------------------------------------------

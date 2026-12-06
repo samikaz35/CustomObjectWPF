@@ -1045,6 +1045,12 @@ public sealed class ValProgressSansCoercition : ScenarioBase
     // environnemental, pas une régression. Seuil
     // conservé ; re-mesure Release isolée au round 5
     // si le brut reste marginal.
+    // Audit SeuilLentMs 2026-12-06 (complément) : totaux
+    // récents 468-708 ms, sous le seuil — le dépassement
+    // du round 4 reste environnemental. Coût dominant à
+    // nommer au prochain run : chronos par section (cas
+    // ProgressBar, cas Circular, géométrie extrême)
+    // ajoutés ci-dessous. Seuil 2 000 conservé.
     public override long SeuilLentMs => 2000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ProgressBar/Circular : Value coercée (NaN, hors bornes, bornes inversées)";
@@ -1057,6 +1063,16 @@ public sealed class ValProgressSansCoercition : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -1142,10 +1158,12 @@ public sealed class ValProgressSansCoercition : ScenarioBase
         Tester("ProgressBar", v => barre.Value = v, () => barre.Value,
             v => barre.Minimum = v, () => barre.Minimum,
             v => barre.Maximum = v, () => barre.Maximum);
+        ChronoAudit("Cas ProgressBar (coercitions)");
         await ctx.PomperAsync();
         Tester("Circular", v => anneau.Value = v, () => anneau.Value,
             v => anneau.Minimum = v, () => anneau.Minimum,
             v => anneau.Maximum = v, () => anneau.Maximum);
+        ChronoAudit("Cas Circular (coercitions)");
         await ctx.PomperAsync();
 
         // ValueChanged : une fois par changement effectif.
@@ -1165,6 +1183,7 @@ public sealed class ValProgressSansCoercition : ScenarioBase
         }
         barre.IsIndeterminate = false; anneau.IsIndeterminate = false;
 
+        ChronoAudit("ValueChanged + indéterminé martelé");
         // Géométrie extrême.
         barre.BarHeight = double.NaN;
         Exiger(barre.BarHeight == 18.0, $"BarHeight=NaN : relu {barre.BarHeight}, attendu 18 (coercition)");
@@ -1194,6 +1213,7 @@ public sealed class ValProgressSansCoercition : ScenarioBase
         }
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1213,10 +1233,26 @@ public sealed class ValPaginationBornes : ScenarioBase
         "boutons numérotés exact, reconstruction de 1000 boutons chronométrée.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : chronos mesurés —
+    // TotalPages=100000 + layout 163-405 ms, saut page
+    // 50000 168-295 ms ; stabilité cadre 1 200 ms par
+    // construction ; total 2 516-5 923 ms. Le solde (poses
+    // extrêmes répétées) est nommé par les chronos
+    // ci-dessous. Seuil 8 000 = max mesuré + marge ~35 %.
     public override long SeuilLentMs => 8000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
         void Bornes(PaginationCustom p, string etape)
@@ -1262,6 +1298,7 @@ public sealed class ValPaginationBornes : ScenarioBase
                 && Math.Abs(pg.ActualWidth - largeurPg0) < 0.5,
                 $"Cadre lumineux instable à taille constante : cadre {largeurCadre0} -> {cadre?.ActualWidth}, contrôle {largeurPg0} -> {pg.ActualWidth} (rétroaction de layout)");
             ctx.Journal($"VAL-06 stabilité cadre : {largeurCadre0} px constant sur 1,2 s.");
+            ChronoAudit("Poses extrêmes + stabilité cadre 1,2 s");
         }
 
         // Reposer la même page : aucun événement.
@@ -1356,6 +1393,7 @@ public sealed class ValPaginationBornes : ScenarioBase
         Exiger(BoutonsNumerotes(pg) == 100, $"MaxVisiblePages=1000 : {BoutonsNumerotes(pg)} boutons numérotés, attendu 100 (plafond v59)");
         Exiger(dureeSaut < 3000, $"Rebuild 100 boutons : {dureeSaut} ms, attendu < 3000 ms");
         ctx.Journal($"Durées : pose 100000 pages {dureePose} ms, saut page {dureeSaut} ms");
+        ChronoAudit("TotalPages=100000 + saut page (chronos fins ci-dessus)");
 
         pg.MaxVisiblePages = 5;
         pg.TotalPages = int.MaxValue;
@@ -1386,6 +1424,7 @@ public sealed class ValPaginationBornes : ScenarioBase
         Bornes(pg, "C26");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1588,6 +1627,14 @@ public sealed class ValComboItemsSource : ScenarioBase
         "cache vidé, sélection effacée, aucune exception propagée), ItemsSource = chaîne (IEnumerable<char>).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : pose synchrone des
+    // 50 000 items mesurée 3 ms, mais pompe après pose
+    // mesurée 57 540 ms (journal 20261206-084834) et GEL
+    // aux runs récents. Dominant mesuré : le layout/
+    // génération après pose — c'est le gel connu VAL-08
+    // (triage en cours), pas un coût inhérent. Seuil
+    // 10 000 conservé comme porte anti-gel : tout
+    // dépassement signale le bug, pas une lenteur admise.
     public override long SeuilLentMs => 10000;
 
     // Conteneurs réellement générés dans le panneau de la
@@ -1857,6 +1904,12 @@ public sealed class ValListBoxGros : ScenarioBase
         "retrait d'un item sélectionné, ItemBadgeTextPath invalide et imbriqué.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : 1 000 ajouts
+    // SelectedItems mesurés 531-2 040 ms (dominant) ;
+    // ItemsSource 50 000 items 14-16 ms, ScrollIntoView
+    // 12-47 ms (virtualisation prouvée). Total max
+    // 3 586 ms. Seuil 10 000 sans mesure à l'appui (×2,8
+    // le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -2010,10 +2063,26 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
 
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : 50 frappes sur
+    // 20 000 items mesurées 1 596-4 785 ms (dominant :
+    // filtrage par frappe) ; total 3 074-10 737 ms, le
+    // solde étant les sections suivantes — nommé par le
+    // chrono de reste ci-dessous. Seuil 8 000 conservé :
+    // les dépassements passés viennent du solde, à nommer.
     public override long SeuilLentMs => 8000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -2037,6 +2106,7 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
                 if (i % 10 == 0) ctx.Annulation.ThrowIfCancellationRequested();
             }
         });
+        ChronoAudit("50 frappes sur 20 000 items (chrono fin ci-dessus)");
         ctx.Journal($"Frappe rapide : {dureeFrappe} ms pour 50 changements (20000 items, réflexion par item)");
         Exiger(dureeFrappe < 10000, $"Frappe rapide : {dureeFrappe} ms pour 50 changements, attendu < 10000 ms");
 
@@ -2160,6 +2230,7 @@ public sealed class ValAutoCompleteFrappe : ScenarioBase
             $"Remplacement pendant ouverture : {liste?.Items.Count} suggestions pour filtre « Pomme », attendu 0");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -2836,10 +2907,28 @@ public sealed class ValTagBoxPerf : ScenarioBase
         "événements toujours un par un). Durées et comptes d'événements vérifiés.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : pose de 1 000 tags +
+    // layout mesurée 1 781-4 125 ms, AddTagsFromText
+    // 2 129-6 379 ms (dominants : construction des
+    // pastilles + layout WrapPanel) ; Remove/TryAdd en
+    // rafale 98-276 ms. Totaux récents 6 059-6 765 ms.
+    // Seuil 8 000 = max récent + marge ~18 %, conservé ;
+    // le gel historique (63 106 ms, round 1) reste le
+    // signal que la porte doit attraper.
     public override long SeuilLentMs => 8000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -2910,6 +2999,7 @@ public sealed class ValTagBoxPerf : ScenarioBase
             retourLot = tb.AddTagsFromText(lotTexte);
             await ctx.PomperAsync();
         });
+        ChronoAudit("Pose/Remove/TryAdd/AddTagsFromText (chronos fins ci-dessus)");
         ctx.Journal($"Lot 1000 : retour {retourLot}, {dureeLot} ms, TagsChanged {changements}, total {tb.Tags.Count} (TryAddTag un par un : {dureeAjout} ms)");
         Exiger(retourLot == 1000 && tb.Tags.Count == 1000,
             $"Lot 1000 : retour {retourLot}/total {tb.Tags.Count}, attendu 1000/1000");
@@ -2922,6 +3012,7 @@ public sealed class ValTagBoxPerf : ScenarioBase
                 $"Rendu lot 1000 : {panneau.Children.Count} enfants, attendu 1001");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -3407,10 +3498,25 @@ public sealed class ValTabControlRetraits : ScenarioBase
         "absent, SelectionChanged compté, TabHeight/TabFontSize/TabSpacing NaN.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : ajout de 200 onglets
+    // + layout mesuré 372-1 649 ms ; total 660-4 417 ms.
+    // Dominant à nommer au prochain run : retraits
+    // (onglet sélectionné, vidages) et ré-ajouts — chrono
+    // de reste ajouté ci-dessous. Seuil 8 000 conservé
     public override long SeuilLentMs => 8000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
         void Coherence(TabControlCustom t, string etape)
@@ -3443,6 +3549,7 @@ public sealed class ValTabControlRetraits : ScenarioBase
                 tc.Items.Add(new TabItem { Header = $"Onglet {i}", Content = new TextBlock { Text = $"Contenu {i}" } });
             await ctx.PomperAsync();
         });
+        ChronoAudit("Ajout 200 onglets + layout (chrono fin ci-dessus)");
         Exiger(tc.Items.Count == 200, $"Ajout : {tc.Items.Count} onglets, attendu 200");
         Exiger(dureeAjout < 5000, $"Ajout 200 onglets : {dureeAjout} ms, attendu < 5000 ms");
         Coherence(tc, "Après ajout");
@@ -3549,6 +3656,7 @@ public sealed class ValTabControlRetraits : ScenarioBase
         }
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -5182,6 +5290,12 @@ public sealed class ValForceMotDePasseUnicode : ScenarioBase
     // environnemental, pas une régression. Seuil
     // conservé ; re-mesure Release isolée au round 5
     // si le brut reste marginal.
+    // Audit SeuilLentMs 2026-12-06 (complément) : totaux
+    // récents 131-420 ms, très sous le seuil — le
+    // dépassement du round 4 reste environnemental. Coût
+    // dominant à nommer au prochain run : chrono de la
+    // boucle des 8 cas ajouté ci-dessous. Seuil 2 000
+    // conservé.
     public override long SeuilLentMs => 2000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "Force mot de passe : accents, emoji, scalaires Unicode";
@@ -5193,6 +5307,16 @@ public sealed class ValForceMotDePasseUnicode : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -5216,11 +5340,13 @@ public sealed class ValForceMotDePasseUnicode : ScenarioBase
             reveal.Password = mdp;
             await ctx.PomperAsync();
             ctx.Journal($"« {mdp} » ({note}) → Strength {reveal.Strength}");
+            ChronoAudit($"Cas « {note} » (pose + pompe)");
             Exiger(reveal.Strength == attendu,
                 $"Force « {mdp} » ({note}) : relu {reveal.Strength}, attendu {attendu}");
         }
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 

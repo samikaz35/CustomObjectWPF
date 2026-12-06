@@ -501,7 +501,7 @@ public class ToastCustom : Control
             nameof(ProgressBarCornerRadius),
             typeof(CornerRadius),
             typeof(ToastCustom),
-            new PropertyMetadata(new CornerRadius(2)));
+            new PropertyMetadata(new CornerRadius(2), null, CoerceCornerRadius));
 
     /// <summary>
     /// Arrondit les coins du toast. Défaut : 8 (coins légèrement
@@ -512,7 +512,16 @@ public class ToastCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(ToastCustom),
-            new PropertyMetadata(new CornerRadius(8)));
+            new PropertyMetadata(new CornerRadius(8), null, CoerceCornerRadius));
+    // Coercition des coins (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec les
+    // contrôles déjà coercés) : rayons NaN/infinis/négatifs
+    // assainis par BornesSecurite.CoinsSurs.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        return baseValue is CornerRadius coins ? BornesSecurite.CoinsSurs(coins) : baseValue;
+    }
+
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -612,7 +621,12 @@ public class ToastCustom : Control
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ToastCustom control) control.RefreshBadge();
+        if (d is ToastCustom control)
+        {
+            control.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(control, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     #endregion
@@ -2345,6 +2359,27 @@ public sealed class ToastCustomAutomationPeer : FrameworkElementAutomationPeer, 
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as ToastCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     private ToastCustom Controle => (ToastCustom)Owner;
 

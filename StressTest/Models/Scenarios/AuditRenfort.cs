@@ -818,7 +818,8 @@ public sealed class ValTracesDataPropres : ScenarioBase
         "ItemTemplate avec changements de sélection (zéro trace), sélecteur consommateur " +
         "dynamique honoré par le contenu sélectionné sans changement de sélection, TabControl " +
         "ItemsSource de TabItems (zéro Error 26), Expander HeaderTemplate/ContentTemplate " +
-        "dynamiques (zéro trace).";
+        "dynamiques (zéro trace), TabItem explicite HeaderTemplate dynamique pose/retrait " +
+        "(zéro trace, gardé retiré avant le template puis reposé).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -1185,6 +1186,161 @@ public sealed class ValTracesDataPropres : ScenarioBase
             ctx.Verifier(textesExpander2.Contains("titre") && textesExpander2.Contains("texte"),
                 $"Expander templates retirés : textes [{string.Join(" | ", textesExpander2)}]");
             VerifierSansTrace("Expander templates retirés");
+
+            // 13) TabItem explicite : HeaderTemplate
+            // dynamique (résiduels 2026-12-06). Avant : le
+            // descripteur retirait le gardé après la
+            // propagation de liaison — une trace Error 25
+            // par pose. La coercition pré-commit retire le
+            // gardé avant le commit : zéro trace, le
+            // template gagne ; retiré, le gardé est reposé
+            // et l'en-tête gardé revient, zéro trace.
+            var ongletsDyn = new TabControlCustom { Width = 300, Height = 140 };
+            var ongletDyn = new TabItem { Header = "dyn", Content = "page dyn" };
+            ongletsDyn.Items.Add(ongletDyn);
+            ongletsDyn.Items.Add(new TabItem { Header = "fixe", Content = "page fixe" });
+            ctx.Zone.Children.Add(ongletsDyn);
+            await ctx.PomperAsync();
+            ongletsDyn.Measure(new Size(300, 140));
+            ongletsDyn.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(ongletsDyn).Select(x => x.Text).Contains("dyn"),
+                "TabItem dynamique : en-tête gardé initial absent");
+            VerifierSansTrace("TabItem dynamique initial");
+            var texteEnteteOnglet = new FrameworkElementFactory(typeof(TextBlock));
+            texteEnteteOnglet.SetValue(TextBlock.TextProperty, "modele-onglet");
+            var modeleEnteteOnglet = new DataTemplate { VisualTree = texteEnteteOnglet };
+            modeleEnteteOnglet.Seal();
+            ongletDyn.HeaderTemplate = modeleEnteteOnglet;
+            await ctx.PomperAsync();
+            ongletsDyn.Measure(new Size(300, 140));
+            ongletsDyn.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(ongletsDyn).Select(x => x.Text).Contains("modele-onglet"),
+                "TabItem dynamique : HeaderTemplate dynamique non appliqué");
+            ctx.Verifier(ongletDyn.HeaderTemplateSelector == null,
+                $"TabItem dynamique : sélecteur gardé non retiré avant le template (relu {ongletDyn.HeaderTemplateSelector?.GetType().Name ?? "null"})");
+            VerifierSansTrace("TabItem HeaderTemplate dynamique");
+            ongletDyn.HeaderTemplate = null;
+            await ctx.PomperAsync();
+            ongletsDyn.Measure(new Size(300, 140));
+            ongletsDyn.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            ctx.Verifier(ongletDyn.HeaderTemplateSelector?.GetType().Name == "SelecteurTexteAfficheGarde",
+                $"TabItem dynamique : sélecteur gardé non reposé après retrait du template (relu {ongletDyn.HeaderTemplateSelector?.GetType().Name ?? "null"})");
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(ongletsDyn).Select(x => x.Text).Contains("dyn"),
+                "TabItem dynamique : en-tête gardé absent après retrait du template");
+            VerifierSansTrace("TabItem HeaderTemplate retiré");
+
+            // 13) Repose du gardé après exception consommateur
+            // (re-vérification 2026-12-06) : SansSelecteurGarde
+            // reposait le gardé après action() dans le try —
+            // un handler SelectionChanged qui lève pendant la
+            // mise à jour native laissait le sélecteur retiré
+            // et les en-têtes générés sans garde hostile.
+            var ongletsEx = new TabControlCustom
+            {
+                Width = 300,
+                Height = 160,
+                ItemTemplate = modele,
+                ItemsSource = new List<object>
+                {
+                    new ValCategorie { Id = 1, Nom = "un" },
+                    new ValCategorie { Id = 2, Nom = "deux" },
+                },
+            };
+            ctx.Zone.Children.Add(ongletsEx);
+            await ctx.PomperAsync();
+            bool leve = false;
+            void HandlerLevant(object? s2, SelectionChangedEventArgs e2)
+            {
+                if (!leve) { leve = true; throw new InvalidOperationException("handler consommateur (filet S1)"); }
+            }
+            ongletsEx.SelectionChanged += HandlerLevant;
+            try { ongletsEx.SelectedIndex = 1; }
+            catch (InvalidOperationException) { /* attendu : le handler lève */ }
+            ongletsEx.SelectionChanged -= HandlerLevant;
+            await ctx.PomperAsync();
+            ctx.Verifier(leve, "TabControl exception handler : le handler n'a pas levé (filet inopérant)");
+            ctx.Verifier(ongletsEx.ItemTemplateSelector != null,
+                "TabControl exception handler : sélecteur gardé non reposé après l'exception (en-têtes sans garde)");
+            ongletsEx.SelectedIndex = 0;
+            await ctx.PomperAsync();
+            VerifierSansTrace("TabControl exception handler");
+
+            // 14) DMP hostile + ItemTemplate consommateur
+            // (re-vérification 2026-12-06) : parité native —
+            // le template consommateur gagne et ses bindings
+            // évaluent l'item brut (traces de binding
+            // possibles, bornées ici). Le filet prouve :
+            // aucun crash, conteneurs générés, item normal
+            // rendu, durée de mesure bornée (pas de boucle
+            // de layout type L2A-02).
+            var listeHostileModele = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                DisplayMemberPath = "Nom",
+                ItemTemplate = modele,
+                ItemsSource = new List<object>
+                {
+                    new DicoHostileAudit(),
+                    new ValCategorie { Id = 3, Nom = "trois" },
+                },
+            };
+            ctx.Zone.Children.Add(listeHostileModele);
+            await ctx.PomperAsync();
+            long mesureHostile = ctx.Chronometrer("Mesure DMP hostile + ItemTemplate", () =>
+            {
+                listeHostileModele.Measure(new Size(300, 120));
+                listeHostileModele.Arrange(new Rect(0, 0, 300, 120));
+            });
+            await ctx.PomperAsync();
+            List<string> textesHostile = ValAide.TrouverTous<TextBlock>(listeHostileModele).Select(x => x.Text).ToList();
+            ctx.Journal($"DMP hostile + ItemTemplate : mesure {mesureHostile} ms, traces binding {ecouteur.Erreurs.Count - repere}, textes [{string.Join(" | ", textesHostile)}]");
+            ctx.Verifier(textesHostile.Contains("M:trois"),
+                $"DMP hostile + ItemTemplate : item normal non rendu, textes [{string.Join(" | ", textesHostile)}]");
+            ctx.Verifier(mesureHostile < 5000,
+                $"DMP hostile + ItemTemplate : mesure {mesureHostile} ms, attendu < 5000 (boucle de layout ?)");
+            repere = ecouteur.Erreurs.Count;
+
+            // 15) Sélecteur de Style appliqué après le
+            // premier OnApplyTemplate (re-vérification
+            // 2026-12-06) : le gardé posé par
+            // SetCurrentValue masquait un
+            // ItemTemplateSelector venu d'un Style posé
+            // ensuite (swap de Style) — aucun callback ne
+            // le révélait et le rendu restait le texte
+            // gardé. La sonde doit laisser le sélecteur de
+            // style gagner.
+            var selecteurStyle = new SelecteurPrefixeAudit();
+            var listeStyle = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                ItemsSource = new List<object>
+                {
+                    new ValCategorie { Id = 1, Nom = "un" },
+                    new ValCategorie { Id = 2, Nom = "deux" },
+                },
+            };
+            ctx.Zone.Children.Add(listeStyle);
+            await ctx.PomperAsync();
+            listeStyle.Measure(new Size(300, 120));
+            listeStyle.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            var styleSelecteur = new Style(typeof(ListBoxCustom));
+            styleSelecteur.Setters.Add(new Setter(
+                ItemsControl.ItemTemplateSelectorProperty, selecteurStyle));
+            listeStyle.Style = styleSelecteur;
+            await ctx.PomperAsync();
+            listeStyle.Measure(new Size(300, 120));
+            listeStyle.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            List<string> textesStyle = ValAide.TrouverTous<TextBlock>(listeStyle).Select(x => x.Text).ToList();
+            ctx.Verifier(textesStyle.Contains("SEL:un") && textesStyle.Contains("SEL:deux"),
+                $"ListBox sélecteur de Style après chargement : rendu gardé au lieu du style, textes [{string.Join(" | ", textesStyle)}]");
+            VerifierSansTrace("ListBox sélecteur de Style");
         }
         finally
         {

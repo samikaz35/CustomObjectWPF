@@ -232,6 +232,7 @@ internal static class StringTable
         { "ColorPicker_FieldButton", "Choisir une couleur" },
         { "RangeSlider_LowerThumb", "Borne basse" },
         { "RangeSlider_UpperThumb", "Borne haute" },
+        { "Badge_Dot", "notification" },
     };
 
     private static readonly Dictionary<string, string> En = new()
@@ -307,6 +308,7 @@ internal static class StringTable
         { "ColorPicker_FieldButton", "Choose a color" },
         { "RangeSlider_LowerThumb", "Lower bound" },
         { "RangeSlider_UpperThumb", "Upper bound" },
+        { "Badge_Dot", "notification" },
     };
 
     private static readonly Dictionary<string, string> De = new()
@@ -382,6 +384,7 @@ internal static class StringTable
         { "ColorPicker_FieldButton", "Farbe auswählen" },
         { "RangeSlider_LowerThumb", "Untere Grenze" },
         { "RangeSlider_UpperThumb", "Obere Grenze" },
+        { "Badge_Dot", "Benachrichtigung" },
     };
 
     private static readonly Dictionary<string, string> Es = new()
@@ -457,6 +460,7 @@ internal static class StringTable
         { "ColorPicker_FieldButton", "Elegir un color" },
         { "RangeSlider_LowerThumb", "Límite inferior" },
         { "RangeSlider_UpperThumb", "Límite superior" },
+        { "Badge_Dot", "notificación" },
     };
 
     /// <summary>

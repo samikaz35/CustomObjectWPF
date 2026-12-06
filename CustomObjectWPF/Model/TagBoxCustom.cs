@@ -558,7 +558,12 @@ public class TagBoxCustom : Control
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is TagBoxCustom control) control.RefreshBadge();
+        if (d is TagBoxCustom control)
+        {
+            control.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(control, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     // ---- Scrollbar du champ (nouveau v53, P30) : les 12
@@ -629,7 +634,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarWidth),
             typeof(double),
             typeof(TagBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth, null, CoerceScrollBarWidth));
 
     /// <summary>
     /// Coins arrondis de la pastille de la scrollbar du champ de tags. Défaut : 6
@@ -640,7 +645,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarCornerRadius),
             typeof(CornerRadius),
             typeof(TagBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius, null, CoerceCoins));
 
     /// <summary>
     /// Opacité de la scrollbar du champ de tags (0 =
@@ -652,7 +657,26 @@ public class TagBoxCustom : Control
             nameof(ScrollBarOpacity),
             typeof(double),
             typeof(TagBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity, null, CoerceScrollBarOpacity));
+
+    // Coercitions de taille/opacité (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec
+    // ScrollViewerCustom/AutoCompleteBoxCustom/SearchBoxCustom) :
+    // sans elles, NaN/infini/extrêmes restaient en valeur
+    // effective et ne retombaient que par la coercition du
+    // ScrollViewer interne du template.
+    private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
+    }
+
+    private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+    }
+
 
     /// <summary>
     /// Affiche des flèches aux deux bouts de la scrollbar du champ de tags (haut /
@@ -677,7 +701,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarTrackCornerRadius),
             typeof(CornerRadius),
             typeof(TagBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius, null, CoerceCoins));
 
     /// <summary>
     /// Fond des flèches de la scrollbar du champ de tags (quand
@@ -713,6 +737,27 @@ public class TagBoxCustom : Control
             typeof(Brush),
             typeof(TagBoxCustom),
             new PropertyMetadata(null));
+
+    /// <summary>
+    /// L'arbitrage molette maison de la zone des pastilles
+    /// est-il actif ? Vrai par défaut (comportement actuel,
+    /// nouveau v59) : transmise au ScrollViewerCustom interne
+    /// (PART_TagsScroll, comme les 12 propriétés ScrollBar*), la
+    /// molette défile les pastilles en tunnel (lignes par cran,
+    /// Shift+molette horizontal, relais à la page aux bouts).
+    /// Faux : notre interception tunnel ne fait rien et le
+    /// comportement natif de base s'applique — la zone défile en
+    /// bulle comme un ScrollViewer WPF plain (molette verticale
+    /// seulement, événement consommé aux bouts). L'opt-out vise
+    /// notre arbitrage tunnel, pas le défilement natif des
+    /// pastilles.
+    /// </summary>
+    public static readonly DependencyProperty WheelScrollEnabledProperty =
+        DependencyProperty.Register(
+            nameof(WheelScrollEnabled),
+            typeof(bool),
+            typeof(TagBoxCustom),
+            new PropertyMetadata(true));
 
 
     #endregion
@@ -1096,6 +1141,15 @@ public class TagBoxCustom : Control
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
+    /// <summary>L'arbitrage molette maison de la zone des pastilles est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF des pastilles.</summary>
+    [Category("Comportement")]
+    [Description("L'arbitrage molette maison de la zone des pastilles est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF des pastilles.")]
+    public bool WheelScrollEnabled
+    {
+        get => (bool)GetValue(WheelScrollEnabledProperty);
+        set => SetValue(WheelScrollEnabledProperty, value);
+    }
+
     #endregion
 
     #region Constructeur
@@ -1148,8 +1202,9 @@ public class TagBoxCustom : Control
         // IsTabStop vrai, Shift+Tab depuis le champ interne
         // ramenait le focus sur le contrôle, aussitôt redirigé
         // vers le champ — l'utilisateur clavier ne pouvait
-        // plus sortir du TagBox vers l'arrière. Tab va droit
-        // au champ interne ; Focus() programmatique continue
+        // plus sortir du TagBox vers l'arrière. Tab va à la
+        // pastille arrêt Tab (D18) puis au champ, ou droit au
+        // champ sans pastille ; Focus() programmatique continue
         // de marcher (Focusable vrai) et est redirigé.
         IsTabStop = false;
 
@@ -1567,6 +1622,10 @@ public class TagBoxCustom : Control
         }
     }
 
+    // Remove hostile du manager : abonnement faible
+    // persistant (voir ComboBoxCustom).
+    private bool _desabonnementEchoue;
+
     private void DesabonnerTags()
     {
         if (_collectionTags != null && _tagsAbonnee)
@@ -1575,9 +1634,10 @@ public class TagBoxCustom : Control
             {
                 System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
                     _collectionTags, Tags_CollectionChanged);
+                _tagsAbonnee = false;
+                _desabonnementEchoue = false;
             }
-            catch { /* désabonnement hostile ignoré : le manager faible ne retient pas le contrôle */ }
-            _tagsAbonnee = false;
+            catch { _desabonnementEchoue = true; }
         }
     }
 
@@ -1586,7 +1646,7 @@ public class TagBoxCustom : Control
 
     private void OnLoadedReabonnerTags(object sender, RoutedEventArgs e)
     {
-        if (_tagsAbonnee) return;
+        if (_tagsAbonnee && !_desabonnementEchoue) return;
         // Re-dérivation (re-vérification INCC faible,
         // harmonisation RA5.8) : si la référence a été perdue
         // (abonnement raté), la resynchronisation ci-dessous
@@ -1690,9 +1750,26 @@ public class TagBoxCustom : Control
         // hostile) lèverait chaque événement deux fois.
         // Émetteur null toléré.
         if (sender != null && !ReferenceEquals(sender, Tags)) return;
+        // Abonnement persistant (Remove hostile) : hors
+        // arbre, absorber (resync au Loaded).
+        if (_desabonnementEchoue && !IsLoaded) return;
+        // Garde de cohérence (re-vérification 2026-12-06,
+        // même patron que ComboBoxCustom) : une source qui
+        // réutilise la même instance d'arguments pour deux
+        // changements réels ne doit pas voir le second avalé
+        // par la déduplication — si le miroir ne compte plus
+        // comme la collection, ce n'est pas une double
+        // livraison, on traite.
+        // Cohérence par séquence, pas seulement par compte
+        // (re-vérification 2026-12-06) : une instance
+        // d'arguments réutilisée pour un changement à
+        // compte net nul (remplacement même nombre) passait
+        // la garde de compte et le second changement était
+        // avalé, miroir périmé en silence.
         if (_dernierEvenementTraite != null
             && _dernierEvenementTraite.TryGetTarget(out NotifyCollectionChangedEventArgs? dernierEvenement)
-            && ReferenceEquals(dernierEvenement, e))
+            && ReferenceEquals(dernierEvenement, e)
+            && (Tags == null || _contenuPrecedent.SequenceEqual(Tags)))
             return;
         _dernierEvenementTraite = new WeakReference<NotifyCollectionChangedEventArgs>(e);
         int generation = ++_generationChangements;
@@ -1999,6 +2076,11 @@ public class TagBoxCustom : Control
     /// synchrone sur le Dispatcher du contrôle et le retour
     /// est celui du vrai ajout ; Dispatcher en arrêt =
     /// faux (TraceWarning), jamais d'exception inter-thread.
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public bool TryAddTag(string? texte)
         => RenvoiUI.Executer(this, () => TryAddTagCore(texte), false, "TagBoxCustom.TryAddTag");
@@ -2135,6 +2217,11 @@ public class TagBoxCustom : Control
     /// du contrôle (le compte rendu est celui du vrai lot,
     /// pastilles reconstruites une fois, sur le thread
     /// d'interface) ; Dispatcher en arrêt = 0 (TraceWarning).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public int AddTagsFromText(string? texte)
         => RenvoiUI.Executer(this, () => AddTagsFromTextCore(texte), 0, "TagBoxCustom.AddTagsFromText");
@@ -2259,6 +2346,11 @@ public class TagBoxCustom : Control
     /// thread d'interface.) Appelable depuis n'importe quel
     /// thread (TPL-10) : renvoi synchrone, retour du vrai
     /// retrait ; Dispatcher en arrêt = faux (TraceWarning).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public bool RemoveTag(string tag)
         => RenvoiUI.Executer(this, () => RemoveTagCore(tag), false, "TagBoxCustom.RemoveTag");
@@ -2433,6 +2525,24 @@ public class TagBoxCustom : Control
             // sans TextEditor, fonctionnait). Le handler
             // ne traite que les frappes dont la source est
             // le champ (les pastilles ont leur handler).
+            // Pas de handledEventsToo, délibérément
+            // (résiduels 2026-12-06) : un ancêtre
+            // consommateur qui marque PreviewTextInput
+            // comme traité bloque la validation virgule —
+            // c'est la parité native, pas un trou. Marquer
+            // PreviewTextInput Handled est le veto
+            // d'entrée canonique de WPF : sur un TextBox
+            // natif, le même ancêtre empêche le caractère
+            // d'entrer (TextCompositionManager ne lève pas
+            // TextInput, le TextEditor n'insère rien).
+            // Respecter le veto donne le même résultat
+            // ici : ni caractère ni tag. Passer en
+            // handledEventsToo ferait valider un tag
+            // contre le veto explicite de l'hôte — une
+            // divergence du natif, pas un correctif.
+            // (Filet TPL-10 : veto ancêtre -> aucun tag,
+            // texte intact ; veto retiré -> la virgule
+            // valide.)
             AddHandler(TextCompositionManager.PreviewTextInputEvent, new TextCompositionEventHandler(InputBox_PreviewTextInput));
             _inputBox.TextChanged += InputBox_TextChanged;
             // Suivi de composition IME (audit v59, voir
@@ -2543,9 +2653,10 @@ public class TagBoxCustom : Control
     // Template du X d'une pastille : ressource XAML
     // TagRemoveButtonTemplate du dictionnaire TagBoxCustom.xaml
     // (bordure transparente + contenu « × »), partagée par tous
-    // les boutons X. Résolue une fois par instance via
-    // TryFindResource (la ressource vit dans le dictionnaire du
-    // contrôle, fusionné par Generic.xaml). Repli : si un style
+    // les boutons X. Résolue une fois par instance en
+    // multi-source (ResoudreRessourcePastille : arbre, template,
+    // style de thème par clé Type ; copie identique dans les
+    // ControlTemplate.Resources). Repli : si un style
     // consommateur remplace le dictionnaire sans fournir la
     // ressource, le même template est construit en code — jamais
     // de crash, rendu identique.
@@ -2562,18 +2673,8 @@ public class TagBoxCustom : Control
     {
         if (_removeButtonTemplate != null) return _removeButtonTemplate;
 
-        // Garde (balayage démarrage 2026-12-06) : ressource
-        // différée consommatrice qui lève = repli code, jamais
-        // une exception pendant OnApplyTemplate/RebuildTags.
-        Controls.ControlTemplate? ressourceTrouvee = null;
-        try
-        {
-            ressourceTrouvee = TryFindResource("TagRemoveButtonTemplate") as Controls.ControlTemplate;
-        }
-        catch
-        {
-            ressourceTrouvee = null;
-        }
+        Controls.ControlTemplate? ressourceTrouvee =
+            ResoudreRessourcePastille("TagRemoveButtonTemplate") as Controls.ControlTemplate;
         if (ressourceTrouvee != null)
         {
             _removeButtonTemplate = ressourceTrouvee;
@@ -2940,22 +3041,14 @@ public class TagBoxCustom : Control
     // dictionnaire TagBoxCustom.xaml (bordure 1 px réservée,
     // transparente au repos ; trigger IsKeyboardFocused ->
     // FocusedBorderBrush, repli BorderBrush, comme le bouton
-    // du FilePicker). Résolu une fois par instance via
-    // TryFindResource ; repli code identique si un style
-    // consommateur retire la ressource (même patron que
-    // RemoveButtonTemplate).
+    // du FilePicker). Résolu une fois par instance en
+    // multi-source (ResoudreRessourcePastille) ; repli code
+    // identique si un style consommateur retire la ressource
+    // (même patron que RemoveButtonTemplate).
     private Style PillStyle()
     {
         if (_pillStyle != null) return _pillStyle;
-        Style? styleTrouve = null;
-        try
-        {
-            styleTrouve = TryFindResource("TagPillStyle") as Style;
-        }
-        catch
-        {
-            styleTrouve = null;
-        }
+        Style? styleTrouve = ResoudreRessourcePastille("TagPillStyle") as Style;
         if (styleTrouve != null)
         {
             _pillStyle = styleTrouve;
@@ -2979,6 +3072,73 @@ public class TagBoxCustom : Control
         style.Triggers.Add(trigger);
         _pillStyle = style;
         return style;
+    }
+
+    // Résolution multi-source des ressources pastille
+    // (re-vérification ressources 2026-12-06) : TryFindResource
+    // depuis le contrôle seul ne voit pas une clé string d'un
+    // dictionnaire de thème (Generic.xaml) hors arbre logique
+    // ou sans fusion Generic dans Application — SystemResources
+    // ne sert que les clés Type/ResourceKey (cause racine
+    // prouvée TPL-13/16, voir ColorPickerCustom). Sans les
+    // sources suivantes, le repli code était pris en silence
+    // chez tout consommateur ThemeInfo seul. Ordre : arbre
+    // (priorité aux surcharges consommateur Application /
+    // fenêtre), panneau des pastilles (dans le template),
+    // ressources du template appliqué, puis style de thème par
+    // clé Type (ressources du style et de son template, en
+    // suivant BasedOn) — y compris avec un template
+    // consommateur. Garde (balayage démarrage 2026-12-06) :
+    // une ressource différée consommatrice qui lève à sa
+    // réalisation = source suivante, jamais une exception
+    // pendant OnApplyTemplate/RebuildTags.
+    private object? ResoudreRessourcePastille(string cle)
+    {
+        object? trouvee;
+        try
+        {
+            trouvee = TryFindResource(cle) ?? _tagsPanel?.TryFindResource(cle);
+        }
+        catch
+        {
+            trouvee = null;
+        }
+        if (trouvee == null && Template?.Resources is ResourceDictionary ressources
+            && ressources.Contains(cle))
+        {
+            trouvee = ressources[cle];
+        }
+        trouvee ??= RessourceStyleTheme(cle);
+        return trouvee;
+    }
+
+    private object? RessourceStyleTheme(string cle)
+    {
+        Style? style;
+        try
+        {
+            style = TryFindResource(typeof(TagBoxCustom)) as Style;
+        }
+        catch
+        {
+            return null;
+        }
+        while (style != null)
+        {
+            if (style.Resources.Contains(cle)) return style.Resources[cle];
+            foreach (SetterBase sb in style.Setters)
+            {
+                if (sb is Setter setter
+                    && setter.Property == Controls.Control.TemplateProperty
+                    && setter.Value is Controls.ControlTemplate tpl
+                    && tpl.Resources.Contains(cle))
+                {
+                    return tpl.Resources[cle];
+                }
+            }
+            style = style.BasedOn;
+        }
+        return null;
     }
 
     // Nombre de pastilles rendues (enfants du panneau hors
@@ -3719,6 +3879,27 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as TagBoxCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

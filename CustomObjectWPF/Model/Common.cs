@@ -11,6 +11,7 @@ using System.Runtime.InteropServices;
 using System.Security;
 using System.Threading;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -45,7 +46,12 @@ public static class NeonHelper
     // que la librairie a elle-même posé.
     private static readonly ConditionalWeakTable<UIElement, DropShadowEffect> EffetsPoses = new();
 
-    /// <summary>ApplyEffect(UIElement, bool, Color, double). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le Dispatcher de la cible (TPL-10).</summary>
+    /// <summary>ApplyEffect(UIElement, bool, Color, double). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le Dispatcher de la cible (TPL-10).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public static void ApplyEffect(UIElement target, bool neon, Color color, double radius)
     {
         if (target == null) return;
@@ -116,6 +122,11 @@ public static class WheelScrollHelper
     /// nom : on descend depuis la racine). racine null : null.
     /// Appelable depuis n'importe quel thread : renvoyé en
     /// synchrone sur le Dispatcher de la racine (TPL-10).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static ScrollViewer? FindInnerScrollViewer(DependencyObject? racine)
     {
@@ -524,6 +535,36 @@ internal static class PinceauHelper
     {
         return Gele((Color)ColorConverter.ConvertFromString(hex));
     }
+
+    // Transfert inter-thread d'un pinceau (re-vérification
+    // 2026-12-06) : un Freezable non gelé créé sur un
+    // thread d'arrière-plan et assigné sur le thread UI
+    // lève InvalidOperationException — le patron naturel
+    // « construire le Theme en arrière-plan puis
+    // RegisterTheme » cassait dans le travail renvoyé.
+    // Pinceau gelé ou du thread courant : tel quel (la
+    // mutation en place continue de se refléter).
+    // Sinon copie gelée (GetAsFrozen, sans geler
+    // l'original) ; repli Clone, puis l'original avec
+    // TraceWarning si les deux échouent.
+    internal static Brush? Transfere(Brush? pinceau)
+    {
+        if (pinceau == null || pinceau.IsFrozen) return pinceau;
+        if (pinceau.Dispatcher == System.Windows.Threading.Dispatcher.CurrentDispatcher)
+            return pinceau;
+        try
+        {
+            if (pinceau.CanFreeze) return (Brush)pinceau.GetAsFrozen();
+        }
+        catch { /* repli Clone ci-dessous */ }
+        try { return (Brush)pinceau.Clone(); }
+        catch
+        {
+            System.Diagnostics.Trace.TraceWarning(
+                "PinceauHelper.Transfere : pinceau inter-thread non transférable, original conservé (la pose peut lever).");
+            return pinceau;
+        }
+    }
 }
 /// <summary>
 /// Coin de la pastille (comme Visibility en WPF : des options
@@ -544,6 +585,69 @@ public enum BadgePosition
     /// <summary>BottomLeft.</summary>
     BottomLeft   // En bas à gauche
 }
+// Pastille de badge Raw-only UIA (décision 19, tranchée
+// par Samuel le 2026-12-06 : ItemStatus). La pastille
+// elle-même reste Raw-only ; son texte est annoncé avec
+// le contrôle hôte par le GetItemStatusCore de son peer
+// (UiaHelper.StatutBadge, HelpersInternes.cs) — jamais
+// en doublon ici. Avant : le Border et le
+// TextBlock ordinaires de CreateBadge sortaient en enfants
+// Custom/Texte orphelins dans la marche visuelle de base
+// (même constat que CircularProgressBar) — un lecteur
+// d'écran rencontrait « 3 » sans contexte, alors que la
+// note annonçait Raw-only (muet). Les peers ci-dessous
+// rendent IsControlElement/IsContentElement faux : la
+// pastille reste dans l'arbre Raw, hors vues Control et
+// Content, sur tous les contrôles (le peer Segmented
+// l'excluait déjà à la main).
+internal sealed class BadgeBorder : Controls.Border
+{
+    protected override AutomationPeer OnCreateAutomationPeer()
+        => new BadgeBorderAutomationPeer(this);
+}
+
+internal sealed class BadgeTextBlock : Controls.TextBlock
+{
+    protected override AutomationPeer OnCreateAutomationPeer()
+        => new BadgeTextAutomationPeer(this);
+}
+
+internal sealed class BadgeBorderAutomationPeer : FrameworkElementAutomationPeer
+{
+    public BadgeBorderAutomationPeer(BadgeBorder owner) : base(owner) { }
+
+    protected override bool IsControlElementCore() => false;
+
+    protected override bool IsContentElementCore() => false;
+
+    // Enfant Raw seulement : le texte du badge, gardé (un
+    // peer ne lève jamais, TPL-05).
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        var enfants = new List<AutomationPeer>();
+        try
+        {
+            if (((BadgeBorder)Owner).Child is UIElement enfant
+                && UIElementAutomationPeer.CreatePeerForElement(enfant) is AutomationPeer peer)
+                enfants.Add(peer);
+        }
+        catch
+        {
+            // Repli : aucun enfant Raw.
+        }
+        return enfants;
+    }
+}
+
+internal sealed class BadgeTextAutomationPeer : TextBlockAutomationPeer
+{
+    public BadgeTextAutomationPeer(BadgeTextBlock owner) : base(owner) { }
+
+    protected override bool IsControlElementCore() => false;
+
+    protected override bool IsContentElementCore() => false;
+}
+
 /// <summary>
 /// Fabrique et entretient la pastille de badge partagée par tous
 /// les contrôles qui exposent BadgeText / BadgeBackground /
@@ -590,7 +694,7 @@ public static class BadgeHelper
     /// </summary>
     public static Controls.Border CreateBadge()
     {
-        var textBlock = new Controls.TextBlock
+        var textBlock = new BadgeTextBlock
         {
             FontSize = 11.0,
             FontWeight = FontWeights.Bold,
@@ -601,7 +705,7 @@ public static class BadgeHelper
             Text = string.Empty
         };
 
-        return new Controls.Border
+        return new BadgeBorder
         {
             Child = textBlock,
             CornerRadius = new CornerRadius(1000),
@@ -630,6 +734,11 @@ public static class BadgeHelper
     /// fond sombre). borderThickness = épaisseur de la bordure
     /// (défaut 2, posé par le DP BadgeBorderThickness). badge null :
     /// ne fait rien (RA6.1 : null check au début du handler).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static void UpdateBadge(Controls.Border badge, string? text, Brush? background, Brush? foreground, Brush? borderBrush, Thickness borderThickness)
     {
@@ -649,8 +758,8 @@ public static class BadgeHelper
         }
 
         badge.Visibility = Visibility.Visible;
-        badge.Background = background ?? RougeBadge;
-        badge.BorderBrush = borderBrush ?? Media.Brushes.White;
+        badge.Background = PinceauHelper.Transfere(background) ?? RougeBadge;
+        badge.BorderBrush = PinceauHelper.Transfere(borderBrush) ?? Media.Brushes.White;
         // Garde géométrique (audit v54, lot G ; audit profond
         // 2026-12-05) : Border.BorderThickness refuse les
         // composantes négatives, NaN et infinies (ValidateValueCallback
@@ -673,7 +782,7 @@ public static class BadgeHelper
         var textBlock = badge.Child as Controls.TextBlock;
         if (textBlock == null)
         {
-            textBlock = new Controls.TextBlock
+            textBlock = new BadgeTextBlock
             {
                 FontSize = 11.0,
                 FontWeight = FontWeights.Bold,
@@ -684,7 +793,7 @@ public static class BadgeHelper
             badge.Child = textBlock;
         }
 
-        textBlock.Foreground = foreground ?? Media.Brushes.White;
+        textBlock.Foreground = PinceauHelper.Transfere(foreground) ?? Media.Brushes.White;
 
         if (text.Length == 0)
         {
@@ -701,20 +810,27 @@ public static class BadgeHelper
             // minimum du mode texte (ils ont pu être écrasés par
             // un passage en mode point juste avant).
             textBlock.Visibility = Visibility.Visible;
-            // Plafond d'affichage (v59, lot 3) : un BadgeText
-            // géant (données hostiles) coûterait un layout démesuré
-            // pour une pastille de notification. Seul le texte
-            // AFFICHÉ est borné à 256 caractères (coupe sans
-            // casser une paire de substitution) ; la valeur de la
-            // propriété BadgeText de l'hôte n'est jamais touchée.
-            textBlock.Text = text.Length <= 256
-                ? text
-                : text.Substring(0, char.IsHighSurrogate(text[255]) ? 255 : 256);
+            textBlock.Text = TexteAfficheBadge(text);
             badge.MinWidth = TextModeMinSize;
             badge.MinHeight = TextModeMinSize;
             badge.Padding = new Thickness(6, 2, 6, 2);
         }
     }
+
+    // Texte AFFICHÉ d'un badge en mode texte (décision 19) :
+    // plafond d'affichage (v59, lot 3) — un BadgeText géant
+    // (données hostiles) coûterait un layout démesuré pour une
+    // pastille de notification. Seul le texte affiché est
+    // borné à 256 caractères (coupe sans casser une paire de
+    // substitution) ; la valeur de la propriété BadgeText de
+    // l'hôte n'est jamais touchée. Source unique du plafond :
+    // UpdateBadgeCore l'affiche, UiaHelper.StatutBadge
+    // l'annonce en ItemStatus — l'annonce dit exactement ce
+    // que l'écran montre.
+    internal static string TexteAfficheBadge(string text)
+        => text.Length <= 256
+            ? text
+            : text.Substring(0, char.IsHighSurrogate(text[255]) ? 255 : 256);
 
     // Côté de bordure sûr pour Border.BorderThickness : fini
     // borné à [0, 10000], non fini -> 0 (voir UpdateBadge).
@@ -729,6 +845,11 @@ public static class BadgeHelper
     /// Ici elle se range après le ContentPresenter, centrée
     /// verticalement, avec 6 px d'espace après le texte. badge
     /// null : ne fait rien.
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static void PositionBadgeInline(Controls.Border badge)
     {
@@ -814,6 +935,11 @@ public static class BadgeHelper
     /// Pastille pas encore parentée (ou parent non-Grid) : span
     /// 99, sans effet hors Grid, correct dès l'ajout à une
     /// grille. badge null : ne fait rien.
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static void PositionBadge(Controls.Border badge, BadgePosition position, double extraOffset = 0)
     {

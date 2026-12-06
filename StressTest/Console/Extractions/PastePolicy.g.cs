@@ -1,14 +1,37 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:5817 le 2026-12-06 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
-// Extrait de RichTextBoxCustom.cs:5834 le 2026-12-06 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
-// Extrait de RichTextBoxCustom.cs:5878 le 2026-12-06 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
-// Extrait de RichTextBoxCustom.cs:5930 le 2026-12-06 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
+// Extrait de Securite.cs:288 le 2026-12-06 — adaptations : verbatim (raison publique du refus, événement PasteRefused v59).
+// Extrait de RichTextBoxCustom.cs:6175 le 2026-12-06 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
+// Extrait de RichTextBoxCustom.cs:6192 le 2026-12-06 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
+// Extrait de RichTextBoxCustom.cs:6236 le 2026-12-06 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
+// Extrait de RichTextBoxCustom.cs:6288 le 2026-12-06 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
 
 #nullable enable
 
 using System;
 
 namespace StressConsole.Extractions;
+public enum PasteRefusedReason
+{
+    /// <summary>
+    /// Le texte résultant dépasserait la capacité du champ
+    /// (MaxLength, sélection remplacée déduite) : refusé en entier
+    /// plutôt que tronqué en silence.
+    /// </summary>
+    FieldCapacity,
+
+    /// <summary>
+    /// Le contenu dépasse un plafond de taille de la librairie
+    /// (plafond global de texte, ou plafond du format collé).
+    /// </summary>
+    GlobalLimit,
+
+    /// <summary>
+    /// Le format collé n'est pas accepté (XAML bloqué par
+    /// AllowXamlPaste, RTF dangereux ou illisible, contenu
+    /// illisible) et aucun format sûr ne reste à insérer.
+    /// </summary>
+    FormatRefused
+}
 public enum PasteAction
     {
         /// <summary>Coller l'objet d'origine tel quel (comportement de base).</summary>
@@ -212,6 +235,67 @@ public static class PastePolicy
             if (prefere == "Xaml") return rtfRefuse || texteRefuse;
             if (prefere == "Rich Text Format") return texteRefuse;
             return false;
+        }
+
+        /// <summary>
+        /// Raison publique d'une décision Reject (événement
+        /// PasteRefused, nouveau v59) : le premier format refusé
+        /// qui explique le rejet, dans l'ordre texte, RTF, image,
+        /// XAML. Une taille connue au-delà du plafond donne
+        /// GlobalLimit ; une taille inconnue (-1 : illisible,
+        /// dangereux, écarté avant lecture complète) donne
+        /// FormatRefused. Sans AllowXamlPaste, le XAML bloqué par
+        /// politique donne FormatRefused sans plafond chiffré
+        /// (capacity = -1). Fonction pure, testée en console.
+        /// </summary>
+        public static PasteRefusedReason RaisonRefus(
+            PasteInput input, PasteDecision decision, bool allowXamlPaste,
+            out long attemptedLength, out long capacity)
+        {
+            if (decision.TextRefusedTooLarge)
+            {
+                long texteMax = Math.Max(
+                    input.HasUnicodeText ? input.UnicodeTextChars : -1,
+                    input.HasText ? input.TextChars : -1);
+                attemptedLength = texteMax;
+                capacity = MaxTextChars;
+                return texteMax > MaxTextChars
+                    ? PasteRefusedReason.GlobalLimit
+                    : PasteRefusedReason.FormatRefused;
+            }
+            if (decision.RtfRefusedTooLarge)
+            {
+                attemptedLength = input.RtfChars;
+                capacity = MaxRtfChars;
+                return input.RtfChars > MaxRtfChars
+                    ? PasteRefusedReason.GlobalLimit
+                    : PasteRefusedReason.FormatRefused;
+            }
+            if (decision.BitmapRefused)
+            {
+                attemptedLength = input.BitmapPixels;
+                capacity = MaxImagePixels;
+                return input.BitmapPixels > MaxImagePixels
+                    ? PasteRefusedReason.GlobalLimit
+                    : PasteRefusedReason.FormatRefused;
+            }
+            if (decision.XamlRefused)
+            {
+                long xamlMax = Math.Max(
+                    input.HasXaml ? input.XamlChars : -1,
+                    input.HasXamlPackage ? input.XamlPackageBytes : -1);
+                attemptedLength = xamlMax;
+                if (allowXamlPaste && xamlMax > MaxXamlChars)
+                {
+                    capacity = MaxXamlChars;
+                    return PasteRefusedReason.GlobalLimit;
+                }
+                capacity = allowXamlPaste ? MaxXamlChars : -1;
+                return PasteRefusedReason.FormatRefused;
+            }
+            attemptedLength = -1;
+            capacity = -1;
+            return PasteRefusedReason.FormatRefused;
         }
 
         /// <summary>

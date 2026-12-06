@@ -263,7 +263,7 @@ public class PaginationCustom : Control
             nameof(PageButtonWidth),
             typeof(double),
             typeof(PaginationCustom),
-            new PropertyMetadata(32.0, OnDisplayChanged));
+            new PropertyMetadata(32.0, OnDisplayChanged, CoercePageButtonWidth));
 
     /// <summary>
     /// Hauteur des boutons de page, en px. Défaut : 32 (la taille
@@ -274,7 +274,7 @@ public class PaginationCustom : Control
             nameof(PageButtonHeight),
             typeof(double),
             typeof(PaginationCustom),
-            new PropertyMetadata(32.0, OnDisplayChanged));
+            new PropertyMetadata(32.0, OnDisplayChanged, CoercePageButtonHeight));
 
     /// <summary>
     /// Couleur de fond des boutons de page non sélectionnés
@@ -336,7 +336,32 @@ public class PaginationCustom : Control
             nameof(ButtonSpacing),
             typeof(double),
             typeof(PaginationCustom),
-            new PropertyMetadata(4.0, OnDisplayChanged));
+            new PropertyMetadata(4.0, OnDisplayChanged, CoerceButtonSpacing));
+
+    // Coercitions de taille (re-vérification cycle de
+    // vie/hostiles 2026-12-06) : mêmes replis que la
+    // consommation (CreateBaseButton/RebuildButtons : non fini
+    // -> 32/0, négatif -> 0), plafond layout en plus — une
+    // largeur double.MaxValue donnait un DesiredSize +Infini
+    // au panneau de boutons (Measure rejette).
+    private static object CoercePageButtonWidth(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return BornesSecurite.TailleLayout(v, 32.0);
+    }
+
+    private static object CoercePageButtonHeight(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) && v > 0 ? Math.Min(v, BornesSecurite.TailleLayoutMax) : 32.0;
+    }
+
+    private static object CoerceButtonSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return BornesSecurite.TailleLayout(v, 0.0);
+    }
+
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -435,7 +460,12 @@ public class PaginationCustom : Control
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is PaginationCustom control) control.RefreshBadge();
+        if (d is PaginationCustom control)
+        {
+            control.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(control, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     #endregion
@@ -1620,6 +1650,27 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as PaginationCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

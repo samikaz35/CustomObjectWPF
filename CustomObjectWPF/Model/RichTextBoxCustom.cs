@@ -375,7 +375,16 @@ public class RichTextBoxCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), null, CoerceCornerRadius));
+    // Coercition des coins (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec les
+    // contrôles déjà coercés) : rayons NaN/infinis/négatifs
+    // assainis par BornesSecurite.CoinsSurs.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        return baseValue is CornerRadius coins ? BornesSecurite.CoinsSurs(coins) : baseValue;
+    }
+
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -501,7 +510,7 @@ public class RichTextBoxCustom : Control
     private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(0, v) : ScrollViewerCustom.DefaultScrollBarWidth;
+        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
     }
 
     /// <summary>
@@ -513,7 +522,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarCornerRadius),
             typeof(CornerRadius),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius, null, CoerceCornerRadius));
 
     /// <summary>
     /// Opacité de la scrollbar (0 = invisible, 1 = opaque).
@@ -554,7 +563,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarTrackCornerRadius),
             typeof(CornerRadius),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius, null, CoerceCornerRadius));
 
     /// <summary>
     /// Fond des flèches de la scrollbar (quand ShowArrowButtons
@@ -589,6 +598,32 @@ public class RichTextBoxCustom : Control
             typeof(Brush),
             typeof(RichTextBoxCustom),
             new PropertyMetadata(null));
+
+    /// <summary>
+    /// L'arbitrage molette maison est-il actif (éditeur, aperçu
+    /// Markdown et listes déroulantes de la barre d'outils) ?
+    /// Vrai par défaut (comportement actuel, nouveau v59) : la
+    /// molette défile le texte en tunnel (WheelScrollHelper :
+    /// lignes par cran, Shift+molette horizontal) et, aux bouts,
+    /// est relayée une fois à la page. Faux : notre interception
+    /// tunnel ne fait rien et le comportement natif de base
+    /// s'applique — le ScrollViewer interne de l'éditeur ou de
+    /// l'aperçu défile en bulle comme un RichTextBox WPF plain
+    /// (molette verticale seulement, événement consommé aux
+    /// bouts, aucun relais maison) ; un ancêtre
+    /// ScrollViewerCustom peut encore relayer aux bouts par son
+    /// propre arbitrage. Les listes police/taille ouvertes
+    /// défilent alors par leur ScrollViewer natif, qui consomme
+    /// aux bouts (la page derrière la Popup ne défile pas, comme
+    /// le natif). L'opt-out vise notre arbitrage tunnel, pas le
+    /// défilement natif du texte.
+    /// </summary>
+    public static readonly DependencyProperty WheelScrollEnabledProperty =
+        DependencyProperty.Register(
+            nameof(WheelScrollEnabled),
+            typeof(bool),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(true));
 
     // Badge (pastille sur un coin, comme le Néon) : les 6 DPs sont
     // déclarés ici, le rendu est factorisé dans BadgeHelper (Common.cs).
@@ -720,7 +755,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarButtonCornerRadius),
             typeof(CornerRadius),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(new CornerRadius(4)));
+            new PropertyMetadata(new CornerRadius(4), null, CoerceCornerRadius));
 
     /// <summary>
     /// Affiche la barre de statut en bas du controle (nombre de mots
@@ -1065,6 +1100,15 @@ public class RichTextBoxCustom : Control
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
+    /// <summary>L'arbitrage molette maison est-il actif (éditeur, aperçu, listes de la barre d'outils) ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF du texte, sans relais maison aux bouts.</summary>
+    [Category("Comportement")]
+    [Description("L'arbitrage molette maison est-il actif (éditeur, aperçu, listes de la barre d'outils) ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF du texte, sans relais maison aux bouts.")]
+    public bool WheelScrollEnabled
+    {
+        get => (bool)GetValue(WheelScrollEnabledProperty);
+        set => SetValue(WheelScrollEnabledProperty, value);
+    }
+
     /// <summary>
     /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par défaut
     /// (pas de pastille) ; chaîne vide = pastille sans texte (point).
@@ -1265,6 +1309,39 @@ public class RichTextBoxCustom : Control
     /// scope SilentUpdate (Common.cs).
     /// </summary>
     public event EventHandler? SelectionChanged;
+
+    /// <summary>
+    /// Se déclenche quand un collage ou un dépôt est refusé EN
+    /// ENTIER par un plafond de la librairie (nouveau v59) :
+    /// capacité d'un champ plain descendant dépassée (combo
+    /// taille, recherche, champ de bloc — e.Reason =
+    /// FieldCapacity, e.AttemptedLength = longueur résultante
+    /// tentée, e.Capacity = MaxLength), plafond global ou de
+    /// format dépassé (GlobalLimit), format bloqué ou illisible
+    /// (FormatRefused). Rien n'est inséré. Un collage assaini
+    /// qui insère un repli (texte brut à la place d'un RTF
+    /// refusé, par exemple) ne lève PAS cet événement : seul le
+    /// refus entier le lève, exactement une fois par tentative.
+    /// L'aperçu Markdown en lecture seule ne le lève pas non
+    /// plus (refus de lecture seule, pas de plafond). Événement
+    /// de geste : non retenu pendant un scope SilentUpdate.
+    /// Remonte (Bubble) : un ancêtre peut l'observer.
+    /// En XAML : PasteRefused="MonEditeur_PasteRefused".
+    /// En code : monEditeur.PasteRefused += (s, e) => Avertir(e.Reason);
+    /// </summary>
+    public static readonly RoutedEvent PasteRefusedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(PasteRefused),
+            RoutingStrategy.Bubble,
+            typeof(PasteRefusedEventHandler),
+            typeof(RichTextBoxCustom));
+
+    /// <summary>PasteRefused.</summary>
+    public event PasteRefusedEventHandler PasteRefused
+    {
+        add => AddHandler(PasteRefusedEvent, value);
+        remove => RemoveHandler(PasteRefusedEvent, value);
+    }
 
     #endregion
 
@@ -1687,6 +1764,11 @@ public class RichTextBoxCustom : Control
 
     private void DescendantTexte_Pasting(object sender, DataObjectPastingEventArgs e)
     {
+        // Déjà annulé en amont (EditeurBloc_Pasting sur le
+        // champ de bloc/recherche, ou InnerBox_Pasting pour un
+        // TextBox imbriqué) : ne pas re-refuser — PasteRefused
+        // doit partir exactement une fois par tentative.
+        if (e.CommandCancelled) return;
         // OriginalSource, jamais Source : AdjustEventSource
         // remplace Source par le RichTextBoxCustom au
         // franchissement du template (le champ de recherche
@@ -1698,9 +1780,10 @@ public class RichTextBoxCustom : Control
         Controls.TextBox? champ = ChampTextePlain(e.OriginalSource);
         if (champ == null) return;
         if (CollagePlainRefuse(champ, LireTexteBrut(e.DataObject),
-                remplaceSelection: true))
+                remplaceSelection: true, out RefusCollage refus))
         {
             e.CancelCommand();
+            LeverPasteRefused(refus, e.IsDragDrop);
         }
     }
 
@@ -1720,11 +1803,14 @@ public class RichTextBoxCustom : Control
     {
         Controls.TextBox? champ = ChampTextePlain(e.OriginalSource);
         if (champ == null) return;
-        if (CollagePlainRefuse(champ, LireTexteBrut(e.Data),
-                remplaceSelection: false))
+        string? texteDepose = LireTexteBrut(e.Data);
+        if (CollagePlainRefuse(champ, texteDepose,
+                remplaceSelection: EstDeplacementInterne(champ, e, texteDepose),
+                out RefusCollage refus))
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
+            LeverPasteRefused(refus, isDragDrop: true);
         }
     }
 
@@ -1751,6 +1837,22 @@ public class RichTextBoxCustom : Control
         return null;
     }
 
+    // Déplacement interne (re-vérification 2026-12-06) :
+    // glisser la sélection du champ vers un autre point du
+    // même champ déduit la sélection source (longueur
+    // nette inchangée) — calculer le dépôt sans cette
+    // déduction refusait un déplacement que le natif
+    // accepte dès que texte + sélection dépassait
+    // MaxLength. Signature du déplacement interne : le
+    // texte déposé égale la sélection courante du champ
+    // et Move est permis. Un dépôt externe au texte
+    // identique par coïncidence déduit à tort : le natif
+    // tronquerait alors l'insertion à MaxLength au lieu
+    // du refus — écart borné à cette coïncidence.
+    private static bool EstDeplacementInterne(
+        Controls.TextBox champ, DragEventArgs e, string? texte)
+        => CollageTextePlain.EstDeplacementInterne(champ, e, texte);
+
     // Plafond des surfaces plain (SEC-25, run 0f2d321) : un
     // collage/dépôt qui ferait dépasser la capacité du champ
     // (MaxLength, sélection remplacée déduite au collage) ou
@@ -1760,17 +1862,49 @@ public class RichTextBoxCustom : Control
     // caractères collés dans la combo taille (MaxLength=10)
     // donnaient « dddddddddd » au lieu d'un refus, et le
     // plafond global (10 M) ne voyait rien.
+    // Logique partagée (CollageTextePlain, Securite.cs) :
+    // même contrat sur toutes les surfaces plain de la
+    // librairie (re-vérification 2026-12-06).
     private static bool CollagePlainRefuse(
-        Controls.TextBox champ, string? texte, bool remplaceSelection)
+        Controls.TextBox champ, string? texte, bool remplaceSelection,
+        out RefusCollage refus)
+        => CollageTextePlain.Refuse(champ, texte, remplaceSelection, out refus);
+
+    // Refus d'un TextBoxBase qui n'est pas un TextBox (pas de
+    // MaxLength à appliquer) : plafond global seul, avec le
+    // détail pour l'événement PasteRefused.
+    private static bool RefusTexteBase(string? texte, out RefusCollage refus)
     {
-        if (texte == null) return true;
-        if (texte.Length > PastePolicy.MaxTextChars) return true;
-        int max = champ.MaxLength;
-        if (max <= 0) return false;
-        long resultat = (long)champ.Text.Length + texte.Length
-            - (remplaceSelection ? champ.SelectionLength : 0);
-        return resultat > max;
+        refus = default;
+        if (texte == null)
+        {
+            refus = new RefusCollage(PasteRefusedReason.FormatRefused, -1, -1);
+            return true;
+        }
+        if (texte.Length > PastePolicy.MaxTextChars)
+        {
+            refus = new RefusCollage(
+                PasteRefusedReason.GlobalLimit, texte.Length, PastePolicy.MaxTextChars);
+            return true;
+        }
+        return false;
     }
+
+    // Lève l'événement public PasteRefused (nouveau v59) :
+    // exactement une fois par tentative refusée en entier, sur
+    // le contrôle (les champs descendants ne sont pas le
+    // contrôle public). Jamais pendant Measure/layout : les
+    // points d'appel sont des gestes de collage/dépôt, plus la
+    // mesure différée qui annule un collage hors plafond.
+    private void LeverPasteRefused(RefusCollage refus, bool isDragDrop)
+        => RaiseEvent(new PasteRefusedEventArgs(
+            PasteRefusedEvent, refus.Reason, refus.AttemptedLength,
+            refus.Capacity, isDragDrop));
+
+    private void LeverPasteRefused(PasteRefusedReason reason,
+        long attemptedLength, long capacity, bool isDragDrop)
+        => RaiseEvent(new PasteRefusedEventArgs(
+            PasteRefusedEvent, reason, attemptedLength, capacity, isDragDrop));
 
     #endregion
 
@@ -1950,7 +2084,7 @@ public class RichTextBoxCustom : Control
                     // MAX-04 chemin Document (re-vérification
                     // 2026-12-06) : préparer la barre avant la
                     // pose, sinon double formatage.
-                    if (DocumentEstGros(doc)) PreparerBarrePourGrosDocument(_innerBox);
+                    if (DocumentEstGros(doc)) PreparerBarrePourGrosDocument(_innerBox, doc);
                     _innerBox.Document = doc;
                     documentRemplace = true;
                 }
@@ -2146,6 +2280,8 @@ public class RichTextBoxCustom : Control
         if (d is RichTextBoxCustom c)
         {
             c.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(c, e.OldValue as string, e.NewValue as string, c.UiLanguage);
         }
     }
 
@@ -2819,7 +2955,7 @@ public class RichTextBoxCustom : Control
             // Gros texte : même préparation que l'aperçu
             // (un seul formatage au premier affichage).
             if (texte.Length > 50000)
-                PreparerBarrePourGrosDocument(_innerBox);
+                PreparerBarrePourGrosDocument(_innerBox, texteEntrant: texte);
             DebutRemplacementPilote(_innerBox);
             try
             {
@@ -2940,6 +3076,18 @@ public class RichTextBoxCustom : Control
             // l'appelant pose lui-meme.
             if (e.Changes.Count > 0)
             {
+                // Formatage seul imbriqué (re-vérification
+                // 2026-12-06) : un handler consommateur qui
+                // applique du gras pendant un SetCurrentValue
+                // imbriqué perdait la position de recherche
+                // (FindNext repartait du curseur). Même
+                // verdict que le chemin principal : texte relu
+                // identique au cache = formatage seul (une
+                // scission de Run compte des symboles en
+                // AddedLength, le texte relu fait foi), la
+                // position est restaurée — la carte, elle,
+                // reste invalidée (les symboles ont bougé).
+                string? texteAvantSync = _texteCache;
                 _texteCache = null;
                 InvaliderCarteBords();
                 // Mutation imbriquée (formatage inclus) : la
@@ -2950,6 +3098,13 @@ public class RichTextBoxCustom : Control
                 // de Run (TXT-05).
                 InvaliderCarteRecherche();
                 _documentTexteBrut = false;
+                if (positionAvant >= 0 && texteAvantSync != null && _innerBox != null)
+                {
+                    string reluSync = LireTexteInner();
+                    if (string.Equals(reluSync.TrimEnd('\r', '\n'),
+                            texteAvantSync.TrimEnd('\r', '\n'), StringComparison.Ordinal))
+                        _positionRecherche = positionAvant;
+                }
             }
             return;
         }
@@ -3671,7 +3826,8 @@ public class RichTextBoxCustom : Control
     // sur lignes en cache, même largeur), petit document
     // = barre masquée comme avant. État stable identique,
     // aucun changement de contrat.
-    private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite)
+    private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite,
+        FlowDocument? documentEntrant = null, string? texteEntrant = null)
     {
         if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Auto) return;
         // Régime établi (mandat lents 2026-12-05, TXT-02/03) :
@@ -3685,6 +3841,37 @@ public class RichTextBoxCustom : Control
             ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
             : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
         if (scroll?.ComputedVerticalScrollBarVisibility == Visibility.Visible) return;
+        // Document tenant sans défilement (résiduels
+        // 2026-12-06) : le transitoire Visible fait payer
+        // un formatage de plus aux gros documents qui
+        // tiennent en hauteur — mesure à largeur réduite,
+        // puis restauration Auto, barre disparue, largeur
+        // regagnée, second formatage. Sans transitoire,
+        // Auto ne montre jamais la barre : un seul
+        // formatage. Quantification : au seuil (50 000
+        // caractères), un formatage vaut ~0,75 s (échelle
+        // MAX-04 : ~15 s de formatage pour ~1M de
+        // caractères, soit ~15 µs/caractère) ; tenir
+        // 50 000 caractères exige un viewport géant
+        // (largeur × hauteur ≳ 6M px²), donc le cas est
+        // rare mais le surcoût est réel quand il arrive.
+        // Raffinement : si le viewport est déjà connu
+        // (boîte déjà disposée — remplacement runtime,
+        // bascule, Loaded) et qu'une estimation bornée et
+        // conservatrice de la hauteur tient dedans, on ne
+        // pose pas le transitoire. Viewport inconnu
+        // (premier affichage, avant la première mesure :
+        // la hauteur de la boîte n'existe pas encore sans
+        // mesurer, et mesurer EST le formatage évité) ou
+        // estimation non fiable (tableaux, conteneurs
+        // d'interface, figures : hauteurs imprévisibles
+        // sans formatage) -> transitoire posé comme
+        // avant. L'erreur d'estimation ne peut donc
+        // coûter que dans le sens borné : un document
+        // estimé tenant mais défilant paie le double
+        // formatage d'origine (~0,75 s au seuil), jamais
+        // pire que sans le mécanisme.
+        if (DocumentTientSansDefilement(boite, scroll, documentEntrant, texteEntrant)) return;
         // Restauration non aveugle, sans le piège ReadLocalValue
         // (MAX-04, run 0f2d321) : l'ancienne garde lisait
         // ReadLocalValue == Visible pour détecter un Visible
@@ -3727,6 +3914,20 @@ public class RichTextBoxCustom : Control
             // Binding) : sa valeur gagne, on ne restaure pas.
             if (interventionConsommateur) return;
             if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Visible) return;
+            // Pose locale Visible du consommateur pendant la
+            // fenêtre (re-vérification 2026-12-06) : un
+            // SetValue(Visible) alors que l'effectif vaut déjà
+            // Visible (notre transitoire) ne change pas la
+            // valeur effective — aucun événement de changement
+            // ne part, interventionConsommateur reste faux, et
+            // la restauration écrasait le Visible explicite du
+            // consommateur en Auto. Notre pose est un
+            // SetCurrentValue : la valeur locale reste Auto
+            // (attribut du template) — une locale Visible ne
+            // peut venir que du consommateur, elle gagne.
+            if (boite.ReadLocalValue(ScrollViewer.VerticalScrollBarVisibilityProperty)
+                is ScrollBarVisibility localeVisible
+                && localeVisible == ScrollBarVisibility.Visible) return;
             var expression = BindingOperations.GetBindingExpressionBase(boite,
                 ScrollViewer.VerticalScrollBarVisibilityProperty);
             if (expression != null) { expression.UpdateTarget(); return; }
@@ -3764,6 +3965,134 @@ public class RichTextBoxCustom : Control
         long caracteres = 0;
         return CompterCaracteresBlocs(doc.Blocks, ref caracteres);
     }
+
+    // Estimation bornée de la hauteur formatée, pour le
+    // raffinement ci-dessus. Facteurs conservateurs
+    // (surestiment la hauteur d'environ 15 % sur du texte
+    // ordinaire) : largeur moyenne de caractère =
+    // 0,54 × police (texte proportionnel mixte ≈ 0,46 ×,
+    // capitales ≈ 0,55 ×), hauteur de ligne = 1,4 ×
+    // police (Segoe UI ≈ 1,33 ×). La police retenue par
+    // paragraphe est la plus grande vue (paragraphe et
+    // inlines), LineHeight explicite plus grand honoré,
+    // marges de bloc ajoutées. Traversée bornée : sortie
+    // dès que la hauteur estimée dépasse le viewport
+    // utile — compter des caractères coûte des
+    // microsecondes là où le formatage coûte des
+    // millisecondes par millier de caractères.
+    private bool DocumentTientSansDefilement(Controls.RichTextBox boite, ScrollViewer? scroll,
+        FlowDocument? documentEntrant, string? texteEntrant)
+    {
+        if (scroll == null || scroll.ViewportHeight <= 0 || scroll.ViewportWidth <= 0) return false;
+        FlowDocument? doc = documentEntrant ?? boite.Document;
+        Thickness padding = doc?.PagePadding ?? new Thickness(5);
+        double hauteurUtile = scroll.ViewportHeight - padding.Top - padding.Bottom;
+        if (hauteurUtile <= 0) return false;
+        if (texteEntrant != null)
+            return EstimerTexteTient(texteEntrant, boite.FontSize, scroll.ViewportWidth, hauteurUtile);
+        if (doc == null) return false;
+        double hauteur = 0;
+        return EstimerHauteurBlocs(doc.Blocks, ref hauteur, scroll.ViewportWidth, hauteurUtile);
+    }
+
+    private static bool EstimerTexteTient(string texte, double police, double largeur, double hauteurUtile)
+    {
+        if (!double.IsFinite(police) || police <= 0) police = 12;
+        double caracteresParLigne = Math.Max(1, largeur / (police * 0.54));
+        double hauteurLigne = police * 1.4;
+        long lignes = 0;
+        int longueurSegment = 0;
+        for (int i = 0; i <= texte.Length; i++)
+        {
+            if (i == texte.Length || texte[i] == '\n')
+            {
+                lignes += Math.Max(1, (long)Math.Ceiling(longueurSegment / caracteresParLigne));
+                longueurSegment = 0;
+                if (lignes * hauteurLigne > hauteurUtile) return false;
+            }
+            else longueurSegment++;
+        }
+        return lignes * hauteurLigne <= hauteurUtile;
+    }
+
+    private static bool EstimerHauteurBlocs(BlockCollection blocs, ref double hauteur, double largeur, double hauteurUtile)
+    {
+        foreach (Block bloc in blocs)
+        {
+            hauteur += MargeSure(bloc.Margin.Top) + MargeSure(bloc.Margin.Bottom);
+            switch (bloc)
+            {
+                case Paragraph paragraphe:
+                    if (!EstimerHauteurParagraphe(paragraphe, ref hauteur, largeur)) return false;
+                    break;
+                case List liste:
+                    foreach (ListItem item in liste.ListItems)
+                    {
+                        hauteur += MargeSure(item.Padding.Top) + MargeSure(item.Padding.Bottom);
+                        if (!EstimerHauteurBlocs(item.Blocks, ref hauteur, largeur, hauteurUtile)) return false;
+                    }
+                    break;
+                case Section section:
+                    if (!EstimerHauteurBlocs(section.Blocks, ref hauteur, largeur, hauteurUtile)) return false;
+                    break;
+                default:
+                    // Table, BlockUIContainer et tout bloc
+                    // inconnu : hauteur imprévisible sans
+                    // formatage — estimation non fiable, le
+                    // transitoire sera posé (comportement
+                    // d'avant le raffinement).
+                    return false;
+            }
+            if (hauteur > hauteurUtile) return false;
+        }
+        return true;
+    }
+
+    private static bool EstimerHauteurParagraphe(Paragraph paragraphe, ref double hauteur, double largeur)
+    {
+        double police = PoliceSure(paragraphe.FontSize);
+        long caracteres = 0;
+        int sauts = 0;
+        if (!CompterInlinesEstimation(paragraphe.Inlines, ref caracteres, ref sauts, ref police)) return false;
+        double caracteresParLigne = Math.Max(1, largeur / (police * 0.54));
+        long lignes = Math.Max(1, (long)Math.Ceiling(caracteres / caracteresParLigne)) + sauts;
+        double hauteurLigne = police * 1.4;
+        if (double.IsFinite(paragraphe.LineHeight) && paragraphe.LineHeight > 0)
+            hauteurLigne = Math.Max(hauteurLigne, paragraphe.LineHeight);
+        hauteur += lignes * hauteurLigne;
+        return true;
+    }
+
+    private static bool CompterInlinesEstimation(InlineCollection inlines, ref long caracteres, ref int sauts, ref double police)
+    {
+        foreach (Inline inline in inlines)
+        {
+            police = Math.Max(police, PoliceSure(inline.FontSize));
+            switch (inline)
+            {
+                case Run run:
+                    caracteres += run.Text.Length;
+                    break;
+                case LineBreak:
+                    sauts++;
+                    break;
+                case Span span:
+                    if (!CompterInlinesEstimation(span.Inlines, ref caracteres, ref sauts, ref police)) return false;
+                    break;
+                default:
+                    // InlineUIContainer, Figure, Floater :
+                    // hauteur d'interface imprévisible.
+                    return false;
+            }
+        }
+        return true;
+    }
+
+    private static double PoliceSure(double police)
+        => double.IsFinite(police) && police > 0 ? police : 12;
+
+    private static double MargeSure(double marge)
+        => double.IsFinite(marge) && marge > 0 ? marge : 0;
 
     private static bool CompterCaracteresBlocs(BlockCollection blocs, ref long caracteres)
     {
@@ -3855,7 +4184,7 @@ public class RichTextBoxCustom : Control
         // Gros rendu : barre Visible transitoire avant la
         // première mesure (voir PreparerBarrePourGrosDocument).
         if (modele.Blocks.Count > 200)
-            PreparerBarrePourGrosDocument(_previewBox);
+            PreparerBarrePourGrosDocument(_previewBox, rendu);
         DebutRemplacementPilote(_previewBox);
         try
         {
@@ -4680,19 +5009,33 @@ public class RichTextBoxCustom : Control
 
     #region Méthodes publiques
 
-    /// <summary>Undo(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).</summary>
+    /// <summary>Undo(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public void Undo()
     {
         RenvoiUI.Executer(this, () => _innerBox?.Undo(), "RichTextBoxCustom.Undo");
     }
 
-    /// <summary>Redo(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).</summary>
+    /// <summary>Redo(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).
+    /// Threads : renvoi synchrone — ne jamais attendre ce travail en
+    /// blocage synchrone (Wait/Result) depuis le thread d'interface
+    /// (deadlock) : utiliser await. Dispatcher en arrêt : repli
+    /// documenté (aucun effet) + TraceWarning.</summary>
     public void Redo()
     {
         RenvoiUI.Executer(this, () => _innerBox?.Redo(), "RichTextBoxCustom.Redo");
     }
 
-    /// <summary>SelectAll(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).</summary>
+    /// <summary>SelectAll(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public void SelectAll()
     {
         RenvoiUI.Executer(this, () => _innerBox?.SelectAll(), "RichTextBoxCustom.SelectAll");
@@ -4706,6 +5049,11 @@ public class RichTextBoxCustom : Control
     /// se fait avec leurs boutons). Appelable depuis
     /// n'importe quel thread : renvoyé en synchrone sur le
     /// thread d'interface (TPL-10).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public void ClearFormatting()
     {
@@ -4768,6 +5116,11 @@ public class RichTextBoxCustom : Control
     /// Appelable depuis n'importe quel thread : renvoyé en
     /// synchrone sur le thread d'interface, le retour est
     /// celui de la vraie recherche (TPL-10).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public bool FindNext()
     {
@@ -4781,6 +5134,11 @@ public class RichTextBoxCustom : Control
     /// Appelable depuis n'importe quel thread : renvoyé en
     /// synchrone sur le thread d'interface, le retour est
     /// celui de la vraie recherche (TPL-10).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public bool FindPrevious()
     {
@@ -5634,7 +5992,7 @@ public class RichTextBoxCustom : Control
                     // au premier affichage — SyncTextToInner
                     // prendra la branche « texte égal » sans
                     // préparer ; préparer ici, avant la pose.
-                    if (DocumentEstGros(Document)) PreparerBarrePourGrosDocument(_innerBox);
+                    if (DocumentEstGros(Document)) PreparerBarrePourGrosDocument(_innerBox, Document);
                     _innerBox.Document = Document;
                 }
                 catch (ArgumentException)
@@ -6035,6 +6393,67 @@ public class RichTextBoxCustom : Control
             if (prefere == "Xaml") return rtfRefuse || texteRefuse;
             if (prefere == "Rich Text Format") return texteRefuse;
             return false;
+        }
+
+        /// <summary>
+        /// Raison publique d'une décision Reject (événement
+        /// PasteRefused, nouveau v59) : le premier format refusé
+        /// qui explique le rejet, dans l'ordre texte, RTF, image,
+        /// XAML. Une taille connue au-delà du plafond donne
+        /// GlobalLimit ; une taille inconnue (-1 : illisible,
+        /// dangereux, écarté avant lecture complète) donne
+        /// FormatRefused. Sans AllowXamlPaste, le XAML bloqué par
+        /// politique donne FormatRefused sans plafond chiffré
+        /// (capacity = -1). Fonction pure, testée en console.
+        /// </summary>
+        internal static PasteRefusedReason RaisonRefus(
+            PasteInput input, PasteDecision decision, bool allowXamlPaste,
+            out long attemptedLength, out long capacity)
+        {
+            if (decision.TextRefusedTooLarge)
+            {
+                long texteMax = Math.Max(
+                    input.HasUnicodeText ? input.UnicodeTextChars : -1,
+                    input.HasText ? input.TextChars : -1);
+                attemptedLength = texteMax;
+                capacity = MaxTextChars;
+                return texteMax > MaxTextChars
+                    ? PasteRefusedReason.GlobalLimit
+                    : PasteRefusedReason.FormatRefused;
+            }
+            if (decision.RtfRefusedTooLarge)
+            {
+                attemptedLength = input.RtfChars;
+                capacity = MaxRtfChars;
+                return input.RtfChars > MaxRtfChars
+                    ? PasteRefusedReason.GlobalLimit
+                    : PasteRefusedReason.FormatRefused;
+            }
+            if (decision.BitmapRefused)
+            {
+                attemptedLength = input.BitmapPixels;
+                capacity = MaxImagePixels;
+                return input.BitmapPixels > MaxImagePixels
+                    ? PasteRefusedReason.GlobalLimit
+                    : PasteRefusedReason.FormatRefused;
+            }
+            if (decision.XamlRefused)
+            {
+                long xamlMax = Math.Max(
+                    input.HasXaml ? input.XamlChars : -1,
+                    input.HasXamlPackage ? input.XamlPackageBytes : -1);
+                attemptedLength = xamlMax;
+                if (allowXamlPaste && xamlMax > MaxXamlChars)
+                {
+                    capacity = MaxXamlChars;
+                    return PasteRefusedReason.GlobalLimit;
+                }
+                capacity = allowXamlPaste ? MaxXamlChars : -1;
+                return PasteRefusedReason.FormatRefused;
+            }
+            attemptedLength = -1;
+            capacity = -1;
+            return PasteRefusedReason.FormatRefused;
         }
 
         /// <summary>
@@ -6574,13 +6993,15 @@ public class RichTextBoxCustom : Control
                 return;
             }
             string? texte = LireTexteBrut(e.DataObject);
+            RefusCollage refus;
             bool refuse = boite is Controls.TextBox champImbrique
                 ? CollagePlainRefuse(champImbrique, texte,
-                    remplaceSelection: true)
-                : texte == null || texte.Length > PastePolicy.MaxTextChars;
+                    remplaceSelection: true, out refus)
+                : RefusTexteBase(texte, out refus);
             if (refuse)
             {
                 e.CancelCommand();
+                LeverPasteRefused(refus, e.IsDragDrop);
             }
             return;
         }
@@ -6598,6 +7019,10 @@ public class RichTextBoxCustom : Control
             if (decision.Action == PasteAction.Reject)
             {
                 e.CancelCommand();
+                PasteRefusedReason raison = PastePolicy.RaisonRefus(
+                    input, decision, AllowXamlPaste,
+                    out long tente, out long capacite);
+                LeverPasteRefused(raison, tente, capacite, e.IsDragDrop);
                 return;
             }
             string formatPrefere = PastePolicy.PreferredFormat(decision);
@@ -6632,10 +7057,13 @@ public class RichTextBoxCustom : Control
                 int avantManuel = LongueurTexteCible(cible);
                 int supprimesManuel = cible.Selection.Text.Length;
                 InsererColleAssaini(cible, payload, decision);
-                if (LongueurTexteCible(cible) - avantManuel + supprimesManuel
-                    > PastePolicy.MaxTextChars && cible.CanUndo)
+                int insereManuel = LongueurTexteCible(cible)
+                    - avantManuel + supprimesManuel;
+                if (insereManuel > PastePolicy.MaxTextChars && cible.CanUndo)
                 {
                     cible.Undo();
+                    LeverPasteRefused(PasteRefusedReason.GlobalLimit,
+                        insereManuel, PastePolicy.MaxTextChars, e.IsDragDrop);
                 }
                 return;
             }
@@ -6663,7 +7091,7 @@ public class RichTextBoxCustom : Control
             if (debut != null && fin != null)
             {
                 PlanifierClampImages(cible, debut, fin);
-                PlanifierMesureCollage(cible, avantNatif, supprimesNatif);
+                PlanifierMesureCollage(cible, avantNatif, supprimesNatif, e.IsDragDrop);
             }
         }
         catch (Exception)
@@ -6671,6 +7099,7 @@ public class RichTextBoxCustom : Control
             // Échec fermé : un collage qui n'a pas pu être examiné
             // ne passe jamais (le document reste inchangé).
             e.CancelCommand();
+            LeverPasteRefused(PasteRefusedReason.FormatRefused, -1, -1, e.IsDragDrop);
         }
     }
 
@@ -6683,7 +7112,8 @@ public class RichTextBoxCustom : Control
     // Annulation seulement si le dépassement est constaté et
     // qu'aucune frappe intercalée n'a pu créer une autre unité
     // (le dépassement reste borné par les plafonds RTF/XAML).
-    private void PlanifierMesureCollage(Controls.RichTextBox cible, int avant, int supprimes)
+    private void PlanifierMesureCollage(Controls.RichTextBox cible, int avant, int supprimes,
+        bool isDragDrop)
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
@@ -6694,6 +7124,8 @@ public class RichTextBoxCustom : Control
                     && insere <= PastePolicy.MaxRtfChars && cible.CanUndo)
                 {
                     cible.Undo();
+                    LeverPasteRefused(PasteRefusedReason.GlobalLimit,
+                        insere, PastePolicy.MaxTextChars, isDragDrop);
                 }
             }
             catch (Exception)
@@ -6911,8 +7343,8 @@ public class RichTextBoxCustom : Control
         if (_innerBox == null || sender != _innerBox) return;
         TextBoxBase? imbriquee = BoiteImbriquee(e.OriginalSource, _innerBox);
         if (imbriquee != null && imbriquee is not Controls.RichTextBox) return;
-        if (_innerBox.IsReadOnly
-            || DecisionDepot(e.Data, complet: true).Action == PasteAction.Reject)
+        PasteDecision decision = DecisionDepot(e.Data, complet: true, out PasteInput input);
+        if (_innerBox.IsReadOnly || decision.Action == PasteAction.Reject)
         {
             // Refus avant le Drop du TextEditor : il efface la
             // sélection source d'un déplacement interne avant
@@ -6920,6 +7352,17 @@ public class RichTextBoxCustom : Control
             // perdrait le texte déplacé.
             e.Effects = DragDropEffects.None;
             e.Handled = true;
+            // PasteRefused seulement pour un refus de plafond :
+            // un éditeur en lecture seule refuse sans événement.
+            // Au survol (PreviewDragOver), aucun événement non
+            // plus : seul le dépôt tenté le lève, une fois.
+            if (!_innerBox.IsReadOnly)
+            {
+                PasteRefusedReason raison = PastePolicy.RaisonRefus(
+                    input, decision, AllowXamlPaste,
+                    out long tente, out long capacite);
+                LeverPasteRefused(raison, tente, capacite, isDragDrop: true);
+            }
         }
     }
 
@@ -6935,14 +7378,19 @@ public class RichTextBoxCustom : Control
     // fraîche : c'est elle qui protège la sélection source
     // d'un déplacement interne refusé, sans cache périmé.
     private PasteDecision DecisionDepot(IDataObject? donnees, bool complet)
+        => DecisionDepot(donnees, complet, out _);
+
+    private PasteDecision DecisionDepot(IDataObject? donnees, bool complet,
+        out PasteInput input)
     {
+        input = default;
         if (donnees == null)
         {
             return PastePolicy.Decide(default, AllowXamlPaste);
         }
         try
         {
-            PasteInput input = complet
+            input = complet
                 ? LireCollage(donnees, AllowXamlPaste, out _)
                 : LirePresence(donnees, AllowXamlPaste);
             return PastePolicy.Decide(input, AllowXamlPaste);
@@ -6950,6 +7398,7 @@ public class RichTextBoxCustom : Control
         catch (Exception)
         {
             // Échec fermé : dépôt refusé (curseur « interdit »).
+            input = default;
             return PastePolicy.Decide(default, AllowXamlPaste);
         }
     }
@@ -7101,6 +7550,9 @@ public class RichTextBoxCustom : Control
 
     // Aperçu Markdown : lecture seule (IsReadOnly dans le
     // template), le TextEditor y refuse déjà collage et dépôt.
+    // Aucun événement PasteRefused ici : refus de lecture seule,
+    // pas de plafond (le champ de bloc, lui, lève l'événement
+    // via EditeurBloc_Pasting).
     // Garde explicite en défense en profondeur : même restylé par
     // un consommateur, l'aperçu ne colle jamais ; seul le champ
     // d'édition de bloc (TextBox) reçoit du texte, borné par
@@ -7141,12 +7593,14 @@ public class RichTextBoxCustom : Control
     private void EditeurBloc_Pasting(object sender, DataObjectPastingEventArgs e)
     {
         string? texte = LireTexteBrut(e.DataObject);
+        RefusCollage refus;
         bool refuse = sender is Controls.TextBox champ
-            ? CollagePlainRefuse(champ, texte, remplaceSelection: true)
-            : texte == null || texte.Length > PastePolicy.MaxTextChars;
+            ? CollagePlainRefuse(champ, texte, remplaceSelection: true, out refus)
+            : RefusTexteBase(texte, out refus);
         if (refuse)
         {
             e.CancelCommand();
+            LeverPasteRefused(refus, e.IsDragDrop);
         }
     }
 
@@ -7168,13 +7622,16 @@ public class RichTextBoxCustom : Control
     private void EditeurBloc_PreviewDrop(object sender, DragEventArgs e)
     {
         string? texte = LireTexteBrut(e.Data);
+        RefusCollage refus;
         bool refuse = sender is Controls.TextBox champ
-            ? CollagePlainRefuse(champ, texte, remplaceSelection: false)
-            : texte == null || texte.Length > PastePolicy.MaxTextChars;
+            ? CollagePlainRefuse(champ, texte,
+                remplaceSelection: EstDeplacementInterne(champ, e, texte), out refus)
+            : RefusTexteBase(texte, out refus);
         if (refuse)
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
+            LeverPasteRefused(refus, isDragDrop: true);
         }
     }
 
@@ -9487,6 +9944,28 @@ public class RichTextBoxCustom : Control
     // barre de statut, correcteur. Appelé au changement de
     // UiLanguage, au changement de la Language héritée et au
     // Loaded. Chaque méthode appelée garde ses champs null.
+    // Deux vitesses (résiduels 2026-12-06) : les noms UIA,
+    // les infobulles et le texte de statut sont posés TOUT
+    // DE SUITE — ce sont des poses de propriétés de
+    // dépendance (AutomationProperties.Name, ToolTip, Text,
+    // Content), sans layout forcé : l'invalidation de
+    // mesure est déjà coalescée par WPF, et reposer les
+    // mêmes chaînes (instances de la table) est un no-op
+    // du moteur de propriétés. Un lecteur d'écran (ou un
+    // client UIA) qui lit le nom d'un bouton dans la même
+    // pile que la pose de UiLanguage voit donc le nouveau
+    // nom, comme le nom d'un Button natif suit son
+    // Content de façon synchrone. Le correcteur, lui,
+    // reste coalescé au Render : poser Language sur les
+    // boîtes + basculer SpellCheck recharge le
+    // dictionnaire et rebalaye le document — c'est le
+    // coût dominant mesuré de TXT-09 (rafale de 500
+    // bascules), et le différer d'une frame ne change
+    // rien de visible (les soulignés se recalculent de
+    // toute façon en différé). Le RefreshLangueUi
+    // différé reste le filet de rattrapage : template
+    // appliqué après la pose synchrone (champs encore
+    // null), il repose tout au Render.
     private void PlanifierRefreshLangueUi()
     {
         // Caches de la barre de statut invalidés tout de
@@ -9495,10 +9974,15 @@ public class RichTextBoxCustom : Control
         // les compteurs dans l'ancien format jusqu'au
         // Render. Nuller deux champs est gratuit ; le
         // prochain RefreshStatusBar reconstruit dans la
-        // nouvelle langue. Les textes de barre d'outils
-        // (coûteux) restent différés au Render.
+        // nouvelle langue.
         _formatStatutCache = null;
         _texteTronqueCache = null;
+        // Noms UIA / infobulles / statut synchrones (voir
+        // ci-dessus) : largeurs de barre invalidées aussi
+        // tout de suite, la remesure attend le layout.
+        _largeursBarreCache.Clear();
+        RefreshTextesBarreOutils();
+        RefreshStatusBar();
         if (_langueUiPlanifiee) return;
         _langueUiPlanifiee = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
@@ -9705,6 +10189,19 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void Editeur_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // WheelScrollEnabled = false (nouveau v59) : notre
+        // interception tunnel ne fait rien — ni défilement
+        // maison, ni relais à la page. Le ScrollViewer interne
+        // défile en bulle comme un RichTextBox WPF plain ; un
+        // ancêtre ScrollViewerCustom relaie encore aux bouts
+        // par son propre arbitrage.
+        if (!WheelScrollEnabled) return;
+        // ComboBox fermé + focusé hébergé dans un bloc
+        // (nouveau v59, décision 17) : sa molette change sa
+        // sélection en bulle (parité native) — défiler aussi
+        // le texte en tunnel doublerait l'effet. On défère à
+        // son handler bulle.
+        if (SourceDansComboFocalise(e.OriginalSource as DependencyObject)) return;
         // Delta = 0 avalé (audit v59 équipe 3 C12) : le
         // OnMouseWheel natif du ScrollViewer interne ferait
         // MouseWheelUp en bulle (Delta non < 0 = haut) — un
@@ -9800,6 +10297,29 @@ public class RichTextBoxCustom : Control
         return e.Handled;
     }
 
+    // Remontée bornée de la source jusqu'à ce contrôle : vrai
+    // si un ComboBox fermé + focusé (custom activé, ou natif
+    // WPF) est rencontré — sa molette lui appartient
+    // (changement de sélection en bulle, décision 17). Même
+    // remontée protégée que ScrollViewerCustom (non-Visual par
+    // l'arbre logique : un Run remonte au document puis au
+    // RichTextBox interne, plafond 10 000 pas).
+    private bool SourceDansComboFocalise(DependencyObject? source)
+    {
+        int pasRemontee = 0;
+        while (source != null && source != this && ++pasRemontee <= 10_000)
+        {
+            if (source is ComboBoxCustom combo)
+                return combo.IsEnabled && combo.IsKeyboardFocusWithin;
+            if (source is Controls.ComboBox comboNatif)
+                return comboNatif.IsKeyboardFocusWithin;
+            source = source is Visual || source is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+        return false;
+    }
+
     // Cherche le ScrollViewer interne dans l'arbre visuel (il n'a pas
     // de nom : on descend depuis la racine). Même helper que dans
     // ComboBoxCustom / ListBoxCustom. Gardes Visual / Visual3D : un
@@ -9859,6 +10379,11 @@ public class RichTextBoxCustom : Control
 
     private void ListeDeroulante_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // WheelScrollEnabled = false (nouveau v59) : le
+        // ScrollViewer de la liste défile en bulle comme un
+        // ComboBox WPF plain (il consomme aux bouts, la page
+        // derrière la Popup ne défile pas).
+        if (!WheelScrollEnabled) return;
         // Delta = 0 avalé (audit v59 équipe 3 C12) : le natif
         // ferait MouseWheelUp en bulle.
         if (e.Delta == 0) { e.Handled = true; return; }
@@ -10556,6 +11081,35 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        string? langue = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try
+        {
+            if (Owner is RichTextBoxCustom controle)
+            {
+                texte = controle.BadgeText;
+                langue = controle.UiLanguage;
+            }
+        }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose, langue);
+    }
 
     private RichTextBoxCustom Controle => (RichTextBoxCustom)Owner;
 

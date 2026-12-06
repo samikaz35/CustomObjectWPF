@@ -6,7 +6,8 @@
         <!-- Pinceaux du thème par défaut (valeurs Light) : le designer ne lance
              pas ThemeManager.ApplyTheme, donc sans ces défauts les
              {DynamicResource Theme*} des fenêtres ne se résolvent pas.
-             Au démarrage, DonneesService.AppliquerTheme() réécrit ces 10 clés. -->
+             Au démarrage, DonneesService.AppliquerTheme() remplace ces
+             entrées directes par le dictionnaire de thème fusionné. -->
         <SolidColorBrush x:Key="ThemeBackground" Color="White" />
         <SolidColorBrush x:Key="ThemeSurface" Color="#FFF2F2F2" />
         <SolidColorBrush x:Key="ThemeForeground" Color="Black" />

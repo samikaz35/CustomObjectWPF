@@ -6,8 +6,9 @@
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:sys="clr-namespace:System;assembly=System.Runtime"
         xmlns:media="clr-namespace:System.Windows.Media.Imaging;assembly=PresentationCore"
+        xmlns:local="clr-namespace:Vitrine"
         mc:Ignorable="d"
-        Title="Vitrine CustomObjectWPF — v58" Language="fr-FR" Width="1020" Height="860"
+        Title="Vitrine CustomObjectWPF — v59" Language="fr-FR" Width="1020" Height="860"
         Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}">
     <Window.Resources>
         <!-- ===== Couleurs de la coquille (thème sombre / clair, v37) ===== -->
@@ -578,6 +579,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="IsPressedHeld" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Vrai tant que le clic gauche est tenu enfoncé sur ce bouton, même si la souris glisse hors du bouton. Faux dès qu'on relâche (ou à la perte de capture). Lecture seule : seul le bouton le change, toi tu le lis (binding ou code). Différence avec IsPressed de WPF : IsPressed retombe à faux dès que la souris sort, même clic tenu. Essaie : tiens le clic, glisse hors du bouton sans relâcher — IsPressedHeld reste vrai." Style="{StaticResource Description}" />
+                            <ButtonCustom x:Name="btnPressedHeldDemo" Content="Tiens le clic et glisse dehors" Width="260" Height="42" FontSize="16" />
+                            <TextBlock Text="{Binding IsPressedHeld, ElementName=btnPressedHeldDemo, StringFormat='IsPressedHeld = {0}'}" FontSize="14" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ButtonCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -1005,6 +1014,14 @@
                             <CheckBoxCustom Content="Sauter au point cliqué (IsMoveToPointEnabled)" Margin="0,8,0,0" IsChecked="{Binding IsMoveToPointEnabled, ElementName=sliderMoveToPoint, Mode=TwoWay}" />
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Value — liaison TwoWay" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La valeur du curseur, bindable dans les deux sens par défaut (comme le Slider de WPF) : Value=&quot;{Binding MaValeur}&quot; suffit, pas besoin de Mode=TwoWay. Glisser la pastille met la source à jour ; changer la source déplace la pastille. Ici, le curseur et le champ nombre sont liés l'un à l'autre : bouge l'un, l'autre suit." Style="{StaticResource Description}" />
+                            <NumericUpDownCustom x:Name="numSliderDemo" Minimum="0" Maximum="100" Value="40" Width="160" Height="40" HorizontalAlignment="Left" />
+                            <SliderCustom Value="{Binding Value, ElementName=numSliderDemo, Mode=TwoWay}" Minimum="0" Maximum="100" Width="320" Height="42" Margin="0,10,0,0" />
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -1156,6 +1173,24 @@
                             </ListBoxCustom>
                         </StackPanel>
                     </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'arbitrage molette maison de la liste : vrai par défaut, la molette défile la liste en tunnel (lignes par cran, Shift+molette horizontal, relais à la page aux bouts). Ici, faux : la liste défile par le natif WPF (bulle seule) — Shift+molette ne défile plus en horizontal et, aux bouts, la page relaie par son propre arbitrage. Défaut : vrai." Style="{StaticResource Description}" />
+                            <ListBoxCustom Width="320" Height="140" FontSize="14" WheelScrollEnabled="False">
+                                <ListBoxItem Content="Élément 1" />
+                                <ListBoxItem Content="Élément 2" />
+                                <ListBoxItem Content="Élément 3" />
+                                <ListBoxItem Content="Élément 4" />
+                                <ListBoxItem Content="Élément 5" />
+                                <ListBoxItem Content="Élément 6" />
+                                <ListBoxItem Content="Élément 7" />
+                                <ListBoxItem Content="Élément 8" />
+                                <ListBoxItem Content="Élément 9" />
+                                <ListBoxItem Content="Élément 10" />
+                            </ListBoxCustom>
+                        </StackPanel>
+                    </Border>
 <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
@@ -1208,8 +1243,17 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MaxLength" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Nombre maximum de lettres qu'on peut taper. Ici, 10 : après 10 lettres, ça bloque. C'est une propriété de base de WPF." Style="{StaticResource Description}" />
+                            <TextBlock Text="Nombre maximum de lettres qu'on peut taper. Ici, 10 : après 10 lettres, ça bloque. Coller un texte plus long le tronque à 10 (comportement du TextBox de WPF) ; seul un collage géant (plus de 10 000 000 de caractères) est refusé en entier, pour ne pas geler l'interface. C'est une propriété de base de WPF." Style="{StaticResource Description}" />
                             <TextBoxCustom Watermark="10 lettres max" MaxLength="10" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). Rien n'est collé, et ton code peut avertir l'utilisateur au lieu d'un silence. La troncature à MaxLength reste celle du TextBox de WPF : elle ne lève pas l'événement. Vaut aussi pour le dépôt (glisser-déposer) : e.IsDragDrop le distingue. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
+                            <TextBoxCustom x:Name="champRefusDemo" Watermark="Colle ici (Ctrl+V)..." Width="320" Height="42" FontSize="16" PasteRefused="ChampRefusDemo_PasteRefused" />
+                            <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtRefusTextBox" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1461,14 +1505,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="EyeWidth (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="EyeWidth" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Change la largeur de la zone de l'œil (en px). Ici, 60 : un œil plus gros. Défaut : 45." Style="{StaticResource Description}" />
                             <PasswordRevealCustom Password="secret123" EyeWidth="60" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="RevealImage / HideImage (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="RevealImage / HideImage" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Change les images de l'œil avec tes propres images : RevealImage = œil ouvert (mot de passe visible), HideImage = œil fermé (mot de passe caché). Ici, un œil cyan ouvert et un œil rouge fermé. En XAML, mets RevealImage=&quot;Images/oeil-ouvert.png&quot; (le PNG doit être en Build Action = Resource). Dans cette vitrine, les images sont intégrées au code pour que le fichier tourne seul." Style="{StaticResource Description}" />
                             <PasswordRevealCustom x:Name="pwdRevealIconDemo" Password="secret123" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
@@ -1489,7 +1533,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowPasswordStrength — les 4 règles (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowPasswordStrength — les 4 règles" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La force se calcule avec 4 regex (un par type de caractère) + la longueur : minuscule [a-z], majuscule [A-Z], chiffre [0-9], spécial [^a-zA-Z0-9]. Fort = 12 caractères ou plus ET les 4 types. Bon = 10 ou plus ET au moins 3 types. Moyen = 8 ou plus ET au moins 2 types. Faible = tout le reste. Essaie ci-dessous : « abc » = faible (1 segment rouge), « abcd1234 » = moyen (2 segments orange), « Abcdef1234 » = bon (3 segments jaune-vert), « Abcdef1234!x » = fort (4 segments verts)." Style="{StaticResource Description}" />
                             <PasswordRevealCustom Password="abc" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" />
                             <PasswordRevealCustom Password="abcd1234" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
@@ -1517,7 +1561,8 @@
                         <StackPanel>
                             <TextBlock Text="MinimumStrength" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le niveau de force exigé. IsStrongEnough est vrai quand la force atteint ce niveau — lisible en code, même si la barre est cachée. Ici, Bon est exigé : tape un mot de passe faible, la barre ne monte pas assez ; tape-en un bon, IsStrongEnough devient vrai." Style="{StaticResource Description}" />
-                            <PasswordRevealCustom MinimumStrength="Good" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" />
+                            <PasswordRevealCustom x:Name="pwdMinStrengthDemo" MinimumStrength="Good" ShowPasswordStrength="True" Width="320" Height="42" FontSize="16" PasswordChanged="PwdMinStrengthDemo_PasswordChanged" />
+                            <TextBlock x:Name="txtMinStrengthResultat" Text="IsStrongEnough = False" FontSize="13" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -1780,6 +1825,65 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). Rien n'est collé, et ton code peut avertir l'utilisateur au lieu d'un silence. La troncature à MaxLength reste celle du TextBox de WPF : elle ne lève pas l'événement. Vaut aussi pour le dépôt (glisser-déposer) : e.IsDragDrop le distingue. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchRefusDemo" Watermark="Colle ici (Ctrl+V)..." CornerRadius="10" Width="320" Height="42" FontSize="16" PasteRefused="SearchRefusDemo_PasteRefused" />
+                            <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtRefusSearch" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="DisplayMemberPath" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La propriété à afficher pour chaque élément, quand la liste contient des objets (ici, des Categorie avec un Nom). Sans DisplayMemberPath, c'est ToString() qui s'affiche. Tape « doc » : les suggestions montrent Documents." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchDisplayDemo" DisplayMemberPath="Nom" Watermark="Tape une catégorie..." Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="MaxSuggestions" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le nombre max de suggestions affichées. Ici, 3 : tape « e » et seules les 3 premières villes apparaissent. Défaut : 0 = aucune limite demandée (plafond de sécurité : 1000 suggestions affichées)." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchMaxDemo" Watermark="Tape une ville..." MaxSuggestions="3" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="MaxDropDownHeight" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La hauteur max de la liste de suggestions (au-delà, elle défile). Ici, 80 : clique dans le champ (champ vide = toutes les villes) et la liste défile. Défaut : 200." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchHauteurDemo" Watermark="Clique dedans : la liste défile..." MaxDropDownHeight="80" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="IsDropDownOpen" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Ouvre la liste des suggestions (vrai) ou la ferme (faux, défaut), en code ou en XAML. Clique sur « Ouvrir la liste » : champ vide = toutes les suggestions, puis tape pour filtrer." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchOuvertDemo" Watermark="Tape une ville..." Width="320" Height="42" FontSize="16" />
+                            <Button Content="Ouvrir la liste" Tag="searchOuvertDemo" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SuggestionBackground / SuggestionForeground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le fond et le texte des suggestions dans la liste. Ici, fond jaune pâle et texte brun. Défauts : fond blanc, texte noir." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchFondSuggDemo" Watermark="Tape une ville..." SuggestionBackground="LightYellow" SuggestionForeground="SaddleBrown" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="SelectedSuggestionBackground / SelectedSuggestionForeground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le fond et le texte de la suggestion surlignée (flèches ou souris). Ici, fond bleu foncé et texte blanc — tape une lettre puis navigue avec Bas pour voir la surbrillance. Défauts : fond cyan #FF00D1FF, texte noir." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchChoisiDemo" Watermark="Tape une ville..." SelectedSuggestionBackground="DarkBlue" SelectedSuggestionForeground="White" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'arbitrage molette maison de la liste de suggestions : vrai par défaut, la molette défile les suggestions en tunnel (lignes par cran, Shift+molette horizontal). Ici, faux : les suggestions défilent par le natif WPF (bulle seule) et l'événement est consommé aux bouts — la page derrière la liste ne défile pas. Essaie : clique dans le champ, la liste s'ouvre (80 px de haut), roule la molette dedans. Défaut : vrai." Style="{StaticResource Description}" />
+                            <SearchBoxCustom x:Name="searchMoletteDemo" Watermark="Clique dedans : la liste défile..." MaxDropDownHeight="80" WheelScrollEnabled="False" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_SearchBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -1985,7 +2089,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsEditable" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le champ devient éditable : tape pour filtrer la liste (ex. : tape « co » pour ne garder que « Code »). Le Placeholder (« Tape pour filtrer... ») s'affiche en gris dans le champ tant qu'il est vide, comme un watermark. La flèche à droite déroule toujours la liste complète." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le champ devient éditable : tape pour filtrer la liste (contient le texte tapé, insensible à la casse — ex. : tape « co » pour ne garder que « Code »). Taper ouvre la liste filtrée ; Entrée choisit le premier élément visible, Échap annule la frappe. Le Placeholder (« Tape pour filtrer... ») s'affiche en gris dans le champ tant qu'il est vide, comme un watermark. La flèche à droite déroule la liste complète (le filtre de frappe est retiré à la fermeture) ; si Text a été posé en code liste fermée, l'ouverture applique le filtre de ce texte." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboDemo12" IsEditable="True" Placeholder="Tape pour filtrer..." Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
@@ -2081,7 +2185,7 @@
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Text (nouveau v58)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le texte du champ, bindable dans les deux sens. Lecture : le texte tapé (mode éditable) ou le texte de l'élément choisi. Écriture éditable : comme taper (filtre si la liste est ouverte). Écriture non éditable : choisit le premier élément dont le texte égale la valeur ; vide efface la sélection ; sans correspondance, la sélection ne bouge pas et Text se resynchronise. Ici, Text est lié au champ du dessous : tape ou choisis, les deux suivent." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le texte du champ, bindable dans les deux sens. Lecture : le texte tapé (mode éditable) ou le texte de l'élément choisi. Écriture éditable : comme taper (filtre si la liste est ouverte ; la liste ne s'ouvre pas toute seule et la sélection ne change pas avant Entrée ou un clic). Écriture non éditable : choisit le premier élément dont le texte égale la valeur (insensible à la casse) ; vide efface la sélection ; sans correspondance, la sélection ne bouge pas et Text se resynchronise. Ici, Text est lié au champ du dessous : tape ou choisis, les deux suivent." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboTextDemo" IsEditable="True" Width="320" Height="42" FontSize="16" />
                             <TextBoxCustom Text="{Binding Text, ElementName=comboTextDemo, Mode=TwoWay, UpdateSourceTrigger=PropertyChanged}" Width="320" Height="42" FontSize="16" Margin="0,8,0,0" />
                         </StackPanel>
@@ -2092,6 +2196,29 @@
                             <TextBlock Text="Deux éléments identiques dans la liste : la sélection par index vise la bonne occurrence. Ici, le deuxième « Notes » est choisi : ouvre la liste, le surlignage est sur le deuxième, et la vue défile jusqu'à lui." Style="{StaticResource Description}" />
                             <ComboBoxCustom x:Name="comboDoublonsDemo" Width="320" Height="42" FontSize="16" />
                             <Button Content="Ouvrir la liste" Tag="comboDoublonsDemo" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Molette fermé + focusé (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Comme le ComboBox WPF : quand la liste est fermée et que le contrôle a le focus clavier, la molette change le choix — molette bas = suivant, molette haut = précédent, borné aux extrémités sans rebouclage, et la page derrière ne défile pas. Sans focus, la molette défile la page comme avant. Essaie : clique dans le champ (ou Tab jusqu'à lui), puis roule la molette sans ouvrir la liste ; clique ensuite ailleurs dans la page et roule encore : c'est la page qui défile." Style="{StaticResource Description}" />
+                            <ComboBoxCustom x:Name="comboDemo17" SelectedItem="Images" Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'arbitrage molette maison de la liste déroulée : vrai par défaut, la molette défile la liste ouverte en tunnel (lignes par cran, Shift+molette horizontal). Ici, faux : la liste ouverte défile par le natif WPF (bulle seule, molette verticale seulement) et consomme l'événement aux bouts. Le changement de choix à la molette fermé + focusé (carte précédente) reste actif dans les deux cas : c'est le comportement natif, pas notre arbitrage. Essaie : ouvre la liste (12 documents, 100 px de haut) et roule la molette." Style="{StaticResource Description}" />
+                            <ComboBoxCustom x:Name="comboDemo18" MaxDropDownHeight="100" WheelScrollEnabled="False" Placeholder="Choisir un document..." Width="320" Height="42" FontSize="16" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). En mode éditable, c'est le champ d'édition qui reçoit le collage, l'événement part du ComboBox (il remonte : un ancêtre peut aussi l'observer). Rien n'est collé. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
+                            <ComboBoxCustom x:Name="comboRefusDemo" IsEditable="True" Placeholder="Colle ici (Ctrl+V)..." Width="320" Height="42" FontSize="16" PasteRefused="ComboRefusDemo_PasteRefused" />
+                            <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtRefusCombo" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -2131,7 +2258,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="GroupName (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="GroupName" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Les radios qui partagent le même GroupName forment un groupe : un seul peut être coché à la fois. Clique sur une pour voir l'autre se décocher." Style="{StaticResource Description}" />
                             <StackPanel>
                                 <TextBlock Text="Taille" FontSize="13" FontWeight="Bold" Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,4" />
@@ -2179,7 +2306,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HoverBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Fond du cercle au survol. null (défaut) = le cercle garde son Background. Ici, bleu clair au survol." Style="{StaticResource Description}" />
                             <RadioButtonCustom Content="Survole-moi" GroupName="DemoHover" IsChecked="True" HoverBackground="LightSkyBlue" />
                         </StackPanel>
@@ -2802,7 +2929,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ContentBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ContentBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond de la zone de contenu. Ici, jaune pâle. Défaut : blanc." Style="{StaticResource Description}" />
                             <TabControlCustom Width="400" Height="150" ContentBackground="LightYellow">
                                 <TabItem Header="Home">
@@ -2985,6 +3112,58 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="HeaderTemplate (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le modèle d'affichage du Header (comme HeaderedContentControl de WPF). Ici, chaque en-tête reçoit une étoile dorée devant le texte. null (défaut) = affichage standard : le texte tel quel (ou ToString() pour un objet)." Style="{StaticResource Description}" />
+                            <ExpanderCustom Header="Détails du projet" Width="420" HorizontalAlignment="Left">
+                                <ExpanderCustom.HeaderTemplate>
+                                    <DataTemplate>
+                                        <StackPanel Orientation="Horizontal">
+                                            <TextBlock Text="★ " Foreground="#FFB8860B" FontSize="16" />
+                                            <TextBlock Text="{Binding}" FontSize="16" />
+                                        </StackPanel>
+                                    </DataTemplate>
+                                </ExpanderCustom.HeaderTemplate>
+                                <TextBlock Text="Le contenu de l'expandeur." Margin="8" />
+                            </ExpanderCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HeaderTemplateSelector (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Choisis le modèle selon le Header, en code : une classe DataTemplateSelector décide. Ici, un en-tête court (8 caractères ou moins) reste simple, un en-tête long passe en gras violet. null (défaut) = pas de sélecteur : HeaderTemplate ou affichage standard." Style="{StaticResource Description}" />
+                            <StackPanel>
+                                <StackPanel.Resources>
+                                    <DataTemplate x:Key="EnTeteCourt">
+                                        <TextBlock Text="{Binding}" FontSize="16" />
+                                    </DataTemplate>
+                                    <DataTemplate x:Key="EnTeteLong">
+                                        <TextBlock Text="{Binding}" FontSize="16" FontWeight="Bold" Foreground="#FF7F0799" />
+                                    </DataTemplate>
+                                    <local:SelecteurEnTeteLongueur x:Key="SelecteurEnTete" Court="{StaticResource EnTeteCourt}" Long="{StaticResource EnTeteLong}" />
+                                </StackPanel.Resources>
+                                <ExpanderCustom Header="Court" HeaderTemplateSelector="{StaticResource SelecteurEnTete}" Width="420" HorizontalAlignment="Left">
+                                    <TextBlock Text="En-tête court : modèle simple." Margin="8" />
+                                </ExpanderCustom>
+                                <ExpanderCustom Header="Un en-tête plutôt long" HeaderTemplateSelector="{StaticResource SelecteurEnTete}" Width="420" HorizontalAlignment="Left" Margin="0,8,0,0">
+                                    <TextBlock Text="En-tête long : modèle gras violet." Margin="8" />
+                                </ExpanderCustom>
+                            </StackPanel>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="HeaderStringFormat (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le format d'affichage quand le Header est une valeur formatable (nombre, date...), comme HeaderedContentControl.HeaderStringFormat. Ici, le Header est le nombre 1234.5 et le format « Total : {0:N2} $ » l'affiche formaté. null (défaut) = pas de format (ToString() simple)." Style="{StaticResource Description}" />
+                            <ExpanderCustom HeaderStringFormat="Total : {0:N2} $" Width="420" HorizontalAlignment="Left">
+                                <ExpanderCustom.Header>
+                                    <sys:Double>1234.5</sys:Double>
+                                </ExpanderCustom.Header>
+                                <TextBlock Text="Le Header est un nombre, formaté par HeaderStringFormat." Margin="8" />
+                            </ExpanderCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_ExpanderCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -3047,7 +3226,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IconSize / IconSpacing (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IconSize / IconSpacing" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La taille d'une étoile (en px) et l'espacement entre deux étoiles (en px). Défauts : 24 et 4. Ici, des étoiles de 32 px espacées de 8 px." Style="{StaticResource Description}" />
                             <RatingCustom Value="3" IconSize="32" IconSpacing="8" />
                         </StackPanel>
@@ -3063,7 +3242,7 @@
                     </Border>
                                         <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IconShape (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IconShape" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La forme des icônes : Star (étoile, défaut), Heart (cœur), Circle (rond), Diamond (losange), Chili (piment), Flame (flamme) ou Lightning (éclair). Pratique pour autre chose que du ranking — des cœurs pour des favoris, des piments pour le niveau d'épice, par exemple. Défaut : Star." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal">
                                 <RatingCustom Value="3" IconShape="Star" Margin="0,0,16,0" />
@@ -3075,7 +3254,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="IconShape — Piment, Flamme, Éclair (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="IconShape — Piment, Flamme, Éclair" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Les nouvelles formes de la v34 : Chili (piment — parfait pour un niveau d'épice), Flame (flamme) et Lightning (éclair). Même fonctionnement que les étoiles : clic = note, survol = aperçu." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal">
                                 <RatingCustom Value="3" IconShape="Chili" Margin="0,0,16,0" />
@@ -3320,63 +3499,63 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="DropdownBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="DropdownBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Fond du dropdown. Par défaut blanc." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" DropdownBackground="LightYellow" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="DropdownBorderBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="DropdownBorderBrush" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Bordure du dropdown. Par défaut gris #FFABADB3." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" DropdownBorderBrush="Red" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="DropdownBorderThickness (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="DropdownBorderThickness" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Épaisseur de la bordure du dropdown. Par défaut 1." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" DropdownBorderThickness="3" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="DropdownCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="DropdownCornerRadius" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Coins du dropdown. Par défaut, ils suivent CornerRadius du champ." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" DropdownCornerRadius="0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PresetSwatchSize (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PresetSwatchSize" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Taille des cases de couleurs prédéfinies. Par défaut 24 (minimum 8)." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" PresetSwatchSize="32" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PresetSwatchSpacing (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PresetSwatchSpacing" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Espacement entre les cases de couleurs. Par défaut 2 (minimum 0)." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" PresetSwatchSpacing="8" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PresetSwatchCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PresetSwatchCornerRadius" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Coins des cases de couleurs. Par défaut 4." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" PresetSwatchCornerRadius="0" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PresetSwatchBorderBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PresetSwatchBorderBrush" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Bordure des cases de couleurs. Par défaut gris #FFABADB3." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" PresetSwatchBorderBrush="Red" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="PresetSwatchHoverBorderBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="PresetSwatchHoverBorderBrush" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Bordure des cases de couleurs au survol. Par défaut noire." Style="{StaticResource Description}" />
                             <ColorPickerCustom Width="320" Height="42" FontSize="16" PresetSwatchHoverBorderBrush="Green" />
                         </StackPanel>
@@ -3560,14 +3739,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ClockButtonHoverBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ClockButtonHoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Fond du bouton horloge quand la souris le survole. Par défaut, un léger voile gris (comme avant)." Style="{StaticResource Description}" />
                             <TimePickerCustom Width="320" Height="42" FontSize="16" ClockButtonHoverBackground="Orange" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ButtonCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ButtonCornerRadius" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Coins du bouton horloge. Par défaut 6 : le bouton n'est plus un carré aux coins vifs." Style="{StaticResource Description}" />
                             <TimePickerCustom Width="320" Height="42" FontSize="16" ButtonCornerRadius="0" />
                         </StackPanel>
@@ -3618,7 +3797,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Tags" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="La liste des tags (ObservableCollection&amp;lt;string&amp;gt;, bindable dans les deux sens). Ici, trois tags déjà posés en XAML : ils apparaissent en pastilles tout de suite. En code, Tags.Add(&amp;quot;C#&amp;quot;) ou monTagBox.TryAddTag(&amp;quot;C#&amp;quot;) font la même chose. Chaque contrôle a sa propre collection." Style="{StaticResource Description}" />
+                            <TextBlock Text="La liste des tags (ObservableCollection&amp;lt;string&amp;gt;, bindable dans les deux sens). Ici, trois tags déjà posés en XAML : ils apparaissent en pastilles tout de suite. En code, monTagBox.TryAddTag(&amp;quot;C#&amp;quot;) ajoute avec les règles du champ (texte rogné, doublons et limite refusés, retourne vrai ou faux) ; Tags.Add(&amp;quot;C#&amp;quot;) ajoute tel quel, sans ces refus (la pastille s'affiche quand même, affichage borné à 1024 caractères). Chaque contrôle a sa propre collection." Style="{StaticResource Description}" />
                             <TagBoxCustom Width="420" HorizontalAlignment="Left">
                                 <TagBoxCustom.Tags>
                                     <sys:String>C#</sys:String>
@@ -3630,7 +3809,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TagBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TagBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le fond des pastilles. Défaut : null = gris clair (un Style peut toujours le poser). Ici, orange : les pastilles se voient bien sur le champ blanc." Style="{StaticResource Description}" />
                             <TagBoxCustom TagBackground="Orange" Width="420" HorizontalAlignment="Left">
                                 <TagBoxCustom.Tags>
@@ -3642,7 +3821,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="TagForeground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="TagForeground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="La couleur du texte des pastilles (et de leur X). Défaut : null = Foreground du contrôle (noir par défaut). Ici, bleu foncé sur fond orange — lisible, assorti." Style="{StaticResource Description}" />
                             <TagBoxCustom TagBackground="DarkBlue" TagForeground="White" Width="420" HorizontalAlignment="Left">
                                 <TagBoxCustom.Tags>
@@ -3742,7 +3921,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Cas d'utilisation — Ingrédients d'une recette" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Une liste d'ingrédients, sans se battre avec des virgules : on tape « farine » Entrée, « sucre » Entrée… Et si on colle « beurre, lait, œufs » d'un coup puis Entrée, la virgule sépare : ça fait 3 ingrédients d'un coup (le collage avec virgules est découpé tout seul). Le bouton lit la liste pour, par exemple, l'envoyer à une liste de courses." Style="{StaticResource Description}" />
+                            <TextBlock Text="Une liste d'ingrédients, sans se battre avec des virgules : on tape « farine » Entrée, « sucre » Entrée… Et si on colle « beurre, lait, œufs » d'un coup, ça fait 3 ingrédients tout de suite : le collage est découpé sur les virgules dès le collage, sans Entrée. Le bouton lit la liste pour, par exemple, l'envoyer à une liste de courses." Style="{StaticResource Description}" />
                             <TagBoxCustom x:Name="tagRecetteDemo" Watermark="Ingrédients... (colle « beurre, lait, œufs » + Entrée)" Width="420" HorizontalAlignment="Left">
                                 <TagBoxCustom.Tags>
                                     <sys:String>flour</sys:String>
@@ -3772,6 +3951,41 @@
                             <TextBlock Text="Colle un bloc copié d'Excel (tabulations entre les cellules, retours entre les rangées) : chaque cellule devient un tag. Les séparateurs acceptés : virgule, point-virgule, tabulation et retour de ligne. Copie le texte ci-dessous et colle-le dans le champ : 6 tags d'un coup. Les doublons refusés restent dans le champ pour correction." Style="{StaticResource Description}" />
                             <TextBox Text="rouge&#9;vert&#9;bleu&#10;jaune&#9;orange&#9;violet" IsReadOnly="True" AcceptsReturn="True" FontFamily="Consolas" FontSize="12" Width="320" HorizontalAlignment="Left" Background="{DynamicResource ThemeBackground}" Foreground="{DynamicResource ThemeForeground}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" Padding="8" />
                             <TagBoxCustom x:Name="tagCollageDemo" Width="320" Height="100" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Clavier : Tab, flèches et Suppr (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Les pastilles se naviguent au clavier. Tab arrive sur une seule pastille (la dernière focalisée, sinon la première) : pas un arrêt par pastille. Flèche gauche en début de champ (ou champ vide) : le focus va à la dernière pastille. Gauche/droite : pastille précédente/suivante ; droite depuis la dernière revient au champ. Suppr ou Backspace sur une pastille focalisée retire son tag. Entrée, F2, Échap ou une lettre reviennent au champ (la lettre se tape). Virgule et point-virgule valident le tag en cours, comme Entrée. Essaie : clique dans le champ, flèche gauche, puis navigue." Style="{StaticResource Description}" />
+                            <TagBoxCustom Width="420" HorizontalAlignment="Left">
+                                <TagBoxCustom.Tags>
+                                    <sys:String>C#</sys:String>
+                                    <sys:String>WPF</sys:String>
+                                    <sys:String>Database</sys:String>
+                                </TagBoxCustom.Tags>
+                            </TagBoxCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'arbitrage molette maison de la zone des pastilles : vrai par défaut, la molette défile les pastilles en tunnel (lignes par cran, Shift+molette horizontal, relais à la page aux bouts). Ici, faux : la zone défile par le natif WPF (bulle seule, molette verticale seulement). La zone est limitée à 90 px de haut avec beaucoup de pastilles : roule la molette dessus. Défaut : vrai." Style="{StaticResource Description}" />
+                            <TagBoxCustom x:Name="tagMoletteDemo" Watermark="Pastilles..." Height="90" WheelScrollEnabled="False" Width="420" HorizontalAlignment="Left">
+                                <TagBoxCustom.Tags>
+                                    <sys:String>pastille 1</sys:String>
+                                    <sys:String>pastille 2</sys:String>
+                                    <sys:String>pastille 3</sys:String>
+                                    <sys:String>pastille 4</sys:String>
+                                    <sys:String>pastille 5</sys:String>
+                                    <sys:String>pastille 6</sys:String>
+                                    <sys:String>pastille 7</sys:String>
+                                    <sys:String>pastille 8</sys:String>
+                                    <sys:String>pastille 9</sys:String>
+                                    <sys:String>pastille 10</sys:String>
+                                    <sys:String>pastille 11</sys:String>
+                                    <sys:String>pastille 12</sys:String>
+                                </TagBoxCustom.Tags>
+                            </TagBoxCustom>
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -3858,7 +4072,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Host (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Host" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le conteneur dont le toast devient « l'enfant » : le toast s'affiche dans le coin Position DE CE CONTENEUR, comme si c'était la fenêtre. Par défaut (sans Host), le toast s'affiche dans le coin de son parent direct — mets-le dans le Grid racine de la fenêtre pour qu'il soit sur les bords de l'écran. Le toast garde sa place dans la mise en page : déclare-le comme enfant direct d'une Grid." Style="{StaticResource Description}" />
                             <Border x:Name="hoteToast" Background="{DynamicResource ThemeSurface}" BorderBrush="{DynamicResource ThemeBorder}" BorderThickness="1" CornerRadius="8" Padding="16" Height="200">
                                 <Grid>
@@ -4048,7 +4262,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MaxSuggestions" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Le nombre max de suggestions affichées. Ici, 3 : tape « e » (toutes les villes ou presque contiennent un « e ») et seules les 3 premières apparaissent. Défaut : 0 = pas de limite." Style="{StaticResource Description}" />
+                            <TextBlock Text="Le nombre max de suggestions affichées. Ici, 3 : tape « e » (toutes les villes ou presque contiennent un « e ») et seules les 3 premières apparaissent. Défaut : 0 = aucune limite demandée (plafond de sécurité : 1000 suggestions affichées)." Style="{StaticResource Description}" />
                             <AutoCompleteBoxCustom x:Name="autoDemoMax" Watermark="Tape une ville..." MaxSuggestions="3" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
@@ -4227,6 +4441,22 @@
                             <AutoCompleteBoxCustom x:Name="autoJournalDemo" Width="320" Height="42" FontSize="16" DropDownOpened="AutoJournalDemo_DropDownOpened" DropDownClosed="AutoJournalDemo_DropDownClosed" />
                             <Button Content="Ouvrir la liste" Tag="autoJournalDemo" Click="OuvrirListe_Click" Width="160" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
                             <TextBlock x:Name="txtAutoJournal" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un collage refusé EN ENTIER par un plafond de la librairie lève PasteRefused : plafond global de texte dépassé (e.Reason = GlobalLimit) ou contenu illisible (FormatRefused). Rien n'est collé, et ton code peut avertir l'utilisateur au lieu d'un silence. La troncature à MaxLength reste celle du TextBox de WPF : elle ne lève pas l'événement. Vaut aussi pour le dépôt (glisser-déposer) : e.IsDragDrop le distingue. Essaie : clique « Préparer un collage géant » (10 000 001 caractères), clique dans le champ, puis Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
+                            <AutoCompleteBoxCustom x:Name="autoRefusDemo" Watermark="Colle ici (Ctrl+V)..." Width="320" Height="42" FontSize="16" PasteRefused="AutoRefusDemo_PasteRefused" />
+                            <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtRefusAuto" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'arbitrage molette maison de la liste de suggestions : vrai par défaut, la molette défile les suggestions en tunnel (lignes par cran, Shift+molette horizontal). Ici, faux : les suggestions défilent par le natif WPF (bulle seule) et l'événement est consommé aux bouts — la page derrière la liste ne défile pas. Essaie : tape « a » pour ouvrir la liste, puis roule la molette dedans. Défaut : vrai." Style="{StaticResource Description}" />
+                            <AutoCompleteBoxCustom x:Name="autoMoletteDemo" Watermark="Tape une ville..." MaxDropDownHeight="80" WheelScrollEnabled="False" Width="320" Height="42" FontSize="16" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -4465,6 +4695,38 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="ImageSize" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La taille des images des segments (carrée, en px). Ici, 36 : de grosses images. Défaut : 20." Style="{StaticResource Description}" />
+                            <SegmentedControlCustom ImageSize="36">
+                                <SegmentedItem Text="Jour" Image="Images/soleil.png" />
+                                <SegmentedItem Text="Nuit" Image="Images/lune.png" />
+                            </SegmentedControlCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ImageSpacing" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'écart entre l'image et le texte d'un segment. Ici, 24 : bien aéré. Défaut : 8." Style="{StaticResource Description}" />
+                            <SegmentedControlCustom ImageSpacing="24">
+                                <SegmentedItem Text="Jour" Image="Images/soleil.png" />
+                                <SegmentedItem Text="Nuit" Image="Images/lune.png" />
+                            </SegmentedControlCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Items" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La collection des segments écrits en XAML : chaque SegmentedItem enfant va dans Items (c'est la propriété de contenu). En code, Items.Add(...) ajoute un segment et Items.Count les compte — sans ItemsSource. Ici, le bouton ajoute un segment en code." Style="{StaticResource Description}" />
+                            <SegmentedControlCustom x:Name="segItemsDemo">
+                                <SegmentedItem Text="Jour" />
+                                <SegmentedItem Text="Nuit" />
+                            </SegmentedControlCustom>
+                            <Button Content="Ajouter un segment (Items.Add)" Width="260" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnAjouterSegmentDemo_Click" />
+                            <TextBlock x:Name="txtSegItemsResultat" Text="Segments : 2" FontSize="13" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_SegmentedControlCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -4555,6 +4817,30 @@
                                 <TextBlock Foreground="Black"><Run Text="Ligne" /><Run Text=" 10" /></TextBlock>
                                 <TextBlock Foreground="Black"><Run Text="Ligne" /><Run Text=" 11" /></TextBlock>
                                 <TextBlock Foreground="Black"><Run Text="Ligne" /><Run Text=" 12" /></TextBlock>
+                                </StackPanel>
+                            </ScrollViewerCustom>
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'arbitrage molette maison de la zone : vrai par défaut, la molette défile la zone la plus proche du curseur, relaie à la page aux bouts et Shift+molette défile en horizontal. Ici, faux : c'est le défilement natif WPF qui s'applique (bulle seule) — la molette défile toujours la zone, mais Shift+molette ne fait rien et, aux bouts, c'est l'arbitrage de la page qui relaie. Essaie Shift+molette ici, puis sur la carte « Par défaut »." Style="{StaticResource Description}" />
+                            <ScrollViewerCustom Height="160" WheelScrollEnabled="False">
+                                <StackPanel>
+                                    <TextBlock Text="Ligne 1" />
+                                    <TextBlock Text="Ligne 2" />
+                                    <TextBlock Text="Ligne 3" />
+                                    <TextBlock Text="Ligne 4" />
+                                    <TextBlock Text="Ligne 5" />
+                                    <TextBlock Text="Ligne 6" />
+                                    <TextBlock Text="Ligne 7" />
+                                    <TextBlock Text="Ligne 8" />
+                                    <TextBlock Text="Ligne 9" />
+                                    <TextBlock Text="Ligne 10" />
+                                    <TextBlock Text="Ligne 11" />
+                                    <TextBlock Text="Ligne 12" />
+                                    <TextBlock Text="Ligne 13" />
+                                    <TextBlock Text="Ligne 14" />
                                 </StackPanel>
                             </ScrollViewerCustom>
                         </StackPanel>
@@ -4659,7 +4945,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowValuesLabel (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowValuesLabel" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Affiche en permanence les deux valeurs sous le slider (« 20 – 80 »), mises à jour quand on glisse les pastilles. Faux par défaut." Style="{StaticResource Description}" />
                             <RangeSliderCustom LowerValue="20" UpperValue="80" Width="320" Height="42" ShowValuesLabel="True" />
                         </StackPanel>
@@ -4721,6 +5007,27 @@
                             <TextBlock Text="Se déclenche une seule fois quand on relâche une pastille. e.DraggedThumb dit laquelle (RangeThumb.Lower ou RangeThumb.Upper). Pour sauvegarder ou filtrer au relâchement." Style="{StaticResource Description}" />
                             <RangeSliderCustom x:Name="rangeDragDemo" Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" DragCompleted="RangeDragDemo_DragCompleted" />
                             <TextBlock x:Name="txtRangeDrag" Text="Glisse une pastille puis relâche-la." FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValueTooltipFormat" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le format des valeurs dans les bulles. Ici, « 0.0 » : une décimale. Défaut : « 0.## » (2 décimales max, pour ne pas afficher un méga-float quand on glisse). Null = la valeur telle quelle. Un format invalide est ignoré." Style="{StaticResource Description}" />
+                            <RangeSliderCustom Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" ValueTooltip="True" ValueTooltipFormat="0.0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValueTooltipBackground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Le fond des bulles de valeur. Ici, rouge sombre. Défaut : gris très sombre #FF333333." Style="{StaticResource Description}" />
+                            <RangeSliderCustom Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" ValueTooltip="True" ValueTooltipBackground="DarkRed" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="ValueTooltipForeground" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La couleur du texte des bulles. Ici, jaune. Défaut : blanc." Style="{StaticResource Description}" />
+                            <RangeSliderCustom Minimum="0" Maximum="100" LowerValue="20" UpperValue="80" Width="320" Height="42" ValueTooltip="True" ValueTooltipForeground="Yellow" />
                         </StackPanel>
                     </Border>
 <Border Style="{StaticResource CarteExemple}">
@@ -4902,7 +5209,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Thickness (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Thickness" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="L'épaisseur du trait, en px. Défaut : 1. Ici, 3 px." Style="{StaticResource Description}" />
                             <DividerCustom Thickness="3" />
                         </StackPanel>
@@ -4916,7 +5223,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LineStyle (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LineStyle" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le style du trait : Solid (plein, défaut), Dashed (tirets) ou Dotted (pointillés). Ici, les trois, en 2 px pour bien voir le motif. Besoin d'un motif précis (tirets longs/courts) ? Voir LinePattern, page DividerCustom." Style="{StaticResource Description}" />
                             <TextBlock Text="Solid (défaut)" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
                             <DividerCustom />
@@ -4928,7 +5235,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="LinePattern (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="LinePattern" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Motif de ligne personnalisé, en texte : « 4,2 » = 4 px de trait, 2 px de vide. Les nombres sont séparés par une virgule, un espace ou un point-virgule (pour une décimale, écris un point : « 4.5,2 »). Défaut : null = c'est LineStyle qui s'applique. Quand LinePattern est renseigné, il prime sur LineStyle. Un motif illisible est ignoré sans planter. Ici, deux motifs, en 2 px pour bien voir." Style="{StaticResource Description}" />
                             <TextBlock Text="« 4,2 » : tirets de 4 px, vides de 2 px" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,0,0,4" />
                             <DividerCustom LinePattern="4,2" Thickness="2" />
@@ -5081,13 +5388,13 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="MarkdownPreview (nouveau v58)" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Lit le texte en Markdown, comme Obsidian (faux par défaut). Le texte est rendu : titres, gras, italique, listes, code, citations, liens et règles. La bascule « Source ⇄ Aperçu » est épinglée au bout de la barre (toujours visible en mode Markdown, même quand le reste déborde dans le menu ≡) et collante : elle reste affichée quand tu reviens à la source, pour pouvoir repartir en aperçu. Hors Markdown, elle est cachée. En aperçu, les boutons de mise en forme sont désactivés (grisés), seule la bascule reste cliquable. Dans l'aperçu, un clic sur un bloc (paragraphe, titre, liste, code…) permet d'éditer sa source Markdown sur place : un clic ailleurs ou Ctrl+Entrée re-rend le bloc, Échap annule. Un clic sous le dernier bloc en ajoute un nouveau à la fin. C'est une édition par bloc via la source, pas du vrai WYSIWYG dans le texte rendu. Avec IsReadOnly = True, l'aperçu redevient une lecture seule (sélection et copie restent possibles)." Style="{StaticResource Description}" />
+                            <TextBlock Text="Lit le texte en Markdown, comme Obsidian (faux par défaut). Le texte est rendu : titres, gras, italique, listes, code, citations, liens et règles. La bascule « Source ⇄ Aperçu » est épinglée au bout de la barre (toujours visible en mode Markdown, même quand le reste déborde dans le menu ≡) et collante : elle reste affichée quand tu reviens à la source, pour pouvoir repartir en aperçu. Hors Markdown, elle est cachée. En aperçu, les boutons de mise en forme sont désactivés (grisés) ; seules la bascule et la recherche (loupe) restent cliquables. Au-delà de 1 000 000 de caractères (ou de 10 000 blocs), l'aperçu ne rend que le début et la barre de statut affiche « aperçu tronqué » — la source reste entière. Dans l'aperçu, un clic sur un bloc (paragraphe, titre, liste, code…) permet d'éditer sa source Markdown sur place : un clic ailleurs ou Ctrl+Entrée re-rend le bloc, Échap annule. Un clic sous le dernier bloc en ajoute un nouveau à la fin. C'est une édition par bloc via la source, pas du vrai WYSIWYG dans le texte rendu. Avec IsReadOnly = True, l'aperçu redevient une lecture seule (sélection et copie restent possibles)." Style="{StaticResource Description}" />
                             <RichTextBoxCustom ShowToolbar="True" MarkdownPreview="True" Text="# My note&#10;&#10;Some **bold** text and a list:&#10;&#10;- first&#10;- second" Width="400" Height="160" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Zoom (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Zoom" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le zoom de la zone d'édition (éditeur + aperçu) : 1,0 est la taille normale, 1,5 rend le texte 1,5 fois plus gros, 0,5 le rend deux fois plus petit. De 0,5 à 3,0 (1,0 par défaut). Une valeur hors de la plage est ramenée dedans ; NaN devient 1,0. Ici, 1,5x : le texte est plus gros, le champ garde la même taille." Style="{StaticResource Description}" />
                             <RichTextBoxCustom Zoom="1.5" Text="Zoomed text (1.5x)." Width="400" Height="100" />
                         </StackPanel>
@@ -5101,14 +5408,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="Zoom (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Zoom" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le même zoom, dans l'autre sens : 0,75 rend le texte plus petit, donc plus de texte tient dans le même champ. Utile pour une vue d'ensemble d'une longue note." Style="{StaticResource Description}" />
                             <RichTextBoxCustom Zoom="0.75" Text="Smaller text (0.75x): more text fits in the same field." Width="400" Height="100" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SearchText (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SearchText" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le texte à rechercher (vide par défaut). FindNext() sélectionne la prochaine correspondance après le curseur (revient au début à la fin), FindPrevious() la précédente (revient à la fin au début). Insensible à la casse. Les deux retournent faux quand le texte est vide ou introuvable. La correspondance est maintenant surlignée exactement sur le mot cherché. La barre d'outils a aussi son propre bouton de recherche (loupe, au bout) : il ouvre une petite boîte de recherche avec Suivant / Précédent. Tape « fox » ci-dessous, puis clique deux fois sur Suivant : les deux fox s'allument un après l'autre." Style="{StaticResource Description}" />
                             <SearchBoxCustom x:Name="rechercheDemo" Watermark="Rechercher dans le texte..." Width="320" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
@@ -5120,7 +5427,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="WordCount (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="WordCount" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le nombre de mots dans le texte, en lecture seule (mis à jour à chaque changement). Les mots sont des blocs séparés par des espaces : les traits d'union et les apostrophes restent dans le mot, comme dans Word. Le compte s'affiche aussi dans la barre de statut au bas du champ (ShowStatusBar, vrai par défaut). Tape ci-dessous et regarde le compte suivre." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextCompteurMots" Text="Hello world, this is a test." Width="400" Height="80" />
                             <TextBlock Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Text="{Binding WordCount, ElementName=richTextCompteurMots, StringFormat='Words: {0}'}" />
@@ -5128,7 +5435,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="CharacterCount (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="CharacterCount" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Le nombre de caractères dans le texte, en lecture seule (mis à jour à chaque changement). Compte chaque caractère, espaces et retours à la ligne inclus. Le compte s'affiche aussi dans la barre de statut au bas du champ (ShowStatusBar, vrai par défaut)." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richTextCompteurCaracteres" Text="Hello!" Width="400" Height="80" />
                             <TextBlock Margin="0,8,0,0" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Text="{Binding CharacterCount, ElementName=richTextCompteurCaracteres, StringFormat='Characters: {0}'}" />
@@ -5137,13 +5444,13 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="IsReadOnly" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Bloque l'édition (faux par défaut). Le texte reste sélectionnable et copiable, tu ne peux juste pas taper ni mettre en forme. Les boutons de la barre d'outils ne font rien sur un champ en lecture seule." Style="{StaticResource Description}" />
+                            <TextBlock Text="Bloque l'édition (faux par défaut). Le texte reste sélectionnable et copiable, tu ne peux juste pas taper ni mettre en forme : les boutons de mise en forme de la barre d'outils sont désactivés (la recherche et la bascule Source ⇄ Aperçu restent actives)." Style="{StaticResource Description}" />
                             <RichTextBoxCustom IsReadOnly="True" Text="You can select this text, but you cannot change it." Width="400" Height="80" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="SpellCheckEnabled (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="SpellCheckEnabled" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Active le correcteur orthographique (faux par défaut) : les mots mal orthographiés reçoivent un souligné ondulé rouge, comme dans Word. Le dictionnaire suit la langue du champ : anglais, français, allemand ou espagnol (WPF). Dans cette app, il suit la bascule FR / EN. Essaie : « tset » est souligné en anglais, « otre » en français." Style="{StaticResource Description}" />
                             <RichTextBoxCustom SpellCheckEnabled="True" Text="This is a tset with a mispelled word." Width="400" Height="80" />
                         </StackPanel>
@@ -5206,7 +5513,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ShowStatusBar (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ShowStatusBar" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Affiche la barre de statut au bas du champ, avec les comptes de mots et de caractères, comme dans Word (vrai par défaut). Les comptes restent lisibles depuis les propriétés WordCount et CharacterCount quand la barre est cachée. Ici, la barre est cachée." Style="{StaticResource Description}" />
                             <RichTextBoxCustom ShowStatusBar="False" Text="Hello world, this is a test." Width="400" Height="80" />
                         </StackPanel>
@@ -5242,7 +5549,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Contrôle étroit : le hamburger" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Cas d'utilisation : un champ étroit. La barre d'outils est trop large : les boutons qui ne tiennent pas tombent dans le menu ≡ (en haut à droite), comme une barre de navigation Bootstrap. Rétrécis la fenêtre pour voir plus de boutons passer dans le menu. Hors Markdown, la bascule Source ⇄ Aperçu reste cachée." Style="{StaticResource Description}" />
+                            <TextBlock Text="Cas d'utilisation : un champ étroit (260 px ici). La barre d'outils est trop large : les boutons qui ne tiennent pas tombent dans le menu ≡ (en haut à droite), comme une barre de navigation Bootstrap. Compare avec la carte ShowToolbar (champ large) et la carte « Très étroit : 200 px » : plus le champ rétrécit, plus de boutons passent dans le menu. Hors Markdown, la bascule Source ⇄ Aperçu reste cachée." Style="{StaticResource Description}" />
                             <RichTextBoxCustom ShowToolbar="True" Text="Narrow field: the toolbar overflows into the hamburger menu." Width="260" Height="120" />
                         </StackPanel>
                     </Border>
@@ -5289,6 +5596,44 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="AllowXamlPaste (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Autorise le collage et le dépôt de XAML (formats Xaml et XamlPackage). Faux par défaut : le XAML collé instancierait des types arbitraires, donc ces formats sont retirés avant le collage — le texte et le RTF restent acceptés. Les plafonds de sécurité s'appliquent toujours, même à vrai : texte 10 000 000 de caractères, RTF 20 000 000 (au-delà, repli sur le texte brut), image 16 000 000 de pixels, XAML 20 000 000. Un format dont la taille est illisible est refusé. La frappe au clavier n'est pas plafonnée. Essaie : clique « Copier un fragment XAML », puis colle (Ctrl+V) dans le champ — case décochée, rien ne se colle ; case cochée, le texte rouge et le bouton arrivent." Style="{StaticResource Description}" />
+                            <CheckBoxCustom Content="AllowXamlPaste" IsChecked="{Binding AllowXamlPaste, ElementName=rtbXamlDemo, Mode=TwoWay}" FontSize="14" />
+                            <Button Content="Copier un fragment XAML" Width="220" Height="36" HorizontalAlignment="Left" Margin="0,10,0,0" Click="BtnCopierXamlDemo_Click" />
+                            <RichTextBoxCustom x:Name="rtbXamlDemo" ShowToolbar="True" Text="Colle ici (Ctrl+V) après avoir copié le fragment." Height="120" Margin="0,10,0,0" />
+                            <TextBlock x:Name="txtXamlPasteResultat" Text="" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Un collage refusé EN ENTIER par un plafond lève PasteRefused, exactement une fois par tentative : capacité d'un champ plain dépassée (FieldCapacity : colle 11 caractères ou plus dans la combo taille de la barre d'outils, MaxLength 10), plafond dépassé (GlobalLimit : collage géant dans l'éditeur), format bloqué ou illisible (FormatRefused : XAML seul avec AllowXamlPaste décoché, carte précédente). Un collage assaini qui insère un repli (texte brut à la place d'un RTF refusé) ne lève rien : seul le refus entier le lève. Essaie : « Préparer un collage géant », clique dans l'éditeur, Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="richRefusDemo" ShowToolbar="True" Text="Colle ici (Ctrl+V), ou 11 caractères et plus dans la combo taille de la barre d'outils." Height="120" Margin="0,8,0,0" PasteRefused="RichRefusDemo_PasteRefused" />
+                            <Button Content="Préparer un collage géant" Click="PreparerCollageGeant_Click" Width="220" Height="32" HorizontalAlignment="Left" Margin="0,8,0,0" />
+                            <TextBlock x:Name="txtRefusRichText" FontSize="14" Foreground="{DynamicResource ThemeForeground}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="Selection / CaretPosition" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="La sélection et la position du curseur de la zone visible, en lecture seule : l'aperçu rendu en mode Markdown, sinon l'éditeur (la même boîte que la recherche). Sélectionne du texte ci-dessous puis clique « Mettre en gras » : c'est Selection.ApplyPropertyValue, comme avec le RichTextBox de WPF. « Lire la sélection » montre Selection.Text et la position du curseur (CaretPosition). En aperçu Markdown, la sélection est en lecture seule (sélection et copie seulement)." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="rtbSelectionDemo" Text="Sélectionne une partie de cette phrase, puis mets-la en gras." Height="100" />
+                            <StackPanel Orientation="Horizontal" Margin="0,10,0,0">
+                                <Button Content="Mettre en gras" Width="160" Height="36" Click="BtnGrasSelectionDemo_Click" />
+                                <Button Content="Lire la sélection" Width="170" Height="36" Margin="8,0,0,0" Click="BtnLireSelectionDemo_Click" />
+                            </StackPanel>
+                            <TextBlock x:Name="txtSelectionResultat" Text="Sélectionne du texte, puis clique un bouton." FontSize="13" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
+                            <TextBlock Text="WheelScrollEnabled (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="L'arbitrage molette maison du texte (éditeur, aperçu et listes de la barre d'outils) : vrai par défaut, la molette défile le texte en tunnel et, aux bouts, est relayée une fois à la page. Ici, faux : le texte défile par le natif WPF (bulle seule, molette verticale seulement, aucun relais maison) — aux bouts, c'est l'arbitrage de la page qui prend le relais. Défaut : vrai." Style="{StaticResource Description}" />
+                            <RichTextBoxCustom x:Name="richMoletteDemo" Width="400" Height="150" WheelScrollEnabled="False" Text="Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;Ligne de texte à faire défiler.&#10;" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="Code à copier-coller" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Toutes les propriétés du contrôle, prêtes à copier-coller dans ton XAML." Style="{StaticResource Description}" />
                             <TextBox x:Name="code_RichTextBoxCustom" IsReadOnly="True" FontFamily="Consolas" FontSize="12"
@@ -5312,7 +5657,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Changer de thème" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Quatre thèmes : Clair et Sombre (fournis) et Vert et Coucher de soleil (définis dans la librairie, voir ThemeManager.cs). Le thème actif est appliqué à toute l'appli : tout ce qui utilise les pinceaux du thème (DynamicResource ThemeAccent, ...) suit. Les contrôles de la librairie gardent leurs défauts blancs/noirs tant que tu ne lies pas leurs fonds et bordures aux pinceaux Theme*." Style="{StaticResource Description}" />
+                            <TextBlock Text="Quatre thèmes intégrés à la librairie : Clair, Sombre, Vert et Coucher de soleil — enregistrés d'office et non retirables (voir ThemeManager.cs). Le thème actif est appliqué à toute l'appli : tout ce qui utilise les pinceaux du thème (DynamicResource ThemeAccent, ...) suit. Les contrôles de la librairie gardent leurs défauts blancs/noirs tant que tu ne lies pas leurs fonds et bordures aux pinceaux Theme*." Style="{StaticResource Description}" />
                             <StackPanel Orientation="Horizontal" Margin="0,8,0,0">
                                 <Button Content="Clair" Width="120" Height="40" Margin="0,0,8,0" Click="AppliquerTheme_Click" Tag="Light" />
                                 <Button Content="Sombre" Width="120" Height="40" Margin="0,0,8,0" Click="AppliquerTheme_Click" Tag="Dark" />
@@ -5417,7 +5762,7 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Les 10 clés Theme*" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="ThemeBackground (fond de la fenêtre), ThemeSurface (cartes et panneaux), ThemeForeground (texte principal), ThemeForegroundSecondary (texte discret), ThemeAccent (couleur d'accent), ThemeAccentForeground (texte sur l'accent), ThemeBorder (bordures), ThemeError, ThemeSuccess, ThemeWarning (états). Les thèmes sont relatifs à chaque application : la librairie fournit le système (ThemeManager + cette convention de clés), le contenu des thèmes appartient à ton app — les 4 thèmes fournis sont des exemples livrés avec la librairie." Style="{StaticResource Description}" />
+                            <TextBlock Text="ThemeBackground (fond de la fenêtre), ThemeSurface (cartes et panneaux), ThemeForeground (texte principal), ThemeForegroundSecondary (texte discret), ThemeAccent (couleur d'accent), ThemeAccentForeground (texte sur l'accent), ThemeBorder (bordures), ThemeError, ThemeSuccess, ThemeWarning (états). Les 4 thèmes fournis (Light, Dark, Green, Sunset) sont intégrés à la librairie, enregistrés d'office et non retirables : on peut remplacer leur contenu en ré-enregistrant le même nom, jamais retirer la clé. Tes propres thèmes s'ajoutent par-dessus (RegisterTheme)." Style="{StaticResource Description}" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
@@ -5452,8 +5797,8 @@
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Trouver un groupe" Style="{StaticResource TitrePropriete}" />
-                            <TextBlock Text="Trois boutons : deux dans le groupe « menu », un dans le groupe « autre ». Clique sur « Trouver le groupe menu » : DataHelper.FindByData retrouve les deux du groupe et leur met un badge ✓. Les données sont posées en XAML (DataHelper.Data)." Style="{StaticResource Description}" />
-                            <StackPanel Orientation="Horizontal">
+                            <TextBlock Text="Trois boutons : deux dans le groupe « menu », un dans le groupe « autre ». Clique sur « Trouver le groupe menu » : DataHelper.FindByData retrouve les deux du groupe et leur met un badge ✓. Les données sont posées en XAML (DataHelper.Data). La recherche part du panneau de cette carte (la racine passée à FindByData) et la valeur est sensible à la casse ; chercher null ne retrouve rien (une clé absente ne vaut rien) — pour la présence peu importe la valeur, c'est FindByDataName." Style="{StaticResource Description}" />
+                            <StackPanel x:Name="panneauGroupeMenu" Orientation="Horizontal">
                                 <ButtonCustom Content="Accueil" Width="110" Height="42" Margin="0,0,8,0" DataHelper.Data="groupe=menu;nom=Accueil" />
                                 <ButtonCustom Content="Réglages" Width="110" Height="42" Margin="0,0,8,0" DataHelper.Data="groupe=menu;nom=Réglages" />
                                 <ButtonCustom Content="Help" Width="110" Height="42" DataHelper.Data="groupe=autre;nom=Aide" />
@@ -5595,7 +5940,7 @@
                         <StackPanel>
                             <TextBlock Text="Trouver par nom seul (FindByDataName)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Trois boutons, trois groupes différents (alpha, bêta, gamma). « Qui a un groupe ? » retrouve tous les objets qui ont la clé « groupe », peu importe sa valeur." Style="{StaticResource Description}" />
-                            <StackPanel Orientation="Horizontal">
+                            <StackPanel x:Name="panneauParNom" Orientation="Horizontal">
                                 <ButtonCustom Content="Un" Width="100" Height="42" Margin="0,0,8,0" DataHelper.Data="groupe=alpha;nom=Un" />
                                 <ButtonCustom Content="Deux" Width="100" Height="42" Margin="0,0,8,0" DataHelper.Data="groupe=beta;nom=Deux" />
                                 <ButtonCustom Content="Trois" Width="100" Height="42" DataHelper.Data="groupe=gamma;nom=Trois" />
@@ -5687,7 +6032,7 @@
                 <!-- ===== Coins arrondis ===== -->
                 <StackPanel x:Name="page_RoundedCorners" Visibility="Collapsed">
                     <TextBlock Text="CornerRadius" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="Le rayon des coins, en CornerRadius. Un seul chiffre pour les 4 coins, ou 4 chiffres séparés (haut-gauche, haut-droite, bas-droite, bas-gauche). 29 contrôles l'ont — tous sauf CircularProgressBar et Rating." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="Le rayon des coins, en CornerRadius. Un seul chiffre pour les 4 coins, ou 4 chiffres séparés (haut-gauche, haut-droite, bas-droite, bas-gauche). 27 contrôles l'ont — tous sauf CircularProgressBar, RadioButton, Rating et ToggleSwitch." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
@@ -5764,7 +6109,7 @@
                 <!-- ===== Badge ===== -->
                 <StackPanel x:Name="page_Badge" Visibility="Collapsed">
                     <TextBlock Text="Badge" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="Une pastille de notification sur le contrôle. 4 réglages : BadgeText (le texte ; null = pas de badge, vide = point 12×12), BadgePosition (TopRight par défaut), BadgeBackground et BadgeForeground. 29 contrôles l'ont — tous sauf TabControl et ScrollViewer. Pour CheckBox, ToggleSwitch et RadioButton, le badge est à côté du texte et BadgePosition est ignoré." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="Une pastille de notification sur le contrôle. 6 réglages : BadgeText (le texte ; null = pas de badge, vide = point 12×12), BadgePosition (TopRight par défaut), BadgeBackground (fond, rouge #FFE53935 par défaut), BadgeForeground (texte, blanc par défaut), BadgeBorderBrush (bordure, blanche par défaut) et BadgeBorderThickness (épaisseur de la bordure, 2 par défaut). 28 contrôles l'ont — tous sauf Divider, ScrollViewer et TabControl. Pour CheckBox, ToggleSwitch et RadioButton, le badge est à côté du texte et BadgePosition est ignoré." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
@@ -5837,7 +6182,7 @@
                 <!-- ===== Bordure ===== -->
                 <StackPanel x:Name="page_Border" Visibility="Collapsed">
                     <TextBlock Text="Bordure" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="Le contour du contrôle : BorderBrush (la couleur), BorderThickness (l'épaisseur) et, sur les 13 champs, FocusedBorderBrush (la couleur quand le champ a le focus). BorderBrush et BorderThickness viennent de WPF : tous les contrôles les ont. La ligne « Focus » ci-dessous est masquée pour les contrôles qui ne l'ont pas." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="Le contour du contrôle : BorderBrush (la couleur), BorderThickness (l'épaisseur) et, sur les 14 champs, FocusedBorderBrush (la couleur quand le champ a le focus). BorderBrush et BorderThickness viennent de WPF : tous les contrôles les ont. La ligne « Focus » ci-dessous est masquée pour les contrôles qui ne l'ont pas." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
@@ -6007,14 +6352,14 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HoverBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Fond du champ quand la souris le survole. Par défaut, il garde Background." Style="{StaticResource Description}" />
                             <TimePickerCustom Width="320" Height="42" FontSize="16" HoverBackground="LightBlue" />
                         </StackPanel>
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="HoverBorderBrush (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="HoverBorderBrush" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Bordure du champ quand la souris le survole. Par défaut, elle garde BorderBrush." Style="{StaticResource Description}" />
                             <TimePickerCustom Width="320" Height="42" FontSize="16" HoverBorderBrush="Green" />
                         </StackPanel>
@@ -6257,7 +6602,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ScrollBarTrackCornerRadius (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ScrollBarTrackCornerRadius" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Coins de la piste de la scrollbar (le fond sur lequel glisse la pastille). Par défaut, ils suivent ScrollBarCornerRadius (6) : la piste ne dépasse plus du cadre arrondi du dropdown. Mets 0 pour une piste carrée." Style="{StaticResource Description}" />
                             <ScrollViewerCustom Height="200" ScrollBarTrackCornerRadius="0">
                                 <StackPanel>
@@ -6281,7 +6626,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ScrollBarArrowBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ScrollBarArrowBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Fond des boutons flèches de la scrollbar. Par défaut transparent (les flèches flottent sur la piste)." Style="{StaticResource Description}" />
                             <ScrollViewerCustom Height="200" ShowArrowButtons="True" ScrollBarArrowBackground="Orange">
                                 <StackPanel>
@@ -6305,7 +6650,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ScrollBarArrowHoverBackground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ScrollBarArrowHoverBackground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Fond des boutons flèches au survol. Par défaut, il garde ScrollBarArrowBackground." Style="{StaticResource Description}" />
                             <ScrollViewerCustom Height="200" ShowArrowButtons="True" ScrollBarArrowBackground="Orange" ScrollBarArrowHoverBackground="Red">
                                 <StackPanel>
@@ -6329,7 +6674,7 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
-                            <TextBlock Text="ScrollBarArrowForeground (nouveau v53)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="ScrollBarArrowForeground" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Couleur des triangles des flèches. Par défaut, elle suit ScrollBarThumbBrush." Style="{StaticResource Description}" />
                             <ScrollViewerCustom Height="200" ShowArrowButtons="True" ScrollBarArrowForeground="DarkBlue">
                                 <StackPanel>

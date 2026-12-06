@@ -5,7 +5,8 @@
     <Application.Resources>
         <!-- Pinceaux Theme* par défaut (valeurs Light) : le designer et
              le premier rendu les résolvent ; ThemeManager.ApplyTheme
-             les écrase au démarrage (même exigence que la vitrine). -->
+             les remplace par son dictionnaire de thème fusionné au
+             démarrage (même exigence que la vitrine). -->
         <SolidColorBrush x:Key="ThemeBackground" Color="#FFFFFFFF" />
         <SolidColorBrush x:Key="ThemeSurface" Color="#FFF2F2F2" />
         <SolidColorBrush x:Key="ThemeForeground" Color="#FF000000" />

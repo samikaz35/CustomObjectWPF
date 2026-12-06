@@ -233,7 +233,18 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderFontSize),
             typeof(double),
             typeof(ExpanderCustom),
-            new PropertyMetadata(14.0));
+            new PropertyMetadata(14.0, null, CoerceHeaderFontSize));
+
+    // Coercition (re-vérification cycle de vie/hostiles
+    // 2026-12-06, harmonisation TabFontSize) : une taille de
+    // police finie extrême (1e308) débordait la mesure du
+    // texte en +Infini (Measure rejette) ; plafond 1024,
+    // non fini ou <= 0 -> défaut 14.
+    private static object CoerceHeaderFontSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) && v > 0 ? Math.Min(v, 1024.0) : 14.0;
+    }
 
     /// <summary>
     /// Graisse du titre. Défaut : SemiBold.
@@ -440,6 +451,8 @@ public class ExpanderCustom : ContentControl
         if (d is ExpanderCustom expander)
         {
             expander.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(expander, e.OldValue as string, e.NewValue as string);
         }
     }
 
@@ -1217,8 +1230,13 @@ public class ExpanderCustom : ContentControl
         RefreshExpanded(); // la flèche dépend de la direction
     }
 
+    // Composante de marge sûre : MargeFinie (non fini -> 0,
+    // fini borné à ±1 000 000). Avant (re-vérification cycle
+    // de vie/hostiles 2026-12-06), une composante finie
+    // extrême (1e308) passait telle quelle en Margin et
+    // donnait un DesiredSize +Infini rejeté par Measure.
     private static double ComposanteSaine(double valeur) =>
-        double.IsFinite(valeur) ? valeur : 0;
+        BornesSecurite.MargeFinie(valeur);
 
     #endregion
 
@@ -1274,6 +1292,27 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as ExpanderCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     private ExpanderCustom Controle => (ExpanderCustom)Owner;
 

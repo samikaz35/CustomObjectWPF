@@ -197,6 +197,24 @@ public class TabControlCustom : Controls.TabControl
         ItemStringFormatProperty.OverrideMetadata(
             typeof(TabControlCustom),
             new FrameworkPropertyMetadata(null, OnItemStringFormatChangedGarde));
+
+        // HeaderTemplate dynamique sur TabItem explicite
+        // (résiduels 2026-12-06) : coercition pré-commit
+        // qui retire notre sélecteur gardé d'en-tête
+        // avant que le présentateur ne reçoive le
+        // template (le descripteur AddValueChanged
+        // arrive après la propagation de liaison, donc
+        // après la trace Error 25 — voir
+        // TexteAfficheGarde.CoerceHeaderTemplateOnglet).
+        // Merge conserve le callback natif de
+        // HeaderedContentControl ; la coercition ne
+        // touche que notre sélecteur gardé, donc les
+        // TabItem d'un TabControl natif (jamais gardés)
+        // sont inchangés.
+        HeaderedContentControl.HeaderTemplateProperty.OverrideMetadata(
+            typeof(Controls.TabItem),
+            new FrameworkPropertyMetadata(null, null,
+                TexteAfficheGarde.CoerceHeaderTemplateOnglet));
     }
 
     // Chaînés APRÈS les callbacks natifs (Merge, base
@@ -911,19 +929,19 @@ public class TabControlCustom : Controls.TabControl
     private static object CoerceTabFontSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) && v > 0 ? v : 14.0;
+        return double.IsFinite(v) && v > 0 ? Math.Min(v, 1024.0) : 14.0;
     }
 
     private static object CoerceTabHeight(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(0, v) : 32.0;
+        return BornesSecurite.TailleLayout(v, 32.0);
     }
 
     private static object CoerceTabSpacing(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(0, v) : 4.0;
+        return BornesSecurite.TailleLayout(v, 4.0);
     }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1804,6 +1822,58 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         try { return base.IsEnabledCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return _controle.IsEnabled; }
+    }
+
+    // Cores d'ItemAutomationPeer restants sur le wrapper
+    // (re-vérification peers 2026-12-06, sources WPF
+    // ItemAutomationPeer.cs) : GetItemStatusCore,
+    // IsRequiredForFormCore, IsPasswordCore,
+    // IsContentElementCore et IsControlElementCore de
+    // base passent aussi par GetWrapper, donc
+    // ContainerFromItem (comparaison Equals linéaire des
+    // items) — un Equals hostile levait vers le client
+    // UIA sur ces cinq lectures, seules non gardées de la
+    // famille. Replis gardés par conteneur réalisé par
+    // balayage d'index, ElementNotAvailable conservé
+    // (item réellement hors arbre). IsPassword : faux —
+    // le peer du conteneur d'item n'est jamais un champ
+    // de mot de passe.
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        try { return base.GetItemStatusCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.StatutConteneurGarde(_controle, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsRequiredForFormCore()
+    {
+        try { return base.IsRequiredForFormCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.RequisFormulaireConteneurGarde(_controle, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsPasswordCore()
+    {
+        try { return base.IsPasswordCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return false; }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsContentElementCore()
+    {
+        try { return base.IsContentElementCore(); }
+        catch { return UiaHelper.ContenuConteneurGarde(_controle, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsControlElementCore()
+    {
+        try { return base.IsControlElementCore(); }
+        catch { return UiaHelper.ControleConteneurGarde(_controle, Item); }
     }
 
     /// <inheritdoc/>

@@ -174,7 +174,7 @@ IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
     "HORM-01", "HORM-02", "HORM-03", "HORM-04", "HORM-05", "HORM-06",
     "HORM-07", "HORM-08", "HORM-09", "HORM-10", "HORM-11", "HORM-12",
     "HORM-13", "HORM-14", "HORM-15", "HORM-16", "HORM-17", "HORM-18",
-    "HORM-19", "VAL-62",
+    "HORM-19", "VAL-62", "SEC-38", "SEC-39", "VIE-17", "VAL-63", "VAL-64",
 }
 
 # Orange = à revoir en premier : confirmations W, retests C, VIE-02,
@@ -1193,6 +1193,12 @@ ATTENDUS.update({
     "TXT-14": "Défaut true : F2 ouvre, Échap annule ; false : F2 sans effet ; passage à false pendant une édition : éditeur fermé et texte CONFIRMÉ appliqué (sémantique librairie v58, arbitrage à valider par Samuel) ; retour à true fonctionnel.",
 })
 
+# Décisions 17/18 (v59, approuvées Samuel 2026-12-06) : molette.
+ATTENDUS.update({
+    'VAL-63': "Parité témoin natif : fermé+focusé bas/haut changent la sélection comme le ComboBox WPF (borné, page immobile bornes incluses), sans sélection bas = premier / haut = rien, non focusé = page défile, ouvert = liste défile sans changer la sélection, éditable focusé = sélection change, désactivé = page défile, source vide sans crash, items hostiles sélectionnés par index. Delta=0 : custom inchangé (déviation documentée, le natif choisit le précédent — journalisé).",
+    'VAL-64': "WheelScrollEnabled : vrai = Preview seul défile déjà (tunnel maison) ; faux = Preview seul ne bouge rien, bulle seule défile (natif de base), relais à la page aux bouts, bascule runtime suivie ; Delta=0 vrai avalé sans bouger, faux ScrollViewerCustom = cran haut natif ; ComboBox fermé+focusé change toujours la sélection sous faux ; Shift+molette réel : vrai défile en horizontal, faux rien (natif ignore Shift).",
+})
+
 # VAL-43 (v58) : attendu manquant comblé depuis sa Description.
 ATTENDUS.update({
     'VAL-44': 'Pose hors bornes à valeur effective inchangée (150 à effective 100, 24:00 à 00:00, 99999 à la dernière page) : la source TwoWay relit la valeur coercée sur NumericUpDown, RangeSlider, Rating, Pagination et TimePicker. Slider exclu (parité RangeBase de base, décision à confirmer).',
@@ -1244,7 +1250,7 @@ ATTENDUS.update({
     'SEC-22': 'Presse-papiers réel : fragment XAML avec Button (instanciation si parsé) seul -> document inchangé ; XAML + texte sûr -> seul le texte colle ; XamlPackage réel seul -> refusé ; Annuler/Rétablir ne ramènent aucun XAML. Aperçu Markdown : collage refusé ; éditeur de bloc : texte seul, géant refusé.',
     'SEC-23': 'Contrepartie fonctionnelle de SEC-22 : texte Unicode collé tel quel, RTF réel (Run gras) collé avec sa mise en forme, image 8x8 collée en InlineUIContainer. La sécurité ne casse pas le collage normal.',
     'SEC-24': 'AllowXamlPaste=true : fragment XAML gras collé avec sa mise en forme, XamlPackage réel collé ; retour à faux : le même fragment est de nouveau refusé.',
-    'SEC-25': 'Texte de 10 000 001 caractères (plafond + 1) : refusé vite, document borné. RTF de 20 000 001 caractères + texte : repli texte brut. Texte de 1 000 000 caractères : accepté (borne exacte prouvée en console, TestsPastePolicy).',
+    'SEC-25': 'Texte de 10 000 001 caractères (plafond + 1) : refusé vite, document borné. RTF de 20 000 001 caractères + texte : repli texte brut. Texte de 1 000 000 caractères : accepté (borne exacte prouvée en console, TestsPastePolicy). Événement PasteRefused (nouveau v59) : levé exactement une fois par refus entier (raison et tailles vérifiées), jamais sur un collage accepté, un repli assaini ou la troncature native d\'un champ plain.',
     'SEC-26': 'Événements DragDrop routés réels : XAML seul refusé dès PreviewDragOver (Effects=None) ; XAML + texte déposé au point de dépôt en texte pur (aucun Button) ; RTF sans XAML déposé avec son gras (base) ; dépôt géant refusé en PreviewDrop sans perdre la sélection source.',
     'SEC-27': "Repli natif contenu : RTF hostile refusé sans crash, contenu imbriqué assaini, aucun élément d'interface créé depuis le texte collé.",
     'SEC-28': 'SecurePassword retourne le mot de passe (égalité booléenne, jamais journalisée) ; modifier ou disposer la copie ne touche pas le contrôle ; deux lectures donnent deux instances ; Clear vide propriété, SecurePassword et champs internes, avec un seul PasswordChanged, et Clear sur vide ne lève rien.',
@@ -1305,7 +1311,7 @@ ATTENDUS.update({
     'UIA-09': 'Chemin client : Button Invoke (désactivé et IsLoading refusent), CheckBox 3 états Toggle, RadioButton SelectionItem sans Toggle, ToggleSwitch 3 états ; nom sans marqueur d\'accès.',
     'UIA-10': 'Chemin client : TextBox Value/Text/SetValue (null et lecture seule refusés), Scroll SetScrollPercent NaN rejeté avec ParamName, bouton X nommé et invocable ; SearchBox/AutoComplete ExpandCollapse.',
     'UIA-11': 'Chemin client : ListBox Selection (positions, FindItemByProperty, Add/Remove multiple, item hostile gardé), TabControl IsSelectionRequired vrai et Select ; nom d\'item = libellé affiché.',
-    'UIA-12': 'Chemin client : Expander nommé par Header avec bouton d\'en-tête invocable, Card nommée par Title, Divider Text/Orientation, ScrollViewer SetScrollPercent borné, Toast fermé hors vue Control et X nommé, Segmented positions et peer périmé ElementNotAvailable.',
+    'UIA-12': 'Chemin client : Expander nommé par Header avec bouton d\'en-tête invocable, Card nommée par Title, Divider Text/Orientation, ScrollViewer SetScrollPercent borné, Toast fermé hors vue Control et X nommé, Segmented positions et peer périmé ElementNotAvailable, badge Raw-only (pastille et texte hors vues Control/Content, aucun enfant orphelin) et badge annoncé en ItemStatus par le chemin client (Button, Card, ListBox + items : texte, point localisé, null, plafond 256, ItemStatus posé prioritaire, événement).',
     'UIA-13': 'Transverse : LabeledBy honoré dans le nom, SetFocus des façades composites, ComboBox fermée Selection + items par index (doublons distingués), enfants FilePicker/TagBox, RichTextBox sans double Document, Progress non focalisables.',
     'UIA-14': 'Contrats fins valeur/range : exceptions désactivé/NaN/null du bon type, « 1,5 » fr-CA accepté, Progress indéterminé sans RangeValue, Pagination TotalPages=0 bornée [1,1], RangeSlider Maximum=UpperValue strict, événements Value/Name/IsReadOnly reçus par un vrai AutomationElement, TagBox un seul événement, Combo Binding préservé et SetValue insensible à la casse, Password Text/Scroll et SetFocus.',
     'SEC-34': "Pose code différente = 1 événement ; même valeur = 0 ; null après non-vide = 1 et champ vide ; frappe simulée par le champ interne = 1 par changement ; SilentUpdate supprime l'événement mais pas la synchronisation. Aucune valeur journalisée : compteurs et longueurs seulement.",
@@ -1357,6 +1363,11 @@ ATTENDUS.update({
     "VAL-60": "ListBox DisplayMemberPath gardé : item IDictionary hostile (énumérateur qui lève) affiché sans crash au Measure, items normaux résolus (« Alpha », « Beta ») ; ItemStringFormat « N° {0} » appliqué ; DisplayMemberPath+ItemTemplate, ItemTemplateSelector+DisplayMemberPath et ItemTemplate+ItemTemplateSelector lèvent InvalidOperationException (parité natif).",
     "VAL-61": "TabControl DisplayMemberPath gardé : en-tête « OngletA » affiché malgré un item dictionnaire hostile, sélection fonctionnelle ; DisplayMemberPath+ItemTemplate lève InvalidOperationException.",
     "VAL-62": "Traces Data propres : écouteur Trace sur DataBindingSource — zéro Error 5/25/26 et Warning 40 sur ListBox ItemTemplate, ListBox DisplayMemberPath hostile, TabControl TabItems explicites, Button ContentTemplate dynamique et TextBox Padding négatif.",
+    "SEC-38": "Tailles extrêmes assainies : ScrollBarWidth/MaxDropDownHeight/IconSize/TabHeight/TabFontSize/TextSpacing/StartAngle posés à NaN, ±infini, 1e308, négatifs -> valeurs relues finies bornées, layout (Measure/Arrange) sans exception, DesiredSize fini ; CornerRadius NaN -> coins 0, géométrie ProgressBar finie ; Expander ContentPadding 1e308 -> marge finie.",
+    "SEC-39": "Collage plain borné : collage de 10 000 001 caractères refusé en entier (champ inchangé) sur TextBox, SearchBox, AutoCompleteBox et champ d'édition ComboBox ; collage légitime accepté ; matérialisation ComboBox d'une source énorme/infinie bornée à 100 000 items, sélection cohérente, durée bornée.",
+    "VIE-17": "Minuteur ColorPicker : après retrait de l'arbre, aucun Tick ne repose le texte de copie hors arbre (le minuteur est arrêté au Unloaded) ; témoin dans l'arbre intact ; au retour (Loaded), le libellé « Copier » est restauré.",
+    "VAL-63": "Molette ComboBox fermé + focusé : un ComboBoxCustom et un ComboBox WPF natif côte à côte dans une page défilante reçoivent les mêmes gestes molette synthétiques et produisent les mêmes effets (parité native, décision 17) : sélection/défilement identiques aux deux témoins.",
+    "VAL-64": "WheelScrollEnabled=false : l'interception molette en tunnel maison est éteinte sur les 7 contrôles concernés (ScrollViewer, ListBox, ComboBox, RichTextBox, SearchBox, AutoCompleteBox, TagBox) — levée Preview seule sans défilement maison, comportement natif de base en bulle conservé (décision 18).",
     "VAL-53": "Slider : snap sur Ticks {0,25,50,75,100} (30->25, 37,5->50, TickFrequency ignoré), drag 30 % -> 25 ; IsDirectionReversed : marge pastille miroir (somme = travel) et drag inversé (+10 % -> 40, normal -> 60) ; bornes ±1e308 : marge et DesiredSize finis, pastille à 0 sur -1e308.",
     "VAL-54": "Pagination : focus sur le bouton 7 restauré (Tag 7) après changement de page ; TotalPages réduit à 3 -> focus replié sur le bouton de la page courante (3), jamais orphelin.",
     "VAL-55": "RadioButton : deux radios sous le même parent logique mais des hôtes visuels différents se décochent mutuellement, flèche droite déplace sélection et focus ; arbre de 1 200 Border imbriqués : flèche fonctionnelle sans débordement de pile.",

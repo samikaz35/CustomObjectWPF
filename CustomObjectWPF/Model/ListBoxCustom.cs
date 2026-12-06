@@ -318,7 +318,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarWidth),
             typeof(double),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarWidth, null, CoerceScrollBarWidth));
 
     /// <summary>
     /// Coins arrondis de la pastille de la scrollbar. Défaut : 6
@@ -329,7 +329,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarCornerRadius),
             typeof(CornerRadius),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius, null, CoerceCornerRadius));
 
     /// <summary>
     /// Opacité de la scrollbar (0 = invisible, 1 = opaque).
@@ -340,7 +340,26 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarOpacity),
             typeof(double),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarOpacity, null, CoerceScrollBarOpacity));
+
+    // Coercitions de taille/opacité (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec
+    // ScrollViewerCustom/AutoCompleteBoxCustom/SearchBoxCustom) :
+    // sans elles, NaN/infini/extrêmes restaient en valeur
+    // effective et ne retombaient que par la coercition du
+    // ScrollViewer interne du template.
+    private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
+    }
+
+    private static object CoerceScrollBarOpacity(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsNaN(v) ? ScrollViewerCustom.DefaultScrollBarOpacity : Math.Clamp(v, 0.0, 1.0);
+    }
+
 
     /// <summary>
     /// Affiche des flèches aux deux bouts de la scrollbar (haut /
@@ -366,7 +385,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarTrackCornerRadius),
             typeof(CornerRadius),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarCornerRadius, null, CoerceCornerRadius));
 
     /// <summary>
     /// Fond des flèches de la scrollbar de la liste déroulée (quand
@@ -403,6 +422,28 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(null));
 
+    /// <summary>
+    /// L'arbitrage molette maison de la liste est-il actif ?
+    /// Vrai par défaut (comportement actuel, nouveau v59) : la
+    /// molette défile cette liste en tunnel (WheelScrollHelper :
+    /// lignes par cran, Shift+molette horizontal, relais à la
+    /// page aux bouts) même si un ancêtre a déjà avalé
+    /// l'événement. Faux : notre interception tunnel ne fait
+    /// rien et le comportement natif de base s'applique — le
+    /// ScrollViewer interne défile en bulle comme une ListBox
+    /// WPF plain (molette verticale seulement : Shift+molette ne
+    /// défile plus en horizontal) et consomme l'événement aux
+    /// bouts ; un ancêtre ScrollViewerCustom peut encore relayer
+    /// aux bouts par son propre arbitrage. La valeur est aussi
+    /// transmise au ScrollViewerCustom interne (PART_Scroll).
+    /// </summary>
+    public static readonly DependencyProperty WheelScrollEnabledProperty =
+        DependencyProperty.Register(
+            nameof(WheelScrollEnabled),
+            typeof(bool),
+            typeof(ListBoxCustom),
+            new PropertyMetadata(true));
+
     // --- Badge (nouveau v38) : comme le Neon, les 4 propriétés
     // sont déclarées sur chaque contrôle, mais le rendu est
     // factorisé dans BadgeHelper (Common.cs). BadgeText null
@@ -424,7 +465,11 @@ public class ListBoxCustom : Controls.ListBox
 
     private static void OnBadgeTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ListBoxCustom list) list.RefreshBadge();
+        if (d is ListBoxCustom list)
+        {
+            list.RefreshBadge();
+            UiaHelper.LeverChangementStatutBadge(list, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     /// <summary>
@@ -789,6 +834,15 @@ public class ListBoxCustom : Controls.ListBox
     {
         get => (Brush?)GetValue(ScrollBarArrowForegroundProperty);
         set => SetValue(ScrollBarArrowForegroundProperty, value);
+    }
+
+    /// <summary>L'arbitrage molette maison de la liste est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF de la liste (bulle seule, pas de Shift+molette horizontal).</summary>
+    [Category("Comportement")]
+    [Description("L'arbitrage molette maison de la liste est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF de la liste (bulle seule, pas de Shift+molette horizontal).")]
+    public bool WheelScrollEnabled
+    {
+        get => (bool)GetValue(WheelScrollEnabledProperty);
+        set => SetValue(WheelScrollEnabledProperty, value);
     }
 
     // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
@@ -1424,8 +1478,146 @@ public class ListBoxCustom : Controls.ListBox
         string? texte = ReferenceEquals(valeur, DependencyProperty.UnsetValue)
             ? null
             : ConvertirValeurBadge(valeur);
+        // Ancien statut annoncé, lu sur la pastille AVANT
+        // réécriture (décision 19) : la levée ci-dessous
+        // compare l'annonce d'avant et d'après, quelle que
+        // soit la voie qui a produit la nouvelle valeur
+        // (callback du Binding, résolution directe de
+        // LierBadgeItem, RefreshItemBadges).
+        string? ancienTexte = TexteAfficheBadgeItem(badge);
         BadgeHelper.UpdateBadge(badge, texte, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(badge, BadgePosition);
+        LeverChangementStatutBadgeItem(badge, ancienTexte, texte);
+    }
+
+    // Texte actuellement affiché par une pastille d'item :
+    // null si masquée, "" en mode point, sinon le texte du
+    // TextBlock (déjà plafonné à l'affichage). Lecture
+    // gardée : une pastille reconstruite à la main rend
+    // null (la levée qui suit peut alors émettre un
+    // événement de trop, sans conséquence : le client
+    // relit la valeur juste).
+    private static string? TexteAfficheBadgeItem(Border badge)
+    {
+        try
+        {
+            if (badge.Visibility != Visibility.Visible) return null;
+            if (badge.Child is Controls.TextBlock tb && tb.Visibility == Visibility.Visible)
+                return tb.Text;
+            return "";
+        }
+        catch { return null; }
+    }
+
+    // Lève le PropertyChanged ItemStatus du peer d'item
+    // quand sa pastille change (décision 19) : peer déjà
+    // matérialisé seulement (PeerParReference, sans
+    // hachage ni Equals de l'item) — un item jamais
+    // interrogé par un client n'a rien à notifier, sa
+    // première lecture donnera le statut courant. Le
+    // statut posé sur le conteneur gagne, comme à la
+    // lecture (StatutBadge) : badge changé sous un statut
+    // posé = aucun événement.
+    private void LeverChangementStatutBadgeItem(Border badge, string? ancienTexte, string? nouveauTexte)
+    {
+        try
+        {
+            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+            if (TrouverConteneurBadgeItem(badge) is not ListBoxItem conteneur) return;
+            object? item = ItemContainerGenerator.ItemFromContainer(conteneur);
+            if (item == null || ReferenceEquals(item, DependencyProperty.UnsetValue)) return;
+            string? pose = null;
+            try { pose = AutomationProperties.GetItemStatus(conteneur); }
+            catch { /* pose illisible : le badge décide */ }
+            string ancien = UiaHelper.StatutBadge(this, ancienTexte, pose);
+            string nouveau = UiaHelper.StatutBadge(this, nouveauTexte, pose);
+            if (string.Equals(ancien, nouveau, StringComparison.Ordinal)) return;
+            if (FrameworkElementAutomationPeer.FromElement(this) is ListBoxCustomAutomationPeer peerListe)
+                peerListe.LeverChangementStatutBadgeItem(item, ancien, nouveau);
+        }
+        catch
+        {
+            // Notification au mieux : le statut reste lisible
+            // par le peer d'item à la prochaine lecture.
+        }
+    }
+
+    // Le conteneur ListBoxItem d'une pastille d'item :
+    // remontée visuelle gardée (même patron que
+    // TrouverListBox — VisualTreeHelper exige un Visual,
+    // repli LogicalTreeHelper).
+    private static ListBoxItem? TrouverConteneurBadgeItem(DependencyObject depart)
+    {
+        DependencyObject? courant = depart;
+        while (courant != null)
+        {
+            if (courant is ListBoxItem conteneur) return conteneur;
+            courant = courant is Visual
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Texte de la pastille d'un item, pour son ItemStatus
+    /// UIA (décision 19) : null = pas de pastille (aucun
+    /// chemin, valeur null, résolution refusée), "" = point,
+    /// sinon le texte. Lit d'abord la valeur déjà déposée
+    /// par le Binding sur la pastille du conteneur réalisé
+    /// (aucun code consommateur exécuté) ; si le Binding
+    /// n'a rien livré, résolution directe gardée — le même
+    /// filet que l'affichage (LierBadgeItem), pour annoncer
+    /// exactement ce qui est montré, items non réalisés
+    /// compris. Jamais de levée.
+    /// </summary>
+    internal string? TexteBadgeItemUIA(object? item)
+    {
+        try
+        {
+            string? chemin = CheminBadgeNormalise();
+            if (chemin == null || item == null) return null;
+            if (UiaHelper.ConteneurParBalayage(this, item) is ListBoxItem conteneur
+                && TrouverBadgeItemSansTemplate(conteneur) is Border badge)
+            {
+                object? valeur = badge.GetValue(ItemBadgeTextInternalProperty);
+                if (valeur != null && !ReferenceEquals(valeur, DependencyProperty.UnsetValue))
+                    return ConvertirValeurBadge(valeur);
+            }
+            return EssayerResoudreValeurBadge(item, chemin, out object? resolue)
+                ? ConvertirValeurBadge(resolue)
+                : null;
+        }
+        catch { return null; }
+    }
+
+    // Pastille d'item d'un conteneur réalisé, SANS
+    // ApplyTemplate (lecture UIA : ne jamais instancier un
+    // template consommateur pendant une lecture de peer) :
+    // marche visuelle bornée au sous-arbre du conteneur,
+    // marqueur Tag comme TrouverBadgeItem. Marche gardée
+    // branche par branche (VisualTreeHelper exige des
+    // Visual).
+    private static Border? TrouverBadgeItemSansTemplate(ListBoxItem conteneur)
+    {
+        var pile = new Stack<DependencyObject>();
+        pile.Push(conteneur);
+        while (pile.Count > 0)
+        {
+            DependencyObject noeud = pile.Pop();
+            if (noeud is Border b && ReferenceEquals(b.Tag, MarqueurBadgeItem)) return b;
+            try
+            {
+                int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+                for (int i = enfants - 1; i >= 0; i--) pile.Push(VisualTreeHelper.GetChild(noeud, i));
+            }
+            catch
+            {
+                // Branche non visuelle : arrêtée, les autres
+                // continuent.
+            }
+        }
+        return null;
     }
 
     // La grille « itemRoot » du template de ligne, retrouvée par
@@ -1653,6 +1845,18 @@ public class ListBoxCustom : Controls.ListBox
     // scrollbar, pas le reste.
     private void ListBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // WheelScrollEnabled = false (nouveau v59) : notre
+        // interception tunnel ne fait rien, le ScrollViewer
+        // interne (PART_Scroll, même valeur transmise) défile en
+        // bulle comme une ListBox WPF plain.
+        if (!WheelScrollEnabled) return;
+        // ComboBox fermé + focusé dans une ligne (nouveau v59,
+        // décision 17) : sa molette change sa sélection en bulle
+        // (parité native) — défiler aussi la liste en tunnel
+        // doublerait l'effet. On défère à son handler bulle,
+        // comme ScrollViewerCustom le fait pour la page. Même
+        // déférence pour un ComboBox WPF natif focusé.
+        if (SourceDansComboFocalise(e.OriginalSource as DependencyObject)) return;
         // Delta = 0 avalé : le OnMouseWheel natif du ScrollViewer
         // interne ferait MouseWheelUp en bulle (Delta non < 0 =
         // haut, sources WPF) — un Delta 0 ne défile rien
@@ -1661,6 +1865,28 @@ public class ListBoxCustom : Controls.ListBox
         ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(this);
         if (scroll == null) return;
         WheelScrollHelper.ScrollInnerList(scroll, e);
+    }
+
+    // Remontée bornée de la source jusqu'à cette liste : vrai si
+    // un ComboBox fermé + focusé (custom activé, ou natif WPF)
+    // est rencontré avant la liste — sa molette lui appartient
+    // (changement de sélection en bulle, décision 17). Même
+    // remontée protégée que ScrollViewerCustom (non-Visual par
+    // l'arbre logique, plafond 10 000 pas).
+    private bool SourceDansComboFocalise(DependencyObject? source)
+    {
+        int pasRemontee = 0;
+        while (source != null && source != this && ++pasRemontee <= 10_000)
+        {
+            if (source is ComboBoxCustom combo)
+                return combo.IsEnabled && combo.IsKeyboardFocusWithin;
+            if (source is Controls.ComboBox comboNatif)
+                return comboNatif.IsKeyboardFocusWithin;
+            source = source is Visual || source is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+        return false;
     }
 
     #endregion
@@ -1891,6 +2117,27 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as ListBoxCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
+
     private ListBoxCustom Controle => (ListBoxCustom)Owner;
 
     /// <inheritdoc/>
@@ -2070,6 +2317,23 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             }
         }
         return trouve;
+    }
+
+    // Lève le PropertyChanged ItemStatus du peer d'un item
+    // déjà matérialisé (décision 19, pastilles d'item) :
+    // PeerParReference seulement — ni hachage ni Equals de
+    // l'item, et aucun peer créé pour une notification.
+    internal void LeverChangementStatutBadgeItem(object item, string ancien, string nouveau)
+    {
+        try
+        {
+            PeerParReference(item)?.RaisePropertyChangedEvent(
+                AutomationElementIdentifiers.ItemStatusProperty, ancien, nouveau);
+        }
+        catch
+        {
+            // Notification au mieux.
+        }
     }
 
     // Branchement wrapper → peer d'item, comme la base
@@ -2396,6 +2660,65 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
         catch { return _liste.IsEnabled; }
     }
 
+    // Cores d'ItemAutomationPeer restants sur le wrapper
+    // (re-vérification peers 2026-12-06, sources WPF
+    // ItemAutomationPeer.cs) : GetItemStatusCore,
+    // IsRequiredForFormCore, IsPasswordCore,
+    // IsContentElementCore et IsControlElementCore de
+    // base passent aussi par GetWrapper, donc
+    // ContainerFromItem (comparaison Equals linéaire des
+    // items) — un Equals hostile levait vers le client
+    // UIA sur ces cinq lectures, seules non gardées de la
+    // famille. Replis gardés par conteneur réalisé par
+    // balayage d'index, ElementNotAvailable conservé
+    // (item réellement hors arbre). IsPassword : faux —
+    // le peer du conteneur d'item n'est jamais un champ
+    // de mot de passe.
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        // Pastille d'item en ItemStatus (décision 19) : le
+        // statut posé sur le conteneur (base, via le wrapper)
+        // gagne ; sinon la pastille de la ligne est annoncée
+        // avec l'item — même sémantique partagée que le badge
+        // du contrôle (UiaHelper.StatutBadge).
+        string? pose;
+        try { pose = base.GetItemStatusCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { pose = UiaHelper.StatutConteneurGarde(_liste, Item); }
+        return UiaHelper.StatutBadge(_liste, _liste.TexteBadgeItemUIA(Item), pose);
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsRequiredForFormCore()
+    {
+        try { return base.IsRequiredForFormCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsPasswordCore()
+    {
+        try { return base.IsPasswordCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return false; }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsContentElementCore()
+    {
+        try { return base.IsContentElementCore(); }
+        catch { return UiaHelper.ContenuConteneurGarde(_liste, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsControlElementCore()
+    {
+        try { return base.IsControlElementCore(); }
+        catch { return UiaHelper.ControleConteneurGarde(_liste, Item); }
+    }
+
     /// <inheritdoc/>
     protected override void SetFocusCore()
         => UiaHelper.FocaliserItemGarde(_liste, Item, () => FournisseurItemGarde().Realize());
@@ -2592,8 +2915,73 @@ internal static class TexteAfficheGarde
             AppliquerSelecteurEnTete(onglet, boite.Value);
     }
 
+    // Retrait préventif du gardé avant l'arrivée d'un
+    // HeaderTemplate sur un TabItem explicite
+    // (résiduels 2026-12-06, résiduel assumé de la
+    // re-vérification : « aucun crochet pré-callback sur
+    // le TabItem natif », trace Error 25 une fois). Le
+    // descripteur ci-dessus arrive trop tard par
+    // construction : dans DependencyObject.
+    // NotifyPropertyChange, les callbacks puis les
+    // liaisons (DependentList.InvalidateDependents —
+    // le présentateur d'en-tête reçoit le template et
+    // trace Error 25 dès que template et sélecteur
+    // coexistent) passent AVANT les gestionnaires
+    // AddValueChanged du descripteur. Le crochet
+    // pré-commit existe pourtant : la coercition.
+    // HeaderTemplateProperty est surchargée pour
+    // TabItem (OverrideMetadata dans le constructeur
+    // statique de TabControlCustom, Merge : le callback
+    // natif est conservé, seule la coercition s'ajoute)
+    // avec la coercition ci-dessous, qui tourne pendant
+    // UpdateEffectiveValue, AVANT le commit de la
+    // nouvelle valeur et avant toute propagation de
+    // liaison : si un template arrive et que le
+    // sélecteur est le nôtre, le gardé est retiré tout
+    // de suite — le présentateur reçoit ensuite le
+    // template sur un sélecteur déjà null, zéro trace.
+    // Un sélecteur consommateur n'est jamais touché
+    // (combo consommateur : trace de parité native).
+    // La pose du retrait déclenche le descripteur du
+    // sélecteur alors que HeaderTemplate vaut encore
+    // l'ancienne valeur (null) : sans garde,
+    // AppliquerSelecteurEnTete reposerait le gardé
+    // aussitôt. Le retrait est donc marqué en cours
+    // (table faible, aucune rétention) et
+    // AppliquerSelecteurEnTete s'abstient pendant la
+    // fenêtre. Le retrait du template (valeur null) ne
+    // passe pas par ici : le présentateur perd son
+    // template par liaison d'abord, le descripteur
+    // repose le gardé ensuite — déjà sans trace.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TabItem, object>
+        _retraitsPreventifsEnTete = new();
+
+    internal static object? CoerceHeaderTemplateOnglet(DependencyObject d, object? baseValue)
+    {
+        if (baseValue != null && d is TabItem onglet
+            && onglet.HeaderTemplateSelector is SelecteurTexteAfficheGarde)
+        {
+            _retraitsPreventifsEnTete.Add(onglet, new object());
+            try
+            {
+                onglet.SetCurrentValue(
+                    HeaderedContentControl.HeaderTemplateSelectorProperty, null);
+            }
+            finally
+            {
+                _retraitsPreventifsEnTete.Remove(onglet);
+            }
+        }
+        return baseValue;
+    }
+
     private static void AppliquerSelecteurEnTete(TabItem onglet, bool appliquerChemin)
     {
+        // Retrait préventif en cours (coercition
+        // HeaderTemplate) : HeaderTemplate vaut encore
+        // l'ancienne valeur dans cette fenêtre — ne pas
+        // reposer le gardé que la coercition retire.
+        if (_retraitsPreventifsEnTete.TryGetValue(onglet, out _)) return;
         if (onglet.HeaderTemplate != null)
         {
             // Template d'en-tête consommateur : le sélecteur
@@ -2801,9 +3189,15 @@ internal static class TexteAfficheGarde
         // chaque conteneur, donc une trace par conteneur
         // généré pour tout consommateur avec ItemTemplate.
         // Le template explicite rend le sélecteur inutile :
-        // ses bindings passent par le moteur de liaison
-        // (exceptions attrapées et tracées, pas de crash
-        // Measure), et le sélecteur est reposé dès que le
+        // ses bindings évaluent l'item brut par le moteur
+        // de liaison — parité native exacte (le ListBox
+        // natif avec le même template paie les mêmes
+        // traces, et un IDictionary hostile peut y coûter
+        // des boucles de layout répétées, L2A-02 : la
+        // librairie ne peut pas intercepter les bindings
+        // d'un template scellé consommateur, et faire
+        // gagner le template gardé serait un écart de
+        // parité). Le sélecteur est reposé dès que le
         // template disparaît (OnItemTemplateChanged).
         // TabControl exclu : ItemTemplate y template le
         // contenu sélectionné, mais les en-têtes lisent
@@ -2895,6 +3289,24 @@ internal static class TexteAfficheGarde
                 || selecteurActuel is SelecteurTexteAfficheGarde;
             if (selecteurInterne)
             {
+                // Sonde du sélecteur de style masqué
+                // (re-vérification 2026-12-06) : le gardé posé
+                // par SetCurrentValue occupe la valeur courante
+                // — un ItemTemplateSelector venu d'un Style
+                // appliqué après le premier OnApplyTemplate
+                // (swap de Style, dictionnaire de thème) a une
+                // précédence inférieure et ne devenait jamais
+                // effectif, sans callback pour le révéler. La
+                // sonde efface la valeur locale sous échange :
+                // si un sélecteur consommateur de style
+                // resurgit, il gagne (branche consommateur) ;
+                // sinon le gardé est reposé normalement. Sonde
+                // seulement quand le sélecteur sert (pas
+                // d'ItemTemplate : avec template, le masquage
+                // supprime le spam Error 25 et la sonde aura
+                // lieu au retrait du template).
+                if (controle.ItemTemplate == null && SelecteurStyleRevele(controle))
+                    return;
                 bool templatePresent = controle.ItemTemplate != null;
                 bool etatRefuseDmp = templatePresent
                     && !string.IsNullOrEmpty(controle.DisplayMemberPath)
@@ -2970,6 +3382,19 @@ internal static class TexteAfficheGarde
                     // l'exception pendant le layout.
                     return;
                 }
+                // Sélecteur venu d'un Style + DisplayMemberPath
+                // local : combinaison exemptée par le natif,
+                // et le sélecteur gagne le rendu
+                // (PrepareContentControl copie
+                // ItemTemplateSelector avant le sélecteur
+                // DisplayMemberPath interne). Poser le gardé
+                // ici écrasait le sélecteur de style en
+                // silence (re-vérification 2026-12-06) : on
+                // le laisse gagner, parité native — la garde
+                // hostile du rendu DisplayMemberPath ne
+                // s'applique plus, le consommateur a choisi
+                // ses templates.
+                return;
             }
             PoserGarde();
         }
@@ -3027,6 +3452,31 @@ internal static class TexteAfficheGarde
     // un sélecteur consommateur posé par un handler
     // synchrone pendant l'appel gagne et n'est jamais
     // écrasé.
+    // Révèle un ItemTemplateSelector consommateur venu
+    // d'un Style/Template masqué par notre valeur
+    // courante (gardé ou null de retrait). Rend true si
+    // un sélecteur consommateur resurgit et doit gagner.
+    private static bool SelecteurStyleRevele(ItemsControl controle)
+    {
+        BaseValueSource source = DependencyPropertyHelper
+            .GetValueSource(controle, ItemsControl.ItemTemplateSelectorProperty)
+            .BaseValueSource;
+        if (source is not (BaseValueSource.Style
+            or BaseValueSource.StyleTrigger
+            or BaseValueSource.DefaultStyle
+            or BaseValueSource.DefaultStyleTrigger
+            or BaseValueSource.ParentTemplate
+            or BaseValueSource.ParentTemplateTrigger
+            or BaseValueSource.ImplicitStyleReference))
+            return false;
+        _echangesInternes.Add(controle);
+        try { controle.ClearValue(ItemsControl.ItemTemplateSelectorProperty); }
+        finally { _echangesInternes.Remove(controle); }
+        DataTemplateSelector? revele = controle.ItemTemplateSelector;
+        return revele != null && !EstSelecteurNatif(revele)
+            && revele is not SelecteurTexteAfficheGarde;
+    }
+
     internal static void SansSelecteurGarde(ItemsControl controle, Action action)
     {
         if (controle.ItemTemplateSelector is not SelecteurTexteAfficheGarde)
@@ -3040,13 +3490,29 @@ internal static class TexteAfficheGarde
             controle.SetCurrentValue(
                 ItemsControl.ItemTemplateSelectorProperty, null);
             action();
-            if (controle.ItemTemplateSelector == null)
-                controle.SetCurrentValue(
-                    ItemsControl.ItemTemplateSelectorProperty, Selecteur);
         }
         finally
         {
-            _echangesInternes.Remove(controle);
+            // Repose dans le finally (re-vérification
+            // 2026-12-06) : si action() lève (handler
+            // SelectionChanged consommateur, génération de
+            // conteneur), la repose après action() dans le
+            // try ne tournait jamais — le gardé restait
+            // retiré et les en-têtes des conteneurs générés
+            // perdaient leur garde hostile jusqu'au prochain
+            // changement d'items/template. Un sélecteur
+            // consommateur posé pendant l'appel gagne
+            // toujours (repose seulement si absent).
+            try
+            {
+                if (controle.ItemTemplateSelector == null)
+                    controle.SetCurrentValue(
+                        ItemsControl.ItemTemplateSelectorProperty, Selecteur);
+            }
+            finally
+            {
+                _echangesInternes.Remove(controle);
+            }
         }
     }
 

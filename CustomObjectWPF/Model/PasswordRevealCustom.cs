@@ -1099,9 +1099,30 @@ public class PasswordRevealCustom : Control
     /// PasswordChanged est levé avant le retour. (Password
     /// et SecurePassword, eux, gardent l'affinité de thread
     /// native : voir leurs documentations.)
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public void Clear()
     {
+        // Repli d'arrêt (re-vérification 2026-12-06) : le
+        // renvoi abandonné pendant l'arrêt du Dispatcher
+        // laissait le mot de passe en mémoire sans signal
+        // (le résumé promettait le vidage avant retour).
+        // SecureString.Clear est sûr hors thread : vider
+        // au moins le secret stocké ; les champs visuels
+        // et PasswordChanged ne peuvent plus partir (le
+        // Dispatcher s'arrête), TraceWarning le nomme.
+        if (!Dispatcher.CheckAccess() && Dispatcher.HasShutdownStarted)
+        {
+            try { _motDePasseSecurise.Clear(); } catch { /* déjà disposé */ }
+            _longueurPoseeBrute = 0;
+            System.Diagnostics.Trace.TraceWarning(
+                "PasswordRevealCustom.Clear : Dispatcher en arrêt — secret stocké vidé, champs et événement non levés.");
+            return;
+        }
         RenvoiUI.Executer(this, ClearCore, "PasswordRevealCustom.Clear");
     }
 
@@ -2066,6 +2087,8 @@ public class PasswordRevealCustom : Control
         if (d is PasswordRevealCustom c)
         {
             c.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(c, e.OldValue as string, e.NewValue as string);
         }
     }
 
@@ -2674,6 +2697,27 @@ public class PasswordRevealCustomAutomationPeer : FrameworkElementAutomationPeer
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as PasswordRevealCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

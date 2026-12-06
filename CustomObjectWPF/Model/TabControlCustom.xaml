@@ -206,6 +206,63 @@
         </Setter>
     </Style>
 
+    <ControlTemplate x:Key="TabControlCustomTemplate" TargetType="{x:Type local:TabControlCustom}">
+        <Grid x:Name="PART_RootGrid">
+            <DockPanel x:Name="rootDock" LastChildFill="True">
+                <!-- Barre d'onglets : IsItemsHost
+                     obligatoire (le TabControl y met
+                     les TabItem générés), au-dessus du
+                     contenu (ZIndex 1), fond =
+                     TabBackground (null = transparent,
+                     la barre ne peint rien). Dock
+                     initial Top, re-docké en code
+                     selon TabPosition. -->
+                <TabPanel x:Name="PART_TabPanel" IsItemsHost="True" Panel.ZIndex="1"
+                          DockPanel.Dock="Top"
+                          Background="{TemplateBinding TabBackground}"/>
+                <!-- Zone de contenu : Border vide (la
+                     carte, porte le Néon) DERRIÈRE,
+                     presenter DEVANT — deux frères,
+                     pas parent/enfant, sinon l'effet
+                     du fond floute le contenu. -->
+                <Grid>
+                    <Border x:Name="PART_ContentBorder"
+                            BorderThickness="{TemplateBinding BorderThickness}">
+                        <Border.Background>
+                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                <Binding Path="ContentBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
+                            </MultiBinding>
+                        </Border.Background>
+                        <Border.BorderBrush>
+                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                <Binding Path="ContentBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                            </MultiBinding>
+                        </Border.BorderBrush>
+                        <!-- Coins du contenu : carrés côté
+                             onglets, arrondis côté
+                             extérieur. -->
+                        <Border.CornerRadius>
+                            <MultiBinding Converter="{StaticResource TabContentCornerRadiusConverter}">
+                                <Binding Path="CornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                <Binding Path="TabCornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                <Binding Path="TabPosition" RelativeSource="{RelativeSource TemplatedParent}"/>
+                            </MultiBinding>
+                        </Border.CornerRadius>
+                    </Border>
+                    <!-- Nom imposé par le TabControl de
+                         base : ne pas renommer. Marge =
+                         Padding (le contenu ne touche
+                         pas les bords de la carte). -->
+                    <ContentPresenter x:Name="PART_SelectedContentHost"
+                                      ContentSource="SelectedContent"
+                                      Margin="{TemplateBinding Padding}"/>
+                </Grid>
+            </DockPanel>
+        </Grid>
+    </ControlTemplate>
+
     <Style TargetType="{x:Type local:TabControlCustom}" BasedOn="{StaticResource {x:Type TabControl}}">
         <!-- Pas de MinWidth/MinHeight de style (round 5, VIE-15) : ils
              écrasaient un Width/Height explicite du consommateur
@@ -215,66 +272,45 @@
              consommateur (attribut XAML ou Style) le remplace
              normalement (voir l'en-tête). -->
         <Setter Property="ItemContainerStyle" Value="{StaticResource TabControlCustomItemStyle}"/>
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type local:TabControlCustom}">
-                    <Grid x:Name="PART_RootGrid">
-                        <DockPanel x:Name="rootDock" LastChildFill="True">
-                            <!-- Barre d'onglets : IsItemsHost
-                                 obligatoire (le TabControl y met
-                                 les TabItem générés), au-dessus du
-                                 contenu (ZIndex 1), fond =
-                                 TabBackground (null = transparent,
-                                 la barre ne peint rien). Dock
-                                 initial Top, re-docké en code
-                                 selon TabPosition. -->
-                            <TabPanel x:Name="PART_TabPanel" IsItemsHost="True" Panel.ZIndex="1"
-                                      DockPanel.Dock="Top"
-                                      Background="{TemplateBinding TabBackground}"/>
-                            <!-- Zone de contenu : Border vide (la
-                                 carte, porte le Néon) DERRIÈRE,
-                                 presenter DEVANT — deux frères,
-                                 pas parent/enfant, sinon l'effet
-                                 du fond floute le contenu. -->
-                            <Grid>
-                                <Border x:Name="PART_ContentBorder"
-                                        BorderThickness="{TemplateBinding BorderThickness}">
-                                    <Border.Background>
-                                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                                            <Binding Path="ContentBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                            <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                        </MultiBinding>
-                                    </Border.Background>
-                                    <Border.BorderBrush>
-                                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                                            <Binding Path="ContentBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                            <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                        </MultiBinding>
-                                    </Border.BorderBrush>
-                                    <!-- Coins du contenu : carrés côté
-                                         onglets, arrondis côté
-                                         extérieur. -->
-                                    <Border.CornerRadius>
-                                        <MultiBinding Converter="{StaticResource TabContentCornerRadiusConverter}">
-                                            <Binding Path="CornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                            <Binding Path="TabCornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                            <Binding Path="TabPosition" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                        </MultiBinding>
-                                    </Border.CornerRadius>
-                                </Border>
-                                <!-- Nom imposé par le TabControl de
-                                     base : ne pas renommer. Marge =
-                                     Padding (le contenu ne touche
-                                     pas les bords de la carte). -->
-                                <ContentPresenter x:Name="PART_SelectedContentHost"
-                                                  ContentSource="SelectedContent"
-                                                  Margin="{TemplateBinding Padding}"/>
-                            </Grid>
-                        </DockPanel>
-                    </Grid>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+        <!-- Padding/BorderThickness normalisés : le style TabControl
+             natif hérité via BasedOn pose Padding=2/BorderThickness=1
+             sous Aero2 mais Padding=0/BorderThickness=0,1,0,0 sous
+             Fluent — le cadre de contenu (PART_ContentBorder,
+             TemplateBinding BorderThickness) et la marge du contenu
+             (TemplateBinding Padding) changeraient selon le thème.
+             Ces setters figent l'apparence Aero2 testée sous les
+             deux thèmes (re-vérification bindings/triggers
+             2026-12-06) ; une valeur locale ou un style dérivé
+             consommateur gagne toujours. -->
+        <Setter Property="Padding" Value="2"/>
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="Template" Value="{StaticResource TabControlCustomTemplate}"/>
+        <Style.Triggers>
+            <!-- Triggers correctifs anti-échange de template : sous
+                 Fluent, le style TabControl natif hérité via BasedOn
+                 échange le Template selon TabStripPlacement
+                 (Bottom/Left/Right -> templates Fluent) et pose une
+                 BorderThickness asymétrique ; un trigger de base bat
+                 le setter Template ci-dessus. TabPosition synchronise
+                 TabStripPlacement en code (RefreshTabPosition), donc
+                 TabPosition=Bottom/Left/Right perdait notre template
+                 sous Fluent. Reposer notre template (et le cadre 1)
+                 par trigger bat le thème ; sous Aero2 (aucun trigger
+                 natif d'échange) ces triggers reposent les mêmes
+                 valeurs, sans effet. -->
+            <Trigger Property="TabStripPlacement" Value="Bottom">
+                <Setter Property="Template" Value="{StaticResource TabControlCustomTemplate}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+            </Trigger>
+            <Trigger Property="TabStripPlacement" Value="Left">
+                <Setter Property="Template" Value="{StaticResource TabControlCustomTemplate}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+            </Trigger>
+            <Trigger Property="TabStripPlacement" Value="Right">
+                <Setter Property="Template" Value="{StaticResource TabControlCustomTemplate}"/>
+                <Setter Property="BorderThickness" Value="1"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
 </ResourceDictionary>

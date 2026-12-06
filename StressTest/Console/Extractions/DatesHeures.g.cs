@@ -1,17 +1,17 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DatePickerCustom.cs:1223 le 2026-12-06 — adaptations : DP DateFormat et culture d'analyse (FormatAnalyse, audit équipe 1 : Language héritée, grégorien forcé) -> paramètres ; le try/catch FormatException v57 (C4, format invalide -> analyse libre) est dans le corps verbatim.
-// Extrait de DatePickerCustom.cs:1112 le 2026-12-06 — adaptations : corps de SyncText : affectations du champ -> retours ; RefreshWatermark (affichage) retiré ; le try/catch FormatException v57 (C4, repli dd/MM/yyyy) est conservé tel quel.
-// Extrait de DatePickerCustom.cs:1760 le 2026-12-06 — adaptations : corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> retour de date.Date (v57 C15 : l'heure tapée est abandonnée, SelectedDate reste à minuit) ; SyncText() final (reformatage) -> retour de la date actuelle (frappe invalide jetée).
-// Extrait de TimePickerCustom.cs:1072 le 2026-12-06 — adaptations : verbatim sauf visibilité (modulo 24 h de l'affichage et des pas, v57 C14).
-// Extrait de TimePickerCustom.cs:1083 le 2026-12-06 — adaptations : verbatim sauf visibilité (heure du jour [00:00, 24:00), v57 C10).
-// Extrait de TimePickerCustom.cs:1213 le 2026-12-06 — adaptations : verbatim sauf visibilité (saisies « 14h30 », « 9h05 », « 14h », « 14h30s05 », v57 C11b).
-// Extrait de TimePickerCustom.cs:1147 le 2026-12-06 — adaptations : DP TimeFormat et culture d'analyse (FormatAnalyse, audit équipe 1) -> paramètres ; la chaîne v57 (formats exacts protégés, heure française, TimeSpan.TryParse rejeté hors journée sans secours libre, analyse libre) est dans le corps verbatim, helpers extraits ci-dessus.
-// Extrait de TimePickerCustom.cs:1031 le 2026-12-06 — adaptations : corps de SyncText : affectations -> retours ; l'affichage modulo DansJournee et le catch élargi v57 (FormatException ou ArgumentOutOfRangeException, C14) sont conservés tels quels.
-// Extrait de TimePickerCustom.cs:2132 le 2026-12-06 — adaptations : corps de CommitText : SetCurrentValue(SelectedTime) -> retour ; SyncText() final -> retour de l'heure actuelle.
-// Extrait de TimePickerCustom.cs:1298 le 2026-12-06 — adaptations : corps de StepHour : SetCurrentValue -> retour ; le départ DansJournee v57 (C14) est conservé.
-// Extrait de TimePickerCustom.cs:1314 le 2026-12-06 — adaptations : corps de StepMinute : DP MinuteStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
-// Extrait de TimePickerCustom.cs:1331 le 2026-12-06 — adaptations : corps de StepSecond : SetCurrentValue -> retour ; départ DansJournee v57 conservé.
-// Extrait de TimePickerCustom.cs:1343 le 2026-12-06 — adaptations : corps de StepMillisecond : DP MillisecondStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de DatePickerCustom.cs:1234 le 2026-12-06 — adaptations : DP DateFormat et culture d'analyse (FormatAnalyse, audit équipe 1 : Language héritée, grégorien forcé) -> paramètres ; le try/catch FormatException v57 (C4, format invalide -> analyse libre) est dans le corps verbatim.
+// Extrait de DatePickerCustom.cs:1123 le 2026-12-06 — adaptations : corps de SyncText : affectations du champ -> retours ; RefreshWatermark (affichage) retiré ; le try/catch FormatException v57 (C4, repli dd/MM/yyyy) est conservé tel quel.
+// Extrait de DatePickerCustom.cs:1796 le 2026-12-06 — adaptations : corps de CommitText : SetCurrentValue(SelectedDate, date.Date) -> retour de date.Date (v57 C15 : l'heure tapée est abandonnée, SelectedDate reste à minuit) ; SyncText() final (reformatage) -> retour de la date actuelle (frappe invalide jetée).
+// Extrait de TimePickerCustom.cs:1083 le 2026-12-06 — adaptations : verbatim sauf visibilité (modulo 24 h de l'affichage et des pas, v57 C14).
+// Extrait de TimePickerCustom.cs:1094 le 2026-12-06 — adaptations : verbatim sauf visibilité (heure du jour [00:00, 24:00), v57 C10).
+// Extrait de TimePickerCustom.cs:1224 le 2026-12-06 — adaptations : verbatim sauf visibilité (saisies « 14h30 », « 9h05 », « 14h », « 14h30s05 », v57 C11b).
+// Extrait de TimePickerCustom.cs:1158 le 2026-12-06 — adaptations : DP TimeFormat et culture d'analyse (FormatAnalyse, audit équipe 1) -> paramètres ; la chaîne v57 (formats exacts protégés, heure française, TimeSpan.TryParse rejeté hors journée sans secours libre, analyse libre) est dans le corps verbatim, helpers extraits ci-dessus.
+// Extrait de TimePickerCustom.cs:1042 le 2026-12-06 — adaptations : corps de SyncText : affectations -> retours ; l'affichage modulo DansJournee et le catch élargi v57 (FormatException ou ArgumentOutOfRangeException, C14) sont conservés tels quels.
+// Extrait de TimePickerCustom.cs:2204 le 2026-12-06 — adaptations : corps de CommitText : SetCurrentValue(SelectedTime) -> retour ; SyncText() final -> retour de l'heure actuelle.
+// Extrait de TimePickerCustom.cs:1309 le 2026-12-06 — adaptations : corps de StepHour : SetCurrentValue -> retour ; le départ DansJournee v57 (C14) est conservé.
+// Extrait de TimePickerCustom.cs:1325 le 2026-12-06 — adaptations : corps de StepMinute : DP MinuteStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de TimePickerCustom.cs:1342 le 2026-12-06 — adaptations : corps de StepSecond : SetCurrentValue -> retour ; départ DansJournee v57 conservé.
+// Extrait de TimePickerCustom.cs:1354 le 2026-12-06 — adaptations : corps de StepMillisecond : DP MillisecondStep -> paramètre ; SetCurrentValue -> retour ; départ DansJournee v57 conservé.
 
 #nullable enable
 

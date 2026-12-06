@@ -145,7 +145,7 @@ public class SearchBoxCustom : Controls.TextBox
     private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(0, v) : ScrollViewerCustom.DefaultScrollBarWidth;
+        return double.IsFinite(v) ? Math.Clamp(v, 0.0, 200.0) : ScrollViewerCustom.DefaultScrollBarWidth;
     }
 
     // Mêmes règles que ScrollViewerCustom.CoerceScrollBarOpacity.
@@ -163,7 +163,7 @@ public class SearchBoxCustom : Controls.TextBox
     private static object CoerceMaxDropDownHeight(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsNaN(v) ? 200.0 : Math.Max(0, v);
+        return BornesSecurite.TailleLayout(v, 200.0);
     }
 
     /// <summary>
@@ -762,6 +762,27 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(SearchBoxCustom),
             new PropertyMetadata(null));
 
+    /// <summary>
+    /// L'arbitrage molette maison de la liste de suggestions
+    /// est-il actif ? Vrai par défaut (comportement actuel,
+    /// nouveau v59) : transmise au ScrollViewerCustom interne de
+    /// la liste (comme les 12 propriétés ScrollBar*), la molette
+    /// défile les suggestions en tunnel (lignes par cran,
+    /// Shift+molette horizontal, relais aux bouts). Faux : notre
+    /// interception tunnel ne fait rien et le comportement natif
+    /// de base s'applique — la liste défile en bulle comme une
+    /// ListBox WPF plain (molette verticale seulement, événement
+    /// consommé aux bouts, la page derrière la Popup ne défile
+    /// pas). L'opt-out vise notre arbitrage tunnel, pas le
+    /// défilement natif des suggestions.
+    /// </summary>
+    public static readonly DependencyProperty WheelScrollEnabledProperty =
+        DependencyProperty.Register(
+            nameof(WheelScrollEnabled),
+            typeof(bool),
+            typeof(SearchBoxCustom),
+            new PropertyMetadata(true));
+
     // ---- Badge (nouveau v38) : contrat comme le Neon — 4 DPs,
     // rendu factorise dans BadgeHelper (Common.cs). BadgeText null
     // (defaut) = pas de pastille du tout. ----
@@ -1205,6 +1226,15 @@ public class SearchBoxCustom : Controls.TextBox
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
+    /// <summary>L'arbitrage molette maison de la liste de suggestions est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF des suggestions.</summary>
+    [Category("Comportement")]
+    [Description("L'arbitrage molette maison de la liste de suggestions est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF des suggestions.")]
+    public bool WheelScrollEnabled
+    {
+        get => (bool)GetValue(WheelScrollEnabledProperty);
+        set => SetValue(WheelScrollEnabledProperty, value);
+    }
+
     // ---- Badge (nouveau v38) ----
 
     /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
@@ -1523,6 +1553,12 @@ public class SearchBoxCustom : Controls.TextBox
         Loaded += (_, _) => _filtre.Activer();
         Unloaded += (_, _) => _filtre.Desactiver();
 
+
+        // Garde de collage/dépôt (re-vérification cycle de
+        // vie/hostiles 2026-12-06) : refus au-delà du plafond
+        // global de texte (CollageTextePlain, Securite.cs).
+        CollageTextePlain.Garder(this, this, PasteRefusedEvent);
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
@@ -1541,7 +1577,12 @@ public class SearchBoxCustom : Controls.TextBox
     // Badge (nouveau v38) : les 4 DPs appellent RefreshBadge().
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is SearchBoxCustom box) box.RefreshBadge();
+        if (d is SearchBoxCustom box)
+        {
+            box.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(box, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     private static void OnSearchIconChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1871,6 +1912,35 @@ public class SearchBoxCustom : Controls.TextBox
     {
         add => AddHandler(DropDownClosedEvent, value);
         remove => RemoveHandler(DropDownClosedEvent, value);
+    }
+
+    /// <summary>
+    /// Se déclenche quand un collage ou un dépôt est refusé EN
+    /// ENTIER par un plafond de la librairie (nouveau v59) :
+    /// plafond global de texte dépassé (e.Reason = GlobalLimit,
+    /// e.AttemptedLength = caractères tentés, e.Capacity = le
+    /// plafond) ou contenu illisible (FormatRefused). Rien n'est
+    /// inséré, le champ est inchangé. La troncature native à
+    /// MaxLength (parité TextBox) ne lève pas cet événement :
+    /// sous le plafond global, coller trop de texte tronque
+    /// comme le TextBox de WPF. Événement de
+    /// geste : non retenu pendant un scope SilentUpdate. Remonte
+    /// (Bubble) : un ancêtre peut l'observer.
+    /// En XAML : PasteRefused="MonChamp_PasteRefused".
+    /// En code : monChamp.PasteRefused += (s, e) => Avertir(e.Reason);
+    /// </summary>
+    public static readonly RoutedEvent PasteRefusedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(PasteRefused),
+            RoutingStrategy.Bubble,
+            typeof(PasteRefusedEventHandler),
+            typeof(SearchBoxCustom));
+
+    /// <summary>PasteRefused.</summary>
+    public event PasteRefusedEventHandler PasteRefused
+    {
+        add => AddHandler(PasteRefusedEvent, value);
+        remove => RemoveHandler(PasteRefusedEvent, value);
     }
 
     /// <summary>OnApplyTemplate().</summary>
@@ -2905,6 +2975,12 @@ public class SearchBoxCustom : Controls.TextBox
         scroll.SetBinding(
             ScrollViewerCustom.ScrollBarArrowForegroundProperty,
             new WPF.Data.Binding(nameof(ScrollBarArrowForeground)) { Source = this });
+        // WheelScrollEnabled (nouveau v59) : transmise au
+        // ScrollViewerCustom de la liste, comme les 12
+        // propriétés ScrollBar*.
+        scroll.SetBinding(
+            ScrollViewerCustom.WheelScrollEnabledProperty,
+            new WPF.Data.Binding(nameof(WheelScrollEnabled)) { Source = this });
 
         FrameworkElementFactory presenter = new(typeof(Controls.ItemsPresenter));
         presenter.SetBinding(
@@ -3078,6 +3154,27 @@ public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandColla
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as SearchBoxCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     // Motif ExpandCollapse (audit v59, équipe A) : le peer
     // héritait seulement Value/Text du TextBox — un client

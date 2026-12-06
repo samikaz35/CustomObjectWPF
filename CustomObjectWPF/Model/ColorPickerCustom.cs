@@ -346,7 +346,16 @@ public class ColorPickerCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), null, CoerceCornerRadius));
+    // Coercition des coins (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec les
+    // contrôles déjà coercés) : rayons NaN/infinis/négatifs
+    // assainis par BornesSecurite.CoinsSurs.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        return baseValue is CornerRadius coins ? BornesSecurite.CoinsSurs(coins) : baseValue;
+    }
+
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier) ou
@@ -440,7 +449,16 @@ public class ColorPickerCustom : Control
             nameof(DropdownBorderThickness),
             typeof(Thickness),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(new Thickness(1)));
+            new PropertyMetadata(new Thickness(1), null, CoerceDropdownBorderThickness));
+
+    // Coercition (re-vérification cycle de vie/hostiles
+    // 2026-12-06, harmonisation RA5.8 avec
+    // AutoCompleteBoxCustom/SearchBoxCustom) : côtés
+    // NaN/infinis/négatifs assainis, fini borné.
+    private static object CoerceDropdownBorderThickness(DependencyObject d, object baseValue)
+    {
+        return baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
+    }
 
     /// <summary>
     /// Coins arrondis du cadre du dropdown. null (défaut) = le
@@ -490,7 +508,7 @@ public class ColorPickerCustom : Control
             nameof(PresetSwatchCornerRadius),
             typeof(CornerRadius),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(new CornerRadius(4), OnPresetSwatchChanged));
+            new PropertyMetadata(new CornerRadius(4), OnPresetSwatchChanged, CoerceCornerRadius));
 
     /// <summary>
     /// Couleur de la bordure des pastilles de la palette. null
@@ -1121,6 +1139,13 @@ public class ColorPickerCustom : Control
         // résolu ; ensuite OnPropertyChanged (LanguageProperty)
         // et le callback de UiLanguage gardent les textes à jour.
         Loaded += (_, _) => RefreshLangueUi();
+        // Minuteur de retour « Copié ! » arrêté au déchargement
+        // (re-vérification cycle de vie/hostiles 2026-12-06) :
+        // un DispatcherTimer actif retient son contrôle via le
+        // Dispatcher jusqu'au Tick (1,2 s) — retiré de l'arbre
+        // pendant ce délai, le contrôle survivait hors arbre
+        // et le Tick reposait le texte du bouton détaché.
+        Unloaded += (_, _) => _copyFeedbackTimer?.Stop();
 
         // Retrait du parent Popup ouverte (v58, VIE-02) : on ferme
         // proprement au déchargement (PopupFollowHelper, Common.cs).
@@ -1336,7 +1361,12 @@ public class ColorPickerCustom : Control
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ColorPickerCustom picker) picker.RefreshBadge();
+        if (d is ColorPickerCustom picker)
+        {
+            picker.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(picker, e.OldValue as string, e.NewValue as string, picker.UiLanguage);
+        }
     }
 
     #endregion
@@ -1949,6 +1979,12 @@ public class ColorPickerCustom : Control
         // Se désactiver palette ouverte la referme
         // (re-coercition, parité ComboBox de base).
         if (e.Property == IsEnabledProperty) CoerceValue(IsDropDownOpenProperty);
+        // Ancêtre Collapsed (re-vérification 2026-12-06) :
+        // le collapse ne décharge pas — la Popup restait
+        // visible et la capture tenue. Fermer dès que le
+        // contrôle devient invisible.
+        if (e.Property == IsVisibleProperty && !(bool)e.NewValue && IsDropDownOpen)
+            SetCurrentValue(IsDropDownOpenProperty, false);
     }
 
     /// <inheritdoc/>
@@ -2074,6 +2110,7 @@ public class ColorPickerCustom : Control
                 // Thumb marque l'événement traité.
                 contenuPopup.AddHandler(Mouse.LostMouseCaptureEvent,
                     new MouseEventHandler(PopupChild_LostMouseCapture), true);
+                _contenuPopupCrochet = contenuPopup;
             }
         }
         if (_sliderR != null) _sliderR.ValueChanged += Slider_ValueChanged;
@@ -2152,6 +2189,15 @@ public class ColorPickerCustom : Control
     // taper un code tout de suite) et on commence à suivre le champ.
     private void Popup_Opened(object? sender, EventArgs e)
     {
+        if (_resyncPopupEnCours) return;
+        // Capture posée avant chargement (re-vérification
+        // 2026-12-06) : IsDropDownOpen=True en XAML pose la
+        // capture avant connexion, son échec laissait la
+        // Popup ouverte sans capture (clic extérieur
+        // inopérant, aucun LostMouseCapture à venir).
+        if (IsDropDownOpen && Mouse.Captured == null)
+            Mouse.Capture(this, CaptureMode.SubTree);
+        RecrocheterContenuPopup();
         // Flush synchrone d'une reconstruction planifiée
         // (coalescence des CollectionChanged) : la
         // palette affichée est à jour dès l'ouverture.
@@ -2169,6 +2215,7 @@ public class ColorPickerCustom : Control
 
     private void Popup_Closed(object? sender, EventArgs e)
     {
+        if (_resyncPopupEnCours) return;
         _suiviPopup.ArreterSuivi();
         // Focus orphelin (audit 2026-12-05, famille VAL-25) : le
         // champ hex et les curseurs vivent dans la Popup ; si le
@@ -2192,14 +2239,40 @@ public class ColorPickerCustom : Control
     // IsDropDownOpen=true rouvre donc toujours. DP fermée
     // (fermeture normale, ou fermeture par capture perdue
     // hors sous-arbre) : rien à faire.
+    // Resync en cours : Popup_Closed/Opened ne doivent
+    // pas appliquer leurs effets de fermeture/ouverture
+    // (focus, hex) pendant la bascule technique.
+    private bool _resyncPopupEnCours;
+
     private void ResynchroniserPopup()
     {
         if (!IsDropDownOpen || _popup == null) return;
         bool connectee = _popup.Child != null
             && PresentationSource.FromVisual(_popup.Child) != null;
         if (_popup.IsOpen && connectee) return;
-        _popup.SetCurrentValue(Popup.IsOpenProperty, false);
-        _popup.SetCurrentValue(Popup.IsOpenProperty, true);
+        // Bascule sans battement DP (re-vérification
+        // 2026-12-06) : SetCurrentValue(IsOpen) sur la
+        // liaison TwoWay faisait basculer IsDropDownOpen
+        // faux->vrai — callback de fermeture (ColorConfirmed
+        // parasite si la couleur avait bougé, capture
+        // relâchée) puis callback d'ouverture qui
+        // réinitialisait _couleurOuverture (la restauration
+        // Échap visait ensuite la couleur du resync).
+        // Délier, basculer IsOpen, relier : IsDropDownOpen
+        // ne bouge pas, aucun événement DP parasite.
+        _resyncPopupEnCours = true;
+        try
+        {
+            System.Windows.Data.BindingBase? liaison =
+                System.Windows.Data.BindingOperations.GetBinding(_popup, Popup.IsOpenProperty);
+            if (liaison != null)
+                System.Windows.Data.BindingOperations.ClearBinding(_popup, Popup.IsOpenProperty);
+            _popup.IsOpen = false;
+            _popup.IsOpen = true;
+            if (liaison != null)
+                System.Windows.Data.BindingOperations.SetBinding(_popup, Popup.IsOpenProperty, liaison);
+        }
+        finally { _resyncPopupEnCours = false; }
     }
 
     // Capture perdue ou déplacée pendant l'ouverture
@@ -2239,8 +2312,14 @@ public class ColorPickerCustom : Control
         IInputElement? capture = Mouse.Captured;
         if (capture == null)
         {
+            // Fenêtre active exigée (re-vérification
+            // 2026-12-06) : DirectlyOver non nul vaut aussi
+            // souris sur une boîte modale ou fenêtre
+            // inactive (Alt+Tab) — recapturer là gardait la
+            // Popup ouverte derrière la modale.
             if (Mouse.PrimaryDevice.DirectlyOver != null
-                && PresentationSource.FromVisual(this) != null)
+                && PresentationSource.FromVisual(this) != null
+                && Window.GetWindow(this)?.IsActive != false)
             {
                 DesarmerExemptionCapture();
                 Mouse.Capture(this, CaptureMode.SubTree);
@@ -2284,6 +2363,25 @@ public class ColorPickerCustom : Control
     // extérieur inopérant).
     private void PopupChild_LostMouseCapture(object sender, MouseEventArgs e)
         => TraiterCapturePerdue();
+    // Rebranchement du crochet capture sur le contenu
+    // courant (re-vérification 2026-12-06) : le crochet
+    // n'était branché qu'à OnApplyTemplate — un
+    // remplacement runtime de Popup.Child (template
+    // consommateur) laissait la relâche de drag sans
+    // recapture, Popup coincée ouverte.
+    private UIElement? _contenuPopupCrochet;
+
+    private void RecrocheterContenuPopup()
+    {
+        UIElement? enfant = _popup?.Child as UIElement;
+        if (ReferenceEquals(enfant, _contenuPopupCrochet)) return;
+        _contenuPopupCrochet?.RemoveHandler(Mouse.LostMouseCaptureEvent,
+            new MouseEventHandler(PopupChild_LostMouseCapture));
+        _contenuPopupCrochet = enfant;
+        enfant?.AddHandler(Mouse.LostMouseCaptureEvent,
+            new MouseEventHandler(PopupChild_LostMouseCapture), true);
+    }
+
 
     // Capture restaurée par la pile WPF sur un contrôle
     // déjà fermé (un Popup frère empilé au-dessus de
@@ -2415,7 +2513,13 @@ public class ColorPickerCustom : Control
     private Popup? PopupFrereDuProprietaire(DependencyObject noeud)
     {
         DependencyObject? courant = noeud;
-        for (int i = 0; i < 32 && courant != null; i++)
+        // Remontée jusqu'à la racine (re-vérification
+        // 2026-12-06) : la borne 32 classait une capture
+        // frère en « extérieur » dans un template
+        // consommateur profond (fermeture pendant une
+        // ouverture simultanée). Arbre acyclique : borne
+        // de sécurité large seulement.
+        for (int i = 0; i < 10000 && courant != null; i++)
         {
             if (courant is Window) return null;
             if (courant is FrameworkElement element
@@ -2438,7 +2542,7 @@ public class ColorPickerCustom : Control
         var pile = new Stack<DependencyObject>();
         pile.Push(proprietaire);
         int visites = 0;
-        while (pile.Count > 0 && visites < 1024)
+        while (pile.Count > 0 && visites < 100000)
         {
             DependencyObject courant = pile.Pop();
             visites++;
@@ -2888,6 +2992,35 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        string? langue = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try
+        {
+            if (Owner is ColorPickerCustom controle)
+            {
+                texte = controle.BadgeText;
+                langue = controle.UiLanguage;
+            }
+        }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose, langue);
+    }
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

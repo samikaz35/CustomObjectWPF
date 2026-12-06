@@ -74,7 +74,7 @@ public static class TestsLot2A
     public static void Test_StringTable_PariteDesTables()
     {
         // Les 4 tables fusionnées portent exactement les mêmes
-        // clés (71 depuis le balayage anomalies latentes
+        // clés (72 depuis la décision 19 (Badge_Dot, 2026-12-06) ; 71 depuis le balayage anomalies latentes
         // 2026-12-05 : +8 noms UIA NumericUpDown ±, curseurs RVB
         // et bouton ColorPicker, pastilles RangeSlider ; 63
         // depuis la mention aperçu tronqué D8 2026-12-05),
@@ -83,10 +83,10 @@ public static class TestsLot2A
         var en = StringTableExtrait.Table("en");
         var de = StringTableExtrait.Table("de");
         var es = StringTableExtrait.Table("es");
-        Cadre.VerifierEgal(71, fr.Count, "Table FR : 71 clés");
-        Cadre.VerifierEgal(71, en.Count, "Table EN : 71 clés");
-        Cadre.VerifierEgal(71, de.Count, "Table DE : 71 clés");
-        Cadre.VerifierEgal(71, es.Count, "Table ES : 71 clés");
+        Cadre.VerifierEgal(72, fr.Count, "Table FR : 72 clés");
+        Cadre.VerifierEgal(72, en.Count, "Table EN : 72 clés");
+        Cadre.VerifierEgal(72, de.Count, "Table DE : 72 clés");
+        Cadre.VerifierEgal(72, es.Count, "Table ES : 72 clés");
         foreach (string cle in fr.Keys)
         {
             Cadre.Verifier(en.ContainsKey(cle) && de.ContainsKey(cle) && es.ContainsKey(cle),
@@ -185,6 +185,31 @@ public static class TestsLot2A
         Cadre.VerifierPresque(0.0, BornesExtrait.MargeFinie(double.NaN), 0, "NaN -> 0 (Thickness(NaN) levait)");
         Cadre.VerifierPresque(0.0, BornesExtrait.MargeFinie(double.PositiveInfinity), 0, "+Infini -> 0");
         Cadre.VerifierPresque(0.0, BornesExtrait.MargeFinie(double.NegativeInfinity), 0, "-Infini -> 0");
+    }
+
+    // Re-vérification cycle de vie/hostiles 2026-12-06 : les
+    // coercitions de taille bornaient le bas mais pas le haut
+    // (double.MaxValue + voisin = +Infini au layout, Measure
+    // rejette). TailleLayout plafonne à 100 000, non fini ->
+    // défaut du contrôle.
+    public static void Test_Bornes_TailleLayout()
+    {
+        Cadre.VerifierPresque(100000.0, BornesExtrait.TailleLayoutMax, 0, "Plafond layout 100 000");
+        Cadre.VerifierPresque(18.0, BornesExtrait.TailleLayout(18.0, 18.0), 0, "Taille légitime inchangée");
+        Cadre.VerifierPresque(0.0, BornesExtrait.TailleLayout(0.0, 18.0), 0, "Zéro inchangé");
+        Cadre.VerifierPresque(0.0, BornesExtrait.TailleLayout(-5.0, 18.0), 0, "Négatif -> 0");
+        Cadre.VerifierPresque(100000.0, BornesExtrait.TailleLayout(1e308, 18.0), 0, "Extrême fini -> plafond");
+        Cadre.VerifierPresque(100000.0, BornesExtrait.TailleLayout(double.MaxValue, 18.0), 0, "MaxValue -> plafond");
+        Cadre.VerifierPresque(18.0, BornesExtrait.TailleLayout(double.NaN, 18.0), 0, "NaN -> défaut");
+        Cadre.VerifierPresque(200.0, BornesExtrait.TailleLayout(double.PositiveInfinity, 200.0), 0, "+Infini -> défaut");
+        Cadre.VerifierPresque(200.0, BornesExtrait.TailleLayout(double.NegativeInfinity, 200.0), 0, "-Infini -> défaut");
+        // Somme de tailles plafonnées : reste finie (le défaut
+        // d'origine : MaxValue + voisin = +Infini).
+        double somme = BornesExtrait.TailleLayout(double.MaxValue, 0)
+            + BornesExtrait.TailleLayout(double.MaxValue, 0);
+        Cadre.Verifier(double.IsFinite(somme), "Somme de deux tailles plafonnées finie");
+        Cadre.VerifierEgal(10_000_000, BornesExtrait.MaxCaracteresCollage,
+            "Plafond de collage plain = 10 M (miroir PastePolicy)");
     }
 
     private sealed class EgaliteExplosive

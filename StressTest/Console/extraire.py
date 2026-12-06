@@ -294,6 +294,7 @@ travail("Rating.g.cs", ["System"], [
      "private static object CoerceIconSize(DependencyObject d, object baseValue)",
      [("private static object CoerceIconSize(DependencyObject d, object baseValue)",
        "public static double CoerceIconSize(double baseValue)"),
+      ("BornesSecurite", "BornesExtrait"),
       ("double v = (double)baseValue;", "double v = baseValue;")],
      None,
      "coercition IconSize (v58, W8) : callback DP -> fonction pure ; corps inchangé "
@@ -302,6 +303,7 @@ travail("Rating.g.cs", ["System"], [
      "private static object CoerceIconSpacing(DependencyObject d, object baseValue)",
      [("private static object CoerceIconSpacing(DependencyObject d, object baseValue)",
        "public static double CoerceIconSpacing(double baseValue)"),
+      ("BornesSecurite", "BornesExtrait"),
       ("double v = (double)baseValue;", "double v = baseValue;")],
      None,
      "coercition IconSpacing (v58, W8) : callback DP -> fonction pure ; corps inchangé "
@@ -411,6 +413,7 @@ travail("RangeSlider.g.cs", ["System"], [
      "private static object CoerceThumbSize(DependencyObject d, object baseValue)",
      [("private static object CoerceThumbSize(DependencyObject d, object baseValue)",
        "public static double CoerceThumbSize(double baseValue)"),
+      ("BornesSecurite", "BornesExtrait"),
       ("double v = (double)baseValue;", "double v = baseValue;")],
      None, "callback DP -> fonction pure ; corps inchangé.", 4),
     ("methode", "RangeSliderCustom.cs",
@@ -449,12 +452,14 @@ travail("Slider.g.cs", ["System", "System.Collections.Generic"], [
      "private static object CoerceThumbSize(DependencyObject d, object baseValue)",
      [("private static object CoerceThumbSize(DependencyObject d, object baseValue)",
        "public static double CoerceThumbSize(double baseValue)"),
+      ("BornesSecurite", "BornesExtrait"),
       ("double v = (double)baseValue;", "double v = baseValue;")],
      None, "callback DP -> fonction pure ; corps inchangé.", 4),
     ("methode", "SliderCustom.cs",
      "private static object CoerceTrackHeight(DependencyObject d, object baseValue)",
      [("private static object CoerceTrackHeight(DependencyObject d, object baseValue)",
        "public static double CoerceTrackHeight(double baseValue)"),
+      ("BornesSecurite", "BornesExtrait"),
       ("double v = (double)baseValue;", "double v = baseValue;")],
      None, "callback DP -> fonction pure ; corps inchangé.", 4),
     ("methode", "SliderCustom.cs",
@@ -1028,6 +1033,10 @@ travail("AutoComplete.g.cs",
       ("    internal static bool Correspond", "    public static bool Correspond"),
       ("    internal static bool EstProlongement", "    public static bool EstProlongement"),
       ("    internal static List<object?> MaterialiserSourceSure", "    public static List<object?> MaterialiserSourceSure"),
+      # Enveloppe AccessCollection (verrou WPF) hors console.
+      ("            System.Windows.Data.BindingOperations.AccessCollection(source, () =>\n"
+       "            {\n", ""),
+      ("            }, writeAccess: false);\n", ""),
       ("    internal List<object> Filtrer", "    public List<object> Filtrer"),
       # Renvoi Dispatcher (re-vérification INCC faible) : hors
       # extraction (console sans WPF) ; la garde d'émetteur et
@@ -1356,7 +1365,7 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic", "System.Text"], 
               "    private bool _rebuildEnAttente;\n"
               "    private readonly Dictionary<string, int> _miroirTags = new(StringComparer.Ordinal);\n"
               "    private int _miroirTotal;\n"
-              "    private bool _tagsAbonnee;\n"
+              "    // Simulateur sans abonnement INCC : toujours faux, ContientTag reconstruit le miroir (résultats identiques, CS0649 évité par l'initialisation explicite).\n    private bool _tagsAbonnee = false;\n"
               "    private void RebuildTags() { if (_suspensionsRebuild > 0) { _rebuildEnAttente = true; return; } NombreRebuilds++; }\n"
               "    // Fin de lot (SEC-18) : les lots du simulateur sont des\n"
               "    // ajouts en fin seulement (TryAddTag) — la sync\n"
@@ -1469,10 +1478,13 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic", "System.Text"], 
 travail("IconTint.g.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "// Logique pure d'IconTintHelper (teinte d'icônes partagée,\n"
-              "// v59 lot 2C) : garde de dimensions, boucle de teinte Bgra32\n"
-              "// et scan monochrome. Le reste du helper (conversion WPF,\n"
-              "// cache) n'est pas extractible sans WPF : il est prouvé par\n"
-              "// les scénarios SEC du StressTest sous Windows.\n"
+              "// v59 lot 2C ; une passe décision 20) : garde de\n"
+              "// dimensions, boucle de teinte Bgra32 à stride\n"
+              "// (backbuffer) et scan monochrome à stride, plus les\n"
+              "// enveloppes byte[] serrées historiques. Le reste du\n"
+              "// helper (conversion WPF, backbuffer, cache) n'est pas\n"
+              "// extractible sans WPF : il est prouvé par les\n"
+              "// scénarios SEC du StressTest sous Windows.\n"
               "public static class TeinteIconesExtrait\n{\n"),
     ("extrait", "HelpersInternes.cs",
      "internal const long PixelsMax",
@@ -1484,13 +1496,21 @@ travail("IconTint.g.cs", ["System"], [
      [("internal static bool DimensionsAcceptables", "public static bool DimensionsAcceptables")],
      None, "verbatim sauf visibilité (garde anti-bombe de décompression).", 4),
     ("methode", "HelpersInternes.cs",
+     "internal static void TeinterLignes(Span<byte> tampon, int stride, int largeur, int hauteur, byte bleu, byte vert, byte rouge)",
+     [("internal static void TeinterLignes", "public static void TeinterLignes")],
+     None, "verbatim sauf visibilité (teinte en place à stride, décision 20 : remplit le backbuffer sans copie intermédiaire).", 4),
+    ("expression", "HelpersInternes.cs",
      "internal static void TeinterPixels(byte[] pixels, byte bleu, byte vert, byte rouge)",
      [("internal static void TeinterPixels", "public static void TeinterPixels")],
-     None, "verbatim sauf visibilité (même boucle que les anciens sites).", 4),
+     None, "verbatim sauf visibilité (enveloppe serrée de TeinterLignes, même boucle que les anciens sites).", 4),
     ("methode", "HelpersInternes.cs",
+     "internal static bool EstMonochromeLignes(ReadOnlySpan<byte> tampon, int stride, int largeur, int hauteur)",
+     [("internal static bool EstMonochromeLignes", "public static bool EstMonochromeLignes")],
+     None, "verbatim sauf visibilité (scan monochrome à stride, décision 20).", 4),
+    ("expression", "HelpersInternes.cs",
      "internal static bool EstMonochromePixels(byte[] pixels)",
      [("internal static bool EstMonochromePixels", "public static bool EstMonochromePixels")],
-     None, "verbatim sauf visibilité (même verdict que l'ancien scan Button).", 4),
+     None, "verbatim sauf visibilité (enveloppe serrée de EstMonochromeLignes, même verdict que l'ancien scan Button).", 4),
     ("texte", "}\n"),
 ])
 
@@ -1616,6 +1636,9 @@ travail("Compteurs.g.cs", ["System", "System.Text"], [
 # ==================================================================
 travail("PastePolicy.g.cs", ["System"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
+    ("extrait_equilibre", "Securite.cs", "public enum PasteRefusedReason",
+     [],
+     None, "verbatim (raison publique du refus, événement PasteRefused v59).", 0),
     ("extrait_equilibre", "RichTextBoxCustom.cs", "internal enum PasteAction",
      [("internal enum PasteAction", "public enum PasteAction")],
      None, "verbatim sauf visibilité (actions de collage, v59 Lot 2E).", 0),
@@ -1629,7 +1652,8 @@ travail("PastePolicy.g.cs", ["System"], [
      [("internal static class PastePolicy", "public static class PastePolicy"),
       ("internal const", "public const"),
       ("internal static PasteDecision Decide", "public static PasteDecision Decide"),
-      ("internal static string PreferredFormat", "public static string PreferredFormat")],
+      ("internal static string PreferredFormat", "public static string PreferredFormat"),
+      ("internal static PasteRefusedReason RaisonRefus", "public static PasteRefusedReason RaisonRefus")],
      None,
      "verbatim sauf visibilité (XAML refusé par défaut, plafonds "
      "texte/RTF/image/XAML, repli RTF géant -> texte brut).", 0),
@@ -1790,6 +1814,20 @@ travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collec
      "internal static double MargeFinie(double valeur)",
      [("internal static double MargeFinie", "public static double MargeFinie")],
      None, "verbatim sauf visibilité.", 4),
+    ("extrait", "Securite.cs",
+     "internal const double TailleLayoutMax",
+     "internal const double TailleLayoutMax",
+     [("internal const double", "public const double")],
+     None, "verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).", 4),
+    ("methode", "Securite.cs",
+     "internal static double TailleLayout(double valeur, double defaut)",
+     [("internal static double TailleLayout", "public static double TailleLayout")],
+     None, "verbatim sauf visibilité (re-vérification 2026-12-06).", 4),
+    ("extrait", "Securite.cs",
+     "internal const int MaxCaracteresCollage",
+     "internal const int MaxCaracteresCollage",
+     [("internal const int", "public const int")],
+     None, "verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).", 4),
     ("methode", "Securite.cs",
      "internal static bool EgalSur(object? a, object? b)",
      [("internal static bool EgalSur", "public static bool EgalSur")],
@@ -2065,9 +2103,11 @@ travail("ComboBox.g.cs",
     ("methode", "ComboBoxCustom.cs", "private void RequestItem(object? item, object? oldItem)",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs", "private void RequestIndex(int index)",
-     None, None, "verbatim.", 4),
+     [("        if (index >= 0) ResynchroniserSiDetache();\n", "")],
+     None, "verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).", 4),
     ("methode", "ComboBoxCustom.cs", "private void RequestValue(object? value)",
-     None, None, "verbatim.", 4),
+     [("        if (value != null) ResynchroniserSiDetache();\n", "")],
+     None, "verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).", 4),
     ("methode", "ComboBoxCustom.cs",
      "private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)",
      [("BornesSecurite", "BornesExtrait"), ("SetCurrentValue(SelectedItemProperty, newItem);", "SelectedItem = newItem;"),
@@ -2127,6 +2167,7 @@ travail("ComboBox.g.cs",
        "        }\n"
        "        if (IsLoaded) AbonnerCollection();\n",
        ""),
+      ("        if (!ReferenceEquals(ItemsSource, newSource)) return;\n", ""),
       ("RafraichirVueDediee(forcer: true);", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
       ("RefreshDisplayText();", "// RefreshDisplayText : affichage, hors extraction.")],
      None,
@@ -2166,9 +2207,24 @@ travail("ComboBox.g.cs",
        "        // restent la seule information, comme la\n"
        "        // CollectionView de WPF).\n"
        "        if (sender != null && !ReferenceEquals(sender, ItemsSource)) return;\n"
+       "        // Abonnement persistant (Remove hostile) : hors\n"
+       "        // arbre, absorber (la resync Loaded couvre).\n"
+       "        if (_desabonnementEchoue && !IsLoaded) return;\n"
        "        // Déduplication de la double livraison (voir\n"
-       "        // _dernierEvenementTraite).\n"
-       "        if (EvenementDejaTraite(e)) return;\n\n",
+       "        // _dernierEvenementTraite). Garde de cohérence\n"
+       "        // (re-vérification 2026-12-06) : la déduplication par\n"
+       "        // identité d'arguments suppose qu'une instance\n"
+       "        // d'arguments = un changement logique. Une source\n"
+       "        // INCC qui réutilise la même instance pour deux\n"
+       "        // changements réels voyait le second avalé — cache\n"
+       "        // périmé en silence, la vue rafraîchie à l'ouverture\n"
+       "        // relisant le cache faux. Si le compte du cache ne\n"
+       "        // correspond plus au compte de la source, ce n'est\n"
+       "        // pas une double livraison : on traite (le filet de\n"
+       "        // compte ci-dessous re-matérialise si les arguments\n"
+       "        // ne collent pas, donc une vraie double livraison\n"
+       "        // incohérente reste sûre).\n"
+       "        if (EvenementDejaTraite(e) && SequenceCacheCoherente()) return;\n\n",
        ""),
       ("int newCount = LireCompte(e.NewItems);", "int newCount = LireCompte(newItems);"),
       ("int oldItemsCount = LireCompte(e.OldItems);", "int oldItemsCount = LireCompte(oldItems);"),
@@ -2267,9 +2323,17 @@ travail("ComboBox.g.cs",
     ("methode", "ComboBoxCustom.cs",
      "private void RevalidateCurrentSelection(List<object?> oldCache)",
      None, None, "verbatim.", 4),
+    ("extrait", "ComboBoxCustom.cs",
+     "private const int MaxItemsMaterialises",
+     "private const int MaxItemsMaterialises",
+     [("private const int", "public const int")],
+     None, "verbatim sauf visibilité (plafond de matérialisation, re-vérification 2026-12-06).", 4),
     ("methode", "ComboBoxCustom.cs",
      "private static List<object?> MaterializeItems(System.Collections.IEnumerable? source, out bool echouee)",
-     None, None, "verbatim.", 4),
+     [("            System.Windows.Data.BindingOperations.AccessCollection(source, () =>\n"
+       "            {\n", ""),
+      ("            }, writeAccess: false);\n", "")],
+     None, "verbatim sauf enveloppe AccessCollection retirée (verrou WPF, hors console ; plafond 100 000).", 4),
     ("methode", "ComboBoxCustom.cs", "private int IndexOfItem(object? item)",
      [("BornesSecurite", "BornesExtrait"), ("private int IndexOfItem", "public int IndexOfItem")],
      None, "verbatim sauf visibilité (vérification d'invariants).", 4),
@@ -2479,6 +2543,11 @@ travail("MoletteBadge.g.cs", ["System"], [
        "public static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonBarreEffectif")],
      None, "verbatim sauf visibilité (spécifique ScrollBar* posé gagne, "
      "sinon CornerRadius du viewer).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "internal static int IndexCibleMolette(int indexActuel, int nombre, int delta)",
+     [("internal static int IndexCibleMolette", "public static int IndexCibleMolette")],
+     None, "verbatim sauf visibilité (molette fermé + focusé, décision 17 : bas = suivant "
+     "(sans sélection : premier), haut = précédent (sans sélection : rien), borné, Delta 0 = rien).", 4),
     ("texte", "}\n"),
 ])
 

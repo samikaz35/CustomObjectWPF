@@ -78,6 +78,12 @@ public sealed class HormEndurance60s : ScenarioBase
         "couvre les pompages ; au-delà, une opération de la boucle est devenue anormalement lente.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(150);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : boucle de 60 s par construction,
+    // totaux mesurés 60 329-61 313 ms sur tous les runs.
+    // Dominant : la durée délibérée elle-même (le solde
+    // ~1 s = pompes de la boucle mixte). Seuil 75 000 =
+    // construction + marge 25 %, justifié.
     public override long SeuilLentMs => 75000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -173,10 +179,27 @@ public sealed class HormFenetresPopupsCroises : ScenarioBase
         "interactions entre fenêtres (capture souris, activation) sont le trou couvert ici.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 1 412-7 472 ms. Dominant à nommer au prochain run :
+    // ouverture simultanée de 3 fenêtres de 31 contrôles,
+    // popups croisés et retrait pendant popup ouvert —
+    // chronos de section ajoutés ci-dessous. Seuil 20 000
+    // sans mesure à l'appui (×2,7 le max) : signalé,
+    // conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var (fenA, ctrlA) = MaxAide.Fenetre31("HORM-02 A");
         var (fenB, ctrlB) = MaxAide.Fenetre31("HORM-02 B");
         var (fenC, ctrlC) = MaxAide.Fenetre31("HORM-02 C");
@@ -184,6 +207,7 @@ public sealed class HormFenetresPopupsCroises : ScenarioBase
         try
         {
             fenA.Show(); fenB.Show(); fenC.Show();
+            ChronoAudit("Ouverture des 3 fenêtres (31 contrôles chacune)");
             await ctx.PomperAsync();
 
             var comboA = HormAide.Trouver<ComboBoxCustom>(ctrlA);
@@ -197,12 +221,14 @@ public sealed class HormFenetresPopupsCroises : ScenarioBase
             ctx.Verifier(comboA.IsDropDownOpen && dateB.IsDropDownOpen && couleurC.IsDropDownOpen,
                 "Les trois popups ne sont pas ouverts simultanément dans leurs fenêtres");
 
+            ChronoAudit("Ouverture simultanée des 3 popups");
             // Fermeture croisée : B se ferme, A et C doivent rester ouverts.
             dateB.IsDropDownOpen = false;
             await ctx.PomperAsync();
             ctx.Verifier(comboA.IsDropDownOpen && couleurC.IsDropDownOpen,
                 "La fermeture du popup de la fenêtre B a fermé un popup d'une autre fenêtre");
 
+            ChronoAudit("Fermeture croisée (B fermé, A et C ouverts)");
             // Retrait du parent pendant popup ouvert (fenêtre B, ré-ouvert).
             dateB.IsDropDownOpen = true;
             await ctx.PomperAsync();
@@ -216,6 +242,7 @@ public sealed class HormFenetresPopupsCroises : ScenarioBase
             ctx.Verifier(comboA.IsDropDownOpen && couleurC.IsDropDownOpen,
                 "Le retrait dans la fenêtre B a fermé un popup d'une autre fenêtre");
 
+            ChronoAudit("Retrait du parent pendant popup ouvert");
             // Ré-ajout : le contrôle doit refonctionner.
             panneauB.Children.Add(dateB);
             await ctx.PomperAsync();
@@ -233,6 +260,7 @@ public sealed class HormFenetresPopupsCroises : ScenarioBase
         {
             fenA.Close(); fenB.Close(); fenC.Close();
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -252,10 +280,26 @@ public sealed class HormEchellesDpi : ScenarioBase
         "Simule les DPI Windows 150 %/200 %/300 % sans changer les réglages système. Seuil Lent 15 s : quatre " +
         "layouts complets de 31 templates, quelques secondes suffisent ; au-delà, une mesure boucle.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : totaux mesurés 407-1 958 ms. Coût
+    // dominant à nommer au prochain run : re-layout des 31
+    // contrôles à chaque échelle (0,5/1,5/2,0/3,0) — chrono
+    // par échelle ajouté ci-dessous. Seuil 15 000 sans
+    // mesure à l'appui (×7,7 le max) : signalé, conservé.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         var controles = new List<FrameworkElement>(31);
         for (int i = 0; i < 31; i++)
@@ -274,6 +318,7 @@ public sealed class HormEchellesDpi : ScenarioBase
             panneau.LayoutTransform = new ScaleTransform(echelle, echelle);
             await ctx.PomperAsync();
             panneau.UpdateLayout();
+            ChronoAudit($"Échelle {echelle} (transform + layout 31 contrôles)");
             foreach (FrameworkElement c in controles)
             {
                 ctx.Verifier(double.IsFinite(c.ActualWidth) && c.ActualWidth >= 0
@@ -299,6 +344,7 @@ public sealed class HormEchellesDpi : ScenarioBase
         }
         panneau.LayoutTransform = Transform.Identity;
         await ctx.PomperAsync();
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -320,6 +366,12 @@ public sealed class HormEntreeReelleSendInput : ScenarioBase
         "curseur est restauré à sa position initiale. Dangereux : déplace le vrai curseur et prend le focus.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 1 209-2 122 ms. Dominant par construction : 1 030 ms
+    // d'attentes délibérées (premier plan 300 ms, clic,
+    // frappe, molette SendInput) ; le solde est nommé par
+    // les chronos ci-dessous. Seuil 15 000 sans mesure à
+    // l'appui (×7 le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 15000;
 
     [StructLayout(LayoutKind.Sequential)]
@@ -395,6 +447,16 @@ public sealed class HormEntreeReelleSendInput : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         GetCursorPos(out PointEcran curseurInitial);
         var bouton = new ButtonCustom { Content = "Cible", Width = 160, Height = 40 };
         var champ = new TextBoxCustom { Width = 240 };
@@ -429,6 +491,7 @@ public sealed class HormEntreeReelleSendInput : ScenarioBase
             await ctx.AttendreAsync(150);
             ctx.VerifierEgal(1, clics, "Click du ButtonCustom après clic SendInput réel");
 
+            ChronoAudit("Ouverture + clic réel SendInput");
             // Frappe réelle dans le champ focalisé.
             champ.Focus();
             await ctx.AttendreAsync(100);
@@ -442,6 +505,7 @@ public sealed class HormEntreeReelleSendInput : ScenarioBase
                 $"Frappe réelle : TextBox contient « {champ.Text} », attendu 3 caractères tapés (casse selon clavier)");
             ctx.Journal($"Texte après frappe réelle : « {champ.Text} »");
 
+            ChronoAudit("Frappe réelle SendInput");
             // Molette réelle sur le ScrollViewer.
             double offsetAvant = defilement.VerticalOffset;
             var (sx, sy) = CentreEcran(defilement);
@@ -457,6 +521,7 @@ public sealed class HormEntreeReelleSendInput : ScenarioBase
             SetCursorPos(curseurInitial.X, curseurInitial.Y);
             fenetre.Close();
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -477,10 +542,26 @@ public sealed class HormParcoursUia : ScenarioBase
         "UIA-01..08 testent les peers un par un ; ici c'est la traversée complète façon Narrator qui est " +
         "prouvée, avec les patterns exercés pour vrai.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 176-1 187 ms. Dominant à nommer au prochain run :
+    // parcours UIA récursif borné (profondeur 8, plafond
+    // 5 000 peers) et patterns exercés — chronos de section
+    // ajoutés ci-dessous. Seuil 20 000 sans mesure à
+    // l'appui (×17 le max) : signalé, conservé comme garde.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         var controles = new List<FrameworkElement>(31);
         for (int i = 0; i < 31; i++)
@@ -500,6 +581,7 @@ public sealed class HormParcoursUia : ScenarioBase
             ctx.Verifier(peer != null, $"{c.GetType().Name} : aucun AutomationPeer");
         }
 
+        ChronoAudit("Peers des 31 contrôles");
         // Parcours complet borné.
         int peersVisites = 0;
         var pile = new Stack<(AutomationPeer Peer, int Profondeur)>();
@@ -522,6 +604,7 @@ public sealed class HormParcoursUia : ScenarioBase
         ctx.Journal($"Peers visités dans le parcours complet : {peersVisites}");
         ctx.Verifier(peersVisites >= 31, $"Parcours UIA trop court : {peersVisites} peers pour 31 contrôles");
 
+        ChronoAudit("Parcours UIA complet borné");
         // Patterns exercés pour vrai.
         var slider = HormAide.Trouver<SliderCustom>(controles);
         var peerSlider = UIElementAutomationPeer.CreatePeerForElement(slider)!;
@@ -558,6 +641,7 @@ public sealed class HormParcoursUia : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal(1, clics, "Click après Invoke() UIA");
 
+        ChronoAudit("Patterns RangeValue/Value/Toggle/Invoke");
         // Toast (round 5 + audit) : peer StatusBar, Name = Title,
         // Value = Message (lecture seule), bouton X exposé en
         // enfant Invoke qui ferme.
@@ -580,6 +664,7 @@ public sealed class HormParcoursUia : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(!toast.IsOpen, "Toast : Invoke du X UIA n'a pas fermé le toast");
         ctx.Journal("Toast : peer StatusBar, Name/Value, X Invoke ferme");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -600,10 +685,26 @@ public sealed class HormCulturesExtremes : ScenarioBase
         "(parse aller-retour dans la même culture). Les valeurs posées doivent survivre intactes à chaque " +
         "bascule de culture. Culture restaurée à la fin, même en cas d'échec.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 22-369 ms (4 cultures extrêmes). Coût dominant à
+    // nommer au prochain run : reformatage par bascule de
+    // culture — chrono par culture ajouté ci-dessous.
+    // Seuil 10 000 sans mesure à l'appui (×27 le max) :
+    // signalé à l'audit, conservé comme garde.
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         CultureInfo cultureInitiale = Thread.CurrentThread.CurrentCulture;
         CultureInfo uiInitiale = Thread.CurrentThread.CurrentUICulture;
         var date = new DatePickerCustom { Width = 260, SelectedDate = new DateTime(2024, 2, 29) };
@@ -648,6 +749,7 @@ public sealed class HormCulturesExtremes : ScenarioBase
                     && Math.Abs(relu - 1234.5) < 0.001,
                     $"{nom} : nombre affiché « {texteNombre} » non relisible dans la culture (attendu 1234.5)");
                 ctx.Journal($"{nom} : date « {texteDate} », heure « {texteHeure} », nombre « {texteNombre} »");
+                ChronoAudit($"Culture {nom} (reformatage)");
             }
         }
         finally
@@ -655,6 +757,7 @@ public sealed class HormCulturesExtremes : ScenarioBase
             Thread.CurrentThread.CurrentCulture = cultureInitiale;
             Thread.CurrentThread.CurrentUICulture = uiInitiale;
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -675,10 +778,26 @@ public sealed class HormDatesExtremes : ScenarioBase
         "(modulo 24 h : 24:00 → 00:00, -1 h → 23:00, 25:30 → 01:30), sans crash. " +
         "Aucune pose ne doit lever ni produire une date incohérente.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 295-950 ms. Dominant à nommer au prochain run :
+    // poses de dates extrêmes, ouverture du sélecteur
+    // d'heure et poses hors bornes coercées — chronos de
+    // section ajoutés ci-dessous. Seuil 10 000 sans mesure
+    // à l'appui (×10,5 le max) : signalé, conservé.
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var date = new DatePickerCustom { Width = 280 };
         var heure = new TimePickerCustom { Width = 280, MinuteStep = 1 };
         var panneau = new StackPanel();
@@ -703,6 +822,7 @@ public sealed class HormDatesExtremes : ScenarioBase
                 $"Date {d:yyyy-MM-dd} relue");
         }
 
+        ChronoAudit("Poses de dates extrêmes");
         heure.SelectedTime = new TimeSpan(23, 59, 59);
         await ctx.PomperAsync();
         ctx.Journal($"Heure 23:59:59 → relue {heure.SelectedTime}");
@@ -721,6 +841,7 @@ public sealed class HormDatesExtremes : ScenarioBase
         ctx.VerifierEgal(new TimeSpan(23, 59, 59), heure.SelectedTime ?? TimeSpan.Zero,
             $"Heure après ouverture/fermeture sans choix : {heure.SelectedTime}, attendu 23:59:59 intact");
 
+        ChronoAudit("Heure 23:59:59 + ouverture/fermeture sans choix");
         // Poses hors bornes : décision de Samuel du
         // 2026-12-04 — SelectedTime est coercé dans
         // [00:00, 24:00) modulo 24 h (remplace le contrat
@@ -744,6 +865,7 @@ public sealed class HormDatesExtremes : ScenarioBase
             ctx.Verifier(texte.Contains(affichage),
                 $"Heure {t} : affichage « {texte} », attendu « {affichage} »");
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -758,12 +880,18 @@ public sealed class Horm5000Controles : ScenarioBase
     public override string Controle => "Tous (31 types en rotation)";
     public override string Description =>
         "MAX-01 poussé ×5 : 5 000 contrôles couvrant les 31 types, création + layout + bascule de thème " +
-        "chronométrés séparément, mémoire journalisée à chaque phase. Seuil Lent 180 s (Ctrl+F5) : le " +
-        "premier layout de 5 000 templates XAML est le coût dominant ; un dépassement franc signalerait un " +
-        "coût quadratique (mesures en boucle, templates reconstruits). Chaque type doit apparaître ≥ 161 " +
-        "fois (5 000 / 31). Timeout 300 s : borne dure anti-gel, le scénario reste annulable entre phases.";
+        "chronométrés séparément, mémoire journalisée à chaque phase. Phase 2 (dictionnaire fusionné) : " +
+        "4 bascules répétées chronométrées avec ratio thème/layout vérifié (< 3,0), entrées consommateur " +
+        "(clé étrangère racine préservée, pose directe Theme* écrasée à la bascule, dictionnaire fusionné " +
+        "du consommateur préservé avec priorité du thème, clé étrangère dans le dictionnaire de thème " +
+        "recopiée), et aucun contrôle sans ressource après bascule. Seuil Lent provisoire 300 s (Ctrl+F5), " +
+        "à recalibrer après le premier run du dictionnaire fusionné : le premier layout de 5 000 templates " +
+        "XAML et une vague d'invalidation par bascule sont les coûts dominants ; un dépassement franc " +
+        "signalerait un coût quadratique (mesures en boucle, templates reconstruits, vagues multiples). " +
+        "Chaque type doit apparaître ≥ 161 fois (5 000 / 31). Timeout 600 s : borne dure anti-gel, le " +
+        "scénario reste annulable entre phases.";
     public override bool Dangereux => true;
-    public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(600);
     // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
     // 157 503 ms). Dominant nommé par les chronos : bascule
     // de thème 134 381 ms contre layout initial 22 633 ms et
@@ -776,7 +904,15 @@ public sealed class Horm5000Controles : ScenarioBase
     // la part synchrone vs layout/rendu au prochain run ;
     // une dérive quadratique se verrait dans le ratio
     // thème/layout (ici ~5,9).
-    public override long SeuilLentMs => 180000;
+    // Dictionnaire fusionné (HORM-08, variante A) : les 10
+    // poses deviennent un remplacement en bloc (1 vague au
+    // lieu de 10). Attendu sur machine lente : phase thème
+    // ~20-32 s (ratio ~1,0-1,4), total avec phase 2 ~180 s.
+    // Seuil provisoire 300 s = attendu × ~1,7, à recalibrer
+    // au premier run (mesuré × 1,07, comme HORM-09). Le filet
+    // durable est le ratio thème/layout < 3,0 vérifié en
+    // phase 2 (avant patch : 4,36 au run 0f2d321).
+    public override long SeuilLentMs => 300000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -818,6 +954,136 @@ public sealed class Horm5000Controles : ScenarioBase
                 defilement.UpdateLayout();
             });
             ctx.Journal($"Mémoire après thème : {FabriqueStress.Kio(ctx.Memoire())}");
+
+            // ---- Phase 2 : dictionnaire fusionné (HORM-08) ----
+            // Bascules répétées chronométrées, entrées
+            // consommateur, aucun contrôle sans ressource.
+            // Nettoyage en finally local : Verifier lève
+            // AnomalieException, le harnais ne doit garder ni
+            // sonde ni entrées de test.
+            var ressources = Application.Current.Resources;
+            int fusionnesAvant = ressources.MergedDictionaries.Count;
+            var sonde = new Border { Width = 4, Height = 4 };
+            sonde.SetResourceReference(Border.BackgroundProperty, ThemeManager.AccentKey);
+            panneau.Children.Insert(0, sonde);
+            ResourceDictionary? dictConsommateur = null;
+            int themeChangedPhase2 = 0;
+            EventHandler<ThemeChangedEventArgs> compteur = (_, _) => themeChangedPhase2++;
+            try
+            {
+                // Bascules répétées : 4 thèmes, chronos + ratio.
+                // Le ratio thème/layout est le filet durable du
+                // remplacement en bloc (avant patch : 4,36 au run
+                // 0f2d321 ; attendu ~1,0-1,4 ; seuil 3,0 =
+                // régression franche, vagues multiples).
+                ThemeManager.ThemeChanged += compteur;
+                foreach (string nom in new[] { "Light", "Green", "Sunset", "Dark" })
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    ctx.Chronometrer($"ApplyTheme synchrone ({nom})", () => ThemeManager.ApplyTheme(nom));
+                    long pompe = await ctx.ChronometrerAsync($"Thème {nom} : pompe + layout/rendu", async () =>
+                    {
+                        await ctx.PomperAsync();
+                        defilement.UpdateLayout();
+                    });
+                    double ratio = layout > 0 ? (double)pompe / layout : 0;
+                    ctx.Journal($"Ratio thème/layout ({nom}) : {ratio.ToString("0.00", CultureInfo.InvariantCulture)}");
+                    ctx.Verifier(ratio < 3.0,
+                        $"Ratio thème/layout {nom} = {ratio.ToString("0.00", CultureInfo.InvariantCulture)} ≥ 3,0 : remplacement en bloc inefficace (vagues multiples ?)");
+                    ctx.VerifierEgal(nom, ThemeManager.CurrentName, $"CurrentName après {nom}");
+                    Theme themeAttendu = ThemeManager.Themes[nom];
+                    var fond = Application.Current.TryFindResource(ThemeManager.BackgroundKey) as SolidColorBrush;
+                    ctx.Verifier(fond != null && fond.Color == ((SolidColorBrush)themeAttendu.Background).Color,
+                        $"ThemeBackground après {nom} : attendu {((SolidColorBrush)themeAttendu.Background).Color}, obtenu {fond?.Color}");
+                    var accentSonde = sonde.Background as SolidColorBrush;
+                    ctx.Verifier(accentSonde != null && accentSonde.Color == ((SolidColorBrush)themeAttendu.Accent).Color,
+                        $"Sonde ThemeAccent après {nom} : attendu {((SolidColorBrush)themeAttendu.Accent).Color}, obtenu {accentSonde?.Color}");
+                }
+                ThemeManager.ThemeChanged -= compteur;
+                ctx.VerifierEgal(4, themeChangedPhase2, "ThemeChanged pendant les 4 bascules");
+                ctx.VerifierEgal(fusionnesAvant, ressources.MergedDictionaries.Count,
+                    "Nombre de dictionnaires fusionnés après 4 bascules (slot de thème unique)");
+
+                // Entrées consommateur — lectures synchrones
+                // (la ré-évaluation DynamicResource a lieu pendant
+                // la vague ; pas de pompe pleine taille ici).
+                // (1) Clé étrangère dans la racine : préservée.
+                ressources["Horm08CleConsommateur"] = Brushes.Magenta;
+                ThemeManager.ApplyTheme("Light");
+                ctx.Verifier(ReferenceEquals(Brushes.Magenta, Application.Current.TryFindResource("Horm08CleConsommateur")),
+                    "Clé étrangère racine perdue à la bascule");
+
+                // (2) Pose directe Theme* : effet immédiat,
+                // écrasée à la bascule (variante A).
+                ressources[ThemeManager.AccentKey] = Brushes.Magenta;
+                ctx.Verifier((sonde.Background as SolidColorBrush)?.Color == Colors.Magenta,
+                    "Pose directe ThemeAccent sans effet immédiat");
+                ThemeManager.ApplyTheme("Green");
+                ctx.Verifier((sonde.Background as SolidColorBrush)?.Color == ((SolidColorBrush)ThemeManager.Green.Accent).Color,
+                    "Pose directe ThemeAccent non écrasée par ApplyTheme (variante A)");
+                ctx.Journal($"Keys racine contient ThemeAccent après migration : {ressources.Keys.Cast<object>().Contains(ThemeManager.AccentKey)} (info sémantique Keys)");
+
+                // (3) Dictionnaire fusionné du consommateur :
+                // préservé, clé étrangère résolue, thème
+                // prioritaire sur les clés Theme*.
+                dictConsommateur = new ResourceDictionary
+                {
+                    { "Horm08Fusion", Brushes.Cyan },
+                    { ThemeManager.SurfaceKey, Brushes.Magenta },
+                };
+                ressources.MergedDictionaries.Add(dictConsommateur);
+                ThemeManager.ApplyTheme("Sunset");
+                ctx.Verifier(ressources.MergedDictionaries.Contains(dictConsommateur),
+                    "Dictionnaire fusionné du consommateur retiré par ApplyTheme");
+                ctx.Verifier(ReferenceEquals(Brushes.Cyan, Application.Current.TryFindResource("Horm08Fusion")),
+                    "Clé étrangère du dictionnaire consommateur perdue");
+                var surface = Application.Current.TryFindResource(ThemeManager.SurfaceKey) as SolidColorBrush;
+                ctx.Verifier(surface != null && surface.Color == ((SolidColorBrush)ThemeManager.Sunset.Surface).Color,
+                    "ThemeSurface du dictionnaire consommateur bat le thème (priorité cassée)");
+                ressources.MergedDictionaries.Remove(dictConsommateur);
+                dictConsommateur = null;
+
+                // (4) Clé étrangère dans le dictionnaire de
+                // thème : recopiée à la bascule.
+                ResourceDictionary? dictTheme = ressources.MergedDictionaries
+                    .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+                ctx.Verifier(dictTheme != null, "Dictionnaire de thème introuvable dans MergedDictionaries");
+                dictTheme!["Horm08Etrangere"] = Brushes.Lime;
+                ThemeManager.ApplyTheme("Light");
+                ctx.Verifier(ReferenceEquals(Brushes.Lime, Application.Current.TryFindResource("Horm08Etrangere")),
+                    "Clé étrangère du dictionnaire de thème non recopiée");
+
+                // Aucun contrôle sans ressource (thème final :
+                // Light), après une pompe + layout complets.
+                await ctx.PomperAsync();
+                defilement.UpdateLayout();
+                int sansRessource = 0;
+                int foregroundFaux = 0;
+                foreach (FrameworkElement element in panneau.Children.Cast<FrameworkElement>())
+                {
+                    if (element.TryFindResource(ThemeManager.BackgroundKey) is not Brush) sansRessource++;
+                    if (element is Control controle)
+                    {
+                        ValueSource source = DependencyPropertyHelper.GetValueSource(controle, Control.ForegroundProperty);
+                        bool fgOk = controle.Foreground is SolidColorBrush fg
+                            && fg.Color == ((SolidColorBrush)ThemeManager.Light.Foreground).Color;
+                        if (source.IsExpression && !fgOk) foregroundFaux++;
+                    }
+                }
+                ctx.VerifierEgal(0, sansRessource, "Contrôles sans ThemeBackground résoluble");
+                ctx.VerifierEgal(0, foregroundFaux, "Foreground par référence ≠ thème Light");
+                ctx.Journal($"Mémoire après phase 2 : {FabriqueStress.Kio(ctx.Memoire())}");
+            }
+            finally
+            {
+                ThemeManager.ThemeChanged -= compteur;
+                panneau.Children.Remove(sonde);
+                ressources.Remove("Horm08CleConsommateur");
+                if (dictConsommateur != null) ressources.MergedDictionaries.Remove(dictConsommateur);
+                ResourceDictionary? dictThemeFinal = ressources.MergedDictionaries
+                    .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+                dictThemeFinal?.Remove("Horm08Etrangere");
+            }
         }
         finally
         {
@@ -1094,6 +1360,14 @@ public sealed class HormCaptureColorTime : ScenarioBase
         "200 s, timeout 300 s.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    // Audit SeuilLentMs 2026-12-06 : aucune mesure
+    // n'existe encore (scénario nouveau, jamais exécuté
+    // dans les journaux disponibles). Coût dominant à
+    // nommer au premier run : chronos par bloc de 50
+    // rondes et par phase (capture, Échap, frères) ajoutés
+    // ci-dessous. Seuil 200 000 sans aucune mesure à
+    // l'appui : signalé à l'audit, conservé comme garde
+    // anti-gel en attendant la première mesure.
     public override long SeuilLentMs => 200000;
 
     private static Popup? PopupDe(FrameworkElement controle)
@@ -1147,6 +1421,16 @@ public sealed class HormCaptureColorTime : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var couleur = new ColorPickerCustom { Width = 260, SelectedColor = Colors.SteelBlue };
         var heure = new TimePickerCustom { Width = 260, SelectedTime = new TimeSpan(14, 30, 0) };
         // 50 items : la liste défile, le Thumb de scrollbar
@@ -1211,11 +1495,13 @@ public sealed class HormCaptureColorTime : ScenarioBase
             if (ronde % 50 == 49)
             {
                 ctx.Journal($"Rafale : ronde {ronde} OK (200 ouvertures vérifiées par contrôle à la fin)");
+                if ((ronde + 1) % 50 == 0) ChronoAudit($"Rafale rondes {ronde - 49}-{ronde} (200 ouvertures vérifiées)");
                 ctx.Progression($"ronde {ronde}/200");
             }
         }
         ctx.Journal("Rafale terminée : 200 ouvertures/fermetures par contrôle, capture tenue à chaque vérification après pompes.");
 
+        ChronoAudit("Rafale 200 rondes × 2 contrôles");
         // Phase capture volée par le contenu puis relâchée
         // (drag de curseur / appui tenu) : le popup reste
         // ouvert, la capture revient au contrôle.
@@ -1284,6 +1570,7 @@ public sealed class HormCaptureColorTime : ScenarioBase
             ctx.Journal($"{nom} : MouseDown capturé synthétique -> fermeture OK.");
         }
 
+        ChronoAudit("Phases capture (contenu, hors sous-arbre, MouseDown)");
         // Phases re-vérification 2026-12-06 : Échap réel,
         // fermeture pendant capture contenu, retrait de
         // l'arbre, deux frères simultanés.
@@ -1602,6 +1889,113 @@ public sealed class HormCaptureColorTime : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal("Frères Combo : vol pendant drag scrollbar + réarmement OK.");
 
+        // Phases re-vérification 2026-12-06 (captures) :
+        // Combo éditable Échap depuis la liste (C1 : la
+        // restauration de focus rouvrait la liste fermée),
+        // créé ouvert ajouté à l'arbre (C4), ancêtre
+        // Collapsed (C5), resync sans événement parasite
+        // (C2).
+        var comboEditable = new ComboBoxCustom
+        {
+            Width = 240,
+            IsEditable = true,
+            ItemsSource = new List<string> { "Pomme", "Poire", "Prune" },
+        };
+        ctx.Zone.Children.Add(comboEditable);
+        await ctx.PomperAsync();
+        comboEditable.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        var listeEditable = PopupDe(comboEditable)?.Child as FrameworkElement;
+        var listeInterne = listeEditable == null ? null
+            : ValAide.TrouverTous<Controls.ListBox>(listeEditable).FirstOrDefault();
+        ctx.Verifier(listeInterne != null, "Combo éditable : liste interne introuvable");
+        listeInterne!.Focus();
+        await ctx.PomperAsync();
+        var echap = new KeyEventArgs(Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(listeInterne), 0, Key.Escape)
+        { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        listeInterne.RaiseEvent(echap);
+        await ctx.PomperAsync();
+        ctx.Verifier(!comboEditable.IsDropDownOpen,
+            "Combo éditable : Échap depuis la liste n'a pas fermé (ou réouverture immédiate par GotFocus)");
+        // Fermeture programmatique focus-en-liste : même filet.
+        comboEditable.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        listeInterne.Focus();
+        await ctx.PomperAsync();
+        comboEditable.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(!comboEditable.IsDropDownOpen,
+            "Combo éditable : fermeture programmatique focus-en-liste rouverte par la restauration de focus");
+        ctx.Zone.Children.Remove(comboEditable);
+        await ctx.PomperAsync();
+        ctx.Journal("Combo éditable : Échap + fermeture programmatique restent fermés (C1).");
+
+        var couleurPreouverte = new ColorPickerCustom { Width = 240, IsDropDownOpen = true };
+        ctx.Zone.Children.Add(couleurPreouverte);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(60);
+        await ctx.PomperAsync();
+        ctx.Verifier(couleurPreouverte.IsDropDownOpen
+            && PopupDe(couleurPreouverte)?.IsOpen == true
+            && CaptureTenue(couleurPreouverte, PopupDe(couleurPreouverte)),
+            "Créé ouvert : Popup sans capture après ajout à l'arbre (clic extérieur inopérant)");
+        couleurPreouverte.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Zone.Children.Remove(couleurPreouverte);
+        await ctx.PomperAsync();
+        ctx.Journal("Créé ouvert : capture tenue après ajout à l'arbre (C4).");
+
+        var panneauCollapse = new Border();
+        var comboCollapse = new ComboBoxCustom
+        {
+            Width = 240,
+            ItemsSource = new List<string> { "a", "b" },
+        };
+        panneauCollapse.Child = comboCollapse;
+        ctx.Zone.Children.Add(panneauCollapse);
+        await ctx.PomperAsync();
+        comboCollapse.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(comboCollapse.IsDropDownOpen, "Collapse : ComboBox non ouvert avant collapse");
+        panneauCollapse.Visibility = Visibility.Collapsed;
+        await ctx.PomperAsync();
+        ctx.Verifier(!comboCollapse.IsDropDownOpen,
+            "Collapse : Popup restée ouverte sous un ancêtre Collapsed");
+        panneauCollapse.Visibility = Visibility.Visible;
+        await ctx.PomperAsync();
+        ctx.Zone.Children.Remove(panneauCollapse);
+        await ctx.PomperAsync();
+        ctx.Journal("Collapse : fermeture sur ancêtre Collapsed (C5).");
+
+        int confirmationsResync = 0;
+        int fermetures = 0;
+        void SurConfirme(object? s2, EventArgs e2) => confirmationsResync++;
+        void SurFermeture(object? s2, EventArgs e2) => fermetures++;
+        couleur.ColorConfirmed += SurConfirme;
+        couleur.DropDownClosed += SurFermeture;
+        Color couleurDepart = couleur.SelectedColor;
+        couleur.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        couleur.SelectedColor = Colors.Red;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(60);
+        await ctx.PomperAsync();
+        ctx.Verifier(confirmationsResync == 0 && fermetures == 0,
+            $"Resync : événements parasites pendant l'ouverture (ColorConfirmed {confirmationsResync}, DropDownClosed {fermetures})");
+        var contenuCouleur = PopupDe(couleur)?.Child as FrameworkElement;
+        ctx.Verifier(contenuCouleur != null, "Resync : contenu ColorPicker introuvable");
+        var echapCouleur = new KeyEventArgs(Keyboard.PrimaryDevice,
+            PresentationSource.FromVisual(contenuCouleur!), 0, Key.Escape)
+        { RoutedEvent = Keyboard.PreviewKeyDownEvent };
+        contenuCouleur!.RaiseEvent(echapCouleur);
+        await ctx.PomperAsync();
+        ctx.Verifier(couleur.SelectedColor == couleurDepart,
+            $"Resync : Échap n'a pas restauré la couleur d'ouverture (obtenu {couleur.SelectedColor}, attendu {couleurDepart})");
+        couleur.ColorConfirmed -= SurConfirme;
+        couleur.DropDownClosed -= SurFermeture;
+        ctx.Journal("Resync : aucun événement parasite, restauration Échap intacte (C2).");
+
         await ctx.PomperAsync();
         foreach (var (nom, controle, ouvert, _) in cibles)
             ctx.Verifier(!ouvert() && PopupDe(controle)?.IsOpen != true,
@@ -1609,6 +2003,7 @@ public sealed class HormCaptureColorTime : ScenarioBase
         ctx.Verifier(MaxAide.PopupOuvert(ctx.Zone) == null,
             "Popup orphelin dans la zone après le filet capture");
         ctx.Journal("Filet capture terminé : aucun popup orphelin, captures relâchées.");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1630,6 +2025,14 @@ public sealed class HormTexte5M : ScenarioBase
         "texte brut ×5 et la recherche dans le document géant.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    // Audit SeuilLentMs 2026-12-06 : pose de 5 M caractères
+    // mesurée 58-125 ms ; 100 FindNext mesurés
+    // 4 370-12 034 ms (dominant : recherche dans le
+    // document géant, ~44-120 ms par FindNext). Total max
+    // 13 046 ms. Seuil 90 000 sans mesure à l'appui (×6,9
+    // le max) : signalé, conservé comme garde (les bornes
+    // internes 30 s/phase et 20 s/100 FindNext restent les
+    // filets fins).
     public override long SeuilLentMs => 90000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1697,6 +2100,11 @@ public sealed class Horm100000Bindings : ScenarioBase
         "10 blocs × 64,4 s mesurés × 1,05 (analyse perf round 4), timeout inchangé.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(1200);
+    // Audit SeuilLentMs 2026-12-06 : justification déjà
+    // dans la Description — 10 blocs × 64,4 s mesurés
+    // (analyse perf round 4 : blocs de 56,7-73,6 s) × 1,05.
+    // Dominant : les 100 000 cycles de bindings entrelacés
+    // (~6,4 ms par cycle). Seuil 675 000 justifié.
     public override long SeuilLentMs => 675000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1780,6 +2188,15 @@ public sealed class HormThemes1000 : ScenarioBase
         "templates ; la durée par bloc de 200 est journalisée pour voir une dérive quadratique.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : blocs de 200 bascules journalisés —
+    // 1 000 bascules en 8 901 ms (round 5 complet) à
+    // 15 456 ms (journal 20261206), incréments stables par
+    // bloc (aucune dérive quadratique). Dominant :
+    // re-résolution des ressources des 31 templates par
+    // bascule. Seuil 120 000 sans mesure à l'appui (×6,8
+    // le max 17 669 ms) : signalé, conservé comme garde de
+    // dérive (le filet fin est la stabilité des blocs).
     public override long SeuilLentMs => 120000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1835,10 +2252,26 @@ public sealed class HormThreadsDispatcher : ScenarioBase
         "toucherait un élément hors Dispatcher dans un callback planterait ici.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 785-6 922 ms. Dominant à nommer au prochain run : le
+    // marshaling de 10 000 poses Dispatcher (100 tâches ×
+    // 100 InvokeAsync) — chrono de la phase WhenAll ajouté
+    // ci-dessous. Seuil 60 000 sans mesure à l'appui (×8,7
+    // le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var slider = new SliderCustom { Minimum = 0, Maximum = 100, Width = 320 };
         var numeric = new NumericUpDownCustom { Minimum = 0, Maximum = 1000, Width = 220 };
         var texte = new TextBoxCustom { Width = 320 };
@@ -1879,6 +2312,7 @@ public sealed class HormThreadsDispatcher : ScenarioBase
             }));
         }
         await Task.WhenAll(taches);
+        ChronoAudit("10 000 poses marshalisées (100 tâches × 100 InvokeAsync)");
         await ctx.PomperAsync();
 
         ctx.Journal($"Poses exécutées : {posesExecutees.Valeur} / 10000 ; exceptions : {exceptions.Count}");
@@ -1888,6 +2322,7 @@ public sealed class HormThreadsDispatcher : ScenarioBase
         ctx.Verifier(slider.Value is >= 0 and <= 100, $"Slider final hors bornes : {slider.Value}");
         ctx.Verifier(numeric.Value is >= 0 and <= 1000, $"Numeric final hors bornes : {numeric.Value}");
         ctx.Verifier(texte.Text.StartsWith("t"), $"Texte final incohérent : « {texte.Text} »");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1909,6 +2344,12 @@ public sealed class HormMarkdownPathologique : ScenarioBase
         "sur la profondeur d'emboîtement meurt ici — c'est exactement le test.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : parses mesurés
+    // 0-16 ms par charge hostile, rendu de l'aperçu
+    // 246-341 ms (dominant) ; total max 1 378 ms. Le
+    // parseur est linéaire sur ces charges. Seuil 60 000
+    // sans mesure à l'appui (×43 le max) : signalé à
+    // l'audit, conservé comme garde anti-quadratique.
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1972,6 +2413,13 @@ public sealed class HormUndoRedo10000 : ScenarioBase
         "largement la borne.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : 10 000 Undo mesurés 443-570 ms,
+    // 10 000 Redo 378-687 ms ; total max 1 852 ms.
+    // Dominant : l'historique d'annulation sur 100 000
+    // caractères (~0,1 ms par opération). Seuil 60 000
+    // sans mesure à l'appui (×32 le max) : signalé,
+    // conservé comme garde.
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -2041,10 +2489,26 @@ public sealed class HormRedimensionnementExtreme : ScenarioBase
         "trou visé — les templates à marges fixes y produisent des mesures négatives.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 1 492-3 425 ms (3 rondes × 6 tailles extrêmes).
+    // Dominant à nommer au prochain run : re-layout des 31
+    // contrôles par taille — chrono par ronde ajouté
+    // ci-dessous. Seuil 60 000 sans mesure à l'appui (×17,5
+    // le max) : signalé à l'audit, conservé comme garde.
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var (fenetre, controles) = MaxAide.Fenetre31("HORM-16 tailles extrêmes");
         try
         {
@@ -2067,6 +2531,7 @@ public sealed class HormRedimensionnementExtreme : ScenarioBase
                             $"Ronde {ronde}, fenêtre {l}×{h} : {c.GetType().Name} taille invalide {c.ActualWidth}×{c.ActualHeight}");
                     }
                     ctx.Journal($"Ronde {ronde} : demandé {l}×{h}, fenêtre réelle {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0}, 31 tailles valides");
+                    if (l == 900) ChronoAudit($"Ronde {ronde} (6 tailles extrêmes)");
                 }
             }
             ctx.VerifierEgal(31, controles.Count(c => c.Parent != null), "Contrôles toujours parentés après les rafales");
@@ -2075,6 +2540,7 @@ public sealed class HormRedimensionnementExtreme : ScenarioBase
         {
             fenetre.Close();
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -2096,6 +2562,13 @@ public sealed class HormPressePapiersMultiFormats : ScenarioBase
         "PastePolicy, là où un contournement se cacherait. Presse-papiers sauvegardé et restauré.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    // Audit SeuilLentMs 2026-12-06 : durée max par collage
+    // mesurée 152-216 ms (50 collages multi-formats) ;
+    // total 4 849-21 338 ms. Le solde au-delà des collages
+    // (pompes + vérifications par collage) est nommé par
+    // les chronos par bloc de 10 ajoutés ci-dessous.
+    // Seuil 60 000 sans mesure à l'appui (×2,8 le max) :
+    // signalé à l'audit, conservé.
     public override long SeuilLentMs => 60000;
 
     private static string HtmlPressePapiers(string fragment)
@@ -2115,6 +2588,16 @@ public sealed class HormPressePapiersMultiFormats : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var sauvegarde = SecEAide.SauvegarderPressePapiers();
         try
         {
@@ -2155,6 +2638,7 @@ public sealed class HormPressePapiersMultiFormats : ScenarioBase
                     $"Collage {i} : aucun contenu sain n'est arrivé (document : « {texteDoc[..Math.Min(80, texteDoc.Length)]} »)");
                 ctx.Verifier(sw.ElapsedMilliseconds < 3000,
                     $"Collage {i} : {sw.ElapsedMilliseconds} ms (borne 3 s par collage)");
+                if ((i + 1) % 10 == 0) ChronoAudit($"Collages {i - 9}-{i} (10 collages multi-formats)");
             }
             ctx.Journal($"50 collages multi-formats : durée max {maxDuree} ms, aucun Button instancié");
         }
@@ -2162,6 +2646,7 @@ public sealed class HormPressePapiersMultiFormats : ScenarioBase
         {
             SecEAide.RestaurerPressePapiers(sauvegarde);
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -2184,6 +2669,12 @@ public sealed class HormTempeteEvenements : ScenarioBase
         "compteur exact, c'est le but.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : 10 000 poses mesurées 2 989-7 021 ms
+    // (journalisées par le scénario, dominant : handlers
+    // d'événements des 8 contrôles, ~0,3-0,7 ms par pose) ;
+    // total max 7 374 ms. Seuil 60 000 sans mesure à
+    // l'appui (×8 le max) : signalé, conservé comme garde.
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

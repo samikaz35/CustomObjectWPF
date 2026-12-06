@@ -55,6 +55,38 @@ internal static class L4BAide
     }
 }
 
+// Source INCC hostile de filet : lève chaque Add avec la
+// MÊME instance de NotifyCollectionChangedEventArgs
+// (réutilisation d'arguments). IList minimal sur List.
+internal sealed class CollectionArgumentsReutilises
+    : System.Collections.IList, System.Collections.Specialized.INotifyCollectionChanged
+{
+    private readonly List<object?> _items = new();
+    private readonly System.Collections.Specialized.NotifyCollectionChangedEventArgs _argsReutilise =
+        new(System.Collections.Specialized.NotifyCollectionChangedAction.Reset);
+    public event System.Collections.Specialized.NotifyCollectionChangedEventHandler? CollectionChanged;
+    public void Ajouter(string valeur)
+    {
+        _items.Add(valeur);
+        CollectionChanged?.Invoke(this, _argsReutilise);
+    }
+    public int Count => _items.Count;
+    public object? this[int index] { get => _items[index]; set => _items[index] = value; }
+    public bool IsFixedSize => false;
+    public bool IsReadOnly => false;
+    public bool IsSynchronized => false;
+    public object SyncRoot => this;
+    public int Add(object? value) { Ajouter((string)value!); return _items.Count - 1; }
+    public void Clear() => _items.Clear();
+    public bool Contains(object? value) => _items.Contains(value);
+    public void CopyTo(Array array, int index) => ((System.Collections.ICollection)_items).CopyTo(array, index);
+    public System.Collections.IEnumerator GetEnumerator() => _items.GetEnumerator();
+    public int IndexOf(object? value) => _items.IndexOf(value);
+    public void Insert(int index, object? value) => _items.Insert(index, value);
+    public void Remove(object? value) => _items.Remove(value);
+    public void RemoveAt(int index) => _items.RemoveAt(index);
+}
+
 // =====================================================================
 // L4B-01 — Isolation du filtre entre combos et ListBox hôte
 // =====================================================================
@@ -113,6 +145,41 @@ public sealed class L4B01IsolationFiltre : ScenarioBase
         combo1.IsDropDownOpen = true;
         await ctx.PomperAsync();
         Exiger(liste1.Items.Count == 5, $"Réouverture combo 1 : {liste1.Items.Count} items, attendu 5 (filtre retiré à la fermeture)");
+        combo1.IsDropDownOpen = false;
+
+        // Texte posé liste fermée puis source remplacée fermée
+        // (re-vérification 2026-12-06) : le remplacement
+        // synchronisait la sélection null->null et le
+        // rafraîchissement d'affichage effaçait le Text posé
+        // (et le champ) au lieu de filtrer la nouvelle source
+        // à l'ouverture. Le texte posé survit au remplacement.
+        combo1.Text = "Po";
+        await ctx.PomperAsync();
+        var source2 = new ObservableCollection<string> { "Pomme", "Poire", "Banane", "Pêche", "Prune", "Kiwi" };
+        combo1.ItemsSource = source2;
+        await ctx.PomperAsync();
+        Exiger(combo1.Text == "Po" && edit1.Text == "Po",
+            $"Texte posé + remplacement source fermé : Text [{combo1.Text}]/champ [{edit1.Text}], attendu [Po]/[Po] (texte posé préservé)");
+        combo1.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Exiger(liste1.Items.Count == 2,
+            $"Ouverture après remplacement : {liste1.Items.Count} items, attendu 2 (filtre « Po » sur la nouvelle source)");
+        combo1.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        // Texte posé égal au texte de la sélection posée
+        // ensuite (re-vérification 2026-12-06) : le retour
+        // anticipé de SetTextInternal laissait le drapeau de
+        // filtre levé — l'ouverture filtrait sur l'élément
+        // choisi au lieu de montrer la liste complète.
+        combo1.Text = "Pomme";
+        await ctx.PomperAsync();
+        combo1.SelectedItem = "Pomme";
+        await ctx.PomperAsync();
+        combo1.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Exiger(liste1.Items.Count == 6 && combo1.SelectedIndex == 0,
+            $"Texte posé = sélection : {liste1.Items.Count} items/index {combo1.SelectedIndex}, attendu 6/0 (liste complète, sélection surlignée)");
         combo1.IsDropDownOpen = false;
         ctx.Journal("L4B-01 : filtre du combo 1 isolé (2 items), combo 2 et hôte à 5, vue par défaut sans filtre.");
 
@@ -349,6 +416,29 @@ public sealed class L4B03SelectionMutations : ScenarioBase
         await ctx.PomperAsync();
         Exiger(comboDoublon.SelectedIndex == 3,
             $"Insert après reposée : index {comboDoublon.SelectedIndex}, attendu 3 (un seul abonnement, pas de double application)");
+        // Arguments d'événement réutilisés (re-vérification
+        // 2026-12-06) : une source INCC qui lève deux
+        // changements réels avec la MÊME instance
+        // d'arguments voyait le second avalé par la
+        // déduplication anti-double-livraison — cache
+        // périmé en silence. La garde de cohérence de
+        // compte doit traiter le second.
+        var sourceReutilisee = new CollectionArgumentsReutilises();
+        var comboReutilise = new ComboBoxCustom { Width = 260, ItemsSource = sourceReutilisee };
+        panneau.Children.Add(comboReutilise);
+        await ctx.PomperAsync();
+        sourceReutilisee.Ajouter("un");
+        await ctx.PomperAsync();
+        sourceReutilisee.Ajouter("deux");
+        await ctx.PomperAsync();
+        Controls.ListBox? listeReutilisee = L4BAide.Partie<Controls.ListBox>(comboReutilise, "PART_ListBox");
+        Exiger(listeReutilisee != null && listeReutilisee.Items.Count == 2,
+            $"Arguments réutilisés : {listeReutilisee?.Items.Count} items, attendu 2 (le second changement réel n'est pas avalé)");
+        comboReutilise.SelectedIndex = 1;
+        await ctx.PomperAsync();
+        Exiger((string?)comboReutilise.SelectedItem == "deux",
+            $"Arguments réutilisés : sélection [{comboReutilise.SelectedItem}], attendu [deux]");
+
         ctx.Journal("L4B-03 (re-vérification) : valeur en attente résolue par tranche, apparition comptée, doublon même référence suit, reposée sans double abonnement.");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));

@@ -128,6 +128,20 @@
              des initializers design-time (Width/Height explicites). -->
         <Setter Property="Template" Value="{StaticResource SliderCustomTemplate}"/>
         <Style.Triggers>
+            <!-- Triggers correctifs anti-échange de template : le
+                 style Slider natif hérité via BasedOn pose SON
+                 template par trigger Orientation (Aero2 : Vertical
+                 seulement ; Fluent : Horizontal ET Vertical), et un
+                 trigger de style de base bat le setter Template
+                 ci-dessus. Reposer notre template par trigger pour
+                 les DEUX orientations bat les deux thèmes
+                 (re-vérification bindings/triggers 2026-12-06 :
+                 le trigger Horizontal manquait, SliderCustom
+                 perdait son template sous Fluent dès l'horizontal,
+                 l'orientation par défaut). -->
+            <Trigger Property="Orientation" Value="Horizontal">
+                <Setter Property="Template" Value="{StaticResource SliderCustomTemplate}"/>
+            </Trigger>
             <Trigger Property="Orientation" Value="Vertical">
                 <Setter Property="Template" Value="{StaticResource SliderCustomTemplate}"/>
             </Trigger>

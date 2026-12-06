@@ -1376,10 +1376,26 @@ public sealed class Sec15EntreesHostiles : ScenarioBase
     public override string Description =>
         "Collage simulé de 1 Mo dans un TextBox avec InputMask (temps de validation), \\0 et \\x1B, " +
         "surrogates isolés \\uD800/\\uDC00 : aucun crash, texte préservé ou dégradé proprement.";
+    // Audit SeuilLentMs 2026-12-06 : collage 1 Mo mesuré
+    // 3-6 ms et revalidation 4-18 ms (validation bornée,
+    // aucun coût structurel) ; total 675-1 849 ms. Le
+    // dominant est donc dans les sections caractères de
+    // contrôle / surrogates, nommées par les chronos
+    // ci-dessous. Seuil 5 000 conservé (×2,7 le max).
     public override long SeuilLentMs => 5000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         var tb = new TextBoxCustom { Width = 340 };
         var rtb = new RichTextBoxCustom { Width = 340, Height = 100 };
@@ -1400,6 +1416,7 @@ public sealed class Sec15EntreesHostiles : ScenarioBase
         ctx.Verifier(ms < 5000 && msEchec < 5000,
             $"Validation de 1 Mo anormalement lente : {ms} ms / {msEchec} ms.");
 
+        ChronoAudit("Collages 1 Mo (chronos fins ci-dessus)");
         // Caractères de contrôle.
         tb.InputMask = null;
         string controle = "a\0b\x1B[31mc\x07d";
@@ -1413,6 +1430,7 @@ public sealed class Sec15EntreesHostiles : ScenarioBase
         ctx.Journal($"RichTextBox contrôle : CharacterCount={rtb.CharacterCount}, WordCount={rtb.WordCount}, Text relu {rtb.Text.Length} caractères.");
         ctx.Verifier(rtb.IsVisible, "Le RichTextBox doit survivre aux caractères de contrôle.");
 
+        ChronoAudit("Caractères de contrôle");
         // Surrogates isolés et inversés.
         string[] surrogates = { "\uD800", "\uDC00", "\uDC00\uD800", "a\uD800b", "😀", "e\u0301" };
         foreach (string s in surrogates)
@@ -1429,6 +1447,7 @@ public sealed class Sec15EntreesHostiles : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal($"TagBox « x\\0y » : {ajoutes} tag(s), Tags=[{(tags.Tags == null ? "null" : string.Join(" | ", tags.Tags.Select(t => t.Replace("\0", "\\0"))))}].");
         ctx.Verifier(tags.IsVisible, "Le TagBox doit survivre au caractère nul.");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1821,6 +1840,13 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
         "×2 000 chronométrée, FindByData sur 31 contrôles à grosse Data). Seuil Lent 20 s : masse + layout " +
         "31 contrôles + churn ; les mesures exactes sont journalisées.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : totaux mesurés 322-2 023 ms (2 runs
+    // seulement). Coût dominant à nommer au prochain run :
+    // chronos par phase (masse, JSON hostile, unicode,
+    // injection, usage réel, performance) ajoutés
+    // ci-dessous. Seuil 20 000 sans mesure à l'appui
+    // (×9,9 le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 20000;
 
     private sealed class EcouteurTrace : TraceListener
@@ -1854,6 +1880,16 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var ecouteur = new EcouteurTrace();
         Trace.Listeners.Add(ecouteur);
         try
@@ -1875,6 +1911,16 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
             DataHelper.SetData(bouton, "k=" + new string('x', 999_999));
             ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, "Borne + 1 : relecture vide (échec propre)");
             ctx.Verifier(ecouteur.Contient("rejetée"), "Borne + 1 : TraceWarning de rejet attendu au journal Trace");
+            // Rejet mémoïsé (résiduels 2026-12-06) : relire la
+            // même instance trop longue ne ré-émet pas le
+            // warning (avant : un par Get, spam sur Data
+            // hostile relu en boucle) et rend toujours vide.
+            int rejetsApresPremiereLecture = ecouteur.Messages.Count(m => m.Contains("rejetée", StringComparison.Ordinal));
+            ctx.VerifierEgal(null, DataHelper.GetDataValue(bouton, "k"), "Borne + 1 relue : GetDataValue toujours null");
+            ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, "Borne + 1 relue : toujours vide");
+            ctx.VerifierEgal(rejetsApresPremiereLecture,
+                ecouteur.Messages.Count(m => m.Contains("rejetée", StringComparison.Ordinal)),
+                "Borne + 1 relue : TraceWarning ré-émis sur la même instance (rejet non mémoïsé)");
 
             string valeur999900 = new string('y', 999_900);
             DataHelper.SetDataValue(bouton, "k", valeur999900);
@@ -1920,6 +1966,7 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
             ctx.Verifier(msGet100k < 5000, $"GetAllData 100 000 paires : {msGet100k} ms (> 5000)");
 
             // ---------- (b) JSON hostile ----------
+            ChronoAudit("(a) Masse aux bornes");
             ctx.Progression("SEC-37 : JSON hostile");
             void Rejete(string json, string cas)
             {
@@ -2005,6 +2052,7 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
             ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, "JSON maison falsifié v1→v2 : rejeté");
 
             // ---------- (c) Unicode ----------
+            ChronoAudit("(b) JSON hostile");
             ctx.Progression("SEC-37 : unicode");
             void AllerRetour(string cle, string valeur, string cas)
             {
@@ -2046,6 +2094,7 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
             ctx.VerifierEgal("v", DataHelper.GetDataValue(bouton, "k"), "Legacy : NBSP rognés sur la clé (Trim)");
 
             // ---------- (d) Injection ----------
+            ChronoAudit("(c) Unicode");
             ctx.Progression("SEC-37 : injection");
             void InjectionValeur(string valeur, string cas)
             {
@@ -2097,6 +2146,7 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
             ctx.VerifierEgal("", DataHelper.GetDataValue(bouton, " SOLO "), "Lecture : nom rogné et insensible à la casse");
 
             // ---------- (e) Usage réel ----------
+            ChronoAudit("(d) Injection");
             ctx.Progression("SEC-37 : usage réel (31 types, binding, dispatcher)");
             var panneau = new StackPanel();
             var controles = new List<FrameworkElement>();
@@ -2192,6 +2242,7 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
             ctx.VerifierEgal("modifie-hors-arbre", DataHelper.GetDataValue(detache, "etat"), "Détaché modifié puis réattaché : nouvelle valeur");
 
             // ---------- (f) Performance ----------
+            ChronoAudit("(e) Usage réel (31 types, binding, dispatcher)");
             ctx.Progression("SEC-37 : performance");
             DataHelper.SetData(bouton, legacy100k);
             string? dernierLu = null;
@@ -2244,6 +2295,294 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
         finally
         {
             Trace.Listeners.Remove(ecouteur);
+        }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-38 — Tailles extrêmes : aucun layout ne lève (re-vérification
+// cycle de vie/hostiles 2026-12-06)
+// ---------------------------------------------------------------------
+public sealed class Sec38TaillesExtremes : ScenarioBase
+{
+    public override string Id => "SEC-38";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Tailles extrêmes (MaxValue/NaN/infinis) : layout sans exception, valeurs bornées";
+    public override string Controle => "SliderCustom, RangeSliderCustom, CheckBoxCustom, RatingCustom, PaginationCustom, ProgressBarCustom, ExpanderCustom, TabControlCustom";
+    public override string Description =>
+        "Re-vérification 2026-12-06 : les coercitions de taille bornaient le bas (Math.Max(0, v)) " +
+        "mais pas le haut — une taille finie extrême (double.MaxValue) additionnée à un voisin donnait " +
+        "un DesiredSize +Infini rejeté par Measure (InvalidOperationException), et un CornerRadius NaN " +
+        "traversait les DP non coercées jusqu'à la géométrie (ProgressBar RadiusX NaN). " +
+        "(a) ThumbSize/TrackHeight/BoxSize/IconSize/PageButtonWidth/TabFontSize à MaxValue, NaN et " +
+        "±Infini : valeurs effectives bornées (plafond layout 100 000, police 1024), layout complet " +
+        "sans exception. (b) CornerRadius NaN/négatif/infini sur ProgressBar/ComboBox/DatePicker : " +
+        "coins assainis, aucun rayon NaN dans la géométrie de découpe. (c) Expander ContentPadding " +
+        "à 1e308 : marge bornée, layout sans exception. (d) ScrollBarWidth/Opacity et " +
+        "MaxDropDownHeight hors bornes (ComboBox/ListBox/TagBox, coercitions ajoutées) : valeurs " +
+        "effectives dans les bornes ScrollViewerCustom.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var slider = new SliderCustom { Width = 300 };
+        var range = new RangeSliderCustom { Width = 300 };
+        var check = new CheckBoxCustom { Content = "Case" };
+        var rating = new RatingCustom();
+        var pagination = new PaginationCustom();
+        var progress = new ProgressBarCustom { Width = 300, IsIndeterminate = true };
+        var expander = new ExpanderCustom { Header = "En-tête", Content = new TextBlock { Text = "Contenu" }, IsExpanded = true };
+        var onglets = new TabControlCustom { Width = 300, Height = 120 };
+        onglets.Items.Add(new TabItem { Header = "A", Content = new TextBlock { Text = "A" } });
+        var combo = new ComboBoxCustom { Width = 260, IsEditable = true };
+        var liste = new ListBoxCustom { Width = 260, Height = 100 };
+        var tags = new TagBoxCustom { Width = 260 };
+        var date = new DatePickerCustom { Width = 260 };
+        var divider = new DividerCustom { Text = "Séparateur", Width = 300 };
+        var circulaire = new CircularProgressBarCustom { Width = 80, Height = 80, Value = 40 };
+
+        var panneau = new StackPanel();
+        foreach (UIElement c in new UIElement[] { slider, range, check, rating, pagination, progress, expander, onglets, combo, liste, tags, date, divider, circulaire })
+            panneau.Children.Add(c);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        double[] extremes = { double.MaxValue, double.NaN, double.PositiveInfinity, double.NegativeInfinity, -1.0, 1e308 };
+        foreach (double v in extremes)
+        {
+            slider.ThumbSize = v;
+            slider.TrackHeight = v;
+            range.ThumbSize = v;
+            check.BoxSize = v;
+            rating.IconSize = v;
+            pagination.PageButtonWidth = v;
+            pagination.PageButtonHeight = v;
+            pagination.ButtonSpacing = v;
+            onglets.TabFontSize = v;
+            onglets.TabHeight = v;
+            combo.MaxDropDownHeight = v;
+            combo.ScrollBarWidth = v;
+            combo.ScrollBarOpacity = v;
+            liste.ScrollBarWidth = v;
+            liste.ScrollBarOpacity = v;
+            tags.ScrollBarWidth = v;
+            tags.ScrollBarOpacity = v;
+            await ctx.PomperAsync();
+            panneau.UpdateLayout();
+
+            ctx.Verifier(double.IsFinite(slider.ThumbSize) && slider.ThumbSize <= 100000,
+                $"ThumbSize={v} : effectif {slider.ThumbSize} hors plafond layout");
+            ctx.Verifier(double.IsFinite(check.BoxSize) && check.BoxSize <= 100000,
+                $"BoxSize={v} : effectif {check.BoxSize} hors plafond layout");
+            ctx.Verifier(double.IsFinite(pagination.PageButtonWidth) && pagination.PageButtonWidth <= 100000,
+                $"PageButtonWidth={v} : effectif {pagination.PageButtonWidth} hors plafond layout");
+            ctx.Verifier(double.IsFinite(onglets.TabFontSize) && onglets.TabFontSize <= 1024 && onglets.TabFontSize > 0,
+                $"TabFontSize={v} : effectif {onglets.TabFontSize} hors [1,1024]");
+            ctx.Verifier(combo.ScrollBarWidth >= 0 && combo.ScrollBarWidth <= 200,
+                $"Combo ScrollBarWidth={v} : effectif {combo.ScrollBarWidth} hors [0,200]");
+            ctx.Verifier(combo.ScrollBarOpacity >= 0 && combo.ScrollBarOpacity <= 1,
+                $"Combo ScrollBarOpacity={v} : effectif {combo.ScrollBarOpacity} hors [0,1]");
+            ctx.Verifier(double.IsFinite(combo.MaxDropDownHeight) && combo.MaxDropDownHeight <= 100000,
+                $"Combo MaxDropDownHeight={v} : effectif {combo.MaxDropDownHeight} hors plafond");
+            ctx.Verifier(double.IsFinite(panneau.DesiredSize.Width) && double.IsFinite(panneau.DesiredSize.Height),
+                $"Tailles {v} : DesiredSize du panneau non fini ({panneau.DesiredSize}) — Measure aurait rejeté");
+        }
+
+        // (b) Coins NaN/négatifs/infinis : assainis par coercition.
+        var coinsHostiles = new CornerRadius(double.NaN, -5, double.PositiveInfinity, 1e308);
+        progress.CornerRadius = coinsHostiles;
+        combo.CornerRadius = coinsHostiles;
+        date.CornerRadius = coinsHostiles;
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        foreach ((string nom, CornerRadius coins) in new[]
+        {
+            ("ProgressBar", progress.CornerRadius),
+            ("ComboBox", combo.CornerRadius),
+            ("DatePicker", date.CornerRadius),
+        })
+        {
+            ctx.Verifier(double.IsFinite(coins.TopLeft) && coins.TopLeft >= 0
+                && double.IsFinite(coins.TopRight) && coins.TopRight >= 0
+                && double.IsFinite(coins.BottomRight) && coins.BottomRight >= 0
+                && double.IsFinite(coins.BottomLeft) && coins.BottomLeft >= 0,
+                $"{nom} CornerRadius hostile : effectif {coins} non assaini");
+        }
+        // Le rayon de découpe indéterminée ne doit jamais être NaN.
+        Border? clipBorder = progress.Template?.FindName("PART_IndeterminateClip", progress) as Border;
+        RectangleGeometry? clip = clipBorder?.Clip as RectangleGeometry;
+        if (clip != null)
+            ctx.Verifier(double.IsFinite(clip.RadiusX) && double.IsFinite(clip.RadiusY),
+                $"ProgressBar découpe : RadiusX/Y NaN ({clip.RadiusX}/{clip.RadiusY})");
+
+        // Divider TextSpacing fini extrême : Padding borné (NaN
+        // reste la sentinelle automatique).
+        divider.TextSpacing = 1e308;
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        ctx.Verifier(double.IsFinite(divider.TextSpacing) && divider.TextSpacing <= 100000,
+            $"Divider TextSpacing=1e308 : effectif {divider.TextSpacing} hors plafond");
+        divider.TextSpacing = double.NaN;
+        await ctx.PomperAsync();
+        ctx.Verifier(double.IsNaN(divider.TextSpacing),
+            "Divider TextSpacing=NaN : sentinelle automatique préservée");
+
+        // Circular StartAngle hostile : angle normalisé en
+        // consommation, géométrie sans point NaN, layout sain.
+        foreach (double angle in new[] { double.NaN, double.PositiveInfinity, 1e308, -1e308 })
+        {
+            circulaire.StartAngle = angle;
+            await ctx.PomperAsync();
+            panneau.UpdateLayout();
+            ctx.Verifier(double.IsFinite(circulaire.DesiredSize.Width) && double.IsFinite(circulaire.DesiredSize.Height),
+                $"Circular StartAngle={angle} : DesiredSize non fini ({circulaire.DesiredSize})");
+        }
+
+        // (c) ContentPadding extrême : marge bornée, layout sain.
+        expander.ContentPadding = new Thickness(1e308, double.MaxValue, 0, 0);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        ctx.Verifier(double.IsFinite(panneau.DesiredSize.Width) && double.IsFinite(panneau.DesiredSize.Height),
+            $"ContentPadding 1e308 : DesiredSize non fini ({panneau.DesiredSize})");
+        ctx.Journal("Tailles extrêmes : toutes les valeurs effectives bornées, layouts complets sans exception.");
+    }
+}
+
+// ---------------------------------------------------------------------
+// SEC-39 — Collage géant refusé (champs plain) + matérialisation
+// ComboBox plafonnée (re-vérification cycle de vie/hostiles 2026-12-06)
+// ---------------------------------------------------------------------
+public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
+{
+    public override string Id => "SEC-39";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Collage géant refusé (champs plain) + source ComboBox énorme/infinie bornée";
+    public override string Controle => "TextBoxCustom, SearchBoxCustom, AutoCompleteBoxCustom, ComboBoxCustom";
+    public override string Description =>
+        "Re-vérification 2026-12-06 : (a) seuls les champs descendants du RichTextBox refusaient un " +
+        "collage au-delà du plafond global (10 M) — un texte géant collé dans TextBoxCustom / " +
+        "SearchBoxCustom / AutoCompleteBoxCustom / le champ d'édition du ComboBox partait en layout " +
+        "complet (gel). La garde CollageTextePlain refuse désormais au-delà de 10 000 000 caractères " +
+        "sur les 4 surfaces ; un collage légitime passe inchangé. (b) ComboBoxCustom.MaterializeItems " +
+        "n'avait aucun plafond : une IList à Count énorme ou un énumérateur infini gelait le thread " +
+        "UI. Matérialisation bornée à 100 000 items (miroir SuggestionFilterHelper) : la source " +
+        "hostile se termine, la sélection reste cohérente sur les items bornés.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+
+    // IList hostile : Count énorme, indexeur qui rend des items.
+    private sealed class ListeEnorme : System.Collections.IList
+    {
+        public int Count => int.MaxValue;
+        public object? this[int index]
+        {
+            get => "item-" + index;
+            set => throw new NotSupportedException();
+        }
+        public bool IsFixedSize => true;
+        public bool IsReadOnly => true;
+        public bool IsSynchronized => false;
+        public object SyncRoot => this;
+        public int Add(object? value) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Contains(object? value) => false;
+        public void CopyTo(Array array, int index) => throw new NotSupportedException();
+        public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();
+        public int IndexOf(object? value) => -1;
+        public void Insert(int index, object? value) => throw new NotSupportedException();
+        public void Remove(object? value) => throw new NotSupportedException();
+        public void RemoveAt(int index) => throw new NotSupportedException();
+    }
+
+    // Énumérateur infini (non-IList).
+    private sealed class SourceInfinie : System.Collections.IEnumerable
+    {
+        public System.Collections.IEnumerator GetEnumerator()
+        {
+            int i = 0;
+            while (true) yield return "infini-" + i++;
+        }
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            var tb = new TextBoxCustom { Width = 320, Text = "DEBUT" };
+            var search = new SearchBoxCustom { Width = 320, Text = "DEBUT" };
+            var auto = new AutoCompleteBoxCustom { Width = 320, Text = "DEBUT" };
+            var combo = new ComboBoxCustom { Width = 320, IsEditable = true, Text = "DEBUT" };
+            var panneau = new StackPanel();
+            panneau.Children.Add(tb);
+            panneau.Children.Add(search);
+            panneau.Children.Add(auto);
+            panneau.Children.Add(combo);
+            ctx.Zone.Children.Add(panneau);
+            await ctx.PomperAsync();
+
+            var geant = new DataObject();
+            geant.SetData(DataFormats.UnicodeText, new string('a', 10_000_001));
+            await SecEAide.PoserPressePapiersAsync(ctx, geant);
+
+            foreach ((string nom, Controls.TextBox champ) in new (string, Controls.TextBox)[]
+            {
+                ("TextBoxCustom", tb), ("SearchBoxCustom", search), ("AutoCompleteBoxCustom", auto),
+            })
+            {
+                champ.Focus();
+                champ.CaretIndex = champ.Text.Length;
+                await ctx.PomperAsync();
+                long duree = ctx.Chronometrer($"Collage 10M+1 {nom} (refus attendu)", () => champ.Paste());
+                await ctx.PomperAsync();
+                ctx.VerifierEgal("DEBUT", champ.Text, $"{nom} : collage géant refusé, texte inchangé");
+                ctx.Verifier(duree < 10000, $"{nom} : refus trop lent ({duree} ms), gel suspect");
+            }
+
+            // Champ d'édition du ComboBox (partie de template).
+            Controls.TextBox? editBox = combo.Template?.FindName("PART_EditBox", combo) as Controls.TextBox;
+            ctx.Verifier(editBox != null, "ComboBox : PART_EditBox introuvable");
+            editBox!.Focus();
+            editBox.CaretIndex = editBox.Text.Length;
+            await ctx.PomperAsync();
+            editBox.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("DEBUT", combo.Text, "ComboBox édition : collage géant refusé, texte inchangé");
+
+            // Collage légitime : passe inchangé (parité TextBox).
+            var legitime = new DataObject();
+            legitime.SetData(DataFormats.UnicodeText, "-OK");
+            await SecEAide.PoserPressePapiersAsync(ctx, legitime);
+            tb.Focus();
+            tb.CaretIndex = tb.Text.Length;
+            await ctx.PomperAsync();
+            tb.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("DEBUT-OK", tb.Text, "TextBoxCustom : collage légitime accepté");
+
+            // (b) Sources hostiles : matérialisation bornée, pas de gel.
+            long msEnorme = ctx.Chronometrer("ComboBox source IList Count=int.MaxValue",
+                () => combo.ItemsSource = new ListeEnorme());
+            await ctx.PomperAsync();
+            ctx.Verifier(msEnorme < 10000, $"Source énorme : matérialisation trop lente ({msEnorme} ms), plafond absent ?");
+            combo.SelectedIndex = 99999;
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("item-99999", combo.SelectedItem as string,
+                "Source énorme : sélection cohérente au dernier item borné");
+
+            long msInfinie = ctx.Chronometrer("ComboBox source énumérateur infini",
+                () => combo.ItemsSource = new SourceInfinie());
+            await ctx.PomperAsync();
+            ctx.Verifier(msInfinie < 10000, $"Source infinie : matérialisation trop lente ({msInfinie} ms), plafond absent ?");
+            combo.SelectedIndex = 0;
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("infini-0", combo.SelectedItem as string,
+                "Source infinie : premier item sélectionnable après bornage");
+            ctx.Journal($"Matérialisation bornée : énorme {msEnorme} ms, infinie {msInfinie} ms.");
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
         }
     }
 }

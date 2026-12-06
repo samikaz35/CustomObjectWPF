@@ -1,8 +1,9 @@
 # Cahier de règles — CustomObjectWPF
 
-*Version 2.4 · 2026-11-29 · Projet WPF (C#, .NET 10, Windows) · état du code : v35*
+*Version 2.6 · 2026-12-06 · Projet WPF (C#, .NET 10, Windows) · état du code : v59*
 
 *Historique : 
+v2.6 écrit par Muse (avec l'accord direct de Samuel du 2026-12-06 — ajout de la règle 11.9) 
 v2.5 écrit par Samuel 
 v2.4 écrit par Muse (avec l'accord de Samuel — découpage de la librairie approuvé le 2026-11-29) 
 v2.3 écrit par Muse (avec l'accord de Samuel) 
@@ -12,6 +13,7 @@ v2.0 écrit par Muse
 v1.0 écrit par Claude 
 v0.1 écrit par Samuel*
 
+*Changements de la v2.6 : Ajout de la règle 11.9 (surlignage des rapports de test), sur l'accord direct de Samuel du 2026-12-06*
 *Changements de la v2.5 : Ajout des règles concernant GitHub*
 
 ## Comment lire les numéros
@@ -156,6 +158,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **11.6** README : version en tête, nombre d'exemples et de blocs **comptés par script** (pas de chiffre au jugé), tableau, historique. Il ne dit jamais « compilé » pour une version qui ne l'est pas.
 - **11.7** `Rapport de test` (gabarit de test) : à chaque version, il est mis à jour — chaque propriété ajoutée y est ajoutée, chaque propriété ou contrôle retiré en est retiré, et la date de la version y est inscrite. (Le gabarit liste toutes les propriétés de tous les contrôles + l'interface de la vitrine.)
 - **11.8** Projets de test (MesFilms et StressTest) : à chaque version, chaque propriété, événement, effet ou comportement ajouté à la librairie y est ajouté — exemple d'usage normal dans MesFilms, scénario qui le pousse à bout dans le StressTest ; chaque retrait y est retiré ; les rapports de test des deux projets sont régénérés par script et la date de la version y est inscrite.
+- **11.9** Surlignage des rapports de test (modèle de Samuel, formalisé le 2026-12-06 sur son accord direct) : dans le gabarit de test (11.7), chaque ligne porte une couleur selon son origine — **orange** = modification demandée par Samuel, **jaune** = nouveau, **bleu** = aurait pu être affecté par un changement. Une ligne ne porte qu'une couleur : en cas de conflit, la précédence est **orange > jaune > bleu**. Chaque couleur a son suffixe dans le titre de la ligne : jaune = « (nouveau vXX) », orange = « (à revoir) », bleu = « (affecté vXX) ». Les couleurs **s'accumulent depuis le dernier rapport rempli par Samuel** : une ligne colorée garde sa couleur d'une version à l'autre tant que Samuel n'a pas rempli le rapport ; après remplissage, les couleurs sont réinitialisées (le compteur repart de zéro). Une remise spéciale (livraison hors du rythme normal des versions) donne lieu à un **rapport complet**, avec le surlignage accumulé au complet.
 
 ## 12. Règles propres aux contrôles
 

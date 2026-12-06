@@ -143,12 +143,18 @@ public class ThemeChangedEventArgs : EventArgs
 /// <summary>
 /// Système de thèmes (nouveau v46) : on définit des thèmes nommés
 /// (Theme) et on bascule de l'un à l'autre en une ligne, sans
-/// ResourceDictionary. Les pinceaux du thème actif sont posés dans
-/// Application.Current.Resources sous des clés fixes (ThemeBackground,
-/// ThemeSurface, ThemeForeground, ThemeForegroundSecondary,
-/// ThemeAccent, ThemeAccentForeground, ThemeBorder, ThemeError,
-/// ThemeSuccess, ThemeWarning) : tout ce qui les utilise en
-/// DynamicResource suit le changement. Ex. :
+/// écrire de ResourceDictionary. Les pinceaux du thème actif
+/// vivent dans un dictionnaire fusionné de
+/// Application.Current.Resources, remplacé en bloc à chaque
+/// bascule (une seule invalidation des ressources, HORM-08),
+/// sous des clés fixes (ThemeBackground, ThemeSurface,
+/// ThemeForeground, ThemeForegroundSecondary, ThemeAccent,
+/// ThemeAccentForeground, ThemeBorder, ThemeError, ThemeSuccess,
+/// ThemeWarning) : tout ce qui les utilise en DynamicResource
+/// suit le changement. Les 10 clés appartiennent à
+/// ThemeManager : une entrée Theme* posée directement dans
+/// Application.Current.Resources est écrasée à la bascule
+/// suivante (personnaliser = CloneTheme + RegisterTheme). Ex. :
 ///   ThemeManager.ApplyTheme("Dark");
 ///   ThemeManager.ApplyTheme(new Theme { Name = "Green", Accent = ... });
 ///   ThemeManager.RegisterTheme("Green", monTheme);
@@ -165,7 +171,10 @@ public class ThemeChangedEventArgs : EventArgs
 /// de l'application et les retours sont ceux du vrai
 /// travail ; sans Application (test console), l'exécution
 /// est directe. Dispatcher en arrêt : repli (faux / null /
-/// aucun effet) + TraceWarning. Les lectures Themes /
+/// aucun effet) + TraceWarning. Renvoi synchrone : ne
+/// jamais attendre ce travail en blocage synchrone
+/// (Wait/Result) depuis le thread d'interface —
+/// deadlock ; attendre en await. Les lectures Themes /
 /// Current / CurrentName restent des lectures directes :
 /// énumérer Themes pendant un RegisterTheme concurrent
 /// garde le contrat ordinaire (thread d'interface).
@@ -254,6 +263,13 @@ public static class ThemeManager
         Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFB74D")),
     };
 
+    // Verrou du registre (re-vérification 2026-12-06) :
+    // sans Application (Dispatcher null), RenvoiUI exécute
+    // sur le thread appelant — deux RegisterTheme
+    // d'arrière-plan concurrents couraient sur le
+    // Dictionary sans verrou.
+    private static readonly object _verrouThemes = new();
+
     private static readonly Dictionary<string, Theme> _themes = new(StringComparer.OrdinalIgnoreCase)
     {
         ["Light"] = Light,
@@ -262,8 +278,22 @@ public static class ThemeManager
         ["Sunset"] = Sunset,
     };
 
-    /// <summary>Thèmes enregistrés, par nom (Clair, Sombre, Vert et Coucher de soleil fournis).</summary>
-    public static IReadOnlyDictionary<string, Theme> Themes => _themes;
+    /// <summary>
+    /// Thèmes enregistrés, par nom (Clair, Sombre, Vert et
+    /// Coucher de soleil fournis). Instantané : chaque
+    /// lecture rend une copie du registre — énumérer le
+    /// dictionnaire vivant depuis un thread d'arrière-plan
+    /// pendant un RegisterTheme levait « collection
+    /// modifiée », et le cast en Dictionary permettait de
+    /// muter le registre en contournant RegisterTheme
+    /// (thème actif orphelin, W15). Relire la propriété
+    /// pour voir les enregistrements récents.
+    /// </summary>
+    public static IReadOnlyDictionary<string, Theme> Themes
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => { lock (_verrouThemes) return (IReadOnlyDictionary<string, Theme>)new Dictionary<string, Theme>(_themes, StringComparer.OrdinalIgnoreCase); },
+            new Dictionary<string, Theme>(StringComparer.OrdinalIgnoreCase),
+            "ThemeManager.Themes");
 
     /// <summary>Thème actif (null tant qu'aucun thème n'a été appliqué).</summary>
     public static Theme? Current { get; private set; }
@@ -277,6 +307,11 @@ public static class ThemeManager
     /// <summary>
     /// Enregistre un thème sous un nom (remplace celui qui portait ce
     /// nom, s'il y en avait un). Le nom ne peut pas être vide.
+    /// Appelable depuis n'importe quel thread : renvoyé en
+    /// synchrone sur le thread d'interface (contrat RenvoiUI :
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// depuis le thread d'interface — await, pas Wait/Result ;
+    /// Dispatcher en arrêt = aucun effet, TraceWarning).
     /// </summary>
     public static void RegisterTheme(string name, Theme theme)
         => RenvoiUI.Executer(Application.Current?.Dispatcher,
@@ -291,9 +326,13 @@ public static class ThemeManager
         // est appliqué tout de suite — sinon Current pointerait
         // sur l'ancienne instance, absente du registre, avec ses
         // ressources encore en place (état orphelin).
-        bool remplaceActif = CurrentName != null
-            && string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
-        _themes[name] = theme;
+        bool remplaceActif;
+        lock (_verrouThemes)
+        {
+            remplaceActif = CurrentName != null
+                && string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
+            _themes[name] = theme;
+        }
         if (remplaceActif) Apply(theme, name);
     }
 
@@ -309,6 +348,9 @@ public static class ThemeManager
     /// thème reste enregistré sous un autre nom, il reste actif
     /// et CurrentName prend ce nom (aucun événement : le thème
     /// n'a pas changé, seul son nom d'enregistrement a bougé).
+    /// Appelable depuis n'importe quel thread (renvoi
+    /// synchrone, voir RegisterTheme) ; Dispatcher en arrêt
+    /// = faux.
     /// </summary>
     public static bool UnregisterTheme(string name)
         => RenvoiUI.Executer(Application.Current?.Dispatcher,
@@ -333,17 +375,20 @@ public static class ThemeManager
             || string.Equals(name, "Sunset", StringComparison.OrdinalIgnoreCase)) return false;
         bool etaitActif = ReferenceEquals(Current, theme)
             || string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
-        if (!_themes.Remove(name)) return false;
-        if (etaitActif)
+        string? autreNom = null;
+        lock (_verrouThemes)
         {
-            string? autreNom = null;
-            if (Current != null)
+            if (!_themes.Remove(name)) return false;
+            if (etaitActif && Current != null)
             {
                 foreach (KeyValuePair<string, Theme> paire in _themes)
                 {
                     if (ReferenceEquals(paire.Value, Current)) { autreNom = paire.Key; break; }
                 }
             }
+        }
+        if (etaitActif)
+        {
             if (autreNom != null)
                 CurrentName = autreNom;
             else
@@ -368,6 +413,9 @@ public static class ThemeManager
     /// copie dans le registre, sous le nom choisi (décision
     /// 5.12) ; on peut aussi changer t.Name avant de
     /// l'enregistrer.
+    /// Appelable depuis n'importe quel thread (renvoi
+    /// synchrone, voir RegisterTheme) ; Dispatcher en arrêt
+    /// = null.
     /// </summary>
     public static Theme? CloneTheme(string name)
         => RenvoiUI.Executer(Application.Current?.Dispatcher,
@@ -376,12 +424,17 @@ public static class ThemeManager
     private static Theme? CloneThemeCore(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
-        return _themes.TryGetValue(name, out Theme? theme) ? theme.Clone() : null;
+        Theme? theme;
+        lock (_verrouThemes) { _themes.TryGetValue(name, out theme); }
+        return theme?.Clone();
     }
 
     /// <summary>
     /// Applique le thème enregistré sous ce nom. Faux si le nom
     /// n'existe pas (rien ne change). Insensible à la casse.
+    /// Appelable depuis n'importe quel thread (renvoi
+    /// synchrone, voir RegisterTheme) ; Dispatcher en arrêt
+    /// = faux. ThemeChanged part sur le thread d'interface.
     /// </summary>
     public static bool ApplyTheme(string name)
         => RenvoiUI.Executer(Application.Current?.Dispatcher,
@@ -390,7 +443,9 @@ public static class ThemeManager
     private static bool ApplyThemeCore(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
-        if (!_themes.TryGetValue(name, out Theme? theme)) return false;
+        Theme? theme;
+        lock (_verrouThemes) { _themes.TryGetValue(name, out theme); }
+        if (theme == null) return false;
         Apply(theme, name);
         return true;
     }
@@ -398,6 +453,9 @@ public static class ThemeManager
     /// <summary>
     /// Applique un thème (enregistré ou non). CurrentName devient le
     /// nom sous lequel il est enregistré, ou son Name s'il ne l'est pas.
+    /// Appelable depuis n'importe quel thread (renvoi
+    /// synchrone, voir RegisterTheme) ; Dispatcher en arrêt
+    /// = aucun effet, TraceWarning.
     /// </summary>
     public static void ApplyTheme(Theme theme)
         => RenvoiUI.Executer(Application.Current?.Dispatcher,
@@ -407,17 +465,41 @@ public static class ThemeManager
     {
         ArgumentNullException.ThrowIfNull(theme);
         string? name = null;
-        foreach (KeyValuePair<string, Theme> paire in _themes)
+        lock (_verrouThemes)
         {
-            if (ReferenceEquals(paire.Value, theme)) { name = paire.Key; break; }
+            foreach (KeyValuePair<string, Theme> paire in _themes)
+            {
+                if (ReferenceEquals(paire.Value, theme)) { name = paire.Key; break; }
+            }
         }
         Apply(theme, name ?? theme.Name);
     }
 
-    // Pose le thème : Current / CurrentName, les 10 pinceaux dans les
-    // ressources de l'appli (rien si pas d'Application, ex. en test),
-    // puis l'événement. Les contrôles qui utilisent les clés en
-    // DynamicResource suivent le changement tout seuls.
+    // Les 10 clés du thème, dans l'ordre historique de pose.
+    private static readonly string[] ClesTheme =
+    {
+        BackgroundKey, SurfaceKey, ForegroundKey, ForegroundSecondaryKey,
+        AccentKey, AccentForegroundKey, BorderKey, ErrorKey, SuccessKey, WarningKey,
+    };
+
+    private static readonly HashSet<string> ClesThemeEnsemble = new(ClesTheme);
+
+    // Dictionnaire fusionné du thème actif (HORM-08) : il vit en
+    // DERNIER dans Application.Current.Resources.MergedDictionaries
+    // (priorité maximale parmi les fusionnés, sous les entrées
+    // directes de la racine — la priorité que les poses directes
+    // avaient avant). Remplacé en bloc à chaque bascule : une
+    // seule notification de collection, donc une seule vague
+    // d'invalidation des références de ressources, contre 10
+    // poses séparées avant. null tant qu'aucun thème n'a été
+    // appliqué avec une Application.
+    private static ResourceDictionary? _dictionnaireTheme;
+
+    // Pose le thème : Current / CurrentName, le dictionnaire
+    // fusionné du thème dans les ressources de l'appli (rien si
+    // pas d'Application, ex. en test), puis l'événement. Les
+    // contrôles qui utilisent les clés en DynamicResource suivent
+    // le changement tout seuls.
     private static void Apply(Theme theme, string? name)
     {
         Theme? ancien = Current;
@@ -425,49 +507,150 @@ public static class ThemeManager
         CurrentName = name;
         Application? app = Application.Current;
         if (app != null)
-        {
-            PoserPinceau(app.Resources, BackgroundKey, theme.Background);
-            PoserPinceau(app.Resources, SurfaceKey, theme.Surface);
-            PoserPinceau(app.Resources, ForegroundKey, theme.Foreground);
-            PoserPinceau(app.Resources, ForegroundSecondaryKey, theme.ForegroundSecondary);
-            PoserPinceau(app.Resources, AccentKey, theme.Accent);
-            PoserPinceau(app.Resources, AccentForegroundKey, theme.AccentForeground);
-            PoserPinceau(app.Resources, BorderKey, theme.Border);
-            PoserPinceau(app.Resources, ErrorKey, theme.Error);
-            PoserPinceau(app.Resources, SuccessKey, theme.Success);
-            PoserPinceau(app.Resources, WarningKey, theme.Warning);
-        }
+            InstallerDictionnaireTheme(app.Resources, theme);
         ThemeChanged?.Invoke(null, new ThemeChangedEventArgs(ancien, theme, name));
     }
 
-    // v54 (V15) : pose un pinceau seulement s'il change vraiment.
-    // Réécrire la même ressource invalide tous les {DynamicResource}
-    // abonnés à la clé. Un SolidColorBrush de même couleur et même
-    // opacité, sans transformation, rend exactement pareil : on garde
-    // alors celui déjà en place. L'événement ThemeChanged part quand
-    // même, comme avant.
-    private static void PoserPinceau(ResourceDictionary ressources, string cle, Brush pinceau)
+    // Construit le dictionnaire du thème hors arbre : poser ses
+    // 10 entrées ne notifie personne (aucun hôte), le coût est
+    // celui de 10 insertions dans un dictionnaire ordinaire.
+    // Transfert inter-thread (re-vérification 2026-12-06) : un
+    // pinceau non gelé construit en arrière-plan lève dès la
+    // lecture de Color — copie gelée pour les ressources ; le
+    // pinceau du thème (thread UI) reste tel quel.
+    private static ResourceDictionary ConstruireDictionnaireTheme(Theme theme)
     {
-        if (ressources.Contains(cle))
+        var dictionnaire = new ResourceDictionary();
+        dictionnaire[BackgroundKey] = PinceauHelper.Transfere(theme.Background) ?? theme.Background;
+        dictionnaire[SurfaceKey] = PinceauHelper.Transfere(theme.Surface) ?? theme.Surface;
+        dictionnaire[ForegroundKey] = PinceauHelper.Transfere(theme.Foreground) ?? theme.Foreground;
+        dictionnaire[ForegroundSecondaryKey] = PinceauHelper.Transfere(theme.ForegroundSecondary) ?? theme.ForegroundSecondary;
+        dictionnaire[AccentKey] = PinceauHelper.Transfere(theme.Accent) ?? theme.Accent;
+        dictionnaire[AccentForegroundKey] = PinceauHelper.Transfere(theme.AccentForeground) ?? theme.AccentForeground;
+        dictionnaire[BorderKey] = PinceauHelper.Transfere(theme.Border) ?? theme.Border;
+        dictionnaire[ErrorKey] = PinceauHelper.Transfere(theme.Error) ?? theme.Error;
+        dictionnaire[SuccessKey] = PinceauHelper.Transfere(theme.Success) ?? theme.Success;
+        dictionnaire[WarningKey] = PinceauHelper.Transfere(theme.Warning) ?? theme.Warning;
+        return dictionnaire;
+    }
+
+    // HORM-08 — remplacement en bloc du dictionnaire de thème.
+    // Avant : 10 poses `ressources[cle] = pinceau`, chacune
+    // notifiait le dictionnaire et déclenchait une vague
+    // d'invalidation parcourant tout l'arbre visuel (ré-évaluation
+    // des DynamicResource abonnés à la clé, propagation des
+    // propriétés héritées, invalidation measure/render). Sur
+    // 5 000 contrôles, 9 des 10 vagues ne trouvaient aucun abonné
+    // (seul ThemeForeground est référencé par les contrôles de
+    // la librairie) mais payaient le parcours complet : phase
+    // thème mesurée à 102 s contre 23 s de layout initial.
+    // Maintenant : le nouveau dictionnaire remplace l'ancien en
+    // une seule mutation de MergedDictionaries — une vague.
+    //
+    // Contrat (variante A) : les 10 clés Theme* appartiennent à
+    // ThemeManager. Une entrée Theme* posée directement dans
+    // Application.Current.Resources (App.xaml du designer, pose
+    // en code) est retirée à la bascule — c'est déjà le
+    // comportement historique (ApplyTheme écrasait ces clés).
+    // Les clés étrangères survivent : celles de la racine ne
+    // sont jamais touchées, et celles qu'un consommateur aurait
+    // mises dans le dictionnaire de thème sont recopiées dans le
+    // nouveau. Un dictionnaire fusionné du consommateur est
+    // préservé ; le dictionnaire de thème, posé en dernier,
+    // garde la priorité sur les clés Theme* (comme les entrées
+    // directes la gardaient avant). Personnaliser une couleur =
+    // CloneTheme + RegisterTheme.
+    private static void InstallerDictionnaireTheme(ResourceDictionary ressources, Theme theme)
+    {
+        ResourceDictionary candidat = ConstruireDictionnaireTheme(theme);
+        var fusionnes = ressources.MergedDictionaries;
+        int index = _dictionnaireTheme != null ? fusionnes.IndexOf(_dictionnaireTheme) : -1;
+        bool enPlace = index >= 0 && index == fusionnes.Count - 1;
+
+        // Ombres : une valeur Theme* effective qui n'est pas
+        // celle du dictionnaire de thème (entrée directe posée
+        // par le consommateur dans la racine — elle bat le
+        // fusionné et figerait la clé). Détection par valeur
+        // effective, sans dépendre de la sémantique de Keys.
+        bool ombre = false;
+        if (_dictionnaireTheme != null)
         {
-            object? actuel = ressources[cle];
-            if (ReferenceEquals(actuel, pinceau)) return;
-            // Audit profond 2026-12-05 : l'égalité visuelle ne
-            // garde le pinceau actuel que s'il est GELÉ (immuable,
-            // donc interchangeable). Un pinceau actuel modifiable
-            // gardé casserait l'identité « ressource == pinceau du
-            // thème actif » : modifier ensuite le pinceau du
-            // nouveau thème en place ne mettrait pas l'UI à jour,
-            // et modifier l'ancien la changerait sans ApplyTheme.
-            if (actuel is SolidColorBrush actuelUni && pinceau is SolidColorBrush nouveauUni
-                && actuelUni.IsFrozen
-                && actuelUni.Color == nouveauUni.Color
-                && actuelUni.Opacity == nouveauUni.Opacity
-                && SansTransformation(actuelUni.Transform) && SansTransformation(nouveauUni.Transform)
-                && SansTransformation(actuelUni.RelativeTransform) && SansTransformation(nouveauUni.RelativeTransform))
-                return;
+            foreach (string cle in ClesTheme)
+            {
+                object? effectif = ressources.Contains(cle) ? ressources[cle] : null;
+                object? duTheme = _dictionnaireTheme.Contains(cle) ? _dictionnaireTheme[cle] : null;
+                if (!ReferenceEquals(effectif, duTheme)) { ombre = true; break; }
+            }
         }
-        ressources[cle] = pinceau;
+
+        // Repose du même thème (V15) : rien à invalider.
+        if (enPlace && !ombre && DictionnairesEquivalents(_dictionnaireTheme!, candidat))
+            return;
+
+        ressources.BeginInit();
+        try
+        {
+            // Clés étrangères de l'ancien dictionnaire de thème :
+            // recopiées (le consommateur ne perd que les Theme*).
+            if (_dictionnaireTheme != null)
+            {
+                foreach (System.Collections.DictionaryEntry entree in _dictionnaireTheme)
+                {
+                    if (entree.Key is string cleEtrangere && !ClesThemeEnsemble.Contains(cleEtrangere))
+                        candidat[cleEtrangere] = entree.Value;
+                }
+            }
+            if (enPlace)
+                fusionnes[index] = candidat;
+            else
+            {
+                if (index >= 0) fusionnes.RemoveAt(index);
+                fusionnes.Add(candidat);
+            }
+            // Retirer les ombres (faux = rien à retirer, aucune
+            // notification). Au premier Apply, ce sont les clés
+            // App.xaml du designer : migration en une fois.
+            foreach (string cle in ClesTheme)
+                ressources.Remove(cle);
+            _dictionnaireTheme = candidat;
+        }
+        finally
+        {
+            ressources.EndInit();
+        }
+    }
+
+    // V54 (V15), remonté au niveau dictionnaire : le candidat
+    // rend exactement comme l'installé → aucun remplacement,
+    // aucune invalidation. L'événement ThemeChanged part quand
+    // même, comme avant.
+    private static bool DictionnairesEquivalents(ResourceDictionary installe, ResourceDictionary candidat)
+    {
+        foreach (string cle in ClesTheme)
+        {
+            object? actuel = installe.Contains(cle) ? installe[cle] : null;
+            object? nouveau = candidat.Contains(cle) ? candidat[cle] : null;
+            if (!PinceauxEquivalents(actuel, nouveau)) return false;
+        }
+        return true;
+    }
+
+    private static bool PinceauxEquivalents(object? actuel, object? nouveau)
+    {
+        if (ReferenceEquals(actuel, nouveau)) return true;
+        // Audit profond 2026-12-05 (repris de PoserPinceau) :
+        // l'égalité visuelle ne vaut que si l'actuel est GELÉ
+        // (immuable, donc interchangeable). Un actuel modifiable
+        // gardé casserait l'identité « ressource == pinceau du
+        // thème actif » : modifier ensuite le pinceau du nouveau
+        // thème en place ne mettrait pas l'UI à jour, et modifier
+        // l'ancien la changerait sans ApplyTheme.
+        return actuel is SolidColorBrush actuelUni && nouveau is SolidColorBrush nouveauUni
+            && actuelUni.IsFrozen
+            && actuelUni.Color == nouveauUni.Color
+            && actuelUni.Opacity == nouveauUni.Opacity
+            && SansTransformation(actuelUni.Transform) && SansTransformation(nouveauUni.Transform)
+            && SansTransformation(actuelUni.RelativeTransform) && SansTransformation(nouveauUni.RelativeTransform);
     }
 
     private static bool SansTransformation(Transform? transformation) =>

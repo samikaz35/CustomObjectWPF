@@ -1,6 +1,7 @@
 // CustomObjectWPF — HelpersInternes — helpers internes partagés
 
 using Microsoft.Win32;
+using System.Buffers;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
@@ -224,6 +225,15 @@ internal sealed class SuggestionFilterHelper
     // invalidés à la réactivation, comportement inchangé.
     private void Abonner()
     {
+        // Re-dérivation (re-vérification 2026-12-06) : un
+        // abonnement hostile « une fois » mettait _observable
+        // à null et n'était jamais réessayé — la source
+        // restait muette en direct pour SearchBox/
+        // AutoCompleteBox après le retour dans l'arbre,
+        // alors que ComboBox re-dérive au Loaded. Réessayer
+        // à chaque activation (un add qui lève toujours
+        // retombe dans le catch, borné aux cycles Loaded).
+        _observable ??= _source as System.Collections.Specialized.INotifyCollectionChanged;
         if (_observable == null || _abonne) return;
         try
         {
@@ -254,9 +264,20 @@ internal sealed class SuggestionFilterHelper
         {
             System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
                 _observable, Source_CollectionChanged);
+            _abonne = false;
         }
-        catch { /* désabonnement hostile ignoré, voir DefinirSource */ }
-        _abonne = false;
+        catch
+        {
+            // Remove hostile (re-vérification 2026-12-06) :
+            // le délégué du manager reste sur la source —
+            // marquer désabonné ferait ajouter un second
+            // délégué au prochain Abonner (N livraisons par
+            // mutation après N cycles). Garder _abonne vrai :
+            // l'abonnement faible persiste, les livraisons
+            // hors arbre sont absorbées par la garde _actif
+            // du handler, et la resync Loaded couvre le
+            // contenu.
+        }
     }
 
     private void Source_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -280,6 +301,11 @@ internal sealed class SuggestionFilterHelper
         // refiltrer sont idempotents.
         if (sender != null && !ReferenceEquals(sender, _source)) return;
         InvaliderTout();
+        // Hors arbre (abonnement faible persistant après un
+        // Remove hostile) : invalider suffit, le refiltrage
+        // visible attend le Loaded (Activer invoque
+        // SourceChangee).
+        if (!_actif) return;
         SourceChangee?.Invoke();
     }
 
@@ -346,14 +372,19 @@ internal sealed class SuggestionFilterHelper
         if (source == null) return items;
         try
         {
-            foreach (object? item in source)
+            // Verrou de synchronisation honoré (voir
+            // ComboBoxCustom.MaterializeItems).
+            System.Windows.Data.BindingOperations.AccessCollection(source, () =>
             {
-                // Plafond de matérialisation (audit v59, équipe
-                // A) : un énumérateur infini termine ici au lieu
-                // de geler le thread UI pour toujours.
-                if (items.Count >= MaxItemsMaterialises) break;
-                items.Add(item);
-            }
+                foreach (object? item in source)
+                {
+                    // Plafond de matérialisation (audit v59, équipe
+                    // A) : un énumérateur infini termine ici au lieu
+                    // de geler le thread UI pour toujours.
+                    if (items.Count >= MaxItemsMaterialises) break;
+                    items.Add(item);
+                }
+            }, writeAccess: false);
         }
         catch
         {
@@ -435,6 +466,23 @@ internal sealed class SuggestionFilterHelper
 /// re-teintent plus). Pour les images normales, les pixels produits
 /// sont identiques à l'ancien code (même conversion Bgra32, même
 /// boucle, mêmes DPI).
+///
+/// Une passe (décision 20, 2026-12-06) : la teinte s'écrit
+/// directement dans le backbuffer du WriteableBitmap résultat
+/// (CopyPixels vers le backbuffer, teinte en place ligne par
+/// ligne, AddDirtyRect, Unlock, Freeze) au lieu de l'ancien
+/// enchaînement conversion -> byte[] intermédiaire -> teinte ->
+/// BitmapSource.Create (qui recopiait le tableau) : un seul
+/// tampon, celui du bitmap final. Une source déjà Bgra32 saute
+/// le FormatConvertedBitmap (conversion identité). Le scan
+/// monochrome, lui, lit dans un tampon loué (ArrayPool) rendu
+/// aussitôt : aucune allocation par appel pour les icônes
+/// réelles une fois le pool chaud, et même saut de conversion
+/// si la source est Bgra32.
+/// Les boucles pures vivent dans TeinterLignes /
+/// EstMonochromeLignes (stride explicite : le backbuffer peut
+/// porter du remplissage de fin de ligne) ; les formes byte[]
+/// historiques restent comme enveloppes serrées.
 /// </summary>
 internal static class IconTintHelper
 {
@@ -488,76 +536,201 @@ internal static class IconTintHelper
     }
 
     /// <summary>
-    /// Teinte les pixels Bgra32 en place (fonction pure, testée en
-    /// console) : chaque pixel dont l'alpha est supérieur à 0 prend
-    /// la couleur (B, G, R), l'alpha est conservé ; les pixels
-    /// transparents sont inchangés. C'est exactement la boucle des
-    /// anciens sites de teinte (la garde n + 3 ne change rien pour
-    /// un tampon réel, dont la longueur est un multiple de 4).
+    /// Teinte les pixels Bgra32 en place, ligne par ligne
+    /// (fonction pure, testée en console) : chaque pixel dont
+    /// l'alpha est supérieur à 0 prend la couleur (B, G, R),
+    /// l'alpha est conservé ; les pixels transparents et le
+    /// remplissage de fin de ligne (stride au-delà de
+    /// largeur * 4, cas du backbuffer) sont inchangés. Bornes
+    /// incohérentes (stride trop court, tampon trop petit) :
+    /// rien n'est touché plutôt que de lever — l'appelant réel
+    /// vérifie ses bornes avant et retombe sur la source.
     /// </summary>
-    internal static void TeinterPixels(byte[] pixels, byte bleu, byte vert, byte rouge)
+    internal static void TeinterLignes(Span<byte> tampon, int stride, int largeur, int hauteur, byte bleu, byte vert, byte rouge)
     {
-        for (int n = 0; n + 3 < pixels.Length; n += 4)
+        if (largeur <= 0 || hauteur <= 0 || stride < largeur * 4) return;
+        long requis = (long)(hauteur - 1) * stride + (long)largeur * 4;
+        if (requis > tampon.Length) return;
+        for (int y = 0; y < hauteur; y++)
         {
-            if (pixels[n + 3] > 0)
+            Span<byte> ligne = tampon.Slice((int)((long)y * stride), largeur * 4);
+            for (int n = 0; n < ligne.Length; n += 4)
             {
-                pixels[n] = bleu;
-                pixels[n + 1] = vert;
-                pixels[n + 2] = rouge;
+                if (ligne[n + 3] > 0)
+                {
+                    ligne[n] = bleu;
+                    ligne[n + 1] = vert;
+                    ligne[n + 2] = rouge;
+                }
             }
         }
     }
 
     /// <summary>
-    /// Vrai si tous les pixels opaques du tampon Bgra32 ont la même
-    /// couleur RVB (fonction pure, testée en console). Les pixels
-    /// transparents sont ignorés ; un tampon entièrement transparent
-    /// est « monochrome » (le teinter ne change rien de visible) —
-    /// même verdict que l'ancien scan de ButtonCustom.
+    /// Teinte un tampon Bgra32 serré (fonction pure, testée en
+    /// console) : enveloppe de TeinterLignes pour les tampons
+    /// sans remplissage — exactement la boucle des anciens
+    /// sites de teinte (un pixel partiel en fin de tampon est
+    /// ignoré, comme la garde n + 3 historique).
     /// </summary>
-    internal static bool EstMonochromePixels(byte[] pixels)
+    internal static void TeinterPixels(byte[] pixels, byte bleu, byte vert, byte rouge)
+        => TeinterLignes(pixels, pixels.Length, pixels.Length / 4, 1, bleu, vert, rouge);
+
+    /// <summary>
+    /// Vrai si tous les pixels opaques du tampon Bgra32 ont la
+    /// même couleur RVB, ligne par ligne (fonction pure, testée
+    /// en console). Les pixels transparents et le remplissage
+    /// de fin de ligne sont ignorés ; un tampon sans pixel
+    /// opaque est « monochrome » (le teinter ne change rien de
+    /// visible) — même verdict que l'ancien scan de
+    /// ButtonCustom. Bornes incohérentes : faux, le côté sûr
+    /// (l'image s'affiche telle quelle, jamais teintée à tort).
+    /// </summary>
+    internal static bool EstMonochromeLignes(ReadOnlySpan<byte> tampon, int stride, int largeur, int hauteur)
     {
+        if (largeur <= 0 || hauteur <= 0) return true;
+        if (stride < largeur * 4) return false;
+        long requis = (long)(hauteur - 1) * stride + (long)largeur * 4;
+        if (requis > tampon.Length) return false;
         byte? r0 = null, g0 = null, b0 = null;
-        for (int n = 0; n + 3 < pixels.Length; n += 4)
+        for (int y = 0; y < hauteur; y++)
         {
-            if (pixels[n + 3] == 0) continue;
-            if (r0 == null)
+            ReadOnlySpan<byte> ligne = tampon.Slice((int)((long)y * stride), largeur * 4);
+            for (int n = 0; n < ligne.Length; n += 4)
             {
-                b0 = pixels[n]; g0 = pixels[n + 1]; r0 = pixels[n + 2];
-            }
-            else if (pixels[n] != b0 || pixels[n + 1] != g0 || pixels[n + 2] != r0)
-            {
-                return false;
+                if (ligne[n + 3] == 0) continue;
+                if (r0 == null)
+                {
+                    b0 = ligne[n]; g0 = ligne[n + 1]; r0 = ligne[n + 2];
+                }
+                else if (ligne[n] != b0 || ligne[n + 1] != g0 || ligne[n + 2] != r0)
+                {
+                    return false;
+                }
             }
         }
         return true;
     }
 
-    // Lit les pixels Bgra32 d'un bitmap, gardes appliquées : null
-    // si les dimensions dépassent le plafond (vérifiées sur la
-    // source avant la conversion, puis sur le converti par
-    // prudence). Le tampon fait exactement hauteur * (largeur * 4)
-    // octets, sans débordement possible : plafond vérifié en long
-    // avant, stride et taille en checked ensuite.
-    private static byte[]? LirePixels(
+    /// <summary>
+    /// Vrai si tous les pixels opaques du tampon Bgra32 serré
+    /// ont la même couleur RVB (fonction pure, testée en
+    /// console) : enveloppe de EstMonochromeLignes, même
+    /// verdict que l'ancien scan de ButtonCustom.
+    /// </summary>
+    internal static bool EstMonochromePixels(byte[] pixels)
+        => EstMonochromeLignes(pixels, pixels.Length, pixels.Length / 4, 1);
+
+    // Prépare la lecture Bgra32 d'un bitmap, gardes appliquées :
+    // faux si les dimensions dépassent le plafond (vérifiées sur
+    // la source avant la conversion, puis sur le converti par
+    // prudence). Une source déjà Bgra32 est lue directement (la
+    // conversion Bgra32 -> Bgra32 est l'identité) ; sinon
+    // FormatConvertedBitmap convertit pendant CopyPixels, comme
+    // avant. Stride serré et taille en checked : aucun
+    // débordement possible, plafond vérifié en long avant.
+    private static bool PreparerLectureBgra32(
         Media.Imaging.BitmapSource bitmap,
-        out int largeur, out int hauteur, out int stride,
+        out Media.Imaging.BitmapSource sourceBgra,
+        out int largeur, out int hauteur, out int stride, out int octets,
         out double dpiX, out double dpiY)
     {
-        largeur = 0; hauteur = 0; stride = 0; dpiX = 96; dpiY = 96;
-        if (!DimensionsAcceptables(bitmap.PixelWidth, bitmap.PixelHeight)) return null;
-        Media.Imaging.FormatConvertedBitmap converted =
-            new(bitmap, Media.PixelFormats.Bgra32, null, 0);
-        largeur = converted.PixelWidth;
-        hauteur = converted.PixelHeight;
-        if (!DimensionsAcceptables(largeur, hauteur)) return null;
+        sourceBgra = bitmap;
+        largeur = 0; hauteur = 0; stride = 0; octets = 0; dpiX = 96; dpiY = 96;
+        if (!DimensionsAcceptables(bitmap.PixelWidth, bitmap.PixelHeight)) return false;
+        if (bitmap.Format != Media.PixelFormats.Bgra32)
+        {
+            sourceBgra = new Media.Imaging.FormatConvertedBitmap(
+                bitmap, Media.PixelFormats.Bgra32, null, 0);
+        }
+        largeur = sourceBgra.PixelWidth;
+        hauteur = sourceBgra.PixelHeight;
+        if (!DimensionsAcceptables(largeur, hauteur)) return false;
         stride = checked(largeur * 4);
-        int octets = checked(hauteur * stride);
-        byte[] pixels = new byte[octets];
-        converted.CopyPixels(pixels, stride, 0);
-        dpiX = converted.DpiX;
-        dpiY = converted.DpiY;
-        return pixels;
+        octets = checked(hauteur * stride);
+        dpiX = sourceBgra.DpiX;
+        dpiY = sourceBgra.DpiY;
+        return true;
+    }
+
+    // Teinte en une passe (décision 20) : les pixels convertis
+    // sont copiés directement dans le backbuffer du
+    // WriteableBitmap résultat, teintés en place, puis le
+    // bitmap est gelé — aucun byte[] intermédiaire, aucune
+    // recopie par BitmapSource.Create. Le seul tampon est
+    // celui du bitmap final (borné par PixelsMax, vérifié
+    // avant sa création). Null si les dimensions dépassent le
+    // plafond ou si le stride du backbuffer est incohérent
+    // (l'appelant retombe sur la source non teintée) ; toute
+    // autre erreur lève vers le catch de Teinter, même repli.
+    // Les pixels produits sont ceux de l'ancien enchaînement :
+    // même conversion Bgra32, même boucle, mêmes DPI, alpha
+    // conservé, transparents inchangés.
+    private static Media.Imaging.BitmapSource? TeinterUnePasse(
+        Media.Imaging.BitmapSource bitmap, Color couleur)
+    {
+        if (!PreparerLectureBgra32(bitmap,
+                out Media.Imaging.BitmapSource sourceBgra,
+                out int largeur, out int hauteur, out _, out _,
+                out double dpiX, out double dpiY))
+            return null;
+        var resultat = new Media.Imaging.WriteableBitmap(
+            largeur, hauteur, dpiX, dpiY, Media.PixelFormats.Bgra32, null);
+        resultat.Lock();
+        try
+        {
+            int stride = resultat.BackBufferStride;
+            if (stride < checked(largeur * 4)) return null;
+            int octets = checked(stride * hauteur);
+            sourceBgra.CopyPixels(
+                new Int32Rect(0, 0, largeur, hauteur),
+                resultat.BackBuffer, octets, stride);
+            unsafe
+            {
+                var tampon = new Span<byte>((void*)resultat.BackBuffer, octets);
+                TeinterLignes(tampon, stride, largeur, hauteur,
+                    couleur.B, couleur.G, couleur.R);
+            }
+            resultat.AddDirtyRect(new Int32Rect(0, 0, largeur, hauteur));
+        }
+        finally
+        {
+            resultat.Unlock();
+        }
+        resultat.Freeze();
+        return resultat;
+    }
+
+    // Scan monochrome sur tampon loué : lecture seule, donc pas
+    // de backbuffer à écrire — CopyPixels remplit un byte[]
+    // loué à ArrayPool (rendu aussitôt ; le pool partagé couvre
+    // jusqu'à 1 Mio, donc aucune allocation par appel pour les
+    // icônes réelles une fois le pool chaud — au-delà, Rent
+    // alloue un tableau exact non retenu, même coût qu'avant)
+    // et le scan lit le span exact. Une source déjà Bgra32
+    // saute la conversion (voir
+    // PreparerLectureBgra32). Faux si les dimensions dépassent
+    // le plafond ; toute erreur lève vers le catch de
+    // EstMonochrome, même repli.
+    private static bool LireMonochrome(Media.Imaging.BitmapSource bitmap)
+    {
+        if (!PreparerLectureBgra32(bitmap,
+                out Media.Imaging.BitmapSource sourceBgra,
+                out int largeur, out int hauteur, out int stride, out int octets,
+                out _, out _))
+            return false;
+        byte[] tampon = ArrayPool<byte>.Shared.Rent(octets);
+        try
+        {
+            sourceBgra.CopyPixels(
+                new Int32Rect(0, 0, largeur, hauteur), tampon, stride, 0);
+            return EstMonochromeLignes(
+                tampon.AsSpan(0, octets), stride, largeur, hauteur);
+        }
+        finally
+        {
+            ArrayPool<byte>.Shared.Return(tampon);
+        }
     }
 
     /// <summary>
@@ -589,15 +762,8 @@ internal static class IconTintHelper
                 }
             }
 
-            byte[]? pixels = LirePixels(bitmap,
-                out int largeur, out int hauteur, out int stride,
-                out double dpiX, out double dpiY);
-            if (pixels == null) return source;
-            TeinterPixels(pixels, couleur.B, couleur.G, couleur.R);
-            Media.Imaging.BitmapSource teinte = Media.Imaging.BitmapSource.Create(
-                largeur, hauteur, dpiX, dpiY,
-                Media.PixelFormats.Bgra32, null, pixels, stride);
-            teinte.Freeze();
+            Media.Imaging.BitmapSource? teinte = TeinterUnePasse(bitmap, couleur);
+            if (teinte == null) return source;
             if (cacheable)
             {
                 lock (VerrouCache)
@@ -668,8 +834,7 @@ internal static class IconTintHelper
         bool resultat;
         try
         {
-            byte[]? pixels = LirePixels(bitmap, out _, out _, out _, out _, out _);
-            resultat = pixels != null && EstMonochromePixels(pixels);
+            resultat = LireMonochrome(bitmap);
         }
         catch (Exception)
         {
@@ -1565,6 +1730,58 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         catch { return _liste.IsEnabled; }
     }
 
+    // Cores d'ItemAutomationPeer restants sur le wrapper
+    // (re-vérification peers 2026-12-06, sources WPF
+    // ItemAutomationPeer.cs) : GetItemStatusCore,
+    // IsRequiredForFormCore, IsPasswordCore,
+    // IsContentElementCore et IsControlElementCore de
+    // base passent aussi par GetWrapper, donc
+    // ContainerFromItem (comparaison Equals linéaire des
+    // items) — un Equals hostile levait vers le client
+    // UIA sur ces cinq lectures, seules non gardées de la
+    // famille. Replis gardés par conteneur réalisé par
+    // balayage d'index, ElementNotAvailable conservé
+    // (item réellement hors arbre). IsPassword : faux —
+    // le peer du conteneur d'item n'est jamais un champ
+    // de mot de passe.
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        try { return base.GetItemStatusCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.StatutConteneurGarde(_liste, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsRequiredForFormCore()
+    {
+        try { return base.IsRequiredForFormCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsPasswordCore()
+    {
+        try { return base.IsPasswordCore(); }
+        catch (ElementNotAvailableException) { throw; }
+        catch { return false; }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsContentElementCore()
+    {
+        try { return base.IsContentElementCore(); }
+        catch { return UiaHelper.ContenuConteneurGarde(_liste, Item); }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsControlElementCore()
+    {
+        try { return base.IsControlElementCore(); }
+        catch { return UiaHelper.ControleConteneurGarde(_liste, Item); }
+    }
+
     /// <inheritdoc/>
     protected override void SetFocusCore()
         => UiaHelper.FocaliserItemGarde(_liste, Item, () => FournisseurItemGarde().Realize());
@@ -1834,6 +2051,180 @@ internal static class UiaHelper
             // Repli vide ci-dessous.
         }
         return string.Empty;
+    }
+
+    /// <summary>
+    /// ItemStatus de repli d'un item : celui posé sur son
+    /// conteneur réalisé, sinon vide (re-vérification peers
+    /// 2026-12-06 : GetItemStatusCore d'ItemAutomationPeer
+    /// passe par GetWrapper, donc ContainerFromItem, dont
+    /// la recherche linéaire compare les items — un Equals
+    /// hostile levait vers le client UIA).
+    /// </summary>
+    internal static string StatutConteneurGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur)
+                return AutomationProperties.GetItemStatus(conteneur) ?? string.Empty;
+        }
+        catch
+        {
+            // Repli vide ci-dessous.
+        }
+        return string.Empty;
+    }
+
+    /// <summary>
+    /// ItemStatus d'un badge (décision 19, Samuel 2026-12-06) :
+    /// la pastille reste Raw-only (BadgeBorder/BadgeTextBlock,
+    /// Common.cs), son texte est annoncé avec son propriétaire
+    /// par le GetItemStatusCore du peer hôte (ou du peer
+    /// d'item pour les pastilles d'item de ListBoxCustom).
+    /// Sémantique, dans l'ordre :
+    /// 1) un ItemStatus posé par l'app (AutomationProperties,
+    ///    lu par le GetItemStatusCore de base et passé en
+    ///    <paramref name="statutPose"/>) gagne — même
+    ///    préséance que Name sur le nom dérivé : l'app peut
+    ///    donner son sens au point (« en ligne ») ou au texte
+    ///    (« 3 non lus ») ;
+    /// 2) badge masqué (<paramref name="texteBadge"/> null) :
+    ///    aucun statut (chaîne vide, comme la base) ;
+    /// 3) mode point ("") : le marqueur neutre localisé
+    ///    « notification » (clé Badge_Dot, 4 tables) — un
+    ///    point seul n'a pas de sens propre (non-lu, en
+    ///    ligne, modifié...) : la librairie annonce sa
+    ///    présence, pas un sens inventé, et un glyphe « • »
+    ///    ne serait pas annoncé proprement ;
+    /// 4) mode texte : le texte AFFICHÉ, plafond 256 partagé
+    ///    avec le rendu (BadgeHelper.TexteAfficheBadge) —
+    ///    l'annonce dit ce que l'écran montre.
+    /// Langue du point : UiLanguage de l'hôte quand il en a
+    /// une (RichTextBox/ColorPicker/FilePicker), sinon la
+    /// Language héritée — même résolution que les autres
+    /// textes UIA localisés. Jamais de levée : un peer ne
+    /// lève pas sur un propriétaire hostile (repli vide).
+    /// </summary>
+    internal static string StatutBadge(UIElement? proprietaire, string? texteBadge, string? statutPose = null, string? uiLanguage = null)
+    {
+        try
+        {
+            if (!string.IsNullOrEmpty(statutPose)) return statutPose;
+            if (texteBadge == null) return string.Empty;
+            if (texteBadge.Length == 0)
+            {
+                string? etiquette = (proprietaire as FrameworkElement)?.Language?.IetfLanguageTag;
+                return StringTable.Get("Badge_Dot", "notification", uiLanguage, etiquette);
+            }
+            return BadgeHelper.TexteAfficheBadge(texteBadge);
+        }
+        catch
+        {
+            // Repli vide : aucun statut plutôt qu'une exception
+            // vers le client UIA.
+            return string.Empty;
+        }
+    }
+
+    /// <summary>
+    /// Lève le PropertyChanged ItemStatus quand BadgeText
+    /// change (décision 19) : sans lui, un client UIA déjà
+    /// attaché garderait l'ancien statut en cache. Ancien et
+    /// nouveau statuts passent par StatutBadge (l'ItemStatus
+    /// posé par l'app, prioritaire, rend le changement de
+    /// badge sans effet annoncé : aucun événement). Peer
+    /// obtenu par FromElement, jamais créé ici (parité
+    /// Expander : matérialiser le peer à chaque changement
+    /// de badge coûterait pour rien). Jamais de levée : un
+    /// callback de DP ne doit pas faire échouer le SetValue
+    /// du consommateur.
+    /// </summary>
+    internal static void LeverChangementStatutBadge(FrameworkElement hote, string? ancienTexte, string? nouveauTexte, string? uiLanguage = null)
+    {
+        try
+        {
+            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+            string? pose = null;
+            try { pose = AutomationProperties.GetItemStatus(hote); }
+            catch { /* pose illisible : le badge décide */ }
+            string ancien = StatutBadge(hote, ancienTexte, pose, uiLanguage);
+            string nouveau = StatutBadge(hote, nouveauTexte, pose, uiLanguage);
+            if (string.Equals(ancien, nouveau, StringComparison.Ordinal)) return;
+            FrameworkElementAutomationPeer.FromElement(hote)?.RaisePropertyChangedEvent(
+                AutomationElementIdentifiers.ItemStatusProperty, ancien, nouveau);
+        }
+        catch
+        {
+            // Notification au mieux : l'état reste lisible par
+            // GetItemStatusCore à la prochaine lecture.
+        }
+    }
+
+    /// <summary>
+    /// IsRequiredForForm de repli d'un item : celui posé
+    /// sur son conteneur réalisé, sinon faux (même racine
+    /// GetWrapper que StatutConteneurGarde).
+    /// </summary>
+    internal static bool RequisFormulaireConteneurGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur)
+                return AutomationProperties.GetIsRequiredForForm(conteneur);
+        }
+        catch
+        {
+            // Repli faux ci-dessous.
+        }
+        return false;
+    }
+
+    /// <summary>
+    /// IsContentElement de repli d'un item : celui posé
+    /// sur son conteneur réalisé, sinon vrai — le repli
+    /// de la base quand il n'y a pas de wrapper
+    /// (ItemAutomationPeer.IsContentElementCore rend vrai
+    /// sans wrapper ; même racine GetWrapper).
+    /// </summary>
+    internal static bool ContenuConteneurGarde(ItemsControl controle, object? item)
+    {
+        // Pas d'AutomationProperties.IsContentElement en
+        // WPF : la valeur vit dans le peer du conteneur
+        // (le wrapper de la base) — peer créé et lu sous
+        // garde, repli vrai sans conteneur lisible.
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur
+                && UIElementAutomationPeer.CreatePeerForElement(conteneur) is AutomationPeer peer)
+                return peer.IsContentElement();
+        }
+        catch
+        {
+            // Repli vrai ci-dessous.
+        }
+        return true;
+    }
+
+    /// <summary>
+    /// IsControlElement de repli d'un item : celui posé
+    /// sur son conteneur réalisé, sinon vrai (même repli
+    /// sans wrapper que ContenuConteneurGarde).
+    /// </summary>
+    internal static bool ControleConteneurGarde(ItemsControl controle, object? item)
+    {
+        // Même lecture par le peer du conteneur que
+        // ContenuConteneurGarde (pas d'AP IsControlElement).
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur
+                && UIElementAutomationPeer.CreatePeerForElement(conteneur) is AutomationPeer peer)
+                return peer.IsControlElement();
+        }
+        catch
+        {
+            // Repli vrai ci-dessous.
+        }
+        return true;
     }
 
     /// <summary>
@@ -2778,6 +3169,16 @@ internal static class RenvoiUI
             Trace.TraceWarning("RenvoiUI : {0} appelé d'arrière-plan pendant l'arrêt du Dispatcher — appel abandonné, repli rendu.", nomMethode);
             return repli;
         }
+        // Propagation du silence (re-vérification
+        // 2026-12-06) : SilentUpdate est par thread — un
+        // scope ouvert par l'appelant d'arrière-plan ne
+        // rendait pas le thread UI silencieux, et le travail
+        // renvoyé levait ses événements (cascades de
+        // sauvegarde sur un chargement silencieux en masse).
+        // Capturer IsSilent côté appelant, rouvrir un scope
+        // dans le délégué UI (imbrication sûre, Dispose sur
+        // le thread UI qui l'a ouvert).
+        bool silencieuxAppelant = SilentUpdate.IsSilent;
         T resultat = repli;
         // Exception du travail capturée DANS le délégué
         // (re-vérification 2026-12-06) : sans cette capture,
@@ -2796,6 +3197,7 @@ internal static class RenvoiUI
         {
             dispatcher.Invoke(new Action(() =>
             {
+                using IDisposable? porteeSilence = silencieuxAppelant ? SilentUpdate.Begin() : null;
                 try { resultat = fonction(); }
                 catch (Exception ex) { erreurTravail = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
             }));

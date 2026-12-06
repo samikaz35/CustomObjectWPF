@@ -239,7 +239,16 @@ public class TimePickerCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(TimePickerCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), null, CoerceCornerRadius));
+    // Coercition des coins (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec les
+    // contrôles déjà coercés) : rayons NaN/infinis/négatifs
+    // assainis par BornesSecurite.CoinsSurs.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        return baseValue is CornerRadius coins ? BornesSecurite.CoinsSurs(coins) : baseValue;
+    }
+
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -304,7 +313,7 @@ public class TimePickerCustom : Control
             nameof(ButtonCornerRadius),
             typeof(CornerRadius),
             typeof(TimePickerCustom),
-            new PropertyMetadata(new CornerRadius(6)));
+            new PropertyMetadata(new CornerRadius(6), null, CoerceCornerRadius));
 
     /// <summary>
     /// Couleur de l'icône horloge du bouton (dessinée en code).
@@ -992,6 +1001,8 @@ public class TimePickerCustom : Control
         if (d is TimePickerCustom c)
         {
             c.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(c, e.OldValue as string, e.NewValue as string);
         }
     }
 
@@ -1395,6 +1406,9 @@ public class TimePickerCustom : Control
         // Se désactiver sélecteur ouvert le referme
         // (re-coercition, parité ComboBox de base).
         if (e.Property == IsEnabledProperty) CoerceValue(IsDropDownOpenProperty);
+        // Ancêtre Collapsed : fermer (voir ColorPickerCustom).
+        if (e.Property == IsVisibleProperty && !(bool)e.NewValue && IsDropDownOpen)
+            SetCurrentValue(IsDropDownOpenProperty, false);
     }
 
     /// <inheritdoc/>
@@ -1604,6 +1618,7 @@ public class TimePickerCustom : Control
                 // l'événement traité.
                 contenuPopup.AddHandler(Mouse.LostMouseCaptureEvent,
                     new MouseEventHandler(PopupChild_LostMouseCapture), true);
+                _contenuPopupCrochet = contenuPopup;
             }
         }
 
@@ -1651,6 +1666,12 @@ public class TimePickerCustom : Control
     // On surveille la position tant que le sélecteur est ouvert.
     private void Popup_Opened(object? sender, EventArgs e)
     {
+        if (_resyncPopupEnCours) return;
+        // Capture posée avant chargement : réessayer à
+        // l'ouverture (voir ColorPickerCustom).
+        if (IsDropDownOpen && Mouse.Captured == null)
+            Mouse.Capture(this, CaptureMode.SubTree);
+        RecrocheterContenuPopup();
         _suiviPopup.DemarrerSuivi();
         // Focus dans le sélecteur à toute ouverture
         // (bouton, code, Binding, UIA) : avant, seule
@@ -1666,6 +1687,7 @@ public class TimePickerCustom : Control
 
     private void Popup_Closed(object? sender, EventArgs e)
     {
+        if (_resyncPopupEnCours) return;
         _suiviPopup.ArreterSuivi();
         // Focus orphelin (audit 2026-12-05, famille VAL-25) : les
         // boutons de pas vivent dans la Popup (le chemin clavier
@@ -1692,14 +1714,33 @@ public class TimePickerCustom : Control
     // IsDropDownOpen=true rouvre donc toujours. DP fermée
     // (fermeture normale, ou fermeture par capture perdue
     // hors sous-arbre) : rien à faire.
+    // Resync en cours : Popup_Closed/Opened ne doivent
+    // pas appliquer leurs effets pendant la bascule.
+    private bool _resyncPopupEnCours;
+
     private void ResynchroniserPopup()
     {
         if (!IsDropDownOpen || _timePopup == null) return;
         bool connectee = _timePopup.Child != null
             && PresentationSource.FromVisual(_timePopup.Child) != null;
         if (_timePopup.IsOpen && connectee) return;
-        _timePopup.SetCurrentValue(Popup.IsOpenProperty, false);
-        _timePopup.SetCurrentValue(Popup.IsOpenProperty, true);
+        // Bascule sans battement DP (re-vérification
+        // 2026-12-06) : voir ColorPickerCustom — délier,
+        // basculer IsOpen, relier ; IsDropDownOpen ne
+        // bouge pas, aucun événement parasite.
+        _resyncPopupEnCours = true;
+        try
+        {
+            System.Windows.Data.BindingBase? liaison =
+                System.Windows.Data.BindingOperations.GetBinding(_timePopup, Popup.IsOpenProperty);
+            if (liaison != null)
+                System.Windows.Data.BindingOperations.ClearBinding(_timePopup, Popup.IsOpenProperty);
+            _timePopup.IsOpen = false;
+            _timePopup.IsOpen = true;
+            if (liaison != null)
+                System.Windows.Data.BindingOperations.SetBinding(_timePopup, Popup.IsOpenProperty, liaison);
+        }
+        finally { _resyncPopupEnCours = false; }
     }
 
     // Capture perdue ou déplacée pendant l'ouverture
@@ -1739,8 +1780,14 @@ public class TimePickerCustom : Control
         IInputElement? capture = Mouse.Captured;
         if (capture == null)
         {
+            // Fenêtre active exigée (re-vérification
+            // 2026-12-06) : DirectlyOver non nul vaut aussi
+            // souris sur une boîte modale ou fenêtre
+            // inactive (Alt+Tab) — recapturer là gardait la
+            // Popup ouverte derrière la modale.
             if (Mouse.PrimaryDevice.DirectlyOver != null
-                && PresentationSource.FromVisual(this) != null)
+                && PresentationSource.FromVisual(this) != null
+                && Window.GetWindow(this)?.IsActive != false)
             {
                 DesarmerExemptionCapture();
                 Mouse.Capture(this, CaptureMode.SubTree);
@@ -1784,6 +1831,25 @@ public class TimePickerCustom : Control
     // extérieur inopérant).
     private void PopupChild_LostMouseCapture(object sender, MouseEventArgs e)
         => TraiterCapturePerdue();
+    // Rebranchement du crochet capture sur le contenu
+    // courant (re-vérification 2026-12-06) : le crochet
+    // n'était branché qu'à OnApplyTemplate — un
+    // remplacement runtime de Popup.Child (template
+    // consommateur) laissait la relâche de drag sans
+    // recapture, Popup coincée ouverte.
+    private UIElement? _contenuPopupCrochet;
+
+    private void RecrocheterContenuPopup()
+    {
+        UIElement? enfant = _timePopup?.Child as UIElement;
+        if (ReferenceEquals(enfant, _contenuPopupCrochet)) return;
+        _contenuPopupCrochet?.RemoveHandler(Mouse.LostMouseCaptureEvent,
+            new MouseEventHandler(PopupChild_LostMouseCapture));
+        _contenuPopupCrochet = enfant;
+        enfant?.AddHandler(Mouse.LostMouseCaptureEvent,
+            new MouseEventHandler(PopupChild_LostMouseCapture), true);
+    }
+
 
     // Capture restaurée par la pile WPF sur un contrôle
     // déjà fermé (un Popup frère empilé au-dessus de
@@ -1915,7 +1981,13 @@ public class TimePickerCustom : Control
     private Popup? PopupFrereDuProprietaire(DependencyObject noeud)
     {
         DependencyObject? courant = noeud;
-        for (int i = 0; i < 32 && courant != null; i++)
+        // Remontée jusqu'à la racine (re-vérification
+        // 2026-12-06) : la borne 32 classait une capture
+        // frère en « extérieur » dans un template
+        // consommateur profond (fermeture pendant une
+        // ouverture simultanée). Arbre acyclique : borne
+        // de sécurité large seulement.
+        for (int i = 0; i < 10000 && courant != null; i++)
         {
             if (courant is Window) return null;
             if (courant is FrameworkElement element
@@ -1938,7 +2010,7 @@ public class TimePickerCustom : Control
         var pile = new Stack<DependencyObject>();
         pile.Push(proprietaire);
         int visites = 0;
-        while (pile.Count > 0 && visites < 1024)
+        while (pile.Count > 0 && visites < 100000)
         {
             DependencyObject courant = pile.Pop();
             visites++;
@@ -2463,6 +2535,27 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as TimePickerCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

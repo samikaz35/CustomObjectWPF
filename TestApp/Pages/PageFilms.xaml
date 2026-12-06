@@ -139,6 +139,11 @@
                     </Grid.ColumnDefinitions>
                     <TextBlock Grid.Column="0" Text="{DynamicResource films_genre}" VerticalAlignment="Center"
                                Foreground="{DynamicResource ThemeForeground}" />
+                    <!-- Molette fermé + focusé (v59, décision 17) :
+                         Tab jusqu'au filtre Genre, puis molette bas /
+                         haut change le genre sans ouvrir la liste
+                         (parité ComboBox WPF) ; sans focus, la molette
+                         défile la page. -->
                     <ComboBoxCustom x:Name="comboGenre" Grid.Column="1" Width="220" Height="32"
                                            HorizontalAlignment="Left"
                                            Foreground="{DynamicResource ThemeForeground}"

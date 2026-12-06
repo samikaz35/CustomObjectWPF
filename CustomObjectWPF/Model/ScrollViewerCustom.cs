@@ -281,7 +281,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarCornerRadius),
             typeof(CornerRadius),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarCornerRadius));
+            new PropertyMetadata(DefaultScrollBarCornerRadius, null, CoerceCornerRadius));
 
     /// <summary>
     /// Coins arrondis de la PISTE (la barre extérieure qui contient
@@ -299,7 +299,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarTrackCornerRadius),
             typeof(CornerRadius),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarCornerRadius));
+            new PropertyMetadata(DefaultScrollBarCornerRadius, null, CoerceCornerRadius));
 
     /// <summary>
     /// Opacité de la barre (0 = invisible, 1 = opaque, défaut 1).
@@ -385,6 +385,30 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             typeof(CornerRadius),
             typeof(ScrollViewerCustom),
             new PropertyMetadata(new CornerRadius(0), OnCornerRadiusChanged, CoerceCornerRadius));
+
+    /// <summary>
+    /// L'arbitrage molette maison est-il actif ? Vrai par défaut
+    /// (comportement actuel, nouveau v59) : le tunnel
+    /// (ScrollViewer_PreviewMouseWheel) arbitre entre ce viewer,
+    /// les contrôles défilables imbriqués et l'ancêtre (la zone la
+    /// plus proche défile, relais aux bouts, Shift+molette
+    /// horizontal), et la bulle remplace le OnMouseWheel natif
+    /// par le même pas en lignes sans consommer aux bouts. Faux :
+    /// notre interception tunnel ne fait rien et le comportement
+    /// natif de base s'applique tel quel — le OnMouseWheel de
+    /// ScrollViewer défile en bulle, marque l'événement traité
+    /// même aux bouts (pas de relais vers un ancêtre plain),
+    /// ignore Shift (pas de défilement horizontal à la molette)
+    /// et retrouve son cran haut sur Delta = 0 synthétique.
+    /// L'opt-out vise notre arbitrage tunnel, pas le défilement
+    /// natif : la molette continue de défiler ce viewer.
+    /// </summary>
+    public static readonly DependencyProperty WheelScrollEnabledProperty =
+        DependencyProperty.Register(
+            nameof(WheelScrollEnabled),
+            typeof(bool),
+            typeof(ScrollViewerCustom),
+            new PropertyMetadata(true));
 
     private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -557,6 +581,15 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
+    }
+
+    /// <summary>L'arbitrage molette maison est-il actif ? Vrai par défaut (nouveau v59) ; faux = comportement natif WPF exact (bulle seule, pas de relais aux bouts, Shift+molette ignoré).</summary>
+    [Category("Comportement")]
+    [Description("L'arbitrage molette maison est-il actif ? Vrai par défaut (nouveau v59) ; faux = comportement natif WPF exact (bulle seule, pas de relais aux bouts, Shift+molette ignoré).")]
+    public bool WheelScrollEnabled
+    {
+        get => (bool)GetValue(WheelScrollEnabledProperty);
+        set => SetValue(WheelScrollEnabledProperty, value);
     }
 
     #endregion
@@ -844,9 +877,17 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     //   dimensionnée au contenu, ou déjà au bout), c'est ce
     //   viewer qui défile — le retour systématique d'avant
     //   tuait le défilement de la navigation.
-    // - ComboBoxCustom : aucun handler sur sa face (sa liste
-    //   déroulante vit dans l'arbre visuel du Popup, cet
-    //   événement n'y arrive pas) : la page défile.
+    // - ComboBoxCustom fermé + focusé (nouveau v59, décision
+    //   17) : sa molette change la sélection en bulle (parité
+    //   ComboBox WPF) et la page ne défile pas — la branche
+    //   ci-dessous défère à son handler bulle, comme pour
+    //   NumericUpDownCustom. Non focusé : la page défile (le
+    //   natif fait pareil). Liste ouverte : l'événement vit
+    //   dans l'arbre du Popup, la frontière Popup ci-dessous
+    //   casse la remontée avant ce viewer. Même déférence pour
+    //   un ComboBox WPF natif focusé : son class handler bulle
+    //   change la sélection et avale l'événement — sans la
+    //   branche, ce tunnel défilerait la page en plus.
     // - NumericUpDownCustom : la molette change sa valeur quand
     //   IsMouseWheelEnabled est vrai (son OnMouseWheel en bulle
     //   marque l'événement traité) ; désactivée, la molette
@@ -898,6 +939,12 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // si le viewer peut défiler dans ce sens).
     private void ScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // WheelScrollEnabled = false (nouveau v59) : notre
+        // interception tunnel ne fait rien — ni arbitrage, ni
+        // avalage du Delta = 0. Le comportement natif de base
+        // s'applique en bulle (OnMouseWheel ci-dessous délègue
+        // alors à base, cran haut natif sur Delta = 0 inclus).
+        if (!WheelScrollEnabled) return;
         // Delta = 0 : avalé ici (Handled) pour que le OnMouseWheel
         // natif de ScrollViewer ne le voie jamais en bulle — le
         // natif fait MouseWheelUp quand Delta n'est pas < 0
@@ -948,6 +995,29 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // la page ne défile pas. Désactivée : on continue
                 // vers ce viewer, qui défile comme ailleurs.
                 if (numeric.IsMouseWheelEnabled) return;
+            }
+            if (source is ComboBoxCustom combo)
+            {
+                // Fermé + focusé (décision 17) : la molette change
+                // la sélection (bulle, parité native) et avale
+                // l'événement, bornes incluses — ce viewer ne
+                // défile pas. Non focusé ou désactivé : on
+                // continue vers ce viewer (la page défile, comme
+                // le natif). Ouvert : la frontière Popup a déjà
+                // cassé la remontée. WheelScrollEnabled ne change
+                // rien ici : le changement de sélection est le
+                // comportement bulle natif, pas un arbitrage
+                // tunnel.
+                if (combo.IsEnabled && combo.IsKeyboardFocusWithin) return;
+            }
+            if (source is Controls.ComboBox comboNatif)
+            {
+                // ComboBox WPF natif focusé : son class handler
+                // bulle change la sélection et avale l'événement
+                // (sources dotnet/wpf) — même déférence que
+                // ComboBoxCustom, sinon ce tunnel défilerait la
+                // page en plus de la sélection.
+                if (comboNatif.IsKeyboardFocusWithin) return;
             }
             if (source is ListBoxCustom liste)
             {
@@ -1019,6 +1089,17 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// </summary>
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
+        // WheelScrollEnabled = false (nouveau v59) : repli sur
+        // le OnMouseWheel natif de ScrollViewer, tel quel —
+        // défilement en bulle, Handled posé même aux bouts (pas
+        // de relais), Shift ignoré, cran haut sur Delta = 0.
+        // Un Handled déjà posé reste respecté (un viewer interne
+        // a déjà défilé pour cet événement).
+        if (!WheelScrollEnabled)
+        {
+            if (!e.Handled) base.OnMouseWheel(e);
+            return;
+        }
         if (e.Delta == 0) { e.Handled = true; return; }
         if (e.Handled) return;
         // Frontière Popup (VIE-15, round 5) : la bulle depuis

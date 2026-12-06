@@ -176,6 +176,18 @@ public sealed class Tpl15TabControlTemplate : ScenarioBase
         await ctx.PomperAsync();
         Exiger(bordContenu.Effect == null, "Neon éteint : effet encore présent sur PART_ContentBorder");
 
+        // Filet triggers hérités (re-vérification 2026-12-06) : sous
+        // Fluent, le style TabControl natif (hérité via BasedOn)
+        // échange le Template selon TabStripPlacement Bottom/Left/
+        // Right et pose une BorderThickness asymétrique. Notre style
+        // repose template + cadre 1 par triggers correctifs : le
+        // template doit rester LA MÊME instance aux 4 positions et
+        // le cadre rester 1 (sous Aero2, aucun échange natif : mêmes
+        // valeurs, le filet reste discriminant sous Fluent).
+        ControlTemplate templateOnglets = onglets.Template;
+        Exiger(onglets.Padding == new Thickness(2),
+            $"Padding par défaut = {onglets.Padding}, attendu 2 (normalisé, indépendant du thème)");
+
         // Placement : 4 positions (dock + TabStripPlacement + géométrie contre le contenu).
         (TabPosition Position, Dock DockAttendu)[] placements =
         {
@@ -190,6 +202,10 @@ public sealed class Tpl15TabControlTemplate : ScenarioBase
             await ctx.PomperAsync();
             Exiger(onglets.TabStripPlacement == dockAttendu,
                 $"{position} : TabStripPlacement = {onglets.TabStripPlacement}, attendu {dockAttendu}");
+            Exiger(ReferenceEquals(templateOnglets, onglets.Template),
+                $"{position} : template échangé (trigger TabStripPlacement du thème non battu)");
+            Exiger(onglets.BorderThickness == new Thickness(1),
+                $"{position} : BorderThickness = {onglets.BorderThickness}, attendu 1 (cadre normalisé)");
             Exiger(DockPanel.GetDock(panneau) == dockAttendu,
                 $"{position} : Dock de PART_TabPanel = {DockPanel.GetDock(panneau)}, attendu {dockAttendu}");
             Exiger(panneau.Margin == new Thickness(0),
@@ -273,10 +289,27 @@ public sealed class Tpl16ScrollViewerTemplate : ScenarioBase
         "par le filet ConfigureScrollBarTrack.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 215-734 ms ; attente délibérée 150 ms. Dominant à
+    // nommer au prochain run : phases template (track,
+    // liaisons, rayons, molette, template consommateur) —
+    // chronos de section ajoutés ci-dessous. Seuil 10 000
+    // sans mesure à l'appui (×14 le max) : signalé,
+    // conservé comme garde.
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -312,6 +345,7 @@ public sealed class Tpl16ScrollViewerTemplate : ScenarioBase
         Exiger(barreV.Visibility == Visibility.Visible && barreH.Visibility == Visibility.Visible,
             $"Barres : V={barreV.Visibility}, H={barreH.Visibility}, attendu Visible (contenu 2000x2000)");
 
+        ChronoAudit("Création + premier layout du ScrollViewer");
         // Track déclaratif des deux barres.
         Track? trackV = barreV.Template?.FindName("PART_Track", barreV) as Track;
         Track? trackH = barreH.Template?.FindName("PART_Track", barreH) as Track;
@@ -364,6 +398,7 @@ public sealed class Tpl16ScrollViewerTemplate : ScenarioBase
         await ctx.PomperAsync();
         Exiger(racine.Clip == null, "CornerRadius=0 : Clip encore présent (attendu null)");
 
+        ChronoAudit("Track + liaisons + rayons");
         // Value suit l'offset (OneWay), Maximum = ScrollableHeight.
         viewer.ScrollToVerticalOffset(500);
         await ctx.PomperAsync();
@@ -413,6 +448,7 @@ public sealed class Tpl16ScrollViewerTemplate : ScenarioBase
             $"Molette imbriqué au bout : offset page {page.VerticalOffset}, attendu > 0 (relais)");
         ctx.Zone.Children.Remove(page);
 
+        ChronoAudit("Valeur/Maximum + flèches + relais molette");
         // Filet : template consommateur avec PART_Track sans pastille.
         var viewerConso = new ScrollViewerCustom
         {
@@ -438,6 +474,7 @@ public sealed class Tpl16ScrollViewerTemplate : ScenarioBase
         }
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 
     /// <summary>
@@ -507,10 +544,26 @@ public sealed class Tpl17ToastTemplate : ScenarioBase
         "Badge est ajoutée à PART_RootGrid, et l'empilement Show (écart 8 px) tient après conversion.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 772-1 230 ms ; attentes délibérées 700 ms (400 ms de
+    // progression + 150 + 150 ms d'empilement). Dominant :
+    // ces attentes ; le solde (phases template) est nommé
+    // par les chronos ci-dessous. Seuil 10 000 sans mesure
+    // à l'appui (×8 le max) : signalé, conservé.
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -550,6 +603,7 @@ public sealed class Tpl17ToastTemplate : ScenarioBase
         toast.Title = "Titre";
         await ctx.PomperAsync();
 
+        ChronoAudit("Textes + visibilités pilotées");
         // Progression : visible (Duration 10, ouvert), ScaleX décroissant, liaisons.
         Exiger(piste.Visibility == Visibility.Visible, $"Progression : piste {piste.Visibility}, attendu Visible (Duration=10)");
         var echelle = remplissage.RenderTransform as ScaleTransform;
@@ -584,6 +638,7 @@ public sealed class Tpl17ToastTemplate : ScenarioBase
         await ctx.PomperAsync();
         Exiger(piste.Visibility == Visibility.Collapsed, $"Duration=0 : piste {piste.Visibility}, attendu Collapsed (rien à vider)");
 
+        ChronoAudit("Progression (attente 400 ms incluse)");
         // Type colore, pinceau consommateur gagne.
         toast.Type = ToastType.Success;
         await ctx.PomperAsync();
@@ -626,6 +681,7 @@ public sealed class Tpl17ToastTemplate : ScenarioBase
         toast.IsEnabled = true;
         await ctx.PomperAsync();
 
+        ChronoAudit("Type, néon, badge, X masqué/désactivé");
         // Fermeture par le X : Closed sans Click, grille masquée par trigger.
         int clics = 0, fermetures = 0;
         toast.Click += (_, _) => clics++;
@@ -648,6 +704,7 @@ public sealed class Tpl17ToastTemplate : ScenarioBase
         Exiger(!toast.IsOpen && clics == 1 && fermetures == 2,
             $"Clic toast : IsOpen={toast.IsOpen}, Click={clics}, Closed={fermetures}, attendu fermé/1/2");
 
+        ChronoAudit("Fermeture par le X + clic sur le toast");
         // Empilement Show après conversion (écart compact, fermeture du milieu).
         var hote = new Grid { Width = 500, Height = 400 };
         ctx.Zone.Children.Add(hote);
@@ -689,5 +746,6 @@ public sealed class Tpl17ToastTemplate : ScenarioBase
         await ctx.PomperAsync();
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }

@@ -1,43 +1,44 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ComboBoxCustom.cs:1242 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1388 le 2026-12-06 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
-// Extrait de ComboBoxCustom.cs:1394 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1400 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1406 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1428 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1461 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1502 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1610 le 2026-12-06 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) et NommerBoutonChampUIA (nom UIA du bouton du champ) retirés ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
-// Extrait de ComboBoxCustom.cs:1804 le 2026-12-06 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged lié à l'arbre (DesabonnerCollection / référence / AbonnerCollection si IsLoaded, 2026-12-05) est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature ; reconstruction du cache en place (Clear + AddRange, cache stable lot 4B) ; RafraichirVueDediee retiré (vue WPF hors extraction).
-// Extrait de ComboBoxCustom.cs:1856 le 2026-12-06 — adaptations : corps de OnItemsCollectionChanged (v59, lot 4B) : les arguments de l'événement deviennent des paramètres (action, listes, indices) ; la source du repli et du filet de compte devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule) ; RafraichirVueDediee (vue WPF) est retiré. L'application incrémentale et les décisions de sélection sont verbatim.
-// Extrait de ComboBoxCustom.cs:2380 le 2026-12-06 — adaptations : verbatim sauf visibilité (application incrémentale du cache stable, v59 lot 4B : testée directement + fuzz contre re-matérialisation).
-// Extrait de ComboBoxCustom.cs:2446 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2461 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2008 le 2026-12-06 — adaptations : verbatim (compte gardé des arguments d'événement, re-vérification INCC faible).
-// Extrait de ComboBoxCustom.cs:2019 le 2026-12-06 — adaptations : verbatim sauf visibilité (compte attendu après changement, filet avant application).
-// Extrait de ComboBoxCustom.cs:2076 le 2026-12-06 — adaptations : verbatim sauf visibilité (ajustement d'index par identité d'occurrence, -2 = identité retirée/remplacée).
-// Extrait de ComboBoxCustom.cs:2129 le 2026-12-06 — adaptations : verbatim (résolution incrémentale O(1)/O(tranche), re-vérification INCC faible).
-// Extrait de ComboBoxCustom.cs:2206 le 2026-12-06 — adaptations : verbatim (valeur en attente : tranche ajoutée/remplacée seulement).
-// Extrait de ComboBoxCustom.cs:2226 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2242 le 2026-12-06 — adaptations : verbatim (absence prouvée : tranche seulement).
-// Extrait de ComboBoxCustom.cs:2263 le 2026-12-06 — adaptations : verbatim (apparition par balayage complet, rang 0).
-// Extrait de ComboBoxCustom.cs:2273 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2287 le 2026-12-06 — adaptations : verbatim (tranche retirée qui vide le cache).
-// Extrait de ComboBoxCustom.cs:2469 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2531 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2557 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2587 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2626 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2658 le 2026-12-06 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:2681 le 2026-12-06 — adaptations : verbatim sauf visibilité (occurrence des doublons égaux, VAL-08 re-vérification 2026-12-06 : même référence, puis même rang parmi les égaux).
-// Extrait de ComboBoxCustom.cs:2769 le 2026-12-06 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:2778 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2810 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:2830 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2847 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2909 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de ComboBoxCustom.cs:3101 le 2026-12-06 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
-// Extrait de ComboBoxCustom.cs:3132 le 2026-12-06 — adaptations : verbatim (audit 2026-12-05 : ResoudreTexteAffiche délègue à ResoudreValeurAffiche, valeur brute pour le ItemStringFormat gardé de ListBox/TabControl).
+// Extrait de ComboBoxCustom.cs:1339 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1502 le 2026-12-06 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
+// Extrait de ComboBoxCustom.cs:1508 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1514 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1520 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1542 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1598 le 2026-12-06 — adaptations : verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).
+// Extrait de ComboBoxCustom.cs:1640 le 2026-12-06 — adaptations : verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).
+// Extrait de ComboBoxCustom.cs:1749 le 2026-12-06 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) et NommerBoutonChampUIA (nom UIA du bouton du champ) retirés ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
+// Extrait de ComboBoxCustom.cs:1984 le 2026-12-06 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged lié à l'arbre (DesabonnerCollection / référence / AbonnerCollection si IsLoaded, 2026-12-05) est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature ; reconstruction du cache en place (Clear + AddRange, cache stable lot 4B) ; RafraichirVueDediee retiré (vue WPF hors extraction).
+// Extrait de ComboBoxCustom.cs:2048 le 2026-12-06 — adaptations : corps de OnItemsCollectionChanged (v59, lot 4B) : les arguments de l'événement deviennent des paramètres (action, listes, indices) ; la source du repli et du filet de compte devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule) ; RafraichirVueDediee (vue WPF) est retiré. L'application incrémentale et les décisions de sélection sont verbatim.
+// Extrait de ComboBoxCustom.cs:2623 le 2026-12-06 — adaptations : verbatim sauf visibilité (application incrémentale du cache stable, v59 lot 4B : testée directement + fuzz contre re-matérialisation).
+// Extrait de ComboBoxCustom.cs:2697 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2717 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2215 le 2026-12-06 — adaptations : verbatim (compte gardé des arguments d'événement, re-vérification INCC faible).
+// Extrait de ComboBoxCustom.cs:2226 le 2026-12-06 — adaptations : verbatim sauf visibilité (compte attendu après changement, filet avant application).
+// Extrait de ComboBoxCustom.cs:2309 le 2026-12-06 — adaptations : verbatim sauf visibilité (ajustement d'index par identité d'occurrence, -2 = identité retirée/remplacée).
+// Extrait de ComboBoxCustom.cs:2362 le 2026-12-06 — adaptations : verbatim (résolution incrémentale O(1)/O(tranche), re-vérification INCC faible).
+// Extrait de ComboBoxCustom.cs:2446 le 2026-12-06 — adaptations : verbatim (valeur en attente : tranche ajoutée/remplacée seulement).
+// Extrait de ComboBoxCustom.cs:2466 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2482 le 2026-12-06 — adaptations : verbatim (absence prouvée : tranche seulement).
+// Extrait de ComboBoxCustom.cs:2503 le 2026-12-06 — adaptations : verbatim (apparition par balayage complet, rang 0).
+// Extrait de ComboBoxCustom.cs:2516 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2530 le 2026-12-06 — adaptations : verbatim (tranche retirée qui vide le cache).
+// Extrait de ComboBoxCustom.cs:2737 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2799 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2825 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2855 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2715 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond de matérialisation, re-vérification 2026-12-06).
+// Extrait de ComboBoxCustom.cs:2900 le 2026-12-06 — adaptations : verbatim sauf enveloppe AccessCollection retirée (verrou WPF, hors console ; plafond 100 000).
+// Extrait de ComboBoxCustom.cs:2957 le 2026-12-06 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:2980 le 2026-12-06 — adaptations : verbatim sauf visibilité (occurrence des doublons égaux, VAL-08 re-vérification 2026-12-06 : même référence, puis même rang parmi les égaux).
+// Extrait de ComboBoxCustom.cs:3068 le 2026-12-06 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:3077 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:3109 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:3129 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:3146 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:3208 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de ComboBoxCustom.cs:3419 le 2026-12-06 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
+// Extrait de ComboBoxCustom.cs:3450 le 2026-12-06 — adaptations : verbatim (audit 2026-12-05 : ResoudreTexteAffiche délègue à ResoudreValeurAffiche, valeur brute pour le ItemStringFormat gardé de ListBox/TabControl).
 
 #nullable enable
 
@@ -282,11 +283,22 @@ public sealed class ComboSyncSim
 
         bool wasReady = _itemsCache.Count > 0;
         List<object?> oldCache = new(_itemsCache);
+        // Garde de génération (re-vérification 2026-12-06) :
+        // un indexeur/énumérateur consommateur qui repose
+        // ItemsSource pendant MaterializeItems déclenche un
+        // OnItemsSourceChangedInternal imbriqué qui
+        // matérialise la nouvelle source ; sans garde, la
+        // reprise externe écrasait ensuite le cache avec
+        // l'ancienne source pendant que le DP vaut la
+        // nouvelle. Matérialiser dans une liste locale,
+        // abandonner si la source a changé entre-temps.
+        List<object?> materiel = MaterializeItems(newSource, out bool echouee);
+        _sourceEchouee = echouee;
         // Reconstruction EN PLACE du cache stable (v59, lot 4B) :
         // la vue dédiée pointe sur cette liste, la remplacer
         // la laisserait sur un cache périmé.
         _itemsCache.Clear();
-        _itemsCache.AddRange(MaterializeItems(newSource, out _sourceEchouee));
+        _itemsCache.AddRange(materiel);
         // RafraichirVueDediee : vue WPF dédiée, hors extraction.
 
         if (_itemsCache.Count > 0)
@@ -465,6 +477,14 @@ public sealed class ComboSyncSim
                 }
                 case NotifyCollectionChangedAction.Replace:
                 {
+                    // Indices New/Old différents (constructeur
+                    // public à 5 arguments) : l'application
+                    // écrit à OldStartingIndex pendant que la
+                    // résolution lit NewStartingIndex — valeur
+                    // en attente manquée et preuve d'absence
+                    // durablement fausse. Rematérialisation
+                    // (re-vérification 2026-12-06).
+                    if (newStartingIndex != oldStartingIndex) return false;
                     if (newItems == null || oldItems == null || newItems.Count != oldItems.Count) return false;
                     if (!TrancheValide(cache, oldItems, oldStartingIndex)) return false;
                     List<object?> remplacements = CopierItems(newItems);
@@ -512,8 +532,20 @@ public sealed class ComboSyncSim
     }
     private static List<object?> CopierItems(System.Collections.IList items)
     {
-        List<object?> copie = new(items.Count);
-        foreach (object? item in items) copie.Add(item);
+        // Capacité bornée (re-vérification cycle de vie/hostiles
+        // 2026-12-06) : un Count hostile énorme allouait le
+        // tableau de la copie d'un coup (OOM avant la première
+        // lecture) ; la copie elle-même s'arrête au plafond de
+        // matérialisation — au-delà, l'appelant incrémental
+        // retombera sur la re-matérialisation bornée (les
+        // comptes ne concorderont plus).
+        int compte = items.Count;
+        List<object?> copie = new(Math.Clamp(compte, 0, MaxItemsMaterialises));
+        foreach (object? item in items)
+        {
+            if (copie.Count >= MaxItemsMaterialises) break;
+            copie.Add(item);
+        }
         return copie;
     }
     private static int LireCompte(System.Collections.IList? items)
@@ -622,7 +654,14 @@ public sealed class ComboSyncSim
             if (ajuste >= 0 && ajuste < _itemsCache.Count
                 && BornesExtrait.EgalSur(_itemsCache[ajuste], current))
             {
-                SyncSelection(current, current, ajuste, GetPathValue(current, SelectedValuePath));
+                // Instance fraîche du cache (re-vérification
+                // 2026-12-06) : garder « current » laissait
+                // SelectedItem pointer une instance retirée
+                // quand l'occurrence choisie était remplacée
+                // par une égale distincte (texte affiché de
+                // l'ancienne instance). L'instance du cache
+                // à l'index ajusté est la vraie occurrence.
+                SyncSelection(_itemsCache[ajuste], current, ajuste, GetPathValue(_itemsCache[ajuste], SelectedValuePath));
                 return;
             }
             // Arguments désynchronisés (filet de compte passé
@@ -685,7 +724,10 @@ public sealed class ComboSyncSim
     private void ResoudreSelectionAbsente(object? current)
     {
         int index = IndexOccurrence(current, null);
-        SyncSelection(current, current, index, GetPathValue(current, SelectedValuePath),
+        // Instance fraîche quand l'occurrence est trouvée
+        // (voir RevalidateCurrentSelection).
+        object? itemFrais = index >= 0 ? _itemsCache[index] : current;
+        SyncSelection(itemFrais, current, index, GetPathValue(itemFrais, SelectedValuePath),
             comparerIndex: _dernierIndexSynchronise < 0);
         if (index < 0) _selectionAbsenteSansEgal = true;
     }
@@ -836,7 +878,13 @@ public sealed class ComboSyncSim
             // l'occurrence, sans événement — sauf apparition
             // (absent gardé qui vient d'entrer : index -1 ->
             // i, événement + UIA, re-vérification 2026-12-06).
-            SyncSelection(current, current, index, GetPathValue(current, SelectedValuePath),
+            // Instance fraîche du cache (re-vérification
+            // 2026-12-06) : après retrait/remplacement de
+            // l'occurrence choisie parmi des doublons égaux,
+            // « current » pointait l'instance retirée
+            // (SelectedItem hors source, texte affiché de
+            // l'ancienne instance).
+            SyncSelection(_itemsCache[index], current, index, GetPathValue(_itemsCache[index], SelectedValuePath),
                 comparerIndex: _dernierIndexSynchronise < 0);
         }
         else if (ContainsItem(oldCache, current))
@@ -854,6 +902,7 @@ public sealed class ComboSyncSim
             _selectionAbsenteSansEgal = true;
         }
     }
+    public const int MaxItemsMaterialises = 100_000;
     private static List<object?> MaterializeItems(System.Collections.IEnumerable? source, out bool echouee)
     {
         List<object?> items = new();
@@ -861,6 +910,24 @@ public sealed class ComboSyncSim
         if (source == null) return items;
         try
         {
+            // Synchronisation de collection honorée
+            // (re-vérification 2026-12-06) : une source
+            // enregistrée par EnableCollectionSynchronization
+            // et mutée en arrière-plan sous son verrou
+            // levait « collection modifiée » pendant
+            // l'énumération UI sans verrou — le catch
+            // marquait la source définitivement échouée.
+            // AccessCollection prend le verrou enregistré
+            // (no-op sans enregistrement).
+            // Plafond de matérialisation (re-vérification cycle
+            // de vie/hostiles 2026-12-06, miroir de
+            // SuggestionFilterHelper.MaxItemsMaterialises) :
+            // sans lui, une IList hostile à Count énorme (ou un
+            // énumérateur infini) gelait le thread UI ou épuisait
+            // la mémoire — le try/catch n'attrape ni l'un ni
+            // l'autre. Au-delà du plafond, les items suivants
+            // sont ignorés (sélection bornée aux 100 000
+            // premiers, cohérente partout).
             if (source is System.Collections.IList list)
             {
                 // Count lu UNE fois (audit exhaustif 2026-12-05) :
@@ -868,12 +935,16 @@ public sealed class ComboSyncSim
                 // à chaque lecture rendait la boucle infinie (gel
                 // de l'UI, aucun catch ne l'attrape). Un indexeur
                 // qui lève reste absorbé par le catch ci-dessous.
-                int compte = list.Count;
+                int compte = Math.Min(list.Count, MaxItemsMaterialises);
                 for (int i = 0; i < compte; i++) items.Add(list[i]);
             }
             else
             {
-                foreach (object? item in source) items.Add(item);
+                foreach (object? item in source)
+                {
+                    if (items.Count >= MaxItemsMaterialises) break;
+                    items.Add(item);
+                }
             }
         }
         catch

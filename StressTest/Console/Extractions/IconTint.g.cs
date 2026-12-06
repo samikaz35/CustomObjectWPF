@@ -1,8 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de HelpersInternes.cs:450 le 2026-12-06 — adaptations : plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.
-// Extrait de HelpersInternes.cs:484 le 2026-12-06 — adaptations : verbatim sauf visibilité (garde anti-bombe de décompression).
-// Extrait de HelpersInternes.cs:498 le 2026-12-06 — adaptations : verbatim sauf visibilité (même boucle que les anciens sites).
-// Extrait de HelpersInternes.cs:518 le 2026-12-06 — adaptations : verbatim sauf visibilité (même verdict que l'ancien scan Button).
+// Extrait de HelpersInternes.cs:498 le 2026-12-06 — adaptations : plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.
+// Extrait de HelpersInternes.cs:532 le 2026-12-06 — adaptations : verbatim sauf visibilité (garde anti-bombe de décompression).
+// Extrait de HelpersInternes.cs:549 le 2026-12-06 — adaptations : verbatim sauf visibilité (teinte en place à stride, décision 20 : remplit le backbuffer sans copie intermédiaire).
+// Extrait de HelpersInternes.cs:576 le 2026-12-06 — adaptations : verbatim sauf visibilité (enveloppe serrée de TeinterLignes, même boucle que les anciens sites).
+// Extrait de HelpersInternes.cs:589 le 2026-12-06 — adaptations : verbatim sauf visibilité (scan monochrome à stride, décision 20).
+// Extrait de HelpersInternes.cs:621 le 2026-12-06 — adaptations : verbatim sauf visibilité (enveloppe serrée de EstMonochromeLignes, même verdict que l'ancien scan Button).
 
 #nullable enable
 
@@ -11,10 +13,13 @@ using System;
 namespace StressConsole.Extractions;
 
 // Logique pure d'IconTintHelper (teinte d'icônes partagée,
-// v59 lot 2C) : garde de dimensions, boucle de teinte Bgra32
-// et scan monochrome. Le reste du helper (conversion WPF,
-// cache) n'est pas extractible sans WPF : il est prouvé par
-// les scénarios SEC du StressTest sous Windows.
+// v59 lot 2C ; une passe décision 20) : garde de
+// dimensions, boucle de teinte Bgra32 à stride
+// (backbuffer) et scan monochrome à stride, plus les
+// enveloppes byte[] serrées historiques. Le reste du
+// helper (conversion WPF, backbuffer, cache) n'est pas
+// extractible sans WPF : il est prouvé par les
+// scénarios SEC du StressTest sous Windows.
 public static class TeinteIconesExtrait
 {
     public const long PixelsMax = 4_000_000;
@@ -23,33 +28,52 @@ public static class TeinteIconesExtrait
         if (largeur <= 0 || hauteur <= 0) return false;
         return (long)largeur * hauteur <= PixelsMax;
     }
-    public static void TeinterPixels(byte[] pixels, byte bleu, byte vert, byte rouge)
+    public static void TeinterLignes(Span<byte> tampon, int stride, int largeur, int hauteur, byte bleu, byte vert, byte rouge)
     {
-        for (int n = 0; n + 3 < pixels.Length; n += 4)
+        if (largeur <= 0 || hauteur <= 0 || stride < largeur * 4) return;
+        long requis = (long)(hauteur - 1) * stride + (long)largeur * 4;
+        if (requis > tampon.Length) return;
+        for (int y = 0; y < hauteur; y++)
         {
-            if (pixels[n + 3] > 0)
+            Span<byte> ligne = tampon.Slice((int)((long)y * stride), largeur * 4);
+            for (int n = 0; n < ligne.Length; n += 4)
             {
-                pixels[n] = bleu;
-                pixels[n + 1] = vert;
-                pixels[n + 2] = rouge;
+                if (ligne[n + 3] > 0)
+                {
+                    ligne[n] = bleu;
+                    ligne[n + 1] = vert;
+                    ligne[n + 2] = rouge;
+                }
             }
         }
     }
-    public static bool EstMonochromePixels(byte[] pixels)
+    public static void TeinterPixels(byte[] pixels, byte bleu, byte vert, byte rouge)
+        => TeinterLignes(pixels, pixels.Length, pixels.Length / 4, 1, bleu, vert, rouge);
+    public static bool EstMonochromeLignes(ReadOnlySpan<byte> tampon, int stride, int largeur, int hauteur)
     {
+        if (largeur <= 0 || hauteur <= 0) return true;
+        if (stride < largeur * 4) return false;
+        long requis = (long)(hauteur - 1) * stride + (long)largeur * 4;
+        if (requis > tampon.Length) return false;
         byte? r0 = null, g0 = null, b0 = null;
-        for (int n = 0; n + 3 < pixels.Length; n += 4)
+        for (int y = 0; y < hauteur; y++)
         {
-            if (pixels[n + 3] == 0) continue;
-            if (r0 == null)
+            ReadOnlySpan<byte> ligne = tampon.Slice((int)((long)y * stride), largeur * 4);
+            for (int n = 0; n < ligne.Length; n += 4)
             {
-                b0 = pixels[n]; g0 = pixels[n + 1]; r0 = pixels[n + 2];
-            }
-            else if (pixels[n] != b0 || pixels[n + 1] != g0 || pixels[n + 2] != r0)
-            {
-                return false;
+                if (ligne[n + 3] == 0) continue;
+                if (r0 == null)
+                {
+                    b0 = ligne[n]; g0 = ligne[n + 1]; r0 = ligne[n + 2];
+                }
+                else if (ligne[n] != b0 || ligne[n + 1] != g0 || ligne[n + 2] != r0)
+                {
+                    return false;
+                }
             }
         }
         return true;
     }
+    public static bool EstMonochromePixels(byte[] pixels)
+        => EstMonochromeLignes(pixels, pixels.Length, pixels.Length / 4, 1);
 }

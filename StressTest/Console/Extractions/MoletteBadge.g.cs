@@ -1,15 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:536 le 2026-12-06 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
-// Extrait de Common.cs:182 le 2026-12-06 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage -1 -> -1 page (C8), autre <=0 -> 3 lignes, garde int.MinValue v57 W1).
-// Extrait de Common.cs:205 le 2026-12-06 — adaptations : verbatim sauf visibilité (test de direction du relais).
-// Extrait de Common.cs:321 le 2026-12-06 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré ; page sans viewport -> bout).
-// Extrait de Common.cs:234 le 2026-12-06 — adaptations : verbatim sauf visibilité (arbitrage Shift+molette, inversion RTL, C5).
-// Extrait de Common.cs:284 le 2026-12-06 — adaptations : verbatim sauf visibilité (accumulateur haute résolution par cran de 120, C9).
-// Extrait de Common.cs:348 le 2026-12-06 — adaptations : verbatim sauf visibilité (modèle page : crans x viewport borné, C8).
-// Extrait de Common.cs:760 le 2026-12-06 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
-// Extrait de Common.cs:787 le 2026-12-06 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
-// Extrait de ScrollViewerCustom.cs:758 le 2026-12-06 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
-// Extrait de ScrollViewerCustom.cs:788 le 2026-12-06 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
+// Extrait de Common.cs:577 le 2026-12-06 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
+// Extrait de Common.cs:193 le 2026-12-06 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage -1 -> -1 page (C8), autre <=0 -> 3 lignes, garde int.MinValue v57 W1).
+// Extrait de Common.cs:216 le 2026-12-06 — adaptations : verbatim sauf visibilité (test de direction du relais).
+// Extrait de Common.cs:332 le 2026-12-06 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré ; page sans viewport -> bout).
+// Extrait de Common.cs:245 le 2026-12-06 — adaptations : verbatim sauf visibilité (arbitrage Shift+molette, inversion RTL, C5).
+// Extrait de Common.cs:295 le 2026-12-06 — adaptations : verbatim sauf visibilité (accumulateur haute résolution par cran de 120, C9).
+// Extrait de Common.cs:359 le 2026-12-06 — adaptations : verbatim sauf visibilité (modèle page : crans x viewport borné, C8).
+// Extrait de Common.cs:881 le 2026-12-06 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
+// Extrait de Common.cs:908 le 2026-12-06 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
+// Extrait de ScrollViewerCustom.cs:791 le 2026-12-06 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
+// Extrait de ScrollViewerCustom.cs:821 le 2026-12-06 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
+// Extrait de ComboBoxCustom.cs:4042 le 2026-12-06 — adaptations : verbatim sauf visibilité (molette fermé + focusé, décision 17 : bas = suivant (sans sélection : premier), haut = précédent (sans sélection : rien), borné, Delta 0 = rien).
 
 #nullable enable
 
@@ -131,5 +132,11 @@ public static class MoletteBadgeExtrait
     public static (double HautGauche, double HautDroite, double BasDroite, double BasGauche) RayonBarreEffectif(bool specifiquePosee, (double HautGauche, double HautDroite, double BasDroite, double BasGauche) specifique, bool cadrePose, (double HautGauche, double HautDroite, double BasDroite, double BasGauche) cadre)
     {
         return specifiquePosee || !cadrePose ? specifique : cadre;
+    }
+    public static int IndexCibleMolette(int indexActuel, int nombre, int delta)
+    {
+        if (nombre <= 0 || delta == 0) return -1;
+        if (delta < 0) return indexActuel < nombre - 1 ? indexActuel + 1 : -1;
+        return indexActuel > 0 ? indexActuel - 1 : -1;
     }
 }

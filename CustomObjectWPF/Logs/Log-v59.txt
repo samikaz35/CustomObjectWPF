@@ -1936,3 +1936,255 @@ console 306/306, vérificateur complet VERT.
   drag scrollbar). HORM-19 étendu au ComboBox
   (600 cycles, seuil Lent 200 s). Console 306/306
   (4 tests incrémentaux + fuzz vs témoin Reset).
+
+[2026-12-06] Résiduels documentés — vérification et
+tranchage (6 cas) :
+- DataHelper chaîne > 1 000 000 (vrai trou, corrigé) :
+  le rejet n'était pas mémoïsé — chaque GetDataValue
+  ré-émettait le TraceWarning. Le rejet (et le blanc)
+  passe maintenant par CacheParse : warning une fois
+  par instance, même dictionnaire vide caché. Filets :
+  console (compteur de warnings, instances) + SEC-37
+  étendu (2e lecture sans nouveau warning).
+  AvertirSiDataIllisible garde son warning par
+  écriture (écrasement destructif, pas une lecture).
+- TPL-10 veto ancêtre (parité native, documenté,
+  aucun correctif) : un ancêtre marquant
+  PreviewTextInput Handled bloque la validation
+  virgule — sur un TextBox natif, le même veto
+  empêche le caractère d'entrer (TextInput non levé).
+  handledEventsToo validerait contre le veto de
+  l'hôte : divergence, pas correctif. Filet TPL-10 :
+  veto -> aucun tag, texte intact ; veto retiré ->
+  la virgule valide.
+- RTB langue (corrigé en partie) : noms UIA,
+  infobulles et statut posés synchrones au
+  changement de langue (poses DP sans layout forcé,
+  invalidation déjà coalescée par WPF ; un client
+  UIA lisant dans la même pile voit le nouveau nom,
+  comme un Button natif suit son Content). Le
+  correcteur reste coalescé au Render : rechargement
+  dictionnaire + rebalayage = coût dominant mesuré
+  TXT-09, différé d'une frame sans effet visible.
+  Filet TXT-09 : « Fett » lu sans pompe.
+- MAX-04 document tenant (raffinement sûr) : le
+  transitoire Visible coûtait un formatage de plus
+  aux gros documents tenant en hauteur (~0,75 s au
+  seuil 50 000 caractères, échelle ~15 µs/caractère
+  mesurée MAX-04 ; tenir 50 000 caractères exige un
+  viewport ≳ 6M px²). Estimation bornée et
+  conservatrice de la hauteur (0,54 × police par
+  caractère, 1,4 × par ligne, police max par
+  paragraphe, sortie dès dépassement) : viewport
+  déjà connu et estimation tenant -> pas de
+  transitoire. Viewport inconnu (premier affichage :
+  mesurer EST le formatage évité) ou estimation non
+  fiable (tableaux, conteneurs d'interface) ->
+  transitoire comme avant ; l'erreur bornée ne peut
+  coûter que le double formatage d'origine. Filet
+  MAX-04 : tenant sans transitoire, défilant préparé.
+- ComboBox fermé (optimisé + compromis documenté) :
+  l'énumération des peers virtuels reste O(n),
+  inhérente (parité SelectorAutomationPeer natif).
+  Coûts évitables retirés : copie de la liste
+  d'indices par lecture et PositionInSet/SizeOfSet
+  O(n) par item (O(n²) en lecture complète) ->
+  liste cachée en lecture seule sans copie, tableau
+  de positions O(1). Filet UIA-13 : 5 000 items,
+  positions aux bornes + invalidation après retrait.
+- HeaderTemplate dynamique TabItem explicite
+  (contourné, résiduel fermé) : le descripteur
+  AddValueChanged arrive après la propagation de
+  liaison (NotifyPropertyChange : callbacks ->
+  DependentList -> gestionnaires descripteur), donc
+  après la trace. Crochet pré-commit trouvé : la
+  coercition. HeaderTemplateProperty surchargée pour
+  TabItem (Merge, callback natif conservé) retire
+  notre gardé pendant UpdateEffectiveValue, avant
+  le commit ; garde anti-repose pendant la fenêtre
+  (HeaderTemplate vaut encore l'ancienne valeur).
+  Sélecteur consommateur jamais touché. Filet
+  VAL-62 bloc 13 : pose/retrait dynamiques, zéro
+  trace. Remplace le « résiduel assumé » du
+  2026-12-06 (re-vérification d'intégration).
+
+[2026-12-06] Décisions tranchées — addendum (Samuel : « ok
+pour toutes tes recommandations », 24 décisions, note
+Decisions-finales-2026-12-05 + digest 2026-12-06) :
+
+- Code (17-20) appliqué (intégration 2026-12-06) :
+  17. Molette ComboBox fermé+focusé = parité native prouvée
+     par les sources (OnMouseWheel) : bas = suivant, haut =
+     précédent, borné sans rebouclage, sans sélection bas ->
+     premier / haut -> rien, Handled inconditionnel focus
+     dedans (bornes incluses). Déviation documentée :
+     Delta=0 synthétique ne change rien (doctrine VAL-34).
+     Filets VAL-63 (témoin natif) + VAL-64.
+  18. WheelScrollEnabled (nouvelle DP bool, défaut true) sur
+     les 7 contrôles défilables à interception tunnel
+     (ScrollViewer, ListBox, ComboBox, RichTextBox, SearchBox,
+     AutoCompleteBox, TagBox) : false = notre arbitrage
+     tunnel ne fait rien, comportement natif de base. La
+     molette ComboBox fermé (17) n'est pas gatée (bulle
+     native). NumericUpDown garde IsMouseWheelEnabled.
+     +7 DP, +7 propriétés, +8 cartes vitrine.
+  19. Badge UIA en ItemStatus : 28 peers hôtes +
+     ListBoxItem (ItemBadgeTextPath) ; texte affiché (plafond
+     256), point = « notification » localisée (clé Badge_Dot,
+     72 clés x4), ItemStatus posé par l'app prioritaire,
+     PropertyChanged ItemStatus au changement de BadgeText.
+     Pastille Raw-only conservée. Filet UIA-12 étendu.
+  20. Teinte d'icône une passe : écriture directe dans le
+     backbuffer WriteableBitmap (aucun byte[] intermédiaire,
+     aucune recopie Create) ; pixels identiques (différentiel
+     console + fuzz) ; allocations 256x256 : 524 336 ->
+     266 264 octets. Scan monochrome sur tampon loué
+     (ArrayPool).
+- Contrats confirmés (1-13, 15, 16), vérifiés code contre
+  contrat au HEAD 7b447e3 et écrits dans le README, section «
+  Settled behavior contracts (2026-12-06) » :
+1. NaN (VAL-49) : parité RangeBase — pose directe refusée
+  (ArgumentException, ancienne valeur gardée) ; NaN par
+  Binding retombe sur le défaut 0 coercé à Minimum.
+  NumericUpDown : NaN et ±Infini refusés (finis seulement).
+2. DatePicker : borne 10 levées enchaînées par changement
+  initial (DisplayDateChanged + SelectedDateChanged partagent
+  le budget) ; au-delà, la dernière pose gagne sans événement,
+  ancres resynchronisées.
+3. RichTextBox : poser un Document d'instance différente au
+  même texte lève TextChanged (formatage seul = vrai
+  changement) ; reposer la même instance ne lève rien.
+4. ToggleSwitch : peer CheckBox + Toggle (parité) ; null
+  affiché OFF, bascule null -> true en 2 états, null -> false
+  en 3 états ; ToggleState UIA = Indeterminate pour null (peer
+  de base).
+5. Segmented : nom UIA = nom explicite/étiquette d'abord,
+  sinon le segment sélectionné.
+6. RaiseIsSelectedChanged : résiduel de l'indexeur interne WPF
+  accepté en parité native (chemin non surchargeable,
+  regroupement et fidélité UIA conservés) ; toutes les autres
+  lectures UIA restent gardées.
+7. FilePicker : SetValue UIA pose un chemin même si IsEditable
+  est faux ; IsReadOnly seulement si désactivé ; aucune
+  validation de chemin par la librairie (ni tapé, ni dialogue,
+  ni UIA) ; > 32 767 caractères coercé à "".
+8. Expander :
+  HeaderTemplate/HeaderTemplateSelector/HeaderStringFormat
+  gardés dans l'API publique (parité HeaderedContentControl).
+9. Toast : fermé, Margin effective = 0 (lecture = 0, aucune
+  place réservée) ; la valeur posée/Binding est conservée et
+  restaurée à l'ouverture (+ décalage d'empilement).
+10. ColorPicker : repli de nom UIA gardé
+  (AutomationProperties.Name si la base lève sur contenu
+  hostile).
+11. RangeSlider : pastilles rondes maison (CornerRadius 1000,
+  ThumbSize 18) + halo de focus clavier gardés.
+12. RadioButton : IsChecked null = point plein, comme coché
+  (parité base) ; CheckBox garde son carré indéterminé
+  distinct.
+13. Collage : format refusé pour taille écarté, repli sur le
+  meilleur format gardé (texte) au lieu d'un refus global ;
+  XAML jamais gardé sans AllowXamlPaste (défaut faux) ;
+  plafonds texte 10M, RTF 20M, image 16M pixels.
+15. MAX-04 (révisée) : barre verticale Auto partout +
+  transitoire Visible avant première mesure pour les gros
+  documents (> 200 blocs ou > 50 000 caractères), restaurée
+  ensuite ; pas de Visible permanent.
+16. TagBox : Tab -> pastille arrêt Tab (roving : dernière
+  focalisée sinon première) -> champ ; contrôle non arrêt Tab,
+  Focus() programmatique conservé.
+- Règle 11.9 (14) : ajoutée au cahier (v2.6, accord direct de
+  Samuel, RA18.5.1) — surlignage orange/jaune/bleu des
+  rapports, précédence orange > jaune > bleu, suffixes
+  (nouveau vXX)/(à revoir)/(affecté vXX), accumulation depuis
+  le dernier rapport rempli, réinitialisation après
+  remplissage, remise spéciale = rapport complet.
+- Post-1.0.0 (21, 22) : titres Markdown sémantiques UIA en
+  chantier séparé après 1.0.0 (avec Narrator) ; relecture
+  native DE/ES des 71 clés UIA avant 1.0.0 finale, beta telle
+  quelle. Inscrits à la feuille de route du README.
+- 23 : validations visuelles au prochain run de Samuel (minima
+  de style, halo RangeSlider, carré indéterminé, boutons
+  Numeric Hidden, clic piste, Ctrl+Z bloc et session couleur,
+  molette ~48 px).
+- 24 : workflow CI Windows à coller par Samuel avant le merge
+  master.
+- Vérification : aucun code touché par ce lot (contrats déjà
+  conformes) ; README, cahier et ce Log seulement.
+
+HORM-08 (2026-12-06, décision Samuel variante A) : ThemeManager remplace son dictionnaire de thème en bloc (1 invalidation par bascule au lieu de 10) ; clés Theme* directes écrasées comme avant, clés étrangères préservées. Phase 2 du filet HORM-08 : ratio thème/layout < 3,0, entrées consommateur, aucun contrôle sans ressource. Seuil Lent provisoire 300 s, à recalibrer au premier run.
+
+PasteRefused (2026-12-06, décision Samuel) : événement public
+routé (Bubble) levé quand un collage/dépôt est refusé EN
+ENTIER par un plafond de la librairie. Contrôles :
+RichTextBoxCustom, TextBoxCustom, SearchBoxCustom,
+AutoCompleteBoxCustom, ComboBoxCustom (champ d'édition).
+Args typés (InvokeEventHandler surchargé, jamais
+DynamicInvoke) : Reason (FieldCapacity / GlobalLimit /
+FormatRefused), AttemptedLength, Capacity, IsDragDrop.
+FieldCapacity = longueur résultante tentée vs MaxLength
+(surfaces plain du RichTextBox, contrat SEC-25) ;
+GlobalLimit = taille du contenu vs plafond (global 10M,
+RTF/XAML 20M, image 16M pixels) ; FormatRefused = format
+bloqué ou illisible (XAML sans AllowXamlPaste : capacité
+-1). Exactement une levée par tentative refusée ; aucune
+sur collage accepté, repli assaini (texte à la place d'un
+RTF refusé), troncature native MaxLength des champs plain
+autonomes (parité TextBox), aperçu Markdown lecture seule
+(refus de lecture seule, pas de plafond) ni au survol
+(PreviewDragOver). PasswordBox/PasswordReveal : aucun
+refus entier (troncature native, plafond SecureString
+tronqué) — exclus. NumericUpDown : refus de parse, pas de
+collage — exclu. TagBox : refus partiels par morceau —
+hors périmètre. Événement de geste : non retenu par
+SilentUpdate. Mécanisme : CollageTextePlain.Refuse rend le
+détail (RefusCollage), Garder(champ, propriétaire,
+événement) lève sur le bon contrôle ; RichTextBox :
+PastePolicy.RaisonRefus (pure, testée en console) +
+points de levée Pasting/PreviewDrop/mesure différée/
+annulation post-insertion. Vitrine : 5 cartes (bouton
+« Préparer un collage géant ») ; MesFilms : toast sur refus
+dans la critique ; filet SEC-25 étendu (compte exact,
+raisons, tailles, dépôt, champ plain, silence sur
+troncature).
+
+Re-vérification générale (2026-12-06, demande Samuel, 5 familles) :
+- Bindings de template : 0 binding mort (439 TemplateBinding +
+  221 TemplatedParent balayés par script). Triggers hérités
+  BasedOn : 2 trous Fluent fermés — Slider Horizontal (Fluent
+  échangeait le Template aux 2 orientations, Aero2 seulement
+  Vertical) et TabControl TabStripPlacement Bottom/Left/Right
+  (template extrait TabControlCustomTemplate + triggers
+  correctifs, Padding/BorderThickness normalisés). 3 règles
+  vérificateur ajoutées (triggers correctifs obligatoires,
+  conditions DataTrigger interdites en TemplatedParent/
+  AncestorType du type même, Binding TemplatedParent interdit
+  en setter de style de dictionnaire), test négatif fait.
+- Peers UIA : GetPattern complet (38 peers). Lectures
+  ItemAutomationPeer (GetItemStatus/IsRequiredForForm/
+  IsPassword/IsContentElement/IsControlElement) gardées —
+  elles exécutaient un Equals hostile via GetWrapper.
+  Segmented : peer périmé rend ElementNotAvailable sur les
+  6 lectures restantes. Filets UIA-11 étendus.
+- Cycle de vie/hostiles : matérialisation ComboBox plafonnée
+  100 000 (énumérateur infini gelait le thread UI) ; DP de
+  taille plafonnées (100 000 ; polices 1024 ; ScrollBarWidth
+  200) et coercitions manquantes ajoutées famille entière ;
+  CornerRadius assainis (NaN n'atteint plus la géométrie) ;
+  collage plain >10M caractères refusé en entier (TextBox/
+  SearchBox/AutoComplete/champ ComboBox) ; minuteur copie
+  ColorPicker arrêté au Unloaded. Filets SEC-38/SEC-39/
+  VIE-17 + 2 tests console (308).
+- Vitrine : 613 cartes (20 nouvelles — couverture complète
+  des 766 propriétés publiques, 0 manquante) ; textes faux
+  corrigés (Badge 6 réglages/28 contrôles, comptes
+  CornerRadius/FocusedBorderBrush, démos FindByData
+  rescoppées, plafonds collage décrits, labels (nouveau v53)
+  retirés). Trio HeaderTemplate Expander : cartes ajoutées,
+  reste en attente du confirm/veto Samuel.
+- Ressources : références StaticResource en avant 0 ; clés
+  TryFindResource toutes résolues ; BasedOn tous valides.
+- Compteurs : 281 scénarios (30 dangereux), console 308,
+  613 cartes. Pré-NuGet local régénéré (MesFilms utilise
+  PasteRefused, décision Samuel 2026-12-06) — purge du cache
+  NuGet requise sur la machine de Samuel (même version).

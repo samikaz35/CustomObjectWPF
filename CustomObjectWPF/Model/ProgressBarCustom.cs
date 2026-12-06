@@ -373,7 +373,16 @@ public class ProgressBarCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(new CornerRadius(6), OnGeometrieChanged));
+            new PropertyMetadata(new CornerRadius(6), OnGeometrieChanged, CoerceCornerRadius));
+    // Coercition des coins (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec les
+    // contrôles déjà coercés) : rayons NaN/infinis/négatifs
+    // assainis par BornesSecurite.CoinsSurs.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        return baseValue is CornerRadius coins ? BornesSecurite.CoinsSurs(coins) : baseValue;
+    }
+
 
     /// <summary>
     /// Affiche le pourcentage centré sur la barre (ex. « 50 % »). : "42 %").
@@ -520,7 +529,12 @@ public class ProgressBarCustom : Control
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ProgressBarCustom control) control.RefreshBadge();
+        if (d is ProgressBarCustom control)
+        {
+            control.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(control, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
@@ -1089,9 +1103,16 @@ public class ProgressBarCustom : Control
             if (double.IsFinite(height) && height > 0 && width > 0)
             {
                 // Rayon = coin haut-gauche, borné à la moitié de la
-                // hauteur et de la largeur (1000 = pilule).
+                // hauteur et de la largeur (1000 = pilule). Garde
+                // fini (re-vérification cycle de vie/hostiles
+                // 2026-12-06) : Math.Max(0, NaN) rend NaN et
+                // RadiusX NaN partait dans la géométrie de
+                // découpe ; la coercition des coins assainit la
+                // DP, la consommation reste gardée en ceinture.
+                double rayonCoin = double.IsFinite(CornerRadius.TopLeft)
+                    ? Math.Max(0, CornerRadius.TopLeft) : 0;
                 double radius = Math.Min(
-                    Math.Max(0, CornerRadius.TopLeft),
+                    rayonCoin,
                     Math.Min(height, width) / 2);
                 _indeterminateClipGeometry.Rect = new Rect(0, 0, width, height);
                 _indeterminateClipGeometry.RadiusX = radius;
@@ -1265,6 +1286,27 @@ public class ProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as ProgressBarCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(ProgressBarCustom);

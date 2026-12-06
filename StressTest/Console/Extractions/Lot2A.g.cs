@@ -1,11 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de Langues.cs:162 le 2026-12-06 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Langues.cs:237 le 2026-12-06 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Langues.cs:312 le 2026-12-06 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Langues.cs:387 le 2026-12-06 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Langues.cs:467 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Langues.cs:485 le 2026-12-06 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Langues.cs:495 le 2026-12-06 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
+// Extrait de Langues.cs:238 le 2026-12-06 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Langues.cs:314 le 2026-12-06 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Langues.cs:390 le 2026-12-06 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Langues.cs:471 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:489 le 2026-12-06 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Langues.cs:499 le 2026-12-06 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
 // Extrait de Securite.cs:45 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:48 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:51 le 2026-12-06 — adaptations : verbatim sauf visibilité.
@@ -19,8 +19,11 @@
 // Extrait de Securite.cs:123 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:143 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:159 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:170 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:189 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:176 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
+// Extrait de Securite.cs:184 le 2026-12-06 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
+// Extrait de Securite.cs:196 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
+// Extrait de Securite.cs:240 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:259 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 
 #nullable enable
 
@@ -105,6 +108,7 @@ public static class StringTableExtrait
         { "ColorPicker_FieldButton", "Choisir une couleur" },
         { "RangeSlider_LowerThumb", "Borne basse" },
         { "RangeSlider_UpperThumb", "Borne haute" },
+        { "Badge_Dot", "notification" },
     };
     public static readonly Dictionary<string, string> En = new()
     {
@@ -179,6 +183,7 @@ public static class StringTableExtrait
         { "ColorPicker_FieldButton", "Choose a color" },
         { "RangeSlider_LowerThumb", "Lower bound" },
         { "RangeSlider_UpperThumb", "Upper bound" },
+        { "Badge_Dot", "notification" },
     };
     public static readonly Dictionary<string, string> De = new()
     {
@@ -253,6 +258,7 @@ public static class StringTableExtrait
         { "ColorPicker_FieldButton", "Farbe auswählen" },
         { "RangeSlider_LowerThumb", "Untere Grenze" },
         { "RangeSlider_UpperThumb", "Obere Grenze" },
+        { "Badge_Dot", "Benachrichtigung" },
     };
     public static readonly Dictionary<string, string> Es = new()
     {
@@ -327,6 +333,7 @@ public static class StringTableExtrait
         { "ColorPicker_FieldButton", "Elegir un color" },
         { "RangeSlider_LowerThumb", "Límite inferior" },
         { "RangeSlider_UpperThumb", "Límite superior" },
+        { "Badge_Dot", "notificación" },
     };
     public static IReadOnlyDictionary<string, string> Table(string tableKey)
     {
@@ -401,6 +408,12 @@ public static class BornesExtrait
     {
         return double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 0.0;
     }
+    public const double TailleLayoutMax = 100000.0;
+    public static double TailleLayout(double valeur, double defaut)
+    {
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, TailleLayoutMax) : defaut;
+    }
+    public const int MaxCaracteresCollage = 10_000_000;
     public static bool EgalSur(object? a, object? b)
     {
         try

@@ -1254,6 +1254,25 @@ public sealed class ThmThemesFournis : ScenarioBase
             ctx.Verifier(changements >= 4, $"ThemeChanged levé {changements} fois, attendu >= 4");
             foreach (string nom in noms)
                 ctx.Verifier(!ThemeManager.UnregisterTheme(nom), $"UnregisterTheme(\"{nom}\") aurait dû refuser (thème fourni)");
+            // Instantané Themes (re-vérification 2026-12-06) :
+            // le dictionnaire vivant permettait le cast +
+            // mutation du registre (contournement de
+            // RegisterTheme, thème actif orphelin) et levait
+            // « collection modifiée » en énumération
+            // arrière-plan pendant un enregistrement. La
+            // copie rendue ne doit ni refléter les
+            // enregistrements ultérieurs ni les affecter.
+            var instantane = ThemeManager.Themes;
+            ThemeManager.RegisterTheme("InstantaneTest", ThemeManager.CloneTheme("Dark")!);
+            ctx.Verifier(!instantane.ContainsKey("InstantaneTest") && ThemeManager.Themes.ContainsKey("InstantaneTest"),
+                "Themes : l'instantané reflète un enregistrement ultérieur (dictionnaire vivant ?)");
+            if (instantane is Dictionary<string, Theme> mutable)
+            {
+                mutable.Remove("Light");
+                ctx.Verifier(ThemeManager.Themes.ContainsKey("Light"),
+                    "Themes : mutation de l'instantané a retiré Light du registre");
+            }
+            ThemeManager.UnregisterTheme("InstantaneTest");
             Theme? copie = ThemeManager.CloneTheme("Sunset");
             ctx.Verifier(copie != null, "CloneTheme(\"Sunset\") null");
             if (copie != null)
@@ -1274,6 +1293,27 @@ public sealed class ThmThemesFournis : ScenarioBase
             Theme? copieArrierePlan = await Task.Run(() => ThemeManager.CloneTheme("Dark"));
             ctx.Verifier(copieArrierePlan != null, "CloneTheme arrière-plan : copie nulle");
             ctx.Journal("ThemeManager : arrière-plan (ApplyTheme/CloneTheme) sans crash, retours prouvés");
+            // Pinceau construit en arrière-plan
+            // (re-vérification 2026-12-06) : un Freezable non
+            // gelé créé hors thread UI et posé en ressource
+            // levait InvalidOperationException dans le
+            // travail renvoyé. Le transfert (copie gelée)
+            // doit appliquer la couleur sans crash.
+            await Task.Run(() =>
+            {
+                Theme themeFond = ThemeManager.CloneTheme("Dark")!;
+                themeFond.Accent = new SolidColorBrush(Colors.OrangeRed);
+                ThemeManager.RegisterTheme("FondTest", themeFond);
+                ThemeManager.ApplyTheme("FondTest");
+            });
+            await ctx.PomperAsync();
+            object? accentRessource = Application.Current?.TryFindResource(ThemeManager.AccentKey);
+            ctx.VerifierEgal(Colors.OrangeRed, (accentRessource as SolidColorBrush)?.Color ?? Colors.Transparent,
+                "ThemeManager : pinceau arrière-plan non transféré en ressource");
+            ctx.VerifierEgal("FondTest", ThemeManager.CurrentName, "ThemeManager : thème arrière-plan non actif");
+            ThemeManager.ApplyTheme("Dark");
+            ThemeManager.UnregisterTheme("FondTest");
+            ctx.Journal("ThemeManager : thème construit en arrière-plan appliqué sans crash (transfert Freezable).");
         }
         finally
         {

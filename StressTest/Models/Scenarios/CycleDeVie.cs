@@ -1,7 +1,9 @@
+using System.Collections.ObjectModel;
 using System.Windows;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
+using Controls = System.Windows.Controls;
 using System.Windows.Data;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -36,10 +38,28 @@ public sealed class VieNavigation50 : ScenarioBase
         "navigations (les abonnements ThemeChanged vivent entre Loaded et Unloaded). À la fin : 0 instance vivante " +
         "par WeakReference et croissance mémoire ≤ 16 Mio (échauffement de 3 navigations avant mesure).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    // Audit SeuilLentMs 2026-12-06 : 50 navigations mesurées
+    // 10 614 ms (round 5 complet) et 22 679 ms (journal
+    // 20261206-084834) ; total 59 707 ms au journal 20261206,
+    // le solde étant la bissection + les nettoyages cadre
+    // (rondes journalisées, attentes de 450 ms par ronde).
+    // Dominant : navigations (50 pages de 30 contrôles) puis
+    // diagnostic de rétention. Seuil 30 000 conservé comme
+    // porte : un Lent signale le chemin « survivants ».
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         string? themeInitial = FabriqueStress.ThemeInitial();
         try
         {
@@ -85,6 +105,7 @@ public sealed class VieNavigation50 : ScenarioBase
             tacheEchauffement = null;
             long base0 = ctx.MemoireApresCollecte();
             references.Clear();
+            ChronoAudit("Échauffement (3 navigations) + base mémoire");
             ctx.Journal($"Base après échauffement (3 navigations) : {FabriqueStress.Kio(base0)}");
 
             string[] noms = { "Dark", "Green", "Sunset", "Light" };
@@ -115,6 +136,7 @@ public sealed class VieNavigation50 : ScenarioBase
             Task? tacheNavigations = Navigations50();
             await tacheNavigations;
             tacheNavigations = null;
+            ChronoAudit("50 navigations aller/retour");
 
             await ctx.AttendreAsync(600); // laisse les minuteurs one-shot se terminer
             // Correctif 2026-12-04 (VIE-01 : 33 vivantes = exactement
@@ -244,6 +266,7 @@ public sealed class VieNavigation50 : ScenarioBase
                     vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
                         () => FabriqueStress.CompterVivantes(references));
                     apres = ctx.MemoireApresCollecte();
+                    ChronoAudit("Collectes + nettoyage cadre jusqu'à stabilité");
                     ctx.Journal($"Après nettoyage cadre jusqu'à stabilité : {vivantes} instance(s) encore vivante(s)");
                     if (vivantes > 0) JournaliserDiagnostic();
                 }
@@ -448,6 +471,7 @@ public sealed class VieNavigation50 : ScenarioBase
         {
             FabriqueStress.RestaurerTheme(themeInitial);
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 
     // Désactive les info-bulles sur tout l'arbre visuel de la
@@ -589,10 +613,28 @@ public sealed class VieRetraitPopup : ScenarioBase
         "qu'aucun popup orphelin ne survit (IsDropDownOpen retombé, événement de fermeture levé, contrôle déchargé), " +
         "puis ré-ajouter le même contrôle et rouvrir/fermer proprement.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 3 202-5 975 ms (journaux 2026-12-05/06). Dominant par
+    // construction : 6 contrôles à popup × (ouverture,
+    // retrait, ré-ajout, réouverture) avec 280 ms d'attentes
+    // délibérées par contrôle (80 + 120 + 80), soit 1 680 ms ;
+    // le solde (créations HWND de popups + pompes) est nommé
+    // par les chronos par contrôle ci-dessous. Seuil 15 000
+    // sans mesure à l'appui (×2,5 le max) : signalé, conservé.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         int ouverturesConfirmees = 0;
 
         var combo = new ComboBoxCustom
@@ -607,6 +649,7 @@ public sealed class VieRetraitPopup : ScenarioBase
             fermer: () => combo.IsDropDownOpen = false,
             estOuvert: () => combo.IsDropDownOpen,
             fermetures: () => fermeturesCombo);
+            ChronoAudit("Retrait popup ComboBoxCustom");
 
         var date = new DatePickerCustom { Width = 320 };
         int fermeturesDate = 0;
@@ -616,6 +659,7 @@ public sealed class VieRetraitPopup : ScenarioBase
             fermer: () => date.IsDropDownOpen = false,
             estOuvert: () => date.IsDropDownOpen,
             fermetures: () => fermeturesDate);
+            ChronoAudit("Retrait popup DatePickerCustom");
 
         var couleur = new ColorPickerCustom { Width = 320 };
         int fermeturesCouleur = 0;
@@ -625,6 +669,7 @@ public sealed class VieRetraitPopup : ScenarioBase
             fermer: () => couleur.IsDropDownOpen = false,
             estOuvert: () => couleur.IsDropDownOpen,
             fermetures: () => fermeturesCouleur);
+            ChronoAudit("Retrait popup ColorPickerCustom");
 
         var heure = new TimePickerCustom { Width = 320 };
         int fermeturesHeure = 0;
@@ -634,6 +679,7 @@ public sealed class VieRetraitPopup : ScenarioBase
             fermer: () => heure.IsDropDownOpen = false,
             estOuvert: () => heure.IsDropDownOpen,
             fermetures: () => fermeturesHeure);
+            ChronoAudit("Retrait popup TimePickerCustom");
 
         var auto = new AutoCompleteBoxCustom
         {
@@ -650,6 +696,7 @@ public sealed class VieRetraitPopup : ScenarioBase
             fermer: () => auto.IsDropDownOpen = false,
             estOuvert: () => auto.IsDropDownOpen,
             fermetures: () => fermeturesAuto);
+            ChronoAudit("Retrait popup AutoCompleteBoxCustom");
         ctx.Verifier(ouverturesAuto >= 1,
             $"AutoCompleteBoxCustom : DropDownOpened levé {ouverturesAuto} fois, attendu ≥ 1 (ouverture + réouverture)");
 
@@ -675,10 +722,12 @@ public sealed class VieRetraitPopup : ScenarioBase
             fermer: () => recherche.IsDropDownOpen = false,
             estOuvert: () => recherche.IsDropDownOpen,
             fermetures: () => fermeturesRecherche);
+            ChronoAudit("Retrait popup SearchBoxCustom");
 
         ctx.Journal($"Ouvertures de popup confirmées : {ouverturesConfirmees} / 6");
         if (ouverturesConfirmees < 6)
             ctx.Journal("⚠ Un ou plusieurs popups ne se sont pas ouverts par pose de propriété (constat potentiel : vérifier visuellement si un clic réel les ouvre).");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 
     /// <summary>Retourne 1 si l'ouverture a été confirmée, 0 sinon. Lève Anomalie si un popup orphelin survit.</summary>
@@ -748,10 +797,27 @@ public sealed class VieBasculesPendantEdition : ScenarioBase
         "survivre, les popups doivent rester cohérents (ouvert ou fermé proprement, jamais orphelin). " +
         "Note : l'édition de bloc par clic n'est pas simulable sans souris réelle ; on couvre l'aperçu actif + pose de texte.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 374-1 548 ms. Dominant à nommer au prochain run :
+    // bascules de thème popup ouvert (ComboBox, ColorPicker)
+    // puis 4 bascules UiLanguage en aperçu Markdown —
+    // chronos de section ajoutés ci-dessous. Seuil 15 000
+    // sans mesure à l'appui (×9,7 le max) : signalé à
+    // l'audit, conservé comme garde anti-gel, non modifié.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         string? themeInitial = FabriqueStress.ThemeInitial();
         try
         {
@@ -797,6 +863,7 @@ public sealed class VieBasculesPendantEdition : ScenarioBase
                 ctx.Verifier(!combo.IsDropDownOpen, "ComboBox : fermeture impossible après bascule de thème");
             }
 
+            ChronoAudit("Thème pendant dropdown ComboBox ouvert");
             // Thème pendant dropdown ColorPicker ouvert.
             int fermeturesCouleur = 0;
             couleur.DropDownClosed += (_, _) => fermeturesCouleur++;
@@ -817,6 +884,7 @@ public sealed class VieBasculesPendantEdition : ScenarioBase
                 ctx.Verifier(!couleur.IsDropDownOpen, "ColorPicker : fermeture impossible après bascule de thème");
             }
 
+            ChronoAudit("Thème pendant dropdown ColorPicker ouvert");
             // Langue pendant aperçu Markdown actif + texte modifié.
             riche.MarkdownPreview = true;
             await ctx.PomperAsync();
@@ -837,6 +905,7 @@ public sealed class VieBasculesPendantEdition : ScenarioBase
                 ctx.VerifierEgal(motsAvant, riche.WordCount, $"WordCount après bascule {langue}");
             }
 
+            ChronoAudit("Langues pendant aperçu Markdown actif");
             riche.MarkdownPreview = false;
             await ctx.PomperAsync();
             riche.MarkdownPreview = true;
@@ -847,6 +916,7 @@ public sealed class VieBasculesPendantEdition : ScenarioBase
         {
             FabriqueStress.RestaurerTheme(themeInitial);
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -864,10 +934,28 @@ public sealed class VieFermetureFenetre : ScenarioBase
         "en pleine animation. Retour propre exigé : aucune exception, bascules de thème post-fermeture sans crash, " +
         "0 instance vivante après GC (les minuteurs et horloges doivent mourir avec la fenêtre).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 1 693-3 421 ms. Dominant par construction : 3 tours
+    // de fermeture de fenêtre (Toast persistant + 10 barres
+    // animées) avec 250 ms d'attente par tour + 300 ms
+    // avant collecte, soit 1 050 ms ; le solde (créations/
+    // fermetures de fenêtres + GC) est nommé par les chronos
+    // par tour ci-dessous. Seuil 15 000 sans mesure à
+    // l'appui (×4,4 le max) : signalé, conservé.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         string? themeInitial = FabriqueStress.ThemeInitial();
         var references = new List<WeakReference<FrameworkElement>>();
         try
@@ -876,6 +964,7 @@ public sealed class VieFermetureFenetre : ScenarioBase
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
                 await TourFermetureAsync(ctx, references, tour);
+                ChronoAudit("Tour de fermeture de fenêtre (par tour)");
                 // Après fermeture : les abonnés morts ne doivent pas casser les bascules.
                 ThemeManager.ApplyTheme(tour % 2 == 0 ? "Dark" : "Light");
                 await ctx.PomperAsync();
@@ -885,6 +974,7 @@ public sealed class VieFermetureFenetre : ScenarioBase
             long memoire = ctx.MemoireApresCollecte();
             int vivantes = FabriqueStress.CompterVivantes(references);
             ctx.Journal($"Instances des fenêtres fermées encore vivantes : {vivantes} / {references.Count}, mémoire {FabriqueStress.Kio(memoire)}");
+            ChronoAudit("Bascules de thème post-fermeture + collecte");
             ctx.Verifier(vivantes == 0,
                 $"{vivantes} instance(s) de fenêtres fermées encore vivante(s) : un minuteur de Toast ou une horloge d'animation survit à la fermeture");
         }
@@ -892,6 +982,7 @@ public sealed class VieFermetureFenetre : ScenarioBase
         {
             FabriqueStress.RestaurerTheme(themeInitial);
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 
     private static async Task TourFermetureAsync(ContexteScenario ctx, List<WeakReference<FrameworkElement>> references, int tour)
@@ -966,6 +1057,13 @@ public sealed class VieRafaleClics : ScenarioBase
         "1000 bascules CheckBox et ToggleSwitch via IToggleProvider. Compteurs exacts exigés : 1000 Click, " +
         "1000 exécutions de commande, 500 Checked + 500 Unchecked par basculeur, état final = état initial.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : chronos mesurés
+    // (journal 20261206-084834) : 1 000 invocations Button
+    // 320 ms, 1 000 bascules CheckBox 1 225 ms, 1 000
+    // bascules ToggleSwitch 1 718 ms ; total max 3 773 ms.
+    // Dominant : les bascules ToggleSwitch (animation de
+    // glissement par bascule). Seuil 15 000 sans mesure à
+    // l'appui (×4 le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1057,6 +1155,13 @@ public sealed class VieMoletteTempete : ScenarioBase
         "Dangereux : le Delta énorme boucle 300 000 LineDown. int.MaxValue n'est pas exécuté (≈53 M de lignes, extrapolation journalisée).";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : tempête molette ×500
+    // mesurée 2 611 ms (journal 20261206-084834) ; le Delta
+    // de -12 000 000 (100 000 crans) est borné à 0 ms.
+    // Dominant : les 500 événements molette synthétiques
+    // (routage + relais entre scrollers imbriqués). Seuil
+    // 20 000 sans mesure à l'appui (×5,4 le max 3 708 ms) :
+    // signalé à l'audit, conservé comme garde.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1234,6 +1339,13 @@ public sealed class VieSliderBinding : ScenarioBase
         "événements bornés (≤ 3 par pose), valeur finale source = Slider = entier. " +
         "Note : DragCompleted n'est pas levé par des poses programmatiques (journalisé, pas vérifié).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : 2 000 poses de
+    // glissement mesurées 63 ms (journal 20261206-084834) ;
+    // total max 259 ms. Le coût est négligeable (poses DP
+    // bornées, ≤ 3 événements par pose). Seuil 15 000 sans
+    // aucune mesure à l'appui (×58 le max) : signalé à
+    // l'audit, conservé comme garde anti-gel, non modifié
+    // faute de coût dominant mesuré à justifier.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1300,10 +1412,26 @@ public sealed class VieTabControlRetrait : ScenarioBase
         "doit rester valide, le focus ne doit pas rester sur un élément détaché, aucun crash. Puis retrait de tous " +
         "les onglets un par un et ré-ajout.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 207-863 ms. Dominant à nommer au prochain run :
+    // retrait de l'onglet focalisé, vidage complet (5
+    // retraits pompés) et ré-ajout — chronos de section
+    // ajoutés ci-dessous. Seuil 15 000 sans mesure à
+    // l'appui (×17 le max) : signalé, conservé comme garde.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var onglets = new TabControlCustom { Width = 520, Height = 300 };
         var champs = new List<TextBoxCustom>();
         var items = new List<TabItem>();
@@ -1345,6 +1473,7 @@ public sealed class VieTabControlRetrait : ScenarioBase
             ctx.Journal("⚠ Focus non obtenu avant retrait (fenêtre inactive ?) : vérification du focus détaché sautée.");
         }
 
+        ChronoAudit("Retrait de l'onglet focalisé");
         // Retrait de tous les onglets, en sélectionnant chacun avant de le retirer.
         while (onglets.Items.Count > 0)
         {
@@ -1359,12 +1488,14 @@ public sealed class VieTabControlRetrait : ScenarioBase
         ctx.Journal($"Après vidage : SelectedIndex={onglets.SelectedIndex}, SelectedItem={onglets.SelectedItem ?? "null"}");
         ctx.VerifierEgal(-1, onglets.SelectedIndex, "SelectedIndex sans aucun onglet");
 
+        ChronoAudit("Vidage complet des onglets");
         foreach (var item in items) onglets.Items.Add(item);
         await ctx.PomperAsync();
         ctx.VerifierEgal(5, onglets.Items.Count, "Onglets ré-ajoutés");
         onglets.SelectedIndex = 4;
         await ctx.PomperAsync();
         ctx.VerifierEgal(4, onglets.SelectedIndex, "Sélection après ré-ajout complet");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1381,6 +1512,12 @@ public sealed class VieExpanderSegmented : ScenarioBase
         "500 bascules IsExpanded sur un ExpanderCustom chargé de 20 contrôles (250 Expanded + 250 Collapsed exacts), " +
         "puis 1000 changements de sélection SegmentedControl sur 8 segments (1000 SelectionChanged exacts, chaque pose change la valeur).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : chronos mesurés
+    // (journal 20261206-084834) : 500 bascules Expander
+    // 562 ms, 1 000 sélections Segmented 292 ms ; total max
+    // 1 280 ms. Dominant : les bascules Expander (layout du
+    // contenu chargé à chaque bascule). Seuil 15 000 sans
+    // mesure à l'appui (×12 le max) : signalé, conservé.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1460,6 +1597,12 @@ public sealed class VieRetraitReajout : ScenarioBase
         "état préservé (texte, sélection, texte riche), et après les 100 cycles un clic = exactement un événement " +
         "Click (aucun abonnement doublé par les ré-ajouts).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : 100 cycles retrait/
+    // ré-ajout mesurés 827-2 964 ms (journaux 2026-12-05/06) ;
+    // total max 3 442 ms. Dominant : les cycles eux-mêmes
+    // (déchargement/rechargement complet des templates à
+    // chaque ré-ajout). Seuil 15 000 sans mesure à l'appui
+    // (×4,4 le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 15000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1538,6 +1681,12 @@ public sealed class VieFenetres20 : ScenarioBase
         "(les contrôles s'abonnent à ThemeManager.ThemeChanged entre Loaded et Unloaded). À la fin : 0 instance " +
         "vivante par WeakReference — une fenêtre fermée qui reste référencée par l'événement statique serait une fuite.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : 20 fenêtres ouvertes/
+    // fermées mesurées 6 190-16 117 ms (journaux
+    // 2026-12-05/06) ; total max 18 012 ms. Dominant : la
+    // création + premier layout de 20 fenêtres de 15
+    // contrôles (HWND + templates). Seuil 30 000 = max
+    // mesuré + marge ~66 %, conservé.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1947,6 +2096,70 @@ public sealed class VieScrollViewerTailleEtPopup : ScenarioBase
 // VIE-16 — Collection partagée longue-vie : aucun contrôle retenu
 // après retrait (fuite INCC directe, 2026-12-05)
 // =====================================================================
+// Doublons égaux par Id, noms distincts (filet P10).
+internal sealed class ItemEgalVie16
+{
+    public int Id { get; set; }
+    public string Nom { get; set; } = "";
+    public override bool Equals(object? obj) => obj is ItemEgalVie16 autre && autre.Id == Id;
+    public override int GetHashCode() => Id;
+    public override string ToString() => Nom;
+}
+
+// Equals qui lève (filet P6 : défilement d'ouverture).
+internal sealed class ItemEqualsHostileVie16
+{
+    public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile (filet P6)");
+    public override int GetHashCode() => 7;
+    public override string ToString() => "hostile";
+}
+
+// INCC qui lève un Replace à indices New/Old différents
+// (filet P9 ; indices décalés posés par réflexion, aucun
+// constructeur public ne les permet).
+internal sealed class CollectionReplaceDecaleVie16 : System.Collections.IList,
+    System.Collections.Specialized.INotifyCollectionChanged
+{
+    private readonly List<object?> _items = new();
+    public event System.Collections.Specialized.NotifyCollectionChangedEventHandler? CollectionChanged;
+
+    public void Ajouter(object? valeur) => _items.Add(valeur);
+
+    public void RemplacerDecale(object? nouveau)
+    {
+        object? ancien = _items[0];
+        _items[0] = nouveau;
+        // Aucun constructeur public ne permet des indices New/Old
+        // différents : construction à l'indice New, puis champ
+        // _oldStartingIndex posé par réflexion (filet P9 : une
+        // source INCC hostile peut livrer de tels arguments).
+        var args = new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Replace,
+            new List<object?> { nouveau }, new List<object?> { ancien }, 1);
+        typeof(System.Collections.Specialized.NotifyCollectionChangedEventArgs)
+            .GetField("_oldStartingIndex",
+                System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)
+            ?.SetValue(args, 0);
+        CollectionChanged?.Invoke(this, args);
+    }
+
+    public int Count => _items.Count;
+    public bool IsReadOnly => false;
+    public bool IsFixedSize => false;
+    public bool IsSynchronized => false;
+    public object SyncRoot => this;
+    public object? this[int index] { get => _items[index]; set => _items[index] = value; }
+    public int Add(object? value) { _items.Add(value); return _items.Count - 1; }
+    public void Clear() => _items.Clear();
+    public bool Contains(object? value) => _items.Contains(value);
+    public int IndexOf(object? value) => _items.IndexOf(value);
+    public void Insert(int index, object? value) => _items.Insert(index, value);
+    public void Remove(object? value) => _items.Remove(value);
+    public void RemoveAt(int index) => _items.RemoveAt(index);
+    public void CopyTo(Array array, int index) => ((System.Collections.ICollection)_items).CopyTo(array, index);
+    public System.Collections.IEnumerator GetEnumerator() => _items.GetEnumerator();
+}
+
 public sealed class VieCollectionPartagee : ScenarioBase
 {
     public override string Id => "VIE-16";
@@ -1969,6 +2182,14 @@ public sealed class VieCollectionPartagee : ScenarioBase
         "le manager faible ne retient pas, la double livraison est dédupliquée côté TagBox) et accesseur add " +
         "qui lève une fois (l'entrée du manager nettoyée laisse la source vivante au retour).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 2 338-2 411 ms (2 runs). Dominant par construction :
+    // les nettoyages cadre jusqu'à stabilité (chaque ronde
+    // = 3 × 450 ms d'attentes + GC forcés) et les
+    // resynchronisations après détachement — chronos de
+    // section ajoutés ci-dessous pour nommer la part des
+    // nettoyages. Seuil 15 000 sans mesure à l'appui
+    // (×6,2 le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 15000;
 
     // Collection INCC hostile : l'accesseur remove lève
@@ -2115,6 +2336,16 @@ public sealed class VieCollectionPartagee : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         // Collections partagées : gardées vivantes par le
         // scénario pendant tout le comptage — c'est le
         // détenteur allégué de la fuite.
@@ -2295,6 +2526,7 @@ public sealed class VieCollectionPartagee : ScenarioBase
             () => refHostile.TryGetTarget(out _) ? 1 : 0);
         ctx.Verifier(vivantesHostile == 0,
             "Hostile remove : ComboBox retiré collectable malgré l'accesseur remove qui lève (manager faible, aucun délégué fort source -> contrôle)");
+        ChronoAudit("Resynchronisations + collections hostiles (avant nettoyage)");
         ctx.Journal($"VIE-16 : hostile remove collectable (source hostile toujours vivante, {hostileRemove.Count} items).");
 
         // Double livraison (TagBox) : la collection livre
@@ -2416,6 +2648,7 @@ public sealed class VieCollectionPartagee : ScenarioBase
         bool temoinVivant = references[5].TryGetTarget(out _);
         bool pariteNative = vivantes > 0 && natifVivant && temoinVivant && !abonnementDirectSurvivant;
         if (pariteNative)
+            ChronoAudit("Nettoyage cadre jusqu'à stabilité (comptage principal)");
             ctx.Journal("VIE-16 : parité native (témoin natif vivant, aucun abonnement direct survivant) — rétention du cadre documentée, pas une fuite INCC");
         // Bissection sur plateau (triage run 0f2d321 : Combo
         // + ListCustom plafonnaient, natif mort — la chaîne
@@ -2471,7 +2704,184 @@ public sealed class VieCollectionPartagee : ScenarioBase
             }
             ctx.Journal("Bissection VIE-16 : la variante qui survit désigne le maillon (source détachée morte = maillon vue/attache ; ItemTemplate mort = maillon sélecteur gardé ; style neutre mort = maillon bindings du style de lignes ; toutes vivantes = maillon hors ces trois familles).");
         }
+        // Blocs re-vérification 2026-12-06 (VAL-08/L4B +
+        // INCC faible) : déduplication Reset réutilisé,
+        // poses détachées, source non-INCC mutée hors
+        // arbre, instance fraîche sur doublon, Equals
+        // hostile à l'ouverture, Replace à indices
+        // décalés.
+        {
+            var sourceA = new ObservableCollection<string> { "x", "y" };
+            var comboP1 = new ComboBoxCustom { Width = 220, ItemsSource = sourceA };
+            ctx.Zone.Children.Add(comboP1);
+            await ctx.PomperAsync();
+            sourceA.Clear();
+            var sourceB = new ObservableCollection<string> { "x", "y" };
+            comboP1.ItemsSource = sourceB;
+            await ctx.PomperAsync();
+            sourceB.Clear();
+            await ctx.PomperAsync();
+            comboP1.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            var listeP1 = ValAide.TrouverTous<Controls.ListBox>(comboP1).FirstOrDefault();
+            ctx.Verifier(listeP1 != null && listeP1.Items.Count == 0,
+                $"P1 Reset réutilisé : liste interne {listeP1?.Items.Count} item(s), attendu 0 (second Clear avalé par la déduplication ?)");
+            comboP1.IsDropDownOpen = false;
+            ctx.Zone.Children.Remove(comboP1);
+            await ctx.PomperAsync();
+        }
+        {
+            var sourceP2 = new ObservableCollection<string> { "a", "b" };
+            var comboP2 = new ComboBoxCustom { Width = 220, ItemsSource = sourceP2 };
+            ctx.Zone.Children.Add(comboP2);
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(comboP2);
+            await ctx.PomperAsync();
+            sourceP2.Add("nouveau");
+            comboP2.SelectedIndex = 2;
+            ctx.Zone.Children.Add(comboP2);
+            await ctx.PomperAsync();
+            ctx.Verifier(Equals(comboP2.SelectedItem, "nouveau") && comboP2.SelectedIndex == 2,
+                $"P2 pose détachée : SelectedItem [{comboP2.SelectedItem}] index {comboP2.SelectedIndex}, attendu nouveau/2");
+            ctx.Zone.Children.Remove(comboP2);
+            await ctx.PomperAsync();
+        }
+        {
+            var sourceP3 = new List<string> { "a" };
+            var comboP3 = new ComboBoxCustom { Width = 220, ItemsSource = sourceP3 };
+            ctx.Zone.Children.Add(comboP3);
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(comboP3);
+            await ctx.PomperAsync();
+            sourceP3.Add("b");
+            ctx.Zone.Children.Add(comboP3);
+            await ctx.PomperAsync();
+            comboP3.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            var listeP3 = ValAide.TrouverTous<Controls.ListBox>(comboP3).FirstOrDefault();
+            ctx.Verifier(listeP3 != null && listeP3.Items.Count == 2,
+                $"P3 List mutée hors arbre : liste interne {listeP3?.Items.Count} item(s), attendu 2");
+            comboP3.IsDropDownOpen = false;
+            ctx.Zone.Children.Remove(comboP3);
+            await ctx.PomperAsync();
+        }
+        {
+            var itemA = new ItemEgalVie16 { Id = 1, Nom = "A" };
+            var itemB = new ItemEgalVie16 { Id = 1, Nom = "B" };
+            var sourceP10 = new ObservableCollection<ItemEgalVie16> { itemA, itemB };
+            var comboP10 = new ComboBoxCustom
+            {
+                Width = 220,
+                DisplayMemberPath = "Nom",
+                ItemsSource = sourceP10,
+                SelectedIndex = 1,
+            };
+            ctx.Zone.Children.Add(comboP10);
+            await ctx.PomperAsync();
+            sourceP10.RemoveAt(1);
+            await ctx.PomperAsync();
+            ctx.Verifier(ReferenceEquals(comboP10.SelectedItem, itemA) && comboP10.Text == "A",
+                $"P10 instance fraîche : SelectedItem [{comboP10.SelectedItem}] Text [{comboP10.Text}], attendu instance A / « A »");
+            ctx.Zone.Children.Remove(comboP10);
+            await ctx.PomperAsync();
+        }
+        {
+            var sourceP6 = new ObservableCollection<object> { "normal", new ItemEqualsHostileVie16() };
+            var comboP6 = new ComboBoxCustom { Width = 220, ItemsSource = sourceP6, SelectedIndex = 1 };
+            ctx.Zone.Children.Add(comboP6);
+            await ctx.PomperAsync();
+            comboP6.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(60);
+            await ctx.PomperAsync();
+            ctx.Verifier(comboP6.IsDropDownOpen,
+                "P6 Equals hostile : ouverture fermée ou crash du défilement différé");
+            comboP6.IsDropDownOpen = false;
+            ctx.Zone.Children.Remove(comboP6);
+            await ctx.PomperAsync();
+        }
+        {
+            var sourceP9 = new CollectionReplaceDecaleVie16();
+            sourceP9.Ajouter("ancien");
+            var comboP9 = new ComboBoxCustom { Width = 220, ItemsSource = sourceP9, SelectedIndex = 0 };
+            ctx.Zone.Children.Add(comboP9);
+            await ctx.PomperAsync();
+            sourceP9.RemplacerDecale("nouveau");
+            await ctx.PomperAsync();
+            comboP9.SelectedIndex = 0;
+            await ctx.PomperAsync();
+            ctx.Verifier(Equals(comboP9.SelectedItem, "nouveau"),
+                $"P9 Replace décalé : SelectedItem [{comboP9.SelectedItem}], attendu nouveau (rematérialisation)");
+            ctx.Zone.Children.Remove(comboP9);
+            await ctx.PomperAsync();
+        }
+        ctx.Journal("Blocs re-vérification VIE-16 (P1/P2/P3/P6/P9/P10) terminés.");
+
         ctx.Verifier(vivantes == 0 || pariteNative,
             $"{vivantes} contrôle(s) retenu(s) par une collection partagée après retrait + GC (abonnement INCC direct sans désabonnement Unloaded)");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
+    }
+}
+
+// ---------------------------------------------------------------------
+// VIE-17 — Minuteur ColorPicker arrêté au Unloaded (re-vérification
+// cycle de vie/hostiles 2026-12-06)
+// ---------------------------------------------------------------------
+public sealed class Vie17MinuteurColorPicker : ScenarioBase
+{
+    public override string Id => "VIE-17";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "ColorPicker : minuteur « Copié ! » arrêté au retrait de l'arbre";
+    public override string Controle => "ColorPickerCustom";
+    public override string Description =>
+        "Re-vérification 2026-12-06 : le DispatcherTimer du retour « Copié ! » (1,2 s) n'était arrêté " +
+        "qu'à son Tick, à la réapplication du template et au changement de langue. Retiré de l'arbre " +
+        "pendant ce délai, le contrôle restait retenu par le Dispatcher et le Tick reposait le texte " +
+        "du bouton détaché. Le minuteur est maintenant arrêté au Unloaded : après retrait + 1,5 s, le " +
+        "bouton affiche toujours « Copié ! » (aucun Tick hors arbre) ; au retour dans l'arbre, le " +
+        "Loaded restaure « Copier » (RefreshLangueUi). Témoin : sans retrait, le Tick restaure " +
+        "« Copier » après 1,2 s (fonctionnalité préservée).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var picker = new ColorPickerCustom { Width = 260, SelectedColor = Colors.Teal };
+        ctx.Zone.Children.Add(picker);
+        await ctx.PomperAsync();
+
+        Controls.Button? copie = picker.Template?.FindName("PART_CopyHexButton", picker) as Controls.Button;
+        ctx.Verifier(copie != null, "ColorPicker : PART_CopyHexButton introuvable");
+        string texteCopier = copie!.Content as string ?? string.Empty;
+
+        // Témoin : copie -> « Copié ! », Tick (1,2 s) -> « Copier ».
+        picker.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        copie.RaiseEvent(new RoutedEventArgs(Controls.Primitives.ButtonBase.ClickEvent));
+        await ctx.PomperAsync();
+        string apresCopie = copie.Content as string ?? string.Empty;
+        ctx.Verifier(apresCopie != texteCopier && apresCopie.Length > 0,
+            $"Témoin : après copie, bouton « {apresCopie} » (attendu le retour « Copié ! »)");
+        await ctx.AttendreAsync(1600);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(texteCopier, copie.Content as string ?? string.Empty,
+            "Témoin : le Tick restaure « Copier » après 1,2 s dans l'arbre");
+
+        // Retrait pendant le délai : aucun Tick hors arbre.
+        copie.RaiseEvent(new RoutedEventArgs(Controls.Primitives.ButtonBase.ClickEvent));
+        await ctx.PomperAsync();
+        string avantRetrait = copie.Content as string ?? string.Empty;
+        ctx.Verifier(avantRetrait != texteCopier, "Retrait : retour « Copié ! » actif avant le retrait");
+        ctx.Zone.Children.Remove(picker);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(1600);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(avantRetrait, copie.Content as string ?? string.Empty,
+            "Retrait : minuteur arrêté au Unloaded (aucun Tick hors arbre, texte inchangé)");
+
+        // Retour dans l'arbre : le Loaded restaure « Copier ».
+        ctx.Zone.Children.Add(picker);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(texteCopier, copie.Content as string ?? string.Empty,
+            "Retour : Loaded restaure « Copier » (fonctionnalité préservée)");
+        ctx.Journal("Minuteur ColorPicker : arrêté au Unloaded, témoin Tick intact dans l'arbre.");
     }
 }

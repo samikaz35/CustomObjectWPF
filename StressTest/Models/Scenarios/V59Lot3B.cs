@@ -541,6 +541,63 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         ctx.Journal("TagBox : pastilles, X, watermark OK");
 
         // =============================================================
+        // 3b) Filet ressources (re-vérification 2026-12-06) : les
+        // ressources pastille XAML doivent être résolues, pas le
+        // repli code. Le harnais ne fusionne pas Generic.xaml
+        // dans Application : une clé string du dictionnaire de
+        // thème y est invisible à TryFindResource (TPL-13/16) —
+        // seule la voie style de thème (clé Type ->
+        // ControlTemplate.Resources) les atteint. Contrôle
+        // hébergé ET détaché (hors arbre logique).
+        // =============================================================
+        Style? styleTheme = tb.TryFindResource(typeof(TagBoxCustom)) as Style;
+        Style? pillXaml = null;
+        ControlTemplate? xXaml = null;
+        for (Style? s = styleTheme; s != null && (pillXaml == null || xXaml == null); s = s.BasedOn)
+        {
+            foreach (SetterBase sb in s.Setters)
+            {
+                if (sb is Setter st && st.Property == Control.TemplateProperty
+                    && st.Value is ControlTemplate tpl)
+                {
+                    if (tpl.Resources.Contains("TagPillStyle"))
+                        pillXaml = tpl.Resources["TagPillStyle"] as Style;
+                    if (tpl.Resources.Contains("TagRemoveButtonTemplate"))
+                        xXaml = tpl.Resources["TagRemoveButtonTemplate"] as ControlTemplate;
+                }
+            }
+        }
+        ctx.Verifier(pillXaml != null && xXaml != null,
+            "TagBox : TagPillStyle/TagRemoveButtonTemplate absents des ControlTemplate.Resources du style de thème");
+        ctx.Verifier(tb.TryAddTag("Ressources"), "TagBox : TryAddTag Ressources refusé");
+        await ctx.PomperAsync();
+        Border pastilleRes = panneauTags.Children.OfType<Border>().First();
+        Button? boutonXRes = TrouverDescendant<Button>(pastilleRes, _ => true);
+        ctx.Verifier(ReferenceEquals(pastilleRes.Style, pillXaml),
+            "TagBox : pastille sans le TagPillStyle XAML (repli code pris — résolution multi-source cassée ?)");
+        ctx.Verifier(boutonXRes != null && ReferenceEquals(boutonXRes.Template, xXaml),
+            "TagBox : bouton X sans le TagRemoveButtonTemplate XAML (repli code pris)");
+        ctx.Verifier(tb.RemoveTag("Ressources"), "TagBox : RemoveTag Ressources");
+        await ctx.PomperAsync();
+
+        var tbDetache = new TagBoxCustom();
+        tbDetache.ApplyTemplate();
+        if (tbDetache.Template == null)
+        {
+            tbDetache.Style = tbDetache.TryFindResource(typeof(TagBoxCustom)) as Style;
+            tbDetache.ApplyTemplate();
+        }
+        ctx.Verifier(tbDetache.TryAddTag("Détaché"), "TagBox détaché : TryAddTag refusé");
+        WrapPanel? panneauDetache = ValAide.Partie<WrapPanel>(tbDetache, "PART_TagsPanel");
+        Border? pastilleDetachee = panneauDetache?.Children.OfType<Border>().FirstOrDefault();
+        Button? boutonXDetache = pastilleDetachee != null ? TrouverDescendant<Button>(pastilleDetachee, _ => true) : null;
+        ctx.Verifier(pastilleDetachee != null && ReferenceEquals(pastilleDetachee.Style, pillXaml),
+            "TagBox détaché : pastille sans le TagPillStyle XAML (clé string invisible hors arbre ?)");
+        ctx.Verifier(boutonXDetache != null && ReferenceEquals(boutonXDetache.Template, xXaml),
+            "TagBox détaché : bouton X sans le TagRemoveButtonTemplate XAML");
+        ctx.Journal("TagBox : ressources pastille XAML résolues (hébergé + détaché)");
+
+        // =============================================================
         // 4) Clavier sur PART_InputBox : Entrée, virgule, Backspace.
         // =============================================================
         saisie!.Text = "C#";
@@ -596,6 +653,33 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal(3, tb.Tags.Count, "TagBox : composition « beta,gamma, » ne crée pas beta+gamma");
         ctx.VerifierEgal("", saisie.Text, "TagBox : champ non vidé après composition terminée par séparateur");
+        // Veto ancêtre (résiduels 2026-12-06) : un ancêtre
+        // qui marque PreviewTextInput comme traité bloque
+        // la validation virgule — parité native (le même
+        // veto empêche le caractère d'entrer dans un
+        // TextBox natif : TextInput n'est pas levé). Le
+        // handler du TagBox n'est pas en handledEventsToo,
+        // délibérément : aucun tag, texte intact ; veto
+        // retiré, la virgule valide à nouveau.
+        saisie.Text = "veto";
+        await ctx.PomperAsync();
+        int tagsAvantVeto = tb.Tags.Count;
+        TextCompositionEventHandler vetoVirgule = (_, e) =>
+        {
+            if (e.Text == ",") e.Handled = true;
+        };
+        panneau.AddHandler(TextCompositionManager.PreviewTextInputEvent, vetoVirgule);
+        ctx.Verifier(Val52TagBoxRoving.LeverTexte(saisie, ","), "TagBox veto : virgule non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(tagsAvantVeto, tb.Tags.Count, "TagBox veto ancêtre : un tag a été créé malgré le veto (divergence du natif)");
+        ctx.VerifierEgal("veto", saisie.Text, "TagBox veto ancêtre : texte du champ modifié malgré le veto");
+        panneau.RemoveHandler(TextCompositionManager.PreviewTextInputEvent, vetoVirgule);
+        ctx.Verifier(Val52TagBoxRoving.LeverTexte(saisie, ","), "TagBox veto retiré : virgule non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(tagsAvantVeto + 1, tb.Tags.Count, "TagBox veto retiré : la virgule ne valide plus");
+        ctx.VerifierEgal("veto", tb.Tags[tb.Tags.Count - 1], "TagBox veto retiré : tag « veto » absent");
+        tb.RemoveTag("veto");
+        await ctx.PomperAsync();
         saisie.Text = "delta,epsilon";
         await ctx.PomperAsync();
         ctx.VerifierEgal(4, tb.Tags.Count, "TagBox : pose directe « delta,epsilon » ne crée pas le tag delta");
@@ -676,6 +760,35 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         while (tb.Tags.Count > 0) tb.RemoveTag(tb.Tags[0]);
         saisie.Text = string.Empty;
         await ctx.PomperAsync();
+
+        // Silence propagé à travers le renvoi
+        // (re-vérification 2026-12-06) : SilentUpdate est
+        // par thread — un scope ouvert en arrière-plan ne
+        // rendait pas le thread UI silencieux et le travail
+        // renvoyé levait TagAdded (cascades de sauvegarde
+        // sur un chargement silencieux en masse). Le renvoi
+        // capture IsSilent côté appelant et rouvre un
+        // scope dans le délégué UI.
+        int ajoutsSilencieux = 0;
+        void SurAjoutSilencieux(object? s2, TagEventArgs e2) => ajoutsSilencieux++;
+        tb.TagAdded += SurAjoutSilencieux;
+        bool ajouteSilencieux = await Task.Run(() =>
+        {
+            using (SilentUpdate.Begin())
+                return tb.TryAddTag("silencieux");
+        });
+        await ctx.PomperAsync();
+        ctx.Verifier(ajouteSilencieux && tb.Tags.Contains("silencieux"),
+            "TagBox silence arrière-plan : ajout silencieux non appliqué");
+        ctx.VerifierEgal(0, ajoutsSilencieux,
+            "TagBox silence arrière-plan : TagAdded levé malgré le scope silencieux de l'appelant");
+        ctx.Verifier(!SilentUpdate.IsSilent,
+            "TagBox silence arrière-plan : scope silencieux resté ouvert sur le thread UI après le renvoi");
+        tb.TagAdded -= SurAjoutSilencieux;
+        while (tb.Tags.Count > 0) tb.RemoveTag(tb.Tags[0]);
+        saisie.Text = string.Empty;
+        await ctx.PomperAsync();
+        ctx.Journal("TagBox : silence de l'appelant propagé à travers le renvoi (aucun TagAdded).");
 
         // =============================================================
         // 5) Collage Excel + bornage avant split (lot 3B).

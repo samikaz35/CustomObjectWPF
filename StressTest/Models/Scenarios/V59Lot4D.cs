@@ -271,6 +271,12 @@ public sealed class L4d03Virtualisation100k : ScenarioBase
         "sélection reste exacte à cette échelle.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : affichage de
+    // 100 000 items mesuré 202-253 ms (virtualisation par
+    // le style prouvée) ; total max 672 ms. Seuil 10 000
+    // sans mesure à l'appui (×15 le max) : signalé à
+    // l'audit, conservé comme garde contre une perte de
+    // virtualisation.
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

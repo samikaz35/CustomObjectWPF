@@ -185,10 +185,27 @@ public sealed class Val34MoletteRelais : ScenarioBase
         "(1 cran = 3 items, pas de double pas), deltas haute résolution 60/1/0/int.MinValue.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 745-4 183 ms ; attentes délibérées 160 ms. Dominant
+    // à nommer au prochain run : crans de molette répétés
+    // jusqu'aux bouts + relais à la page (layouts de la
+    // liste virtualisée) — chronos par phase ajoutés
+    // ci-dessous. Seuil 20 000 sans mesure à l'appui (×4,8
+    // le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -228,6 +245,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
         if (lignesParCran <= 0) lignesParCran = 3;
         ctx.Journal($"Lignes par cran (système) : {lignesParCran}");
 
+        ChronoAudit("Préparation (page 4000 px, liste virtualisée)");
         // 1 cran bas (delta -120) = +lignesParCran items, page immobile.
         V58Aide.LeverMolettePreview(Cible(), -120);
         await ctx.PomperAsync();
@@ -400,6 +418,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
         await ctx.PomperAsync();
         V58Aide.LeverMolettePreview(Cible(), -60);
         await ctx.PomperAsync();
+        ChronoAudit("Crans jusqu'aux bouts + relais à la page");
         ctx.Journal($"Delta -60 : liste {scrollListe.VerticalOffset}");
         Exiger(scrollListe.VerticalOffset >= 1,
             $"Delta -60 : offset liste {scrollListe.VerticalOffset}, attendu ≥ 1 (1 cran minimum haute résolution)");
@@ -428,6 +447,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
 
         ctx.Journal("Shift+molette : défilement horizontal natif — non simulable par RaiseEvent (état clavier réel), à confirmer visuellement au run.");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -527,6 +547,13 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
     // environnemental, pas une régression. Seuil
     // conservé ; re-mesure Release isolée au round 5
     // si le brut reste marginal.
+    // Audit SeuilLentMs 2026-12-06 (complément) : Lent
+    // récents 3 072 ms (journal 20261206-084834) au-delà du
+    // brut du round 4 — la justification par le facteur
+    // journal ne suffit plus. Coût dominant à nommer au
+    // prochain run : chronos par phase (surligneur, couleur
+    // de texte, Échap palette) ajoutés ci-dessous. Seuil
+    // 2 000 conservé en attendant cette mesure.
     public override long SeuilLentMs => 2000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Surlignage et couleur de texte : plage capturée, recoloration, Échap";
@@ -542,6 +569,16 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -632,6 +669,7 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
         Exiger(FondSelection() == Colors.Yellow,
             $"Après fermeture : fond relu {FondSelection()}, attendu Yellow toujours appliqué");
 
+        ChronoAudit("Surligneur (plage capturée, recoloration)");
         // Couleur de texte : itérations sur la même sélection.
         BasculerPopup("BasculerPopupCouleurTexte");
         await ctx.PomperAsync();
@@ -644,6 +682,7 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
         Exiger(CouleurSelection() == Colors.Blue,
             $"Couleur texte itérée : relu {CouleurSelection()}, attendu Blue (même plage)");
 
+        ChronoAudit("Couleur de texte (itérations même sélection)");
         // Échap dans la palette : restaure la couleur d'ouverture
         // (bleu ici : couleur de la sélection à l'ouverture de la
         // 2e session ci-dessous).
@@ -665,6 +704,7 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
             $"Échap palette : couleur relue {CouleurSelection()}, attendu Blue restauré (couleur d'ouverture)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -681,6 +721,14 @@ public sealed class Txt16RechercheBascule : ScenarioBase
     // environnemental, pas une régression. Seuil
     // conservé ; re-mesure Release isolée au round 5
     // si le brut reste marginal.
+    // Audit SeuilLentMs 2026-12-06 (complément) : Lent
+    // récents 3 418 ms (journal 20261206-084834) au-delà du
+    // brut du round 4 — la justification par le facteur
+    // journal ne suffit plus. Coût dominant à nommer au
+    // prochain run : chronos par phase (bascule, recherche
+    // source, FindNext hors écran, recherche en aperçu)
+    // ajoutés ci-dessous. Seuil 2 000 conservé en
+    // attendant cette mesure.
     public override long SeuilLentMs => 2000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Recherche (hamburger 400 px, aperçu, hors écran, Entrée) et bascule Source/Aperçu";
@@ -696,6 +744,16 @@ public sealed class Txt16RechercheBascule : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -755,6 +813,7 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         Exiger(boite.Selection.Text == "cible" && boite.Selection.Start.CompareTo(premiere) > 0,
             "Entrée recherche : la sélection n'a pas avancé à l'occurrence suivante");
 
+        ChronoAudit("Bascule + recherche source (frappe, Entrée)");
         // Occurrence hors écran amenée à l'écran : FindNext en
         // boucle jusqu'à la dernière, le défilement suit.
         double offsetAvant = boite.VerticalOffset;
@@ -764,6 +823,7 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         Exiger(boite.VerticalOffset > offsetAvant,
             $"Occurrence hors écran : offset {boite.VerticalOffset}, attendu > {offsetAvant} (amenée à l'écran)");
 
+        ChronoAudit("FindNext ×6 (occurrence hors écran)");
         // Recherche en aperçu Markdown : sélection dans le rendu.
         rtb.MarkdownPreview = true;
         await ctx.PomperAsync();
@@ -777,6 +837,7 @@ public sealed class Txt16RechercheBascule : ScenarioBase
             $"Recherche en aperçu : trouvé {trouve}, sélection « {apercu.Selection.Text} », attendu « cible » dans le texte rendu");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -943,6 +1004,12 @@ public sealed class Txt18FrappeCompteurs : ScenarioBase
         "indépendant après la rafale (compteurs incrémentaux v58), durée de la rafale bornée.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : rafale de 300
+    // insertions + 100 effacements mesurée 2 123-3 760 ms
+    // (dominant : édition incrémentale sur ~100 000
+    // caractères, compteurs recalculés) ; total max
+    // 4 650 ms. Seuil 20 000 sans mesure à l'appui (×4,3
+    // le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1017,6 +1084,12 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
         "Collage de 1000 tags : un seul rebuild perceptible (durée bornée).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : dominant par
+    // construction — 30 s de repos surveillé (taille
+    // stable, aucun LayoutUpdated) + collage de 1 000 tags
+    // mesuré 1 567-6 963 ms ; totaux 32 708-42 235 ms.
+    // Seuil 60 000 = construction + collage + marge,
+    // justifié.
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1393,6 +1466,12 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
     // le facteur journal fin de run (x1,36), ajusté
     // ~2 022 ms. Seuil 2 500 = ajusté + marge ~24 %, à
     // resserrer après mitigation du journal écran.
+    // Audit SeuilLentMs 2026-12-06 (complément) : attentes
+    // délibérées 650 ms par construction (8 × 80-100 ms) ;
+    // totaux 1 149-2 750 ms. Coût dominant du solde à
+    // nommer au prochain run : chronos par phase (INPC à
+    // chaud, recyclage au défilement, chemins piégés)
+    // ajoutés ci-dessous. Seuil 2 500 conservé.
     public override long SeuilLentMs => 2500;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ItemBadgeTextPath : INPC à chaud, recyclage, chemin imbriqué, getter piégé";
@@ -1407,6 +1486,16 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -1476,6 +1565,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
         Exiger(Pastille(0) == "D0",
             $"Chemin imbriqué Detail.Texte : pastille {Pastille(0)}, attendu D0");
 
+        ChronoAudit("Initial + INPC à chaud + recyclage + chemin imbriqué");
         // Getter piégé : pastille cachée, pas de crash.
         liste.ItemBadgeTextPath = "Badge";
         liste.ItemsSource = new List<object> { new Val38Piege(), new Val38Film { Titre = "Sain", Badge = "OK" } };
@@ -1487,6 +1577,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
         Exiger(Pastille(1) == "OK",
             $"Getter piégé : pastille saine {Pastille(1)}, attendu OK");
 
+        ChronoAudit("Getter piégé");
         // Chemin vide : aucune pastille (pas le ToString de l'item).
         liste.ItemsSource = films;
         liste.ItemBadgeTextPath = "";
@@ -1496,6 +1587,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
         Exiger(Pastille(0) == null,
             $"Chemin « \"\" » : pastille {Pastille(0)}, attendu aucune (v58 : chemin vide normalisé)");
 
+        ChronoAudit("Chemin vide");
         // ItemsSource remplacé : pastilles du nouvel ensemble.
         liste.ItemBadgeTextPath = "Badge";
         liste.ItemsSource = new List<Val38Film> { new() { Titre = "Remplacé", Badge = "R1" } };
@@ -1505,6 +1597,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
             $"ItemsSource remplacé : pastille {Pastille(0)}, attendu R1");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 

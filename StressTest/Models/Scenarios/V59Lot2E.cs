@@ -512,6 +512,20 @@ public sealed class Sec24AllowXamlPaste : ScenarioBase
 // =====================================================================
 // SEC-25 — Plafonds de taille : géants refusés, 1M accepté
 // =====================================================================
+// Écouteur Trace du filet SEC-25 : compte les
+// TraceWarning de refus plain (observabilité).
+internal sealed class EcouteurTraceSec25 : System.Diagnostics.TraceListener
+{
+    public int Avertissements;
+    public override void Write(string? message) { }
+    public override void WriteLine(string? message) { }
+    public override void TraceEvent(System.Diagnostics.TraceEventCache? eventCache, string source,
+        System.Diagnostics.TraceEventType eventType, int id, string? format, params object?[]? args)
+    {
+        if (eventType == System.Diagnostics.TraceEventType.Warning) Avertissements++;
+    }
+}
+
 public sealed class Sec25PlafondsCollage : ScenarioBase
 {
     public override string Id => "SEC-25";
@@ -521,19 +535,45 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
     public override string Description =>
         "Texte de 10 000 001 caractères (plafond + 1) : refusé vite, document borné. RTF de 20 000 001 " +
         "caractères + texte : repli texte brut. Texte de 1 000 000 caractères : accepté (borne exacte " +
-        "prouvée en console, TestsPastePolicy).";
+        "prouvée en console, TestsPastePolicy). Événement PasteRefused (nouveau v59) : levé exactement " +
+        "une fois par refus entier (raison et tailles vérifiées), jamais sur un collage accepté, un " +
+        "repli assaini ou la troncature native d'un champ plain.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : refus du texte
+    // 10M+1 mesuré 0-21 ms (plafond avant parse) ; collage
+    // accepté de 1M mesuré 1 181-2 084 ms (dominant :
+    // insertion + layout de 1M de caractères) ; total max
+    // 4 103 ms. Le solde (RTF géant, surfaces secondaires)
+    // est nommé par les chronos ci-dessous. Seuil 60 000
+    // sans mesure à l'appui (×15 le max) : signalé,
+    // conservé comme garde.
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var sauvegarde = SecEAide.SauvegarderPressePapiers();
         try
         {
             (RichTextBoxCustom rtb, Controls.RichTextBox interne) =
                 await SecEAide.CreerAsync(ctx, "DEBUT");
             string avant = SecEAide.TexteNormalise(rtb);
+
+            // PasteRefused (nouveau v59) : exactement un
+            // événement par refus entier, aucun sur un
+            // collage accepté ou un repli assaini.
+            var refusEvenements = new List<PasteRefusedEventArgs>();
+            rtb.PasteRefused += (s, e) => refusEvenements.Add(e);
 
             var geant = new DataObject();
             geant.SetData(DataFormats.UnicodeText, new string('a', 10_000_001));
@@ -546,6 +586,13 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
                 "Texte géant : document borné, rien collé");
             ctx.Verifier(duree < 10000,
                 $"Texte géant : refus trop lent ({duree} ms), gel suspect.");
+            ctx.VerifierEgal(1, refusEvenements.Count,
+                "Texte géant : PasteRefused attendu exactement une fois");
+            ctx.Verifier(refusEvenements[0].Reason == PasteRefusedReason.GlobalLimit
+                && refusEvenements[0].AttemptedLength == 10_000_001
+                && refusEvenements[0].Capacity == 10_000_000
+                && !refusEvenements[0].IsDragDrop,
+                $"Texte géant : détail PasteRefused inattendu ({refusEvenements[0].Reason}, {refusEvenements[0].AttemptedLength}, {refusEvenements[0].Capacity})");
 
             var rtfGeant = new DataObject();
             rtfGeant.SetData(DataFormats.Rtf,
@@ -555,6 +602,7 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
             interne.Paste();
             await ctx.PomperAsync();
             string apresRtf = SecEAide.TexteNormalise(rtb);
+            ChronoAudit("Refus texte 10M+1 (chrono fin ci-dessus)");
             ctx.Journal($"RTF géant : longueur document {apresRtf.Length}, repli présent : {apresRtf.Contains("repli-texte")}");
             ctx.Verifier(apresRtf.Contains("repli-texte"),
                 "RTF géant : repli sur le texte brut attendu.");
@@ -562,6 +610,8 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
                 "RTF géant : le contenu RTF ne doit pas entrer.");
             ctx.Verifier(apresRtf.Length < avant.Length + 100,
                 "RTF géant : document borné.");
+            ctx.VerifierEgal(1, refusEvenements.Count,
+                "RTF géant : le repli assaini ne doit pas lever PasteRefused");
 
             int longueurAvant = rtb.Text.Length;
             var mega = new DataObject();
@@ -576,7 +626,25 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
             ctx.Journal($"1M accepté : Text {rtb.Text.Length} caractères (+{rtb.Text.Length - longueurAvant}), {dureeMega} ms");
             ctx.VerifierEgal(longueurAvant + 1_000_000, rtb.Text.Length,
                 "Texte 1M : doit coller intégralement");
+            ctx.VerifierEgal(1, refusEvenements.Count,
+                "Texte 1M accepté : aucun PasteRefused attendu");
 
+            // XAML seul (AllowXamlPaste=false) : refus entier
+            // FormatRefused, document inchangé.
+            string texteAvantXaml = SecEAide.TexteNormalise(rtb);
+            var xamlSeul = new DataObject();
+            xamlSeul.SetData(DataFormats.Xaml, SecEAide.XamlHostile);
+            await SecEAide.PoserPressePapiersAsync(ctx, xamlSeul);
+            interne.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(texteAvantXaml, SecEAide.TexteNormalise(rtb),
+                "XAML seul : document modifié malgré le refus");
+            ctx.VerifierEgal(2, refusEvenements.Count,
+                "XAML seul : PasteRefused attendu exactement une fois");
+            ctx.Verifier(refusEvenements[1].Reason == PasteRefusedReason.FormatRefused,
+                $"XAML seul : raison {refusEvenements[1].Reason}, attendu FormatRefused");
+
+            ChronoAudit("RTF géant + collage 1M accepté (chrono fin ci-dessus)");
             // Surfaces plain secondaires (2026-12-05, famille
             // TPL-10) : le Pasting de la partie éditable de la
             // combo taille bouillonne jusqu'au RichTextBoxCustom,
@@ -597,11 +665,177 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
             await ctx.PomperAsync();
             ctx.VerifierEgal(tailleAvant, champTaille.Text,
                 "Combo taille : collage > plafond refusé (plafond surfaces plain)");
+            ctx.VerifierEgal(3, refusEvenements.Count,
+                "Combo taille : PasteRefused attendu sur le refus de capacité");
+            ctx.Verifier(refusEvenements[2].Reason == PasteRefusedReason.FieldCapacity
+                && refusEvenements[2].Capacity == 10,
+                $"Combo taille : détail inattendu ({refusEvenements[2].Reason}, capacité {refusEvenements[2].Capacity})");
+
+            // Capacité exacte + sélection partielle + refus
+            // observable (re-vérification 2026-12-06) : la
+            // combo taille a MaxLength=10. Collage de 10 =
+            // accepté ; 11 = refusé en entier (pas tronqué) ;
+            // sélection de 4 remplacée par 4 = accepté
+            // (résultat 10), par 5 = refusé. Chaque refus
+            // laisse un TraceWarning (observabilité : sans
+            // lui, refus et presse-papiers vide sont
+            // indiscernables pour le consommateur).
+            var ecouteur = new EcouteurTraceSec25();
+            System.Diagnostics.Trace.Listeners.Add(ecouteur);
+            try
+            {
+                champTaille.Text = string.Empty;
+                var dix = new DataObject();
+                dix.SetData(DataFormats.UnicodeText, new string('e', 10));
+                await SecEAide.PoserPressePapiersAsync(ctx, dix);
+                champTaille.Focus();
+                champTaille.Paste();
+                await ctx.PomperAsync();
+                ctx.VerifierEgal(new string('e', 10), champTaille.Text,
+                    "Combo taille : collage de 10 (capacité exacte) accepté");
+                ctx.VerifierEgal(3, refusEvenements.Count,
+                    "Combo taille : le collage accepté ne lève pas PasteRefused");
+                var onze = new DataObject();
+                onze.SetData(DataFormats.UnicodeText, new string('f', 11));
+                await SecEAide.PoserPressePapiersAsync(ctx, onze);
+                champTaille.SelectAll();
+                champTaille.Paste();
+                await ctx.PomperAsync();
+                ctx.VerifierEgal(new string('e', 10), champTaille.Text,
+                    "Combo taille : collage de 11 sur sélection totale refusé en entier (résultat 11 > 10)");
+                ctx.VerifierEgal(4, refusEvenements.Count,
+                    "Combo taille : PasteRefused attendu sur le collage de 11");
+                ctx.Verifier(refusEvenements[3].Reason == PasteRefusedReason.FieldCapacity
+                    && refusEvenements[3].AttemptedLength == 11
+                    && refusEvenements[3].Capacity == 10,
+                    $"Combo taille : détail 11 inattendu ({refusEvenements[3].Reason}, {refusEvenements[3].AttemptedLength}, {refusEvenements[3].Capacity})");
+                champTaille.Select(2, 4);
+                var quatre = new DataObject();
+                quatre.SetData(DataFormats.UnicodeText, "GGGG");
+                await SecEAide.PoserPressePapiersAsync(ctx, quatre);
+                champTaille.Paste();
+                await ctx.PomperAsync();
+                ctx.VerifierEgal("eeGGGGeeee", champTaille.Text,
+                    "Combo taille : sélection de 4 remplacée par 4 acceptée (résultat 10)");
+                champTaille.Select(2, 4);
+                var cinq = new DataObject();
+                cinq.SetData(DataFormats.UnicodeText, "HHHHH");
+                await SecEAide.PoserPressePapiersAsync(ctx, cinq);
+                champTaille.Paste();
+                await ctx.PomperAsync();
+                ctx.Verifier(champTaille.Text.Contains("GGGG") && !champTaille.Text.Contains("HHHHH"),
+                    $"Combo taille : sélection de 4 remplacée par 5 refusée (résultat 11), texte [{champTaille.Text}]");
+                ctx.VerifierEgal(5, refusEvenements.Count,
+                    "Combo taille : PasteRefused attendu sur le remplacement par 5 (et aucun sur le 4 accepté)");
+                ctx.Verifier(refusEvenements[4].Reason == PasteRefusedReason.FieldCapacity
+                    && refusEvenements[4].AttemptedLength == 11
+                    && refusEvenements[4].Capacity == 10,
+                    $"Combo taille : détail 5 inattendu ({refusEvenements[4].Reason}, {refusEvenements[4].AttemptedLength}, {refusEvenements[4].Capacity})");
+                ctx.Verifier(ecouteur.Avertissements >= 2,
+                    $"Refus plain observables : {ecouteur.Avertissements} TraceWarning(s), attendu >= 2 (collages de 11 et de 5)");
+
+                // Retours de ligne mono-ligne (re-vérification
+                // 2026-12-06) : la mesure brute refusait
+                // « ab\r\ncd » (6) sur un champ de 6/10 alors
+                // que le natif retire les retours avant
+                // MaxLength (efficace 4, résultat 10). Le filet
+                // prouve l'absence de sur-refus et journalise
+                // le filtrage natif réel.
+                champTaille.Text = "123456";
+                champTaille.CaretIndex = 6;
+                var retours = new DataObject();
+                retours.SetData(DataFormats.UnicodeText, "ab\r\ncd");
+                await SecEAide.PoserPressePapiersAsync(ctx, retours);
+                champTaille.Focus();
+                champTaille.Paste();
+                await ctx.PomperAsync();
+                ctx.Journal($"Collage retours mono-ligne : texte [{champTaille.Text}] longueur {champTaille.Text.Length}");
+                ctx.Verifier(champTaille.Text != "123456" && champTaille.Text.Length <= 10
+                    && champTaille.Text.Contains("ab") && champTaille.Text.Contains("cd"),
+                    $"Combo taille : collage avec retours refusé à tort (mesure brute), texte [{champTaille.Text}]");
+                ctx.VerifierEgal(5, refusEvenements.Count,
+                    "Combo taille : le collage avec retours accepté ne lève pas PasteRefused");
+
+                // Déplacement interne (re-vérification
+                // 2026-12-06) : glisser la sélection dans le
+                // même champ déduit la sélection source —
+                // PreviewDrop synthétique Move avec le texte
+                // de la sélection accepté, dépôt externe de
+                // même longueur refusé.
+                champTaille.Text = "0123456789";
+                champTaille.Select(0, 5);
+                var donneesMove = new DataObject();
+                donneesMove.SetData(DataFormats.UnicodeText, "01234");
+                // DragEventArgs n'a pas de constructeur public :
+                // helper SecEAide (constructeur interne WPF).
+                var argsMove = SecEAide.CreerDragEventArgs(donneesMove, champTaille,
+                    new Point(1, 1), DragDropEffects.Move | DragDropEffects.Copy);
+                argsMove.RoutedEvent = UIElement.PreviewDropEvent;
+                argsMove.Effects = DragDropEffects.Move;
+                champTaille.RaiseEvent(argsMove);
+                await ctx.PomperAsync();
+                ctx.Verifier(argsMove.Effects != DragDropEffects.None,
+                    "Combo taille : déplacement interne refusé à tort (sélection source non déduite)");
+                var donneesExterne = new DataObject();
+                donneesExterne.SetData(DataFormats.UnicodeText, "ZZZZZ");
+                var argsExterne = SecEAide.CreerDragEventArgs(donneesExterne, champTaille,
+                    new Point(1, 1), DragDropEffects.Copy);
+                argsExterne.RoutedEvent = UIElement.PreviewDropEvent;
+                argsExterne.Effects = DragDropEffects.Copy;
+                champTaille.RaiseEvent(argsExterne);
+                await ctx.PomperAsync();
+                ctx.Verifier(argsExterne.Effects == DragDropEffects.None,
+                    "Combo taille : dépôt externe dépassant la capacité accepté (10 + 5 > 10)");
+                ctx.VerifierEgal(6, refusEvenements.Count,
+                    "Combo taille : PasteRefused attendu sur le dépôt externe (et aucun sur le déplacement interne)");
+                ctx.Verifier(refusEvenements[5].IsDragDrop
+                    && refusEvenements[5].Reason == PasteRefusedReason.FieldCapacity,
+                    $"Combo taille : détail dépôt inattendu ({refusEvenements[5].Reason}, dépôt {refusEvenements[5].IsDragDrop})");
+            }
+            finally
+            {
+                System.Diagnostics.Trace.Listeners.Remove(ecouteur);
+            }
+
+            // Champ plain autonome (PasteRefused, nouveau
+            // v59) : le refus du plafond global lève
+            // l'événement sur le contrôle (GlobalLimit, une
+            // fois) ; un collage accepté et la troncature
+            // native à MaxLength (parité TextBox) ne lèvent
+            // rien.
+            var champPlain = new TextBoxCustom { Width = 260, MaxLength = 10 };
+            var refusPlain = new List<PasteRefusedEventArgs>();
+            champPlain.PasteRefused += (s, e) => refusPlain.Add(e);
+            ctx.Zone.Children.Add(champPlain);
+            await ctx.PomperAsync();
+            champPlain.Focus();
+            await SecEAide.PoserPressePapiersAsync(ctx, geant);
+            champPlain.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(1, refusPlain.Count,
+                "TextBox plain : refus global sans PasteRefused (ou levé plus d'une fois)");
+            ctx.Verifier(refusPlain[0].Reason == PasteRefusedReason.GlobalLimit
+                && refusPlain[0].AttemptedLength == 10_000_001
+                && refusPlain[0].Capacity == 10_000_000
+                && !refusPlain[0].IsDragDrop,
+                $"TextBox plain : détail inattendu ({refusPlain[0].Reason}, {refusPlain[0].AttemptedLength}, {refusPlain[0].Capacity})");
+            ctx.VerifierEgal(string.Empty, champPlain.Text,
+                "TextBox plain : texte géant collé malgré le refus");
+            var vingt = new DataObject();
+            vingt.SetData(DataFormats.UnicodeText, new string('g', 20));
+            await SecEAide.PoserPressePapiersAsync(ctx, vingt);
+            champPlain.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(10, champPlain.Text.Length,
+                "TextBox plain : troncature native à MaxLength attendue (parité TextBox)");
+            ctx.VerifierEgal(1, refusPlain.Count,
+                "TextBox plain : la troncature native ne doit pas lever PasteRefused");
         }
         finally
         {
             SecEAide.RestaurerPressePapiers(sauvegarde);
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -720,10 +954,28 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
         "et image collés. F : RTF \\object — refusé, repli texte.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 17-2 184 ms (sections A-F : repli natif,
+    // INCLUDEPICTURE, PNG bombe, imbriqué, metafile,
+    // object). Dominant à nommer au prochain run : chronos
+    // par section ajoutés ci-dessous. Seuil 60 000 sans
+    // mesure à l'appui (×27 le max) : signalé à l'audit,
+    // conservé comme garde (les refus sont bornés par les
+    // plafonds avant tout décodage).
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var sauvegarde = SecEAide.SauvegarderPressePapiers();
         try
         {
@@ -754,6 +1006,7 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
                 "Repli natif : document borné.");
             rtb.AllowXamlPaste = false;
 
+            ChronoAudit("A. Repli natif (paquet invalide + Xaml géant)");
             // B. INCLUDEPICTURE : le RTF est refusé, repli texte,
             // aucune image (donc aucun téléchargement).
             var include = new DataObject();
@@ -770,6 +1023,7 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
             ctx.Verifier(!SecEAide.ContientImage(interne.Document),
                 "INCLUDEPICTURE : aucune image ne doit entrer (aucun téléchargement).");
 
+            ChronoAudit("B. INCLUDEPICTURE refusé");
             // C. PNG bombe : en-tête 50000x50000, données tronquées.
             var bombe = new DataObject();
             bombe.SetData(DataFormats.Rtf,
@@ -784,6 +1038,7 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
             ctx.Verifier(!SecEAide.ContientImage(interne.Document),
                 "PNG bombe : aucune image ne doit entrer.");
 
+            ChronoAudit("C. PNG bombe refusé");
             // D. RichTextBox imbriqué dans un Document externe :
             // même politique complète que l'éditeur principal.
             var imbrique = new Controls.RichTextBox { Width = 200, Height = 60 };
@@ -804,6 +1059,7 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
                 && !SecEAide.ContientBoutonPwn(ctx),
                 "Imbriqué : aucun XAML ne doit entrer dans le RichTextBox imbriqué.");
 
+            ChronoAudit("D. RichTextBox imbriqué");
             // E. \\wmetafile sous le plafond (décision D2,
             // 2026-12-05) : en-tête placeable 1440x1440 à
             // 1440/inch = 96x96 DIP, rectangle WMF minimal.
@@ -829,6 +1085,7 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
             ctx.Verifier(SecEAide.ContientImage(interne.Document),
                 "\\wmetafile sous plafond : l'image doit entrer.");
 
+            ChronoAudit("E. wmetafile sous plafond");
             // F. \\object : toujours refusé (objet OLE), repli
             // texte, le texte du RTF ne colle pas.
             var objet = new DataObject();
@@ -849,5 +1106,6 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
         {
             SecEAide.RestaurerPressePapiers(sauvegarde);
         }
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }

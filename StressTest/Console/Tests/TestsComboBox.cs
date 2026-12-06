@@ -831,4 +831,68 @@ public static class TestsComboBox
         Cadre.VerifierEgal(0, temoinRetrait.SelectedIndex,
             "Remplacement après retrait même référence : première égale (occurrence disparue inconnaissable)");
     }
+
+    // IList hostile : Count énorme, indexeur qui rend des items.
+    private sealed class ListeEnorme : System.Collections.IList
+    {
+        public int Count => int.MaxValue;
+        public object? this[int index] { get => "item-" + index; set => throw new NotSupportedException(); }
+        public bool IsFixedSize => true;
+        public bool IsReadOnly => true;
+        public bool IsSynchronized => false;
+        public object SyncRoot => this;
+        public int Add(object? value) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Contains(object? value) => false;
+        public void CopyTo(Array array, int index) => throw new NotSupportedException();
+        public System.Collections.IEnumerator GetEnumerator() => throw new NotSupportedException();
+        public int IndexOf(object? value) => -1;
+        public void Insert(int index, object? value) => throw new NotSupportedException();
+        public void Remove(object? value) => throw new NotSupportedException();
+        public void RemoveAt(int index) => throw new NotSupportedException();
+    }
+
+    private sealed class SourceInfinie : System.Collections.IEnumerable
+    {
+        public System.Collections.IEnumerator GetEnumerator()
+        {
+            int i = 0;
+            while (true) yield return "infini-" + i++;
+        }
+    }
+
+    // Re-vérification cycle de vie/hostiles 2026-12-06 :
+    // MaterializeItems n'avait aucun plafond — une IList à
+    // Count énorme ou un énumérateur infini gelait le thread
+    // UI (le try/catch n'attrape ni le gel ni l'OOM). Plafond
+    // 100 000 (miroir SuggestionFilterHelper) : la
+    // matérialisation se termine et la sélection reste
+    // cohérente sur les items bornés.
+    public static void Test_Combo_MaterialisationPlafond()
+    {
+        Cadre.VerifierEgal(100_000, ComboSyncSim.MaxItemsMaterialises, "Plafond de matérialisation 100 000");
+
+        var simEnorme = new ComboSyncSim();
+        var chrono = System.Diagnostics.Stopwatch.StartNew();
+        simEnorme.ChangerCollection(new ListeEnorme());
+        chrono.Stop();
+        Cadre.Verifier(chrono.ElapsedMilliseconds < 10000,
+            $"Source IList Count=int.MaxValue : matérialisation bornée ({chrono.ElapsedMilliseconds} ms)");
+        simEnorme.OnSelectedIndexChangedInternal(99999);
+        Cadre.VerifierEgal("item-99999", simEnorme.SelectedItem,
+            "Source énorme : dernier item borné sélectionnable");
+        simEnorme.OnSelectedIndexChangedInternal(100000);
+        Cadre.VerifierEgal(-1, simEnorme.SelectedIndex,
+            "Source énorme : index au-delà du plafond = aucune sélection (parité native, pas de clamp)");
+
+        var simInfinie = new ComboSyncSim();
+        chrono.Restart();
+        simInfinie.ChangerCollection(new SourceInfinie());
+        chrono.Stop();
+        Cadre.Verifier(chrono.ElapsedMilliseconds < 10000,
+            $"Source énumérateur infini : matérialisation bornée ({chrono.ElapsedMilliseconds} ms)");
+        simInfinie.OnSelectedIndexChangedInternal(0);
+        Cadre.VerifierEgal("infini-0", simInfinie.SelectedItem,
+            "Source infinie : premier item sélectionnable après bornage");
+    }
 }

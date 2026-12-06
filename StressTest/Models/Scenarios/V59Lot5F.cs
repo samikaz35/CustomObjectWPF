@@ -435,8 +435,29 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         "La popup couleur s'ouvre depuis PART_BtnCouleurTexte, le picker recolore la " +
         "sélection et la barre de couleur, la fermeture réduit la sélection.";
 
+    // Audit SeuilLentMs 2026-12-06 : seuil explicite
+    // (le défaut de 2 000 ms est incompatible par
+    // construction). Dominant mesuré et inhérent : 4
+    // fenêtres de stabilité (établissement jusqu'à 750 ms
+    // de constance + 1 500 ms assertées chacune) + témoin
+    // caret 1 800 ms, soit un plancher de ~10 800 ms ;
+    // totaux mesurés 8 672-13 440 ms. Seuil 15 000 = max
+    // mesuré + marge ~12 % ; les chronos par stabilité
+    // ci-dessous nomment chaque fenêtre au prochain run.
+    public override long SeuilLentMs => 15000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -604,6 +625,7 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         // Stabilité à 900 px avant toute popup (gel L5F-04
         // round 2) : le layout doit être au repos.
         await VerifierStabilite("stabilité 900 px");
+        ChronoAudit("Stabilité 900 px (établissement + 1 500 ms assertées)");
 
         // Recherche à 900 px : ancrée sur le bouton.
         Lot5FAide.Invoquer(btnRecherche);
@@ -628,6 +650,7 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         Exiger(debordement.Children.Contains(btnRecherche),
             "320 px : PART_BtnRecherche absent du menu hamburger (prémisse du réancrage)");
         await VerifierStabilite("stabilité 320 px");
+        ChronoAudit("Recherche 900 px + stabilité 320 px");
         Lot5FAide.Invoquer(hamburger);
         await ctx.AttendreAsync(60);
         Exiger(popupDebordement.IsOpen, "320 px : menu hamburger fermé après invocation du hamburger");
@@ -673,10 +696,12 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         Exiger(ReferenceEquals(popupCouleur.PlacementTarget, btnCouleur),
             "Couleur : PlacementTarget différent de PART_BtnCouleurTexte");
         await VerifierStabilite("stabilité couleur ouverte");
+        ChronoAudit("Recherche 320 px + couleur ouverte + stabilité");
         picker.SelectedColor = Colors.Red;
         await ctx.PomperAsync();
         Etape("couleur appliquée");
         await VerifierStabilite("stabilité couleur appliquée");
+        ChronoAudit("Couleur appliquée + stabilité");
         object avantPlan = interne.Selection.GetPropertyValue(TextElement.ForegroundProperty);
         Exiger(avantPlan is SolidColorBrush pinceau && pinceau.Color == Colors.Red,
             $"Couleur appliquée : avant-plan relu {avantPlan}, attendu rouge");
@@ -722,6 +747,7 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
 
         ctx.Journal("L5F-04 : popups recherche/couleur ancrées et fonctionnelles vérifiées.");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 

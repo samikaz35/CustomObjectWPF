@@ -412,4 +412,44 @@ public static class TestsMoletteBadge
         var r6 = MoletteBadgeExtrait.RayonBarreEffectif(true, specifique, false, carre);
         Cadre.VerifierPresque(2, r6.HautGauche, 1e-9, "scrollbar posée seule : elle s'applique");
     }
+    // Décision 17 (v59) : index cible d'un cran de molette
+    // fermé + focusé, parité SelectNext/SelectPrev du ComboBox
+    // WPF (sources dotnet/wpf) : Delta < 0 = suivant, Delta > 0
+    // = précédent, borné sans rebouclage ; sans sélection, bas =
+    // premier, haut = rien (asymétrie native). Déviation
+    // documentée : Delta = 0 -> rien (le natif choisit le
+    // précédent via sa branche « sinon » ; VAL-34 : Delta 0 ne
+    // change rien).
+    public static void Test_Molette_IndexCibleCombo()
+    {
+        Cadre.VerifierEgal(6, MoletteBadgeExtrait.IndexCibleMolette(5, 30, -120), "bas depuis 5 -> 6 (suivant)");
+        Cadre.VerifierEgal(4, MoletteBadgeExtrait.IndexCibleMolette(5, 30, 120), "haut depuis 5 -> 4 (précédent)");
+        Cadre.VerifierEgal(6, MoletteBadgeExtrait.IndexCibleMolette(5, 30, -1), "Delta fin -1 -> suivant (1 cran minimum)");
+        Cadre.VerifierEgal(4, MoletteBadgeExtrait.IndexCibleMolette(5, 30, 1), "Delta fin +1 -> précédent");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMolette(0, 30, 120), "borne haute : 0 + haut -> rien");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMolette(29, 30, -120), "borne basse : 29 + bas -> rien (pas de rebouclage)");
+        Cadre.VerifierEgal(0, MoletteBadgeExtrait.IndexCibleMolette(-1, 30, -120), "sans sélection + bas -> premier (0)");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMolette(-1, 30, 120), "sans sélection + haut -> rien (asymétrie native)");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMolette(5, 30, 0), "Delta 0 -> rien (déviation documentée)");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMolette(-1, 0, -120), "source vide -> rien");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMolette(0, 1, -120), "un seul élément, bas -> rien");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMolette(0, 1, 120), "un seul élément, haut -> rien");
+        Cadre.VerifierEgal(1, MoletteBadgeExtrait.IndexCibleMolette(0, 2, int.MinValue), "Delta int.MinValue -> suivant, sans débordement");
+        Cadre.VerifierEgal(0, MoletteBadgeExtrait.IndexCibleMolette(1, 2, int.MaxValue), "Delta int.MaxValue -> précédent");
+    }
+
+    // Modèle « ancien » décision 17 : avant le correctif, la
+    // molette fermé + focusé ne changeait jamais la sélection
+    // (aucun handler sur la face) et la page défilait — le modèle
+    // rejoue ce comportement pour prouver l'écart au natif.
+    public static void Test_Molette_IndexCibleComboAncienModele()
+    {
+        static int AncienIndex(int indexActuel, int nombre, int delta) => -1;
+        Cadre.VerifierEgal(-1, AncienIndex(5, 30, -120), "ancien : bas ne changeait rien (page défilait)");
+        Cadre.Verifier(AncienIndex(5, 30, -120) != MoletteBadgeExtrait.IndexCibleMolette(5, 30, -120),
+            "ancien != nouveau sur bas depuis 5 (le correctif change le comportement)");
+        Cadre.VerifierEgal(AncienIndex(0, 30, 120), MoletteBadgeExtrait.IndexCibleMolette(0, 30, 120),
+            "ancien == nouveau à la borne haute (rien dans les deux cas)");
+    }
+
 }

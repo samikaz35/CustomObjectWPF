@@ -189,7 +189,16 @@ public class DatePickerCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(DatePickerCustom),
-            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged));
+            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged, CoerceCornerRadius));
+    // Coercition des coins (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec les
+    // contrôles déjà coercés) : rayons NaN/infinis/négatifs
+    // assainis par BornesSecurite.CoinsSurs.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        return baseValue is CornerRadius coins ? BornesSecurite.CoinsSurs(coins) : baseValue;
+    }
+
 
     // Le rayon change : le clip arrondi du cadre du calendrier
     // suit (v58, item 2). Gardé null : le callback peut rouler
@@ -1092,6 +1101,8 @@ public class DatePickerCustom : Control
         if (d is DatePickerCustom c)
         {
             c.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(c, e.OldValue as string, e.NewValue as string);
         }
     }
 
@@ -1361,6 +1372,9 @@ public class DatePickerCustom : Control
         // Se désactiver calendrier ouvert le referme
         // (re-coercition, parité DatePicker de base).
         if (e.Property == IsEnabledProperty) CoerceValue(IsDropDownOpenProperty);
+        // Ancêtre Collapsed : fermer (voir ColorPickerCustom).
+        if (e.Property == IsVisibleProperty && !(bool)e.NewValue && IsDropDownOpen)
+            SetCurrentValue(IsDropDownOpenProperty, false);
     }
 
     /// <inheritdoc/>
@@ -1605,6 +1619,7 @@ public class DatePickerCustom : Control
     // calendrier qui le détenait.
     private void Popup_Opened(object? sender, EventArgs e)
     {
+        if (_resyncPopupEnCours) return;
         _suiviPopup.DemarrerSuivi();
         // Focus différé façon native (renfort round 5,
         // HORM-09) : synchrone, il échouait quand la
@@ -1615,6 +1630,7 @@ public class DatePickerCustom : Control
 
     private void Popup_Closed(object? sender, EventArgs e)
     {
+        if (_resyncPopupEnCours) return;
         _suiviPopup.ArreterSuivi();
         // Revérification : le focus peut s'orpheliner
         // pendant la fermeture même (HWND détruit).
@@ -1634,14 +1650,34 @@ public class DatePickerCustom : Control
     // DP fermée (fermeture normale, ou fermeture propre du
     // Popup par désactivation/clic extérieur recopiée par
     // la liaison TwoWay) : rien à faire.
+    // Resync en cours : Popup_Closed/Opened ignorent la
+    // bascule technique (voir ColorPickerCustom).
+    private bool _resyncPopupEnCours;
+
     private void ResynchroniserPopup()
     {
         if (!IsDropDownOpen || _calendarPopup == null) return;
         bool connectee = _calendarPopup.Child != null
             && PresentationSource.FromVisual(_calendarPopup.Child) != null;
         if (_calendarPopup.IsOpen && connectee) return;
-        _calendarPopup.SetCurrentValue(Popup.IsOpenProperty, false);
-        _calendarPopup.SetCurrentValue(Popup.IsOpenProperty, true);
+        // Bascule sans battement DP (re-vérification
+        // 2026-12-06) : délier, basculer IsOpen, relier —
+        // IsDropDownOpen ne bouge pas (pas de fermeture/
+        // réouverture parasite, pas de restauration de
+        // date déclenchée par la bascule).
+        _resyncPopupEnCours = true;
+        try
+        {
+            System.Windows.Data.BindingBase? liaison =
+                System.Windows.Data.BindingOperations.GetBinding(_calendarPopup, Popup.IsOpenProperty);
+            if (liaison != null)
+                System.Windows.Data.BindingOperations.ClearBinding(_calendarPopup, Popup.IsOpenProperty);
+            _calendarPopup.IsOpen = false;
+            _calendarPopup.IsOpen = true;
+            if (liaison != null)
+                System.Windows.Data.BindingOperations.SetBinding(_calendarPopup, Popup.IsOpenProperty, liaison);
+        }
+        finally { _resyncPopupEnCours = false; }
     }
 
     // Échap dans le calendrier : ferme sans changer la date
@@ -1894,6 +1930,27 @@ public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as DatePickerCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {

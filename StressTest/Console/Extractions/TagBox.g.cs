@@ -1,21 +1,21 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de TagBoxCustom.cs:1204 le 2026-12-06 — adaptations : plafonds de sécurité (v59, lot 2C : tag 1024, lot 1000 ajouts / 10000 morceaux, total 5000 ; lot 3B : refusés 100000), verbatim.
-// Extrait de TagBoxCustom.cs:1234 le 2026-12-06 — adaptations : verbatim (miroir de présence O(1), v59 lot 2C).
-// Extrait de TagBoxCustom.cs:1247 le 2026-12-06 — adaptations : verbatim.
-// Extrait de TagBoxCustom.cs:1254 le 2026-12-06 — adaptations : verbatim.
-// Extrait de TagBoxCustom.cs:1266 le 2026-12-06 — adaptations : verbatim (présence O(1) + filet de resynchronisation).
-// Extrait de TagBoxCustom.cs:1300 le 2026-12-06 — adaptations : verbatim sauf visibilité (rognage par indices + longueur max, v59 lots 2C/3B : aucun candidat géant matérialisé).
-// Extrait de TagBoxCustom.cs:1334 le 2026-12-06 — adaptations : verbatim sauf visibilité (MaxTags borné au plafond total).
-// Extrait de TagBoxCustom.cs:1343 le 2026-12-06 — adaptations : verbatim sauf visibilité (plages des morceaux sans matérialisation, v59 lot 3B : bornage avant allocation).
-// Extrait de TagBoxCustom.cs:1370 le 2026-12-06 — adaptations : verbatim sauf visibilité (découpage paresseux borné, v59 lot 2C : même résultat que Split, sans le tableau complet ; réimplémenté sur DecouperEnPlages au lot 3B).
-// Extrait de TagBoxCustom.cs:1486 le 2026-12-06 — adaptations : verbatim sauf visibilité (texte de pastille plafonné).
-// Extrait de TagBoxCustom.cs:1383 le 2026-12-06 — adaptations : verbatim sauf visibilité (séparateur du candidat de collage virtuel, v59 lot 3B).
-// Extrait de TagBoxCustom.cs:1407 le 2026-12-06 — adaptations : verbatim sauf visibilité (morceaux du collage bornés avant allocation, v59 lot 3B : candidat jamais matérialisé).
-// Extrait de TagBoxCustom.cs:2010 le 2026-12-06 — adaptations : corps UI TryAddTagCore (TPL-10 : le TryAddTag public renvoie en synchrone sur le Dispatcher ; le simulateur n'a pas de Dispatcher, il extrait le corps UI) + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58). Le renvoi inter-thread est prouvé par le scénario harnais TPL-10.
-// Extrait de TagBoxCustom.cs:2145 le 2026-12-06 — adaptations : corps UI AddTagsFromTextCore (TPL-10, même principe que TryAddTag) : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages.
-// Extrait de TagBoxCustom.cs:2268 le 2026-12-06 — adaptations : corps UI RemoveTagCore (TPL-10, même principe que TryAddTag) + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
+// Extrait de TagBoxCustom.cs:1259 le 2026-12-06 — adaptations : plafonds de sécurité (v59, lot 2C : tag 1024, lot 1000 ajouts / 10000 morceaux, total 5000 ; lot 3B : refusés 100000), verbatim.
+// Extrait de TagBoxCustom.cs:1289 le 2026-12-06 — adaptations : verbatim (miroir de présence O(1), v59 lot 2C).
+// Extrait de TagBoxCustom.cs:1302 le 2026-12-06 — adaptations : verbatim.
+// Extrait de TagBoxCustom.cs:1309 le 2026-12-06 — adaptations : verbatim.
+// Extrait de TagBoxCustom.cs:1321 le 2026-12-06 — adaptations : verbatim (présence O(1) + filet de resynchronisation).
+// Extrait de TagBoxCustom.cs:1355 le 2026-12-06 — adaptations : verbatim sauf visibilité (rognage par indices + longueur max, v59 lots 2C/3B : aucun candidat géant matérialisé).
+// Extrait de TagBoxCustom.cs:1389 le 2026-12-06 — adaptations : verbatim sauf visibilité (MaxTags borné au plafond total).
+// Extrait de TagBoxCustom.cs:1398 le 2026-12-06 — adaptations : verbatim sauf visibilité (plages des morceaux sans matérialisation, v59 lot 3B : bornage avant allocation).
+// Extrait de TagBoxCustom.cs:1425 le 2026-12-06 — adaptations : verbatim sauf visibilité (découpage paresseux borné, v59 lot 2C : même résultat que Split, sans le tableau complet ; réimplémenté sur DecouperEnPlages au lot 3B).
+// Extrait de TagBoxCustom.cs:1541 le 2026-12-06 — adaptations : verbatim sauf visibilité (texte de pastille plafonné).
+// Extrait de TagBoxCustom.cs:1438 le 2026-12-06 — adaptations : verbatim sauf visibilité (séparateur du candidat de collage virtuel, v59 lot 3B).
+// Extrait de TagBoxCustom.cs:1462 le 2026-12-06 — adaptations : verbatim sauf visibilité (morceaux du collage bornés avant allocation, v59 lot 3B : candidat jamais matérialisé).
+// Extrait de TagBoxCustom.cs:2092 le 2026-12-06 — adaptations : corps UI TryAddTagCore (TPL-10 : le TryAddTag public renvoie en synchrone sur le Dispatcher ; le simulateur n'a pas de Dispatcher, il extrait le corps UI) + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58). Le renvoi inter-thread est prouvé par le scénario harnais TPL-10.
+// Extrait de TagBoxCustom.cs:2232 le 2026-12-06 — adaptations : corps UI AddTagsFromTextCore (TPL-10, même principe que TryAddTag) : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages.
+// Extrait de TagBoxCustom.cs:2360 le 2026-12-06 — adaptations : corps UI RemoveTagCore (TPL-10, même principe que TryAddTag) + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
 // Extrait de TagBoxCustom.cs:394 le 2026-12-06 — adaptations : verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).
-// Extrait de TagBoxCustom.cs:3600 le 2026-12-06 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
+// Extrait de TagBoxCustom.cs:3760 le 2026-12-06 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
 // Extrait de TagBoxCustom.cs:277 le 2026-12-06 — adaptations : plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.
 // Extrait de TagBoxCustom.cs:283 le 2026-12-06 — adaptations : verbatim sauf visibilité (watermark plafonné, v59 lot 3B).
 
@@ -44,7 +44,8 @@ public sealed class TagBoxSim
     private bool _rebuildEnAttente;
     private readonly Dictionary<string, int> _miroirTags = new(StringComparer.Ordinal);
     private int _miroirTotal;
-    private bool _tagsAbonnee;
+    // Simulateur sans abonnement INCC : toujours faux, ContientTag reconstruit le miroir (résultats identiques, CS0649 évité par l'initialisation explicite).
+    private bool _tagsAbonnee = false;
     private void RebuildTags() { if (_suspensionsRebuild > 0) { _rebuildEnAttente = true; return; } NombreRebuilds++; }
     // Fin de lot (SEC-18) : les lots du simulateur sont des
     // ajouts en fin seulement (TryAddTag) — la sync

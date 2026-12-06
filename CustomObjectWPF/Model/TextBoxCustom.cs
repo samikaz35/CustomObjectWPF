@@ -725,7 +725,46 @@ public class TextBoxCustom : Controls.TextBox
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
+
+        // Garde de collage/dépôt (re-vérification cycle de
+        // vie/hostiles 2026-12-06) : refus au-delà du plafond
+        // global de texte (CollageTextePlain, Securite.cs).
+        CollageTextePlain.Garder(this, this, PasteRefusedEvent);
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Événements
+
+    /// <summary>
+    /// Se déclenche quand un collage ou un dépôt est refusé EN
+    /// ENTIER par un plafond de la librairie (nouveau v59) :
+    /// plafond global de texte dépassé (e.Reason = GlobalLimit,
+    /// e.AttemptedLength = caractères tentés, e.Capacity = le
+    /// plafond) ou contenu illisible (FormatRefused). Rien n'est
+    /// inséré, le champ est inchangé. La troncature native à
+    /// MaxLength (parité TextBox) ne lève pas cet événement :
+    /// sous le plafond global, coller trop de texte tronque
+    /// comme le TextBox de WPF. Événement de
+    /// geste : non retenu pendant un scope SilentUpdate. Remonte
+    /// (Bubble) : un ancêtre peut l'observer.
+    /// En XAML : PasteRefused="MonChamp_PasteRefused".
+    /// En code : monChamp.PasteRefused += (s, e) => Avertir(e.Reason);
+    /// </summary>
+    public static readonly RoutedEvent PasteRefusedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(PasteRefused),
+            RoutingStrategy.Bubble,
+            typeof(PasteRefusedEventHandler),
+            typeof(TextBoxCustom));
+
+    /// <summary>PasteRefused.</summary>
+    public event PasteRefusedEventHandler PasteRefused
+    {
+        add => AddHandler(PasteRefusedEvent, value);
+        remove => RemoveHandler(PasteRefusedEvent, value);
     }
 
     #endregion
@@ -745,6 +784,8 @@ public class TextBoxCustom : Controls.TextBox
         if (d is TextBoxCustom txt)
         {
             txt.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(txt, e.OldValue as string, e.NewValue as string);
         }
     }
 
@@ -1509,6 +1550,27 @@ public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer, IValueProvider
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as TextBoxCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
 
     /// <inheritdoc/>
     protected override string GetNameCore()

@@ -361,12 +361,15 @@ public class DividerCustom : Separator
     // D5 (audit 2026-12-05) : TextSpacing — NaN reste la
     // sentinelle « automatique », ±infini devient NaN
     // (automatique aussi, pas un Padding infini), négatif
-    // devient 0.
+    // devient 0. Plafond layout (re-vérification cycle de
+    // vie/hostiles 2026-12-06) : un espacement fini extrême
+    // (1e308) des deux côtés donnait un Padding +Infini
+    // rejeté par Measure.
     private static object CoerceTextSpacing(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : double.NaN;
         if (double.IsNaN(v) || double.IsInfinity(v)) return double.NaN;
-        return Math.Max(0, v);
+        return Math.Clamp(v, 0.0, BornesSecurite.TailleLayoutMax);
     }
 
     /// <summary>Espacement entre le texte et les bouts du trait, en px, dans le sens du trait.</summary>

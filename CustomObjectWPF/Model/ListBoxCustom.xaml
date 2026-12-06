@@ -114,7 +114,8 @@
                                                       ScrollBarTrackCornerRadius="{TemplateBinding ScrollBarTrackCornerRadius}"
                                                       ScrollBarArrowBackground="{TemplateBinding ScrollBarArrowBackground}"
                                                       ScrollBarArrowHoverBackground="{TemplateBinding ScrollBarArrowHoverBackground}"
-                                                      ScrollBarArrowForeground="{TemplateBinding ScrollBarArrowForeground}">
+                                                      ScrollBarArrowForeground="{TemplateBinding ScrollBarArrowForeground}"
+                                                      WheelScrollEnabled="{TemplateBinding WheelScrollEnabled}">
                                 <ItemsPresenter/>
                             </local:ScrollViewerCustom>
                             <!-- Texte quand la liste est vide (EmptyText) :

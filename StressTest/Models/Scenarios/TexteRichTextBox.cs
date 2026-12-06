@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Reflection;
 using System.Text;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
 using System.Windows.Controls;
@@ -239,6 +240,11 @@ public sealed class TxtCollageMassif : ScenarioBase
         "variante 1 Mo sur une seule ligne (layout d'un Run géant).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : poses Text mesurées
+    // 12-67 ms ; layouts 204-447 ms (dominant : formatage
+    // du document posé) ; total max 2 413 ms. Seuil 30 000
+    // sans mesure à l'appui (×12 le max) : signalé à
+    // l'audit, conservé comme garde anti-gel.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1455,6 +1461,23 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         // Infobulles fr vs en.
         HashSet<string> Infobulles() => TxtAide.TrouverTous<ToggleButton>(rtb)
             .Select(b => b.ToolTip?.ToString() ?? string.Empty).Where(t => t.Length > 0).ToHashSet();
+        // Noms UIA / infobulles synchrones (résiduels
+        // 2026-12-06) : poser UiLanguage puis lire SANS
+        // pomper doit déjà donner la nouvelle langue — un
+        // client UIA lisant dans la même pile voyait
+        // l'ancien nom quand tout était différé au Render.
+        // Le correcteur, lui, reste coalescé (coût
+        // dominant) : sa Language interne est vérifiée
+        // après pompe plus bas.
+        rtb.UiLanguage = "de";
+        HashSet<string> deImmediat = Infobulles();
+        Exiger(deImmediat.Contains("Fett"),
+            $"Noms immédiats : infobulle « Fett » absente sans pompe [{string.Join(", ", deImmediat)}] (noms UIA différés ?)");
+        ToggleButton? boutonGras = TxtAide.TrouverTous<ToggleButton>(rtb)
+            .FirstOrDefault(b => b.ToolTip?.ToString() == "Fett");
+        Exiger(boutonGras != null && AutomationProperties.GetName(boutonGras) == "Fett",
+            "Noms immédiats : AutomationProperties.Name du bouton Gras pas encore « Fett » sans pompe");
+        await ctx.PomperAsync();
         rtb.UiLanguage = "en";
         await ctx.PomperAsync();
         HashSet<string> en = Infobulles();
@@ -2039,8 +2062,27 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
         "la CONFIRME (texte tapé appliqué, comme IsReadOnly — arbitrage v58 aligné sur la " +
         "sémantique librairie, choix à valider par Samuel) ; retour à true : l'édition refonctionne.";
 
+    // Audit SeuilLentMs 2026-12-06 : seuil par défaut
+    // conservé et explicité. Lent récents 2 364 ms
+    // (journal 20261206-084834) et 2 856 ms (round 5
+    // complet) ; totaux 687-2 856 ms. Coût dominant à
+    // nommer au prochain run : chronos par cycle F2
+    // (ouverture/fermeture de l'éditeur de bloc) ajoutés
+    // ci-dessous. Aucun recalage sans cette mesure.
+    public override long SeuilLentMs => 2000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -2062,6 +2104,7 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
             Exiger(TxtAide.EditeurBloc(rtb) == null, "Échap : éditeur encore ouvert après annulation");
         }
 
+        ChronoAudit("Cycle F2 défaut (ouverture + Échap)");
         // Coupée : F2 sans effet, aperçu et texte intacts.
         rtb.MarkdownBlockEditingEnabled = false;
         await ctx.PomperAsync();
@@ -2073,6 +2116,7 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
         Exiger(TxtAide.TexteApercu(rtb).Contains("Premier paragraphe"),
             "Édition coupée : l'aperçu ne montre plus le premier paragraphe");
 
+        ChronoAudit("Édition coupée (F2 sans effet)");
         // Coupée pendant une édition : CONFIRMÉE (v58). La
         // sémantique librairie (TerminerEditionBloc annuler:false,
         // comme IsReadOnly) applique le texte tapé — l'ancienne
@@ -2097,6 +2141,7 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
             documentConfirme = rtb.Text;
         }
 
+        ChronoAudit("Coupée pendant une édition (confirmation)");
         // Retour à true : tout refonctionne.
         rtb.MarkdownBlockEditingEnabled = true;
         await ctx.PomperAsync();
@@ -2110,6 +2155,7 @@ public sealed class TxtEditionBlocDesactivee : ScenarioBase
         Exiger(rtb.Text == documentConfirme, $"Fin : Text relu « {rtb.Text} », attendu inchangé depuis la confirmation");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 

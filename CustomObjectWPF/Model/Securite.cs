@@ -162,6 +162,76 @@ internal static class BornesSecurite
     }
 
     /// <summary>
+    /// Plafond des tailles de layout issues des DP de taille
+    /// (re-vérification cycle de vie/hostiles 2026-12-06) :
+    /// 100 000 DIP. Les coercitions de taille bornaient le bas
+    /// (Math.Max(0, v)) mais pas le haut : une taille finie
+    /// extrême (double.MaxValue) additionnée à un voisin ou à
+    /// une marge donne +Infini au layout, que UIElement.Measure
+    /// rejette (InvalidOperationException, UIElement.cs:671 —
+    /// même famille que MargeFinie). 100 000 DIP (~26 m) est
+    /// très loin au-delà de tout élément légitime, et la somme
+    /// de quelques tailles plafonnées reste finie.
+    /// </summary>
+    internal const double TailleLayoutMax = 100000.0;
+
+    /// <summary>
+    /// Taille de layout sûre : finie bornée à [0, TailleLayoutMax],
+    /// non finie (NaN, infinis) -> le défaut du contrôle. Même
+    /// forme que les coercitions existantes (Math.Max(0, v) ou
+    /// défaut), plafond haut en plus.
+    /// </summary>
+    internal static double TailleLayout(double valeur, double defaut)
+    {
+        return double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, TailleLayoutMax) : defaut;
+    }
+
+    /// <summary>
+    /// Plafond de texte d'un collage/dépôt dans un champ plain
+    /// (caractères) : même borne que PastePolicy.MaxTextChars du
+    /// RichTextBox (10 M). Au-delà, le collage est refusé en
+    /// entier (CollageTextePlain) : le TextBox natif acceptait
+    /// un texte géant et son layout gelait le thread UI.
+    /// </summary>
+    internal const int MaxCaracteresCollage = 10_000_000;
+
+    /// <summary>
+    /// Coins sûrs (re-vérification cycle de vie/hostiles
+    /// 2026-12-06) : chaque rayon non fini ou négatif -> 0,
+    /// fini borné à TailleLayoutMax. Même politique que les
+    /// RayonSur locaux des contrôles déjà coercés (RA5.8) :
+    /// un CornerRadius NaN posé en code traversait les DP
+    /// non coercées jusqu'aux géométries (ProgressBar :
+    /// RadiusX NaN) ou restait en valeur effective hostile.
+    /// </summary>
+    internal static CornerRadius CoinsSurs(CornerRadius coins)
+    {
+        return new CornerRadius(
+            RayonSur(coins.TopLeft), RayonSur(coins.TopRight),
+            RayonSur(coins.BottomRight), RayonSur(coins.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, TailleLayoutMax) : 0.0;
+
+    /// <summary>
+    /// Épaisseur de bordure sûre : chaque côté non fini ou
+    /// négatif -> 0, fini borné à 10000 (même borne que
+    /// BadgeHelper.CoteBordureSur : une bordure légitime fait
+    /// quelques px ; 1e308 additionné des deux côtés donne
+    /// +Infini au layout, que Measure rejette).
+    /// </summary>
+    internal static Thickness EpaisseurBordureSure(Thickness epaisseur)
+    {
+        return new Thickness(
+            CoteBordureSur(epaisseur.Left), CoteBordureSur(epaisseur.Top),
+            CoteBordureSur(epaisseur.Right), CoteBordureSur(epaisseur.Bottom));
+    }
+
+    private static double CoteBordureSur(double cote)
+        => double.IsFinite(cote) ? Math.Clamp(cote, 0.0, 10000.0) : 0.0;
+
+    /// <summary>
     /// Égalité gardée pour les boucles de recherche d'index : un
     /// Equals hôte qui lève (item venu de données) vaut « pas
     /// égal » au lieu de planter la recherche. La sémantique
@@ -191,6 +261,298 @@ internal static class BornesSecurite
         where TKey : notnull
     {
         if (cache.Count >= seuil) cache.Clear();
+    }
+}
+/// <summary>
+/// Garde de collage/dépôt des champs texte plain (re-vérification
+/// cycle de vie/hostiles 2026-12-06) : un collage ou un dépôt
+/// (le TextEditor lève Pasting pour les deux, IsDragDrop pour le
+/// dépôt) dont le texte dépasse BornesSecurite.MaxCaracteresCollage
+/// est refusé en entier. Avant, seuls les champs descendants du
+/// RichTextBox avaient cette garde (CollagePlainRefuse) : un
+/// texte géant collé dans TextBoxCustom / SearchBoxCustom /
+/// AutoCompleteBoxCustom / le champ d'édition du ComboBox partait
+/// en layout complet et gelait le thread UI. La troncature native
+/// à MaxLength reste inchangée sous le plafond (parité TextBox) :
+/// seule la borne globale refuse. Lecture du presse-papiers
+/// gardée comme RichTextBoxCustom.LireTexteBrut : un IDataObject
+/// hostile (autre processus, glisser-déposer) qui lève vaut
+/// refus, jamais un crash du champ.
+/// </summary>
+/// <summary>
+/// Raison d'un refus de collage/dépôt (événement PasteRefused des
+/// champs de saisie) : le collage a été refusé EN ENTIER par un
+/// plafond de la librairie — rien n'a été inséré, le champ est
+/// inchangé.
+/// </summary>
+public enum PasteRefusedReason
+{
+    /// <summary>
+    /// Le texte résultant dépasserait la capacité du champ
+    /// (MaxLength, sélection remplacée déduite) : refusé en entier
+    /// plutôt que tronqué en silence.
+    /// </summary>
+    FieldCapacity,
+
+    /// <summary>
+    /// Le contenu dépasse un plafond de taille de la librairie
+    /// (plafond global de texte, ou plafond du format collé).
+    /// </summary>
+    GlobalLimit,
+
+    /// <summary>
+    /// Le format collé n'est pas accepté (XAML bloqué par
+    /// AllowXamlPaste, RTF dangereux ou illisible, contenu
+    /// illisible) et aucun format sûr ne reste à insérer.
+    /// </summary>
+    FormatRefused
+}
+
+/// <summary>
+/// Arguments de l'événement PasteRefused (nouveau v59) : un
+/// collage ou un dépôt (glisser-déposer) vient d'être refusé en
+/// entier par un plafond de la librairie. Événement de geste :
+/// non retenu pendant un scope SilentUpdate.
+/// </summary>
+public class PasteRefusedEventArgs : RoutedEventArgs
+{
+    /// <summary>Crée les arguments du refus.</summary>
+    public PasteRefusedEventArgs(RoutedEvent routedEvent, PasteRefusedReason reason,
+        long attemptedLength, long capacity, bool isDragDrop)
+        : base(routedEvent)
+    {
+        Reason = reason;
+        AttemptedLength = attemptedLength;
+        Capacity = capacity;
+        IsDragDrop = isDragDrop;
+    }
+
+    /// <summary>Pourquoi le collage a été refusé.</summary>
+    public PasteRefusedReason Reason { get; }
+
+    /// <summary>
+    /// Taille tentée : pour FieldCapacity, la longueur résultante
+    /// qu'aurait eue le champ (retours de ligne retirés si le
+    /// champ est mono-ligne, comme le natif) ; pour GlobalLimit
+    /// et FormatRefused, la taille du contenu refusé (caractères,
+    /// ou pixels pour une image). -1 quand la taille est inconnue
+    /// (contenu illisible).
+    /// </summary>
+    public long AttemptedLength { get; }
+
+    /// <summary>
+    /// Capacité ou plafond dépassé (MaxLength du champ, plafond
+    /// global ou plafond du format). -1 quand aucun plafond
+    /// chiffré ne s'applique (format bloqué par politique).
+    /// </summary>
+    public long Capacity { get; }
+
+    /// <summary>Vrai si le refus vient d'un dépôt (glisser-déposer), faux pour un collage.</summary>
+    public bool IsDragDrop { get; }
+
+    /// <summary>
+    /// Appelle le handler typé directement (jamais DynamicInvoke :
+    /// une exception du handler reste l'exception d'origine, pas
+    /// emballée en TargetInvocationException — leçon VAL-13).
+    /// </summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is PasteRefusedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
+}
+
+/// <summary>Handler de l'événement PasteRefused.</summary>
+public delegate void PasteRefusedEventHandler(object sender, PasteRefusedEventArgs e);
+
+/// <summary>
+/// Détail interne d'un refus de collage (raison + tailles),
+/// partagé entre CollageTextePlain et les surfaces du
+/// RichTextBox.
+/// </summary>
+internal readonly struct RefusCollage
+{
+    internal RefusCollage(PasteRefusedReason reason, long attemptedLength, long capacity)
+    {
+        Reason = reason;
+        AttemptedLength = attemptedLength;
+        Capacity = capacity;
+    }
+
+    internal PasteRefusedReason Reason { get; }
+    internal long AttemptedLength { get; }
+    internal long Capacity { get; }
+}
+
+internal static class CollageTextePlain
+{
+    // Cible de l'événement PasteRefused par champ gardé : le
+    // handler Pasting reçoit le champ interne, mais l'événement
+    // doit partir du contrôle propriétaire (le SearchBox, le
+    // ComboBox…) avec SON RoutedEvent. Table faible : un champ
+    // détaché sans Retirer ne retient rien.
+    private sealed class CibleRefus
+    {
+        internal CibleRefus(UIElement proprietaire, RoutedEvent evenement)
+        {
+            Proprietaire = proprietaire;
+            Evenement = evenement;
+        }
+
+        internal UIElement Proprietaire { get; }
+        internal RoutedEvent Evenement { get; }
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Controls.TextBox, CibleRefus> CiblesRefus =
+        new System.Runtime.CompilerServices.ConditionalWeakTable<Controls.TextBox, CibleRefus>();
+
+    /// <summary>
+    /// Branche la garde sur un champ (une fois, à sa création).
+    /// Un refus lève l'événement PasteRefused du propriétaire.
+    /// </summary>
+    internal static void Garder(Controls.TextBox champ, UIElement proprietaire, RoutedEvent evenementRefus)
+    {
+        DataObject.AddPastingHandler(champ, Champ_Pasting);
+        CiblesRefus.Remove(champ);
+        CiblesRefus.Add(champ, new CibleRefus(proprietaire, evenementRefus));
+    }
+
+    /// <summary>Retire la garde (détachement d'une partie de template, RA6.3).</summary>
+    internal static void Retirer(Controls.TextBox champ)
+    {
+        DataObject.RemovePastingHandler(champ, Champ_Pasting);
+        CiblesRefus.Remove(champ);
+    }
+
+    /// <summary>
+    /// Lève l'événement PasteRefused sur le contrôle propriétaire
+    /// du champ gardé. Points d'appel : gestes de collage/dépôt
+    /// seulement, jamais pendant Measure/layout.
+    /// </summary>
+    internal static void LeverRefus(Controls.TextBox champ, RefusCollage refus, bool isDragDrop)
+    {
+        if (CiblesRefus.TryGetValue(champ, out CibleRefus? cible))
+            cible.Proprietaire.RaiseEvent(new PasteRefusedEventArgs(
+                cible.Evenement, refus.Reason, refus.AttemptedLength, refus.Capacity, isDragDrop));
+    }
+
+    private static void Champ_Pasting(object sender, DataObjectPastingEventArgs e)
+    {
+        string? texte = LireTexteBrut(e.DataObject);
+        if (texte == null || texte.Length > BornesSecurite.MaxCaracteresCollage)
+        {
+            Trace.TraceWarning(
+                "CollageTextePlain : collage refusé ({0} caractères > plafond global {1}).",
+                texte?.Length ?? -1, BornesSecurite.MaxCaracteresCollage);
+            e.CancelCommand();
+            if (sender is Controls.TextBox champ)
+            {
+                LeverRefus(champ,
+                    texte == null
+                        ? new RefusCollage(PasteRefusedReason.FormatRefused, -1, -1)
+                        : new RefusCollage(PasteRefusedReason.GlobalLimit, texte.Length, BornesSecurite.MaxCaracteresCollage),
+                    e.IsDragDrop);
+            }
+        }
+    }
+
+    // Refus complet des surfaces plain du RichTextBox
+    // (SEC-25) : plafond global + capacité MaxLength
+    // refusée en entier. Les champs plain autonomes
+    // (TextBoxCustom et famille) gardent la troncature
+    // native sous le plafond global (parité TextBox,
+    // voir Garder) ; les surfaces du RichTextBox
+    // refusent en entier (contrat SEC-25 du run
+    // 0f2d321). Refus tracé : sans trace, le
+    // consommateur ne distingue pas « refusé par
+    // plafond » de « presse-papiers vide ».
+    internal static bool Refuse(
+        Controls.TextBox champ, string? texte, bool remplaceSelection,
+        out RefusCollage refus)
+    {
+        refus = default;
+        if (texte == null)
+        {
+            refus = new RefusCollage(PasteRefusedReason.FormatRefused, -1, -1);
+            return true;
+        }
+        if (texte.Length > BornesSecurite.MaxCaracteresCollage)
+        {
+            Trace.TraceWarning(
+                "CollageTextePlain : collage refusé, {0} caractères > plafond global {1}.",
+                texte.Length, BornesSecurite.MaxCaracteresCollage);
+            refus = new RefusCollage(PasteRefusedReason.GlobalLimit, texte.Length, BornesSecurite.MaxCaracteresCollage);
+            return true;
+        }
+        int max = champ.MaxLength;
+        if (max <= 0) return false;
+        // Filtrage natif avant mesure (re-vérification
+        // 2026-12-06) : un champ mono-ligne retire les
+        // retours de ligne avant d'appliquer MaxLength —
+        // mesurer le texte brut refusait « ab\r\ncd »
+        // (6) dans un champ de capacité 4 alors que le
+        // natif insère « abcd ».
+        long longueurEfficace = texte.Length;
+        if (!champ.AcceptsReturn)
+        {
+            longueurEfficace = 0;
+            foreach (char c in texte)
+                if (c != '\r' && c != '\n') longueurEfficace++;
+        }
+        long resultat = (long)champ.Text.Length + longueurEfficace
+            - (remplaceSelection ? champ.SelectionLength : 0);
+        if (resultat > max)
+        {
+            Trace.TraceWarning(
+                "CollageTextePlain : collage refusé, résultat {0} caractères > MaxLength {1} (refus entier, pas de troncature).",
+                resultat, max);
+            refus = new RefusCollage(PasteRefusedReason.FieldCapacity, resultat, max);
+            return true;
+        }
+        return false;
+    }
+
+    // Déplacement interne (re-vérification 2026-12-06) :
+    // glisser la sélection du champ dans le même champ
+    // déduit la sélection source (longueur nette
+    // inchangée) — sans déduction, un déplacement que
+    // le natif accepte était refusé dès que texte +
+    // sélection dépassait MaxLength. Signature : texte
+    // déposé == sélection courante et Move permis. Un
+    // dépôt externe au texte identique par coïncidence
+    // déduit à tort : le natif tronquerait alors
+    // l'insertion à MaxLength au lieu du refus — écart
+    // borné à cette coïncidence.
+    internal static bool EstDeplacementInterne(
+        Controls.TextBox champ, DragEventArgs e, string? texte)
+        => texte != null
+            && champ.SelectionLength > 0
+            && string.Equals(texte, champ.SelectedText, StringComparison.Ordinal)
+            && (e.AllowedEffects & DragDropEffects.Move) != 0;
+
+    private static string? LireTexteBrut(IDataObject? source)
+    {
+        if (source == null) return null;
+        try
+        {
+            if (source.GetDataPresent(DataFormats.UnicodeText)
+                && source.GetData(DataFormats.UnicodeText) is string unicode)
+            {
+                return unicode;
+            }
+            if (source.GetDataPresent(DataFormats.Text)
+                && source.GetData(DataFormats.Text) is string texte)
+            {
+                return texte;
+            }
+        }
+        catch (Exception)
+        {
+            return null;
+        }
+        return null;
     }
 }
 /// <summary>

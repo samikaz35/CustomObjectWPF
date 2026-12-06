@@ -135,6 +135,12 @@ public sealed class MaxInstanciation1000 : ScenarioBase
         "lente — un dépassement franc signalerait un coût quadratique (templates reconstruits, mesures en boucle).";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : création des 1 000 contrôles mesurée
+    // 28-116 ms ; layout + rendu 1 948-17 662 ms
+    // (dominant) ; bascule de thème 852-3 394 ms. Total
+    // max 19 503 ms. Seuil 30 000 = max mesuré + marge
+    // ~54 %, conservé.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -205,6 +211,11 @@ public sealed class MaxTempeteThemes : ScenarioBase
         "(preuve que les pinceaux suivent, pas seulement CurrentName).";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : 100 cycles de thème
+    // mesurés 2 459-4 820 ms (chrono du scénario, dominant :
+    // re-résolution des ressources des 31 templates par
+    // cycle) ; total max 6 825 ms. Seuil 30 000 sans mesure
+    // à l'appui (×4,4 le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -412,6 +423,13 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         "(barre d'outils, compteurs, défilement) qui encaisse.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : pose + aperçu Markdown
+    // mesurés 19 393-40 508 ms (dominant : formatage WPF de
+    // 10 000 blocs, cf. commentaire du corps) ; bascules
+    // répétées ~14 000-14 641 ms au round 4 (cache) ;
+    // surplafond froid 17 743 ms (analyse perf round 4).
+    // Seuil 40 000 conservé comme porte : le filet fin est
+    // la borne interne de rendu froid (< 30 000 ms).
     public override long SeuilLentMs => 40000;
 
     private static string DocumentMarkdown(int cibleCaracteres)
@@ -485,6 +503,37 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // l'état stable reste le contrat Auto.
         ctx.VerifierEgal(ScrollBarVisibility.Auto, apercu.VerticalScrollBarVisibility,
             "MAX-04 : barre aperçu restaurée en Auto après le rendu froid");
+
+        // Visible consommateur posé PENDANT le transitoire
+        // (re-vérification 2026-12-06) : SetValue(Visible)
+        // alors que l'effectif vaut déjà Visible ne lève
+        // aucun événement de changement — la restauration
+        // écrasait le Visible explicite en Auto. La locale
+        // Visible (notre pose est un SetCurrentValue, locale
+        // Auto du template) doit gagner.
+        var rtb2 = new RichTextBoxCustom { Width = 520, Height = 320, ShowToolbar = false };
+        ctx.Zone.Children.Add(rtb2);
+        await ctx.PomperAsync();
+        Controls.RichTextBox? apercu2 = TxtAide.BoiteApercu(rtb2);
+        ctx.Verifier(apercu2 != null, "MAX-04 : aperçu du second contrôle introuvable");
+        if (apercu2 != null)
+        {
+            rtb2.Text = DocumentMarkdown(120_000);
+            rtb2.MarkdownPreview = true;
+            // Même pile synchrone que la pose : le transitoire
+            // Visible est en place, la restauration (Loaded/
+            // Background) n'a pas encore tourné.
+            apercu2.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                ScrollBarVisibility.Visible);
+            await ctx.PomperAsync();
+            rtb2.UpdateLayout();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(ScrollBarVisibility.Visible, apercu2.VerticalScrollBarVisibility,
+                "MAX-04 : Visible consommateur posé pendant le transitoire conservé (pas écrasé en Auto)");
+            apercu2.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                ScrollBarVisibility.Auto);
+        }
+        ctx.Zone.Children.Remove(rtb2);
 
         await ctx.ChronometrerAsync("Défilement jusqu'au bout du document", async () =>
         {
@@ -617,6 +666,40 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc2.VerticalScrollBarVisibility,
             "MAX-04 premier affichage : barre non restaurée en Auto après le layout");
         ctx.Journal("MAX-04 : chemin Document préparé (runtime + premier affichage), restauration Auto OK");
+        // Document tenant sans défilement (résiduels
+        // 2026-12-06) : viewport géant déjà disposé,
+        // document au-dessus des seuils (300 blocs,
+        // ~60 000 caractères) mais tenant en hauteur —
+        // le transitoire Visible ne doit PAS être posé
+        // (il coûterait un second formatage à la
+        // restauration), et l'état final reste Auto sans
+        // défilement. Le cas défilant ci-dessus prouve
+        // que le transitoire part toujours quand le
+        // document dépasse le viewport.
+        var docTient = new FlowDocument();
+        for (int i = 0; i < 300; i++)
+            docTient.Blocks.Add(new Paragraph(new Run($"Paragraphe tenant {i} " + new string('x', 180))));
+        var rtbTient = new RichTextBoxCustom { Width = 1600, Height = 6000 };
+        ctx.Zone.Children.Add(rtbTient);
+        await ctx.PomperAsync();
+        rtbTient.UpdateLayout();
+        Controls.RichTextBox? interneTient = TxtAide.BoiteInterne(rtbTient);
+        ctx.Verifier(interneTient != null, "MAX-04 tenant : boîte interne introuvable");
+        long poseTient = await ctx.ChronometrerAsync("Pose Document tenant (300 paragraphes, viewport géant) + layout", async () =>
+        {
+            rtbTient.Document = docTient;
+            ctx.VerifierEgal(ScrollBarVisibility.Auto, interneTient!.VerticalScrollBarVisibility,
+                "MAX-04 tenant : transitoire Visible posé sur un document tenant (formatage de plus à la restauration)");
+            await ctx.PomperAsync();
+            rtbTient.UpdateLayout();
+        });
+        ctx.Journal($"MAX-04 tenant : pose+layout {poseTient} ms (un seul formatage attendu)");
+        ctx.VerifierEgal(ScrollBarVisibility.Auto, interneTient!.VerticalScrollBarVisibility,
+            "MAX-04 tenant : barre non Auto après le layout");
+        var defilementTient = WheelScrollHelper.FindInnerScrollViewer(interneTient);
+        ctx.Verifier(defilementTient != null && defilementTient.ScrollableHeight == 0,
+            $"MAX-04 tenant : ScrollableHeight {defilementTient?.ScrollableHeight:0} != 0 (le document de référence doit tenir dans le viewport géant)");
+        ctx.Journal("MAX-04 : document tenant sans transitoire, document défilant préparé — raffinement prouvé");
     }
 }
 
@@ -634,6 +717,13 @@ public sealed class MaxListBox100000 : ScenarioBase
         "élément, 2 000 sélections aléatoires (graine fixe) avec compteur SelectionChanged borné. " +
         "Seuil Lent 30 s : sans virtualisation, le chargement seul dépasserait largement.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 (complément à la
+    // Description) : chargement 100 000 items mesuré
+    // 24-52 ms, ScrollIntoView 7-170 ms, 2 000 sélections
+    // 306-1 189 ms (dominant). Virtualisation prouvée ;
+    // total max 1 691 ms. Seuil 30 000 sans mesure à
+    // l'appui (×18 le max) : signalé, conservé comme garde
+    // contre un chargement non virtualisé.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -847,6 +937,13 @@ public sealed class MaxFuitesFenetres : ScenarioBase
         "comptage verdict et prouve la parité par une fenêtre témoin 100 % native soumise au même protocole.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 19 364-62 061 ms. Dominant : création + affichage +
+    // fermeture des 50 fenêtres de 31 contrôles (le journal
+    // 20261206 passe ~60 s avant le premier comptage), puis
+    // nettoyages cadre et bissection — nommés par les
+    // chronos ci-dessous. Seuil 60 000 conservé comme
+    // porte : au-delà, le chemin « survivants » est en cause.
     public override long SeuilLentMs => 60000;
 
     private static async Task<(List<WeakReference<Window>> Fenetres, List<WeakReference<FrameworkElement>> Controles)>
@@ -1011,12 +1108,23 @@ public sealed class MaxFuitesFenetres : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         // Échauffement : les caches WPF (styles, BAML, HWND) se
         // remplissent ici, pas pendant la mesure.
         await CreerFermerFenetresAsync(ctx, 3, 0);
         await ctx.AttendreAsync(300);
         long base0 = ctx.MemoireApresCollecte();
         ctx.Journal($"Base après échauffement (3 fenêtres) : {FabriqueStress.Kio(base0)}");
+        ChronoAudit("Échauffement (3 fenêtres) + base mémoire");
 
         // Rétention par la chaîne d'état async (même cause que
         // VIE-01, constat round 2 : exactement 1 fenêtre et ses
@@ -1055,6 +1163,7 @@ public sealed class MaxFuitesFenetres : ScenarioBase
 
         int fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
         int controlesVivants = FabriqueStress.CompterVivantes(controles);
+        ChronoAudit("50 fenêtres créées/affichées/fermées + collectes");
         ctx.Journal($"Fenêtres vivantes : {fenetresVivantes} / 50 ; contrôles vivants : {controlesVivants} / {controles.Count}");
         // Libération curseur (triage run 0f2d321) : si la
         // dernière fenêtre survit, déplacer physiquement le
@@ -1074,6 +1183,7 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             apres = ctx.MemoireApresCollecte();
             fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
             controlesVivants = FabriqueStress.CompterVivantes(controles);
+            ChronoAudit("Libération curseur + seconde collecte");
             ctx.Journal($"Après libération curseur : {fenetresVivantes} fenêtre(s), {controlesVivants} contrôle(s) encore vivants");
             JournaliserDiagnosticRacine(ctx, "après libération curseur");
         }
@@ -1146,6 +1256,7 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             await ctx.PomperAsync();
             ctx.MemoireApresCollecte();
             temoinRetenuAvantLiberation = refNative.TryGetTarget(out _);
+            ChronoAudit("Nettoyage cadre jusqu'à stabilité");
             ctx.Journal($"Témoin natif : fenêtre {(temoinRetenuAvantLiberation ? "vivante" : "morte")} après fermeture + GC (avant libération curseur), contrôles vivants : {FabriqueStress.CompterVivantes(refsNatifs)} / {refsNatifs.Count}");
             if (temoinRetenuAvantLiberation)
             {
@@ -1211,6 +1322,7 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             resumeBissection = famillesRetentrices.Count > 0
                 ? $" Bissection : famille(s) retentrice(s) = {string.Join(", ", famillesRetentrices)} (un contrôle de ces indices est abonné à une racine statique ou retient le graphe)."
                 : " Bissection : aucune famille ne retient seule (racine liée à la combinaison complète des 31 contrôles).";
+            ChronoAudit("Témoin natif + bissection");
             ctx.Journal(resumeBissection.Trim());
         }
         if (curseurInitial is { } positionInitiale)
@@ -1223,6 +1335,7 @@ public sealed class MaxFuitesFenetres : ScenarioBase
 
         FabriqueStress.VerifierCroissance(ctx, base0, apres, 50L * 1024 * 1024,
             "50 fenêtres fermées (seuil large : caches WPF inclus, voir Description)");
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1242,10 +1355,26 @@ public sealed class MaxCultures : ScenarioBase
         "groupes de la culture active) et son texte affiché doit égaler Value.ToString(CurrentCulture). " +
         "Aucun crash, valeurs relues intactes après chaque bascule.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 135-1 188 ms (10 rondes de cultures). Dominant à
+    // nommer au prochain run : reformatages par ronde —
+    // chrono par ronde ajouté ci-dessous. Seuil 10 000
+    // sans mesure à l'appui (×8,4 le max) : signalé à
+    // l'audit, conservé comme garde.
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         CultureInfo cultureInitiale = Thread.CurrentThread.CurrentCulture;
         CultureInfo uiInitiale = Thread.CurrentThread.CurrentUICulture;
         var date = new DatePickerCustom { Width = 260, SelectedDate = new DateTime(2026, 12, 25) };
@@ -1291,6 +1420,7 @@ public sealed class MaxCultures : ScenarioBase
                 ctx.Verifier(champDate != null, $"[{nom}] Champ date interne introuvable");
                 ctx.Verifier(champNombre != null, $"[{nom}] Champ nombre interne introuvable");
                 ctx.Journal($"[{nom}] date=« {champDate!.Text} », nombre=« {champNombre!.Text} »");
+                ChronoAudit($"Ronde {ronde} culture {nom} (reformatages)");
 
                 ctx.VerifierEgal("25/12/2026", champDate.Text,
                     $"[{nom}] Date affichée (format invariant dd/MM/yyyy attendu dans toutes les cultures)");
@@ -1311,6 +1441,7 @@ public sealed class MaxCultures : ScenarioBase
             Thread.CurrentThread.CurrentUICulture = uiInitiale;
         }
         await ctx.PomperAsync();
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1331,6 +1462,15 @@ public sealed class MaxCollageMassif : ScenarioBase
         "temps par collage qui sont stressés. Document réinitialisé tous les 10 collages.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
+    // Audit SeuilLentMs 2026-12-06 : durées max par charge
+    // mesurées (journal 20261206-084834) : RTF énorme
+    // 2 578 ms, texte 500k 1 411 ms, image 1 156 ms, XAML
+    // hostile 686 ms ; blocs de 20 collages ~21 s. Totaux :
+    // 59 010 ms (round 4) à 113 576 ms. Dominant : les 100
+    // collages lourds eux-mêmes. Seuil 60 000 = mesure du
+    // round 4, conservé : les Lent récents suivent le
+    // facteur machine (max par collage ×2), à re-mesurer
+    // sur machine normale avant tout recalage.
     public override long SeuilLentMs => 60000;
 
     private static string RtfEnorme(int repetitions)
@@ -1522,6 +1662,11 @@ public sealed class MaxRedimensionnementHamburger : ScenarioBase
         "survivent. PERF-08 redimensionne sans vérifier les bornes du hamburger, le point fragile connu.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : 200 redimensionnements
+    // mesurés 2 543-7 586 ms (chrono du scénario, dominant :
+    // re-layout du RichTextBox étiré + 30 contrôles par
+    // taille) ; total max 10 568 ms. Seuil 30 000 sans
+    // mesure à l'appui (×2,8 le max) : signalé, conservé.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

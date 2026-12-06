@@ -501,4 +501,77 @@ public static class TestsPastePolicy
         Cadre.Verifier(bin.Contains("\\picwgoal999999"),
             "Octets \\bin recopiés tels quels");
     }
+
+    // PasteRefused (nouveau v59) : raison publique d'un Reject.
+    public static void Test_RaisonRefus()
+    {
+        PasteInput entree = Entree(unicode: 10_000_001);
+        PasteRefusedReason raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree), false, out long tente, out long capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.GlobalLimit, raison,
+            "Texte géant : GlobalLimit");
+        Cadre.VerifierEgal(10_000_001L, tente, "Texte géant : taille tentée");
+        Cadre.VerifierEgal((long)PastePolicy.MaxTextChars, capacite,
+            "Texte géant : plafond texte");
+
+        entree = Entree(unicode: -1);
+        raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree), false, out tente, out capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.FormatRefused, raison,
+            "Texte illisible : FormatRefused");
+        Cadre.VerifierEgal(-1L, tente, "Texte illisible : taille inconnue");
+
+        entree = Entree(rtf: 20_000_001);
+        raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree), false, out tente, out capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.GlobalLimit, raison,
+            "RTF géant : GlobalLimit");
+        Cadre.VerifierEgal((long)PastePolicy.MaxRtfChars, capacite,
+            "RTF géant : plafond RTF");
+
+        entree = Entree(rtf: -1);
+        raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree), false, out tente, out capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.FormatRefused, raison,
+            "RTF dangereux/illisible : FormatRefused");
+
+        entree = Entree(image: 16_000_001);
+        raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree), false, out tente, out capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.GlobalLimit, raison,
+            "Image géante : GlobalLimit (pixels)");
+        Cadre.VerifierEgal(PastePolicy.MaxImagePixels, capacite,
+            "Image géante : plafond pixels");
+
+        entree = Entree(xaml: 120);
+        raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree), false, out tente, out capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.FormatRefused, raison,
+            "XAML bloqué par politique : FormatRefused");
+        Cadre.VerifierEgal(120L, tente, "XAML bloqué : taille tentée");
+        Cadre.VerifierEgal(-1L, capacite, "XAML bloqué : aucun plafond chiffré");
+
+        entree = Entree(xaml: 20_000_001);
+        raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree, autorise: true), true, out tente, out capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.GlobalLimit, raison,
+            "XAML géant autorisé : GlobalLimit");
+        Cadre.VerifierEgal((long)PastePolicy.MaxXamlChars, capacite,
+            "XAML géant : plafond XAML");
+
+        entree = Entree();
+        raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree), false, out tente, out capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.FormatRefused, raison,
+            "Aucun format : FormatRefused");
+        Cadre.VerifierEgal(-1L, tente, "Aucun format : taille inconnue");
+        Cadre.VerifierEgal(-1L, capacite, "Aucun format : capacité inconnue");
+
+        // Priorité : le texte géant explique le rejet avant le XAML.
+        entree = Entree(unicode: 10_000_001, xaml: 120);
+        raison = PastePolicy.RaisonRefus(
+            entree, Decider(entree), false, out tente, out capacite);
+        Cadre.VerifierEgal(PasteRefusedReason.GlobalLimit, raison,
+            "Texte géant + XAML : le texte explique le refus");
+    }
 }

@@ -107,7 +107,12 @@ public class DataChangedEventArgs : EventArgs
 /// 1 000 000 caractères (les deux formats), un JSON invalide ou
 /// une forme invalide donnent un dictionnaire VIDE et un
 /// TraceWarning — jamais d'exception qui traverse, jamais de
-/// corruption silencieuse. Null / blanc = vide, comme avant.
+/// corruption silencieuse. Le rejet est mémoïsé par instance
+/// de chaîne comme les parses réussis : le TraceWarning ne
+/// part qu'une fois par instance, les lectures suivantes
+/// rendent le même dictionnaire vide caché (une nouvelle
+/// chaîne, même égale, repart pour un warning). Null /
+/// blanc = vide, comme avant.
 ///
 /// SÉCURITÉ : ne jamais construire Data par concaténation
 /// ("nom=" + entréeUtilisateur) — l'entrée peut injecter des
@@ -143,9 +148,12 @@ public class DataChangedEventArgs : EventArgs
 /// peut pas changer ; GetDataValue / HasDataValue / FindByData
 /// répétés sur le même Data ne re-parsent plus (avant : parse
 /// complet à chaque Get, quadratique sur 10 000 Gets d'un
-/// Data de 100 000 paires). Le dictionnaire caché est traité
-/// en lecture seule : GetAllData en rend une copie,
-/// SetDataValue / RemoveDataValue copient avant de muter.
+/// Data de 100 000 paires). Les rejets (chaîne au-delà de la
+/// borne, blanc) sont mémoïsés de la même façon : ni
+/// re-balayage ni TraceWarning répété par Get. Le
+/// dictionnaire caché est traité en lecture seule :
+/// GetAllData en rend une copie, SetDataValue /
+/// RemoveDataValue copient avant de muter.
 ///
 /// THREADS (TPL-10, 2026-12-06) : tous les points d'entrée
 /// (GetData / SetData, GetDataValue / SetDataValue /
@@ -161,6 +169,10 @@ public class DataChangedEventArgs : EventArgs
 /// liste vide / aucun effet) + TraceWarning, jamais
 /// d'exception inter-thread. DataChanged part sur le
 /// thread d'interface, comme pour un appel ordinaire.
+/// Renvoi synchrone : ne jamais attendre ce travail en
+/// blocage synchrone (Wait/Result) depuis le thread
+/// d'interface — deadlock (le thread UI bloqué ne pompe
+/// pas l'Invoke) ; attendre en await.
 /// L'accès direct par element.SetValue(DataProperty, ...)
 /// en code hôte garde l'affinité native de WPF (thread
 /// d'interface), comme tout SetValue.
@@ -289,6 +301,11 @@ public static class DataHelper
     /// <summary>
     /// La valeur d'une donnée (null si l'objet n'a pas cette donnée).
     /// Insensible à la casse sur le nom.
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static string? GetDataValue(DependencyObject element, string name)
     {
@@ -306,6 +323,11 @@ public static class DataHelper
     /// <summary>
     /// Pose (ou change) une donnée. Les autres paires de l'objet sont
     /// gardées. Un nom vide ne fait rien.
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static void SetDataValue(DependencyObject element, string name, string value)
     {
@@ -325,6 +347,11 @@ public static class DataHelper
 
     /// <summary>
     /// Retire une donnée. Vrai si elle existait (faux sinon, rien ne change).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static bool RemoveDataValue(DependencyObject element, string name)
     {
@@ -343,7 +370,12 @@ public static class DataHelper
         return true;
     }
 
-    /// <summary>Retire toutes les données de l'objet.</summary>
+    /// <summary>Retire toutes les données de l'objet.
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public static void ClearDataValues(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -356,7 +388,12 @@ public static class DataHelper
         SetDataCore(element, null);
     }
 
-    /// <summary>Vrai si l'objet a cette donnée (peu importe sa valeur).</summary>
+    /// <summary>Vrai si l'objet a cette donnée (peu importe sa valeur).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public static bool HasDataValue(DependencyObject element, string name)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -370,7 +407,12 @@ public static class DataHelper
         return ParseData(GetDataCore(element)).ContainsKey(name.Trim());
     }
 
-    /// <summary>Toutes les paires nom=valeur de l'objet (dictionnaire vide s'il n'en a pas).</summary>
+    /// <summary>Toutes les paires nom=valeur de l'objet (dictionnaire vide s'il n'en a pas).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.</summary>
     public static IReadOnlyDictionary<string, string> GetAllData(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
@@ -393,6 +435,11 @@ public static class DataHelper
     /// La clé doit exister : une valeur null ne matche rien (une
     /// clé absente ne « vaut » rien ; voir FindByDataName pour la
     /// présence).
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static IReadOnlyList<DependencyObject> FindByData(DependencyObject root, string name, string value)
     {
@@ -413,6 +460,11 @@ public static class DataHelper
     /// <summary>
     /// Tous les objets sous la racine (racine incluse) qui ONT la donnée
     /// « name », peu importe sa valeur.
+    /// Threads : renvoi synchrone sur le thread d'interface —
+    /// ne jamais attendre ce travail en blocage synchrone
+    /// (Wait/Result) depuis le thread d'interface (deadlock) :
+    /// utiliser await. Dispatcher en arrêt : repli documenté
+    /// (aucun effet / valeur de repli) + TraceWarning.
     /// </summary>
     public static IReadOnlyList<DependencyObject> FindByDataName(DependencyObject root, string name)
     {
@@ -513,17 +565,32 @@ public static class DataHelper
     // résultat est mémoïsé par instance de chaîne (CacheParse,
     // SEC-37) et traité en LECTURE SEULE par les appelants :
     // GetAllData rend une copie, SetDataValue /
-    // RemoveDataValue copient avant de muter.
+    // RemoveDataValue copient avant de muter. Le rejet
+    // au-delà de la borne est mémoïsé comme les parses
+    // réussis (résiduels 2026-12-06) : avant, chaque
+    // GetDataValue sur la même chaîne trop longue
+    // ré-émettait le TraceWarning (spam de trace sur un
+    // Data hostile relu en boucle) ; le warning ne part
+    // maintenant qu'une fois par instance de chaîne, et le
+    // dictionnaire vide rejeté est le même objet caché. Le
+    // blanc passe aussi par le cache : un blanc de
+    // 999 999 espaces n'est plus re-balayé à chaque Get.
+    // (AvertirSiDataIllisible garde son warning par
+    // écriture : il signale un écrasement destructif,
+    // pas une lecture.)
     private static Dictionary<string, string> ParseData(string? data)
     {
         if (data == null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (data.Length > LongueurMaxData)
+        return CacheParse.GetValue(data, static d =>
         {
-            Trace.TraceWarning("DataHelper : chaîne Data de {0} caractères rejetée (borne {1}) — dictionnaire vide.", data.Length, LongueurMaxData);
-            return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        }
-        if (string.IsNullOrWhiteSpace(data)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        return CacheParse.GetValue(data, static d => CommenceCommeObjetJsonData(d) ? ParseDataJson(d) : ParseDataLegacy(d));
+            if (d.Length > LongueurMaxData)
+            {
+                Trace.TraceWarning("DataHelper : chaîne Data de {0} caractères rejetée (borne {1}) — dictionnaire vide.", d.Length, LongueurMaxData);
+                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            }
+            if (string.IsNullOrWhiteSpace(d)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return CommenceCommeObjetJsonData(d) ? ParseDataJson(d) : ParseDataLegacy(d);
+        });
     }
 
     // Routage : on saute les espaces et BOM de tête, puis on

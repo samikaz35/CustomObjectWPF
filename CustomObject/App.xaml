@@ -9,8 +9,10 @@
                  premier lancement). Le designer Visual Studio ne lance pas
                  ThemeManager.ApplyTheme, donc sans ces défauts il ne résout
                  aucun {DynamicResource Theme*} de MainWindow.xaml (50 erreurs
-                 XDG0000). Au démarrage, ApplyTheme("Dark") réécrit ces 10 clés
-                 avec les mêmes valeurs — rien ne change à l'exécution. -->
+                 XDG0000). Au démarrage, ApplyTheme("Dark") remplace ces
+                 entrées directes par son dictionnaire de thème fusionné
+                 (mêmes valeurs) — rien ne change à l'exécution, et le
+                 designer continue de lire ce fichier. -->
             <SolidColorBrush x:Key="ThemeBackground" Color="#FF212121" />
             <SolidColorBrush x:Key="ThemeSurface" Color="#FF2D2D2D" />
             <SolidColorBrush x:Key="ThemeForeground" Color="White" />

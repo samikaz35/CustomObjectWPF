@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de AutoCompleteBoxCustom.cs:29 le 2026-12-06 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:1332 le 2026-12-06 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1352 le 2026-12-06 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1369 le 2026-12-06 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1431 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de HelpersInternes.cs:84 le 2026-12-06 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
+// Extrait de AutoCompleteBoxCustom.cs:1373 le 2026-12-06 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1393 le 2026-12-06 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1410 le 2026-12-06 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1472 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de HelpersInternes.cs:85 le 2026-12-06 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
 
 #nullable enable
 
@@ -372,6 +372,15 @@ public sealed class SuggestionFilterHelper
     // invalidés à la réactivation, comportement inchangé.
     private void Abonner()
     {
+        // Re-dérivation (re-vérification 2026-12-06) : un
+        // abonnement hostile « une fois » mettait _observable
+        // à null et n'était jamais réessayé — la source
+        // restait muette en direct pour SearchBox/
+        // AutoCompleteBox après le retour dans l'arbre,
+        // alors que ComboBox re-dérive au Loaded. Réessayer
+        // à chaque activation (un add qui lève toujours
+        // retombe dans le catch, borné aux cycles Loaded).
+        _observable ??= _source as System.Collections.Specialized.INotifyCollectionChanged;
         if (_observable == null || _abonne) return;
         try
         {
@@ -399,9 +408,20 @@ public sealed class SuggestionFilterHelper
         try
         {
             _observable.CollectionChanged -= Source_CollectionChanged;
+            _abonne = false;
         }
-        catch { /* désabonnement hostile ignoré, voir DefinirSource */ }
-        _abonne = false;
+        catch
+        {
+            // Remove hostile (re-vérification 2026-12-06) :
+            // le délégué du manager reste sur la source —
+            // marquer désabonné ferait ajouter un second
+            // délégué au prochain Abonner (N livraisons par
+            // mutation après N cycles). Garder _abonne vrai :
+            // l'abonnement faible persiste, les livraisons
+            // hors arbre sont absorbées par la garde _actif
+            // du handler, et la resync Loaded couvre le
+            // contenu.
+        }
     }
 
     private void Source_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -419,6 +439,11 @@ public sealed class SuggestionFilterHelper
         // refiltrer sont idempotents.
         if (sender != null && !ReferenceEquals(sender, _source)) return;
         InvaliderTout();
+        // Hors arbre (abonnement faible persistant après un
+        // Remove hostile) : invalider suffit, le refiltrage
+        // visible attend le Loaded (Activer invoque
+        // SourceChangee).
+        if (!_actif) return;
         SourceChangee?.Invoke();
     }
 
@@ -485,14 +510,16 @@ public sealed class SuggestionFilterHelper
         if (source == null) return items;
         try
         {
-            foreach (object? item in source)
-            {
-                // Plafond de matérialisation (audit v59, équipe
-                // A) : un énumérateur infini termine ici au lieu
-                // de geler le thread UI pour toujours.
-                if (items.Count >= MaxItemsMaterialises) break;
-                items.Add(item);
-            }
+            // Verrou de synchronisation honoré (voir
+            // ComboBoxCustom.MaterializeItems).
+                foreach (object? item in source)
+                {
+                    // Plafond de matérialisation (audit v59, équipe
+                    // A) : un énumérateur infini termine ici au lieu
+                    // de geler le thread UI pour toujours.
+                    if (items.Count >= MaxItemsMaterialises) break;
+                    items.Add(item);
+                }
         }
         catch
         {

@@ -23,14 +23,24 @@ Usage :
     2. Parse XAML — tous les .xaml du repo (hors bin/obj/.verif) bien formés.
     3. Balayage des ressources — StaticResource résolvables (dictionnaire
        local + Generic fusionné pour la librairie, + ressources App pour les
-       applications), TargetName/ElementName existants, contrat PART_
+       applications), ordre lexical et placement template (dictionnaires
+       Model et XAML d'application), clés en double par portée, clés string
+       lues en C# retrouvables par le style de thème (TPL-13/16), BasedOn
+       compatibles, ressources orphelines signalées, TargetName/ElementName
+       existants, contrat PART_
        ([TemplatePart] == parties du template principal, GetTemplateChild
        dans le template principal, types concordants ; les parties de
        sous-templates sont des avertissements, précédent documenté des
        lots 1 à 4), TemplateBinding vers une DP du contrôle ou une propriété
        héritée de la liste explicite INHERITED, Generic.xaml fusionne le
        dictionnaire de chaque contrôle, aucun « Template = BuildTemplate() »
-       ni méthode BuildTemplate principale dans Model (les sous-templates
+       triggers correctifs anti-échange de template pour les styles
+       BasedOn un type natif à trigger d'échange (Slider, TabControl,
+       ComboBox, ScrollBar — relevé dotnet/wpf Aero2+Fluent),
+       conditions de DataTrigger de template/style en Self (jamais
+       TemplatedParent ni AncestorType du type lui-même), aucun
+       Binding TemplatedParent en valeur de setter de style de
+       dictionnaire, ni méthode BuildTemplate principale dans Model (les sous-templates
        Build*Template restants sont des avertissements listés), aucune
        référence LanguageManager/LanguageStrings/LanguageResources dans
        CustomObject (vitrine).
@@ -904,7 +914,7 @@ def _analyser_parties(ctx, res, ctrl, xinfo, info):
         for val in el.attrib.values():
             for m in re.finditer(r"\{StaticResource\s+([A-Za-z_]\w*)", val):
                 cle = m.group(1)
-                if dans_template and cle in cles_dict and cle not in portee and local_name(cles_dict[cle].tag) in ("ControlTemplate", "Style"):
+                if dans_template and cle in cles_dict and cle not in portee and local_name(cles_dict[cle].tag) in ("ControlTemplate", "Style", "DataTemplate", "HierarchicalDataTemplate"):
                     res.echec("%s : StaticResource %s interne à un template vers un %s du dictionnaire (échec designer XDG0066 ; déplacer dans ControlTemplate.Resources)" % (ctrl, cle, local_name(cles_dict[cle].tag)))
                 if cle in cles_template and cle not in cles_dict and cle not in portee:
                     res.echec("%s : StaticResource %s hors de portée (défini seulement dans ControlTemplate.Resources d'un autre template ; échec designer XDG0031)" % (ctrl, cle))
@@ -960,6 +970,141 @@ def _analyser_parties(ctx, res, ctrl, xinfo, info):
                 cands = [d for d in _defs[cle] if _parent.get(id(d)) is xinfo.root or any(_parent.get(id(d)) is a for a in anc)]
                 if cands and min(_ordre[id(d)] for d in cands) > _ordre[id(el)]:
                     res.echec("%s : StaticResource %s en référence en avant (définition après l'usage ; échec designer XDG0031)" % (ctrl, cle))
+    # Bindings de template + triggers hérités BasedOn
+    # (re-vérification 2026-12-06, famille bindings/triggers).
+    # 1) Échanges de Template par triggers de style natifs : un
+    #    style BasedOn un type natif hérite ses Style.Triggers, et
+    #    un trigger de base bat le setter Template du style dérivé
+    #    (piège Slider prouvé TPL-02). Table relevée dans les
+    #    sources dotnet/wpf (Themes/XAML Aero2 + Styles Fluent,
+    #    2026-12-06) : Slider Orientation Horizontal (Fluent) et
+    #    Vertical (Aero2+Fluent), TabControl TabStripPlacement
+    #    Bottom/Left/Right (Fluent), ComboBox IsEditable (Aero2+
+    #    Fluent), ScrollBar Orientation Horizontal/Vertical
+    #    (Aero2+Fluent). Chaque style BasedOn un de ces types doit
+    #    reposer son Template par trigger pour chaque valeur.
+    _ECHANGES_TEMPLATE = {
+        "Slider": [("Orientation", "Horizontal"), ("Orientation", "Vertical")],
+        "TabControl": [("TabStripPlacement", "Bottom"),
+                       ("TabStripPlacement", "Left"),
+                       ("TabStripPlacement", "Right")],
+        "ComboBox": [("IsEditable", "True")],
+        "ScrollBar": [("Orientation", "Horizontal"), ("Orientation", "Vertical")],
+    }
+    def _nom_type(valeur):
+        noms = re.findall(r"[A-Za-z_]\w*", valeur or "")
+        return noms[-1] if noms else ""
+    for el in xinfo.root.iter():
+        if local_name(el.tag) != "Style":
+            continue
+        base = _nom_type(el.get("BasedOn"))
+        if base not in _ECHANGES_TEMPLATE:
+            continue
+        triggers_style = {}
+        for ch in el:
+            if local_name(ch.tag) != "Style.Triggers":
+                continue
+            for tr in ch:
+                if local_name(tr.tag) != "Trigger":
+                    continue
+                pose_template = any(
+                    local_name(s.tag) == "Setter" and s.get("Property") == "Template"
+                    for s in tr.iter())
+                triggers_style[(tr.get("Property"), (tr.get("Value") or "").strip().lower())] = pose_template
+        for prop, val in _ECHANGES_TEMPLATE[base]:
+            if not triggers_style.get((prop, val.lower())):
+                res.echec("%s : style BasedOn %s sans trigger correctif %s=%s posant Template (le trigger du thème natif échangerait notre template)" % (ctrl, base, prop, val))
+    # 2) Position des bindings de condition : le binding d'un
+    #    DataTrigger/MultiDataTrigger de template est attaché au
+    #    contrôle templaté lui-même — TemplatedParent vise un
+    #    niveau trop haut (ne tire jamais) et AncestorType égal au
+    #    type templaté exclut Self (ne tire jamais non plus) ;
+    #    Self est le mécanisme correct. Même piège dans les
+    #    Style.Triggers d'un style de dictionnaire (attaché à
+    #    l'élément stylé). Les bindings de Setter.Value ciblés
+    #    (TargetName) et d'éléments du template ne sont PAS
+    #    concernés : TemplatedParent/AncestorType y visent le
+    #    contrôle correctement.
+    def _bindings_condition(el):
+        textes = []
+        if el.get("Binding"):
+            textes.append(el.get("Binding"))
+        for ch in el:
+            if local_name(ch.tag) in ("DataTrigger.Binding", "Condition.Binding"):
+                for b in ch.iter():
+                    if local_name(b.tag) == "Binding":
+                        textes.append("Path=%s RelativeSource=%s" % (b.get("Path"), b.get("RelativeSource")))
+        return textes
+    for el in xinfo.root.iter():
+        if local_name(el.tag) not in ("DataTrigger", "Condition"):
+            continue
+        anc = _ancetres(el)
+        noms_anc = [local_name(a.tag) for a in anc]
+        textes = _bindings_condition(el)
+        if not textes:
+            continue
+        if "ControlTemplate.Triggers" in noms_anc:
+            type_temple = ""
+            for a in anc:
+                if local_name(a.tag) == "ControlTemplate":
+                    type_temple = _nom_type(a.get("TargetType"))
+                    if not type_temple:
+                        for a2 in _ancetres(a):
+                            if local_name(a2.tag) == "Style":
+                                type_temple = _nom_type(a2.get("TargetType"))
+                                break
+                    break
+            for txt in textes:
+                if "TemplatedParent" in txt:
+                    res.echec("%s : condition de DataTrigger de template en TemplatedParent (vise trop haut, ne tire jamais ; utiliser Self) : %s" % (ctrl, txt[:90]))
+                m = re.search(r"AncestorType\s*=\s*\{x:Type\s+([^}]+)\}", txt)
+                if m and _nom_type(m.group(1)) == type_temple:
+                    res.echec("%s : condition de DataTrigger de template en AncestorType=%s, type templaté lui-même (Ancestor exclut Self, ne tire jamais ; utiliser Self)" % (ctrl, type_temple))
+        elif "Style.Triggers" in noms_anc:
+            style_el = next((a for a in anc if local_name(a.tag) == "Style"), None)
+            style_interne = style_el is not None and any(
+                local_name(a.tag) == "ControlTemplate" for a in _ancetres(style_el))
+            if style_el is not None and not style_interne:
+                type_style = _nom_type(style_el.get("TargetType"))
+                for txt in textes:
+                    if "TemplatedParent" in txt:
+                        res.echec("%s : condition de DataTrigger de style en TemplatedParent (vise trop haut ; utiliser Self) : %s" % (ctrl, txt[:90]))
+                    m = re.search(r"AncestorType\s*=\s*\{x:Type\s+([^}]+)\}", txt)
+                    if m and _nom_type(m.group(1)) == type_style:
+                        res.echec("%s : condition de DataTrigger de style en AncestorType=%s, type stylé lui-même (Ancestor exclut Self ; utiliser Self)" % (ctrl, type_style))
+    # 3) Piège Setter.Value TemplatedParent : dans un setter de
+    #    style de dictionnaire (cible = l'élément stylé lui-même),
+    #    un Binding TemplatedParent vise le parent templaté de
+    #    l'élément stylé (un niveau trop haut, échec silencieux) ;
+    #    Self ou AncestorType selon le contexte. Les setters de
+    #    triggers de template (TargetName) et les styles internes
+    #    à un template (élément stylé = élément interne, dont le
+    #    TemplatedParent EST le contrôle) sont corrects et exclus.
+    def _contient_templated_parent(el):
+        if "TemplatedParent" in (el.get("Value") or ""):
+            return True
+        for ch in el:
+            if local_name(ch.tag) == "ControlTemplate":
+                continue
+            if local_name(ch.tag) == "Binding" and "TemplatedParent" in (ch.get("RelativeSource") or ""):
+                return True
+            if _contient_templated_parent(ch):
+                return True
+        return False
+    for el in xinfo.root.iter():
+        if local_name(el.tag) != "Setter" or el.get("TargetName"):
+            continue
+        anc = _ancetres(el)
+        noms_anc = [local_name(a.tag) for a in anc]
+        if "ControlTemplate.Triggers" in noms_anc or "ControlTemplate" in noms_anc:
+            continue
+        style_el = next((a for a in anc if local_name(a.tag) == "Style"), None)
+        if style_el is None:
+            continue
+        if any(local_name(a.tag) == "ControlTemplate" for a in _ancetres(style_el)):
+            continue
+        if _contient_templated_parent(el):
+            res.echec("%s : Setter de style (Property=%s) avec Binding TemplatedParent en valeur (vise trop haut, échec silencieux ; utiliser Self/AncestorType)" % (ctrl, el.get("Property")))
     out("  %s : %d partie(s) principale(s), %d de sous-template, %d GetTemplateChild"
         % (ctrl, len(main_parts), len(sous_parts), len(info["get_template_child"])))
 
@@ -1104,6 +1249,265 @@ def etape3_balayage(ctx, res):
                     for m in re.finditer(r"ElementName\s*=\s*([A-Za-z_]\w*)", attr_val):
                         if m.group(1) not in noms:
                             res.echec("%s : ElementName '%s' absent des x:Name" % (rel(ctx.root, p), m.group(1)))
+
+    # --- Portées, ordre lexical, placement (tous XAML ; re-vérification
+    # ressources 2026-12-06) ---
+    # _analyser_parties couvre l'ordre lexical et le placement pour les
+    # dictionnaires Model ; les XAML d'application (MainWindow...) et les
+    # clés en double par portée n'étaient pas couverts. Une clé définie
+    # deux fois dans la même portée lève au chargement du dictionnaire.
+    _portees_cache = {}
+
+    def _portees(xinfo):
+        if id(xinfo) in _portees_cache:
+            return _portees_cache[id(xinfo)]
+        parent = {}
+        for el in xinfo.root.iter():
+            for ch in el:
+                parent[id(ch)] = el
+        ordre = {id(el): i for i, el in enumerate(xinfo.root.iter())}
+        defs = []
+        for el in xinfo.root.iter():
+            p = parent.get(id(el))
+            if p is not None and local_name(p.tag).endswith(".Resources"):
+                owner = parent.get(id(p), xinfo.root)
+            elif p is xinfo.root or p is None:
+                owner = xinfo.root
+            else:
+                continue
+            cle = el.get(X_NS + "Key")
+            if cle:
+                defs.append((("str", cle), el, owner))
+            elif local_name(el.tag) == "Style" and el.get("TargetType"):
+                m = re.search(r"\{x:Type\s+([\w\.\:]+)\}", el.get("TargetType"))
+                nom = (m.group(1) if m else el.get("TargetType")).rsplit(":", 1)[-1].rsplit(".", 1)[-1]
+                defs.append((("type", nom), el, owner))
+        _portees_cache[id(xinfo)] = (parent, ordre, defs)
+        return parent, ordre, defs
+
+    def _ancetres(parent, el):
+        anc = []
+        while id(el) in parent:
+            el = parent[id(el)]
+            anc.append(el)
+        return anc
+
+    for p in ctx.xaml_paths:
+        xinfo = ctx.xaml_cache[p]
+        if xinfo.root is None:
+            continue
+        parent, ordre, defs = _portees(xinfo)
+        par_portee = {}
+        for cle, el, owner in defs:
+            par_portee.setdefault((id(owner), cle), []).append(el)
+        for (oid, cle), els in par_portee.items():
+            if len(els) > 1:
+                res.echec("%s : clé %s définie %d fois dans la même portée (crash au chargement)"
+                          % (rel(ctx.root, p), cle[1], len(els)))
+        if p.parent.name != "CustomObject":
+            continue
+        for el in xinfo.root.iter():
+            refs = []
+            for val in el.attrib.values():
+                refs += [("str", r) for r in static_refs_in_value(val)]
+                if val.lstrip().startswith("{") and not val.lstrip().startswith("{}"):
+                    refs += [("type", m.group(1).rsplit(":", 1)[-1].rsplit(".", 1)[-1])
+                             for m in re.finditer(r"\{StaticResource\s+\{x:Type\s+([\w\.\:]+)\}", val)]
+            if local_name(el.tag) == "StaticResource" and el.get("ResourceKey") and not el.get("ResourceKey").startswith("{"):
+                refs.append(("str", el.get("ResourceKey")))
+            if not refs:
+                continue
+            anc = _ancetres(parent, el)
+            chaine = {id(el)} | {id(a) for a in anc}
+            dans_template = any(local_name(a.tag) in ("ControlTemplate", "DataTemplate", "HierarchicalDataTemplate") for a in anc)
+            dans_ressources = any(local_name(a.tag).endswith(".Resources") for a in anc)
+            for cle in refs:
+                vis = [(e, o) for (c, e, o) in defs if c == cle and id(o) in chaine]
+                if vis and all(ordre[id(e)] > ordre[id(el)] for e, o in vis):
+                    res.echec("%s : StaticResource %s en référence en avant (définition après l'usage ; échec designer XDG0031)"
+                              % (rel(ctx.root, p), cle[1]))
+                if cle[0] == "str" and dans_template and not dans_ressources and vis:
+                    racines = [e for e, o in vis if o is xinfo.root]
+                    if racines and len(racines) == len(vis) and local_name(racines[0].tag) in ("Style", "ControlTemplate", "DataTemplate", "HierarchicalDataTemplate"):
+                        res.echec("%s : StaticResource %s interne à un template vers un %s du dictionnaire (échec designer XDG0066 ; déplacer dans ControlTemplate.Resources)"
+                                  % (rel(ctx.root, p), cle[1], local_name(racines[0].tag)))
+
+    # --- Clés string lues en C# (patron TPL-13/16) ---
+    # SystemResources ne sert que les clés Type/ResourceKey : une clé
+    # string d'un dictionnaire de thème (Generic.xaml) est invisible à
+    # TryFindResource hors arbre logique ou sans fusion Generic dans
+    # Application. Toute clé string de la librairie lue en C# doit donc
+    # être retrouvable par le style de thème : définie dans les
+    # ControlTemplate.Resources du contrôle lecteur, ou le fichier
+    # lecteur contient la voie TryFindResource(typeof(...)). Les clés
+    # Theme* sont posées dans Application.Resources par ThemeManager :
+    # exemptées.
+    cles_generic = set()
+    if ctx.generic in ctx.xaml_cache:
+        cles_generic = keys_closure(ctx.xaml_cache[ctx.generic], ctx.root, ctx.xaml_cache, ctx.xaml_paths)
+    cles_theme = set()
+    tm = ctx.model_dir / "ThemeManager.cs"
+    if tm.is_file():
+        cles_theme = set(re.findall(r'public const string \w+Key = "([^"]+)"', read_sig(tm)))
+    for p in sorted(ctx.model_dir.glob("*.cs")):
+        corps = strip_cs_comments(read_sig(p))
+        lues = set()
+        for m in re.finditer(r'(?:TryFindResource|FindResource)\s*\(\s*"([^"]+)"', corps):
+            lues.add(m.group(1))
+        for m in re.finditer(r'SetResourceReference\s*\([^,]+,\s*"([^"]+)"', corps):
+            lues.add(m.group(1))
+        # Littéraux égaux à une clé Generic (arguments de helpers de
+        # résolution, ex. ResoudreRessourceBarre(barre, "ScrollBarThumbTemplate")).
+        lues |= (set(re.findall(r'"((?:[^"\\]|\\.)*)"', corps)) & cles_generic) - cles_theme
+        if not lues:
+            continue
+        voie_type = "TryFindResource(typeof(" in corps
+        cles_template = set()
+        xaml_ctrl = ctx.model_dir / (p.stem + ".xaml")
+        if xaml_ctrl in ctx.xaml_cache and ctx.xaml_cache[xaml_ctrl].root is not None:
+            for el in ctx.xaml_cache[xaml_ctrl].root.iter():
+                if local_name(el.tag) == "ControlTemplate.Resources":
+                    for enfant in el:
+                        k = enfant.get(X_NS + "Key")
+                        if k:
+                            cles_template.add(k)
+        for cle in sorted(lues):
+            if cle in cles_theme:
+                continue
+            if cle not in cles_generic:
+                res.echec("%s : clé ressource \"%s\" lue en C# absente de la fermeture Generic (introuvable à l'exécution)"
+                          % (p.name, cle))
+            elif cle not in cles_template and not voie_type:
+                res.echec("%s : clé string \"%s\" lue en C# sans voie style de thème (invisible à TryFindResource hors arbre ; patron TPL-13/16)"
+                          % (p.name, cle))
+
+    # --- BasedOn : compatibilité TargetType + style implicite {x:Type} ---
+    BASES_NATIVES = {
+        "DependencyObject": None, "UIElement": "DependencyObject",
+        "FrameworkElement": "UIElement", "Control": "FrameworkElement",
+        "ContentControl": "Control", "HeaderedContentControl": "ContentControl",
+        "ButtonBase": "ContentControl", "Button": "ButtonBase",
+        "ToggleButton": "ButtonBase", "CheckBox": "ToggleButton",
+        "RadioButton": "ToggleButton", "RepeatButton": "ButtonBase",
+        "Thumb": "Control", "RangeBase": "Control", "ScrollBar": "RangeBase",
+        "Slider": "RangeBase", "ProgressBar": "RangeBase",
+        "TextBoxBase": "Control", "TextBox": "TextBoxBase",
+        "ItemsControl": "Control", "Selector": "ItemsControl",
+        "ListBox": "Selector", "ComboBox": "Selector", "TabControl": "Selector",
+        "ListBoxItem": "ContentControl", "ComboBoxItem": "ContentControl",
+        "TabItem": "HeaderedContentControl", "Expander": "HeaderedContentControl",
+        "ScrollViewer": "ContentControl", "Calendar": "Control",
+        "DatePicker": "Control", "Border": "Decorator", "Decorator": "FrameworkElement",
+        "Panel": "FrameworkElement", "Grid": "Panel", "StackPanel": "Panel",
+        "WrapPanel": "Panel", "TextBlock": "FrameworkElement",
+        "ContentPresenter": "FrameworkElement", "Image": "FrameworkElement",
+        "Shape": "FrameworkElement", "UserControl": "ContentControl",
+        "Window": "ContentControl", "Label": "ContentControl",
+        "GroupBox": "HeaderedContentControl", "ToolTip": "ContentControl",
+        "MenuBase": "ItemsControl", "ContextMenu": "MenuBase",
+        "MenuItem": "HeaderedContentControl", "Separator": "Control",
+    }
+
+    def _chaine(type_simple):
+        chaine = []
+        vu = set()
+        cur = type_simple
+        while cur and cur not in vu:
+            vu.add(cur)
+            chaine.append(cur)
+            if cur in ctx.controls:
+                cur = (ctx.controls[cur].get("base") or "").rsplit(".", 1)[-1].strip() or None
+            else:
+                cur = BASES_NATIVES.get(cur)
+        return chaine
+
+    def _type_simple(valeur):
+        if not valeur:
+            return None
+        m = re.search(r"\{x:Type\s+([\w\.\:]+)\}", valeur)
+        nom = m.group(1) if m else valeur
+        return nom.rsplit(":", 1)[-1].rsplit(".", 1)[-1]
+
+    for p in ctx.xaml_paths:
+        xinfo = ctx.xaml_cache[p]
+        if xinfo.root is None:
+            continue
+        parent, ordre, defs = _portees(xinfo)
+        for el in xinfo.root.iter():
+            if local_name(el.tag) != "Style":
+                continue
+            based_on = el.get("BasedOn") or ""
+            if not based_on:
+                continue
+            derive = _type_simple(el.get("TargetType"))
+            anc = {id(el)} | {id(a) for a in _ancetres(parent, el)}
+            m = re.search(r"\{x:Type\s+([\w\.\:]+)\}", based_on)
+            if m:
+                base_t = m.group(1).rsplit(".", 1)[-1]
+                if base_t in TYPES_SANS_STYLE_THEME or base_t in TYPES_STYLE_THEME or base_t in ctx.controls:
+                    continue
+                if not any(c == ("type", base_t) and id(o) in anc for c, e, o in defs):
+                    res.echec("%s : BasedOn {x:Type %s} sans style implicite (ni thème ni dictionnaire ; XamlParseException au chargement)"
+                              % (rel(ctx.root, p), base_t))
+                continue
+            for ref in static_refs_in_value(based_on):
+                cibles = [e for c, e, o in defs if c == ("str", ref) and id(o) in anc]
+                if not cibles:
+                    continue
+                cible = cibles[0]
+                if local_name(cible.tag) != "Style":
+                    res.echec("%s : BasedOn %s vise un %s, pas un Style (crash au scellage)"
+                              % (rel(ctx.root, p), ref, local_name(cible.tag)))
+                    continue
+                base_t = _type_simple(cible.get("TargetType"))
+                if derive is None or base_t is None or base_t == derive or base_t in _chaine(derive):
+                    continue
+                if derive in ctx.controls or derive in BASES_NATIVES:
+                    res.echec("%s : BasedOn %s (TargetType %s) incompatible avec TargetType %s (crash au scellage)"
+                              % (rel(ctx.root, p), ref, base_t, derive))
+                else:
+                    res.avertir("%s : BasedOn %s (TargetType %s) vs %s : compatibilité non vérifiable (type inconnu)"
+                                % (rel(ctx.root, p), ref, base_t, derive))
+
+    # --- Ressources orphelines (signalées, jamais retirées d'office) ---
+    ref_xaml = set()
+    for p in ctx.xaml_paths:
+        xinfo = ctx.xaml_cache[p]
+        if xinfo.root is None:
+            continue
+        for el in xinfo.root.iter():
+            if local_name(el.tag) in ("StaticResource", "DynamicResource"):
+                rk = el.get("ResourceKey")
+                if rk and not rk.startswith("{"):
+                    ref_xaml.add(rk)
+            for val in el.attrib.values():
+                ref_xaml.update(static_refs_in_value(val))
+                if val.lstrip().startswith("{") and not val.lstrip().startswith("{}"):
+                    for seg in markup_segments(val, "DynamicResource"):
+                        inner = seg[len("{DynamicResource"):].strip().rstrip("}").strip()
+                        if inner and not inner.startswith("{"):
+                            ref_xaml.add(inner.split()[0])
+    litteraux_cs = set()
+    for p in iter_files(ctx.root, {".cs"}):
+        corps_p = strip_cs_comments(read_sig(p))
+        litteraux_cs.update(re.findall(r'"((?:[^"\\]|\\.)*)"', corps_p))
+        litteraux_cs.update(re.findall(r'@"((?:[^"]|"")*)"', corps_p))
+    for p in ctx.xaml_paths:
+        parts = p.relative_to(ctx.root).parts
+        if parts[0] not in ("CustomObjectWPF", "CustomObject"):
+            continue
+        xinfo = ctx.xaml_cache[p]
+        if xinfo.root is None:
+            continue
+        _, _, defs = _portees(xinfo)
+        for cle, el, owner in defs:
+            if cle[0] != "str" or owner is not xinfo.root:
+                continue
+            k = cle[1]
+            if k.startswith("Theme") or k in ref_xaml or k in litteraux_cs:
+                continue
+            res.avertir("%s : ressource %s définie mais jamais référencée (code mort ?)"
+                        % (rel(ctx.root, p), k))
 
     # --- LanguageManager / LanguageStrings / LanguageResources dans la vitrine ---
     vitrine = ctx.root / "CustomObject"

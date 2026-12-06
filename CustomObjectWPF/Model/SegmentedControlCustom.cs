@@ -408,7 +408,18 @@ public class SegmentedControlCustom : Control
             nameof(SegmentSpacing),
             typeof(double),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(0.0, OnLayoutChanged));
+            new PropertyMetadata(0.0, OnLayoutChanged, CoerceSegmentSpacing));
+
+    // Coercition (re-vérification cycle de vie/hostiles
+    // 2026-12-06) : même repli que la consommation
+    // (RebuildSegments : non fini -> 0, négatif -> 0),
+    // plafond layout en plus.
+    private static object CoerceSegmentSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return BornesSecurite.TailleLayout(v, 0.0);
+    }
+
 
     /// <summary>
     /// Le sens des segments : Horizontal (défaut, côte à côte) ou
@@ -450,13 +461,13 @@ public class SegmentedControlCustom : Control
     private static object CoerceImageSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(0, v) : 20.0;
+        return BornesSecurite.TailleLayout(v, 20.0);
     }
 
     private static object CoerceImageSpacing(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(0, v) : 8.0;
+        return BornesSecurite.TailleLayout(v, 8.0);
     }
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
@@ -584,7 +595,12 @@ public class SegmentedControlCustom : Control
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is SegmentedControlCustom control) control.RefreshBadge();
+        if (d is SegmentedControlCustom control)
+        {
+            control.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(control, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     // Garde géométrique (audit exhaustif 2026-12-05, même garde
@@ -962,6 +978,12 @@ public class SegmentedControlCustom : Control
         }
     }
 
+    // Remove hostile du manager : abonnement faible
+    // persistant (voir ComboBoxCustom) — ne pas empiler
+    // un délégué par cycle, livraisons hors arbre
+    // absorbées, reconstruction au Loaded.
+    private bool _desabonnementEchoue;
+
     private void DesabonnerSource()
     {
         if (_sourceObservable != null && _sourceAbonnee)
@@ -970,9 +992,10 @@ public class SegmentedControlCustom : Control
             {
                 System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
                     _sourceObservable, OnItemsSourceCollectionChanged);
+                _sourceAbonnee = false;
+                _desabonnementEchoue = false;
             }
-            catch { /* désabonnement hostile ignoré : le manager faible ne retient pas le contrôle */ }
-            _sourceAbonnee = false;
+            catch { _desabonnementEchoue = true; }
         }
     }
 
@@ -981,7 +1004,7 @@ public class SegmentedControlCustom : Control
 
     private void OnLoadedReabonnerSource(object sender, RoutedEventArgs e)
     {
-        if (_sourceAbonnee) return;
+        if (_sourceAbonnee && !_desabonnementEchoue) return;
         // Re-dérivation (re-vérification INCC faible,
         // harmonisation RA5.8) : un abonnement hostile raté a
         // mis _sourceObservable à null — sans re-dérivation, la
@@ -1026,6 +1049,9 @@ public class SegmentedControlCustom : Control
             catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }
             return;
         }
+        // Abonnement persistant (Remove hostile) : hors
+        // arbre, absorber (reconstruction au Loaded).
+        if (_desabonnementEchoue && !IsLoaded) return;
         // Garde d'émetteur : un événement d'une ancienne source
         // (livraison fantôme du manager) ne reconstruit pas sur
         // la source actuelle. Émetteur null toléré. La double
@@ -2048,6 +2074,27 @@ public class SegmentedControlCustomAutomationPeer : FrameworkElementAutomationPe
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
+    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as SegmentedControlCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
+
     /// <inheritdoc/>
     protected override string GetClassNameCore() => nameof(SegmentedControlCustom);
 
@@ -2259,10 +2306,13 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
     }
 
     /// <inheritdoc/>
-    protected override AutomationOrientation GetOrientationCore() =>
-        _owner.Orientation == Orientation.Horizontal
+    protected override AutomationOrientation GetOrientationCore()
+    {
+        ExigerActuel();
+        return _owner.Orientation == Orientation.Horizontal
             ? AutomationOrientation.Horizontal
             : AutomationOrientation.Vertical;
+    }
 
     // PositionInSet/SizeOfSet (audit UIA, équipe B) : les
     // lecteurs d'écran annoncent « 2 sur 3 » pour un groupe
@@ -2321,7 +2371,49 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
 
     /// <inheritdoc/>
     protected override bool IsKeyboardFocusableCore()
-        => _owner.IsEnabled && _owner.IsVisible && _owner.Focusable;
+    {
+        ExigerActuel();
+        return _owner.IsEnabled && _owner.IsVisible && _owner.Focusable;
+    }
+
+    // Peer périmé, lectures d'état et de géométrie
+    // (re-vérification peers 2026-12-06) : IsEnabledCore,
+    // GetBoundingRectangleCore, IsOffscreenCore et
+    // GetClickablePointCore hérités de
+    // FrameworkElementAutomationPeer lisaient la Border
+    // détachée sans ExigerActuel — le peer périmé se
+    // disait activé et hors écran au lieu de rendre
+    // ElementNotAvailable comme ses autres lectures
+    // (miroir d'ItemAutomationPeer, dont les cores
+    // lèvent ElementNotAvailable hors arbre). Le client
+    // re-interroge l'arbre et obtient le peer actuel.
+    /// <inheritdoc/>
+    protected override bool IsEnabledCore()
+    {
+        ExigerActuel();
+        return _owner.IsEnabled;
+    }
+
+    /// <inheritdoc/>
+    protected override Rect GetBoundingRectangleCore()
+    {
+        ExigerActuel();
+        return base.GetBoundingRectangleCore();
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsOffscreenCore()
+    {
+        ExigerActuel();
+        return base.IsOffscreenCore();
+    }
+
+    /// <inheritdoc/>
+    protected override Point GetClickablePointCore()
+    {
+        ExigerActuel();
+        return base.GetClickablePointCore();
+    }
 
     /// <inheritdoc/>
     public override object? GetPattern(PatternInterface patternInterface)
