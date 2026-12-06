@@ -199,21 +199,6 @@ public partial class PageFicheFilm : UserControl
         }
     }
 
-    // PasteRefused (nouveau v59) : un collage refusé en entier
-    // par un plafond de la librairie prévient l'utilisateur par
-    // toast au lieu de rester silencieux.
-    private void Critique_PasteRefused(object sender, PasteRefusedEventArgs e)
-    {
-        string cle = e.Reason switch
-        {
-            PasteRefusedReason.FieldCapacity => "msg_collage_capacite",
-            PasteRefusedReason.GlobalLimit => "msg_collage_plafond",
-            _ => "msg_collage_format"
-        };
-        MainWindow.Instance?.AfficherToast(
-            Langues.Get("msg_erreur"), Langues.Get(cle), succes: false);
-    }
-
     private void Sauvegarder_Click(object sender, RoutedEventArgs e)
     {
         if (!btnSauvegarder.IsEnabled) return; // sauvegarde déjà en cours

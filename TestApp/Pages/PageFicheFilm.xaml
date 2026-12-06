@@ -92,14 +92,7 @@
              visible en vue Source (elle n'existe qu'en mode
              Markdown). À tester : surligner un passage en vue
              Source, rechercher dans l'aperçu. -->
-        <!-- WheelScrollEnabled="False" (v59, décision 18) : la
-             critique n'arbitre plus la molette en tunnel ; son
-             défilement natif WPF s'applique (bulle seule) et, aux
-             bouts, la page relaie par l'arbitrage de son
-             ScrollViewerCustom. Shift+molette ne défile plus le
-             texte en horizontal (comportement natif). -->
-        <RichTextBoxCustom x:Name="critique" ShowToolbar="True" MarkdownPreview="True" MinHeight="220" Text="{Binding Critique}" PasteRefused="Critique_PasteRefused"
-                                  WheelScrollEnabled="False"
+        <RichTextBoxCustom x:Name="critique" ShowToolbar="True" MarkdownPreview="True" MinHeight="220" Text="{Binding Critique}"
                                   Margin="0,0,0,12"
                                   Foreground="{DynamicResource ThemeForeground}"
                                   Background="{DynamicResource ThemeBackground}"

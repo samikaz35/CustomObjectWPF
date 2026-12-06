@@ -299,16 +299,12 @@ SECTIONS.append({
          "attendu": "La barre suit l'accent du thème (pastille colorée), largeur 10, flèches haut/bas visibles et fonctionnelles — propriétés ScrollBar* du RichTextBox (nouveau v59)."},
         {"a_tester": "Coller du texte formaté (RTF) dans la critique, puis coller un gros texte",
          "attendu": "Le RTF colle avec sa mise en forme ; le gros texte colle sans gel (collage XAML bloqué par défaut, repli sûr — v59)."},
-        {"a_tester": "Coller 11 caractères ou plus dans la combo taille de la barre d'outils de la critique, puis coller un texte géant dans l'éditeur",
-         "attendu": "Un toast d'erreur explique le refus (capacité du champ, puis taille maximale) et rien n'est collé : événement PasteRefused (nouveau v59). Un collage normal ne montre aucun toast."},
         {"a_tester": "Audit 2026-12-05 : regarder l'en-tête « Filtres avancés » de la page Films, puis ouvrir et refermer les filtres",
-         "attendu": "L'en-tête est rendu par le HeaderTemplate de MesFilms (texte semi-gras, nouveau v59 audit) ; ouverture/fermeture normales, filtre « Vus seulement » toujours appliqué après fermeture."},
+         "attendu": "L'en-tête « Filtres avancés » s'affiche dans le thème ; ouverture/fermeture normales, filtre « Vus seulement » toujours appliqué après fermeture."},
         {"a_tester": "Audit 2026-12-05 : molette sur la critique d'une fiche au texte long, puis Shift+molette sur une zone plus large que la fenêtre (fenêtre réduite)",
          "attendu": "La critique défile d'environ 3 lignes par cran (avant : presque rien) ; Shift+molette défile horizontalement là où une barre horizontale existe."},
         {"a_tester": "Décision 17 (v59) : sur la page Films, Tab jusqu'au filtre Genre (liste fermée), puis molette bas et molette haut ; cliquer ensuite dans la page et rouler encore",
          "attendu": "Focus dans le filtre : la molette change le genre (bas = suivant, haut = précédent, borné sans rebouclage) et la page ne défile pas ; focus ailleurs : la molette défile la page, le genre ne change pas (parité ComboBox WPF)."},
-        {"a_tester": "Décision 18 (v59) : ouvrir une fiche au texte long, molette sur la critique jusqu'en bas puis un cran de plus ; Shift+molette sur la critique",
-         "attendu": "La critique (WheelScrollEnabled=False) défile par le natif WPF ; au bout, la page prend le relais ; Shift+molette ne défile pas le texte en horizontal (natif). Le reste de la page garde l'arbitrage maison (relais, Shift+molette horizontal)."},
         {"a_tester": "Audit 2026-12-05 : sauvegarder un film et observer le bouton Sauvegarder pendant la sauvegarde, puis les toasts",
          "attendu": "Pendant la sauvegarde, le bouton est vraiment désactivé (estompé, non cliquable) avec son spinner ; les toasts fermés ne laissent aucun trou dans la mise en page."},
         {"a_tester": "Audit 2026-12-05 : naviguer au clavier (Tab) dans la page Films et les Statistiques",
@@ -325,7 +321,7 @@ for _c in COUVERTURE:
     if _c["controle"] == "ToggleSwitchCustom":
         _c["ou"] += " ; v58 : InvertOnOff sur Notifications (Paramètres)"
     if _c["controle"] == "RichTextBoxCustom":
-        _c["ou"] += " ; v58 : MarkdownPreview=True au démarrage, surlignage/couleur/recherche, clic d'édition de bloc ; v59 : WheelScrollEnabled=False sur la critique (décision 18) ; v59 : PasteRefused → toast sur collage refusé (fiche)"
+        _c["ou"] += " ; v58 : MarkdownPreview=True au démarrage, surlignage/couleur/recherche, clic d'édition de bloc"
     if _c["controle"] == "ListBoxCustom":
         _c["ou"] += " ; v58 : ItemHoverBackground du thème sur la navigation"
     if _c["controle"] == "ComboBoxCustom":

@@ -2278,3 +2278,34 @@ Re-vérification adverse équipe 1 — décisions 17-20 + PasteRefused
   StressTest 0 erreur ; vérificateur VERT (16 avertissements =
   précédents documentés). Aucun push — re-run Samuel requis
   (VAL-64/65, UIA-19, SEC-40 en premier).
+
+Addendum — MesFilms découplé des API v59 (2026-12-06, décision
+Samuel du 2026-12-05 réaffirmée le 2026-12-06) :
+- MesFilms reste le simulateur utilisateur lambda : il consomme
+  l'ancien pré-NuGet (nuget-v10, a49a665, 2026-12-05) et ne
+  succombe pas aux mises à jour de la librairie. Le package final
+  sera régénéré une seule fois quand tout est réparé et la vitrine
+  testée ; MesFilms sera alors mis à jour et testé.
+- Usages postérieurs au package du 5 décembre retirés de MesFilms :
+  handler PasteRefused + toast (PageFicheFilm), WheelScrollEnabled
+  sur la critique, clés Langues msg_collage_* (FR/EN) devenues
+  inutilisées. Rapport MesFilms régénéré (143 lignes ; lignes
+  PasteRefused et Décision 18 retirées, ligne Expander réécrite
+  sans HeaderTemplate — MesFilms n'utilise que Header).
+- Ancien package restauré dans nuget-local/ (nuget-v10 :
+  nupkg sha256 5a821c2b…, snupkg edf9177d…). Note : le repo à
+  708cb76 ne contenait pas le .nupkg dans nuget-local/ (seulement
+  LISEZMOI.txt) ; le package restauré est l'artefact nuget-v10
+  local (a49a665). Le push 2d235d9 (package régénéré) est ainsi
+  remplacé par l'ancien package.
+- Preuve : MesFilms build 0 erreur, 0 avertissement en mode
+  package (UseCustomObjectPackage=true), restauration dans un
+  dossier de packages vierge (simulation du cache purgé) ;
+  PasteRefused/WheelScrollEnabled/HeaderTemplate absents de la
+  DLL restaurée ; aucune référence restante dans TestApp.
+- Exception 17.13/11.8 assumée par décision Samuel : les ajouts
+  v59 postérieurs au package du 5 décembre (PasteRefused,
+  WheelScrollEnabled, HeaderTemplate Expander…) n'entrent dans
+  MesFilms qu'au package final, pas dans la même version. La
+  vitrine et StressTest (ProjectReference) couvrent ces ajouts
+  dès maintenant.
