@@ -2841,11 +2841,37 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
 
     private static bool TemplateImpliciteExiste(FrameworkElement element, Type type)
     {
-        for (Type? t = type; t != null; t = t.BaseType)
-            if (element.TryFindResource(new DataTemplateKey(t)) is DataTemplate) return true;
+        // TemplateKey rejette Object (ArgumentException :
+        // « DataTemplate.DataType ne peut pas être de type
+        // Object ») : la remontée des types de base s'arrête
+        // avant object — un DataTemplate implicite pour
+        // Object est impossible par construction WPF, donc
+        // aucun template à trouver à ce niveau. Sans cette
+        // borne, tout item sans template implicite levait
+        // pendant Measure (démarrage StressTest 106f240 :
+        // tempête d'exceptions Dispatcher, fenêtre jamais
+        // affichée).
+        for (Type? t = type; t != null && t != typeof(object); t = t.BaseType)
+            if (CleTemplateImplicite(element, t)) return true;
         foreach (Type iface in type.GetInterfaces())
-            if (element.TryFindResource(new DataTemplateKey(iface)) is DataTemplate) return true;
+            if (CleTemplateImplicite(element, iface)) return true;
         return false;
+    }
+
+    private static bool CleTemplateImplicite(FrameworkElement element, Type type)
+    {
+        // Garde par principe : un sélecteur ne lève jamais
+        // pendant Measure, quel que soit le type d'item
+        // (interface exotique, type générique ouvert...).
+        if (type == typeof(object)) return false;
+        try
+        {
+            return element.TryFindResource(new DataTemplateKey(type)) is DataTemplate;
+        }
+        catch
+        {
+            return false;
+        }
     }
 
     private static DataTemplate CreerTemplate(bool acces, bool chemin)

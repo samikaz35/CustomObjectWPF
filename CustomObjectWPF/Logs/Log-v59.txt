@@ -1584,3 +1584,17 @@ Aucun changement de surface publique (765 DP / 770
 propriétés / 45 événements / 261 TemplatePart).
 Pré-NuGet NON régénéré (décision Samuel : génération
 unique après vitrine testée).
+
+[Correctif urgent 2026-12-06 — démarrage StressTest 106f240]
+SelecteurTexteAfficheGarde.TemplateImpliciteExiste remontait les
+types de base jusqu'à object : new DataTemplateKey(object) lève
+ArgumentException (« DataTemplate.DataType ne peut pas être de
+type Object ») pendant Measure. Tout item sans template implicite
+(string, object...) levait à la première mesure ; le filet
+Dispatcher du harnais avalait la tempête et la fenêtre ne
+s'affichait jamais. Correctif : remontée bornée avant object
+(un template implicite Object est impossible par construction
+WPF) + garde CleTemplateImplicite (un sélecteur ne lève jamais
+pendant Measure). Filet VAL-60 : ListBoxCustom et TabControlCustom
+avec items string/object nus, sans DisplayMemberPath ni
+ItemTemplate — mesure, conteneurs et textes sans lever.

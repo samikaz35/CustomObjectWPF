@@ -121,7 +121,8 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         "réapplication de template ne relancent aucune exception (le natif ne lève jamais " +
         "pendant ApplyTemplate/Measure — filet VAL-60 différé). ItemStringFormat + sélecteur " +
         "consommateur : l'ordre sélecteur-puis-format lève comme le natif, l'ordre inverse est " +
-        "toléré (le sélecteur gagne).";
+        "toléré (le sélecteur gagne). Items string/object sans DisplayMemberPath ni ItemTemplate : " +
+        "mesure et conteneurs sans lever (DataTemplateKey(object) interdit — filet démarrage 2026-12-06).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -516,6 +517,54 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         List<string> textesSel = ValAide.TrouverTous<TextBlock>(listeSel).Select(x => x.Text).ToList();
         ctx.Verifier(textesSel.Contains("SEL:Lie"),
             $"ListBox Binding ItemTemplateSelector : « SEL:Lie » absent (Binding détruit ?), textes [{string.Join(" | ", textesSel)}]");
+
+        // Démarrage sans template implicite (correctif
+        // 2026-12-06, démarrage StressTest 106f240) :
+        // TemplateImpliciteExiste remontait les types de
+        // base jusqu'à object et new DataTemplateKey(object)
+        // levait ArgumentException pendant Measure — le
+        // ListBox principal du harnais (items sans
+        // DisplayMemberPath ni ItemTemplate) mourait à la
+        // première mesure. Items string (BaseType = object)
+        // et object nus (type = object) : mesure +
+        // conteneurs + textes sans lever, ListBox et
+        // TabControl (sélecteur gardé partagé).
+        var listeNue = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            ItemsSource = new List<object> { "alpha", new object(), "beta" },
+        };
+        ctx.Zone.Children.Add(listeNue);
+        await ctx.PomperAsync();
+        listeNue.Measure(new Size(300, 100));
+        listeNue.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        int conteneursNus = 0;
+        for (int i = 0; i < 3; i++)
+            if (listeNue.ItemContainerGenerator.ContainerFromIndex(i) != null) conteneursNus++;
+        ctx.Verifier(conteneursNus == 3,
+            $"ListBox items string/object sans template : {conteneursNus}/3 conteneur(s) généré(s)");
+        List<string> textesNus = ValAide.TrouverTous<TextBlock>(listeNue).Select(x => x.Text).ToList();
+        ctx.Verifier(textesNus.Contains("alpha") && textesNus.Contains("beta"),
+            $"ListBox items string/object sans template : textes [{string.Join(" | ", textesNus)}]");
+
+        var ongletsNus = new TabControlCustom
+        {
+            Width = 300,
+            Height = 120,
+            ItemsSource = new List<object> { "onglet-a", new object() },
+        };
+        ctx.Zone.Children.Add(ongletsNus);
+        await ctx.PomperAsync();
+        ongletsNus.Measure(new Size(300, 120));
+        ongletsNus.Arrange(new Rect(0, 0, 300, 120));
+        await ctx.PomperAsync();
+        int conteneursOnglets = 0;
+        for (int i = 0; i < 2; i++)
+            if (ongletsNus.ItemContainerGenerator.ContainerFromIndex(i) != null) conteneursOnglets++;
+        ctx.Verifier(conteneursOnglets == 2,
+            $"TabControl items string/object sans template : {conteneursOnglets}/2 conteneur(s) généré(s)");
     }
 }
 
