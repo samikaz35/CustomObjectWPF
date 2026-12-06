@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de AutoCompleteBoxCustom.cs:29 le 2026-12-05 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:1302 le 2026-12-05 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1322 le 2026-12-05 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1339 le 2026-12-05 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1401 le 2026-12-05 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de HelpersInternes.cs:83 le 2026-12-05 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
+// Extrait de AutoCompleteBoxCustom.cs:29 le 2026-12-06 — adaptations : verbatim (énumération du mode de filtrage).
+// Extrait de AutoCompleteBoxCustom.cs:1331 le 2026-12-06 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1351 le 2026-12-06 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1368 le 2026-12-06 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1430 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de HelpersInternes.cs:84 le 2026-12-06 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
 
 #nullable enable
 
@@ -258,6 +258,17 @@ public sealed class SuggestionFilterHelper
 
     private System.Collections.IEnumerable? _source;
     private System.Collections.Specialized.INotifyCollectionChanged? _observable;
+    // Abonnement INCC lié à l'arbre (2026-12-05, fuite
+    // prouvée) : l'abonnement direct à la collection
+    // consommateur n'existe que pendant que le contrôle hôte
+    // est chargé (Activer/Desactiver, branchés sur
+    // Loaded/Unloaded par SearchBox/AutoCompleteBox). Hors
+    // arbre, aucun délégué fort collection → helper →
+    // contrôle ne retient le contrôle retiré ; les caches
+    // sont invalidés à la réactivation (la source a pu
+    // changer hors arbre, re-matérialisation paresseuse).
+    private bool _actif;
+    private bool _abonne;
     // Matérialisation cachée (null = à (re)faire).
     private List<object?>? _items;
     // Textes affichés cachés, par référence d'élément (null =
@@ -295,19 +306,51 @@ public sealed class SuggestionFilterHelper
         // lève retombe sur une source non observable
         // (matérialisée une fois par pose, comme les sources
         // non observables).
-        if (_observable != null)
-        {
-            try { _observable.CollectionChanged -= Source_CollectionChanged; }
-            catch { /* désabonnement hostile ignoré, voir ci-dessus */ }
-        }
+        Desabonner();
         _source = source;
         _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
-        if (_observable != null)
-        {
-            try { _observable.CollectionChanged += Source_CollectionChanged; }
-            catch { _observable = null; }
-        }
+        if (_actif) Abonner();
         InvaliderTout();
+    }
+
+    /// <summary>
+    /// Le contrôle hôte entre dans l'arbre (Loaded) : abonne
+    /// la source observable et invalide les caches (la source
+    /// a pu changer hors arbre ; re-matérialisation
+    /// paresseuse au prochain filtrage).
+    /// </summary>
+    internal void Activer()
+    {
+        _actif = true;
+        Abonner();
+        InvaliderTout();
+    }
+
+    /// <summary>
+    /// Le contrôle hôte sort de l'arbre (Unloaded) :
+    /// désabonne la source observable — aucun délégué fort
+    /// ne retient le contrôle retiré depuis une collection
+    /// partagée/longue-vie.
+    /// </summary>
+    internal void Desactiver()
+    {
+        _actif = false;
+        Desabonner();
+    }
+
+    private void Abonner()
+    {
+        if (_observable == null || _abonne) return;
+        try { _observable.CollectionChanged += Source_CollectionChanged; _abonne = true; }
+        catch { _observable = null; }
+    }
+
+    private void Desabonner()
+    {
+        if (_observable == null || !_abonne) return;
+        try { _observable.CollectionChanged -= Source_CollectionChanged; }
+        catch { /* désabonnement hostile ignoré, voir DefinirSource */ }
+        _abonne = false;
     }
 
     private void Source_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)

@@ -1,11 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ProgressBarCustom.cs:214 le 2026-12-05 — adaptations : bornes effectives (audit 2026-12-05) : toujours finies (NaN et ±Infini assainis : lo non fini -> 0, hi non fini -> lo, hi < lo -> hi = lo).
-// Extrait de ProgressBarCustom.cs:231 le 2026-12-05 — adaptations : ratio anti-débordement (audit 2026-12-05) : normalisation par la plus grande magnitude ; plage nulle -> 1.0 (parité base).
-// Extrait de ProgressBarCustom.cs:249 le 2026-12-05 — adaptations : texte % UIA : même ratio que l'affichage, AwayFromZero.
-// Extrait de ProgressBarCustom.cs:267 le 2026-12-05 — adaptations : callback de coercition DP -> fonction pure (v57, W3 ; bornes finies audit 2026-12-05) : le cast du contrôle est retiré, Minimum/Maximum deviennent des paramètres ; le corps délègue à BornesEffectivesBarre puis borne (NaN ou sous lo -> lo, au-dessus de hi -> hi).
-// Extrait de CircularProgressBarCustom.cs:217 le 2026-12-05 — adaptations : mêmes bornes effectives côté anneau (RA5.8).
-// Extrait de CircularProgressBarCustom.cs:231 le 2026-12-05 — adaptations : même ratio côté anneau (RA5.8).
-// Extrait de CircularProgressBarCustom.cs:265 le 2026-12-05 — adaptations : même coercition côté anneau (RA5.8 : un même défaut partout) ; les tests vérifient que barre et anneau donnent le même résultat.
+// Extrait de ProgressBarCustom.cs:214 le 2026-12-06 — adaptations : bornes effectives (audit 2026-12-05) : toujours finies (NaN et ±Infini assainis : lo non fini -> 0, hi non fini -> lo, hi < lo -> hi = lo).
+// Extrait de ProgressBarCustom.cs:249 le 2026-12-06 — adaptations : ratio anti-débordement (audit 2026-12-05) : normalisation par la plus grande magnitude ; plage nulle -> 1.0 (parité base).
+// Extrait de ProgressBarCustom.cs:267 le 2026-12-06 — adaptations : texte % UIA : même ratio que l'affichage, AwayFromZero.
+// Extrait de ProgressBarCustom.cs:285 le 2026-12-06 — adaptations : callback de coercition DP -> fonction pure (v57, W3 ; bornes finies audit 2026-12-05 ; VAL-05 round 5) : le cast du contrôle est retiré, Minimum/Maximum et la valeur effective précédente (control.Value, gardée sur pose non finie contre borne infinie ouverte) deviennent des paramètres ; le corps délègue à BornesEffectivesBarre puis borne (NaN ou sous lo -> lo, au-dessus de hi -> hi).
+// Extrait de CircularProgressBarCustom.cs:217 le 2026-12-06 — adaptations : mêmes bornes effectives côté anneau (RA5.8).
+// Extrait de CircularProgressBarCustom.cs:249 le 2026-12-06 — adaptations : même ratio côté anneau (RA5.8).
+// Extrait de CircularProgressBarCustom.cs:283 le 2026-12-06 — adaptations : même coercition côté anneau (RA5.8 : un même défaut partout) ; les tests vérifient que barre et anneau donnent le même résultat.
 
 #nullable enable
 
@@ -18,11 +18,16 @@ public static class ProgressBarExtrait
 {
     public static (double Lo, double Hi) BornesEffectivesBarre(double minimum, double maximum)
     {
-        // Audit 2026-12-05 : bornes toujours finies (NaN et
-        // ±Infini assainis) — un Minimum=+Infini donnait une
-        // Value infinie et un peer RangeValue invalide.
-        double lo = double.IsFinite(minimum) ? minimum : 0.0;
-        double hi = double.IsFinite(maximum) ? maximum : lo;
+        // VAL-05 (round 5) : une borne infinie « ouverte »
+        // (Maximum=+Infini, Minimum=-Infini) ne borne pas de
+        // son côté — l'ancien assainissement ramenait
+        // Maximum=+Infini à Minimum et écrasait Value à 0.
+        // NaN reste assaini (Minimum -> 0, Maximum -> lo) et
+        // l'inversion est ramenée ; la Value effective reste
+        // finie par CoerceProgressValue (pose non finie =
+        // valeur précédente gardée).
+        double lo = double.IsNaN(minimum) ? 0.0 : minimum;
+        double hi = double.IsNaN(maximum) ? lo : maximum;
         if (hi < lo) hi = lo;
         return (lo, hi);
     }
@@ -41,11 +46,21 @@ public static class ProgressBarExtrait
         return Math.Round(pourcentage, MidpointRounding.AwayFromZero)
             .ToString("0", CultureInfo.InvariantCulture) + "%";
     }
-    public static double CoerceBarre(double baseValue, double minimum, double maximum)
+    public static double CoerceBarre(double baseValue, double minimum, double maximum, double valeurPrecedente = 0.0)
     {
                 (double lo, double hi) = BornesEffectivesBarre(minimum, maximum);
         double v = baseValue;
-        double coerced = double.IsNaN(v) || v < lo ? lo : v > hi ? hi : v;
+        double coerced = double.IsNaN(v) ? (double.IsFinite(lo) ? lo : 0.0)
+            : v < lo ? lo : v > hi ? hi : v;
+        // Pose non finie contre borne ouverte (Value=+Infini,
+        // Maximum=+Infini) : la valeur effective précédente
+        // est gardée — jamais de Value infinie relisible.
+        if (!double.IsFinite(coerced))
+        {
+            double precedente = valeurPrecedente;
+            coerced = double.IsFinite(precedente) ? precedente
+                : double.IsFinite(lo) ? lo : 0.0;
+        }
         // Correction différée (round 2, VAL-24) : quand la
         // coercition change la valeur (150 -> 100) mais que la
         // valeur effective ne bouge pas (100 -> 100, pose
@@ -61,11 +76,16 @@ public static class ProgressBarExtrait
     }
     public static (double Lo, double Hi) BornesEffectivesAnneau(double minimum, double maximum)
     {
-        // Audit 2026-12-05 : bornes toujours finies (NaN et
-        // ±Infini assainis) — un Minimum=+Infini donnait une
-        // Value infinie et un peer RangeValue invalide.
-        double lo = double.IsFinite(minimum) ? minimum : 0.0;
-        double hi = double.IsFinite(maximum) ? maximum : lo;
+        // VAL-05 (round 5) : une borne infinie « ouverte »
+        // (Maximum=+Infini, Minimum=-Infini) ne borne pas de
+        // son côté — l'ancien assainissement ramenait
+        // Maximum=+Infini à Minimum et écrasait Value à 0.
+        // NaN reste assaini (Minimum -> 0, Maximum -> lo) et
+        // l'inversion est ramenée ; la Value effective reste
+        // finie par CoerceProgressValue (pose non finie =
+        // valeur précédente gardée).
+        double lo = double.IsNaN(minimum) ? 0.0 : minimum;
+        double hi = double.IsNaN(maximum) ? lo : maximum;
         if (hi < lo) hi = lo;
         return (lo, hi);
     }
@@ -78,11 +98,21 @@ public static class ProgressBarExtrait
         if (!double.IsFinite(ratio)) return 0.0;
         return Math.Max(0, Math.Min(1, ratio));
     }
-    public static double CoerceAnneau(double baseValue, double minimum, double maximum)
+    public static double CoerceAnneau(double baseValue, double minimum, double maximum, double valeurPrecedente = 0.0)
     {
                 (double lo, double hi) = BornesEffectivesAnneau(minimum, maximum);
         double v = baseValue;
-        double coerced = double.IsNaN(v) || v < lo ? lo : v > hi ? hi : v;
+        double coerced = double.IsNaN(v) ? (double.IsFinite(lo) ? lo : 0.0)
+            : v < lo ? lo : v > hi ? hi : v;
+        // Pose non finie contre borne ouverte (Value=+Infini,
+        // Maximum=+Infini) : la valeur effective précédente
+        // est gardée — jamais de Value infinie relisible.
+        if (!double.IsFinite(coerced))
+        {
+            double precedente = valeurPrecedente;
+            coerced = double.IsFinite(precedente) ? precedente
+                : double.IsFinite(lo) ? lo : 0.0;
+        }
         // Correction différée (round 2, VAL-24) : quand la
         // coercition change la valeur (150 -> 100) mais que la
         // valeur effective ne bouge pas (100 -> 100, pose

@@ -296,6 +296,9 @@ public static class TestsAutoComplete
         var items = new ObservableCollection<object?> { "pomme" };
         var filtreur = new SuggestionFilterHelper();
         filtreur.DefinirSource(items);
+        // Abonnement INCC lié à l'arbre (2026-12-05) : le test
+        // simule un contrôle chargé (Loaded -> Activer).
+        filtreur.Activer();
         int notifications = 0;
         filtreur.SourceChangee += () => notifications++;
         Func<object?, string> texte = item => AutoCompleteExtrait.GetDisplayText(item, null);
@@ -312,6 +315,20 @@ public static class TestsAutoComplete
         items.Clear();
         Cadre.VerifierEgal(0, filtreur.Filtrer("po", AutoCompleteFilterMode.Contains, 0, texte).Count,
             "Après Clear observable : aucune suggestion");
+        // Hors arbre (Unloaded -> Desactiver) : aucun abonnement,
+        // le changement n'est pas vu ; au retour (Activer), les
+        // caches sont invalidés et la source est relue
+        // (resynchronisation, fuite INCC fermée 2026-12-05).
+        filtreur.Desactiver();
+        int notificationsAvant = notifications;
+        items.Add("pomme");
+        Cadre.VerifierEgal(notificationsAvant, notifications,
+            "Hors arbre : CollectionChanged non reçu (désabonné au Unloaded)");
+        Cadre.VerifierEgal(0, filtreur.Filtrer("po", AutoCompleteFilterMode.Contains, 0, texte).Count,
+            "Hors arbre : cache non invalidé, ajout invisible");
+        filtreur.Activer();
+        Cadre.VerifierEgal(1, filtreur.Filtrer("po", AutoCompleteFilterMode.Contains, 0, texte).Count,
+            "Retour dans l'arbre : resynchronisation, l'ajout hors arbre est suggéré");
     }
 
     public static void Test_Suggestions_EnumerateurQuiLeve()

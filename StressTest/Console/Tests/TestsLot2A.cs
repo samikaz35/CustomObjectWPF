@@ -74,17 +74,19 @@ public static class TestsLot2A
     public static void Test_StringTable_PariteDesTables()
     {
         // Les 4 tables fusionnées portent exactement les mêmes
-        // clés (63 depuis la mention aperçu tronqué D8 2026-12-05 ; 62 depuis l'audit UIA 2026-12-05 : noms UIA
-        // localisés Pagination/TimePicker/DatePicker/TagBox/
-        // Toast/TextBox/SearchBox/Progress), aucun texte vide.
+        // clés (71 depuis le balayage anomalies latentes
+        // 2026-12-05 : +8 noms UIA NumericUpDown ±, curseurs RVB
+        // et bouton ColorPicker, pastilles RangeSlider ; 63
+        // depuis la mention aperçu tronqué D8 2026-12-05),
+        // aucun texte vide.
         var fr = StringTableExtrait.Table("fr");
         var en = StringTableExtrait.Table("en");
         var de = StringTableExtrait.Table("de");
         var es = StringTableExtrait.Table("es");
-        Cadre.VerifierEgal(63, fr.Count, "Table FR : 63 clés");
-        Cadre.VerifierEgal(63, en.Count, "Table EN : 63 clés");
-        Cadre.VerifierEgal(63, de.Count, "Table DE : 63 clés");
-        Cadre.VerifierEgal(63, es.Count, "Table ES : 63 clés");
+        Cadre.VerifierEgal(71, fr.Count, "Table FR : 71 clés");
+        Cadre.VerifierEgal(71, en.Count, "Table EN : 71 clés");
+        Cadre.VerifierEgal(71, de.Count, "Table DE : 71 clés");
+        Cadre.VerifierEgal(71, es.Count, "Table ES : 71 clés");
         foreach (string cle in fr.Keys)
         {
             Cadre.Verifier(en.ContainsKey(cle) && de.ContainsKey(cle) && es.ContainsKey(cle),

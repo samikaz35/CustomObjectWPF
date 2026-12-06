@@ -1,9 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de PasswordRevealCustom.cs:39 le 2026-12-05 — adaptations : verbatim.
-// Extrait de PasswordRevealCustom.cs:1449 le 2026-12-05 — adaptations : les 4 regex Unicode de types de caractères (v57, C21 : \p{Ll} \p{Lu} \p{Nd}), verbatim.
-// Extrait de PasswordRevealCustom.cs:1743 le 2026-12-05 — adaptations : plafond du balayage de force (v59, lot 2C : 100000 caractères), verbatim.
-// Extrait de PasswordRevealCustom.cs:1749 le 2026-12-05 — adaptations : verbatim sauf visibilité (plafond du balayage de force, découplé SEC-15).
-// Extrait de PasswordRevealCustom.cs:1467 le 2026-12-05 — adaptations : verbatim sauf visibilité (longueur en scalaires Unicode par EnumerateRunes, v57 C22 — d'où le using System.Text ; balayage borné v59 lot 2C : types cherchés dans les 100000 premiers caractères, longueur comptée jusqu'à 12).
+// Extrait de PasswordRevealCustom.cs:39 le 2026-12-06 — adaptations : verbatim.
+// Extrait de PasswordRevealCustom.cs:1449 le 2026-12-06 — adaptations : les 4 regex Unicode de types de caractères (v57, C21 : \p{Ll} \p{Lu} \p{Nd}), verbatim.
+// Extrait de PasswordRevealCustom.cs:1743 le 2026-12-06 — adaptations : plafond du balayage de force (v59, lot 2C : 100000 caractères), verbatim.
+// Extrait de PasswordRevealCustom.cs:1749 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond du balayage de force, découplé SEC-15).
+// Extrait de PasswordRevealCustom.cs:1467 le 2026-12-06 — adaptations : verbatim sauf visibilité (longueur en scalaires Unicode par EnumerateRunes, v57 C22 — d'où le using System.Text ; balayage borné v59 lot 2C : types cherchés dans les 100000 premiers caractères, longueur comptée jusqu'à 12).
 
 #nullable enable
 

@@ -1168,3 +1168,166 @@ Addendum 2026-12-05 (anomalies — appui fort, mandat Samuel) :
 - Noms UIA : ± NumericUpDown, curseurs RVB ColorPicker, pastilles RangeSlider (clés), Parcourir FilePicker, boutons de champ ComboBox/ColorPicker, rafraîchissement langue (71 clés ×4). Filet UIA-18.
 - VIE-01 : rétention PopupControlService prouvée par sources (info-bulle en attente/courante mono-emplacement, ShowDuration ~24,8 jours) et neutralisée dans le filet (ToolTipService désactivé sur la Zone et chaque élément des pages) ; morte au run du 2026-12-05 (souris hors fenêtre) — la racine de ce run reste un résidu conteneurs/racine/bascule ; bissection renforcée (variante conteneurs + thème) nommera la famille au prochain run.
 - Scénarios : 272 (UIA-15..18 ajoutés). Console 299/299. Vérificateur VERT.
+
+Addendum 2026-12-05 (round 5 complet — méga-équipe, run Windows
+258 OK / 2 crashs / 2 gels / 37 anomalies / 11 lents ; lents mis
+de côté par décision de Samuel « si ça fonctionne c'est good ») :
+
+Crashs :
+- VAL-60 : la vérification DisplayMemberPath/ItemTemplateSelector
+  levait là où le scénario attendait un refus propre. Alignée
+  exactement sur ItemsControl.CheckTemplateSource natif : mêmes
+  combinaisons lèvent, cas Style permis, sélecteur natif
+  (MS.Internal.Data) exempté.
+- VAL-13 : TagBox — RaiseEvent passait par DynamicInvoke, qui
+  emballe toute exception d'un handler en
+  TargetInvocationException. TagEventArgs et
+  TagsChangedEventArgs surchargent InvokeEventHandler (appel
+  direct typé, repli base) : l'exception du handler remonte
+  telle quelle (parité WPF).
+
+Gels :
+- TXT-08 : le splice du cache texte RichTextBox échouait à
+  chaque frappe en fin de paragraphe (le cache retire le \r\n
+  final, la carte des bords le compte) -> relecture complète
+  TextRange.Text + reconstruction de carte à chaque frappe,
+  O(n²). Splice recalculé en espace document (retour final
+  inclus, suffixe borné 0..2 sinon repli) + miroir arrière
+  CharsContexteArriere corrigé.
+- VAL-08 : pose ItemsSource 50 000 items = ~70 s — la vue
+  dédiée ComboBox se rafraîchissait synchronement liste
+  fermée, générant les conteneurs invisibles. Liste fermée +
+  cache non vide : vue marquée sale, Refresh différé à
+  Popup_Opened (avant SyncListBoxHighlight). Sélection lue
+  sur le cache synchrone, inchangée.
+
+RichTextBox :
+- UIA-08 : cause racine finale — DetacherAdaptateur retirait
+  l'abonnement via Delegate.CreateDelegate sur
+  TextContainerChangedEventHandler, type de délégué INTERNE à
+  PresentationFramework : la création levait, avalée par le
+  catch, l'adaptateur restait abonné à l'ancien conteneur
+  (6 levées natives + la nôtre = 7). Retrait par le champ
+  délégué ChangedHandler du conteneur (liste d'invocation
+  filtrée par cible), repli CreateDelegate conservé.
+  Exactement 1 TextChanged UIA par pose.
+- TXT-04 : la confirmation de bloc comparait le texte à la
+  carte sans tolérer les retours finaux (la carte se termine
+  par le \r\n du dernier paragraphe) -> repli remplacement
+  complet -> historique Undo détruit. Comparaison et
+  vérification finale à retours finaux près : la plage
+  produit une unité Undo (Ctrl+Z restaure, Ctrl+Y réapplique).
+- TXT-05/TXT-25 : motif frais + sélection périmée sautait la
+  première occurrence (départ 0 si motif frais et sélection
+  non vide, curseur si sélection vide) ; LastIndexOf borne
+  par la fin du match -> borne précédente B + longueur - 2
+  (chevauchements trouvés).
+- TXT-12 : Document=null avant template ne déclenchait aucun
+  callback (null->null) -> CoerceDocumentValue rend un
+  document vide neuf quand null est posé sur un état non
+  vide. Compteurs réalignés sur le contrat gardé.
+- TXT-11 : scénario réaligné sur le plafond URL 8 192
+  (8 192 = lien, 10 000 = littéral).
+- TXT-17 : la garde d'établissement (un cycle Background)
+  ne survivait pas à une réévaluation de focus WPF plus
+  tardive. Établissement vérifié : deux cycles Background
+  consécutifs où l'éditeur tient le focus ; perte de focus
+  vers l'aperçu ou la fenêtre traitée comme vol (refocus),
+  les vrais gestes vers un autre contrôle confirment.
+- TXT-27 : débordement barre d'outils en StaysOpen=false —
+  l'ouverture de la liste combo le fermait. StaysOpen=true
+  + fermeture extérieure manuelle (clic hors menu et hors
+  hamburger, Échap, désactivation).
+- L5F-04 : établissement lent prouvé (pas un cycle) — le
+  filet attend la constance (750 ms sans LayoutUpdated,
+  plafond 4 000 ms journalisé) puis exige 1 500 ms stables.
+
+Fuites (VIE-01/MAX-07/VIE-16) :
+- Fuite INCC prouvée et fermée : ComboBox/Segmented/Search/
+  AutoComplete/TagBox s'abonnaient directement à la
+  collection INCC du consommateur sans désabonnement au
+  Unloaded — une ObservableCollection partagée/longue-vie
+  retenait le contrôle retiré indéfiniment (la bissection
+  VIE-01 avait nommé « ItemsControl (Combo+List) »).
+  Abonnement lié à l'arbre : la référence suit ItemsSource,
+  l'abonnement n'existe que chargé (AbonnerCollection/
+  DesabonnerCollection, Activer/Desactiver du helper de
+  suggestions), désabonné au Unloaded, resynchronisation au
+  Loaded (Reset = re-matérialisation + revalidation de
+  sélection ; caches invalidés, re-matérialisation
+  paresseuse côté suggestions). TagBox : TagsChanged lève
+  Reset au retour dans l'arbre (les bindings resynchronisent
+  le miroir). Nouveau scénario VIE-16 (collections partagées
+  gardées vivantes -> 0 instance après retrait + GC,
+  resynchronisation prouvée ComboBox/Segmented/TagBox,
+  ListBox en témoin du chemin natif faible).
+
+Contrôles :
+- VAL-05/28/49 : bornes non finies — une borne infinie est
+  « ouverte » (elle ne borne pas de son côté ; avant,
+  Maximum=+Infini ramenait hi à lo et écrasait Value à 0) ;
+  pose invalide (NaN, ±Infini contre borne ouverte) garde
+  la valeur effective précédente, y compris sous Binding
+  (parité RangeBase : refus = ancienne gardée). Famille
+  ProgressBar/Circular/RangeSlider/NumericUpDown.
+- Sélecteur gardé permanent (ListBox/TabControl/ComboBox) :
+  le sélecteur de texte gardé n'est plus retiré/réinstallé —
+  aucune fenêtre où le sélecteur natif énumère un
+  IDictionary hostile sans garde.
+- Focus popup différé (FocaliserPopupDiffere) : le focus
+  des popups (calendrier DatePicker, listes ComboBox/
+  Search/AutoComplete, ColorPicker) est posé après le
+  chargement du contenu de la popup — Keyboard.Focus
+  immédiat échouait silencieusement (PERSO-01/08/09,
+  HORM-09 ronde 26, UIA-07 Expand).
+- UIA-11/15/TPL-05 : peers d'items — création/exposition
+  par EnfantsItemsGardes (items réalisés exposés, item
+  hostile présent sans lever, cache par référence faible).
+- TPL-01/06 : bandeau Card masqué quand Title est null OU
+  vide. TPL-02 : piste verticale Slider (TrackHeight).
+  TPL-07 : ToggleSwitch transmet ContentStringFormat.
+  TPL-08 : badge FilePicker (AttachBadge). TPL-09 :
+  boutons Numeric Hidden hors survol. TPL-10 : TagBox
+  virgule ajoute le tag.
+- VAL-34 : molette haute résolution (Delta -60/-1 : 1 cran
+  minimum par événement, parité native). VAL-53 : marge du
+  pouce Slider IsDirectionReversed. VAL-54 : fenêtre de
+  pages Pagination inclut la page demandée.
+- VIE-14 : Margin Toast posée fermé adoptée à l'ouverture
+  (CoerceMarginToast). DSG-01 : taille au dépôt = tailles
+  des initializers design-time (le scénario pose les
+  tailles initializer avant de mesurer).
+
+Changements de comportement (à valider au prochain run) :
+- Abonnement INCC lié à l'arbre + resync au Loaded : hors
+  arbre, les changements de collection ne sont plus vus en
+  direct ; ils sont relus au retour (sélection revalidée).
+- TagBox : TagsChanged Reset au retour dans l'arbre.
+- VAL-49 : pose invalide sous Binding garde l'ancienne
+  valeur effective (la source n'est pas réécrite à 0).
+- Sélecteur gardé permanent : DisplayMemberPath passe
+  toujours par la résolution gardée librairie.
+- Focus popup différé : le focus arrive un cycle
+  Dispatcher après l'ouverture (imperceptible, mais les
+  handlers GotFocus partent après le layout de la popup).
+- Bornes infinies ouvertes (ProgressBar/Circular/
+  RangeSlider) : Value peut dépasser l'ancien plafond
+  assaini ; une pose non finie garde la précédente.
+- ComboBox : Refresh de la vue dédiée différé à
+  l'ouverture quand la liste est fermée (la sélection
+  reste synchrone sur le cache).
+
+Preuves : build solution 0 erreur (3 cibles), vérificateur
+complet VERT, console 299/299 (extraire.py réparé :
+ancres INCC ComboBox, NommerBoutonChampUIA retiré de
+SyncSelection, CoerceBarre/CoerceAnneau paramétrées par la
+valeur précédente ; tests console réalignés VAL-05, INCC
+Activer/Desactiver + resynchronisation, StringTable 71
+clés). Rapports régénérés : StressTest 273 scénarios (29
+dangereux, VIE-16 ajouté, attendus curés complétés),
+MesFilms 142 lignes, gabarit (surlignage accumulé depuis
+v57 : nouveau 32, à revoir 46, affecté 759). README :
+compteurs 273 scénarios, 299 console, 770 propriétés,
+765 DP, 45 événements, 261 TemplatePart, 593 cartes.
+Pré-NuGet NON régénéré (décision Samuel : génération
+unique après validations).

@@ -8,7 +8,10 @@ namespace StressConsole.Tests;
 /// 150, NaN ou +infini restaient relus tels quels pendant que
 /// l'affichage bornait le ratio en silence. La coercition v57
 /// borne dans [lo, hi] où lo = Minimum (NaN -> 0) et hi = Maximum
-/// (NaN -> lo), hi ramené à lo s'il passe en dessous. Minimum et
+/// (NaN -> lo), hi ramené à lo s'il passe en dessous. Une borne
+/// infinie est ouverte (VAL-05) : elle ne borne pas de son côté,
+/// et une pose non finie garde la valeur effective précédente.
+/// Minimum et
 /// Maximum eux-mêmes ne sont pas réécrits (la source d'un Binding
 /// garde sa valeur).
 /// </summary>
@@ -38,20 +41,37 @@ public static class TestsProgressBar
         // Bornes inversées : hi ramené à lo, Value = Minimum.
         Cadre.VerifierEgal(80.0, ProgressBarExtrait.CoerceBarre(50, 80, 20), "Minimum 80 > Maximum 20 : Value = 80");
         Cadre.VerifierEgal(80.0, ProgressBarExtrait.CoerceBarre(200, 80, 20), "Bornes inversées : 200 -> 80");
-        // Bornes infinies (audit 2026-12-05) : assainies en bornes
-        // finies — lo non fini -> 0, hi non fini -> lo. Avant,
-        // Minimum=+Infini donnait une Value infinie et un peer
-        // RangeValue invalide ; le contrat est maintenant fini.
-        Cadre.VerifierEgal(0.0, ProgressBarExtrait.CoerceBarre(50, double.NegativeInfinity, double.PositiveInfinity),
-            "Bornes ±Infini : lo = 0, hi = lo = 0, Value = 0");
+        // Bornes infinies (VAL-05, round 5) : une borne infinie
+        // est « ouverte » — elle ne borne pas de son côté (avant,
+        // l'assainissement ramenait Maximum=+Infini à Minimum et
+        // écrasait Value à 0). NaN reste assaini (lo -> 0, hi ->
+        // lo). Une pose non finie contre une borne ouverte garde
+        // la valeur effective précédente : jamais de Value
+        // infinie relisible.
+        Cadre.VerifierEgal(50.0, ProgressBarExtrait.CoerceBarre(50, double.NegativeInfinity, double.PositiveInfinity),
+            "Bornes ±Infini ouvertes : 50 gardée");
+        Cadre.VerifierEgal(-50.0, ProgressBarExtrait.CoerceBarre(-50, double.NegativeInfinity, 100),
+            "Minimum -Infini ouvert : -50 gardée");
+        Cadre.VerifierEgal(500.0, ProgressBarExtrait.CoerceBarre(500, 0, double.PositiveInfinity),
+            "Maximum +Infini ouvert : 500 gardée");
+        Cadre.VerifierEgal(50.0,
+            ProgressBarExtrait.CoerceBarre(double.PositiveInfinity, 0, double.PositiveInfinity, 50),
+            "Pose +Infini contre Maximum +Infini : précédente 50 gardée");
+        Cadre.VerifierEgal(50.0,
+            ProgressBarExtrait.CoerceBarre(double.NegativeInfinity, double.NegativeInfinity, 100, 50),
+            "Pose -Infini contre Minimum -Infini : précédente 50 gardée");
         Cadre.VerifierEgal(0.0,
             ProgressBarExtrait.CoerceBarre(double.PositiveInfinity, 0, double.PositiveInfinity),
-            "Maximum +Infini : hi = lo = 0, Value = 0 (fini)");
-        Cadre.VerifierEgal(0.0,
-            ProgressBarExtrait.CoerceBarre(double.NegativeInfinity, double.NegativeInfinity, 100),
-            "Minimum -Infini : lo = 0, Value = 0 (fini)");
-        Cadre.VerifierEgal(50.0, ProgressBarExtrait.CoerceBarre(50, double.NegativeInfinity, 100),
-            "Minimum -Infini, Maximum 100 : lo = 0, 50 gardée");
+            "Pose +Infini sans précédente finie connue : repli 0 (fini)");
+        Cadre.VerifierEgal(0.0, ProgressBarExtrait.CoerceBarre(double.NaN, double.NegativeInfinity, 100),
+            "NaN avec lo ouvert : repli 0 (lo non fini)");
+        Cadre.VerifierEgal(50.0, ProgressBarExtrait.CoerceBarre(50, double.PositiveInfinity, 100, 50),
+            "Minimum +Infini : hi ramené à lo, pose finie sous lo -> précédente gardée");
+        // Barre = anneau sur les bornes ouvertes aussi (RA5.8).
+        Cadre.VerifierEgal(
+            ProgressBarExtrait.CoerceBarre(double.PositiveInfinity, 0, double.PositiveInfinity, 50),
+            ProgressBarExtrait.CoerceAnneau(double.PositiveInfinity, 0, double.PositiveInfinity, 50),
+            "Bornes ouvertes : barre = anneau");
     }
 
     public static void Test_Progress_RatioAntiDebordement()

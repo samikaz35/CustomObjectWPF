@@ -1,15 +1,15 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:530 le 2026-12-05 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
-// Extrait de Common.cs:169 le 2026-12-05 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage -1 -> -1 page (C8), autre <=0 -> 3 lignes, garde int.MinValue v57 W1).
-// Extrait de Common.cs:192 le 2026-12-05 — adaptations : verbatim sauf visibilité (test de direction du relais).
-// Extrait de Common.cs:308 le 2026-12-05 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré ; page sans viewport -> bout).
-// Extrait de Common.cs:221 le 2026-12-05 — adaptations : verbatim sauf visibilité (arbitrage Shift+molette, inversion RTL, C5).
-// Extrait de Common.cs:271 le 2026-12-05 — adaptations : verbatim sauf visibilité (accumulateur haute résolution par cran de 120, C9).
-// Extrait de Common.cs:335 le 2026-12-05 — adaptations : verbatim sauf visibilité (modèle page : crans x viewport borné, C8).
-// Extrait de Common.cs:741 le 2026-12-05 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
-// Extrait de Common.cs:768 le 2026-12-05 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
-// Extrait de ScrollViewerCustom.cs:758 le 2026-12-05 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
-// Extrait de ScrollViewerCustom.cs:788 le 2026-12-05 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
+// Extrait de Common.cs:519 le 2026-12-06 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
+// Extrait de Common.cs:169 le 2026-12-06 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage -1 -> -1 page (C8), autre <=0 -> 3 lignes, garde int.MinValue v57 W1).
+// Extrait de Common.cs:192 le 2026-12-06 — adaptations : verbatim sauf visibilité (test de direction du relais).
+// Extrait de Common.cs:308 le 2026-12-06 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré ; page sans viewport -> bout).
+// Extrait de Common.cs:221 le 2026-12-06 — adaptations : verbatim sauf visibilité (arbitrage Shift+molette, inversion RTL, C5).
+// Extrait de Common.cs:271 le 2026-12-06 — adaptations : verbatim sauf visibilité (accumulateur haute résolution par cran de 120, C9).
+// Extrait de Common.cs:335 le 2026-12-06 — adaptations : verbatim sauf visibilité (modèle page : crans x viewport borné, C8).
+// Extrait de Common.cs:730 le 2026-12-06 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
+// Extrait de Common.cs:757 le 2026-12-06 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
+// Extrait de ScrollViewerCustom.cs:758 le 2026-12-06 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
+// Extrait de ScrollViewerCustom.cs:788 le 2026-12-06 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
 
 #nullable enable
 

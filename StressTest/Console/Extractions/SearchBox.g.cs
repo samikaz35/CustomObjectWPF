@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de SearchBoxCustom.cs:2298 le 2026-12-05 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de SearchBoxCustom.cs:2318 le 2026-12-05 — adaptations : verbatim.
-// Extrait de SearchBoxCustom.cs:2335 le 2026-12-05 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de SearchBoxCustom.cs:2397 le 2026-12-05 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de SearchBoxCustom.cs:2319 le 2026-12-06 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de SearchBoxCustom.cs:2339 le 2026-12-06 — adaptations : verbatim.
+// Extrait de SearchBoxCustom.cs:2356 le 2026-12-06 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de SearchBoxCustom.cs:2418 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
 
 #nullable enable
 

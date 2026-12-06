@@ -2016,6 +2016,9 @@ travail("ComboBox.g.cs",
        "            (FrameworkElementAutomationPeer.FromElement(this) as ComboBoxCustomAutomationPeer)\n"
        "                ?.LeverChangementSelectionUIA(ancienIndex, newIndex);\n"
        "        }\n", ""),
+      ("        // Le nom de repli du bouton du champ suit la\n"
+       "        // sélection (balayage anomalies latentes 2026-12-05).\n"
+       "        NommerBoutonChampUIA();\n", ""),
       ("if (!SilentUpdate.IsSilent && (elementChange || indexChange))\n"
        "        {\n"
        "            RaiseEvent(new SelectionChangedEventArgs(\n"
@@ -2026,8 +2029,10 @@ travail("ComboBox.g.cs",
        "if (!SilentUpdate.IsSilent && (elementChange || indexChange)) NombreEvenementsSelection++;")],
      None,
      "SetCurrentValue des trois DP -> affectations des propriétés du "
-     "simulateur ; RefreshDisplayText (affichage) retiré ; RaiseEvent "
-     "SelectionChanged -> compteur NombreEvenementsSelection (même condition "
+     "simulateur ; RefreshDisplayText (affichage) et "
+     "NommerBoutonChampUIA (nom UIA du bouton du champ) retirés ; "
+     "RaiseEvent SelectionChanged -> compteur "
+     "NombreEvenementsSelection (même condition "
      "v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où "
      "indexChange compare l'index synchronisé précédent — doublons Equals, "
      "C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et "
@@ -2036,22 +2041,17 @@ travail("ComboBox.g.cs",
     ("corps", "ComboBoxCustom.cs",
      "private void OnItemsSourceChangedInternal(",
      "    public void RemplacerItems(System.Collections.IEnumerable? newSource)",
-     [("if (_observedCollection != null)\n"
-       "        {\n"
-       "            _observedCollection.CollectionChanged -= OnItemsCollectionChanged;\n"
-       "            _observedCollection = null;\n"
-       "        }\n"
-       "        if (newSource is INotifyCollectionChanged observable)\n"
-       "        {\n"
-       "            _observedCollection = observable;\n"
-       "            observable.CollectionChanged += OnItemsCollectionChanged;\n"
-       "        }\n",
+     [("DesabonnerCollection();\n"
+       "        _observedCollection = newSource as INotifyCollectionChanged;\n"
+       "        if (IsLoaded) AbonnerCollection();\n",
        ""),
       ("RafraichirVueDediee();", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
       ("RefreshDisplayText();", "// RefreshDisplayText : affichage, hors extraction.")],
      None,
      "corps de OnItemsSourceChangedInternal : l'abonnement "
-     "INotifyCollectionChanged est retiré (les tests appellent "
+     "INotifyCollectionChanged lié à l'arbre (DesabonnerCollection / "
+     "référence / AbonnerCollection si IsLoaded, 2026-12-05) est "
+     "retiré (les tests appellent "
      "ChangerCollection explicitement pour simuler CollectionChanged) ; "
      "oldSource (inutilisé dans le corps) est retiré de la signature ; "
      "reconstruction du cache en place (Clear + AddRange, cache stable "
@@ -2173,18 +2173,21 @@ travail("ProgressBar.g.cs", ["System", "System.Globalization"], [
     ("methode", "ProgressBarCustom.cs",
      "private static object CoerceProgressValue(DependencyObject d, object baseValue)",
      [("private static object CoerceProgressValue(DependencyObject d, object baseValue)",
-       "public static double CoerceBarre(double baseValue, double minimum, double maximum)"),
+       "public static double CoerceBarre(double baseValue, double minimum, double maximum, double valeurPrecedente = 0.0)"),
       ("var control = (ProgressBarCustom)d;\n", ""),
       ("if (!coerced.Equals(v)) control.PlanifierCorrectionValeur();\n", ""),
       ("BornesEffectivesPour(control.Minimum, control.Maximum)",
        "BornesEffectivesBarre(minimum, maximum)"),
-      ("double v = (double)baseValue;", "double v = baseValue;")],
+      ("double v = (double)baseValue;", "double v = baseValue;"),
+      ("double precedente = control.Value;", "double precedente = valeurPrecedente;")],
      None,
      "callback de coercition DP -> fonction pure (v57, W3 ; bornes "
-     "finies audit 2026-12-05) : le cast du contrôle est retiré, "
-     "Minimum/Maximum deviennent des paramètres ; le corps délègue "
-     "à BornesEffectivesBarre puis borne (NaN ou sous lo -> lo, "
-     "au-dessus de hi -> hi).", 4),
+     "finies audit 2026-12-05 ; VAL-05 round 5) : le cast du "
+     "contrôle est retiré, Minimum/Maximum et la valeur effective "
+     "précédente (control.Value, gardée sur pose non finie contre "
+     "borne infinie ouverte) deviennent des paramètres ; le corps "
+     "délègue à BornesEffectivesBarre puis borne (NaN ou sous lo "
+     "-> lo, au-dessus de hi -> hi).", 4),
     ("methode", "CircularProgressBarCustom.cs",
      "private static (double Lo, double Hi) BornesEffectivesPour(double minimum, double maximum)",
      [("private static (double Lo, double Hi) BornesEffectivesPour(double minimum, double maximum)",
@@ -2200,12 +2203,13 @@ travail("ProgressBar.g.cs", ["System", "System.Globalization"], [
     ("methode", "CircularProgressBarCustom.cs",
      "private static object CoerceProgressValue(DependencyObject d, object baseValue)",
      [("private static object CoerceProgressValue(DependencyObject d, object baseValue)",
-       "public static double CoerceAnneau(double baseValue, double minimum, double maximum)"),
+       "public static double CoerceAnneau(double baseValue, double minimum, double maximum, double valeurPrecedente = 0.0)"),
       ("var control = (CircularProgressBarCustom)d;\n", ""),
       ("if (!coerced.Equals(v)) control.PlanifierCorrectionValeur();\n", ""),
       ("BornesEffectivesPour(control.Minimum, control.Maximum)",
        "BornesEffectivesAnneau(minimum, maximum)"),
-      ("double v = (double)baseValue;", "double v = baseValue;")],
+      ("double v = (double)baseValue;", "double v = baseValue;"),
+      ("double precedente = control.Value;", "double precedente = valeurPrecedente;")],
      None,
      "même coercition côté anneau (RA5.8 : un même défaut partout) ; les "
      "tests vérifient que barre et anneau donnent le même résultat.", 4),

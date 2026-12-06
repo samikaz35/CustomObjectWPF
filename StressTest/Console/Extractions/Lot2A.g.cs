@@ -1,26 +1,26 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Langues.cs:162 le 2026-12-05 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Langues.cs:229 le 2026-12-05 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Langues.cs:296 le 2026-12-05 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Langues.cs:363 le 2026-12-05 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Langues.cs:435 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Langues.cs:453 le 2026-12-05 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Langues.cs:463 le 2026-12-05 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
-// Extrait de Securite.cs:45 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:48 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:51 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:54 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:57 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:60 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:68 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:77 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:90 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:109 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:123 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:143 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:159 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:170 le 2026-12-05 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:189 le 2026-12-05 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:162 le 2026-12-06 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
+// Extrait de Langues.cs:237 le 2026-12-06 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Langues.cs:312 le 2026-12-06 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Langues.cs:387 le 2026-12-06 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Langues.cs:467 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:485 le 2026-12-06 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Langues.cs:495 le 2026-12-06 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
+// Extrait de Securite.cs:45 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:48 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:51 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:54 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:57 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:60 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:68 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:77 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:90 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:109 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:123 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:143 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:159 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:170 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:189 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 
 #nullable enable
 
@@ -97,6 +97,14 @@ public static class StringTableExtrait
         { "Pagination_HiddenPages", "Pages masquées" },
         { "Segmented_Type", "contrôle segmenté" },
         { "Progress_Indeterminate", "Indéterminé" },
+        { "NumericUpDown_Up", "Augmenter la valeur" },
+        { "NumericUpDown_Down", "Diminuer la valeur" },
+        { "ColorPicker_SliderRed", "Canal rouge" },
+        { "ColorPicker_SliderGreen", "Canal vert" },
+        { "ColorPicker_SliderBlue", "Canal bleu" },
+        { "ColorPicker_FieldButton", "Choisir une couleur" },
+        { "RangeSlider_LowerThumb", "Borne basse" },
+        { "RangeSlider_UpperThumb", "Borne haute" },
     };
     public static readonly Dictionary<string, string> En = new()
     {
@@ -163,6 +171,14 @@ public static class StringTableExtrait
         { "Pagination_HiddenPages", "Hidden pages" },
         { "Segmented_Type", "segmented control" },
         { "Progress_Indeterminate", "Indeterminate" },
+        { "NumericUpDown_Up", "Increase value" },
+        { "NumericUpDown_Down", "Decrease value" },
+        { "ColorPicker_SliderRed", "Red channel" },
+        { "ColorPicker_SliderGreen", "Green channel" },
+        { "ColorPicker_SliderBlue", "Blue channel" },
+        { "ColorPicker_FieldButton", "Choose a color" },
+        { "RangeSlider_LowerThumb", "Lower bound" },
+        { "RangeSlider_UpperThumb", "Upper bound" },
     };
     public static readonly Dictionary<string, string> De = new()
     {
@@ -229,6 +245,14 @@ public static class StringTableExtrait
         { "Pagination_HiddenPages", "Ausgeblendete Seiten" },
         { "Segmented_Type", "segmentierte Steuerung" },
         { "Progress_Indeterminate", "Unbestimmt" },
+        { "NumericUpDown_Up", "Wert erhöhen" },
+        { "NumericUpDown_Down", "Wert verringern" },
+        { "ColorPicker_SliderRed", "Rotkanal" },
+        { "ColorPicker_SliderGreen", "Grünkanal" },
+        { "ColorPicker_SliderBlue", "Blaukanal" },
+        { "ColorPicker_FieldButton", "Farbe auswählen" },
+        { "RangeSlider_LowerThumb", "Untere Grenze" },
+        { "RangeSlider_UpperThumb", "Obere Grenze" },
     };
     public static readonly Dictionary<string, string> Es = new()
     {
@@ -295,6 +319,14 @@ public static class StringTableExtrait
         { "Pagination_HiddenPages", "Páginas ocultas" },
         { "Segmented_Type", "control segmentado" },
         { "Progress_Indeterminate", "Indeterminado" },
+        { "NumericUpDown_Up", "Aumentar el valor" },
+        { "NumericUpDown_Down", "Disminuir el valor" },
+        { "ColorPicker_SliderRed", "Canal rojo" },
+        { "ColorPicker_SliderGreen", "Canal verde" },
+        { "ColorPicker_SliderBlue", "Canal azul" },
+        { "ColorPicker_FieldButton", "Elegir un color" },
+        { "RangeSlider_LowerThumb", "Límite inferior" },
+        { "RangeSlider_UpperThumb", "Límite superior" },
     };
     public static IReadOnlyDictionary<string, string> Table(string tableKey)
     {

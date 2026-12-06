@@ -145,6 +145,10 @@ public static class TestsSearchBox
             Enumerable.Range(0, 5000).Select(i => (object?)$"Item{i}"));
         var filtreur = new SuggestionFilterHelper();
         filtreur.DefinirSource(items);
+        // Abonnement INCC lié à l'arbre (2026-12-05) : sans
+        // Activer (Loaded de l'hôte), aucun abonnement — le test
+        // simule un contrôle chargé.
+        filtreur.Activer();
         Func<object?, string> texte = item => SearchBoxExtrait.GetSuggestionText(item, null);
         Cadre.VerifierEgal(1000,
             filtreur.Filtrer("", AutoCompleteFilterMode.Contains, 0, texte).Count,
