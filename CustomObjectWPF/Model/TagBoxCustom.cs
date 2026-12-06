@@ -2405,10 +2405,22 @@ public class TagBoxCustom : Control
     {
         if (_removeButtonTemplate != null) return _removeButtonTemplate;
 
-        if (TryFindResource("TagRemoveButtonTemplate") is Controls.ControlTemplate ressource)
+        // Garde (balayage démarrage 2026-12-06) : ressource
+        // différée consommatrice qui lève = repli code, jamais
+        // une exception pendant OnApplyTemplate/RebuildTags.
+        Controls.ControlTemplate? ressourceTrouvee = null;
+        try
         {
-            _removeButtonTemplate = ressource;
-            return ressource;
+            ressourceTrouvee = TryFindResource("TagRemoveButtonTemplate") as Controls.ControlTemplate;
+        }
+        catch
+        {
+            ressourceTrouvee = null;
+        }
+        if (ressourceTrouvee != null)
+        {
+            _removeButtonTemplate = ressourceTrouvee;
+            return ressourceTrouvee;
         }
 
         FrameworkElementFactory border = new(typeof(Controls.Border));
@@ -2778,10 +2790,19 @@ public class TagBoxCustom : Control
     private Style PillStyle()
     {
         if (_pillStyle != null) return _pillStyle;
-        if (TryFindResource("TagPillStyle") is Style ressource)
+        Style? styleTrouve = null;
+        try
         {
-            _pillStyle = ressource;
-            return ressource;
+            styleTrouve = TryFindResource("TagPillStyle") as Style;
+        }
+        catch
+        {
+            styleTrouve = null;
+        }
+        if (styleTrouve != null)
+        {
+            _pillStyle = styleTrouve;
+            return styleTrouve;
         }
         Style style = new(typeof(Border));
         style.Setters.Add(new Setter(Border.BorderThicknessProperty, new Thickness(1)));

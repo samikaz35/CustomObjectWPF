@@ -921,7 +921,19 @@ internal sealed class ThemeForegroundFallback
             return;
         }
 
-        if (_control.TryFindResource(ThemeManager.ForegroundKey) is Brush)
+        // Garde (balayage démarrage 2026-12-06) : une ressource
+        // différée qui lève à sa réalisation = clé absente,
+        // la retombée Binding ci-dessous s'applique.
+        bool cleThemePresente;
+        try
+        {
+            cleThemePresente = _control.TryFindResource(ThemeManager.ForegroundKey) is Brush;
+        }
+        catch
+        {
+            cleThemePresente = false;
+        }
+        if (cleThemePresente)
         {
             if (_fallbackActive)
             {

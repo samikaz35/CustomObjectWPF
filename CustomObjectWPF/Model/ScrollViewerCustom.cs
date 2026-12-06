@@ -1087,7 +1087,19 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // les ressources du template directement.
     private object? ResoudreRessourceBarre(ScrollBar barre, string cle)
     {
-        object? trouvee = barre.TryFindResource(cle) ?? TryFindResource(cle);
+        // Garde (balayage démarrage 2026-12-06) : une ressource
+        // différée consommatrice qui lève à sa réalisation ne
+        // doit pas remonter pendant OnApplyTemplate — null =
+        // le Thumb garde son template de thème.
+        object? trouvee;
+        try
+        {
+            trouvee = barre.TryFindResource(cle) ?? TryFindResource(cle);
+        }
+        catch
+        {
+            return null;
+        }
         if (trouvee == null && Template?.Resources is ResourceDictionary ressources
             && ressources.Contains(cle))
         {
@@ -1105,7 +1117,15 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // de son template portent les clés string du dictionnaire.
         if (trouvee == null)
         {
-            Style? style = TryFindResource(typeof(ScrollViewerCustom)) as Style;
+            Style? style;
+            try
+            {
+                style = TryFindResource(typeof(ScrollViewerCustom)) as Style;
+            }
+            catch
+            {
+                return null;
+            }
             while (style != null && trouvee == null)
             {
                 if (style.Resources.Contains(cle))

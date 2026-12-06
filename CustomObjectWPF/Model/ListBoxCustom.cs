@@ -2881,10 +2881,21 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         // pendant Measure (démarrage StressTest 106f240 :
         // tempête d'exceptions Dispatcher, fenêtre jamais
         // affichée).
-        for (Type? t = type; t != null && t != typeof(object); t = t.BaseType)
-            if (CleTemplateImplicite(element, t)) return true;
-        foreach (Type iface in type.GetInterfaces())
-            if (CleTemplateImplicite(element, iface)) return true;
+        try
+        {
+            for (Type? t = type; t != null && t != typeof(object); t = t.BaseType)
+                if (CleTemplateImplicite(element, t)) return true;
+            foreach (Type iface in type.GetInterfaces())
+                if (CleTemplateImplicite(element, iface)) return true;
+        }
+        catch
+        {
+            // Type exotique (proxy/dynamique) : BaseType ou
+            // GetInterfaces peut lever TypeLoadException si un
+            // type de la chaîne ne se charge pas — un sélecteur
+            // ne lève jamais pendant Measure.
+            return false;
+        }
         return false;
     }
 

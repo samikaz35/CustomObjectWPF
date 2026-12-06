@@ -2279,8 +2279,20 @@ public class ColorPickerCustom : Control
         // thème du parent) et les ressources du template lui-même.
         // Le repli code ne sert que si la ressource est réellement
         // absente partout (style consommateur sans le dictionnaire).
-        object? trouvee = TryFindResource("ColorPickerPresetButtonTemplate")
-            ?? _presetGrid?.TryFindResource("ColorPickerPresetButtonTemplate");
+        // Garde (balayage démarrage 2026-12-06) : TryFindResource
+        // peut lever si une ressource différée consommatrice lève
+        // à sa réalisation — le repli code ci-dessous doit
+        // gagner, jamais une exception pendant OnApplyTemplate.
+        object? trouvee;
+        try
+        {
+            trouvee = TryFindResource("ColorPickerPresetButtonTemplate")
+                ?? _presetGrid?.TryFindResource("ColorPickerPresetButtonTemplate");
+        }
+        catch
+        {
+            trouvee = null;
+        }
         if (trouvee == null && Template?.Resources is ResourceDictionary ressourcesTemplate
             && ressourcesTemplate.Contains("ColorPickerPresetButtonTemplate"))
         {
@@ -2323,7 +2335,15 @@ public class ColorPickerCustom : Control
     // consommateur). Voir PresetButtonTemplate.
     private object? RessourceStyleTheme(string cle)
     {
-        Style? style = TryFindResource(typeof(ColorPickerCustom)) as Style;
+        Style? style;
+        try
+        {
+            style = TryFindResource(typeof(ColorPickerCustom)) as Style;
+        }
+        catch
+        {
+            return null;
+        }
         while (style != null)
         {
             if (style.Resources.Contains(cle)) return style.Resources[cle];
