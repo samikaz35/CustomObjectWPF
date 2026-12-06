@@ -1187,6 +1187,34 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         Exiger(dureeFrappe < 20000, $"4000 frappes réelles : {dureeFrappe} ms, attendu < 20000 ms");
         ctx.Journal($"Ratio poses/frappe : {(dureeFrappe > 0 ? (double)dureePoses / dureeFrappe : 0):0.0}×");
 
+        // Compteurs après suppression traversant une fin de
+        // paragraphe (re-vérification 2026-12-05) : le splice
+        // en espace document rend des offsets convertis en
+        // espace cache ; une suppression qui fusionne deux
+        // paragraphes doit laisser WordCount/CharacterCount
+        // exacts (chemin incrémental, pas de repli silencieux
+        // faux). Sélection : fin de « deux » + 4 symboles
+        // (fin de paragraphe, début de paragraphe, « tr »).
+        rtb.Text = "un deux\r\ntrois quatre";
+        await ctx.PomperAsync();
+        Exiger(rtb.WordCount == 4 && rtb.CharacterCount == 21,
+            $"Compteurs avant fusion : mots {rtb.WordCount}/caractères {rtb.CharacterCount}, attendu 4/21");
+        rtb.SearchText = "deux";
+        bool trouveDeux = rtb.FindNext();
+        Exiger(trouveDeux && TxtAide.TexteSelection(rtb) == "deux",
+            $"Compteurs fusion : FindNext « deux » → {trouveDeux}, sélection « {TxtAide.TexteSelection(rtb)} »");
+        var selFusion = interne!.Selection;
+        TextPointer? finFusion = selFusion.End.GetPositionAtOffset(4, LogicalDirection.Forward);
+        Exiger(finFusion != null, "Compteurs fusion : fin de sélection introuvable");
+        if (finFusion != null)
+        {
+            selFusion.Select(selFusion.Start, finFusion);
+            selFusion.Text = string.Empty;
+            await ctx.PomperAsync();
+            Exiger(rtb.Text == "un deuxois quatre" && rtb.WordCount == 3 && rtb.CharacterCount == 17,
+                $"Compteurs après fusion : texte « {rtb.Text} », mots {rtb.WordCount}/caractères {rtb.CharacterCount}, attendu « un deuxois quatre » 3/17");
+        }
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }

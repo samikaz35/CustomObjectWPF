@@ -1725,6 +1725,22 @@ public sealed class ValComboItemsSource : ScenarioBase
         ctx.Journal($"ItemsSource=\"abc\" → Index {combo.SelectedIndex}, Item {combo.SelectedItem} ({combo.SelectedItem?.GetType().Name})");
         Exiger(Equals(combo.SelectedItem, 'b'), $"ItemsSource chaîne : Item relu {combo.SelectedItem}, attendu 'b'");
 
+        // Fermeture/réouverture sans filtre (re-vérification
+        // 2026-12-05) : ClearFilter sans filtre posé est un
+        // no-op qui ne salit pas la vue ; la réouverture
+        // montre tous les items et garde la sélection.
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Exiger(listeInterne != null && listeInterne.Items.Count == 3
+                && Equals(combo.SelectedItem, 'b'),
+            $"Réouverture sans filtre : liste {listeInterne?.Items.Count} items, sélection {combo.SelectedItem}, attendu 3/'b'");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -2598,6 +2614,27 @@ public sealed class ValTagBoxContrat : ScenarioBase
         await ctx.PomperAsync();
         Exiger(changements == 5, $"Tags.Clear : TagsChanged {changements}, attendu 5 (Reset compté)");
 
+        // Invocation typée (VAL-13, re-vérification 2026-12-05) :
+        // un handler typé qui lève voit son exception remonter
+        // telle quelle (pas d'emballage TargetInvocationException
+        // de DynamicInvoke), et un RoutedEventHandler générique
+        // posé par AddHandler reçoit toujours l'appel (repli base).
+        int generiques = 0;
+        RoutedEventHandler handlerGenerique = (s2, e2) => generiques++;
+        tb.AddHandler(TagBoxCustom.TagAddedEvent, handlerGenerique);
+        TagEventHandler handlerQuiLeve = (s2, e2) =>
+            throw new InvalidOperationException("boom handler typé");
+        tb.TagAdded += handlerQuiLeve;
+        Exception? remontee = null;
+        try { tb.TryAddTag("boom"); }
+        catch (Exception ex) { remontee = ex; }
+        tb.TagAdded -= handlerQuiLeve;
+        tb.RemoveHandler(TagBoxCustom.TagAddedEvent, handlerGenerique);
+        Exiger(remontee is InvalidOperationException,
+            $"Handler typé qui lève : exception remontée {remontee?.GetType().Name ?? "aucune"}, attendu InvalidOperationException telle quelle");
+        Exiger(generiques >= 1,
+            $"Handler générique AddHandler : {generiques} appels, attendu >= 1 (repli base)");
+
         // Espacement assaini (W8 v58) : NaN/négatif coercés à 0,
         // lecture = valeur effective.
         tb.Tags = new ObservableCollection<string> { "a", "b" };
@@ -2642,15 +2679,20 @@ public sealed class ValTagBoxContrat : ScenarioBase
                 $"Replace par null : pastille affiche « {texteNull} », attendu vide (synchronisée, audit D)");
         }
 
+        // VAL-13 (emballage) : l'exception du handler doit
+        // remonter TELLE QUELLE — pas emballée dans
+        // TargetInvocationException par le DynamicInvoke de
+        // RoutedEventArgs (invocation typée InvokeEventHandler).
         tb.Tags = new ObservableCollection<string>();
         TagEventHandler fautif = (s, e) => throw new InvalidOperationException("handler fautif (test audit D)");
         tb.TagAdded += fautif;
-        bool leve = false;
+        string? typeLeve = null;
         try { tb.TryAddTag("resilient"); }
-        catch (InvalidOperationException) { leve = true; }
+        catch (Exception ex) { typeLeve = ex.GetType().Name; }
         tb.TagAdded -= fautif;
         await ctx.PomperAsync();
-        Exiger(leve, "Handler TagAdded fautif : exception non propagée à l'appelant (audit D)");
+        Exiger(typeLeve == nameof(InvalidOperationException),
+            $"Handler TagAdded fautif : exception « {typeLeve ?? "aucune"} », attendu InvalidOperationException telle quelle (VAL-13)");
         panneau = ValAide.Partie<WrapPanel>(tb, "PART_TagsPanel");
         if (panneau != null)
             Exiger(panneau.Children.Count == tb.Tags.Count + 1,
@@ -2661,6 +2703,22 @@ public sealed class ValTagBoxContrat : ScenarioBase
         if (panneau != null)
             Exiger(panneau.Children.Count == 1,
                 $"Après Clear post-handler fautif : {panneau.Children.Count} enfants, attendu 1 (champ seul, audit D)");
+
+        // Même filet pour TagsChanged (VAL-13) : type relu exact,
+        // pastilles synchronisées malgré l'exception.
+        TagsChangedEventHandler fautifChangement = (s, e) => throw new InvalidOperationException("handler TagsChanged fautif (VAL-13)");
+        tb.TagsChanged += fautifChangement;
+        typeLeve = null;
+        try { tb.TryAddTag("resilient2"); }
+        catch (Exception ex) { typeLeve = ex.GetType().Name; }
+        tb.TagsChanged -= fautifChangement;
+        await ctx.PomperAsync();
+        Exiger(typeLeve == nameof(InvalidOperationException),
+            $"Handler TagsChanged fautif : exception « {typeLeve ?? "aucune"} », attendu InvalidOperationException telle quelle (VAL-13)");
+        panneau = ValAide.Partie<WrapPanel>(tb, "PART_TagsPanel");
+        if (panneau != null)
+            Exiger(panneau.Children.Count == tb.Tags.Count + 1,
+                $"Handler TagsChanged fautif : {panneau.Children.Count} enfants, attendu {tb.Tags.Count + 1} (pastilles synchronisées, VAL-13)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -5663,8 +5721,9 @@ public sealed class ValNumericBornesFinies : ScenarioBase
         "Audit 2e ronde D13 : ValidateValueCallback (parité RangeBase.IsValidDoubleValue) " +
         "refuse NaN/±Infini pour Value, Minimum et Maximum — ArgumentException, valeur " +
         "précédente gardée, par le setter CLR comme par SetCurrentValue. Les coercitions " +
-        "finies restent : bornage et remontée de Maximum. Un Binding qui pousse NaN laisse " +
-        "la valeur précédente et reste vivant. PageUp avec Increment 1e308 (delta débordé) " +
+        "finies restent : bornage et remontée de Maximum. Un Binding qui pousse NaN suit le " +
+        "moteur natif (défaut 0 coercé à Minimum, parité Slider — sources WPF) et reste " +
+        "vivant. PageUp avec Increment 1e308 (delta débordé) " +
         "s'arrête à Maximum sans exception.";
 
     // Source de Binding minimale (INPC) pour le cas NaN.
@@ -5752,8 +5811,13 @@ public sealed class ValNumericBornesFinies : ScenarioBase
             $"PageDown débordé : Value relu {n.Value}, attendu 10 sans exception (levée={pasLevee})");
         n.Increment = 1; n.Value = 50;
 
-        // Binding qui pousse NaN : valeur précédente gardée,
-        // binding vivant ensuite (parité Slider de base).
+        // Binding qui pousse NaN : parité native prouvée par
+        // les sources (BindingExpression.TransferValue :
+        // IsValidValue faux -> UnsetValue -> UseFallbackValue
+        // -> valeur par défaut 0, coercée à Minimum) — un
+        // Slider de base fait exactement la même chose, la
+        // valeur précédente n'est gardée que pour les poses
+        // directes. Binding vivant ensuite.
         var source = new SourceValeur();
         n.SetBinding(NumericUpDownCustom.ValueProperty,
             new Binding(nameof(SourceValeur.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
@@ -5764,8 +5828,8 @@ public sealed class ValNumericBornesFinies : ScenarioBase
         catch (ArgumentException) { bindingLevee = true; }
         await ctx.PomperAsync();
         ctx.Journal($"Binding source NaN : Value relu {n.Value}, exception propagée {bindingLevee}");
-        Exiger(n.Value == 50,
-            $"Binding NaN : Value relu {n.Value}, attendu 50 gardée (refus DP, pas de NaN effectif)");
+        Exiger(n.Value == 10,
+            $"Binding NaN : Value relu {n.Value}, attendu 10 (défaut 0 coercé à Minimum, parité Slider natif)");
         source.Valeur = 60;
         await ctx.PomperAsync();
         Exiger(n.Value == 60,

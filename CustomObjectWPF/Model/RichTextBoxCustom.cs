@@ -1920,7 +1920,14 @@ public class RichTextBoxCustom : Control
                         nouveauTexte = LireTexteDocument(_innerBox.Document);
                     }
                 }
-                FinRemplacementPilote(_innerBox);
+                finally
+                {
+                    // Fenêtre fermée même si l'affectation lève
+                    // autre chose qu'ArgumentException : une
+                    // profondeur coincée > 0 tuerait les
+                    // événements UIA pour toujours.
+                    FinRemplacementPilote(_innerBox);
+                }
             }
             // Cache alimenté après l'assignation réussie (audit
             // 2026-12-05, équipe 3) : avant, il était posé avant
@@ -2308,9 +2315,38 @@ public class RichTextBoxCustom : Control
         _ancreSplice = fin;
         _ancreSpliceSymboles = changement.Offset + changement.AddedLength;
         _ancreSpliceDoc = doc;
-        offsetChars = debutChars;
-        supprimesChars = supprimes;
-        ajoutesChars = ajoute.Length;
+        // Offsets rendus en espace cache (re-vérification
+        // 2026-12-05) : les compteurs incrémentaux travaillent
+        // sur les textes cache (retour final retiré). En
+        // espace document, une insertion en fin donnait
+        // offset+supprimes > ancien.Length : le garde de
+        // CompterMotsIncremental retombait sur le comptage
+        // complet O(n) à chaque frappe en fin de document —
+        // le chemin chaud de TXT-08. Conversion : la partie
+        // du changement qui tombe dans le suffixe retiré
+        // (retour final) ne compte pas en espace cache, et
+        // les ajoutés se déduisent des longueurs pour garder
+        // l'équation exacte (les fenêtres de contrôle du
+        // comptage incrémental vérifient ensuite l'alignement
+        // et replient en comptage complet au moindre doute).
+        int offsetCache = Math.Min(debutChars, ancien.Length);
+        int chevauchement = Math.Max(0,
+            Math.Min(debutChars + supprimes, ancienDoc.Length)
+            - Math.Max(debutChars, ancien.Length));
+        int supprimesCache = supprimes - chevauchement;
+        int ajoutesCache = texte.Length - (ancien.Length - supprimesCache);
+        if (ajoutesCache < 0)
+        {
+            offsetChars = -1;
+            supprimesChars = 0;
+            ajoutesChars = 0;
+        }
+        else
+        {
+            offsetChars = offsetCache;
+            supprimesChars = supprimesCache;
+            ajoutesChars = ajoutesCache;
+        }
         return true;
     }
 
@@ -2716,8 +2752,14 @@ public class RichTextBoxCustom : Control
         try
         {
             DebutRemplacementPilote(_innerBox);
-            _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
-            FinRemplacementPilote(_innerBox);
+            try
+            {
+                _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
+            }
+            finally
+            {
+                FinRemplacementPilote(_innerBox);
+            }
             _documentTexteBrut = true;
             _texteCache = texte;
             _positionRecherche = -1;
@@ -3545,13 +3587,19 @@ public class RichTextBoxCustom : Control
                 source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
         }
         DebutRemplacementPilote(_previewBox);
-        _previewBox.Document = rendu;
+        try
+        {
+            _previewBox.Document = rendu;
+        }
+        finally
+        {
+            FinRemplacementPilote(_previewBox);
+        }
         // Nouvelle instance : les segments de la carte de
         // recherche pointent dans l'ancien rendu (audit C,
         // 2026-12-05). Le chemin cache ci-dessus garde la
         // meme instance et n'invalide pas.
         InvaliderCarteRecherche();
-        FinRemplacementPilote(_previewBox);
         _apercuSourceCache = source;
         _apercuDocCache = rendu;
         _apercuEditionTouchee = false;
@@ -3728,8 +3776,15 @@ public class RichTextBoxCustom : Control
         }
         if (proche != null)
         {
-            offsetRendu = new TextRange(proche.Bloc.ContentStart, position).Text.Length;
-            if (offsetRendu < 0) offsetRendu = 0;
+            // Garde (re-vérification cce4f8a) : TextRange lève
+            // ArgumentException si la position accrochée est
+            // avant le début du bloc le plus proche (frontière
+            // de structure, liste, conteneur) — un clic dans
+            // un interligne crashait le handler souris.
+            // Position avant le bloc : caret au début.
+            offsetRendu = position.CompareTo(proche.Bloc.ContentStart) < 0
+                ? 0
+                : new TextRange(proche.Bloc.ContentStart, position).Text.Length;
         }
         return proche;
     }
@@ -4016,11 +4071,19 @@ public class RichTextBoxCustom : Control
     }
 
     private void PlanifierEtablissement(Controls.TextBox editeur, int verifications)
+        => PlanifierEtablissement(editeur, verifications, 0);
+
+    // verifications = cycles Background CONSÉCUTIFS où
+    // l'éditeur tenait le focus (re-vérification cce4f8a :
+    // l'ancien compteur unique incrémentait aussi après une
+    // perte, donc une seule vérification focalisée après
+    // refocus établissait) ; tentatives = plafond total.
+    private void PlanifierEtablissement(Controls.TextBox editeur, int verifications, int tentatives)
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
         {
             if (!_editionEnCours || _editeurBloc != editeur || _editionEtablie) return;
-            if (verifications > 20)
+            if (tentatives > 20)
             {
                 // Plafond (TXT-17) : l'éditeur ne prend pas le
                 // focus (état transitoire persistant) — on
@@ -4037,7 +4100,7 @@ public class RichTextBoxCustom : Control
                 {
                     if (_editionEnCours && _editeurBloc == editeur && !editeur.IsKeyboardFocused)
                         editeur.Focus();
-                    PlanifierEtablissement(editeur, verifications + 1);
+                    PlanifierEtablissement(editeur, 0, tentatives + 1);
                 });
                 return;
             }
@@ -4046,7 +4109,7 @@ public class RichTextBoxCustom : Control
                 _editionEtablie = true;
                 return;
             }
-            PlanifierEtablissement(editeur, verifications + 1);
+            PlanifierEtablissement(editeur, verifications + 1, tentatives + 1);
         });
     }
 

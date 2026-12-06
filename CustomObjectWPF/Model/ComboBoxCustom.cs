@@ -2305,7 +2305,7 @@ public class ComboBoxCustom : Control
                 // garde le filet via le drapeau.
                 if (c._rendreFocusALaFermeture && c.IsEnabled)
                 {
-                    if (c.IsEditable && c._textBox != null) c._textBox.Focus();
+                    if (c.IsEditable && c._editBox != null) c._editBox.Focus();
                     else c.Focus();
                 }
             }
@@ -2687,10 +2687,34 @@ public class ComboBoxCustom : Control
     {
         if (_listBox == null) return;
         string filtre = _editBox?.Text ?? string.Empty;
-        if (string.IsNullOrEmpty(filtre)) _vueDediee.Filter = null;
-        else _vueDediee.Filter = item => IsItemVisible(item);
-        _vueSale = false; // le setter Filter a rafraîchi la vue
-        RafraichirVueDediee();
+        // Le setter Filter rafraîchit déjà la vue
+        // (CollectionView.Filter appelle Refresh) : le
+        // RafraichirVueDediee qui suivait doublait le
+        // Refresh à chaque frappe (re-vérification
+        // 2026-12-05). L'assignation se fait maintenant
+        // sous la même garde de synchro que
+        // RafraichirVueDediee, pour que le Refresh du
+        // setter ne route aucun SelectionChanged fabriqué
+        // avant la résolution de sélection.
+        if (string.IsNullOrEmpty(filtre) && _vueDediee.Filter == null)
+        {
+            if (_vueSale) RafraichirVueDediee();
+        }
+        else
+        {
+            bool etaitEnSynchro = _isSyncingSelection;
+            _isSyncingSelection = true;
+            try
+            {
+                if (string.IsNullOrEmpty(filtre)) _vueDediee.Filter = null;
+                else _vueDediee.Filter = item => IsItemVisible(item);
+            }
+            finally
+            {
+                _isSyncingSelection = etaitEnSynchro;
+            }
+            _vueSale = false; // le setter Filter a rafraîchi la vue
+        }
         // La vue vient de changer : le surlignage doit viser la
         // bonne occurrence dans la vue filtrée (v58, item 5).
         SyncListBoxHighlight();
@@ -2699,9 +2723,23 @@ public class ComboBoxCustom : Control
     private void ClearFilter()
     {
         if (_listBox == null) return;
-        _vueDediee.Filter = null;
+        // Filtre déjà retiré : rien à faire, et surtout ne
+        // pas toucher _vueSale (des items ont pu changer
+        // liste fermée ; Popup_Opened rafraîchira). Avant :
+        // Filter=null inconditionnel + RafraichirVueDediee
+        // re-salissait la vue à chaque fermeture.
+        if (_vueDediee.Filter == null) return;
+        bool etaitEnSynchro = _isSyncingSelection;
+        _isSyncingSelection = true;
+        try
+        {
+            _vueDediee.Filter = null;
+        }
+        finally
+        {
+            _isSyncingSelection = etaitEnSynchro;
+        }
         _vueSale = false; // le setter Filter a rafraîchi la vue
-        RafraichirVueDediee();
     }
 
     #endregion
