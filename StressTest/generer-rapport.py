@@ -174,12 +174,15 @@ IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
     "HORM-01", "HORM-02", "HORM-03", "HORM-04", "HORM-05", "HORM-06",
     "HORM-07", "HORM-08", "HORM-09", "HORM-10", "HORM-11", "HORM-12",
     "HORM-13", "HORM-14", "HORM-15", "HORM-16", "HORM-17", "HORM-18",
+    "HORM-19", "VAL-62",
 }
 
 # Orange = à revoir en premier : confirmations W, retests C, VIE-02,
 # et les demandes de Samuel du 2026-12-04 (TXT-19 surligneur couleur
 # courante, TXT-20 bouton unique/bascules). Orange prime sur jaune.
 IDS_ORANGE_V59 = {"VIE-02", "TXT-19", "TXT-20", "TXT-21", "TXT-22", "THM-01", "HORM-17",
+                  "VAL-08", "L4B-01", "L4B-02", "L4B-06", "TXT-05", "MAX-03", "MAX-04",
+                  "MAX-07", "SEC-25", "TPL-10", "HORM-09", "HORM-19", "VIE-16", "VAL-62",
                   "UIA-09", "UIA-10", "UIA-11", "UIA-12", "UIA-13", "UIA-14", "SEC-34",
                   "VAL-45", "VAL-46", "VAL-47", "VIE-14", "VIE-15", "TXT-23", "TXT-24",
                   "TXT-25", "TXT-26", "TXT-27", "PERSO-14", "PERSO-15", "PERSO-16"}
@@ -1288,6 +1291,7 @@ ATTENDUS.update({
     'HORM-16': "Fenêtre 1×1 → 4000×3000, 3 rondes : tailles finies >= 0 à chaque extrême, contrôles survivent.",
     'HORM-17': "Presse-papiers multi-formats (XAML+RTF+HTML+texte+image) ×50 : aucun Button instancié, contenu sain présent, presse-papiers restauré.",
     'HORM-18': "Tempête de 10 000 poses sur 8 contrôles : compteurs d'événements exacts par contrôle (tolérance 1 documentée pour les sélecteurs).",
+    'HORM-19': "ColorPicker/TimePicker : 200 ouvertures en rafale ×2 — DP vrai, Popup connecté, capture tenue par le contrôle ou son sous-arbre après pompes, fermeture vérifiée (capture relâchée) ; capture Element dans le contenu recapturée, capture hors sous-arbre et MouseDown capturé sur le contrôle ferment. État complet journalisé à chaque échec.",
     'THM-01': 'Les 4 thèmes intégrés (Light, Dark, Green, Sunset) sont au registre sans RegisterTheme ; ApplyTheme par nom change CurrentName et la ressource ThemeBackground ; UnregisterTheme refuse les intégrés ; CloneTheme modifiable sans toucher l’original.',
     'TXT-20': "Clic principal surligneur : fond jaune ; deuxième clic : fond retiré ; troisième : fond jaune. Zone chevron : la palette s'ouvre ; clic intérieur : reste ouverte ; clic extérieur : se ferme ; Échap annule le choix et ferme ; glisser-dehors désarme la zone. Bouton principal couleur de texte : dernière couleur appliquée sans palette.",
     'UIA-01': 'Le peer offre IRangeValueProvider (bornes, SetValue) et IValueProvider (texte invariant).',
@@ -1352,6 +1356,7 @@ ATTENDUS.update({
 ATTENDUS.update({
     "VAL-60": "ListBox DisplayMemberPath gardé : item IDictionary hostile (énumérateur qui lève) affiché sans crash au Measure, items normaux résolus (« Alpha », « Beta ») ; ItemStringFormat « N° {0} » appliqué ; DisplayMemberPath+ItemTemplate, ItemTemplateSelector+DisplayMemberPath et ItemTemplate+ItemTemplateSelector lèvent InvalidOperationException (parité natif).",
     "VAL-61": "TabControl DisplayMemberPath gardé : en-tête « OngletA » affiché malgré un item dictionnaire hostile, sélection fonctionnelle ; DisplayMemberPath+ItemTemplate lève InvalidOperationException.",
+    "VAL-62": "Traces Data propres : écouteur Trace sur DataBindingSource — zéro Error 5/25/26 et Warning 40 sur ListBox ItemTemplate, ListBox DisplayMemberPath hostile, TabControl TabItems explicites, Button ContentTemplate dynamique et TextBox Padding négatif.",
     "VAL-53": "Slider : snap sur Ticks {0,25,50,75,100} (30->25, 37,5->50, TickFrequency ignoré), drag 30 % -> 25 ; IsDirectionReversed : marge pastille miroir (somme = travel) et drag inversé (+10 % -> 40, normal -> 60) ; bornes ±1e308 : marge et DesiredSize finis, pastille à 0 sur -1e308.",
     "VAL-54": "Pagination : focus sur le bouton 7 restauré (Tag 7) après changement de page ; TotalPages réduit à 3 -> focus replié sur le bouton de la page courante (3), jamais orphelin.",
     "VAL-55": "RadioButton : deux radios sous le même parent logique mais des hôtes visuels différents se décochent mutuellement, flèche droite déplace sélection et focus ; arbre de 1 200 Border imbriqués : flèche fonctionnelle sans débordement de pile.",

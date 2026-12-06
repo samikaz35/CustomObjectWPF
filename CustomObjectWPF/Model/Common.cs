@@ -45,10 +45,15 @@ public static class NeonHelper
     // que la librairie a elle-même posé.
     private static readonly ConditionalWeakTable<UIElement, DropShadowEffect> EffetsPoses = new();
 
-    /// <summary>ApplyEffect(UIElement, bool, Color, double).</summary>
+    /// <summary>ApplyEffect(UIElement, bool, Color, double). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le Dispatcher de la cible (TPL-10).</summary>
     public static void ApplyEffect(UIElement target, bool neon, Color color, double radius)
     {
         if (target == null) return;
+        RenvoiUI.Executer(target, () => ApplyEffectCore(target, neon, color, radius), "NeonHelper.ApplyEffect");
+    }
+
+    private static void ApplyEffectCore(UIElement target, bool neon, Color color, double radius)
+    {
 
         if (!neon)
         {
@@ -109,8 +114,16 @@ public static class WheelScrollHelper
     /// Cherche le premier ScrollViewer dans l'arbre visuel sous
     /// racine (le ScrollViewer interne d'un template n'a pas de
     /// nom : on descend depuis la racine). racine null : null.
+    /// Appelable depuis n'importe quel thread : renvoyé en
+    /// synchrone sur le Dispatcher de la racine (TPL-10).
     /// </summary>
     public static ScrollViewer? FindInnerScrollViewer(DependencyObject? racine)
+    {
+        if (racine == null) return null;
+        return RenvoiUI.Executer(racine, () => FindInnerScrollViewerCore(racine), null, "WheelScrollHelper.FindInnerScrollViewer");
+    }
+
+    private static ScrollViewer? FindInnerScrollViewerCore(DependencyObject? racine)
     {
         // Garde non-Visual (v58, lot B1 ; harmonisation RA5.8 avec
         // RichTextBoxCustom.TrouverScrollViewerInterne) :
@@ -387,7 +400,11 @@ public static class WheelScrollHelper
     /// bornées — au-delà du plafond (ou quand elles couvrent
     /// tout le restant logique), un seul
     /// ScrollToVerticalOffset/ScrollToHorizontalOffset au bout
-    /// remplace la boucle.
+    /// remplace la boucle. Thread d'interface seulement
+    /// (contrat, TPL-10) : e vient d'un événement
+    /// PreviewMouseWheel du thread d'interface et e.Handled
+    /// doit être posé avant le retour du handler — aucun
+    /// renvoi n'a de sens ici.
     /// </summary>
     public static void ScrollInnerList(ScrollViewer scroll, MouseWheelEventArgs e)
     {
@@ -567,6 +584,9 @@ public static class BadgeHelper
     /// clique l'élément en dessous. Elle est masquée au départ
     /// (Visibility = Collapsed) : c'est UpdateBadge qui l'affiche
     /// quand il y a un texte (ou un point) à montrer.
+    /// Fabrique WPF ordinaire : la pastille naît sur le
+    /// thread appelant — appeler sur le thread d'interface
+    /// pour l'ajouter à un arbre d'interface (TPL-10).
     /// </summary>
     public static Controls.Border CreateBadge()
     {
@@ -614,6 +634,11 @@ public static class BadgeHelper
     public static void UpdateBadge(Controls.Border badge, string? text, Brush? background, Brush? foreground, Brush? borderBrush, Thickness borderThickness)
     {
         if (badge == null) return;
+        RenvoiUI.Executer(badge, () => UpdateBadgeCore(badge, text, background, foreground, borderBrush, borderThickness), "BadgeHelper.UpdateBadge");
+    }
+
+    private static void UpdateBadgeCore(Controls.Border badge, string? text, Brush? background, Brush? foreground, Brush? borderBrush, Thickness borderThickness)
+    {
 
         // Pas de badge : on masque la pastille, sans toucher au
         // reste (le prochain appel avec du texte la réaffichera).
@@ -708,6 +733,11 @@ public static class BadgeHelper
     public static void PositionBadgeInline(Controls.Border badge)
     {
         if (badge == null) return;
+        RenvoiUI.Executer(badge, () => PositionBadgeInlineCore(badge), "BadgeHelper.PositionBadgeInline");
+    }
+
+    private static void PositionBadgeInlineCore(Controls.Border badge)
+    {
         badge.HorizontalAlignment = HorizontalAlignment.Left;
         badge.VerticalAlignment = VerticalAlignment.Center;
         badge.Margin = new Thickness(6, 0, 0, 0);
@@ -788,6 +818,11 @@ public static class BadgeHelper
     public static void PositionBadge(Controls.Border badge, BadgePosition position, double extraOffset = 0)
     {
         if (badge == null) return;
+        RenvoiUI.Executer(badge, () => PositionBadgeCore(badge, position, extraOffset), "BadgeHelper.PositionBadge");
+    }
+
+    private static void PositionBadgeCore(Controls.Border badge, BadgePosition position, double extraOffset)
+    {
 
         var (aDroite, enBas, margeGauche, margeHaut, margeDroite, margeBas) = PlacementCoin(position, extraOffset);
         badge.HorizontalAlignment = aDroite ? HorizontalAlignment.Right : HorizontalAlignment.Left;

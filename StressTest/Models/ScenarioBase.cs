@@ -2,6 +2,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Input;
 using System.Windows.Threading;
 
 namespace StressTest.Models;
@@ -190,31 +191,80 @@ public sealed class ContexteScenario
     /// stabilité du comptage (triage run 507d5b1, VIE-01/
     /// VIE-16/MAX-07) : la rétention bornée du cadre expire
     /// graduellement (~1 page par appel mesurée au journal
-    /// 507d5b1), une vraie fuite plafonne. Arrêt à 0, ou
-    /// après deux rondes consécutives au même compte > 0
-    /// (plateau = signature de fuite), ou à maxRondes.
-    /// Chaque ronde est journalisée ; retourne le compte
-    /// final, sur lequel porte le verdict de l'appelant.
+    /// 507d5b1 ; bissection run 0f2d321 : progrès à chaque
+    /// ronde, ex. 12 -> 8 -> 0), une vraie fuite plafonne.
+    /// Arrêt à 0, ou après DEUX rondes consécutives sans
+    /// progrès (plateau = signature de fuite ; durci au
+    /// triage run 0f2d321 : une seule ronde sans progrès ne
+    /// distingue pas une expiration lente d'une fuite), ou
+    /// à maxRondes. Chaque ronde est journalisée ; retourne
+    /// le compte final, sur lequel porte le verdict.
     /// </summary>
     public async Task<int> ForcerNettoyageJusquaStableAsync(
         Func<int> compter, int maxRondes = 6)
     {
-        int precedent = -1;
         int compte = compter();
+        int rondesSansProgres = 0;
         for (int ronde = 1; ronde <= maxRondes && compte > 0; ronde++)
         {
             await ForcerNettoyageCadreAsync();
             MemoireApresCollecte();
-            precedent = compte;
+            int precedent = compte;
             compte = compter();
             Journal($"Nettoyage cadre ronde {ronde} : {compte} encore vivant(s)");
             if (compte == precedent)
             {
-                Journal("Nettoyage cadre : plateau (compte inchangé) — signature de fuite, arrêt");
-                break;
+                rondesSansProgres++;
+                if (rondesSansProgres >= 2)
+                {
+                    Journal("Nettoyage cadre : plateau (2 rondes sans progrès) — signature de fuite, arrêt");
+                    break;
+                }
+            }
+            else
+            {
+                rondesSansProgres = 0;
             }
         }
         return compte;
+    }
+
+    /// <summary>
+    /// Libération souris/focus avant comptage de fuite
+    /// (triage run 0f2d321, VIE-16/MAX-07 ; même protocole
+    /// que VIE-01 round 5) : MouseDevice retient l'élément
+    /// survolé en référence FORTE (champ _mouseOver,
+    /// sources WPF) et KeyboardDevice l'élément focalisé —
+    /// un contrôle retiré sous le curseur survit au GC
+    /// jusqu'à réévaluation du hit-test. Collapsed retire
+    /// la Zone du hit-test (OnOverIsVisibleChanged ->
+    /// réévaluation), IsHitTestVisible=false couvre le
+    /// cas où le curseur est hors fenêtre (la réévaluation
+    /// passe par les changements d'état de l'élément
+    /// survolé, sources WPF ChangeMouseOver). Journalise
+    /// les diagnostics de racine avant/après pour nommer
+    /// le détenteur au prochain run.
+    /// </summary>
+    public async Task LibererSourisFocusAsync()
+    {
+        Journal($"Diagnostic racine avant libération : DirectlyOver = {Mouse.PrimaryDevice.DirectlyOver?.GetType().Name ?? "null"} ; FocusedElement = {Keyboard.FocusedElement?.GetType().Name ?? "null"} ; Captured = {Mouse.Captured?.GetType().Name ?? "null"}");
+        Keyboard.ClearFocus();
+        Mouse.Capture(null);
+        Window.GetWindow(Zone)?.Focus();
+        await PomperAsync();
+        Zone.Visibility = Visibility.Collapsed;
+        Zone.UpdateLayout();
+        await PomperAsync();
+        Zone.Visibility = Visibility.Visible;
+        await PomperAsync();
+        Zone.IsHitTestVisible = false;
+        await PomperAsync();
+        Zone.IsHitTestVisible = true;
+        await PomperAsync();
+        Mouse.PrimaryDevice.Synchronize();
+        await PomperAsync();
+        await AttendreAsync(200);
+        Journal($"Diagnostic racine après libération : DirectlyOver = {Mouse.PrimaryDevice.DirectlyOver?.GetType().Name ?? "null"} ; FocusedElement = {Keyboard.FocusedElement?.GetType().Name ?? "null"} ; Captured = {Mouse.Captured?.GetType().Name ?? "null"}");
     }
 
     /// <summary>

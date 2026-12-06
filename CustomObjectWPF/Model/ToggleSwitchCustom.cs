@@ -547,6 +547,24 @@ public class ToggleSwitchCustom : Controls.CheckBox
     private ContentPresenter? _contentPresenter;
     private Controls.StackPanel? _contentPanel;
 
+
+    // Retrait préventif du sélecteur gardé avant
+    // l'arrivée d'un ContentTemplate consommateur
+    // (re-vérification 2026-12-06, VAL-62) : ce
+    // callback part avant la propagation du
+    // TemplateBinding vers le présentateur — le
+    // template arrive sans sélecteur coexistant, zéro
+    // Error 25 (le descripteur de TexteAfficheGarde
+    // repose le gardé au retrait du template).
+    /// <inheritdoc/>
+    protected override void OnContentTemplateChanged(
+        DataTemplate oldContentTemplate, DataTemplate newContentTemplate)
+    {
+        if (newContentTemplate != null)
+            TexteAfficheGarde.RetirerGardeAvantTemplate(_contentPresenter);
+        base.OnContentTemplateChanged(oldContentTemplate, newContentTemplate);
+    }
+
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {

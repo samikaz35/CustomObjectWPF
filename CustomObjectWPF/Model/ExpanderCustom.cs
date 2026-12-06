@@ -129,7 +129,21 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderTemplate),
             typeof(DataTemplate),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, OnHeaderTemplateChangedGarde));
+
+    // Retrait préventif du sélecteur gardé du
+    // présentateur d'en-tête avant l'arrivée d'un
+    // HeaderTemplate consommateur (re-vérification
+    // 2026-12-06, VAL-62) : ce callback part avant la
+    // propagation du TemplateBinding vers le
+    // présentateur — zéro Error 25 sur pose dynamique.
+    private static void OnHeaderTemplateChangedGarde(
+        DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ExpanderCustom expander && e.NewValue != null)
+            TexteAfficheGarde.RetirerGardeAvantTemplate(
+                expander.GetTemplateChild("PART_HeaderPresenter") as Controls.ContentPresenter);
+    }
 
     /// <summary>
     /// Sélecteur de template du Header (comme
@@ -884,6 +898,24 @@ public class ExpanderCustom : ContentControl
         if (index >= 0 && index < texte.Length - 1)
             texte = texte.Remove(index, 1);
         return texte.Replace("__", "_");
+    }
+
+
+    // Retrait préventif du sélecteur gardé avant
+    // l'arrivée d'un ContentTemplate consommateur
+    // (re-vérification 2026-12-06, VAL-62) : ce
+    // callback part avant la propagation du
+    // TemplateBinding vers le présentateur — le
+    // template arrive sans sélecteur coexistant, zéro
+    // Error 25 (le descripteur de TexteAfficheGarde
+    // repose le gardé au retrait du template).
+    /// <inheritdoc/>
+    protected override void OnContentTemplateChanged(
+        DataTemplate oldContentTemplate, DataTemplate newContentTemplate)
+    {
+        if (newContentTemplate != null)
+            TexteAfficheGarde.RetirerGardeAvantTemplate(_contentPresenter);
+        base.OnContentTemplateChanged(oldContentTemplate, newContentTemplate);
     }
 
     /// <summary>OnApplyTemplate().</summary>

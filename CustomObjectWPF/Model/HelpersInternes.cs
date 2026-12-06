@@ -119,6 +119,13 @@ internal sealed class SuggestionFilterHelper
     // changer hors arbre, re-matérialisation paresseuse).
     private bool _actif;
     private bool _abonne;
+    // Dispatcher du contrôle hôte (re-vérification INCC faible) :
+    // capturé à l'activation (Loaded, thread d'interface) pour
+    // renvoyer les livraisons du manager faible reçues hors
+    // thread — les caches ci-dessous sont des champs simples
+    // lus par Filtrer sur le thread d'interface, une
+    // invalidation d'arrière-plan les corrompait en course.
+    private Dispatcher? _dispatcher;
     // Matérialisation cachée (null = à (re)faire).
     private List<object?>? _items;
     // Textes affichés cachés, par référence d'élément (null =
@@ -156,9 +163,18 @@ internal sealed class SuggestionFilterHelper
         // lève retombe sur une source non observable
         // (matérialisée une fois par pose, comme les sources
         // non observables).
-        Desabonner();
+        // Même source reposée (re-vérification INCC faible) :
+        // garder l'abonnement tel quel au lieu du cycle
+        // désabonner/réabonner (double livraison du manager si
+        // un accesseur remove hostile lève). L'invalidation
+        // ci-dessous garde la sémantique de reposée.
+        bool memeSource = ReferenceEquals(source, _source);
+        if (!memeSource)
+        {
+            Desabonner();
+            _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
+        }
         _source = source;
-        _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
         if (_actif) Abonner();
         InvaliderTout();
     }
@@ -172,8 +188,19 @@ internal sealed class SuggestionFilterHelper
     internal void Activer()
     {
         _actif = true;
+        _dispatcher ??= Dispatcher.CurrentDispatcher;
         Abonner();
         InvaliderTout();
+        // Resynchronisation visible (re-vérification INCC
+        // faible) : invalider les caches ne suffit pas — la
+        // liste de suggestions affichée gardait le contenu
+        // d'avant le détachement jusqu'au prochain filtrage
+        // (frappe, focus), et une ouverture programmatique
+        // (IsDropDownOpen, Expand UIA) montrait les suggestions
+        // périmées. SourceChangee refiltre tout de suite
+        // (surbrillance préservée côté contrôle, aucune
+        // ouverture forcée sans focus).
+        SourceChangee?.Invoke();
     }
 
     /// <summary>
@@ -188,23 +215,70 @@ internal sealed class SuggestionFilterHelper
         Desabonner();
     }
 
+    // Abonnement FAIBLE (triage run 0f2d321, VIE-16,
+    // harmonisation RA5.8) : CollectionChangedEventManager
+    // tient l'écouteur en référence faible — la collection
+    // partagée ne retient plus le helper (donc le contrôle
+    // hôte) même si un Unloaded est manqué. Activer/
+    // Desactiver (Loaded/Unloaded) conservés : caches
+    // invalidés à la réactivation, comportement inchangé.
     private void Abonner()
     {
         if (_observable == null || _abonne) return;
-        try { _observable.CollectionChanged += Source_CollectionChanged; _abonne = true; }
-        catch { _observable = null; }
+        try
+        {
+            System.Collections.Specialized.CollectionChangedEventManager.AddHandler(
+                _observable, Source_CollectionChanged);
+            _abonne = true;
+        }
+        catch
+        {
+            // Nettoyage de l'entrée du manager (re-vérification
+            // INCC faible, harmonisation RA5.8) : une entrée
+            // vide empoisonnée rendrait la source muette pour
+            // tout abonné ultérieur (voir ComboBoxCustom).
+            try
+            {
+                System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
+                    _observable, Source_CollectionChanged);
+            }
+            catch { /* nettoyage hostile ignoré */ }
+            _observable = null;
+        }
     }
 
     private void Desabonner()
     {
         if (_observable == null || !_abonne) return;
-        try { _observable.CollectionChanged -= Source_CollectionChanged; }
+        try
+        {
+            System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
+                _observable, Source_CollectionChanged);
+        }
         catch { /* désabonnement hostile ignoré, voir DefinirSource */ }
         _abonne = false;
     }
 
     private void Source_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
+        // Renvoi sur le thread d'interface (re-vérification INCC
+        // faible) : le manager faible livre sur le thread
+        // émetteur ; une collection synchronisée mutée en
+        // arrière-plan invalidait les caches en course avec
+        // Filtrer et levait SourceChangee hors thread (le
+        // refiltrage touche l'interface).
+        if (_dispatcher != null && !_dispatcher.CheckAccess())
+        {
+            try { _dispatcher.BeginInvoke(new Action(() => Source_CollectionChanged(sender, e))); }
+            catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }
+            return;
+        }
+        // Garde d'émetteur : un événement d'une ancienne source
+        // (livraison fantôme du manager) ne refiltre pas sur la
+        // source actuelle. Émetteur null toléré. La double
+        // livraison éventuelle est sans effet : invalider et
+        // refiltrer sont idempotents.
+        if (sender != null && !ReferenceEquals(sender, _source)) return;
         InvaliderTout();
         SourceChangee?.Invoke();
     }
@@ -1024,6 +1098,19 @@ internal sealed class ListeSuggestions : Controls.ListBox
         TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
     }
 
+    // ItemTemplate posé en XAML par les hôtes
+    // (ComboBox/SearchBox/AutoCompleteBox) : retirer le
+    // sélecteur gardé du constructeur avant que la base
+    // trace ItemTemplate + ItemTemplateSelector
+    // (Error 25, 2026-12-06) ; reposé si le template
+    // disparaît. Même logique que ListBoxCustom.
+    /// <inheritdoc/>
+    protected override void OnItemTemplateChanged(DataTemplate oldItemTemplate, DataTemplate newItemTemplate)
+    {
+        TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
+        base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate);
+    }
+
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() =>
         new ListeSuggestionsAutomationPeer(this);
@@ -1112,7 +1199,10 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             if (peerBase != null)
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
-            return peerBase;
+            // Base : jamais null pour un item non null
+            // (contrat ItemsControlAutomationPeer) ; les
+            // exceptions partent au catch ci-dessous.
+            return peerBase!;
         }
         catch
         {
@@ -2613,5 +2703,114 @@ internal static class UiaHelper
             new Binding { Path = new PropertyPath("(AutomationProperties.HelpText)"), RelativeSource = parent });
         champ.SetBinding(AutomationProperties.LabeledByProperty,
             new Binding { Path = new PropertyPath("(AutomationProperties.LabeledBy)"), RelativeSource = parent });
+    }
+}
+
+/// <summary>
+/// Renvoi synchrone sur le thread d'interface (TPL-10,
+/// 2026-12-06) : les points d'entrée publics mutants de la
+/// librairie (TagBoxCustom.TryAddTag, DataHelper.SetDataValue,
+/// RichTextBoxCustom.FindNext...) sont appelables depuis un
+/// thread d'arrière-plan — avant, ils levaient
+/// InvalidOperationException (VerifyAccess) dès le premier
+/// accès DependencyProperty (crash TPL-10 du run 0f2d321 :
+/// AddTagsFromText depuis Task.Run). Le renvoi est SYNCHRONE
+/// (Dispatcher.Invoke, jamais BeginInvoke) : la valeur de
+/// retour est celle du vrai travail (TryAddTag rend
+/// vrai/faux, AddTagsFromText le compte) et l'effet est en
+/// place quand l'appelant reprend. Sur le thread
+/// d'interface, l'exécution est directe (CheckAccess) :
+/// aucun coût ni changement de sémantique pour l'appel
+/// ordinaire. Les exceptions du travail renvoyé traversent
+/// telles quelles, comme un appel direct : capturées dans
+/// le délégué et relancées avec leur type et leur pile
+/// d'origine, elles ne sont jamais confondues avec un
+/// échec du renvoi lui-même (arrêt du Dispatcher).
+/// Priorité : le renvoi s'exécute à Normal — le travail
+/// déjà différé à Render/Background par des interactions
+/// antérieures (rafraîchissement de barre d'outils,
+/// notifications UIA...) peut encore atterrir après le
+/// retour, exactement comme après un appel direct fait au
+/// même instant sur le thread d'interface ; la valeur de
+/// retour et l'état synchrone (document, sélection, tags,
+/// ressources) sont ceux du travail renvoyé.
+/// Repli documenté : Dispatcher en arrêt (HasShutdownStarted,
+/// ou arrêt pendant l'Invoke) — l'appel est abandonné, la
+/// valeur de repli est rendue (faux / 0 / null / aucun effet
+/// selon le point d'entrée) et un TraceWarning nomme la
+/// méthode : un appel d'arrière-plan pendant la fermeture
+/// de l'application ne plante pas le thread appelant.
+/// Limite assumée (contrat) : Invoke bloque l'appelant
+/// jusqu'à ce que le thread d'interface traite l'appel. Si
+/// le thread d'interface attend synchroniquement ce même
+/// travail d'arrière-plan (Wait/Result sur la tâche qui
+/// appelle), les deux se bloquent — même contrat que tout
+/// Dispatcher.Invoke du code hôte : attendre en await (le
+/// Dispatcher continue de pomper), jamais en blocage
+/// synchrone. Toast.Show fait exception (BeginInvoke,
+/// décision T9 : un toast n'a pas de valeur de retour à
+/// préserver). Les setters des propriétés de dépendance
+/// (wrappers CLR) et Password/SecurePassword gardent
+/// l'affinité de thread native de WPF : seuls les points
+/// d'entrée impératifs sont renvoyés.
+/// </summary>
+internal static class RenvoiUI
+{
+    /// <summary>Exécute l'action sur le thread du Dispatcher de la cible (directe si déjà dessus).</summary>
+    internal static void Executer(DispatcherObject cible, Action action, string nomMethode)
+        => Executer(cible.Dispatcher, action, nomMethode);
+
+    /// <summary>Exécute la fonction sur le thread du Dispatcher de la cible et rend son résultat (repli si Dispatcher en arrêt).</summary>
+    internal static T Executer<T>(DispatcherObject cible, Func<T> fonction, T repli, string nomMethode)
+        => Executer(cible.Dispatcher, fonction, repli, nomMethode);
+
+    /// <summary>Exécute l'action sur le thread du Dispatcher donné (directe si déjà dessus, ou si aucun Dispatcher : pas de thread d'interface à rejoindre).</summary>
+    internal static void Executer(Dispatcher? dispatcher, Action action, string nomMethode)
+        => Executer(dispatcher, () => { action(); return true; }, false, nomMethode);
+
+    /// <summary>Exécute la fonction sur le thread du Dispatcher donné et rend son résultat (repli si Dispatcher en arrêt).</summary>
+    internal static T Executer<T>(Dispatcher? dispatcher, Func<T> fonction, T repli, string nomMethode)
+    {
+        if (dispatcher == null || dispatcher.CheckAccess())
+            return fonction();
+        if (dispatcher.HasShutdownStarted)
+        {
+            Trace.TraceWarning("RenvoiUI : {0} appelé d'arrière-plan pendant l'arrêt du Dispatcher — appel abandonné, repli rendu.", nomMethode);
+            return repli;
+        }
+        T resultat = repli;
+        // Exception du travail capturée DANS le délégué
+        // (re-vérification 2026-12-06) : sans cette capture,
+        // un InvalidOperationException levé par le travail
+        // lui-même (handler consommateur, pose refusée...)
+        // pendant un arrêt concurrent du Dispatcher était
+        // avalé par le filtre HasShutdownStarted ci-dessous
+        // et le repli rendu comme si l'appel n'avait jamais
+        // eu lieu, alors que le travail avait pu s'exécuter
+        // en partie. Capturée ici, l'exception du travail
+        // est relancée telle quelle (type et pile d'origine)
+        // et les catch ne voient plus que les échecs du
+        // renvoi lui-même (arrêt avant ou pendant l'Invoke).
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreurTravail = null;
+        try
+        {
+            dispatcher.Invoke(new Action(() =>
+            {
+                try { resultat = fonction(); }
+                catch (Exception ex) { erreurTravail = System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
+            }));
+        }
+        catch (InvalidOperationException) when (dispatcher.HasShutdownStarted)
+        {
+            Trace.TraceWarning("RenvoiUI : {0} — le Dispatcher s'est arrêté pendant le renvoi, appel abandonné, repli rendu.", nomMethode);
+            return repli;
+        }
+        catch (OperationCanceledException) when (dispatcher.HasShutdownStarted)
+        {
+            Trace.TraceWarning("RenvoiUI : {0} — le Dispatcher s'est arrêté pendant le renvoi, appel abandonné, repli rendu.", nomMethode);
+            return repli;
+        }
+        erreurTravail?.Throw();
+        return resultat;
     }
 }

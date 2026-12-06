@@ -1139,6 +1139,19 @@ public class ComboBoxCustom : Control
 
     private Controls.Button? _fieldButton;
     private Popup? _popup;
+    // Exemption capture frère (patron ColorPickerCustom/
+    // TimePickerCustom, harmonisation RA5.8) : pendant
+    // qu'un Popup frère ouvert tient la capture, on reste
+    // ouvert et on surveille la suite — capture rendue à
+    // null ou revenue chez nous : recapture ; capture
+    // partie hors de tout Popup : fermeture. Même
+    // philosophie que l'exemption clavier
+    // PopupFocusHelper (Popups.cs), côté souris.
+    private bool _captureExemptee;
+    private UIElement? _racineCapture;
+    private MouseEventHandler? _surCaptureChangee;
+    private Popup? _popupFrereSurveille;
+    private EventHandler? _surFermetureFrere;
     private Controls.ListBox? _listBox;
     private Controls.TextBlock? _displayText;
     private Controls.TextBox? _editBox;
@@ -1187,11 +1200,44 @@ public class ComboBoxCustom : Control
     // Vue dédiée à rafraîchir à la prochaine ouverture
     // (rafraîchissement différé liste fermée, VAL-08).
     private bool _vueSale;
-    private bool _vueDetachee;
+    // Texte posé par l'application liste fermée (Text DP ou
+    // Binding) : le filtre s'applique à l'ouverture. Le texte
+    // restant après une fermeture (frappe filtrante) ne doit
+    // PAS ré-appliquer le filtre retiré par Popup_Closed
+    // (L4B-01/02/06 : réouverture filtrée à tort).
+    private bool _textePoseFerme;
     private string _filtreApplique = string.Empty;
 
     private INotifyCollectionChanged? _observedCollection;
     private bool _collectionAbonnee;
+    // Dernier événement CollectionChanged traité (re-vérification
+    // INCC faible, triage run 0f2d321) : référence FAIBLE aux
+    // arguments — un accesseur remove hostile qui lève laisse le
+    // délégué du manager sur la source, et le réabonnement en
+    // ajoute un second : le même événement (même instance
+    // d'arguments, vivante sur la pile de l'émission) serait
+    // livré deux fois. La référence faible déduplique la double
+    // livraison sans retenir les arguments (et leurs items
+    // retirés) après l'émission.
+    private WeakReference<NotifyCollectionChangedEventArgs>? _dernierEvenementTraite;
+    // Sélection absente gardée prouvée sans égal dans le cache
+    // (re-vérification INCC faible) : vrai seulement après un
+    // balayage complet qui n'a trouvé aucun égal (pose,
+    // Revalidate, croissance). Permet au chemin incrémental de
+    // ne tester que la tranche ajoutée/remplacée au lieu de
+    // rebalayer tout le cache à chaque Add (quadratique sur
+    // chargement avec sélection absente). Remis à faux par
+    // SyncSelection dès qu'une sélection présente ou effacée
+    // est posée.
+    private bool _selectionAbsenteSansEgal;
+    // Valeur en attente à rebalayer en entier (re-vérification
+    // INCC faible) : le chemin incrémental ne teste que la
+    // tranche ajoutée/remplacée (les items déjà présents ont
+    // déjà été balayés sans correspondance) ; un changement de
+    // SelectedValuePath invalide cette preuve (la
+    // correspondance se juge au nouveau chemin) et force un
+    // balayage complet au prochain changement de collection.
+    private bool _rebalayerValeurEnAttente;
 
     private enum SelectionRequestKind { None, Item, Index, Value }
     // Matérialisation de la source échouée (énumérateur qui
@@ -1360,6 +1406,11 @@ public class ComboBoxCustom : Control
     private void OnSelectedValuePathChangedInternal()
     {
         if (_isSyncingSelection) return;
+        // Le chemin change : la preuve « aucune correspondance »
+        // d'une valeur en attente ne vaut plus (re-vérification
+        // INCC faible) — le prochain changement de collection
+        // rebalayera en entier au lieu de la seule tranche.
+        if (_pendingKind == SelectionRequestKind.Value) _rebalayerValeurEnAttente = true;
         // Le chemin change : SelectedValue se recalcule à partir de
         // l'élément choisi, la sélection ne bouge pas. Une valeur en
         // attente est gardée telle quelle : elle se résoudra avec le
@@ -1389,6 +1440,7 @@ public class ComboBoxCustom : Control
             _pendingKind = SelectionRequestKind.Item;
             _pendingItemOrValue = item;
             SyncSelection(item, oldItem, -1, GetPathValue(item, SelectedValuePath));
+            _selectionAbsenteSansEgal = true; // cache vide : aucun égal possible
             return;
         }
         _pendingKind = SelectionRequestKind.None;
@@ -1397,7 +1449,13 @@ public class ComboBoxCustom : Control
         // occurrence d'un doublon égal doit sélectionner
         // cette occurrence (parité Selector), pas la
         // première égale.
-        SyncSelection(item, oldItem, IndexOccurrence(item, null), GetPathValue(item, SelectedValuePath), comparerIndex: true);
+        int indexPose = IndexOccurrence(item, null);
+        SyncSelection(item, oldItem, indexPose, GetPathValue(item, SelectedValuePath), comparerIndex: true);
+        // Pose absente : le balayage d'IndexOccurrence prouve
+        // l'absence d'égal dans le cache (re-vérification INCC
+        // faible) — le chemin incrémental ne testera que les
+        // tranches à venir.
+        if (indexPose < 0) _selectionAbsenteSansEgal = true;
     }
 
     private void RequestIndex(int index)
@@ -1462,6 +1520,7 @@ public class ComboBoxCustom : Control
             }
             _pendingKind = SelectionRequestKind.Value;
             _pendingItemOrValue = value;
+            _rebalayerValeurEnAttente = false; // cache vide : preuve fraîche
             SyncSelection(null, oldItem, -1, value);
             return;
         }
@@ -1563,6 +1622,11 @@ public class ComboBoxCustom : Control
             _isSyncingSelection = false;
         }
         _dernierIndexSynchronise = newIndex;
+        // Une sélection présente ou effacée n'est plus une
+        // absence prouvée (re-vérification INCC faible) : les
+        // sites qui prouvent l'absence reposent le drapeau
+        // après cet appel.
+        if (newItem == null || newIndex >= 0) _selectionAbsenteSansEgal = false;
 
         RefreshDisplayText();
 
@@ -1635,12 +1699,55 @@ public class ComboBoxCustom : Control
     // collection partagée — n'existe que pendant que le
     // contrôle est dans l'arbre. Hors arbre, le cache est
     // resynchronisé au Loaded (OnLoadedReabonnerCollection).
+    // Abonnement FAIBLE (triage run 0f2d321, VIE-16 :
+    // ComboBoxCustom plafonnait après stabilisation pendant
+    // que le ListBox natif témoin mourait sur la même
+    // collection partagée vivante) : le délégué direct
+    // collection -> contrôle est remplacé par
+    // CollectionChangedEventManager, dont la table tient
+    // l'écouteur en référence faible (même mécanisme que
+    // ItemCollection face à sa vue, sources WPF). Le
+    // désabonnement au Unloaded reste (cache gelé hors
+    // arbre, resynchronisation au Loaded — comportement
+    // établi inchangé), mais la collection ne peut plus
+    // retenir le contrôle même si un Unloaded est manqué.
+    // Accesseurs add/remove hostiles gardés (même repli que
+    // SuggestionFilterHelper : source traitée comme non
+    // observable).
     private void AbonnerCollection()
     {
         if (_observedCollection != null && !_collectionAbonnee)
         {
-            _observedCollection.CollectionChanged += OnItemsCollectionChanged;
-            _collectionAbonnee = true;
+            try
+            {
+                System.Collections.Specialized.CollectionChangedEventManager.AddHandler(
+                    _observedCollection, OnItemsCollectionChanged);
+                _collectionAbonnee = true;
+            }
+            catch
+            {
+                // Nettoyage de l'entrée du manager (re-vérification
+                // INCC faible, sources WeakEventManager) :
+                // ProtectedAddHandler crée l'entrée de table puis
+                // appelle StartListening AVANT d'ajouter
+                // l'écouteur — un accesseur add hostile qui lève
+                // laisse une entrée vide empoisonnée : le prochain
+                // abonné de la même source verrait une entrée
+                // existante, StartListening ne serait jamais
+                // rappelé et la source resterait muette pour tous.
+                // RemoveHandler retire l'entrée (Table.Remove
+                // précède StopListening dans la base, donc même
+                // un StopListening qui lève laisse la table
+                // propre) ; la source retombe sur le repli non
+                // observable, resynchronisée au Loaded.
+                try
+                {
+                    System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
+                        _observedCollection, OnItemsCollectionChanged);
+                }
+                catch { /* nettoyage hostile ignoré */ }
+                _observedCollection = null;
+            }
         }
     }
 
@@ -1648,31 +1755,70 @@ public class ComboBoxCustom : Control
     {
         if (_observedCollection != null && _collectionAbonnee)
         {
-            _observedCollection.CollectionChanged -= OnItemsCollectionChanged;
+            try
+            {
+                System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
+                    _observedCollection, OnItemsCollectionChanged);
+            }
+            catch { /* désabonnement hostile ignoré : le manager faible ne retient pas le contrôle */ }
             _collectionAbonnee = false;
         }
     }
 
     private void OnUnloadedDesabonnerCollection(object sender, RoutedEventArgs e)
-        => DesabonnerCollection();
+    {
+        // Les crochets d'exemption capture vivent à la
+        // racine de la fenêtre : les retirer au retrait de
+        // l'arbre (la fermeture Popup au Unloaded par
+        // PopupFollowHelper désarme aussi, filet double).
+        DesarmerExemptionCapture();
+        DesabonnerCollection();
+    }
 
     private void OnLoadedReabonnerCollection(object sender, RoutedEventArgs e)
     {
-        if (_observedCollection == null || _collectionAbonnee) return;
+        if (_collectionAbonnee) return;
+        // Re-dérivation (re-vérification INCC faible) : un
+        // abonnement hostile raté a mis _observedCollection à
+        // null — sans re-dérivation, la resynchronisation au
+        // Loaded était sautée et les mutations hors arbre
+        // d'une source observable hostile restaient perdues.
+        // La source non observable (pas INCC) ne resynchronise
+        // pas : elle ne peut changer que par remplacement, déjà
+        // matérialisé à la pose (parité native).
+        _observedCollection ??= ItemsSource as INotifyCollectionChanged;
+        if (_observedCollection == null) return;
         AbonnerCollection();
         // Resynchronisation : la collection a pu changer hors
         // arbre. Reset = re-matérialisation complète +
         // revalidation de la sélection (même chemin qu'un
-        // Reset reçu en direct).
-        OnItemsCollectionChanged(_observedCollection,
+        // Reset reçu en direct). L'émetteur est ItemsSource
+        // (la garde d'émetteur du handler compare à lui ;
+        // _observedCollection peut être retombé à null si
+        // l'abonnement hostile a encore levé, la
+        // resynchronisation par scrutation a quand même lieu).
+        OnItemsCollectionChanged(ItemsSource,
             new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
     }
 
     private void OnItemsSourceChangedInternal(
         System.Collections.IEnumerable? oldSource, System.Collections.IEnumerable? newSource)
     {
-        DesabonnerCollection();
-        _observedCollection = newSource as INotifyCollectionChanged;
+        // Même collection reposée (re-vérification INCC faible :
+        // Binding qui re-pousse la même instance, pose XAML
+        // répétée) : garder l'abonnement tel quel au lieu du
+        // cycle désabonner/réabonner — le cycle exposait la
+        // double livraison du manager quand un accesseur remove
+        // hostile lève (le délégué du manager reste sur la
+        // source et le réabonnement en ajoute un second). La
+        // re-matérialisation ci-dessous garde la sémantique de
+        // reposée (rafraîchissement complet).
+        INotifyCollectionChanged? nouvelleObservable = newSource as INotifyCollectionChanged;
+        if (nouvelleObservable == null || !ReferenceEquals(nouvelleObservable, _observedCollection))
+        {
+            DesabonnerCollection();
+            _observedCollection = nouvelleObservable;
+        }
         if (IsLoaded) AbonnerCollection();
 
         bool wasReady = _itemsCache.Count > 0;
@@ -1682,7 +1828,7 @@ public class ComboBoxCustom : Control
         // la laisserait sur un cache périmé.
         _itemsCache.Clear();
         _itemsCache.AddRange(MaterializeItems(newSource, out _sourceEchouee));
-        RafraichirVueDediee();
+        RafraichirVueDediee(forcer: true);
 
         if (_itemsCache.Count > 0)
         {
@@ -1699,61 +1845,108 @@ public class ComboBoxCustom : Control
         {
             // Rien de matérialisé encore : une demande en attente
             // reste en attente (elle ne doit pas être effacée par
-            // l'arrivée d'une source encore vide).
+            // l'arrivée d'une source encore vide). Cache vide :
+            // une sélection absente gardée est prouvée sans égal
+            // (aucun item ne peut lui être égal).
+            if (SelectedItem != null) _selectionAbsenteSansEgal = true;
             RefreshDisplayText();
         }
     }
 
     private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // Copie AVANT mutation (v59, lot 4B) : les décisions de
-        // sélection ci-dessous (ResolveOnGrowth,
-        // RevalidateCurrentSelection, TryResolvePendingLenient)
-        // comparent l'ancien et le nouveau cache — avant, la
-        // rematérialisation créait une nouvelle liste et
-        // l'ancienne référence servait de copie ; le cache
-        // stable impose une copie explicite.
-        List<object?> oldCache = new(_itemsCache);
-
-        // Application incrémentale (v59, lot 4B) : avant, chaque
-        // changement re-matérialisait toute la source — charger
-        // 10 000 items par Add un par un coûtait O(n²) copies.
-        // Les arguments de l'événement sont appliqués au cache
-        // stable après validation stricte (indices et tranche
-        // retirée vérifiés) ; tout argument incohérent, un
-        // Reset ou une source hostile retombe sur la
-        // re-matérialisation complète (comportement d'avant).
-        bool applique = AppliquerChangementIncremental(
-            _itemsCache, e.Action, e.NewItems, e.OldItems, e.NewStartingIndex, e.OldStartingIndex);
-        if (applique)
+        // Renvoi sur le thread d'interface (re-vérification INCC
+        // faible, harmonisation RA5.8 avec TagBoxCustom) : le
+        // manager faible livre sur le thread qui lève
+        // l'événement ; une collection synchronisée
+        // (EnableCollectionSynchronization) mutée en
+        // arrière-plan livrait ici hors thread — le cache (List
+        // simple), la vue et les DP y levaient ou se
+        // corrompaient. Le traitement est renvoyé en file
+        // (l'ordre d'émission est préservé par la file du
+        // Dispatcher).
+        if (!Dispatcher.CheckAccess())
         {
-            // Filet anti-désynchronisation : un Add ne porte
-            // aucune tranche vérifiable ; si la source est une
-            // IList, son compte doit égaler celui du cache après
-            // application, sinon les arguments mentaient (ou un
-            // événement a été manqué) et on re-matérialise.
-            try
-            {
-                if (ItemsSource is System.Collections.IList listeSource
-                    && listeSource.Count != _itemsCache.Count)
-                    applique = false;
-            }
-            catch
-            {
-                applique = false;
-            }
+            try { Dispatcher.BeginInvoke(new Action(() => OnItemsCollectionChanged(sender, e))); }
+            catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }
+            return;
         }
+        // Garde d'émetteur (re-vérification INCC faible) : un
+        // événement d'une ancienne source (entrée orpheline du
+        // manager après un accesseur hostile, livraison
+        // fantôme) ne doit pas appliquer ses arguments au cache
+        // de la source actuelle. Émetteur null toléré (INCC
+        // négligent qui lève avec sender null : les arguments
+        // restent la seule information, comme la
+        // CollectionView de WPF).
+        if (sender != null && !ReferenceEquals(sender, ItemsSource)) return;
+        // Déduplication de la double livraison (voir
+        // _dernierEvenementTraite).
+        if (EvenementDejaTraite(e)) return;
+
+        int oldCount = _itemsCache.Count;
+        int selIdxAvant = _dernierIndexSynchronise;
+        object? currentAvant = SelectedItem;
+        int newCount = LireCompte(e.NewItems);
+        int oldItemsCount = LireCompte(e.OldItems);
+
+        // Instantané de l'ancien cache, seulement quand la
+        // résolution en a besoin (re-vérification INCC faible) :
+        // avant, chaque Add copiait tout le cache (O(n) par
+        // ajout, O(n²) sur un chargement) alors que le chemin
+        // incrémental n'utilise l'ancien cache que si
+        // l'identité de l'élément choisi est retirée ou
+        // remplacée (rang d'occurrence et distinction
+        // retiré/absent de RevalidateCurrentSelection).
+        // AjusterIndexIncremental désigne ce cas avant la
+        // mutation.
+        List<object?>? oldCache = null;
+        if (selIdxAvant >= 0
+            && AjusterIndexIncremental(selIdxAvant, e.Action, e.NewStartingIndex, e.OldStartingIndex, newCount, oldItemsCount) == -2)
+            oldCache = new List<object?>(_itemsCache);
+
+        // Filet de compte AVANT application (re-vérification
+        // INCC faible) : le compte attendu après le changement
+        // est comparé au compte de la source IList avant de
+        // muter le cache — un écart (arguments qui mentent,
+        // événement manqué) retombe sur la re-matérialisation
+        // avec le cache encore intact, donc un instantané
+        // d'ancien cache exact. Le filet après application est
+        // conservé pour la réentrance hostile pendant la copie
+        // des arguments.
+        bool applique = CompteCoherent(e.Action, oldCount, newCount, oldItemsCount)
+            && AppliquerChangementIncremental(
+                _itemsCache, e.Action, e.NewItems, e.OldItems, e.NewStartingIndex, e.OldStartingIndex);
+        if (applique && !CompteApresCoherent())
+            applique = false;
         if (!applique)
         {
+            // Re-matérialisation complète (Reset, arguments
+            // incohérents ou hostiles, filet de compte) :
+            // l'instantané pris ici est l'ancien cache exact,
+            // sauf réentrance hostile pendant l'application (le
+            // cache a pu bouger : le rang d'occurrence y est
+            // approché, le cache re-matérialisé reste exact).
+            oldCache ??= new List<object?>(_itemsCache);
             _itemsCache.Clear();
             _itemsCache.AddRange(MaterializeItems(ItemsSource, out _sourceEchouee));
         }
-        RafraichirVueDediee();
+        // Re-matérialisation complète = remplacement : Refresh
+        // forcé (vue cohérente) ; incrémental liste fermée :
+        // différé (voir RafraichirVueDediee).
+        RafraichirVueDediee(forcer: !applique);
 
         if (_itemsCache.Count == 0)
         {
             object? current = SelectedItem;
-            if (current != null && ContainsItem(oldCache, current))
+            // Sans instantané (retrait incrémental qui vide le
+            // cache sans menacer l'identité choisie), la
+            // tranche retirée validée dit si l'élément choisi
+            // était présent (même égalité que ContainsItem).
+            bool etaitPresent = oldCache != null
+                ? ContainsItem(oldCache, current)
+                : ContientEgal(e.OldItems, current);
+            if (current != null && etaitPresent)
             {
                 // L'élément choisi vient d'être retiré : effacer.
                 _pendingKind = SelectionRequestKind.None;
@@ -1761,17 +1954,26 @@ public class ComboBoxCustom : Control
             }
             else if (current != null)
             {
-                // Élément absent gardé : il redevient une demande en
-                // attente pour le prochain peuplement.
+                // Élément absent gardé : il redevient une demande
+                // en attente pour le prochain peuplement. Cache
+                // vide : absence prouvée sans égal.
                 _pendingKind = SelectionRequestKind.Item;
                 _pendingItemOrValue = current;
+                _selectionAbsenteSansEgal = true;
             }
             return;
         }
 
-        if (oldCache.Count == 0)
+        if (oldCount == 0)
         {
             ResolveOnGrowth();
+            return;
+        }
+
+        if (applique)
+        {
+            ResoudreApresIncremental(e.Action, e.NewStartingIndex, e.OldStartingIndex,
+                newCount, oldItemsCount, currentAvant, selIdxAvant, oldCache);
             return;
         }
 
@@ -1781,7 +1983,319 @@ public class ComboBoxCustom : Control
             return;
         }
 
-        RevalidateCurrentSelection(oldCache);
+        RevalidateCurrentSelection(oldCache!);
+    }
+
+    // Déduplication de la double livraison du manager faible
+    // (voir _dernierEvenementTraite) : vrai si cette instance
+    // d'arguments vient d'être traitée. Les Reset synthétiques
+    // du Loaded créent une instance neuve à chaque fois : ils
+    // ne sont jamais dédupliqués.
+    private bool EvenementDejaTraite(NotifyCollectionChangedEventArgs e)
+    {
+        if (_dernierEvenementTraite != null
+            && _dernierEvenementTraite.TryGetTarget(out NotifyCollectionChangedEventArgs? dernier)
+            && ReferenceEquals(dernier, e))
+            return true;
+        _dernierEvenementTraite = new WeakReference<NotifyCollectionChangedEventArgs>(e);
+        return false;
+    }
+
+    // Compte d'une liste d'arguments d'événement, gardé : -1 si
+    // la liste est null ou si son Count lève (arguments
+    // hostiles — le filet de compte retombe alors sur la
+    // re-matérialisation).
+    private static int LireCompte(System.Collections.IList? items)
+    {
+        if (items == null) return -1;
+        try { return items.Count; }
+        catch { return -1; }
+    }
+
+    // Compte attendu du cache après un changement (fonction
+    // pure, testée en console) : -1 si le compte ne peut pas
+    // être déduit (Reset, comptes illisibles) — le filet de
+    // compte refuse alors l'application incrémentale.
+    internal static int CompteApresChangement(
+        int compteAvant, NotifyCollectionChangedAction action, int newCount, int oldCount)
+    {
+        if (compteAvant < 0) return -1;
+        return action switch
+        {
+            NotifyCollectionChangedAction.Add => newCount < 0 ? -1 : compteAvant + newCount,
+            NotifyCollectionChangedAction.Remove => oldCount < 0 ? -1 : compteAvant - oldCount,
+            NotifyCollectionChangedAction.Replace => newCount < 0 || oldCount < 0 ? -1 : compteAvant + newCount - oldCount,
+            NotifyCollectionChangedAction.Move => newCount < 0 || oldCount < 0 || newCount != oldCount ? -1 : compteAvant,
+            _ => -1,
+        };
+    }
+
+    // Le compte attendu égale-t-il le compte de la source IList
+    // (avant application) ? Source non IList : aucun filet de
+    // compte possible, l'application validée fait foi (comme
+    // la CollectionView de WPF).
+    private bool CompteCoherent(
+        NotifyCollectionChangedAction action, int oldCount, int newCount, int oldItemsCount)
+    {
+        int attendu = CompteApresChangement(oldCount, action, newCount, oldItemsCount);
+        if (attendu < 0) return false;
+        try
+        {
+            return ItemsSource is not System.Collections.IList listeSource
+                || listeSource.Count == attendu;
+        }
+        catch { return false; }
+    }
+
+    // Filet de compte après application (réentrance hostile
+    // pendant la copie des arguments : la source a pu bouger
+    // entre le filet avant et l'application).
+    private bool CompteApresCoherent()
+    {
+        try
+        {
+            return ItemsSource is not System.Collections.IList listeSource
+                || listeSource.Count == _itemsCache.Count;
+        }
+        catch { return false; }
+    }
+
+    // Index de l'élément choisi après un changement
+    // incrémental (fonction pure, testée en console) :
+    // l'identité de l'occurrence choisie est suivie par
+    // l'arithmétique des indices (parité Selector natif :
+    // ItemInfo est ajusté, l'occurrence choisie reste la
+    // même) — l'ancien IndexOccurrence rendait l'index
+    // périmé quand la même référence occupait l'ancien index
+    // après une insertion avant elle (doublon de même
+    // référence : l'index pointait une autre occurrence).
+    // -2 : l'identité choisie est retirée ou remplacée, ou
+    // les arguments ne permettent pas l'ajustement — la
+    // résolution complète (rang d'occurrence sur l'ancien
+    // cache) décide.
+    internal static int AjusterIndexIncremental(
+        int indexSelection,
+        NotifyCollectionChangedAction action,
+        int newStartingIndex,
+        int oldStartingIndex,
+        int newCount,
+        int oldCount)
+    {
+        switch (action)
+        {
+            case NotifyCollectionChangedAction.Add:
+                if (newStartingIndex < 0 || newCount <= 0) return -2;
+                return newStartingIndex <= indexSelection
+                    ? indexSelection + newCount
+                    : indexSelection;
+            case NotifyCollectionChangedAction.Remove:
+                if (oldStartingIndex < 0 || oldCount <= 0) return -2;
+                if (indexSelection < oldStartingIndex) return indexSelection;
+                if (indexSelection >= oldStartingIndex + oldCount) return indexSelection - oldCount;
+                return -2;
+            case NotifyCollectionChangedAction.Replace:
+                if (oldStartingIndex < 0 || oldCount <= 0 || newCount < 0) return -2;
+                if (indexSelection >= oldStartingIndex && indexSelection < oldStartingIndex + oldCount)
+                    return -2;
+                return indexSelection >= oldStartingIndex + oldCount
+                    ? indexSelection + newCount - oldCount
+                    : indexSelection;
+            case NotifyCollectionChangedAction.Move:
+            {
+                if (oldStartingIndex < 0 || newStartingIndex < 0 || oldCount <= 0 || newCount != oldCount) return -2;
+                if (indexSelection >= oldStartingIndex && indexSelection < oldStartingIndex + oldCount)
+                    return newStartingIndex + (indexSelection - oldStartingIndex);
+                int apresRetrait = indexSelection >= oldStartingIndex + oldCount
+                    ? indexSelection - oldCount
+                    : indexSelection;
+                return apresRetrait >= newStartingIndex ? apresRetrait + oldCount : apresRetrait;
+            }
+            default:
+                return -2;
+        }
+    }
+
+    // Résolution de la sélection après un changement
+    // incrémental appliqué (re-vérification INCC faible) :
+    // chaque cas coûte O(1) ou O(tranche) au lieu des
+    // balayages complets de RevalidateCurrentSelection /
+    // TryResolvePendingLenient à chaque Add (quadratique sur
+    // chargement : copie d'ancien cache + balayages EgalSur +
+    // réflexions GetPathValue par ajout). Les sémantiques
+    // (apparition avec événement, effacement sur retrait,
+    // index qui suit sans événement, attente indulgente) sont
+    // celles des chemins complets, prouvées par les filets
+    // L4B-03/L4B-04 et les tests console.
+    private void ResoudreApresIncremental(
+        NotifyCollectionChangedAction action,
+        int newStartingIndex,
+        int oldStartingIndex,
+        int newCount,
+        int oldItemsCount,
+        object? current,
+        int selIdxAvant,
+        List<object?>? oldCache)
+    {
+        if (_pendingKind == SelectionRequestKind.Index)
+        {
+            TryResolvePendingLenient();
+            return;
+        }
+        if (_pendingKind == SelectionRequestKind.Value)
+        {
+            ResoudreValeurEnAttenteIncrementale(action, newStartingIndex, newCount, current);
+            return;
+        }
+        if (current == null) return;
+
+        if (selIdxAvant >= 0)
+        {
+            int ajuste = AjusterIndexIncremental(
+                selIdxAvant, action, newStartingIndex, oldStartingIndex, newCount, oldItemsCount);
+            if (ajuste == -2)
+            {
+                // Identité retirée ou remplacée : sémantique
+                // complète sur l'instantané pris avant la
+                // mutation (rang d'occurrence, distinction
+                // retiré/absent).
+                if (oldCache != null) RevalidateCurrentSelection(oldCache);
+                else ResoudreSelectionAbsente(current);
+                return;
+            }
+            // Vérification par égalité, pas par référence :
+            // SelectedItem peut être une instance égale
+            // distincte posée par l'application (l'occurrence
+            // choisie est celle de l'index, pas de
+            // l'instance) — le delta d'index suit
+            // l'occurrence, l'égalité à l'index ajusté la
+            // confirme (parité Selector : ItemInfo indexé).
+            if (ajuste >= 0 && ajuste < _itemsCache.Count
+                && BornesSecurite.EgalSur(_itemsCache[ajuste], current))
+            {
+                SyncSelection(current, current, ajuste, GetPathValue(current, SelectedValuePath));
+                return;
+            }
+            // Arguments désynchronisés (filet de compte passé
+            // mais contenu mensonger) : repli par balayages,
+            // comme RevalidateCurrentSelection sans ancien
+            // cache — la référence d'abord, l'égalité ensuite.
+            for (int i = 0; i < _itemsCache.Count; i++)
+            {
+                if (!ReferenceEquals(_itemsCache[i], current)) continue;
+                SyncSelection(current, current, i, GetPathValue(current, SelectedValuePath));
+                return;
+            }
+            ResoudreSelectionAbsente(current);
+            return;
+        }
+
+        ResoudreSelectionAbsenteIncrementale(action, newStartingIndex, newCount, current);
+    }
+
+    // Valeur en attente après un changement incrémental :
+    // seuls les items de la tranche ajoutée/remplacée peuvent
+    // nouvellement correspondre (les items déjà présents ont
+    // été balayés sans correspondance quand l'attente s'est
+    // installée). Changement signalé : un item dont la
+    // propriété de chemin mute sans changement de collection
+    // n'est découvert qu'au prochain balayage complet (Reset,
+    // remplacement de source, Loaded, changement de chemin)
+    // au lieu du prochain Add — l'ancien balayage complet à
+    // chaque Add le découvrait par accident, au prix de
+    // O(n²) réflexions sur un chargement.
+    private void ResoudreValeurEnAttenteIncrementale(
+        NotifyCollectionChangedAction action, int newStartingIndex, int newCount, object? current)
+    {
+        if (_rebalayerValeurEnAttente)
+        {
+            TryResolvePendingLenient();
+            return;
+        }
+        if (action != NotifyCollectionChangedAction.Add
+            && action != NotifyCollectionChangedAction.Replace)
+            return; // retrait/déplacement : aucun item nouveau
+        int index = IndexValeurDansTranche(newStartingIndex, newCount, _pendingItemOrValue);
+        if (index < 0) return; // toujours en attente
+        _pendingKind = SelectionRequestKind.None;
+        object? item = _itemsCache[index];
+        SyncSelection(item, current, index, GetPathValue(item, SelectedValuePath));
+    }
+
+    // Index du premier item de la tranche [debut, debut +
+    // nombre) dont la valeur de chemin égale valeur, -1 sinon.
+    private int IndexValeurDansTranche(int debut, int nombre, object? valeur)
+    {
+        if (debut < 0 || nombre <= 0) return -1;
+        int fin = (int)Math.Min((long)debut + nombre, _itemsCache.Count);
+        for (int i = debut; i < fin; i++)
+        {
+            if (BornesSecurite.EgalSur(GetPathValue(_itemsCache[i], SelectedValuePath), valeur)) return i;
+        }
+        return -1;
+    }
+
+    // Sélection absente gardée après un changement
+    // incrémental : si l'absence est prouvée sans égal et que
+    // la tranche n'apporte pas d'égal, l'absence tient sans
+    // balayage ; sinon le balayage complet décide (apparition
+    // au premier égal, rang 0).
+    private void ResoudreSelectionAbsenteIncrementale(
+        NotifyCollectionChangedAction action, int newStartingIndex, int newCount, object? current)
+    {
+        bool trancheContient = (action == NotifyCollectionChangedAction.Add
+                || action == NotifyCollectionChangedAction.Replace)
+            && EgalDansTranche(newStartingIndex, newCount, current);
+        if (!trancheContient && _selectionAbsenteSansEgal)
+        {
+            SyncSelection(current, current, -1, GetPathValue(current, SelectedValuePath));
+            _selectionAbsenteSansEgal = true;
+            return;
+        }
+        ResoudreSelectionAbsente(current);
+    }
+
+    // Apparition ou absence confirmée par balayage complet :
+    // IndexOccurrence sans ancien cache rend le premier égal
+    // (le rang de RevalidateCurrentSelection vaut 0 quand
+    // l'index synchronisé vaut -1) ; l'événement d'apparition
+    // suit la règle de RevalidateCurrentSelection
+    // (comparerIndex quand l'ancien index vaut -1).
+    private void ResoudreSelectionAbsente(object? current)
+    {
+        int index = IndexOccurrence(current, null);
+        SyncSelection(current, current, index, GetPathValue(current, SelectedValuePath),
+            comparerIndex: _dernierIndexSynchronise < 0);
+        if (index < 0) _selectionAbsenteSansEgal = true;
+    }
+
+    // La tranche [debut, debut + nombre) du cache contient-elle
+    // un égal de item ?
+    private bool EgalDansTranche(int debut, int nombre, object? item)
+    {
+        if (debut < 0 || nombre <= 0) return false;
+        int fin = (int)Math.Min((long)debut + nombre, _itemsCache.Count);
+        for (int i = debut; i < fin; i++)
+        {
+            if (BornesSecurite.EgalSur(_itemsCache[i], item)) return true;
+        }
+        return false;
+    }
+
+    // La liste d'arguments contient-elle un égal de item ?
+    // (Tranche retirée d'un Remove incrémental qui vide le
+    // cache : même égalité gardée que ContainsItem.)
+    private static bool ContientEgal(System.Collections.IList? items, object? item)
+    {
+        if (items == null) return false;
+        try
+        {
+            foreach (object? candidat in items)
+            {
+                if (BornesSecurite.EgalSur(candidat, item)) return true;
+            }
+        }
+        catch { return false; }
+        return false;
     }
 
     // Rafraîchit la vue dédiée après une mutation du cache ou
@@ -1799,55 +2313,38 @@ public class ComboBoxCustom : Control
     // fraîche. Aucune sélection d'utilisateur ne peut arriver
     // pendant un Refresh synchrone : la garde ne supprime
     // rien de légitime.
-    private void RafraichirVueDediee()
+    private void RafraichirVueDediee(bool forcer = false)
     {
-        // Rafraîchissement différé liste fermée (2026-12-05,
-        // VAL-08) : Refresh() sur 50 000 items liste fermée
-        // coûtait ~70 s à la pose (la liste interne réagit
-        // au Reset et ses conteneurs sont générés/mesurés
-        // pendant la pompe de layout, alors que rien n'est
-        // visible). Liste fermée, la vue n'alimente aucun
-        // affichage : la résolution de sélection travaille
-        // sur _itemsCache (à jour synchrone) et le surlignage
-        // est recalculé à l'ouverture. On marque donc la vue
-        // sale et on rafraîchit à l'ouverture (Popup_Opened,
-        // avant le surlignage). Liste ouverte ou cache vide :
-        // Refresh synchrone comme avant (l'état visible et
-        // le contrat W6 « cache vidé » restent immédiats).
-        // Détachement de la vue liste fermée (2026-12-05,
-        // VAL-08 récidive, run 507d5b1 : pose 90 519 ms
-        // malgré le Refresh différé, ouverture 511 ms) :
-        // différer le Refresh ne suffisait pas — le cache
-        // est muté en place et la ListCollectionView
-        // l'expose tel quel (InternalList = la liste source
-        // quand aucun filtre/tri ne force une copie locale,
-        // sources WPF ListCollectionView.RefreshOverride) :
-        // la liste interne voyait donc son Count passer à
-        // 50 000 sans notification, avec un générateur et
-        // un Selector restés sur l'ancien état, et la pompe
-        // de layout payait la génération/mesure des
-        // conteneurs liste fermée. Liste fermée et vue
-        // sale, on détache donc ItemsSource de la liste
-        // interne : aucun générateur, aucun Selector,
-        // aucune mesure ne peut travailler sur les
-        // 50 000 items tant que rien n'est visible. Le
-        // rattachement + Refresh se fait à l'ouverture
-        // (Popup_Opened -> RafraichirVueDediee, branche
-        // ouverte ci-dessous), avant le surlignage ; la
-        // génération y est virtualisée (MaxDropDownHeight
-        // borne la mesure du popup, VirtualizingStackPanel
-        // Recycling : ouverture mesurée 511 ms au run
-        // 507d5b1). Changement de comportement assumé : la
-        // liste interne (PART_ListBox, non publique) compte
-        // 0 item liste fermée après un remplacement de
-        // source, jusqu'à l'ouverture ; la sélection et
-        // l'UIA liste fermée travaillent sur _itemsCache
-        // et les peers virtuels, inchangés.
+        // Vue cohérente (VAL-08, run 0f2d321) : le détachement
+        // liste fermée laissait la vue exposer un compte muté
+        // en silence (le cache est muté en place, InternalList
+        // le voit sans notification) : générateur et
+        // ItemCollection travaillaient sur un état périmé, la
+        // pompe après pose payait 57 s et le rattachement à
+        // l'ouverture levait ArgumentOutOfRange dans
+        // VirtualizingStackPanel.InsertContainer. Le Refresh
+        // synchrone au remplacement de source coûte quelques
+        // ms (InternalList = le cache quand aucun filtre/tri
+        // ne force une copie, sources WPF
+        // ListCollectionView.RefreshOverride) et ne génère
+        // aucun conteneur liste fermée : la liste interne vit
+        // dans un Popup fermé, jamais mesurée
+        // (Popup.MeasureOverride rend zéro, PopupRoot n'existe
+        // qu'ouvert). Les changements incrémentaux liste
+        // fermée restent différés (L4B-04 : un Refresh par Add
+        // re-paierait la monnaie et la reconstruction
+        // ItemCollection en O(n) par ajout) : le compte de la
+        // vue attachée est vivant (InternalList = le cache),
+        // la sélection se résout sur le cache, et le Refresh
+        // à l'ouverture (OnIsDropDownOpenChanged, avant la
+        // première mesure du PopupRoot) réinitialise le
+        // générateur. La vue reste attachée : PART_ListBox
+        // compte ses items liste fermée, comme le natif
+        // (L4B-01).
         _versionCacheUIA++;
-        if (!IsDropDownOpen && _itemsCache.Count > 0)
+        if (!forcer && !IsDropDownOpen)
         {
             _vueSale = true;
-            DetacherVueListeFermee();
             return;
         }
         _vueSale = false;
@@ -1855,42 +2352,9 @@ public class ComboBoxCustom : Control
         _isSyncingSelection = true;
         try
         {
-            // Rattachement de la vue détachée liste fermée
-            // (VAL-08) : avant le Refresh, pour que le Reset
-            // régénère les seuls conteneurs visibles.
             if (_listBox != null && _listBox.ItemsSource == null)
                 _listBox.ItemsSource = _vueDediee;
-            _vueDetachee = false;
             _vueDediee.Refresh();
-        }
-        finally
-        {
-            _isSyncingSelection = etaitEnSynchro;
-        }
-    }
-
-    // Détache la vue dédiée de la liste interne liste
-    // fermée (VAL-08, voir RafraichirVueDediee) : sous garde
-    // _isSyncingSelection, le SelectionChanged fabriqué par
-    // le détachement (sélection effacée côté liste) ne doit
-    // pas router en choix explicite — la sélection du
-    // contrôle vit dans _itemsCache/SyncSelection et le
-    // surlignage est reposé à l'ouverture.
-    private void DetacherVueListeFermee()
-    {
-        if (_listBox == null || _listBox.ItemsSource == null) return;
-        bool etaitEnSynchro = _isSyncingSelection;
-        _isSyncingSelection = true;
-        try
-        {
-            _listBox.ItemsSource = null;
-            // État détaché explicite (re-vérification
-            // 2026-12-06) : _vueSale n'est pas un proxy
-            // fiable (ApplyFilter/ClearFilter liste fermée
-            // l'effacent vue détachée) — la réapplication du
-            // template rattache sur ce drapeau, pas sur
-            // _vueSale.
-            _vueDetachee = true;
         }
         finally
         {
@@ -2080,8 +2544,10 @@ public class ComboBoxCustom : Control
         {
             object? item = _pendingItemOrValue;
             _pendingKind = SelectionRequestKind.None;
-            SyncSelection(item, oldItem, IndexOccurrence(item, null), GetPathValue(item, SelectedValuePath),
+            int indexCroissance = IndexOccurrence(item, null);
+            SyncSelection(item, oldItem, indexCroissance, GetPathValue(item, SelectedValuePath),
                 comparerIndex: _dernierIndexSynchronise < 0);
+            if (indexCroissance < 0) _selectionAbsenteSansEgal = true;
             return;
         }
 
@@ -2104,6 +2570,10 @@ public class ComboBoxCustom : Control
         }
         else if (_pendingKind == SelectionRequestKind.Value)
         {
+            // Balayage complet : la preuve « aucune
+            // correspondance » est rafraîchie au chemin actuel
+            // (re-vérification INCC faible).
+            _rebalayerValeurEnAttente = false;
             int index = IndexOfValue(_pendingItemOrValue);
             if (index >= 0)
             {
@@ -2136,8 +2606,12 @@ public class ComboBoxCustom : Control
         }
         else
         {
-            // Absent gardé (posé directement) : toujours en attente d'apparition.
+            // Absent gardé (posé directement) : toujours en
+            // attente d'apparition. IndexOccurrence vient de
+            // prouver l'absence d'égal (re-vérification INCC
+            // faible).
             SyncSelection(current, current, -1, GetPathValue(current, SelectedValuePath));
+            _selectionAbsenteSansEgal = true;
         }
     }
 
@@ -2207,27 +2681,89 @@ public class ComboBoxCustom : Control
     private int IndexOccurrence(object? item, List<object?>? oldCache)
     {
         int actuel = _dernierIndexSynchronise;
-        if (actuel >= 0 && actuel < _itemsCache.Count
-            && ReferenceEquals(_itemsCache[actuel], item))
-            return actuel;
-        for (int i = 0; i < _itemsCache.Count; i++)
-            if (ReferenceEquals(_itemsCache[i], item)) return i;
+        // Rangs dans l'ancien cache (re-vérification INCC
+        // faible) : rang d'égalité (occurrence égale choisie)
+        // et rang de référence (occurrence de la même
+        // référence choisie). Avec des doublons de MÊME
+        // référence, le premier ReferenceEquals du nouveau
+        // cache n'est pas l'occurrence choisie quand une
+        // insertion la précède : le chemin incrémental vivant
+        // la suit par delta d'index (parité du Selector
+        // natif), le remplacement la retrouve par rang de
+        // référence tant que le compte de références ne
+        // diminue pas (occurrence préservée ou décalée). Si
+        // le compte de références diminue (occurrence
+        // retirée ou remplacée), le rang d'égalité tranche,
+        // comme avant.
+        // Ancre d'occurrence : SelectedItem peut être une
+        // instance égale distincte posée par l'application
+        // (l'occurrence choisie est celle de l'index, pas
+        // de l'instance) — l'instance d'occurrence est
+        // alors oldCache[actuel], et c'est elle que le
+        // remplacement doit retrouver (le vivant la suit
+        // par delta d'index ; sans ancre, le rang
+        // d'égalité retombait sur une occurrence égale
+        // insérée à sa place).
+        object? ancre = item;
+        if (oldCache != null && actuel >= 0 && actuel < oldCache.Count
+            && BornesSecurite.EgalSur(oldCache[actuel], item))
+            ancre = oldCache[actuel];
         int rang = 0;
-        if (oldCache != null && actuel >= 0)
+        int rangReference = 0;
+        int referencesAvant = 0;
+        if (oldCache != null)
         {
-            for (int i = 0; i < Math.Min(actuel, oldCache.Count); i++)
-                if (BornesSecurite.EgalSur(oldCache[i], item)) rang++;
+            for (int i = 0; i < oldCache.Count; i++)
+            {
+                if (ReferenceEquals(oldCache[i], ancre))
+                {
+                    referencesAvant++;
+                    if (actuel >= 0 && i < actuel) rangReference++;
+                }
+                if (actuel >= 0 && i < actuel
+                    && BornesSecurite.EgalSur(oldCache[i], item)) rang++;
+            }
         }
-        int vu = 0;
+        // Raccourci position inchangée : même référence à
+        // l'index synchronisé ET même rang de référence
+        // qu'avant (sans la garde de rang, une référence
+        // distincte égale insérée avant l'occurrence
+        // choisie faisait retomber la sélection sur
+        // l'occurrence précédente de même référence).
+        // Sans ancien cache (pose explicite), la référence
+        // à l'index actuel est l'occurrence posée.
+        if (actuel >= 0 && actuel < _itemsCache.Count
+            && ReferenceEquals(_itemsCache[actuel], ancre))
+        {
+            if (oldCache == null) return actuel;
+            int rangReferenceActuel = 0;
+            for (int i = 0; i < actuel; i++)
+                if (ReferenceEquals(_itemsCache[i], ancre)) rangReferenceActuel++;
+            if (rangReferenceActuel == rangReference) return actuel;
+        }
+        int premierReference = -1;
+        int compteReferences = 0;
+        int indexRangReference = -1;
         int premier = -1;
+        int indexRang = -1;
+        int vu = 0;
         for (int i = 0; i < _itemsCache.Count; i++)
         {
+            if (ReferenceEquals(_itemsCache[i], ancre))
+            {
+                if (premierReference < 0) premierReference = i;
+                if (compteReferences == rangReference) indexRangReference = i;
+                compteReferences++;
+            }
             if (!BornesSecurite.EgalSur(_itemsCache[i], item)) continue;
             if (premier < 0) premier = i;
-            if (vu == rang) return i;
+            if (vu == rang) indexRang = i;
             vu++;
         }
-        return premier;
+        if (compteReferences == 1) return premierReference;
+        if (compteReferences > 1 && compteReferences >= referencesAvant)
+            return indexRangReference >= 0 ? indexRangReference : premierReference;
+        return indexRang >= 0 ? indexRang : premier;
     }
 
     private int IndexOfValue(object? value)
@@ -2469,17 +3005,15 @@ public class ComboBoxCustom : Control
             // appelaient Focus() à la main, pas celui-ci).
             if ((bool)e.NewValue)
             {
-                // Rattachement dès l'ouverture (re-vérification
-                // 2026-12-06) : le rattachement ne dépendait
-                // que de Popup_Opened — fenêtre IsDropDownOpen
-                // vrai avant Opened où GetSelection déléguait
-                // à la liste détachée (sélection vide) et où
-                // Entrée perdait le choix ; un template
-                // consommateur sans PART_Popup lié ne
-                // rattacherait jamais. RafraichirVueDediee est
+                // Vue à jour dès l'ouverture (re-vérification
+                // 2026-12-06) : fenêtre IsDropDownOpen vrai
+                // avant Opened où GetSelection lirait une vue
+                // périmée ; un template consommateur sans
+                // PART_Popup lié ne passerait jamais par
+                // Popup_Opened. RafraichirVueDediee est
                 // idempotent (Popup_Opened le rejoue sans
                 // effet quand la vue est propre).
-                if (c._vueSale || c._vueDetachee)
+                if (c._vueSale)
                     c.RafraichirVueDediee();
                 // Capture souris sur le ComboBox (parité
                 // ComboBox.OnIsDropDownOpenChanged, sources
@@ -2494,9 +3028,18 @@ public class ComboBoxCustom : Control
             }
             if (!(bool)e.NewValue)
             {
-                // Relâche de capture à la fermeture (parité
-                // native : HasCapture -> Capture(null)).
-                if (c.ALaCapture()) Mouse.Capture(null);
+                // Relâche de capture à la fermeture : toute
+                // capture de notre sous-arbre (contrôle ou
+                // drag de scrollbar en cours dans la liste),
+                // pas seulement celle du contrôle — une
+                // fermeture programmatique ou Échap pendant
+                // un drag laissait sinon la capture au Thumb
+                // d'une Popup fermée (patron
+                // ColorPickerCustom, RA5.8). Une capture
+                // frère exemptée n'est jamais touchée (hors
+                // sous-arbre).
+                c.DesarmerExemptionCapture();
+                c.RelacherCaptureNotre();
                 // Focus orphelin (PERSO-09 round 5) : focus
                 // clavier null à la fermeture (tentative
                 // d'entrée échouée) -> rendre quand même ;
@@ -2652,6 +3195,14 @@ public class ComboBoxCustom : Control
     private void SetTextInternal(string texte)
     {
         if (Text == texte) return;
+        // Le texte devient celui de la sélection (ou de la
+        // frappe, déjà filtrée en direct) : une demande de
+        // filtre posée liste fermée ne doit plus s'appliquer à
+        // l'ouverture sur le texte de sélection
+        // (re-vérification INCC faible : Text posé fermé puis
+        // sélection posée fermée ouvrait la liste filtrée sur
+        // l'élément choisi au lieu de la liste complète).
+        _textePoseFerme = false;
         _isSyncingText = true;
         try
         {
@@ -2685,6 +3236,7 @@ public class ComboBoxCustom : Control
                 _isUpdatingEditBox = false;
             }
             if (IsDropDownOpen) ApplyFilter();
+            else _textePoseFerme = true;
             RefreshEditWatermark();
             return;
         }
@@ -2694,6 +3246,17 @@ public class ComboBoxCustom : Control
             RequestIndex(-1);
             return;
         }
+
+        // Scrutation hors arbre (re-vérification INCC faible) :
+        // désabonné hors arbre, le cache ne reflète pas les
+        // mutations de la collection — un Text posé détaché
+        // cherchait dans le cache périmé, ne trouvait rien et
+        // RefreshDisplayText écrasait le Text posé (perte de la
+        // demande, Binding TwoWay inclus). Resynchronisation
+        // complète avant la recherche, comme au Loaded.
+        if (!_collectionAbonnee && ItemsSource is INotifyCollectionChanged)
+            OnItemsCollectionChanged(ItemsSource,
+                new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
 
         for (int i = 0; i < _itemsCache.Count; i++)
         {
@@ -2723,13 +3286,36 @@ public class ComboBoxCustom : Control
     private void SyncListBoxHighlight(bool defiler = false)
     {
         if (_listBox == null) return;
-        // Vue détachée liste fermée (VAL-08) : aucun
-        // surlignage à poser, il est recalculé à l'ouverture
-        // après rattachement (Popup_Opened).
+        // Liste sans source (template consommateur sans
+        // PART_ListBox lié) : aucun surlignage à poser.
         if (_listBox.ItemsSource == null) return;
         object? item = SelectedItem;
         int index = SelectedIndex;
         if (item == null || index < 0 || index >= _itemsCache.Count) return;
+
+        // Vue sans mise en forme (re-vérification INCC faible) :
+        // sans filtre, tri ni groupe, ListCollectionView sert
+        // directement la liste source (UsesLocalArray faux,
+        // sources WPF) — l'ordre de la vue est celui du cache
+        // et la position visée est l'index du cache. Les deux
+        // balayages d'occurrences ci-dessous coûtaient O(n)
+        // par synchronisation, soit O(n²) sur un chargement
+        // avec sélection présente (10 000 Add + sélection du
+        // dernier item : balayages EgalSur et indexeur
+        // ItemCollection par ajout). Le raccourci vérifie le
+        // compte et l'élément à l'index ; tout écart retombe
+        // sur les balayages.
+        if (ReferenceEquals(_listBox.ItemsSource, _vueDediee)
+            && _vueDediee.Filter == null
+            && _vueDediee.SortDescriptions.Count == 0
+            && _vueDediee.GroupDescriptions.Count == 0
+            && _vueDediee.CustomSort == null
+            && _listBox.Items.Count == _itemsCache.Count
+            && BornesSecurite.EgalSur(_itemsCache[index], item))
+        {
+            PoserSurlignageListe(index, defiler);
+            return;
+        }
 
         int occurrence = 0;
         for (int i = 0; i <= index; i++)
@@ -2754,6 +3340,15 @@ public class ComboBoxCustom : Control
         }
         if (positionVue < 0) return;
 
+        PoserSurlignageListe(positionVue, defiler);
+    }
+
+    // Pose le surlignage de la liste interne à la position de
+    // vue visée, sous garde de synchro (le SelectionChanged de
+    // la liste ne doit pas relancer une demande explicite).
+    private void PoserSurlignageListe(int positionVue, bool defiler)
+    {
+        if (_listBox == null) return;
         if (_listBox.SelectedIndex != positionVue)
         {
             bool etaitEnSynchro = _isSyncingSelection;
@@ -2806,6 +3401,11 @@ public class ComboBoxCustom : Control
         {
             _editBox.Visibility = Visibility.Collapsed;
             _displayText.Visibility = Visibility.Visible;
+            // Le mode non éditable consomme le texte par la
+            // sélection : une demande de filtre posée en mode
+            // éditable ne survit pas au basculement
+            // (re-vérification INCC faible).
+            _textePoseFerme = false;
             ClearFilter();
         }
         RefreshEditWatermark();
@@ -3281,6 +3881,9 @@ public class ComboBoxCustom : Control
         if (_fieldButton != null) _fieldButton.Click -= FieldButton_Click;
         if (_popup != null) _popup.Opened -= Popup_Opened;
         if (_popup != null) _popup.Closed -= Popup_Closed;
+        if (_popup?.Child is UIElement ancienContenuPopup)
+            ancienContenuPopup.RemoveHandler(Mouse.LostMouseCaptureEvent,
+                new MouseEventHandler(PopupChild_LostMouseCapture));
         if (_listBox != null)
         {
             _listBox.SelectionChanged -= ListBox_SelectionChanged;
@@ -3329,6 +3932,21 @@ public class ComboBoxCustom : Control
             _popup.PlacementTarget = this;
             _popup.Opened += Popup_Opened;
             _popup.Closed += Popup_Closed;
+            if (_popup.Child is UIElement contenuPopup)
+            {
+                // Recapture après drag (patron
+                // ColorPickerCustom, RA5.8) : le Thumb de la
+                // scrollbar capture en Element pendant le
+                // drag ; à la relâche, la capture tombe à
+                // null et le LostMouseCapture bulle dans
+                // l'arbre du Popup, pas jusqu'au contrôle
+                // (arbre séparé) — sans ce crochet, le clic
+                // extérieur suivant ne fermerait plus.
+                // handledEventsToo : la relâche du Thumb
+                // marque l'événement traité.
+                contenuPopup.AddHandler(Mouse.LostMouseCaptureEvent,
+                    new MouseEventHandler(PopupChild_LostMouseCapture), true);
+            }
         }
         if (_listBox != null)
         {
@@ -3347,12 +3965,11 @@ public class ComboBoxCustom : Control
             // (L4B-06 : taper forçait la sélection). La sélection
             // est pilotée par SyncSelection/SyncListBoxHighlight.
             _listBox.IsSynchronizedWithCurrentItem = false;
-            // Vue sale liste fermée (VAL-08) : la liste reste
-            // détachée jusqu'à l'ouverture (Popup_Opened
-            // rattache + Refresh) — réattacher ici à la
-            // réapplication du template rouvrirait le coût de
-            // génération liste fermée.
-            if (!_vueDetachee) _listBox.ItemsSource = _vueDediee;
+            // Vue dédiée toujours attachée (VAL-08) : liste
+            // fermée, la liste interne n'est jamais mesurée
+            // (Popup fermé), l'attache ne génère rien et
+            // PART_ListBox compte ses items comme le natif.
+            _listBox.ItemsSource = _vueDediee;
             // Nom UIA gardé des items (audit UIA 2026-12-05,
             // équipe D) : la liste interne est une
             // ListeSuggestions dont le peer replie sur le
@@ -3437,30 +4054,42 @@ public class ComboBoxCustom : Control
             UiaHelper.FocaliserPopupDiffere(
                 Dispatcher, () => _listBox, () => IsDropDownOpen && _popup?.IsOpen == true);
 
-        // Vue rafraîchie différée pendant la fermeture
-        // (VAL-08) : Refresh avant le surlignage, pour que
-        // la liste et le comptage d'occurrences lisent la
-        // vue à jour. La condition couvre aussi la vue
-        // détachée sans _vueSale : ApplyFilter/ClearFilter
-        // liste fermée rafraîchissent la vue détachée via
-        // le setter Filter et effacent _vueSale — le
-        // rattachement ne doit pas dépendre du seul drapeau.
-        if (_vueSale || _vueDetachee || (_listBox != null && _listBox.ItemsSource == null))
+        // Vue rafraîchie avant le surlignage (VAL-08), pour
+        // que la liste et le comptage d'occurrences lisent
+        // la vue à jour. La vue est rafraîchie à chaque
+        // mutation du cache ; ce filet couvre un
+        // ItemsSource nul (template consommateur).
+        if (_vueSale || (_listBox != null && _listBox.ItemsSource == null))
             RafraichirVueDediee();
 
         // Filtre programmatique liste fermée (re-vérification
-        // 2026-12-06) : Text posé par code liste fermée ne
-        // filtrait pas (OnTextChangedInternal ne filtre
-        // qu'ouvert) et l'ouverture par la flèche montrait
-        // la liste non filtrée sous le texte. Ré-appliquer
-        // si le texte du champ diffère du filtre appliqué.
-        if (IsEditable && !string.Equals(_editBox?.Text ?? string.Empty, _filtreApplique, StringComparison.Ordinal))
+        // 2026-12-06, corrigé L4B) : Text posé par code liste
+        // fermée ne filtrait pas (OnTextChangedInternal ne
+        // filtre qu'ouvert) et l'ouverture par la flèche
+        // montrait la liste non filtrée sous le texte. Le
+        // drapeau _textePoseFerme distingue ce cas du texte
+        // restant après une fermeture filtrante, qui ne doit
+        // pas ré-appliquer le filtre retiré.
+        if (IsEditable && _textePoseFerme)
+        {
+            _textePoseFerme = false;
             ApplyFilter();
+        }
 
         // Surlignage sur la bonne occurrence + défilement jusqu'à
         // elle (v58, item 5 : les doublons égaux surlignaient la
         // première ligne au lieu de celle de SelectedIndex).
-        SyncListBoxHighlight(defiler: true);
+        // Différé à Loaded (VAL-08, run 0f2d321) : synchrone
+        // dans Opened, ScrollIntoView(49999) forçait le
+        // générateur avant que le VirtualizingStackPanel ait
+        // un viewport — InsertContainer levait
+        // ArgumentOutOfRange pendant la première mesure.
+        // À Loaded, le premier layout du PopupRoot est fait
+        // et le défilement vise un panneau mesuré.
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
+        {
+            if (IsDropDownOpen) SyncListBoxHighlight(defiler: true);
+        }));
 
         // La liste doit suivre le champ quand on défile :
         // PopupFollowHelper (Common.cs) tient le suivi et la
@@ -3468,31 +4097,304 @@ public class ComboBoxCustom : Control
         _suiviPopup.DemarrerSuivi();
     }
 
-    // Capture perdue pendant l'ouverture (parité
-    // ComboBox.OnLostMouseCapture, sources WPF) : capture
-    // tombée à null alors que la souris est encore sur
-    // notre fenêtre -> recapture (le natif teste
-    // GetCapture()==0 ; DirectlyOver non null est
-    // l'équivalent public, la librairie n'a aucun
-    // P/Invoke) ; capture passée hors du sous-arbre
-    // (ComboBox + contenu du Popup) -> fermeture.
+    // Capture perdue ou déplacée pendant l'ouverture
+    // (parité ComboBox.OnLostMouseCapture, sources WPF ;
+    // patron ColorPickerCustom/TimePickerCustom,
+    // harmonisation RA5.8) : discrimination sur l'état
+    // courant de la capture, idempotente, partagée par le
+    // contrôle et le contenu du Popup :
+    // - capture tombée à null, souris encore sur notre
+    //   fenêtre et contrôle connecté -> recapture (le
+    //   natif teste GetCapture()==0 ; DirectlyOver non
+    //   null est l'équivalent public) ; sinon fermeture
+    //   (déconnexion comprise : recapturer un contrôle
+    //   retiré de l'arbre échouait en silence et
+    //   laissait la DP ouverte jusqu'au Unloaded) ;
+    // - capture dans notre sous-arbre (drag de scrollbar,
+    //   clic tenu dans la liste) -> on reste ouvert ;
+    // - capture prise par un Popup frère ouvert de la
+    //   même fenêtre (ouverture programmatique
+    //   simultanée, HORM-09) -> exemption + réarmement
+    //   (ArmerExemptionCapture) : fermer ici rendait la
+    //   phase simultanée impossible dès que le frère
+    //   capturait après nous, et le vol pendant un drag
+    //   (capture au Thumb) ne fermait pas du tout —
+    //   Popup orphelin sans capture (l'ancien
+    //   OnLostMouseCapture fermait sur tout vol, sans
+    //   crochet contenu pour la relâche de drag) ;
+    // - capture hors de tout Popup -> fermeture.
+    private void TraiterCapturePerdue()
+    {
+        if (!IsDropDownOpen)
+        {
+            DesarmerExemptionCapture();
+            return;
+        }
+        IInputElement? capture = Mouse.Captured;
+        if (capture == null)
+        {
+            if (Mouse.PrimaryDevice.DirectlyOver != null
+                && PresentationSource.FromVisual(this) != null)
+            {
+                DesarmerExemptionCapture();
+                Mouse.Capture(this, CaptureMode.SubTree);
+            }
+            else
+            {
+                SetCurrentValue(IsDropDownOpenProperty, false);
+            }
+        }
+        else if (EstDescendantCapture(capture as DependencyObject))
+        {
+            DesarmerExemptionCapture();
+        }
+        else if (CaptureFrerePopup(capture as DependencyObject))
+        {
+            ArmerExemptionCapture(capture as DependencyObject);
+        }
+        else
+        {
+            SetCurrentValue(IsDropDownOpenProperty, false);
+        }
+    }
+
     /// <inheritdoc/>
     protected override void OnLostMouseCapture(MouseEventArgs e)
     {
         base.OnLostMouseCapture(e);
-        if (!IsDropDownOpen) return;
+        TraiterCapturePerdue();
+    }
+
+    // Capture relâchée ou volée dans le contenu du
+    // Popup (fin de drag de scrollbar, relâche, vol par
+    // un frère pendant le drag) : même discrimination que
+    // le contrôle, branchée sur le contenu parce que le
+    // LostMouseCapture du Thumb bulle dans l'arbre du
+    // Popup sans atteindre le contrôle (patron
+    // ColorPickerCustom, RA5.8).
+    private void PopupChild_LostMouseCapture(object sender, MouseEventArgs e)
+        => TraiterCapturePerdue();
+
+    // Capture restaurée par la pile WPF sur un contrôle
+    // déjà fermé (un Popup frère empilé au-dessus de
+    // nous s'est fermé après notre fermeture
+    // programmatique) : relâcher tout de suite, sinon
+    // le prochain clic extérieur est avalé par un
+    // contrôle fermé qui tient la capture.
+    /// <inheritdoc/>
+    protected override void OnGotMouseCapture(MouseEventArgs e)
+    {
+        base.OnGotMouseCapture(e);
+        if (!IsDropDownOpen && ALaCapture()) Mouse.Capture(null);
+    }
+
+    // Relâche la capture si elle est tenue par notre
+    // sous-arbre (contrôle, champ, contenu du Popup).
+    private void RelacherCaptureNotre()
+    {
         IInputElement? capture = Mouse.Captured;
-        if (capture == null)
+        if (capture != null && EstDescendantCapture(capture as DependencyObject))
+            Mouse.Capture(null);
+    }
+
+    // Réarmement après exemption capture (miroir souris
+    // de PopupFocusHelper.RearmerApresExemption) : on
+    // surveille Got/LostMouseCapture à la racine de la
+    // fenêtre hôte (les changements de capture du
+    // contenu principal y bullent) et la fermeture du
+    // Popup frère attribué (une relâche dans son
+    // contenu ne bulle qu'à son PopupRoot). Chaque
+    // signal relance TraiterCapturePerdue, qui tranche
+    // sur l'état courant : recapture, maintien de
+    // l'exemption ou fermeture.
+    private void ArmerExemptionCapture(DependencyObject? capture)
+    {
+        MettreAJourPopupFrereSurveille(capture);
+        if (_captureExemptee) return;
+        _captureExemptee = true;
+        _racineCapture = FenetreHote(this) as UIElement
+            ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
+        _surCaptureChangee = (_, _) => TraiterCapturePerdue();
+        if (_racineCapture != null)
         {
-            if (Mouse.PrimaryDevice.DirectlyOver != null)
-                Mouse.Capture(this, CaptureMode.SubTree);
-            else
-                SetCurrentValue(IsDropDownOpenProperty, false);
+            _racineCapture.AddHandler(Mouse.LostMouseCaptureEvent, _surCaptureChangee, true);
+            _racineCapture.AddHandler(Mouse.GotMouseCaptureEvent, _surCaptureChangee, true);
         }
-        else if (!EstDescendantCapture(capture as DependencyObject))
+    }
+
+    private void DesarmerExemptionCapture()
+    {
+        if (!_captureExemptee) return;
+        _captureExemptee = false;
+        if (_racineCapture != null && _surCaptureChangee != null)
         {
-            SetCurrentValue(IsDropDownOpenProperty, false);
+            _racineCapture.RemoveHandler(Mouse.LostMouseCaptureEvent, _surCaptureChangee);
+            _racineCapture.RemoveHandler(Mouse.GotMouseCaptureEvent, _surCaptureChangee);
         }
+        _racineCapture = null;
+        _surCaptureChangee = null;
+        if (_popupFrereSurveille != null && _surFermetureFrere != null)
+            _popupFrereSurveille.Closed -= _surFermetureFrere;
+        _popupFrereSurveille = null;
+        _surFermetureFrere = null;
+    }
+
+    private void MettreAJourPopupFrereSurveille(DependencyObject? capture)
+    {
+        Popup? frere = capture != null
+            ? TrouverPopup(capture) ?? PopupFrereDuProprietaire(capture)
+            : null;
+        if (ReferenceEquals(frere, _popupFrereSurveille)) return;
+        if (_popupFrereSurveille != null && _surFermetureFrere != null)
+            _popupFrereSurveille.Closed -= _surFermetureFrere;
+        _popupFrereSurveille = frere;
+        _surFermetureFrere = null;
+        if (frere != null)
+        {
+            _surFermetureFrere = (_, _) => Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() => { if (_captureExemptee) TraiterCapturePerdue(); }));
+            frere.Closed += _surFermetureFrere;
+        }
+    }
+
+    // La capture est-elle tenue par un Popup frère
+    // ouvert de la même fenêtre hôte ? Deux formes :
+    // contenu d'un Popup frère (racine PopupRoot), ou
+    // propriétaire d'un Popup frère ouvert (contrôle
+    // dropdown frère tenant sa capture SubTree, ou son
+    // champ en drag de sélection). Un Popup non
+    // attribuable garde l'exemption (parité
+    // PopupFocusHelper).
+    private bool CaptureFrerePopup(DependencyObject? noeud)
+    {
+        if (noeud == null) return false;
+        Visual? visuel = VersVisuel(noeud);
+        if (visuel != null)
+        {
+            Visual? racine = PresentationSource.FromVisual(visuel)?.RootVisual;
+            if (racine != null && racine.GetType().Name == "PopupRoot")
+            {
+                Popup? frere = TrouverPopup(noeud);
+                if (frere == null) return true;
+                if (ReferenceEquals(frere, _popup)) return false;
+                return MemeFenetreHote(frere);
+            }
+        }
+        Popup? popupFrere = PopupFrereDuProprietaire(noeud);
+        return popupFrere != null && MemeFenetreHote(popupFrere);
+    }
+
+    private bool MemeFenetreHote(Popup frere)
+    {
+        Window? fenetreFrere = FenetreHote(frere);
+        Window? fenetre = FenetreHote(this);
+        return fenetreFrere == null || fenetre == null || fenetreFrere == fenetre;
+    }
+
+    // Popup frère ouvert du propriétaire de la capture :
+    // remontée des ancêtres du nœud capturé (arrêt avant
+    // la fenêtre) ; un ancêtre ne compte comme
+    // propriétaire que s'il contient un Popup ouvert
+    // dont il est le parent de template (TemplatedParent)
+    // ou la cible de placement. Sans cette attribution,
+    // un conteneur commun (le panneau qui héberge les
+    // deux frères) « trouvait » le Popup frère pour une
+    // capture posée sur un témoin extérieur — les deux
+    // frères restaient ouverts capture hors Popup.
+    private Popup? PopupFrereDuProprietaire(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        for (int i = 0; i < 32 && courant != null; i++)
+        {
+            if (courant is Window) return null;
+            if (courant is FrameworkElement element
+                && PresentationSource.FromVisual(element)?.RootVisual is Visual racine
+                && racine.GetType().Name == "PopupRoot")
+                return null;
+            if (courant is Visual visuel)
+            {
+                Popup? trouve = ChercherPopupFrereOuvert(visuel);
+                if (trouve != null) return trouve;
+            }
+            courant = VisualTreeHelper.GetParent(courant)
+                ?? LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    private Popup? ChercherPopupFrereOuvert(Visual proprietaire)
+    {
+        var pile = new Stack<DependencyObject>();
+        pile.Push(proprietaire);
+        int visites = 0;
+        while (pile.Count > 0 && visites < 1024)
+        {
+            DependencyObject courant = pile.Pop();
+            visites++;
+            if (courant is Popup popup && popup.IsOpen
+                && !ReferenceEquals(popup, _popup)
+                && (ReferenceEquals(popup.TemplatedParent, proprietaire)
+                    || (popup.TemplatedParent == null
+                        && ReferenceEquals(popup.PlacementTarget, proprietaire))))
+                return popup;
+            int enfants = VisualTreeHelper.GetChildrenCount(courant);
+            for (int i = 0; i < enfants; i++)
+                pile.Push(VisualTreeHelper.GetChild(courant, i));
+        }
+        return null;
+    }
+
+    private static Visual? VersVisuel(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        while (courant != null)
+        {
+            if (courant is Visual visuel) return visuel;
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    private static Popup? TrouverPopup(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        while (courant != null)
+        {
+            if (courant is Popup popup) return popup;
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    // Fenêtre hôte par remontée PlacementTarget (même
+    // logique que PopupFocusHelper, Popups.cs :
+    // Window.GetWindow s'arrête à PopupRoot).
+    private static Window? FenetreHote(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        for (int i = 0; i < 16 && courant != null; i++)
+        {
+            if (courant is Window fenetre) return fenetre;
+            if (courant is Popup popup)
+            {
+                courant = popup.PlacementTarget ?? LogicalTreeHelper.GetParent(popup);
+                continue;
+            }
+            if (courant is Visual visuel)
+            {
+                Visual? racine = PresentationSource.FromVisual(visuel)?.RootVisual;
+                if (racine is Window fenetreRacine) return fenetreRacine;
+                if (racine != null && racine.GetType().Name == "PopupRoot")
+                {
+                    courant = TrouverPopup(courant);
+                    continue;
+                }
+                return null;
+            }
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
     }
 
     // Clic extérieur capturé (parité ComboBox.OnMouse-
@@ -3540,7 +4442,11 @@ public class ComboBoxCustom : Control
             Focus();
         }
         // La liste se referme : on retire le filtre pour la prochaine
-        // ouverture (tous les éléments reviennent).
+        // ouverture (tous les éléments reviennent). Le texte
+        // restant dans le champ n'est pas un texte posé liste
+        // fermée : il ne doit pas ré-appliquer le filtre à la
+        // réouverture (L4B-01/02/06).
+        _textePoseFerme = false;
         ClearFilter();
     }
 

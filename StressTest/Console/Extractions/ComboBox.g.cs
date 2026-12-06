@@ -1,33 +1,43 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ComboBoxCustom.cs:1196 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1342 le 2026-12-06 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
-// Extrait de ComboBoxCustom.cs:1348 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1354 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:1360 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1377 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1403 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1444 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1551 le 2026-12-06 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) et NommerBoutonChampUIA (nom UIA du bouton du champ) retirés ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
-// Extrait de ComboBoxCustom.cs:1671 le 2026-12-06 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged lié à l'arbre (DesabonnerCollection / référence / AbonnerCollection si IsLoaded, 2026-12-05) est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature ; reconstruction du cache en place (Clear + AddRange, cache stable lot 4B) ; RafraichirVueDediee retiré (vue WPF hors extraction).
-// Extrait de ComboBoxCustom.cs:1707 le 2026-12-06 — adaptations : corps de OnItemsCollectionChanged (v59, lot 4B) : les arguments de l'événement deviennent des paramètres (action, listes, indices) ; la source du repli et du filet de compte devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule) ; RafraichirVueDediee (vue WPF) est retiré. L'application incrémentale et les décisions de sélection sont verbatim.
-// Extrait de ComboBoxCustom.cs:1916 le 2026-12-06 — adaptations : verbatim sauf visibilité (application incrémentale du cache stable, v59 lot 4B : testée directement + fuzz contre re-matérialisation).
-// Extrait de ComboBoxCustom.cs:1982 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:1997 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2005 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2067 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2091 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2117 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2152 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2184 le 2026-12-06 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:2207 le 2026-12-06 — adaptations : verbatim sauf visibilité (occurrence des doublons égaux, VAL-08 re-vérification 2026-12-06 : même référence, puis même rang parmi les égaux).
-// Extrait de ComboBoxCustom.cs:2233 le 2026-12-06 — adaptations : verbatim sauf visibilité (vérification d'invariants).
-// Extrait de ComboBoxCustom.cs:2242 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2274 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de ComboBoxCustom.cs:2294 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2311 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ComboBoxCustom.cs:2373 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
-// Extrait de ComboBoxCustom.cs:2558 le 2026-12-06 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
-// Extrait de ComboBoxCustom.cs:2589 le 2026-12-06 — adaptations : verbatim (audit 2026-12-05 : ResoudreTexteAffiche délègue à ResoudreValeurAffiche, valeur brute pour le ItemStringFormat gardé de ListBox/TabControl).
+// Extrait de ComboBoxCustom.cs:1242 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1388 le 2026-12-06 — adaptations : verbatim sauf visibilité (point d'entrée du callback DP simulé).
+// Extrait de ComboBoxCustom.cs:1394 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1400 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:1406 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1428 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1461 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1502 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:1610 le 2026-12-06 — adaptations : SetCurrentValue des trois DP -> affectations des propriétés du simulateur ; RefreshDisplayText (affichage) et NommerBoutonChampUIA (nom UIA du bouton du champ) retirés ; RaiseEvent SelectionChanged -> compteur NombreEvenementsSelection (même condition v57 : !SilentUpdate.IsSilent && (elementChange || indexChange), où indexChange compare l'index synchronisé précédent — doublons Equals, C19 ; SilentUpdate extrait tel quel). RequestExplicitItem et IndexCacheDepuisListe (chemin clic ListBox interne) ne sont pas extraits : couverts par le scénario harnais VAL-26.
+// Extrait de ComboBoxCustom.cs:1804 le 2026-12-06 — adaptations : corps de OnItemsSourceChangedInternal : l'abonnement INotifyCollectionChanged lié à l'arbre (DesabonnerCollection / référence / AbonnerCollection si IsLoaded, 2026-12-05) est retiré (les tests appellent ChangerCollection explicitement pour simuler CollectionChanged) ; oldSource (inutilisé dans le corps) est retiré de la signature ; reconstruction du cache en place (Clear + AddRange, cache stable lot 4B) ; RafraichirVueDediee retiré (vue WPF hors extraction).
+// Extrait de ComboBoxCustom.cs:1856 le 2026-12-06 — adaptations : corps de OnItemsCollectionChanged (v59, lot 4B) : les arguments de l'événement deviennent des paramètres (action, listes, indices) ; la source du repli et du filet de compte devient le paramètre newSource (l'original relit ItemsSource, déjà à jour quand CollectionChanged roule) ; RafraichirVueDediee (vue WPF) est retiré. L'application incrémentale et les décisions de sélection sont verbatim.
+// Extrait de ComboBoxCustom.cs:2380 le 2026-12-06 — adaptations : verbatim sauf visibilité (application incrémentale du cache stable, v59 lot 4B : testée directement + fuzz contre re-matérialisation).
+// Extrait de ComboBoxCustom.cs:2446 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2461 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2008 le 2026-12-06 — adaptations : verbatim (compte gardé des arguments d'événement, re-vérification INCC faible).
+// Extrait de ComboBoxCustom.cs:2019 le 2026-12-06 — adaptations : verbatim sauf visibilité (compte attendu après changement, filet avant application).
+// Extrait de ComboBoxCustom.cs:2076 le 2026-12-06 — adaptations : verbatim sauf visibilité (ajustement d'index par identité d'occurrence, -2 = identité retirée/remplacée).
+// Extrait de ComboBoxCustom.cs:2129 le 2026-12-06 — adaptations : verbatim (résolution incrémentale O(1)/O(tranche), re-vérification INCC faible).
+// Extrait de ComboBoxCustom.cs:2206 le 2026-12-06 — adaptations : verbatim (valeur en attente : tranche ajoutée/remplacée seulement).
+// Extrait de ComboBoxCustom.cs:2226 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2242 le 2026-12-06 — adaptations : verbatim (absence prouvée : tranche seulement).
+// Extrait de ComboBoxCustom.cs:2263 le 2026-12-06 — adaptations : verbatim (apparition par balayage complet, rang 0).
+// Extrait de ComboBoxCustom.cs:2273 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2287 le 2026-12-06 — adaptations : verbatim (tranche retirée qui vide le cache).
+// Extrait de ComboBoxCustom.cs:2469 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2531 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2557 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2587 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2626 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2658 le 2026-12-06 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:2681 le 2026-12-06 — adaptations : verbatim sauf visibilité (occurrence des doublons égaux, VAL-08 re-vérification 2026-12-06 : même référence, puis même rang parmi les égaux).
+// Extrait de ComboBoxCustom.cs:2769 le 2026-12-06 — adaptations : verbatim sauf visibilité (vérification d'invariants).
+// Extrait de ComboBoxCustom.cs:2778 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2810 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de ComboBoxCustom.cs:2830 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2847 le 2026-12-06 — adaptations : verbatim.
+// Extrait de ComboBoxCustom.cs:2909 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de ComboBoxCustom.cs:3101 le 2026-12-06 — adaptations : version ComboBox de GetDisplayText (résolution par GetPathValue, chemins pointés et indexeurs) : DP -> paramètre. Extraite pour comparer avec la version AutoCompleteBox.
+// Extrait de ComboBoxCustom.cs:3132 le 2026-12-06 — adaptations : verbatim (audit 2026-12-05 : ResoudreTexteAffiche délègue à ResoudreValeurAffiche, valeur brute pour le ItemStringFormat gardé de ListBox/TabControl).
 
 #nullable enable
 
@@ -60,6 +70,8 @@ public sealed class ComboSyncSim
     private SelectionRequestKind _pendingKind = SelectionRequestKind.None;
     private object? _pendingItemOrValue;
     private int _pendingIndex;
+    private bool _selectionAbsenteSansEgal;
+    private bool _rebalayerValeurEnAttente;
 
     public object? SelectedItem { get; private set; }
     public int SelectedIndex { get; private set; } = -1;
@@ -106,6 +118,11 @@ public sealed class ComboSyncSim
     private void OnSelectedValuePathChangedInternal()
     {
         if (_isSyncingSelection) return;
+        // Le chemin change : la preuve « aucune correspondance »
+        // d'une valeur en attente ne vaut plus (re-vérification
+        // INCC faible) — le prochain changement de collection
+        // rebalayera en entier au lieu de la seule tranche.
+        if (_pendingKind == SelectionRequestKind.Value) _rebalayerValeurEnAttente = true;
         // Le chemin change : SelectedValue se recalcule à partir de
         // l'élément choisi, la sélection ne bouge pas. Une valeur en
         // attente est gardée telle quelle : elle se résoudra avec le
@@ -134,6 +151,7 @@ public sealed class ComboSyncSim
             _pendingKind = SelectionRequestKind.Item;
             _pendingItemOrValue = item;
             SyncSelection(item, oldItem, -1, GetPathValue(item, SelectedValuePath));
+            _selectionAbsenteSansEgal = true; // cache vide : aucun égal possible
             return;
         }
         _pendingKind = SelectionRequestKind.None;
@@ -142,7 +160,13 @@ public sealed class ComboSyncSim
         // occurrence d'un doublon égal doit sélectionner
         // cette occurrence (parité Selector), pas la
         // première égale.
-        SyncSelection(item, oldItem, IndexOccurrence(item, null), GetPathValue(item, SelectedValuePath), comparerIndex: true);
+        int indexPose = IndexOccurrence(item, null);
+        SyncSelection(item, oldItem, indexPose, GetPathValue(item, SelectedValuePath), comparerIndex: true);
+        // Pose absente : le balayage d'IndexOccurrence prouve
+        // l'absence d'égal dans le cache (re-vérification INCC
+        // faible) — le chemin incrémental ne testera que les
+        // tranches à venir.
+        if (indexPose < 0) _selectionAbsenteSansEgal = true;
     }
     private void RequestIndex(int index)
     {
@@ -205,6 +229,7 @@ public sealed class ComboSyncSim
             }
             _pendingKind = SelectionRequestKind.Value;
             _pendingItemOrValue = value;
+            _rebalayerValeurEnAttente = false; // cache vide : preuve fraîche
             SyncSelection(null, oldItem, -1, value);
             return;
         }
@@ -235,6 +260,11 @@ public sealed class ComboSyncSim
             _isSyncingSelection = false;
         }
         _dernierIndexSynchronise = newIndex;
+        // Une sélection présente ou effacée n'est plus une
+        // absence prouvée (re-vérification INCC faible) : les
+        // sites qui prouvent l'absence reposent le drapeau
+        // après cet appel.
+        if (newItem == null || newIndex >= 0) _selectionAbsenteSansEgal = false;
 
         
         bool elementChange = !BornesExtrait.EgalSur(oldItem, newItem);
@@ -249,7 +279,7 @@ public sealed class ComboSyncSim
             }
     public void RemplacerItems(System.Collections.IEnumerable? newSource)
     {
-        
+
         bool wasReady = _itemsCache.Count > 0;
         List<object?> oldCache = new(_itemsCache);
         // Reconstruction EN PLACE du cache stable (v59, lot 4B) :
@@ -274,60 +304,78 @@ public sealed class ComboSyncSim
         {
             // Rien de matérialisé encore : une demande en attente
             // reste en attente (elle ne doit pas être effacée par
-            // l'arrivée d'une source encore vide).
+            // l'arrivée d'une source encore vide). Cache vide :
+            // une sélection absente gardée est prouvée sans égal
+            // (aucun item ne peut lui être égal).
+            if (SelectedItem != null) _selectionAbsenteSansEgal = true;
             // RefreshDisplayText : affichage, hors extraction.
         }
         }
     public void ChangerCollectionIncrementale(NotifyCollectionChangedAction action, System.Collections.IList? newItems, System.Collections.IList? oldItems, int newStartingIndex, int oldStartingIndex, System.Collections.IEnumerable? newSource)
     {
-        // Copie AVANT mutation (v59, lot 4B) : les décisions de
-        // sélection ci-dessous (ResolveOnGrowth,
-        // RevalidateCurrentSelection, TryResolvePendingLenient)
-        // comparent l'ancien et le nouveau cache — avant, la
-        // rematérialisation créait une nouvelle liste et
-        // l'ancienne référence servait de copie ; le cache
-        // stable impose une copie explicite.
-        List<object?> oldCache = new(_itemsCache);
+        int oldCount = _itemsCache.Count;
+        int selIdxAvant = _dernierIndexSynchronise;
+        object? currentAvant = SelectedItem;
+        int newCount = LireCompte(newItems);
+        int oldItemsCount = LireCompte(oldItems);
 
-        // Application incrémentale (v59, lot 4B) : avant, chaque
-        // changement re-matérialisait toute la source — charger
-        // 10 000 items par Add un par un coûtait O(n²) copies.
-        // Les arguments de l'événement sont appliqués au cache
-        // stable après validation stricte (indices et tranche
-        // retirée vérifiés) ; tout argument incohérent, un
-        // Reset ou une source hostile retombe sur la
-        // re-matérialisation complète (comportement d'avant).
-        bool applique = AppliquerChangementIncremental(
-            _itemsCache, action, newItems, oldItems, newStartingIndex, oldStartingIndex);
-        if (applique)
-        {
-            // Filet anti-désynchronisation : un Add ne porte
-            // aucune tranche vérifiable ; si la source est une
-            // IList, son compte doit égaler celui du cache après
-            // application, sinon les arguments mentaient (ou un
-            // événement a été manqué) et on re-matérialise.
-            try
-            {
-                if (newSource is System.Collections.IList listeSource
-                    && listeSource.Count != _itemsCache.Count)
-                    applique = false;
-            }
-            catch
-            {
-                applique = false;
-            }
-        }
+        // Instantané de l'ancien cache, seulement quand la
+        // résolution en a besoin (re-vérification INCC faible) :
+        // avant, chaque Add copiait tout le cache (O(n) par
+        // ajout, O(n²) sur un chargement) alors que le chemin
+        // incrémental n'utilise l'ancien cache que si
+        // l'identité de l'élément choisi est retirée ou
+        // remplacée (rang d'occurrence et distinction
+        // retiré/absent de RevalidateCurrentSelection).
+        // AjusterIndexIncremental désigne ce cas avant la
+        // mutation.
+        List<object?>? oldCache = null;
+        if (selIdxAvant >= 0
+            && AjusterIndexIncremental(selIdxAvant, action, newStartingIndex, oldStartingIndex, newCount, oldItemsCount) == -2)
+            oldCache = new List<object?>(_itemsCache);
+
+        // Filet de compte AVANT application (re-vérification
+        // INCC faible) : le compte attendu après le changement
+        // est comparé au compte de la source IList avant de
+        // muter le cache — un écart (arguments qui mentent,
+        // événement manqué) retombe sur la re-matérialisation
+        // avec le cache encore intact, donc un instantané
+        // d'ancien cache exact. Le filet après application est
+        // conservé pour la réentrance hostile pendant la copie
+        // des arguments.
+        bool applique = CompteCoherentSimulateur(newSource, action, oldCount, newCount, oldItemsCount)
+            && AppliquerChangementIncremental(
+                _itemsCache, action, newItems, oldItems, newStartingIndex, oldStartingIndex);
+        if (applique && !CompteApresCoherentSimulateur(newSource))
+            applique = false;
         if (!applique)
         {
+            // Re-matérialisation complète (Reset, arguments
+            // incohérents ou hostiles, filet de compte) :
+            // l'instantané pris ici est l'ancien cache exact,
+            // sauf réentrance hostile pendant l'application (le
+            // cache a pu bouger : le rang d'occurrence y est
+            // approché, le cache re-matérialisé reste exact).
+            oldCache ??= new List<object?>(_itemsCache);
             _itemsCache.Clear();
             _itemsCache.AddRange(MaterializeItems(newSource, out _sourceEchouee));
         }
+        // Re-matérialisation complète = remplacement : Refresh
+        // forcé (vue cohérente) ; incrémental liste fermée :
+        // différé (voir RafraichirVueDediee).
         // RafraichirVueDediee : vue WPF dédiée, hors extraction.
 
         if (_itemsCache.Count == 0)
         {
             object? current = SelectedItem;
-            if (current != null && ContainsItem(oldCache, current))
+            // Sans instantané (retrait incrémental qui vide le
+            // cache sans menacer l'identité choisie), la
+            // tranche retirée validée dit si l'élément choisi
+            // était présent (même égalité que ContainsItem).
+            bool etaitPresent = oldCache != null
+                ? ContainsItem(oldCache, current)
+                : ContientEgal(oldItems, current);
+            if (current != null && etaitPresent)
             {
                 // L'élément choisi vient d'être retiré : effacer.
                 _pendingKind = SelectionRequestKind.None;
@@ -335,17 +383,26 @@ public sealed class ComboSyncSim
             }
             else if (current != null)
             {
-                // Élément absent gardé : il redevient une demande en
-                // attente pour le prochain peuplement.
+                // Élément absent gardé : il redevient une demande
+                // en attente pour le prochain peuplement. Cache
+                // vide : absence prouvée sans égal.
                 _pendingKind = SelectionRequestKind.Item;
                 _pendingItemOrValue = current;
+                _selectionAbsenteSansEgal = true;
             }
             return;
         }
 
-        if (oldCache.Count == 0)
+        if (oldCount == 0)
         {
             ResolveOnGrowth();
+            return;
+        }
+
+        if (applique)
+        {
+            ResoudreApresIncremental(action, newStartingIndex, oldStartingIndex,
+                newCount, oldItemsCount, currentAvant, selIdxAvant, oldCache);
             return;
         }
 
@@ -355,8 +412,25 @@ public sealed class ComboSyncSim
             return;
         }
 
-        RevalidateCurrentSelection(oldCache);
+        RevalidateCurrentSelection(oldCache!);
         }
+    // Cohérence de compte du simulateur (re-vérification INCC
+    // faible) : mêmes gardes que CompteCoherent /
+    // CompteApresCoherent du contrôle, la source devient le
+    // paramètre newSource des tests.
+    private bool CompteCoherentSimulateur(System.Collections.IEnumerable? newSource, NotifyCollectionChangedAction action, int oldCount, int newCount, int oldItemsCount)
+    {
+        int attendu = CompteApresChangement(oldCount, action, newCount, oldItemsCount);
+        if (attendu < 0) return false;
+        try { return newSource is not System.Collections.IList liste || liste.Count == attendu; }
+        catch { return false; }
+    }
+
+    private bool CompteApresCoherentSimulateur(System.Collections.IEnumerable? newSource)
+    {
+        try { return newSource is not System.Collections.IList liste || liste.Count == _itemsCache.Count; }
+        catch { return false; }
+    }
     // Compatibilité tests historiques : un changement de
     // collection sans arguments détaillés = Reset, donc
     // re-matérialisation depuis newSource (sémantique
@@ -442,6 +516,202 @@ public sealed class ComboSyncSim
         foreach (object? item in items) copie.Add(item);
         return copie;
     }
+    private static int LireCompte(System.Collections.IList? items)
+    {
+        if (items == null) return -1;
+        try { return items.Count; }
+        catch { return -1; }
+    }
+    public static int CompteApresChangement(
+        int compteAvant, NotifyCollectionChangedAction action, int newCount, int oldCount)
+    {
+        if (compteAvant < 0) return -1;
+        return action switch
+        {
+            NotifyCollectionChangedAction.Add => newCount < 0 ? -1 : compteAvant + newCount,
+            NotifyCollectionChangedAction.Remove => oldCount < 0 ? -1 : compteAvant - oldCount,
+            NotifyCollectionChangedAction.Replace => newCount < 0 || oldCount < 0 ? -1 : compteAvant + newCount - oldCount,
+            NotifyCollectionChangedAction.Move => newCount < 0 || oldCount < 0 || newCount != oldCount ? -1 : compteAvant,
+            _ => -1,
+        };
+    }
+    public static int AjusterIndexIncremental(
+        int indexSelection,
+        NotifyCollectionChangedAction action,
+        int newStartingIndex,
+        int oldStartingIndex,
+        int newCount,
+        int oldCount)
+    {
+        switch (action)
+        {
+            case NotifyCollectionChangedAction.Add:
+                if (newStartingIndex < 0 || newCount <= 0) return -2;
+                return newStartingIndex <= indexSelection
+                    ? indexSelection + newCount
+                    : indexSelection;
+            case NotifyCollectionChangedAction.Remove:
+                if (oldStartingIndex < 0 || oldCount <= 0) return -2;
+                if (indexSelection < oldStartingIndex) return indexSelection;
+                if (indexSelection >= oldStartingIndex + oldCount) return indexSelection - oldCount;
+                return -2;
+            case NotifyCollectionChangedAction.Replace:
+                if (oldStartingIndex < 0 || oldCount <= 0 || newCount < 0) return -2;
+                if (indexSelection >= oldStartingIndex && indexSelection < oldStartingIndex + oldCount)
+                    return -2;
+                return indexSelection >= oldStartingIndex + oldCount
+                    ? indexSelection + newCount - oldCount
+                    : indexSelection;
+            case NotifyCollectionChangedAction.Move:
+            {
+                if (oldStartingIndex < 0 || newStartingIndex < 0 || oldCount <= 0 || newCount != oldCount) return -2;
+                if (indexSelection >= oldStartingIndex && indexSelection < oldStartingIndex + oldCount)
+                    return newStartingIndex + (indexSelection - oldStartingIndex);
+                int apresRetrait = indexSelection >= oldStartingIndex + oldCount
+                    ? indexSelection - oldCount
+                    : indexSelection;
+                return apresRetrait >= newStartingIndex ? apresRetrait + oldCount : apresRetrait;
+            }
+            default:
+                return -2;
+        }
+    }
+    private void ResoudreApresIncremental(
+        NotifyCollectionChangedAction action,
+        int newStartingIndex,
+        int oldStartingIndex,
+        int newCount,
+        int oldItemsCount,
+        object? current,
+        int selIdxAvant,
+        List<object?>? oldCache)
+    {
+        if (_pendingKind == SelectionRequestKind.Index)
+        {
+            TryResolvePendingLenient();
+            return;
+        }
+        if (_pendingKind == SelectionRequestKind.Value)
+        {
+            ResoudreValeurEnAttenteIncrementale(action, newStartingIndex, newCount, current);
+            return;
+        }
+        if (current == null) return;
+
+        if (selIdxAvant >= 0)
+        {
+            int ajuste = AjusterIndexIncremental(
+                selIdxAvant, action, newStartingIndex, oldStartingIndex, newCount, oldItemsCount);
+            if (ajuste == -2)
+            {
+                // Identité retirée ou remplacée : sémantique
+                // complète sur l'instantané pris avant la
+                // mutation (rang d'occurrence, distinction
+                // retiré/absent).
+                if (oldCache != null) RevalidateCurrentSelection(oldCache);
+                else ResoudreSelectionAbsente(current);
+                return;
+            }
+            // Vérification par égalité, pas par référence :
+            // SelectedItem peut être une instance égale
+            // distincte posée par l'application (l'occurrence
+            // choisie est celle de l'index, pas de
+            // l'instance) — le delta d'index suit
+            // l'occurrence, l'égalité à l'index ajusté la
+            // confirme (parité Selector : ItemInfo indexé).
+            if (ajuste >= 0 && ajuste < _itemsCache.Count
+                && BornesExtrait.EgalSur(_itemsCache[ajuste], current))
+            {
+                SyncSelection(current, current, ajuste, GetPathValue(current, SelectedValuePath));
+                return;
+            }
+            // Arguments désynchronisés (filet de compte passé
+            // mais contenu mensonger) : repli par balayages,
+            // comme RevalidateCurrentSelection sans ancien
+            // cache — la référence d'abord, l'égalité ensuite.
+            for (int i = 0; i < _itemsCache.Count; i++)
+            {
+                if (!ReferenceEquals(_itemsCache[i], current)) continue;
+                SyncSelection(current, current, i, GetPathValue(current, SelectedValuePath));
+                return;
+            }
+            ResoudreSelectionAbsente(current);
+            return;
+        }
+
+        ResoudreSelectionAbsenteIncrementale(action, newStartingIndex, newCount, current);
+    }
+    private void ResoudreValeurEnAttenteIncrementale(
+        NotifyCollectionChangedAction action, int newStartingIndex, int newCount, object? current)
+    {
+        if (_rebalayerValeurEnAttente)
+        {
+            TryResolvePendingLenient();
+            return;
+        }
+        if (action != NotifyCollectionChangedAction.Add
+            && action != NotifyCollectionChangedAction.Replace)
+            return; // retrait/déplacement : aucun item nouveau
+        int index = IndexValeurDansTranche(newStartingIndex, newCount, _pendingItemOrValue);
+        if (index < 0) return; // toujours en attente
+        _pendingKind = SelectionRequestKind.None;
+        object? item = _itemsCache[index];
+        SyncSelection(item, current, index, GetPathValue(item, SelectedValuePath));
+    }
+    private int IndexValeurDansTranche(int debut, int nombre, object? valeur)
+    {
+        if (debut < 0 || nombre <= 0) return -1;
+        int fin = (int)Math.Min((long)debut + nombre, _itemsCache.Count);
+        for (int i = debut; i < fin; i++)
+        {
+            if (BornesExtrait.EgalSur(GetPathValue(_itemsCache[i], SelectedValuePath), valeur)) return i;
+        }
+        return -1;
+    }
+    private void ResoudreSelectionAbsenteIncrementale(
+        NotifyCollectionChangedAction action, int newStartingIndex, int newCount, object? current)
+    {
+        bool trancheContient = (action == NotifyCollectionChangedAction.Add
+                || action == NotifyCollectionChangedAction.Replace)
+            && EgalDansTranche(newStartingIndex, newCount, current);
+        if (!trancheContient && _selectionAbsenteSansEgal)
+        {
+            SyncSelection(current, current, -1, GetPathValue(current, SelectedValuePath));
+            _selectionAbsenteSansEgal = true;
+            return;
+        }
+        ResoudreSelectionAbsente(current);
+    }
+    private void ResoudreSelectionAbsente(object? current)
+    {
+        int index = IndexOccurrence(current, null);
+        SyncSelection(current, current, index, GetPathValue(current, SelectedValuePath),
+            comparerIndex: _dernierIndexSynchronise < 0);
+        if (index < 0) _selectionAbsenteSansEgal = true;
+    }
+    private bool EgalDansTranche(int debut, int nombre, object? item)
+    {
+        if (debut < 0 || nombre <= 0) return false;
+        int fin = (int)Math.Min((long)debut + nombre, _itemsCache.Count);
+        for (int i = debut; i < fin; i++)
+        {
+            if (BornesExtrait.EgalSur(_itemsCache[i], item)) return true;
+        }
+        return false;
+    }
+    private static bool ContientEgal(System.Collections.IList? items, object? item)
+    {
+        if (items == null) return false;
+        try
+        {
+            foreach (object? candidat in items)
+            {
+                if (BornesExtrait.EgalSur(candidat, item)) return true;
+            }
+        }
+        catch { return false; }
+        return false;
+    }
     private void ResolveOnReplacement(List<object?> oldCache)
     {
         object? oldItem = SelectedItem;
@@ -516,8 +786,10 @@ public sealed class ComboSyncSim
         {
             object? item = _pendingItemOrValue;
             _pendingKind = SelectionRequestKind.None;
-            SyncSelection(item, oldItem, IndexOccurrence(item, null), GetPathValue(item, SelectedValuePath),
+            int indexCroissance = IndexOccurrence(item, null);
+            SyncSelection(item, oldItem, indexCroissance, GetPathValue(item, SelectedValuePath),
                 comparerIndex: _dernierIndexSynchronise < 0);
+            if (indexCroissance < 0) _selectionAbsenteSansEgal = true;
             return;
         }
 
@@ -539,6 +811,10 @@ public sealed class ComboSyncSim
         }
         else if (_pendingKind == SelectionRequestKind.Value)
         {
+            // Balayage complet : la preuve « aucune
+            // correspondance » est rafraîchie au chemin actuel
+            // (re-vérification INCC faible).
+            _rebalayerValeurEnAttente = false;
             int index = IndexOfValue(_pendingItemOrValue);
             if (index >= 0)
             {
@@ -570,8 +846,12 @@ public sealed class ComboSyncSim
         }
         else
         {
-            // Absent gardé (posé directement) : toujours en attente d'apparition.
+            // Absent gardé (posé directement) : toujours en
+            // attente d'apparition. IndexOccurrence vient de
+            // prouver l'absence d'égal (re-vérification INCC
+            // faible).
             SyncSelection(current, current, -1, GetPathValue(current, SelectedValuePath));
+            _selectionAbsenteSansEgal = true;
         }
     }
     private static List<object?> MaterializeItems(System.Collections.IEnumerable? source, out bool echouee)
@@ -616,27 +896,89 @@ public sealed class ComboSyncSim
     public int IndexOccurrence(object? item, List<object?>? oldCache)
     {
         int actuel = _dernierIndexSynchronise;
-        if (actuel >= 0 && actuel < _itemsCache.Count
-            && ReferenceEquals(_itemsCache[actuel], item))
-            return actuel;
-        for (int i = 0; i < _itemsCache.Count; i++)
-            if (ReferenceEquals(_itemsCache[i], item)) return i;
+        // Rangs dans l'ancien cache (re-vérification INCC
+        // faible) : rang d'égalité (occurrence égale choisie)
+        // et rang de référence (occurrence de la même
+        // référence choisie). Avec des doublons de MÊME
+        // référence, le premier ReferenceEquals du nouveau
+        // cache n'est pas l'occurrence choisie quand une
+        // insertion la précède : le chemin incrémental vivant
+        // la suit par delta d'index (parité du Selector
+        // natif), le remplacement la retrouve par rang de
+        // référence tant que le compte de références ne
+        // diminue pas (occurrence préservée ou décalée). Si
+        // le compte de références diminue (occurrence
+        // retirée ou remplacée), le rang d'égalité tranche,
+        // comme avant.
+        // Ancre d'occurrence : SelectedItem peut être une
+        // instance égale distincte posée par l'application
+        // (l'occurrence choisie est celle de l'index, pas
+        // de l'instance) — l'instance d'occurrence est
+        // alors oldCache[actuel], et c'est elle que le
+        // remplacement doit retrouver (le vivant la suit
+        // par delta d'index ; sans ancre, le rang
+        // d'égalité retombait sur une occurrence égale
+        // insérée à sa place).
+        object? ancre = item;
+        if (oldCache != null && actuel >= 0 && actuel < oldCache.Count
+            && BornesExtrait.EgalSur(oldCache[actuel], item))
+            ancre = oldCache[actuel];
         int rang = 0;
-        if (oldCache != null && actuel >= 0)
+        int rangReference = 0;
+        int referencesAvant = 0;
+        if (oldCache != null)
         {
-            for (int i = 0; i < Math.Min(actuel, oldCache.Count); i++)
-                if (BornesExtrait.EgalSur(oldCache[i], item)) rang++;
+            for (int i = 0; i < oldCache.Count; i++)
+            {
+                if (ReferenceEquals(oldCache[i], ancre))
+                {
+                    referencesAvant++;
+                    if (actuel >= 0 && i < actuel) rangReference++;
+                }
+                if (actuel >= 0 && i < actuel
+                    && BornesExtrait.EgalSur(oldCache[i], item)) rang++;
+            }
         }
-        int vu = 0;
+        // Raccourci position inchangée : même référence à
+        // l'index synchronisé ET même rang de référence
+        // qu'avant (sans la garde de rang, une référence
+        // distincte égale insérée avant l'occurrence
+        // choisie faisait retomber la sélection sur
+        // l'occurrence précédente de même référence).
+        // Sans ancien cache (pose explicite), la référence
+        // à l'index actuel est l'occurrence posée.
+        if (actuel >= 0 && actuel < _itemsCache.Count
+            && ReferenceEquals(_itemsCache[actuel], ancre))
+        {
+            if (oldCache == null) return actuel;
+            int rangReferenceActuel = 0;
+            for (int i = 0; i < actuel; i++)
+                if (ReferenceEquals(_itemsCache[i], ancre)) rangReferenceActuel++;
+            if (rangReferenceActuel == rangReference) return actuel;
+        }
+        int premierReference = -1;
+        int compteReferences = 0;
+        int indexRangReference = -1;
         int premier = -1;
+        int indexRang = -1;
+        int vu = 0;
         for (int i = 0; i < _itemsCache.Count; i++)
         {
+            if (ReferenceEquals(_itemsCache[i], ancre))
+            {
+                if (premierReference < 0) premierReference = i;
+                if (compteReferences == rangReference) indexRangReference = i;
+                compteReferences++;
+            }
             if (!BornesExtrait.EgalSur(_itemsCache[i], item)) continue;
             if (premier < 0) premier = i;
-            if (vu == rang) return i;
+            if (vu == rang) indexRang = i;
             vu++;
         }
-        return premier;
+        if (compteReferences == 1) return premierReference;
+        if (compteReferences > 1 && compteReferences >= referencesAvant)
+            return indexRangReference >= 0 ? indexRangReference : premierReference;
+        return indexRang >= 0 ? indexRang : premier;
     }
     public int IndexOfValue(object? value)
     {

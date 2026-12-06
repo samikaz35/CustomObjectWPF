@@ -822,7 +822,8 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         "(IndexOf), « .* » ne doit trouver que le littéral, « (a+)+$ » doit répondre " +
         "instantanément, casse insensible avec retour au début, FindPrevious " +
         "symétrique, occurrences chevauchantes (« aa » dans « aaa » : +1 après " +
-        "chaque occurrence, décision D9), 5000 FindNext en rafale chronométrés.";
+        "chaque occurrence, décision D9), 5000 FindNext en rafale chronométrés. " +
+        "FindNext/SelectAll/ClearFormatting/Undo/Redo depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone prouvé.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -910,6 +911,37 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             $"Chevauchement FindPrevious : décalage {TxtAide.DecalageSelection(rtb)}, attendu 1");
         Exiger(rtb.FindPrevious() && TxtAide.DecalageSelection(rtb) == 0,
             $"Chevauchement FindPrevious #2 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 0");
+        rtb.Text = texte;
+
+        // Arrière-plan (TPL-10, 2026-12-06) : FindNext /
+        // SelectAll / ClearFormatting / Undo / Redo hors
+        // thread UI — avant, la lecture de SearchText (DP) et
+        // la sélection du champ interne levaient
+        // InvalidOperationException (VerifyAccess). Le renvoi
+        // synchrone doit livrer le retour (vrai) et l'effet
+        // (sélection relue après pompage).
+        rtb.Text = "un deux un";
+        rtb.SearchText = "deux";
+        bool trouveArrierePlan = await Task.Run(() => rtb.FindNext());
+        await ctx.PomperAsync();
+        Exiger(trouveArrierePlan && TxtAide.TexteSelection(rtb) == "deux",
+            $"FindNext arrière-plan : retour {trouveArrierePlan}, sélection « {TxtAide.TexteSelection(rtb)} », attendu « deux »");
+        await Task.Run(() => rtb.SelectAll());
+        await ctx.PomperAsync();
+        Exiger(TxtAide.TexteSelection(rtb) == "un deux un",
+            $"SelectAll arrière-plan : sélection « {TxtAide.TexteSelection(rtb)} », attendu tout le texte");
+        await Task.Run(() => rtb.ClearFormatting());
+        await Task.Run(() => rtb.Undo());
+        await Task.Run(() => rtb.Redo());
+        await ctx.PomperAsync();
+        // Undo/Redo peuvent replacer la sélection : on
+        // re-sélectionne tout sur le thread UI pour relire le
+        // texte entier de façon déterministe.
+        rtb.SelectAll();
+        await ctx.PomperAsync();
+        Exiger(TxtAide.TexteSelection(rtb) == "un deux un",
+            $"ClearFormatting/Undo/Redo arrière-plan : texte relu « {TxtAide.TexteSelection(rtb)} », texte altéré");
+        ctx.Journal("RichTextBox : arrière-plan (FindNext/SelectAll/ClearFormatting/Undo/Redo) sans crash, retours et effets prouvés");
         rtb.Text = texte;
 
         // Recherche pendant l'aperçu : agit sur le champ interne, sans crash.

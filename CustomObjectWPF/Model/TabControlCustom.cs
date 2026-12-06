@@ -4,6 +4,7 @@ using Microsoft.Win32;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Reflection;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -245,8 +246,26 @@ public class TabControlCustom : Controls.TabControl
     }
 
     /// <inheritdoc/>
+    protected override void OnItemsChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        base.OnItemsChanged(e);
+        // Le sélecteur gardé du TabControl est conditionnel
+        // (trace Error 26) : un item de données ajouté à
+        // des TabItems explicites exige sa pose, le
+        // dernier item de données retiré permet son
+        // retrait — réévaluer à chaque changement.
+        TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
+    }
+
+    /// <inheritdoc/>
     protected override void OnItemTemplateChanged(DataTemplate oldItemTemplate, DataTemplate newItemTemplate)
     {
+        // Sélecteur gardé maintenu pour les en-têtes
+        // (ItemTemplate template le contenu, pas les
+        // en-têtes) ; la trace du contenu sélectionné
+        // est nettoyée après la mise à jour de base
+        // (NettoyerSelecteurContenuSelectionne).
+        TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
         TexteAfficheGarde.VerifierSourceTemplate(this);
         if (string.IsNullOrEmpty(DisplayMemberPath))
         {
@@ -256,7 +275,17 @@ public class TabControlCustom : Controls.TabControl
             // SelectedContentTemplate — sans base, le
             // contenu sélectionné gardait l'ancien template
             // jusqu'au prochain changement de sélection.
-            base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate);
+            // SansSelecteurGarde : la base copie
+            // ItemTemplateSelector (gardé) vers
+            // SelectedContentTemplateSelector — avec le
+            // nouveau template, le présentateur tracerait
+            // Error 25 pendant la copie, avant le
+            // nettoyage ci-dessous.
+            if (newItemTemplate != null && SelectedItem is not Controls.TabItem)
+                TexteAfficheGarde.SansSelecteurGarde(this,
+                    () => base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate));
+            else
+                base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate);
         }
         else
         {
@@ -267,6 +296,91 @@ public class TabControlCustom : Controls.TabControl
             Items.Refresh();
             MettreAJourTemplateContenuSelectionne();
         }
+        NettoyerSelecteurContenuSelectionne();
+    }
+
+    // Trace Error 25 sur le contenu sélectionné
+    // (2026-12-06) : UpdateSelectedContentTemplate natif
+    // copie ItemTemplateSelector (notre gardé) dans
+    // SelectedContentTemplateSelector ; avec un
+    // ItemTemplate présent, le présentateur de contenu
+    // reçoit ContentTemplate + ContentTemplateSelector
+    // et trace à chaque sélection. Le template gagne
+    // (ChooseTemplate n'appelle jamais le sélecteur) :
+    // effacer le sélecteur gardé du contenu sélectionné
+    // quand un template de contenu est présent. Les
+    // en-têtes gardent le sélecteur via
+    // ItemTemplateSelector. SelectedContentTemplate-
+    // Selector est en lecture seule : pose par la clé
+    // native (réflexion gardée, repli silencieux — la
+    // trace subsiste alors, aucun crash).
+    private void NettoyerSelecteurContenuSelectionne()
+    {
+        if (SelectedContentTemplate != null
+            && SelectedContentTemplateSelector is SelecteurTexteAfficheGarde)
+        {
+            PoserValeurLectureSeule(
+                SelectedContentTemplateSelectorProperty,
+                "SelectedContentTemplateSelectorPropertyKey", null);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnSelectionChanged(SelectionChangedEventArgs e)
+    {
+        // SansSelecteurGarde (re-vérification 2026-12-06) :
+        // la base copie ItemTemplateSelector (gardé) vers
+        // SelectedContentTemplateSelector à chaque
+        // sélection — avec un ItemTemplate présent, le
+        // présentateur de contenu traçait Error 25
+        // pendant la copie, avant le nettoyage ci-dessous
+        // (une trace par changement de sélection).
+        if (ItemTemplate != null && SelectedItem is not Controls.TabItem)
+            TexteAfficheGarde.SansSelecteurGarde(this,
+                () => base.OnSelectionChanged(e));
+        else
+            base.OnSelectionChanged(e);
+        // Un handler SelectionChanged consommateur a pu
+        // poser son sélecteur pendant l'échange : le
+        // contenu sélectionné le suit tout de suite.
+        if (ItemTemplateSelector != null
+            && ItemTemplateSelector is not SelecteurTexteAfficheGarde)
+            MettreAJourTemplateContenuSelectionne();
+        NettoyerSelecteurContenuSelectionne();
+    }
+
+    private static DependencyPropertyKey? _cleContenuSelectionne;
+    private static DependencyPropertyKey? _cleSelecteurContenuSelectionne;
+    private static bool _clesContenuCherchees;
+
+    private void PoserValeurLectureSeule(DependencyProperty dp, string nomCle, object? valeur)
+    {
+        if (!_clesContenuCherchees)
+        {
+            _clesContenuCherchees = true;
+            try
+            {
+                _cleContenuSelectionne = typeof(Controls.TabControl)
+                    .GetField("SelectedContentTemplatePropertyKey",
+                        BindingFlags.Static | BindingFlags.NonPublic)
+                    ?.GetValue(null) as DependencyPropertyKey;
+                _cleSelecteurContenuSelectionne = typeof(Controls.TabControl)
+                    .GetField("SelectedContentTemplateSelectorPropertyKey",
+                        BindingFlags.Static | BindingFlags.NonPublic)
+                    ?.GetValue(null) as DependencyPropertyKey;
+            }
+            catch
+            {
+                _cleContenuSelectionne = null;
+                _cleSelecteurContenuSelectionne = null;
+            }
+        }
+        DependencyPropertyKey? cle = dp == SelectedContentTemplateProperty
+            ? _cleContenuSelectionne
+            : _cleSelecteurContenuSelectionne;
+        if (cle == null) return;
+        try { SetValue(cle, valeur); }
+        catch { /* repli : valeur native conservée */ }
     }
 
     // Réplique TabControl.UpdateSelectedContentTemplate
@@ -288,8 +402,24 @@ public class TabControlCustom : Controls.TabControl
             template = ItemTemplate;
             selecteur = ItemTemplateSelector;
         }
-        SetCurrentValue(SelectedContentTemplateProperty, template);
-        SetCurrentValue(SelectedContentTemplateSelectorProperty, selecteur);
+        // Template de contenu présent : le sélecteur
+        // gardé ne doit pas transiter vers le
+        // présentateur (Error 25 pendant la pose
+        // ci-dessous, le template gagne de toute façon).
+        // Un sélecteur consommateur transite tel quel
+        // (parité native, trace du combo consommateur).
+        if (template != null && selecteur is SelecteurTexteAfficheGarde)
+            selecteur = null;
+        // Propriétés en lecture seule : SetCurrentValue
+        // lèverait (InvalidOperationException) — pose par
+        // les clés natives, comme UpdateSelectedContent-
+        // Template de la base.
+        PoserValeurLectureSeule(
+            SelectedContentTemplateProperty,
+            "SelectedContentTemplatePropertyKey", template);
+        PoserValeurLectureSeule(
+            SelectedContentTemplateSelectorProperty,
+            "SelectedContentTemplateSelectorPropertyKey", selecteur);
     }
 
     /// <inheritdoc/>
@@ -309,10 +439,18 @@ public class TabControlCustom : Controls.TabControl
         if (!TexteAfficheGarde.EchangeInternePour(this))
             TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
         if (!TexteAfficheGarde.EchangeInternePour(this) && ItemTemplate == null) Items.Refresh();
-        // Même trou que OnItemTemplateChanged : le sélecteur
-        // de contenu sélectionné suit le nouveau sélecteur.
-        if (!TexteAfficheGarde.EchangeInternePour(this) && !string.IsNullOrEmpty(DisplayMemberPath))
+        // Le sélecteur de contenu sélectionné suit le
+        // nouveau sélecteur tout de suite, DMP vide
+        // compris (re-vérification 2026-12-06 : la base
+        // TabControl met à jour SelectedContentTemplate
+        // ici ; l'ancien code ne le faisait que DMP
+        // actif — un sélecteur consommateur posé
+        // dynamiquement restait ignoré par le contenu
+        // sélectionné jusqu'au prochain changement de
+        // sélection).
+        if (!TexteAfficheGarde.EchangeInternePour(this))
             MettreAJourTemplateContenuSelectionne();
+        NettoyerSelecteurContenuSelectionne();
     }
 
     #region Dependency Properties
@@ -1272,7 +1410,10 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             if (peerBase != null)
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
-            return peerBase;
+            // Base : jamais null pour un item non null
+            // (contrat ItemsControlAutomationPeer) ; les
+            // exceptions partent au catch ci-dessous.
+            return peerBase!;
         }
         catch
         {

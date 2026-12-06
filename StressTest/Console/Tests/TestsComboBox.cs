@@ -458,6 +458,7 @@ public static class TestsComboBox
             var reference = new List<object?>();
             var sim = new ComboSyncSim();
             var temoin = new ComboSyncSim();
+            var historique = new List<string>();
             sim.RemplacerItems(reference);
             temoin.RemplacerItems(reference);
 
@@ -474,9 +475,15 @@ public static class TestsComboBox
                 if (choix <= 2)
                 {
                     // Add valide (1 ou 2 items, index quelconque).
+                    // Instances distinctes (new string) : l'équivalence
+                    // incrémental/Reset est prouvée pour des références
+                    // distinctes ; la même référence insérée avant la
+                    // sélection diverge par conception (identité
+                    // vivante contre rang au remplacement), prouvée
+                    // dans Test_Combo_IncrementalMemeReference.
                     int index = rnd.Next(0, reference.Count + 1);
-                    var items = Args(pool[rnd.Next(pool.Length)]);
-                    if (rnd.Next(3) == 0) items.Add(pool[rnd.Next(pool.Length)]);
+                    var items = Args(new string(pool[rnd.Next(pool.Length)].ToCharArray()));
+                    if (rnd.Next(3) == 0) items.Add(new string(pool[rnd.Next(pool.Length)].ToCharArray()));
                     reference.InsertRange(index, items.Cast<object?>());
                     sim.ChangerCollectionIncrementale(A, items, null, index, -1, reference);
                 }
@@ -492,7 +499,7 @@ public static class TestsComboBox
                 {
                     int index = rnd.Next(reference.Count);
                     var anciens = Args(reference[index]);
-                    var nouveaux = Args(pool[rnd.Next(pool.Length)]);
+                    var nouveaux = Args(new string(pool[rnd.Next(pool.Length)].ToCharArray()));
                     reference[index] = nouveaux[0];
                     sim.ChangerCollectionIncrementale(P, nouveaux, anciens, index, index, reference);
                 }
@@ -530,7 +537,7 @@ public static class TestsComboBox
                 {
                     // Reset : nouvelle référence aléatoire.
                     reference = Enumerable.Range(0, rnd.Next(0, 6))
-                        .Select(_ => (object?)pool[rnd.Next(pool.Length)]).ToList();
+                        .Select(_ => (object?)new string(pool[rnd.Next(pool.Length)].ToCharArray())).ToList();
                     sim.ChangerCollectionIncrementale(
                         System.Collections.Specialized.NotifyCollectionChangedAction.Reset,
                         null, null, -1, -1, reference);
@@ -538,6 +545,8 @@ public static class TestsComboBox
 
                 if (choix != 7 && choix != 8)
                     temoin.ChangerCollection(reference);
+
+                historique.Add($"pas{pas} choix{choix} simIdx={sim.SelectedIndex} simPend={sim.TypeDemandeEnAttente} temIdx={temoin.SelectedIndex} temPend={temoin.TypeDemandeEnAttente} refN={reference.Count}");
 
                 bool cacheEgal = sim.ItemsCache.Count == reference.Count
                     && sim.ItemsCache.Zip(reference, (x, y) => Equals(x, y)).All(ok => ok);
@@ -552,7 +561,12 @@ public static class TestsComboBox
                     Cadre.Verifier(false,
                         $"Divergence incrémental vs re-matérialisation : {contexte} " +
                         $"cache sim=[{string.Join(",", sim.ItemsCache)}] item {sim.SelectedItem}/{temoin.SelectedItem} " +
-                        $"index {sim.SelectedIndex}/{temoin.SelectedIndex} événements {sim.NombreEvenementsSelection}/{temoin.NombreEvenementsSelection}");
+                        $"index {sim.SelectedIndex}/{temoin.SelectedIndex} événements {sim.NombreEvenementsSelection}/{temoin.NombreEvenementsSelection} " +
+                        $"hash item sim={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(sim.SelectedItem)} temoin={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(temoin.SelectedItem)} " +
+                        $"hash cache sim=[{string.Join(",", sim.ItemsCache.Select(i => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(i)))}] " +
+                        $"temoin=[{string.Join(",", temoin.ItemsCache.Select(i => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(i)))}] " +
+                        $"ref=[{string.Join(",", reference.Select(i => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(i)))}] " +
+                        $"historique=[{string.Join(" | ", historique.TakeLast(8))}]");
                 }
             }
         }
@@ -583,5 +597,238 @@ public static class TestsComboBox
         Cadre.VerifierEgal("Item 49999", cache[49999], "Perf incrémentale : dernier item");
         Cadre.Verifier(chrono.ElapsedMilliseconds < 5000,
             $"Perf incrémentale : {chrono.ElapsedMilliseconds} ms pour 50 000 Add, attendu < 5000 ms (linéaire)");
+    }
+
+    // -----------------------------------------------------------------
+    // Re-vérification INCC faible : résolution incrémentale O(1) /
+    // O(tranche) — l'index suit l'identité d'occurrence (parité du
+    // Selector natif), l'absence prouvée et la valeur en attente ne
+    // balayent que la tranche touchée. Les deux fonctions pures
+    // (AjusterIndexIncremental, CompteApresChangement) sont prouvées
+    // par table ; les comportements par les tests suivants.
+    // -----------------------------------------------------------------
+
+    public static void Test_Combo_AjustementIndexIncremental()
+    {
+        var A = System.Collections.Specialized.NotifyCollectionChangedAction.Add;
+        var R = System.Collections.Specialized.NotifyCollectionChangedAction.Remove;
+        var P = System.Collections.Specialized.NotifyCollectionChangedAction.Replace;
+        var M = System.Collections.Specialized.NotifyCollectionChangedAction.Move;
+        var Reset = System.Collections.Specialized.NotifyCollectionChangedAction.Reset;
+
+        // Add : avant ou à l'index choisi -> décalage ; après -> stable.
+        Cadre.VerifierEgal(2, ComboSyncSim.AjusterIndexIncremental(1, A, 0, -1, 1, 0), "Add avant : 1 -> 2");
+        Cadre.VerifierEgal(2, ComboSyncSim.AjusterIndexIncremental(1, A, 1, -1, 1, 0), "Add à l'index choisi : l'occurrence glisse à droite");
+        Cadre.VerifierEgal(1, ComboSyncSim.AjusterIndexIncremental(1, A, 2, -1, 1, 0), "Add après : stable");
+        Cadre.VerifierEgal(4, ComboSyncSim.AjusterIndexIncremental(1, A, 0, -1, 3, 0), "Add multi avant : +3");
+        Cadre.VerifierEgal(-1, ComboSyncSim.AjusterIndexIncremental(-1, A, 0, -1, 1, 0), "Pas de sélection : -1");
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(1, A, -1, -1, 1, 0), "Add sans index : repli");
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(1, A, 0, -1, 0, 0), "Add vide : repli");
+
+        // Remove : avant -> recul ; couvrant l'index -> identité retirée.
+        Cadre.VerifierEgal(2, ComboSyncSim.AjusterIndexIncremental(3, R, -1, 0, 0, 1), "Remove avant : 3 -> 2");
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(3, R, -1, 3, 0, 1), "Remove de l'occurrence : -2");
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(3, R, -1, 2, 0, 2), "Remove couvrant : -2");
+        Cadre.VerifierEgal(3, ComboSyncSim.AjusterIndexIncremental(3, R, -1, 4, 0, 1), "Remove après : stable");
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(3, R, -1, -1, 0, 1), "Remove sans index : repli");
+
+        // Replace : à l'index -> identité remplacée ; ailleurs, delta net.
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(2, P, 2, 2, 1, 1), "Replace de l'occurrence : -2");
+        Cadre.VerifierEgal(2, ComboSyncSim.AjusterIndexIncremental(2, P, 0, 0, 1, 1), "Replace avant à comptes égaux : stable");
+        Cadre.VerifierEgal(3, ComboSyncSim.AjusterIndexIncremental(2, P, 0, 0, 2, 1), "Replace avant croissant : +1");
+        Cadre.VerifierEgal(2, ComboSyncSim.AjusterIndexIncremental(2, P, 5, 5, 1, 1), "Replace après : stable");
+
+        // Move : l'occurrence déplacée suit ; les autres glissent.
+        Cadre.VerifierEgal(3, ComboSyncSim.AjusterIndexIncremental(1, M, 3, 1, 1, 1), "Move de l'occurrence : suit");
+        Cadre.VerifierEgal(1, ComboSyncSim.AjusterIndexIncremental(2, M, 3, 0, 1, 1), "Move avant->après : recul");
+        Cadre.VerifierEgal(3, ComboSyncSim.AjusterIndexIncremental(2, M, 0, 3, 1, 1), "Move après->avant : avance");
+        Cadre.VerifierEgal(1, ComboSyncSim.AjusterIndexIncremental(0, M, 0, 2, 1, 1), "Move vers 0 : l'index 0 glisse à 1");
+        Cadre.VerifierEgal(2, ComboSyncSim.AjusterIndexIncremental(2, M, 2, 2, 1, 1), "Move sur place : stable");
+        // Move multi : le bloc déplacé suit, les autres glissent.
+        Cadre.VerifierEgal(0, ComboSyncSim.AjusterIndexIncremental(2, M, 1, 0, 2, 2), "Move multi avant->milieu : 2 -> 0");
+        Cadre.VerifierEgal(2, ComboSyncSim.AjusterIndexIncremental(0, M, 2, 0, 2, 2), "Move multi : début du bloc suit");
+        Cadre.VerifierEgal(3, ComboSyncSim.AjusterIndexIncremental(1, M, 2, 0, 2, 2), "Move multi : intérieur du bloc suit");
+        Cadre.VerifierEgal(3, ComboSyncSim.AjusterIndexIncremental(3, M, 0, 1, 2, 2), "Move multi vers 0 : après le bloc stable");
+        Cadre.VerifierEgal(2, ComboSyncSim.AjusterIndexIncremental(0, M, 0, 1, 2, 2), "Move multi vers 0 : l'index 0 glisse après le bloc");
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(2, M, 1, -1, 1, 1), "Move sans ancien index : repli");
+
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(2, Reset, -1, -1, 0, 0), "Reset : repli");
+        Cadre.VerifierEgal(-2, ComboSyncSim.AjusterIndexIncremental(2, A, 0, -1, -1, 0), "Compte hostile : repli");
+    }
+
+    public static void Test_Combo_CompteApresChangement()
+    {
+        var A = System.Collections.Specialized.NotifyCollectionChangedAction.Add;
+        var R = System.Collections.Specialized.NotifyCollectionChangedAction.Remove;
+        var P = System.Collections.Specialized.NotifyCollectionChangedAction.Replace;
+        var M = System.Collections.Specialized.NotifyCollectionChangedAction.Move;
+        var Reset = System.Collections.Specialized.NotifyCollectionChangedAction.Reset;
+
+        Cadre.VerifierEgal(7, ComboSyncSim.CompteApresChangement(5, A, 2, 0), "Add : 5+2");
+        Cadre.VerifierEgal(-1, ComboSyncSim.CompteApresChangement(5, A, -1, 0), "Add hostile : -1");
+        Cadre.VerifierEgal(3, ComboSyncSim.CompteApresChangement(5, R, 0, 2), "Remove : 5-2");
+        Cadre.VerifierEgal(-1, ComboSyncSim.CompteApresChangement(5, R, 0, 6), "Remove impossible : -1");
+        Cadre.VerifierEgal(6, ComboSyncSim.CompteApresChangement(5, P, 2, 1), "Replace : 5+2-1");
+        Cadre.VerifierEgal(5, ComboSyncSim.CompteApresChangement(5, M, 1, 1), "Move : compte stable");
+        Cadre.VerifierEgal(-1, ComboSyncSim.CompteApresChangement(5, M, 2, 1), "Move incohérent : -1");
+        Cadre.VerifierEgal(-1, ComboSyncSim.CompteApresChangement(5, Reset, 0, 0), "Reset : inconnu");
+        Cadre.VerifierEgal(-1, ComboSyncSim.CompteApresChangement(-1, A, 1, 0), "Ancien compte hostile : -1");
+    }
+
+    public static void Test_Combo_IncrementalApparitionEtValeur()
+    {
+        var A = System.Collections.Specialized.NotifyCollectionChangedAction.Add;
+        var R = System.Collections.Specialized.NotifyCollectionChangedAction.Remove;
+        var P = System.Collections.Specialized.NotifyCollectionChangedAction.Replace;
+
+        // Item absent gardé : un Add sans rapport ne lève rien et ne
+        // déplace rien ; l'Add qui l'apporte résout et lève l'événement.
+        var reference = new List<object?> { "a", "b" };
+        var sim = new ComboSyncSim();
+        sim.RemplacerItems(reference);
+        sim.OnSelectedItemChangedInternal(null, "zzz");
+        Cadre.VerifierEgal(-1, sim.SelectedIndex, "Absent gardé : index -1");
+        int evenements = sim.NombreEvenementsSelection;
+        reference.Insert(0, "x");
+        sim.ChangerCollectionIncrementale(A, Args("x"), null, 0, -1, reference);
+        Cadre.VerifierEgal(-1, sim.SelectedIndex, "Add sans rapport : toujours absent");
+        Cadre.VerifierEgal(evenements, sim.NombreEvenementsSelection, "Add sans rapport : aucun événement");
+        reference.Insert(2, "zzz");
+        sim.ChangerCollectionIncrementale(A, Args("zzz"), null, 2, -1, reference);
+        Cadre.VerifierEgal(2, sim.SelectedIndex, "Apparition par Add : index 2");
+        Cadre.Verifier(sim.NombreEvenementsSelection > evenements, "Apparition par Add : SelectionChanged levé");
+        reference.Insert(0, "q");
+        sim.ChangerCollectionIncrementale(A, Args("q"), null, 0, -1, reference);
+        Cadre.VerifierEgal(3, sim.SelectedIndex, "Add avant après apparition : index suit");
+
+        // Valeur en attente : résolue par la tranche ajoutée.
+        // La demande Value ne naît que sur cache vide (pose
+        // avant ItemsSource) ; la croissance la laisse en
+        // attente tant que la valeur n'apparaît pas.
+        var f1 = new Film { Id = 1, Nom = "Rocky" };
+        var f2 = new Film { Id = 2, Nom = "Rambo" };
+        var f99 = new Film { Id = 99, Nom = "Zorro" };
+        var refFilms = new List<object?> { f1, f2 };
+        var simV = new ComboSyncSim();
+        simV.ChangerSelectedValuePath("Id");
+        simV.OnSelectedValueChangedInternal(99);
+        Cadre.VerifierEgal("Value", simV.TypeDemandeEnAttente, "Valeur 99 en attente (cache vide)");
+        simV.ChangerCollectionIncrementale(A, Args(f1, f2), null, 0, -1, refFilms);
+        Cadre.VerifierEgal("Value", simV.TypeDemandeEnAttente, "Croissance sans la valeur : toujours en attente");
+        refFilms.Add(new Film { Id = 3, Nom = "Trois" });
+        simV.ChangerCollectionIncrementale(A, Args(refFilms[2]), null, 2, -1, refFilms);
+        Cadre.VerifierEgal("Value", simV.TypeDemandeEnAttente, "Add sans la valeur : toujours en attente");
+        refFilms.Insert(0, f99);
+        simV.ChangerCollectionIncrementale(A, Args(f99), null, 0, -1, refFilms);
+        Cadre.VerifierEgal(f99, simV.SelectedItem, "Valeur résolue par la tranche ajoutée");
+        Cadre.VerifierEgal(0, simV.SelectedIndex, "Valeur résolue : index 0");
+        Cadre.VerifierEgal("None", simV.TypeDemandeEnAttente, "Valeur résolue : plus d'attente");
+
+        // Divergence documentée (re-vérification INCC faible) : une
+        // propriété de chemin mutée sans changement de collection
+        // n'est découverte qu'au prochain balayage complet (Reset),
+        // plus au prochain Add — prix du O(tranche), signalé.
+        var g1 = new Film { Id = 1, Nom = "Un" };
+        var refG = new List<object?> { g1 };
+        var simG = new ComboSyncSim();
+        simG.ChangerSelectedValuePath("Id");
+        simG.OnSelectedValueChangedInternal(50);
+        simG.ChangerCollectionIncrementale(A, Args(g1), null, 0, -1, refG);
+        Cadre.VerifierEgal("Value", simG.TypeDemandeEnAttente, "Valeur 50 en attente après croissance");
+        g1.Id = 50;
+        refG.Add(new Film { Id = 2, Nom = "Deux" });
+        simG.ChangerCollectionIncrementale(A, Args(refG[1]), null, 1, -1, refG);
+        Cadre.VerifierEgal("Value", simG.TypeDemandeEnAttente,
+            "Propriété mutée : pas découverte par un Add sans rapport (divergence documentée)");
+        simG.ChangerCollection(refG);
+        Cadre.VerifierEgal(g1, simG.SelectedItem, "Propriété mutée : découverte au Reset (balayage complet)");
+
+        // Replace qui apporte la valeur en attente (tranche remplacée).
+        var refR = new List<object?> { "a", "c" };
+        var simR = new ComboSyncSim();
+        simR.OnSelectedValueChangedInternal("b");
+        simR.ChangerCollectionIncrementale(A, Args("a", "c"), null, 0, -1, refR);
+        Cadre.VerifierEgal("Value", simR.TypeDemandeEnAttente, "Valeur b en attente après croissance");
+        refR[1] = "b";
+        simR.ChangerCollectionIncrementale(P, Args("b"), Args("c"), 1, 1, refR);
+        Cadre.VerifierEgal("b", simR.SelectedItem, "Replace apporte la valeur : résolue");
+        Cadre.VerifierEgal(1, simR.SelectedIndex, "Replace apporte la valeur : index 1");
+
+        // Retraits successifs avant la sélection : l'index suit.
+        var refS = new List<object?> { "a", "b", "c" };
+        var simS = new ComboSyncSim();
+        simS.RemplacerItems(refS);
+        simS.OnSelectedIndexChangedInternal(2);
+        refS.RemoveAt(0);
+        simS.ChangerCollectionIncrementale(R, null, Args("a"), -1, 0, refS);
+        Cadre.VerifierEgal(1, simS.SelectedIndex, "Remove avant : index 1");
+        refS.RemoveAt(0);
+        simS.ChangerCollectionIncrementale(R, null, Args("b"), -1, 0, refS);
+        Cadre.VerifierEgal(0, simS.SelectedIndex, "Remove avant : index 0");
+        refS.RemoveAt(0);
+        simS.ChangerCollectionIncrementale(R, null, Args("c"), -1, 0, refS);
+        Cadre.VerifierEgal(-1, simS.SelectedIndex, "Remove de la sélection : effacée");
+        Cadre.VerifierEgal(null, simS.SelectedItem, "Remove de la sélection : item null");
+    }
+
+    public static void Test_Combo_IncrementalMemeReference()
+    {
+        // Même référence en doublon : le chemin incrémental vivant
+        // suit l'identité d'occurrence (parité du Selector natif,
+        // qui ajuste l'index sur Add/Remove) ; le remplacement
+        // (Reset) ne peut pas connaître l'identité et préserve le
+        // rang. Les deux sémantiques sont voulues et prouvées ici.
+        var A = System.Collections.Specialized.NotifyCollectionChangedAction.Add;
+        string x = "x";
+        var reference = new List<object?> { x, x };
+        var sim = new ComboSyncSim();
+        sim.RemplacerItems(reference);
+        sim.OnSelectedIndexChangedInternal(1);
+        reference.Insert(0, x);
+        sim.ChangerCollectionIncrementale(A, Args(x), null, 0, -1, reference);
+        Cadre.VerifierEgal(2, sim.SelectedIndex,
+            "Même référence insérée avant : l'index suit l'occurrence (identité, parité native)");
+
+        var temoin = new ComboSyncSim();
+        temoin.RemplacerItems(new List<object?> { x, x });
+        temoin.OnSelectedIndexChangedInternal(1);
+        temoin.ChangerCollection(new List<object?> { x, x, x });
+        Cadre.VerifierEgal(1, temoin.SelectedIndex,
+            "Remplacement (Reset) : rang préservé (insertion même référence avant/après indiscernable au remplacement)");
+
+        // Insertion d'une référence DISTINCTE égale avant
+        // l'occurrence : le remplacement retrouve
+        // l'occurrence par rang de référence (le compte de
+        // références est préservé, l'insertion est
+        // distinguable).
+        var temoinDistinct = new ComboSyncSim();
+        temoinDistinct.RemplacerItems(new List<object?> { x, x });
+        temoinDistinct.OnSelectedIndexChangedInternal(1);
+        temoinDistinct.ChangerCollection(new List<object?> { new string('x', 1), x, x });
+        Cadre.VerifierEgal(2, temoinDistinct.SelectedIndex,
+            "Remplacement après insertion distincte : occurrence retrouvée par rang de référence");
+
+        // Retrait d'une même référence avant l'occurrence
+        // choisie : le vivant suit l'identité (delta), le
+        // remplacement ne peut pas savoir quelle occurrence
+        // a disparu (compte de références en baisse) et
+        // retombe sur la première égale — divergence
+        // documentée, perte d'information du remplacement.
+        var refRetrait = new List<object?> { x, x, x };
+        var simRetrait = new ComboSyncSim();
+        simRetrait.RemplacerItems(refRetrait);
+        simRetrait.OnSelectedIndexChangedInternal(2);
+        refRetrait.RemoveAt(0);
+        simRetrait.ChangerCollectionIncrementale(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Remove,
+            null, Args(x), -1, 0, refRetrait);
+        Cadre.VerifierEgal(1, simRetrait.SelectedIndex,
+            "Retrait même référence avant : l'index suit l'occurrence (identité vivante)");
+        var temoinRetrait = new ComboSyncSim();
+        temoinRetrait.RemplacerItems(new List<object?> { x, x, x });
+        temoinRetrait.OnSelectedIndexChangedInternal(2);
+        temoinRetrait.ChangerCollection(new List<object?> { x, x });
+        Cadre.VerifierEgal(0, temoinRetrait.SelectedIndex,
+            "Remplacement après retrait même référence : première égale (occurrence disparue inconnaissable)");
     }
 }

@@ -302,13 +302,21 @@
                                            Margin="6,0,2,0" Foreground="{TemplateBinding Foreground}"/>
                             </Grid>
                         </Button>
-                        <!-- La palette : Popup (StaysOpen faux : un clic ailleurs
-                             ferme) + cadre arrondi + contenu. IsOpen lié TwoWay à
-                             IsDropDownOpen, comme avant. Pas de Width fixe (G2
-                             v53) : la largeur minimale est sur le cadre, la Popup
-                             s'élargit à son contenu. -->
+                        <!-- La palette : Popup StaysOpen vrai (triage run
+                             0f2d321, parité ComboBox natif) : la capture
+                             souris est tenue par le contrôle (SubTree),
+                             qui recapture si elle tombe à null pendant
+                             les pompes et ferme si elle part hors
+                             sous-arbre — avec StaysOpen faux, le Popup
+                             capturait le PopupRoot et fermait dès que la
+                             capture le quittait, sans recapture de
+                             secours (MAX-03 ronde 29, HORM-09 ronde 177).
+                             Cadre arrondi + contenu. IsOpen lié TwoWay à
+                             IsDropDownOpen, comme avant. Pas de Width fixe
+                             (G2 v53) : la largeur minimale est sur le
+                             cadre, la Popup s'élargit à son contenu. -->
                         <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2"
-                               StaysOpen="False" AllowsTransparency="True"
+                               StaysOpen="True" AllowsTransparency="True"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                             <Border MinWidth="{Binding ActualWidth, ElementName=PART_FieldGrid}"
                                     BorderThickness="{TemplateBinding DropdownBorderThickness}">

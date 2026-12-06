@@ -179,8 +179,16 @@
                                 </Canvas>
                             </Button>
                         </Grid>
-                        <!-- Sélecteur d'heure : Popup (StaysOpen faux : un
-                             clic ailleurs ferme) + cadre arrondi + une
+                        <!-- Sélecteur d'heure : Popup StaysOpen vrai
+                             (triage run 0f2d321, parité ComboBox natif,
+                             même correctif que ColorPickerCustom) : la
+                             capture souris est tenue par le contrôle
+                             (SubTree), qui recapture si elle tombe à
+                             null pendant les pompes et ferme si elle
+                             part hors sous-arbre — avec StaysOpen faux,
+                             le Popup capturait le PopupRoot et fermait
+                             dès que la capture le quittait, sans
+                             recapture de secours. Cadre arrondi + une
                              colonne par unité. IsOpen lié TwoWay à
                              IsDropDownOpen, comme avant. Sa largeur
                              n'est pas liée à celle du champ : le
@@ -188,7 +196,7 @@
                              colonnes Auto des sections masquées
                              retombent à 0. -->
                         <Popup x:Name="PART_TimePopup" Placement="Bottom" VerticalOffset="2"
-                               StaysOpen="False" AllowsTransparency="True"
+                               StaysOpen="True" AllowsTransparency="True"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                             <Border BorderBrush="#FFABADB3" BorderThickness="1"
                                     CornerRadius="{TemplateBinding CornerRadius}">

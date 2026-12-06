@@ -1073,6 +1073,12 @@ public class PasswordRevealCustom : Control
     /// retourne une copie indépendante — la modifier ou la
     /// disposer ne touche pas le mot de passe du contrôle.
     /// L'appelant possède la copie (using / Dispose).
+    /// Thread d'interface seulement (contrat, parité
+    /// PasswordBox natif) : lire un mot de passe depuis un
+    /// thread d'arrière-plan lève InvalidOperationException
+    /// (VerifyAccess), comme le natif — seul Clear() est
+    /// renvoyé (TPL-10), car il ne transporte aucune valeur
+    /// sensible vers l'appelant.
     /// </summary>
     public SecureString SecurePassword
     {
@@ -1087,9 +1093,19 @@ public class PasswordRevealCustom : Control
     /// Vide le mot de passe (les deux champs internes inclus,
     /// historique d'annulation du champ clair compris), comme
     /// PasswordBox.Clear(). Lève PasswordChanged si le champ
-    /// n'était pas déjà vide.
+    /// n'était pas déjà vide. Appelable depuis n'importe
+    /// quel thread (TPL-10) : renvoyé en synchrone sur le
+    /// thread d'interface — les champs sont vidés et
+    /// PasswordChanged est levé avant le retour. (Password
+    /// et SecurePassword, eux, gardent l'affinité de thread
+    /// native : voir leurs documentations.)
     /// </summary>
     public void Clear()
+    {
+        RenvoiUI.Executer(this, ClearCore, "PasswordRevealCustom.Clear");
+    }
+
+    private void ClearCore()
     {
         VerifyAccess();
         _longueurPoseeBrute = 0;

@@ -1961,9 +1961,157 @@ public sealed class VieCollectionPartagee : ScenarioBase
         "jusqu'à stabilité : la rétention bornée du cadre expire, un abonnement fautif plafonne et le survivant est " +
         "nommé au journal). Resynchronisation vérifiée avant le comptage : mutation de la collection pendant le " +
         "détachement, ré-ajout, la sélection/le miroir reflètent le nouvel état (ComboBox, Segmented, TagBox). " +
-        "ListBoxCustom en témoin (chemin natif faible) et ListBox du cadre en témoin de parité (journalisé à part).";
+        "ListBoxCustom en témoin (chemin natif faible) et ListBox du cadre en témoin de parité (journalisé à part). " +
+        "Re-vérification INCC faible : suggestions SearchBox/AutoComplete resynchronisées à l'ouverture " +
+        "programmatique après détachement, sélection Segmented posée détachée sur un item ajouté hors arbre, " +
+        "Text ComboBox non éditable posé détaché, miroir TagBox sur mutation à compte net nul (Replace hors " +
+        "arbre), et collections hostiles — accesseur remove qui lève (le contrôle retiré reste collectable : " +
+        "le manager faible ne retient pas, la double livraison est dédupliquée côté TagBox) et accesseur add " +
+        "qui lève une fois (l'entrée du manager nettoyée laisse la source vivante au retour).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
     public override long SeuilLentMs => 15000;
+
+    // Collection INCC hostile : l'accesseur remove lève
+    // toujours (le délégué du manager faible reste sur la
+    // source à chaque désabonnement). IList pour les
+    // filets de compte et la matérialisation.
+    private sealed class CollectionRemoveHostile : System.Collections.IList,
+        System.Collections.Specialized.INotifyCollectionChanged
+    {
+        private readonly List<object?> _items = new();
+        private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _handlers;
+
+        public event System.Collections.Specialized.NotifyCollectionChangedEventHandler? CollectionChanged
+        {
+            add => _handlers += value;
+            remove => throw new InvalidOperationException("remove hostile (filet VIE-16)");
+        }
+
+        private void Lever(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+            => _handlers?.Invoke(this, e);
+
+        public int Add(object? value)
+        {
+            _items.Add(value);
+            Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                System.Collections.Specialized.NotifyCollectionChangedAction.Add, value, _items.Count - 1));
+            return _items.Count - 1;
+        }
+
+        public void Insert(int index, object? value)
+        {
+            _items.Insert(index, value);
+            Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                System.Collections.Specialized.NotifyCollectionChangedAction.Add, value, index));
+        }
+
+        public object? this[int index]
+        {
+            get => _items[index];
+            set
+            {
+                object? ancien = _items[index];
+                _items[index] = value;
+                Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                    System.Collections.Specialized.NotifyCollectionChangedAction.Replace, value, ancien, index));
+            }
+        }
+
+        public int Count => _items.Count;
+        public bool IsReadOnly => false;
+        public bool IsFixedSize => false;
+        public bool IsSynchronized => false;
+        public object SyncRoot => this;
+        public void Clear() { _items.Clear(); Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(System.Collections.Specialized.NotifyCollectionChangedAction.Reset)); }
+        public bool Contains(object? value) => _items.Contains(value);
+        public int IndexOf(object? value) => _items.IndexOf(value);
+        public void Remove(object? value) { int i = _items.IndexOf(value); if (i >= 0) RemoveAt(i); }
+        public void RemoveAt(int index) { object? ancien = _items[index]; _items.RemoveAt(index); Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(System.Collections.Specialized.NotifyCollectionChangedAction.Remove, ancien, index)); }
+        public void CopyTo(Array array, int index) => ((System.Collections.ICollection)_items).CopyTo(array, index);
+        public System.Collections.IEnumerator GetEnumerator() => _items.GetEnumerator();
+    }
+
+    // Collection qui livre deux fois la même instance
+    // d'arguments par mutation (délégués du manager
+    // accumulés après des désabonnements hostiles).
+    private sealed class CollectionDoubleLivraison
+        : System.Collections.ObjectModel.ObservableCollection<string>
+    {
+        protected override void OnCollectionChanged(
+            System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            base.OnCollectionChanged(e);
+            base.OnCollectionChanged(e);
+        }
+    }
+
+    // Collection INCC hostile : l'accesseur add lève la
+    // première fois seulement (entrée du manager
+    // empoisonnée si le catch ne nettoie pas).
+    private sealed class CollectionAddHostileUneFois : System.Collections.IList,
+        System.Collections.Specialized.INotifyCollectionChanged
+    {
+        private readonly List<object?> _items = new();
+        private System.Collections.Specialized.NotifyCollectionChangedEventHandler? _handlers;
+        private bool _addLeve;
+
+        public event System.Collections.Specialized.NotifyCollectionChangedEventHandler? CollectionChanged
+        {
+            add
+            {
+                if (!_addLeve)
+                {
+                    _addLeve = true;
+                    throw new InvalidOperationException("add hostile une fois (filet VIE-16)");
+                }
+                _handlers += value;
+            }
+            remove => _handlers -= value;
+        }
+
+        private void Lever(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+            => _handlers?.Invoke(this, e);
+
+        public int Add(object? value)
+        {
+            _items.Add(value);
+            Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                System.Collections.Specialized.NotifyCollectionChangedAction.Add, value, _items.Count - 1));
+            return _items.Count - 1;
+        }
+
+        public void Insert(int index, object? value)
+        {
+            _items.Insert(index, value);
+            Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                System.Collections.Specialized.NotifyCollectionChangedAction.Add, value, index));
+        }
+
+        public object? this[int index]
+        {
+            get => _items[index];
+            set
+            {
+                object? ancien = _items[index];
+                _items[index] = value;
+                Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                    System.Collections.Specialized.NotifyCollectionChangedAction.Replace, value, ancien, index));
+            }
+        }
+
+        public int Count => _items.Count;
+        public bool IsReadOnly => false;
+        public bool IsFixedSize => false;
+        public bool IsSynchronized => false;
+        public object SyncRoot => this;
+        public void Clear() { _items.Clear(); Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(System.Collections.Specialized.NotifyCollectionChangedAction.Reset)); }
+        public bool Contains(object? value) => _items.Contains(value);
+        public int IndexOf(object? value) => _items.IndexOf(value);
+        public void Remove(object? value) { int i = _items.IndexOf(value); if (i >= 0) RemoveAt(i); }
+        public void RemoveAt(int index) { object? ancien = _items[index]; _items.RemoveAt(index); Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(System.Collections.Specialized.NotifyCollectionChangedAction.Remove, ancien, index)); }
+        public void CopyTo(Array array, int index) => ((System.Collections.ICollection)_items).CopyTo(array, index);
+        public System.Collections.IEnumerator GetEnumerator() => _items.GetEnumerator();
+    }
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -2038,6 +2186,174 @@ public sealed class VieCollectionPartagee : ScenarioBase
         ctx.Verifier(tagBox.TryAddTag("un"),
             "TagBox : miroir resynchronisé au Loaded (tag retiré hors arbre ré-ajoutable)");
 
+        // --- Resynchronisations re-vérification INCC faible ---
+
+        // SearchBox : ajout hors arbre, retour, ouverture
+        // programmatique — les suggestions affichées
+        // reflètent le nouvel état (avant : l'activation
+        // invalidait les caches sans lever SourceChangee,
+        // l'ouverture programmatique montrait la liste
+        // périmée).
+        panneau.Children.Remove(recherche);
+        await ctx.PomperAsync();
+        partagee.Add("Epsilon");
+        panneau.Children.Add(recherche);
+        await ctx.PomperAsync();
+        recherche.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        var suggestionsRecherche = recherche.Template?.FindName("PART_SuggestionListBox", recherche) as ListBox;
+        ctx.Verifier(suggestionsRecherche != null && suggestionsRecherche.Items.Count == partagee.Count,
+            $"SearchBox : {suggestionsRecherche?.Items.Count} suggestions à l'ouverture programmatique, attendu {partagee.Count} (resynchronisées au Loaded)");
+        recherche.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        // AutoComplete : même preuve.
+        panneau.Children.Remove(autoComplete);
+        await ctx.PomperAsync();
+        partagee.Add("Zêta");
+        panneau.Children.Add(autoComplete);
+        await ctx.PomperAsync();
+        autoComplete.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        var suggestionsAuto = autoComplete.Template?.FindName("PART_SuggestionListBox", autoComplete) as ListBox;
+        ctx.Verifier(suggestionsAuto != null && suggestionsAuto.Items.Count == partagee.Count,
+            $"AutoComplete : {suggestionsAuto?.Items.Count} suggestions à l'ouverture programmatique, attendu {partagee.Count} (resynchronisées au Loaded)");
+        autoComplete.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        // Segmented : sélection posée détachée sur un item
+        // ajouté hors arbre (item puis index) — la pose
+        // survit au retour (avant : rejetée contre les
+        // segments périmés, repli sur l'ancien segment).
+        panneau.Children.Remove(segmented);
+        await ctx.PomperAsync();
+        partagee.Add("Êta");
+        segmented.SelectedItem = "Êta";
+        panneau.Children.Add(segmented);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<object?>("Êta", segmented.SelectedItem,
+            "Segmented : SelectedItem posé détaché sur item ajouté hors arbre survit au retour");
+        panneau.Children.Remove(segmented);
+        await ctx.PomperAsync();
+        partagee.Add("Thêta");
+        segmented.SelectedIndex = partagee.Count - 1;
+        panneau.Children.Add(segmented);
+        await ctx.PomperAsync();
+        ctx.Verifier(segmented.SelectedIndex == partagee.Count - 1 && (string?)segmented.SelectedItem == "Thêta",
+            $"Segmented : SelectedIndex posé détaché survit au retour (index {segmented.SelectedIndex}/item {segmented.SelectedItem}, attendu {partagee.Count - 1}/Thêta)");
+
+        // ComboBox non éditable : Text posé détaché sur un
+        // item ajouté hors arbre — la demande survit au
+        // retour (avant : recherche dans le cache périmé,
+        // Text écrasé par RefreshDisplayText).
+        panneau.Children.Remove(combo);
+        await ctx.PomperAsync();
+        partagee.Add("Iota");
+        combo.Text = "Iota";
+        panneau.Children.Add(combo);
+        await ctx.PomperAsync();
+        ctx.Verifier((string?)combo.SelectedItem == "Iota" && combo.Text == "Iota",
+            $"ComboBox : Text posé détaché survit au retour (item {combo.SelectedItem}/Text {combo.Text}, attendu Iota/Iota)");
+
+        // TagBox : mutation hors arbre à compte net nul
+        // (Replace) — le miroir resynchronisé refuse le
+        // doublon présent et accepte le tag disparu (avant :
+        // le filet de compte laissait passer les deux).
+        panneau.Children.Remove(tagBox);
+        await ctx.PomperAsync();
+        partageeTags[0] = "deux";
+        panneau.Children.Add(tagBox);
+        await ctx.PomperAsync();
+        ctx.Verifier(!tagBox.TryAddTag("deux"),
+            "TagBox : tag présent par Replace hors arbre refusé en doublon (miroir resynchronisé)");
+        ctx.Verifier(tagBox.TryAddTag("un"),
+            "TagBox : tag disparu par Replace hors arbre ré-ajoutable (miroir resynchronisé)");
+
+        // Collection hostile remove : l'accesseur remove
+        // lève — le manager faible purge son entrée avant
+        // StopListening, le délégué du manager reste sur la
+        // source (double livraison dédupliquée côté
+        // TagBox) et le contrôle retiré reste collectable
+        // (un abonnement direct le retiendrait).
+        var hostileRemove = new CollectionRemoveHostile { "h1", "h2" };
+        var comboHostile = new ComboBoxCustom { Width = 200, ItemsSource = hostileRemove, SelectedIndex = 1 };
+        panneau.Children.Add(comboHostile);
+        await ctx.PomperAsync();
+        panneau.Children.Remove(comboHostile);
+        await ctx.PomperAsync();
+        hostileRemove.Insert(0, "h0");
+        panneau.Children.Add(comboHostile);
+        await ctx.PomperAsync();
+        ctx.Verifier(comboHostile.SelectedIndex == 2 && (string?)comboHostile.SelectedItem == "h2",
+            $"Hostile remove : resync au retour (index {comboHostile.SelectedIndex}/item {comboHostile.SelectedItem}, attendu 2/h2)");
+        var refHostile = new WeakReference<FrameworkElement>(comboHostile);
+        panneau.Children.Remove(comboHostile);
+        comboHostile = null!;
+        await ctx.PomperAsync();
+        await ctx.LibererSourisFocusAsync();
+        int vivantesHostile = await ctx.ForcerNettoyageJusquaStableAsync(
+            () => refHostile.TryGetTarget(out _) ? 1 : 0);
+        ctx.Verifier(vivantesHostile == 0,
+            "Hostile remove : ComboBox retiré collectable malgré l'accesseur remove qui lève (manager faible, aucun délégué fort source -> contrôle)");
+        ctx.Journal($"VIE-16 : hostile remove collectable (source hostile toujours vivante, {hostileRemove.Count} items).");
+
+        // Double livraison (TagBox) : la collection livre
+        // deux fois la même instance d'arguments par
+        // mutation — exactement ce que produisent les
+        // délégués du manager accumulés quand un accesseur
+        // remove hostile laisse le délégué sur la source à
+        // chaque désabonnement. Un Add ne lève
+        // TagsChanged qu'une fois (déduplication par
+        // instance d'arguments ; Tags est typé
+        // ObservableCollection<string>, l'hostilité passe
+        // donc par une sous-classe qui double la livraison).
+        var hostileTags = new CollectionDoubleLivraison { "t1" };
+        var tagHostile = new TagBoxCustom { Width = 240, Tags = hostileTags };
+        panneau.Children.Add(tagHostile);
+        await ctx.PomperAsync();
+        for (int cycle = 0; cycle < 2; cycle++)
+        {
+            panneau.Children.Remove(tagHostile);
+            await ctx.PomperAsync();
+            panneau.Children.Add(tagHostile);
+            await ctx.PomperAsync();
+        }
+        int tagsChanges = 0;
+        tagHostile.TagsChanged += (_, _) => tagsChanges++;
+        hostileTags.Add("t9");
+        await ctx.PomperAsync();
+        ctx.Verifier(tagsChanges == 1,
+            $"Double livraison TagBox : {tagsChanges} TagsChanged pour un Add livré deux fois, attendu 1 (déduplication par instance d'arguments)");
+        panneau.Children.Remove(tagHostile);
+        await ctx.PomperAsync();
+
+        // Collection hostile add (lève une fois) : l'entrée
+        // du manager nettoyée dans le catch laisse la
+        // source vivante — au retour, l'abonnement réussit
+        // et les mutations en direct suivent (avant :
+        // entrée vide empoisonnée, source muette pour
+        // toujours malgré la resync par scrutation).
+        var hostileAdd = new CollectionAddHostileUneFois { "p1", "p2" };
+        var comboPoison = new ComboBoxCustom { Width = 200, ItemsSource = hostileAdd, SelectedIndex = 1 };
+        panneau.Children.Add(comboPoison);
+        await ctx.PomperAsync();
+        panneau.Children.Remove(comboPoison);
+        await ctx.PomperAsync();
+        hostileAdd.Add("p9");
+        panneau.Children.Add(comboPoison);
+        await ctx.PomperAsync();
+        comboPoison.SelectedIndex = 2;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<object?>("p9", comboPoison.SelectedItem,
+            "Hostile add : resync au retour (item ajouté hors arbre sélectionnable)");
+        hostileAdd.Insert(0, "p0");
+        await ctx.PomperAsync();
+        ctx.Verifier(comboPoison.SelectedIndex == 3 && (string?)comboPoison.SelectedItem == "p9",
+            $"Hostile add : mutation en direct suivie après retour (index {comboPoison.SelectedIndex}/item {comboPoison.SelectedItem}, attendu 3/p9 — source vivante, entrée non empoisonnée)");
+        panneau.Children.Remove(comboPoison);
+        await ctx.PomperAsync();
+        ctx.Journal("VIE-16 (re-vérification) : suggestions resynchronisées, poses détachées survivent, miroir net-nul, hostiles remove/add tenus.");
+
         // --- Fuite : retrait définitif, collections toujours vivantes ---
         var refNative = new WeakReference<FrameworkElement>(listeNative);
         ctx.Zone.Children.Remove(panneau);
@@ -2051,6 +2367,14 @@ public sealed class VieCollectionPartagee : ScenarioBase
         listeNative = null!;
         panneau = null!;
         await ctx.PomperAsync();
+        // Libération souris/focus (triage run 0f2d321) :
+        // MouseDevice._mouseOver (référence forte, sources
+        // WPF) peut retenir le contrôle sous le curseur —
+        // sans libération, un survivant souris se confond
+        // avec une fuite d'abonnement. Le comptage ci-dessous
+        // porte sur l'état libéré ; les diagnostics de
+        // racine nomment le détenteur si un plateau persiste.
+        await ctx.LibererSourisFocusAsync();
         // Survivants nommés (triage run 507d5b1 : le journal
         // disait « 2 / 7 » sans nommer les 2 — impossible de
         // trancher l'abonnement fautif). L'ordre des
@@ -2093,6 +2417,60 @@ public sealed class VieCollectionPartagee : ScenarioBase
         bool pariteNative = vivantes > 0 && natifVivant && temoinVivant && !abonnementDirectSurvivant;
         if (pariteNative)
             ctx.Journal("VIE-16 : parité native (témoin natif vivant, aucun abonnement direct survivant) — rétention du cadre documentée, pas une fuite INCC");
+        // Bissection sur plateau (triage run 0f2d321 : Combo
+        // + ListCustom plafonnaient, natif mort — la chaîne
+        // fautive est chez nous mais son maillon exact doit
+        // être nommé par construction). Chaque variante
+        // réplique la condition racine (collection partagée
+        // VIVANTE pendant le comptage) et retire un maillon
+        // candidat : source détachée avant retrait (maillon
+        // vue/attache), ItemTemplate consommateur (maillon
+        // sélecteur gardé), ItemContainerStyle neutre
+        // (maillon bindings ancêtre du style de lignes).
+        // Journal seulement : le verdict reste le comptage
+        // principal ci-dessus.
+        if (vivantes > 0 && !pariteNative)
+        {
+            var variantes = new (string Nom, Func<FrameworkElement> Fabrique)[]
+            {
+                ("Combo seul (INCC partagée)", () => new ComboBoxCustom { Width = 200, ItemsSource = partagee, SelectedIndex = 0 }),
+                ("List seul (INCC partagée)", () => new ListBoxCustom { Width = 200, Height = 80, ItemsSource = partagee }),
+                ("List source détachée avant retrait", () => new ListBoxCustom { Width = 200, Height = 80, ItemsSource = partagee }),
+                ("List ItemTemplate consommateur", () => new ListBoxCustom
+                {
+                    Width = 200, Height = 80, ItemsSource = partagee,
+                    ItemTemplate = new DataTemplate { VisualTree = new FrameworkElementFactory(typeof(TextBlock)) }
+                }),
+                ("List ItemContainerStyle neutre", () => new ListBoxCustom
+                {
+                    Width = 200, Height = 80, ItemsSource = partagee,
+                    ItemContainerStyle = new Style(typeof(ListBoxItem))
+                }),
+                ("ListBox natif (INCC partagée)", () => new ListBox { Width = 200, Height = 80, ItemsSource = partagee }),
+            };
+            foreach (var (nomVariante, fabrique) in variantes)
+            {
+                var refsVariante = new List<WeakReference<FrameworkElement>>();
+                var controleVariante = fabrique();
+                refsVariante.Add(new WeakReference<FrameworkElement>(controleVariante));
+                ctx.Zone.Children.Add(controleVariante);
+                await ctx.PomperAsync();
+                controleVariante.UpdateLayout();
+                if (nomVariante.Contains("détachée") && controleVariante is ListBoxCustom listeDetachee)
+                    listeDetachee.ItemsSource = null;
+                ctx.Zone.Children.Remove(controleVariante);
+                controleVariante = null!;
+                await ctx.PomperAsync();
+                await ctx.LibererSourisFocusAsync();
+                ctx.MemoireApresCollecte();
+                int vivantesVariante = FabriqueStress.CompterVivantes(refsVariante);
+                if (vivantesVariante > 0)
+                    vivantesVariante = await ctx.ForcerNettoyageJusquaStableAsync(
+                        () => FabriqueStress.CompterVivantes(refsVariante), maxRondes: 4);
+                ctx.Journal($"Bissection VIE-16 [{nomVariante}] : {vivantesVariante} / 1 vivante(s) après stabilisation (collection partagée toujours vivante : {partagee.Count} items)");
+            }
+            ctx.Journal("Bissection VIE-16 : la variante qui survit désigne le maillon (source détachée morte = maillon vue/attache ; ItemTemplate mort = maillon sélecteur gardé ; style neutre mort = maillon bindings du style de lignes ; toutes vivantes = maillon hors ces trois familles).");
+        }
         ctx.Verifier(vivantes == 0 || pariteNative,
             $"{vivantes} contrôle(s) retenu(s) par une collection partagée après retrait + GC (abonnement INCC direct sans désabonnement Unloaded)");
     }

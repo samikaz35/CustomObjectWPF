@@ -1705,3 +1705,234 @@ pagination). Aucun GetHashCodeCore à surcharger :
 AutomationPeer ne définit pas de Core de hachage (le
 hachage de peer est l'identité d'objet) — le trou
 était le hachage d'ITEM du stockage, pas du peer.
+
+Addendum — traces Data VS (run 0f2d321, sortie VS de
+Samuel 2026-12-06 : Error 25 x469, Error 26 x548,
+Warning 40 en rafale, Error 5 x1) :
+
+- Error 25 (ContentTemplate + ContentTemplateSelector
+  sur conteneur) : le sélecteur gardé est retiré quand
+  un ItemTemplate consommateur est présent
+  (PrepareContentControl copie les deux sur chaque
+  conteneur ; ChooseTemplate donne priorité au
+  template, le sélecteur n'était jamais appelé — ses
+  bindings passent par le moteur de liaison, pas de
+  crash Measure). Présentateurs de contenu
+  (Button/Card/CheckBox/Radio/Toggle/Expander) et
+  en-têtes TabItem : surveillance par descripteur —
+  un ContentTemplate/HeaderTemplate posé après
+  OnApplyTemplate retire le sélecteur gardé, son
+  retrait le repose. Contenu sélectionné TabControl :
+  SelectedContentTemplateSelector gardé nettoyé quand
+  SelectedContentTemplate est posé.
+- Error 26 (ItemTemplateSelector ignoré pour TabItem
+  explicites) : le sélecteur gardé du TabControl
+  n'est posé que s'il sert aux conteneurs générés
+  (ItemsSource ou item non-TabItem), réévalué à
+  chaque OnItemsChanged ; les en-têtes explicites
+  restent gardés par onglet. Sous
+  DisplayMemberPath/ItemStringFormat le sélecteur
+  reste (parité native : le natif pose le sien et
+  trace pareil).
+- Warning 40 : le template gardé mode contenu liait
+  « DisplayMemberPath »/« ItemStringFormat » en
+  RelativeSource Self sur TextBlock/AccessText
+  (propriétés absentes -> trace par conteneur) ;
+  remplacés par des sources constantes vides.
+- Error 5 : DoubleToLeftMargin/RightMargin bornent
+  à >= 0 quand le paramètre « padding » est passé
+  (TextBlock.Padding rejette les Thickness négatifs ;
+  watermarks TextBox/AutoComplete/SearchBox) ; les
+  cibles Margin gardent les négatifs légitimes.
+- Nouveau scénario VAL-62 (275 scénarios) : écouteur
+  Trace sur DataBindingSource, zéro Error 5/25/26 et
+  Warning 40 sur les chemins couverts. Rapport
+  StressTest régénéré, README compteur 275. Aucun
+  changement de surface publique.
+
+[2026-12-06] Triage run 0f2d321 — VAL-08/L4B (ComboBoxCustom) :
+- VAL-08 : le détachement de la vue liste fermée est retiré. La vue
+  est rafraîchie synchroniquement au remplacement de source (vue
+  cohérente : le compte muté en silence laissait générateur et
+  ItemCollection sur un état périmé ; pompe 57 540 ms et
+  ArgumentOutOfRange InsertContainer à l'ouverture au run
+  0f2d321). Changements incrémentaux liste fermée : Refresh
+  différé à l'ouverture (compte vivant via InternalList,
+  L4B-04 sans quadratique). Aucun conteneur liste fermée : la
+  liste interne vit dans un Popup fermé, jamais mesurée.
+  PART_ListBox compte ses items liste fermée (L4B-01).
+- Défilement d'ouverture différé à DispatcherPriority.Loaded :
+  ScrollIntoView(49999) synchrone dans Popup.Opened forçait le
+  générateur avant le viewport du VirtualizingStackPanel
+  (InsertContainer).
+- L4B-01/02/06 : le filtre ne se ré-applique à l'ouverture que
+  si le texte a été posé liste fermée (_textePoseFerme, posé par
+  OnTextChangedInternal fermé, effacé à la fermeture) — le texte
+  restant après une fermeture filtrante ne ré-applique plus le
+  filtre retiré par ClearFilter.
+- Filet VAL-08 : pompe décomposée Render/Background, état
+  journalisé (ouvert, compte fermé, conteneurs), compte fermé
+  50 000 asserté.
+
+[2026-12-06] Triage run 0f2d321 — TPL-10 (crash cross-thread) :
+- Cause : AddTagsFromText appelé depuis Task.Run touchait
+  des DependencyProperty (Tags/AllowDuplicates/MaxTags)
+  hors thread UI : InvalidOperationException VerifyAccess
+  dès TryAddTag (journal 20261206-084834, TPL-10 CRASH).
+- Correctif : RenvoiUI (HelpersInternes) — renvoi synchrone
+  Dispatcher.Invoke (jamais BeginInvoke : les retours sont
+  ceux du vrai travail), exécution directe sur thread UI,
+  repli documenté si Dispatcher en arrêt (faux/0/null/aucun
+  effet + TraceWarning). Points d'entrée renvoyés :
+  TagBoxCustom.TryAddTag/AddTagsFromText/RemoveTag (+
+  RemplacerTagsUIA du peer), DataHelper (Get/SetData,
+  Get/Set/Remove/ClearDataValues, HasDataValue, GetAllData,
+  FindByData/FindByDataName), RichTextBoxCustom
+  Undo/Redo/SelectAll/ClearFormatting/FindNext/FindPrevious,
+  PasswordBoxCustom.Clear, PasswordRevealCustom.Clear,
+  ThemeManager Register/Unregister/Apply/CloneTheme,
+  NeonHelper.ApplyEffect, BadgeHelper.UpdateBadge/
+  PositionBadge/PositionBadgeInline,
+  WheelScrollHelper.FindInnerScrollViewer. Corps UI en
+  méthodes *Core ; appelants internes UI inchangés.
+- Contrats documentés (pas de renvoi) : setters DP
+  (affinité native), Password/SecurePassword (parité
+  PasswordBox natif, valeur sensible), Tags direct
+  (collection : thread UI), Toast.Show déjà BeginInvoke
+  (T9), ScrollInnerList (événement molette UI),
+  BadgeHelper.CreateBadge (fabrique), MarkdownRenderer
+  (déjà documenté), peers UIA (le cadre UIA appelle sur
+  le thread UI), SilentUpdate (ThreadStatic documenté).
+  Limite assumée : Invoke synchrone bloque l'appelant —
+  attendre en await, jamais Wait/Result sur la tâche qui
+  appelle (même contrat que tout Dispatcher.Invoke hôte).
+- Filets : TPL-10 (retours compte/vrai-faux + pastilles
+  après pompage), PERSO-12 (DataHelper Set/Get/Remove/
+  FindByData arrière-plan), TXT-05 (FindNext/SelectAll/
+  ClearFormatting/Undo/Redo), SEC-16 (Clear x2 +
+  PasswordChanged), THM-01 (ApplyTheme/CloneTheme).
+  Extraction console : ancres *Core (extraire.py),
+  extractions régénérées (corps identiques).
+- Vérification : librairie 0 erreur (3 cibles),
+  StressTest 0 erreur, vérificateur VERT, console
+  302/302. Aucun changement de surface publique
+  (47 méthodes publiques, compteurs inchangés).
+
+[2026-12-06] Triage run 0f2d321 — TXT-05/MAX-04/SEC-25
+(RichTextBoxCustom) :
+- TXT-05 : le cache pointeur P1 de PointerVersIndex
+  réutilisait un pointeur d'avant la scission de Run
+  (formatage Gras) : la mutation imbriquée (e.Changes)
+  invalide maintenant la carte de recherche et le cache
+  pointeur même sous synchronisation. FindNext après
+  Gras exact (50, wrap 10).
+- MAX-04 : la restauration de la barre transitoire ne
+  partait jamais — la garde ReadLocalValue == Visible se
+  déclenchait sur notre propre SetCurrentValue. Détection
+  d'intervention consommateur par événement de changement
+  de valeur pendant la fenêtre transitoire (poses
+  marquées ignorées, Binding re-poussé depuis sa source),
+  restauration Loaded + repli Background : l'état stable
+  Auto est garanti.
+- SEC-25 : un collage dépassant la capacité du champ
+  plain (MaxLength, sélection remplacée déduite) ou le
+  plafond global est refusé en entier — le TextBox natif
+  tronquait silencieusement (1 000 001 caractères dans la
+  combo taille MaxLength=10 donnaient 10 caractères).
+
+[2026-12-06] Triage run 0f2d321 — HORM-09/MAX-03/VIE-16/
+MAX-07 (capture popups, abonnements faibles) :
+- ColorPicker/TimePicker : capture PopupRoot
+  StaysOpen=false perdue sans recapture (refermeture
+  seule MAX-03 ronde 29, HORM-09 ronde 177). Même patron
+  que ComboBoxCustom UIA-07 : StaysOpen=true, capture
+  SubTree tenue par le contrôle, recapture si elle tombe
+  à null, fermeture si elle part hors sous-arbre,
+  crochet de recapture après drag dans le contenu,
+  filet de resynchronisation DP/Popup. Échap et clic
+  extérieur ferment toujours (clic extérieur = capture
+  hors sous-arbre / MouseDown capturé sur le contrôle).
+- Nouveau scénario HORM-19 (276 scénarios, 30
+  dangereux) : 200 ouvertures en rafale ×2, état complet
+  journalisé à chaque échec.
+- VIE-16 : ComboBoxCustom survivait à la stabilisation
+  (témoin natif mort). Abonnements INCC consommateurs
+  passés en écouteurs faibles
+  (CollectionChangedEventManager) : ComboBox, Segmented,
+  TagBox, SuggestionFilterHelper (SearchBox/
+  AutoComplete) — la collection partagée ne retient plus
+  le contrôle retiré, resynchronisation au retour
+  inchangée. MAX-07 : même famille, stabilisation
+  discriminante conservée.
+- Harnais : une exception Dispatcher avant le Loaded de
+  la fenêtre principale écrit la pile au journal
+  (« DÉMARRAGE ÉCHOUÉ »), affiche un résumé puis termine
+  proprement — plus de processus invisible (run du
+  2026-12-06 08:06).
+
+[2026-12-06] Intégration du lot triage 0f2d321 :
+compteurs alignés 276 scénarios (30 dangereux),
+VAL-62 + HORM-19 attendus curés, rapports StressTest
+et MesFilms régénérés, gabarit régénéré (surlignage
+accumulé). Porte complète : build 3 cibles 0 erreur,
+console 306/306, vérificateur complet VERT.
+
+[2026-12-06] Re-vérification d'intégration (lot triage
+0f2d321) :
+- RenvoiUI : l'exception du travail UI est relancée
+  telle quelle (type et pile d'origine) au lieu d'être
+  avalée en repli si l'arrêt du Dispatcher commençait
+  concurremment ; doubles renvois DataHelper/
+  RemplacerTagsUIA éliminés (un renvoi par appel) ;
+  réentrance TagAdded : compteur de génération, delta
+  de pastilles périmé abandonné au profit d'un rebuild
+  (pastille après le champ corrigée, filet TPL-10).
+- Capture ColorPicker/TimePicker : discrimination
+  unique TraiterCapturePerdue (vol hors sous-arbre
+  pendant drag fermait/orphélinait), relâche de toute
+  capture du sous-arbre à la fermeture (drag en cours
+  inclus), exemption capture frère + réarmement
+  (phase simultanée HORM-09), recapture refusée si
+  déconnecté. TimePicker : Échap écouté aussi au champ
+  et au contrôle (focus revenu au champ : Échap fermait
+  rien). HORM-19 étendu (Échap réel, retrait d'arbre,
+  frères simultanés, vol pendant drag).
+- Sélecteur gardé : retrait avant propagation
+  TemplateBinding (OnContentTemplateChanged des
+  présentateurs + HeaderTemplate Expander) — le
+  descripteur arrivait après la trace Error 25 ;
+  TabControl : ItemsSource de TabItems ne reçoit plus
+  le sélecteur (Error 26), contenu sélectionné nettoyé
+  pendant la copie native, sélecteur consommateur
+  dynamique honoré sans changement de sélection.
+  VAL-62 étendu (poses dynamiques, sélections).
+  Résiduel assumé : HeaderTemplate dynamique sur
+  TabItem explicite trace Error 25 une fois (aucun
+  crochet pré-callback sur le TabItem natif).
+
+[2026-12-06] Re-vérification INCC faible + ComboBox :
+- Resync Loaded trouée aux 4 sites (abonnement hostile
+  raté, sélection/Text posés détachés, miroir TagBox
+  évadé par mutations à compte net nul, suggestions
+  périmées à l'activation) : re-dérivation de la source
+  + resync par scrutation au Loaded, SourceChangee à
+  l'activation. Manager faible : entrée empoisonnée
+  d'un add hostile nettoyée, raccourci même-instance,
+  garde d'émetteur et déduplication contre la double
+  livraison d'un remove hostile (parité native).
+  Durée de vie prouvée par les sources : singleton
+  WeakEventTable, aucun champ requis côté contrôle.
+- ComboBox fermé : Refresh par Add = 0, mais copie
+  d'ancien cache et balayages complets par Add
+  corrigés (résolution O(1)/O(tranche), delta d'index
+  par identité d'occurrence, rang de référence +
+  ancre au remplacement). Divergences documentées :
+  valeur en attente par propriété mutée découverte au
+  prochain balayage complet ; remplacement de doublon
+  même référence préserve le rang (perte inhérente).
+- Capture popup ComboBox : patron ColorPicker/
+  TimePicker adopté (TraiterCapturePerdue, exemption
+  frère + réarmement, relâche sous-arbre, crochet
+  drag scrollbar). HORM-19 étendu au ComboBox
+  (600 cycles, seuil Lent 200 s). Console 306/306
+  (4 tests incrémentaux + fuzz vs témoin Reset).

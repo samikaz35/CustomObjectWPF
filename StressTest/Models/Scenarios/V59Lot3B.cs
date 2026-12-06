@@ -605,17 +605,74 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal("TagBox : composition multi-caractères + pose directe découpées OK");
 
-        // Lot depuis un thread d'arrière-plan
-        // (re-vérification 2026-12-06) : AddTagsFromText
-        // hors thread UI — le suivi de lot lisait le
-        // panneau hors try (exception inter-thread) ; le
-        // renvoi UI doit livrer pastilles et champ.
-        await Task.Run(() => tb.AddTagsFromText("arriere,plan"));
+        // Lot depuis un thread d'arrière-plan (TPL-10,
+        // 2026-12-06) : AddTagsFromText / TryAddTag /
+        // RemoveTag hors thread UI — avant, le premier accès
+        // DependencyProperty levait InvalidOperationException
+        // (VerifyAccess, crash du run 0f2d321). Le renvoi
+        // synchrone doit livrer l'effet ET la valeur de
+        // retour du vrai travail : compte du lot, vrai/faux
+        // de l'ajout (doublon refusé) et du retrait (absent
+        // refusé), pastilles relues après pompage.
+        int ajoutesArrierePlan = await Task.Run(() => tb.AddTagsFromText("arriere,plan"));
+        ctx.VerifierEgal(2, ajoutesArrierePlan, "TagBox arrière-plan : AddTagsFromText rend le compte du lot");
+        bool ajouteArrierePlan = await Task.Run(() => tb.TryAddTag("thread"));
+        bool doublonArrierePlan = await Task.Run(() => tb.TryAddTag("thread"));
+        ctx.Verifier(ajouteArrierePlan && !doublonArrierePlan,
+            "TagBox arrière-plan : TryAddTag rend vrai (ajout) puis faux (doublon)");
         await ctx.PomperAsync();
-        ctx.Verifier(tb.Tags.SequenceEqual(new[] { "arriere", "plan" }),
-            $"TagBox arrière-plan : tags [{string.Join(", ", tb.Tags)}], attendu [arriere, plan]");
+        ctx.Verifier(tb.Tags.SequenceEqual(new[] { "arriere", "plan", "thread" }),
+            $"TagBox arrière-plan : tags [{string.Join(", ", tb.Tags)}], attendu [arriere, plan, thread]");
         ctx.VerifierEgal(tb.Tags.Count + 1, panneauTags.Children.Count,
             "TagBox arrière-plan : pastilles + champ dans le panneau");
+        bool retireArrierePlan = await Task.Run(() => tb.RemoveTag("thread"));
+        bool absentArrierePlan = await Task.Run(() => tb.RemoveTag("thread"));
+        ctx.Verifier(retireArrierePlan && !absentArrierePlan,
+            "TagBox arrière-plan : RemoveTag rend vrai (présent) puis faux (absent)");
+        await ctx.PomperAsync();
+        ctx.Verifier(tb.Tags.SequenceEqual(new[] { "arriere", "plan" }),
+            $"TagBox arrière-plan après retrait : tags [{string.Join(", ", tb.Tags)}], attendu [arriere, plan]");
+        ctx.VerifierEgal(tb.Tags.Count + 1, panneauTags.Children.Count,
+            "TagBox arrière-plan après retrait : pastilles + champ dans le panneau");
+        ctx.Journal("TagBox : arrière-plan (AddTagsFromText/TryAddTag/RemoveTag) sans crash, retours et effets prouvés");
+        while (tb.Tags.Count > 0) tb.RemoveTag(tb.Tags[0]);
+        saisie.Text = string.Empty;
+        await ctx.PomperAsync();
+        // Réentrance TagAdded (re-vérification intégration
+        // 2026-12-06) : un handler consommateur qui retire un
+        // tag antérieur pendant l'ajout rendait les indices
+        // du delta de pastilles périmés (pastille insérée
+        // après le champ, compte final pourtant juste). Le
+        // compteur de génération abandonne le delta et
+        // reconstruit : l'ordre des pastilles doit rester
+        // celui de Tags, champ en dernier.
+        tb.TryAddTag("un");
+        tb.TryAddTag("deux");
+        TagEventHandler retireUn = (_, e) =>
+        {
+            if (e.Tag == "trois") tb.RemoveTag("un");
+        };
+        tb.TagAdded += retireUn;
+        try
+        {
+            bool ajouteTrois = await Task.Run(() => tb.TryAddTag("trois"));
+            ctx.Verifier(ajouteTrois, "TagBox réentrance : TryAddTag(« trois ») arrière-plan refusé");
+        }
+        finally { tb.TagAdded -= retireUn; }
+        await ctx.PomperAsync();
+        ctx.Verifier(tb.Tags.SequenceEqual(new[] { "deux", "trois" }),
+            $"TagBox réentrance : tags [{string.Join(", ", tb.Tags)}], attendu [deux, trois]");
+        var textesPastilles = new List<string>();
+        for (int i = 0; i < panneauTags.Children.Count - 1; i++)
+        {
+            TextBlock? blocTexte = ValAide.TrouverTous<TextBlock>(panneauTags.Children[i]).FirstOrDefault();
+            textesPastilles.Add(blocTexte?.Text ?? "?");
+        }
+        ctx.Verifier(textesPastilles.SequenceEqual(new[] { "deux", "trois" }),
+            $"TagBox réentrance : pastilles [{string.Join(", ", textesPastilles)}], attendu [deux, trois] (champ en dernier)");
+        ctx.Verifier(ReferenceEquals(panneauTags.Children[panneauTags.Children.Count - 1], saisie),
+            "TagBox réentrance : le champ de saisie n'est plus le dernier enfant du panneau");
+        ctx.Journal("TagBox : réentrance TagAdded (retrait pendant ajout arrière-plan) — pastilles dans l'ordre, champ en dernier");
         while (tb.Tags.Count > 0) tb.RemoveTag(tb.Tags[0]);
         saisie.Text = string.Empty;
         await ctx.PomperAsync();

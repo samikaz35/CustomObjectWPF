@@ -1548,6 +1548,29 @@ public sealed class Sec16PasswordBoxLimites : ScenarioBase
             "Au masquage, le TextBox interne ne doit plus retenir le texte clair (v59, lot 3).");
         ctx.Verifier(reveal.Strength >= PasswordStrength.Good,
             $"Mot de passe de 11 car. / 4 types : force au moins Good attendue, obtenu {reveal.Strength}.");
+
+        // Arrière-plan (TPL-10, 2026-12-06) : Clear() hors
+        // thread UI — avant, VerifyAccess levait
+        // InvalidOperationException. Le renvoi synchrone
+        // doit vider les champs (relus après pompage) et
+        // lever PasswordChanged avant le retour.
+        int changementsArrierePlan = 0;
+        RoutedEventHandler compteurArrierePlan = (_, _) => changementsArrierePlan++;
+        pwd.PasswordChanged += compteurArrierePlan;
+        try
+        {
+            await Task.Run(() => pwd.Clear());
+            await ctx.PomperAsync();
+            ctx.Verifier(pwd.Password.Length == 0 && interne.Password.Length == 0,
+                $"Clear arrière-plan PasswordBox : propriété {pwd.Password.Length} car., interne {interne.Password.Length} car., attendu 0/0");
+            ctx.Verifier(changementsArrierePlan >= 1, "Clear arrière-plan PasswordBox : PasswordChanged non levé");
+        }
+        finally { pwd.PasswordChanged -= compteurArrierePlan; }
+        await Task.Run(() => reveal.Clear());
+        await ctx.PomperAsync();
+        ctx.Verifier(reveal.Password.Length == 0,
+            $"Clear arrière-plan PasswordReveal : {reveal.Password.Length} car., attendu 0");
+        ctx.Journal("PasswordBox/Reveal : Clear() arrière-plan sans crash, champs vidés et événement prouvés");
     }
 }
 

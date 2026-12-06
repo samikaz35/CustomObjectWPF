@@ -1111,7 +1111,8 @@ public sealed class Perso12DataHelperPersonnalisation : ScenarioBase
     public override string Controle => "DataHelper";
     public override string Description =>
         "Data sur 200 éléments + FindByData (temps) ; handler DataChanged qui modifie Data (réentrance bornée) : " +
-        "aucun débordement de pile, état final cohérent, compteur d'imbrication exact.";
+        "aucun débordement de pile, état final cohérent, compteur d'imbrication exact. " +
+        "Appels DataHelper depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone, retours et effets prouvés.";
 
     // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
     // 4 920 ms). FindByData mesure 0 ms aux deux requêtes et
@@ -1185,6 +1186,30 @@ public sealed class Perso12DataHelperPersonnalisation : ScenarioBase
             ctx.VerifierEgal(avant, evenements, "Aucun événement (donc aucune boucle) quand la valeur ne change pas");
         }
         finally { DataHelper.DataChanged -= handler; }
+
+        // Arrière-plan (TPL-10, 2026-12-06) : SetDataValue /
+        // GetDataValue / RemoveDataValue / FindByData hors
+        // thread UI — avant, le premier GetValue/SetValue
+        // levait InvalidOperationException (VerifyAccess).
+        // Le renvoi synchrone doit livrer l'effet (relu sur
+        // le thread UI après pompage) ET la valeur de retour
+        // du vrai travail (valeur lue, vrai/faux du retrait,
+        // compte de la recherche).
+        DependencyObject zoneArrierePlan = ctx.Zone;
+        await Task.Run(() => DataHelper.SetDataValue(cible, "arriere", "plan"));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("plan", DataHelper.GetDataValue(cible, "arriere"),
+            "DataHelper arrière-plan : SetDataValue relu sur le thread UI");
+        string? reluArrierePlan = await Task.Run(() => DataHelper.GetDataValue(cible, "arriere"));
+        ctx.VerifierEgal("plan", reluArrierePlan, "DataHelper arrière-plan : GetDataValue rend la valeur");
+        bool retireArrierePlan = await Task.Run(() => DataHelper.RemoveDataValue(cible, "arriere"));
+        bool absentArrierePlan = await Task.Run(() => DataHelper.RemoveDataValue(cible, "arriere"));
+        ctx.Verifier(retireArrierePlan && !absentArrierePlan,
+            "DataHelper arrière-plan : RemoveDataValue rend vrai (présent) puis faux (absent)");
+        IReadOnlyList<DependencyObject> trouvesArrierePlan =
+            await Task.Run(() => DataHelper.FindByData(zoneArrierePlan, "groupe", "stress"));
+        ctx.VerifierEgal(200, trouvesArrierePlan.Count, "DataHelper arrière-plan : FindByData rend les 200 éléments");
+        ctx.Journal("DataHelper : arrière-plan (Set/Get/Remove/FindByData) sans crash, retours et effets prouvés");
     }
 }
 
@@ -1203,7 +1228,8 @@ public sealed class ThmThemesFournis : ScenarioBase
     public override string Description =>
         "Light/Dark/Green/Sunset présents au registre sans RegisterTheme ; ApplyTheme par nom met à jour " +
         "CurrentName, la ressource ThemeBackground et lève ThemeChanged ; UnregisterTheme refuse les " +
-        "thèmes fournis ; CloneTheme(\"Sunset\") modifié ne touche pas l'original.";
+        "thèmes fournis ; CloneTheme(\"Sunset\") modifié ne touche pas l'original. " +
+        "ApplyTheme/CloneTheme depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone prouvé.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1236,6 +1262,18 @@ public sealed class ThmThemesFournis : ScenarioBase
                 Color accentOriginal = (ThemeManager.Sunset.Accent as SolidColorBrush)?.Color ?? Colors.Transparent;
                 ctx.Verifier(accentOriginal != Colors.Magenta, "CloneTheme a muté le thème fourni Sunset");
             }
+            // Arrière-plan (TPL-10, 2026-12-06) : ApplyTheme /
+            // CloneTheme hors thread UI — renvoi synchrone sur
+            // le Dispatcher de l'application, retour du vrai
+            // travail (vrai, CurrentName à jour, copie non
+            // nulle), ThemeChanged levé sur le thread UI.
+            bool appliqueArrierePlan = await Task.Run(() => ThemeManager.ApplyTheme("Green"));
+            await ctx.PomperAsync();
+            ctx.Verifier(appliqueArrierePlan, "ApplyTheme arrière-plan : retour faux");
+            ctx.VerifierEgal("Green", ThemeManager.CurrentName, "ApplyTheme arrière-plan : CurrentName");
+            Theme? copieArrierePlan = await Task.Run(() => ThemeManager.CloneTheme("Dark"));
+            ctx.Verifier(copieArrierePlan != null, "CloneTheme arrière-plan : copie nulle");
+            ctx.Journal("ThemeManager : arrière-plan (ApplyTheme/CloneTheme) sans crash, retours prouvés");
         }
         finally
         {

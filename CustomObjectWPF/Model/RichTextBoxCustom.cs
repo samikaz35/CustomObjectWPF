@@ -1695,9 +1695,10 @@ public class RichTextBoxCustom : Control
         // le plafond ne s'appliquait jamais (même famille
         // que TPL-10, 2026-12-05). Même test que les
         // handlers de glisser-déposer ci-dessous.
-        if (!CibleTextePlain(e.OriginalSource)) return;
-        string? texte = LireTexteBrut(e.DataObject);
-        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        Controls.TextBox? champ = ChampTextePlain(e.OriginalSource);
+        if (champ == null) return;
+        if (CollagePlainRefuse(champ, LireTexteBrut(e.DataObject),
+                remplaceSelection: true))
         {
             e.CancelCommand();
         }
@@ -1717,9 +1718,10 @@ public class RichTextBoxCustom : Control
 
     private void DescendantTexte_PreviewDrop(object sender, DragEventArgs e)
     {
-        if (!CibleTextePlain(e.OriginalSource)) return;
-        string? texte = LireTexteBrut(e.Data);
-        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        Controls.TextBox? champ = ChampTextePlain(e.OriginalSource);
+        if (champ == null) return;
+        if (CollagePlainRefuse(champ, LireTexteBrut(e.Data),
+                remplaceSelection: false))
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;
@@ -1730,17 +1732,44 @@ public class RichTextBoxCustom : Control
     // (recherche, combo éditable, champ de bloc) plutôt qu'un
     // RichTextBox ou une zone non texte.
     private static bool CibleTextePlain(object? source)
+        => ChampTextePlain(source) != null;
+
+    // TextBox plain visé par l'événement, ou null (RichTextBox
+    // ou zone non texte) : même remontée que CibleTextePlain,
+    // mais rend le champ pour appliquer son plafond propre.
+    private static Controls.TextBox? ChampTextePlain(object? source)
     {
         DependencyObject? courant = source as DependencyObject;
         while (courant != null)
         {
-            if (courant is Controls.TextBox) return true;
-            if (courant is TextBoxBase) return false;
+            if (courant is Controls.TextBox champ) return champ;
+            if (courant is TextBoxBase) return null;
             courant = courant is Visual || courant is Media.Media3D.Visual3D
                 ? VisualTreeHelper.GetParent(courant)
                 : LogicalTreeHelper.GetParent(courant);
         }
-        return false;
+        return null;
+    }
+
+    // Plafond des surfaces plain (SEC-25, run 0f2d321) : un
+    // collage/dépôt qui ferait dépasser la capacité du champ
+    // (MaxLength, sélection remplacée déduite au collage) ou
+    // le plafond global de texte est refusé en entier —
+    // rien n'est collé. Sans cette garde, le TextBox natif
+    // tronquait silencieusement à MaxLength : 1 000 001
+    // caractères collés dans la combo taille (MaxLength=10)
+    // donnaient « dddddddddd » au lieu d'un refus, et le
+    // plafond global (10 M) ne voyait rien.
+    private static bool CollagePlainRefuse(
+        Controls.TextBox champ, string? texte, bool remplaceSelection)
+    {
+        if (texte == null) return true;
+        if (texte.Length > PastePolicy.MaxTextChars) return true;
+        int max = champ.MaxLength;
+        if (max <= 0) return false;
+        long resultat = (long)champ.Text.Length + texte.Length
+            - (remplaceSelection ? champ.SelectionLength : 0);
+        return resultat > max;
     }
 
     #endregion
@@ -2913,6 +2942,13 @@ public class RichTextBoxCustom : Control
             {
                 _texteCache = null;
                 InvaliderCarteBords();
+                // Mutation imbriquée (formatage inclus) : la
+                // carte de recherche et le cache pointeur P1
+                // sont périmés même sous synchronisation —
+                // sans cette invalidation, PointerVersIndex
+                // réutilisait un pointeur d'avant la scission
+                // de Run (TXT-05).
+                InvaliderCarteRecherche();
                 _documentTexteBrut = false;
             }
             return;
@@ -3071,6 +3107,19 @@ public class RichTextBoxCustom : Control
             }
         }
         if (editionInterrompue) offsetChars = -1;
+        // Formatage seul passé par le chemin « texte modifié »
+        // (TXT-05, run 0f2d321) : TextChange.AddedLength compte
+        // des SYMBOLES — scinder un Run (Gras sur une partie)
+        // ajoute ElementEnd/ElementStart, donc texteModifie
+        // valait vrai alors qu'aucun caractère n'a bougé. La
+        // position de recherche était perdue et FindNext
+        // repartait du début (occurrence 10 re-trouvée au lieu
+        // de 50). Le texte relu fait foi : identique à
+        // l'ancien = formatage seul, la position est restaurée
+        // et LeverTextChanged(texteChange: false) ré-aligne la
+        // version d'occurrence sur la carte invalidée.
+        bool formatageSeul = t == ancienTexte;
+        if (formatageSeul) _positionRecherche = positionAvant;
         // Réconciliation (v56) : si la source du Binding TwoWay a
         // transformé la valeur pendant la remontée (setter qui
         // réécrit, ex. : tout en majuscules), Text diffère du
@@ -3100,7 +3149,7 @@ public class RichTextBoxCustom : Control
         }
         RefreshBarreOutils();
         if (MarkdownPreview) RendreApercu();
-        LeverTextChanged();
+        LeverTextChanged(texteChange: !formatageSeul);
     }
 
     // Compteurs après une frappe (v58) : CharacterCount suit Text
@@ -3197,7 +3246,18 @@ public class RichTextBoxCustom : Control
     // Selection.Select avec des pointeurs d'un autre
     // conteneur leve ArgumentException (ValidateAndThrow,
     // TextSelection.cs) ou tombe sur des pointeurs morts.
-    private void InvaliderCarteRecherche() => _carteVersion++;
+    private void InvaliderCarteRecherche()
+    {
+        _carteVersion++;
+        // Cache pointeur P1 : aucun pointeur d'une carte
+        // périmée ne survit à l'invalidation (défense en
+        // profondeur — la clé de version le rejetait déjà,
+        // mais un pointeur gardé après une scission de Run
+        // non invalidée résolvait des positions décalées).
+        _pointeurResolu = null;
+        _versionPointeurResolu = -1;
+        _documentPointeurResolu = null;
+    }
 
     // Fenêtre de remplacement piloté (UIA-08, round 5) : pendant
     // un remplacement de Document (ou une mutation de plage)
@@ -3625,27 +3685,68 @@ public class RichTextBoxCustom : Control
             ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
             : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
         if (scroll?.ComputedVerticalScrollBarVisibility == Visibility.Visible) return;
-        boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
-            ScrollBarVisibility.Visible);
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        // Restauration non aveugle, sans le piège ReadLocalValue
+        // (MAX-04, run 0f2d321) : l'ancienne garde lisait
+        // ReadLocalValue == Visible pour détecter un Visible
+        // posé par le consommateur — mais notre propre
+        // SetCurrentValue(Visible), sur une propriété dont la
+        // valeur de base locale est Auto (attribut XAML du
+        // template), rend aussi ReadLocalValue == Visible :
+        // la garde se déclenchait sur notre pose et la
+        // restauration n'avait jamais lieu. L'intervention du
+        // consommateur se détecte donc par l'événement de
+        // changement de valeur pendant la fenêtre transitoire
+        // (nos propres poses sont marquées et ignorées) ; un
+        // Binding est re-poussé depuis sa source.
+        bool interventionConsommateur = false;
+        bool poseParNous = false;
+        bool restaurationFaite = false;
+        DependencyPropertyDescriptor? descripteurBarre =
+            DependencyPropertyDescriptor.FromProperty(
+                ScrollViewer.VerticalScrollBarVisibilityProperty, boite.GetType());
+        EventHandler surChangementBarre = (_, _) =>
         {
+            if (!poseParNous) interventionConsommateur = true;
+        };
+        descripteurBarre?.AddValueChanged(boite, surChangementBarre);
+        poseParNous = true;
+        try
+        {
+            boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                ScrollBarVisibility.Visible);
+        }
+        finally { poseParNous = false; }
+
+        void RestaurerBarre()
+        {
+            if (restaurationFaite) return;
+            restaurationFaite = true;
+            descripteurBarre?.RemoveValueChanged(boite, surChangementBarre);
+            // Le consommateur a touché la propriété pendant la
+            // fenêtre (SetValue, SetCurrentValue, poussée de
+            // Binding) : sa valeur gagne, on ne restaure pas.
+            if (interventionConsommateur) return;
             if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Visible) return;
-            // Restauration non aveugle (re-vérification
-            // 2026-12-06) : notre pose est un SetCurrentValue
-            // (valeur de base intacte). Si le consommateur a
-            // posé Visible en valeur de base pendant la
-            // fenêtre transitoire (SetValue local ou source
-            // de Binding), on ne l'écrase pas en Auto : un
-            // Binding est re-poussé depuis sa source, une
-            // valeur locale Visible reste.
             var expression = BindingOperations.GetBindingExpressionBase(boite,
                 ScrollViewer.VerticalScrollBarVisibilityProperty);
             if (expression != null) { expression.UpdateTarget(); return; }
-            if (boite.ReadLocalValue(ScrollViewer.VerticalScrollBarVisibilityProperty)
-                is ScrollBarVisibility.Visible) return;
-            boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
-                ScrollBarVisibility.Auto);
-        });
+            poseParNous = true;
+            try
+            {
+                boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                    ScrollBarVisibility.Auto);
+            }
+            finally { poseParNous = false; }
+        }
+
+        // Loaded passe après le premier layout (Render) : la
+        // mesure froide a eu lieu à largeur finale. Repli
+        // Background : si le Loaded n'a pas restauré (boîte
+        // détachée/réattachée entre-temps, cycle manqué), la
+        // restauration part quand même — l'état stable Auto
+        // est garanti, jamais un Visible transitoire oublié.
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RestaurerBarre());
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => RestaurerBarre());
     }
 
     // Chemin Document (re-vérification 2026-12-06) : la
@@ -4579,22 +4680,22 @@ public class RichTextBoxCustom : Control
 
     #region Méthodes publiques
 
-    /// <summary>Undo().</summary>
+    /// <summary>Undo(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).</summary>
     public void Undo()
     {
-        _innerBox?.Undo();
+        RenvoiUI.Executer(this, () => _innerBox?.Undo(), "RichTextBoxCustom.Undo");
     }
 
-    /// <summary>Redo().</summary>
+    /// <summary>Redo(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).</summary>
     public void Redo()
     {
-        _innerBox?.Redo();
+        RenvoiUI.Executer(this, () => _innerBox?.Redo(), "RichTextBoxCustom.Redo");
     }
 
-    /// <summary>SelectAll().</summary>
+    /// <summary>SelectAll(). Appelable depuis n'importe quel thread : renvoyé en synchrone sur le thread d'interface (TPL-10).</summary>
     public void SelectAll()
     {
-        _innerBox?.SelectAll();
+        RenvoiUI.Executer(this, () => _innerBox?.SelectAll(), "RichTextBoxCustom.SelectAll");
     }
 
     /// <summary>
@@ -4602,9 +4703,16 @@ public class RichTextBoxCustom : Control
     /// d'insertion) : police, taille, gras, italique, soulignés,
     /// couleurs, surligneur — puis remet l'alignement à gauche.
     /// Les listes ne sont pas touchées (désactiver puces/numéros
-    /// se fait avec leurs boutons).
+    /// se fait avec leurs boutons). Appelable depuis
+    /// n'importe quel thread : renvoyé en synchrone sur le
+    /// thread d'interface (TPL-10).
     /// </summary>
     public void ClearFormatting()
+    {
+        RenvoiUI.Executer(this, ClearFormattingCore, "RichTextBoxCustom.ClearFormatting");
+    }
+
+    private void ClearFormattingCore()
     {
         // C1 (v53) : ApplyPropertyValue(..., DependencyProperty.UnsetValue)
         // plantait (ArgumentException : le type 'NamedObject' n'est pas
@@ -4657,20 +4765,26 @@ public class RichTextBoxCustom : Control
     /// aperçu Markdown, la recherche agit sur le texte rendu de
     /// l'aperçu (v58) ; sinon sur le texte de la zone d'édition.
     /// L'occurrence trouvée est ramenée dans la vue.
+    /// Appelable depuis n'importe quel thread : renvoyé en
+    /// synchrone sur le thread d'interface, le retour est
+    /// celui de la vraie recherche (TPL-10).
     /// </summary>
     public bool FindNext()
     {
-        return FindNextCore(focus: true);
+        return RenvoiUI.Executer(this, () => FindNextCore(focus: true), false, "RichTextBoxCustom.FindNext");
     }
 
     /// <summary>
     /// Sélectionne l'occurrence précédente de SearchText avant le
     /// curseur (retour à la fin en début de document). Insensible
     /// à la casse. Faux si SearchText est vide ou introuvable.
+    /// Appelable depuis n'importe quel thread : renvoyé en
+    /// synchrone sur le thread d'interface, le retour est
+    /// celui de la vraie recherche (TPL-10).
     /// </summary>
     public bool FindPrevious()
     {
-        return FindPreviousCore(focus: true);
+        return RenvoiUI.Executer(this, () => FindPreviousCore(focus: true), false, "RichTextBoxCustom.FindPrevious");
     }
 
     // Zone visée par la recherche (v58) : l'aperçu rendu en mode
@@ -6460,7 +6574,11 @@ public class RichTextBoxCustom : Control
                 return;
             }
             string? texte = LireTexteBrut(e.DataObject);
-            if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+            bool refuse = boite is Controls.TextBox champImbrique
+                ? CollagePlainRefuse(champImbrique, texte,
+                    remplaceSelection: true)
+                : texte == null || texte.Length > PastePolicy.MaxTextChars;
+            if (refuse)
             {
                 e.CancelCommand();
             }
@@ -7023,7 +7141,10 @@ public class RichTextBoxCustom : Control
     private void EditeurBloc_Pasting(object sender, DataObjectPastingEventArgs e)
     {
         string? texte = LireTexteBrut(e.DataObject);
-        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        bool refuse = sender is Controls.TextBox champ
+            ? CollagePlainRefuse(champ, texte, remplaceSelection: true)
+            : texte == null || texte.Length > PastePolicy.MaxTextChars;
+        if (refuse)
         {
             e.CancelCommand();
         }
@@ -7047,7 +7168,10 @@ public class RichTextBoxCustom : Control
     private void EditeurBloc_PreviewDrop(object sender, DragEventArgs e)
     {
         string? texte = LireTexteBrut(e.Data);
-        if (texte == null || texte.Length > PastePolicy.MaxTextChars)
+        bool refuse = sender is Controls.TextBox champ
+            ? CollagePlainRefuse(champ, texte, remplaceSelection: false)
+            : texte == null || texte.Length > PastePolicy.MaxTextChars;
+        if (refuse)
         {
             e.Effects = DragDropEffects.None;
             e.Handled = true;

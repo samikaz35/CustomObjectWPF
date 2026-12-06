@@ -74,7 +74,7 @@
                                        FontSize="{TemplateBinding FontSize}">
                                 <TextBlock.Padding>
                                     <Binding Path="Padding.Left" RelativeSource="{RelativeSource TemplatedParent}"
-                                             Converter="{StaticResource DoubleToLeftMargin}"/>
+                                             Converter="{StaticResource DoubleToLeftMargin}" ConverterParameter="padding"/>
                                 </TextBlock.Padding>
                             </TextBlock>
                             <ScrollViewer x:Name="PART_ContentHost" Focusable="False"

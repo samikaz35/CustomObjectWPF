@@ -1663,27 +1663,47 @@ public sealed class ValComboItemsSource : ScenarioBase
         for (int i = 0; i < 50000; i++) gros.Add($"Item {i}");
         // Pose décomposée (2026-12-05, VAL-08 récidive) : la
         // pose synchrone (matérialisation + résolution) et la
-        // pompe de layout sont chronométrées séparément — au
-        // run 507d5b1, la pose totale valait 90 519 ms alors
-        // que l'ouverture virtualisée valait 511 ms : le coût
-        // vivait dans la pompe (génération/mesure liste
-        // fermée), pas dans la matérialisation. Le correctif
-        // détache la vue de la liste interne liste fermée :
-        // la pompe ne doit plus générer aucun conteneur, ce
-        // que le comptage ci-dessous prouve directement.
+        // pompe sont chronométrées séparément — au run
+        // 507d5b1, la pose totale valait 90 519 ms alors que
+        // l'ouverture virtualisée valait 511 ms ; au run
+        // 0f2d321, le détachement de la vue laissait encore
+        // une pompe de 57 540 ms (conteneurs 0) et
+        // l'ouverture levait ArgumentOutOfRange dans
+        // InsertContainer. Correctif : Refresh synchrone au
+        // remplacement (vue cohérente, aucun conteneur liste
+        // fermée : Popup fermé jamais mesuré), défilement
+        // d'ouverture différé à Loaded. La pompe décomposée
+        // Render/Background ci-dessous nomme le coût restant
+        // s'il en reste un.
         long dureePoseSync = ctx.Chronometrer("Pose synchrone 50000 items", () =>
         {
             combo.ItemsSource = gros;
         });
-        long dureePosePompe = await ctx.ChronometrerAsync("Pompe après pose 50000 items", async () =>
+        // Pompe décomposée (VAL-08, run 0f2d321 : pompe 57 540 ms
+        // malgré le détachement, conteneurs 0) : l'étape Render
+        // isole le layout/génération, l'étape Background le
+        // travail différé (bindings, callbacks). L'état
+        // (ouvert, conteneurs, compte fermé) est journalisé à
+        // chaque étape pour nommer le coût au prochain run.
+        ListBox? listeFermee = ValAide.Partie<ListBox>(combo, "PART_ListBox");
+        ctx.Journal($"Après pose sync : ouvert={combo.IsDropDownOpen}, liste interne={(listeFermee == null ? -1 : listeFermee.Items.Count)} items, conteneurs={CompterConteneursGeneres(combo)}");
+        long dureePompeRender = await ctx.ChronometrerAsync("Pompe Render après pose 50000 items", async () =>
+        {
+            await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+        });
+        ctx.Journal($"Après pompe Render : conteneurs={CompterConteneursGeneres(combo)}");
+        long dureePompeBackground = await ctx.ChronometrerAsync("Pompe Background après pose 50000 items", async () =>
         {
             await ctx.PomperAsync();
         });
+        long dureePosePompe = dureePompeRender + dureePompeBackground;
         long dureePose = dureePoseSync + dureePosePompe;
         int conteneursGeneres = CompterConteneursGeneres(combo);
         ctx.Journal($"Conteneurs générés liste fermée après pose : {conteneursGeneres}");
         Exiger(conteneursGeneres < 100,
             $"Pose 50000 liste fermée : {conteneursGeneres} conteneurs générés, attendu < 100 (aucune génération liste fermée, VAL-08)");
+        Exiger(listeFermee != null && listeFermee.Items.Count == 50000,
+            $"Pose 50000 liste fermée : liste interne {(listeFermee == null ? -1 : listeFermee.Items.Count)} items, attendu 50000 (vue attachée cohérente, L4B-01)");
         combo.SelectedIndex = 49999;
         await ctx.PomperAsync();
         Exiger(combo.SelectedIndex == 49999 && Equals(combo.SelectedItem, "Item 49999"),

@@ -139,6 +139,15 @@ public class ListBoxCustom : Controls.ListBox
     /// <inheritdoc/>
     protected override void OnItemTemplateChanged(DataTemplate oldItemTemplate, DataTemplate newItemTemplate)
     {
+        // Retrait/re-pose du sélecteur gardé selon le
+        // nouveau template (trace Error 25, 2026-12-06),
+        // avant la vérification : l'état
+        // « DisplayMemberPath actif + template retiré »
+        // retrouve son sélecteur gardé au lieu de lever
+        // sur un sélecteur null, et la base ne trace pas
+        // ItemTemplate + ItemTemplateSelector quand le
+        // template arrive.
+        TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
         TexteAfficheGarde.VerifierSourceTemplate(this);
         // Base sûre DMP vide (re-vérification 2026-12-06) :
         // CheckTemplateSource natif ne lève pas sans
@@ -928,9 +937,39 @@ public class ListBoxCustom : Controls.ListBox
         // un changement de chemin, template de ligne réappliqué
         // qui a remplacé la grille itemRoot...). PrepareContainer
         // couvre le cas normal ; ceci couvre les arrivées tardives.
-        // Le générateur vit aussi longtemps que le contrôle :
-        // abonnement unique au constructeur, rien à désabonner.
-        ItemContainerGenerator.StatusChanged += ItemContainerGenerator_StatusChanged;
+        // Abonnement lié à l'arbre (triage run 0f2d321, VIE-16 :
+        // ListBoxCustom plafonnait sur collection partagée
+        // vivante pendant que le ListBox natif mourait) :
+        // StatusChanged est abonné au Loaded et désabonné au
+        // Unloaded, comme les abonnements INCC de la famille —
+        // aucun délégué du graphe ItemsControl ne survit au
+        // retrait de l'arbre. Au Loaded, RefreshItemBadges
+        // répare les pastilles des conteneurs réalisés pendant
+        // le détachement (aucun en pratique : pas de génération
+        // hors arbre, mais le filet reste idempotent).
+        Loaded += OnLoadedAbonnerGenerateur;
+        Unloaded += OnUnloadedDesabonnerGenerateur;
+    }
+
+    private bool _generateurAbonne;
+
+    private void OnLoadedAbonnerGenerateur(object sender, RoutedEventArgs e)
+    {
+        if (!_generateurAbonne)
+        {
+            ItemContainerGenerator.StatusChanged += ItemContainerGenerator_StatusChanged;
+            _generateurAbonne = true;
+        }
+        RefreshItemBadges(relier: true);
+    }
+
+    private void OnUnloadedDesabonnerGenerateur(object sender, RoutedEventArgs e)
+    {
+        if (_generateurAbonne)
+        {
+            ItemContainerGenerator.StatusChanged -= ItemContainerGenerator_StatusChanged;
+            _generateurAbonne = false;
+        }
     }
 
     private void ItemContainerGenerator_StatusChanged(object? sender, EventArgs e)
@@ -1954,7 +1993,10 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             if (peerBase != null)
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
-            return peerBase;
+            // Base : jamais null pour un item non null
+            // (contrat ItemsControlAutomationPeer) ; les
+            // exceptions partent au catch ci-dessous.
+            return peerBase!;
         }
         catch
         {
@@ -2432,14 +2474,77 @@ internal static class TexteAfficheGarde
     // consommateur posé ensuite par le binding de template
     // ou par l'app gagne, et un contenu élément visuel
     // s'affiche lui-même via SelectTemplate -> null).
+    // Surveillance des présentateurs gardés : un
+    // ContentTemplate posé APRÈS OnApplyTemplate (binding
+    // de template évalué tard, pose dynamique de l'app)
+    // coexistait avec notre sélecteur local — trace Data
+    // Error 25 par présentateur (ExpanderCustom, sortie
+    // VS de Samuel 2026-12-06) et sélecteur ignoré. Le
+    // descripteur réapplique la règle à chaque
+    // changement : template présent -> sélecteur gardé
+    // retiré (le template gagne, comme le natif) ;
+    // template retiré -> sélecteur reposé. Handler
+    // statique + ConditionalWeakTable : aucune rétention
+    // du présentateur.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ContentPresenter, object>
+        _presentateursSurveilles = new();
+
     internal static void PoserSelecteurContenuGarde(ContentPresenter? presentateur)
     {
         if (presentateur == null) return;
-        if (presentateur.ContentTemplate != null
-            || presentateur.ContentTemplateSelector != null)
+        if (!_presentateursSurveilles.TryGetValue(presentateur, out _))
+        {
+            _presentateursSurveilles.Add(presentateur, new object());
+            DependencyPropertyDescriptor.FromProperty(
+                ContentPresenter.ContentTemplateProperty, typeof(ContentPresenter))
+                ?.AddValueChanged(presentateur, SurChangementTemplateContenu);
+            DependencyPropertyDescriptor.FromProperty(
+                ContentPresenter.ContentTemplateSelectorProperty, typeof(ContentPresenter))
+                ?.AddValueChanged(presentateur, SurChangementTemplateContenu);
+        }
+        AppliquerSelecteurContenu(presentateur);
+    }
+
+    private static void SurChangementTemplateContenu(object? sender, EventArgs e)
+    {
+        if (sender is ContentPresenter presentateur)
+            AppliquerSelecteurContenu(presentateur);
+    }
+
+    // Retrait préventif du gardé avant l'arrivée d'un
+    // ContentTemplate consommateur (re-vérification
+    // 2026-12-06, VAL-62 bloc Button) : le descripteur
+    // ci-dessus ne retire le gardé qu'APRÈS le callback
+    // natif du présentateur, qui trace Error 25 dès que
+    // template et sélecteur coexistent — une trace par
+    // pose dynamique de ContentTemplate. Les contrôles
+    // appellent ce retrait depuis leur
+    // OnContentTemplateChanged (callback du contrôle,
+    // avant la propagation du TemplateBinding vers le
+    // présentateur) : le template arrive sur un
+    // présentateur sans sélecteur, zéro trace. La
+    // repose au retrait du template reste au
+    // descripteur (après propagation, sinon le repose
+    // tracerait à son tour).
+    internal static void RetirerGardeAvantTemplate(ContentPresenter? presentateur)
+    {
+        if (presentateur?.ContentTemplateSelector is SelecteurTexteAfficheGarde)
+            presentateur.SetCurrentValue(
+                ContentPresenter.ContentTemplateSelectorProperty, null);
+    }
+
+    private static void AppliquerSelecteurContenu(ContentPresenter presentateur)
+    {
+        if (presentateur.ContentTemplate != null)
+        {
+            if (presentateur.ContentTemplateSelector is SelecteurTexteAfficheGarde)
+                presentateur.SetCurrentValue(
+                    ContentPresenter.ContentTemplateSelectorProperty, null);
             return;
-        presentateur.SetCurrentValue(
-            ContentPresenter.ContentTemplateSelectorProperty, SelecteurContenu);
+        }
+        if (presentateur.ContentTemplateSelector == null)
+            presentateur.SetCurrentValue(
+                ContentPresenter.ContentTemplateSelectorProperty, SelecteurContenu);
     }
 
     // En-tête d'onglet (TPL-05) : PrepareHeaderedContent-
@@ -2449,10 +2554,60 @@ internal static class TexteAfficheGarde
     // hostile passait alors par le DefaultTemplate sans
     // garde. Pose le sélecteur gardé quand l'app n'a posé
     // ni HeaderTemplate ni HeaderTemplateSelector.
+    // Surveillance des en-têtes gardés : même logique que
+    // les présentateurs de contenu — un HeaderTemplate
+    // posé après PrepareContainer coexisterait avec
+    // notre sélecteur (Error 25 sur le présentateur
+    // d'en-tête) ; le descripteur retire/repose le gardé
+    // à chaque changement. Le mode chemin est conservé
+    // par onglet (explicite = sans chemin, généré =
+    // avec chemin).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TabItem, System.Runtime.CompilerServices.StrongBox<bool>>
+        _ongletsSurveilles = new();
+
     internal static void PoserSelecteurEnTeteGarde(TabItem onglet, bool appliquerChemin)
     {
-        if (onglet.HeaderTemplate != null
-            || onglet.HeaderTemplateSelector != null)
+        if (!_ongletsSurveilles.TryGetValue(onglet, out var boite))
+        {
+            boite = new System.Runtime.CompilerServices.StrongBox<bool>(appliquerChemin);
+            _ongletsSurveilles.Add(onglet, boite);
+            DependencyPropertyDescriptor.FromProperty(
+                HeaderedContentControl.HeaderTemplateProperty, typeof(TabItem))
+                ?.AddValueChanged(onglet, SurChangementTemplateEnTete);
+            DependencyPropertyDescriptor.FromProperty(
+                HeaderedContentControl.HeaderTemplateSelectorProperty, typeof(TabItem))
+                ?.AddValueChanged(onglet, SurChangementTemplateEnTete);
+        }
+        else
+        {
+            boite.Value = appliquerChemin;
+        }
+        AppliquerSelecteurEnTete(onglet, appliquerChemin);
+    }
+
+    private static void SurChangementTemplateEnTete(object? sender, EventArgs e)
+    {
+        if (sender is TabItem onglet
+            && _ongletsSurveilles.TryGetValue(onglet, out var boite))
+            AppliquerSelecteurEnTete(onglet, boite.Value);
+    }
+
+    private static void AppliquerSelecteurEnTete(TabItem onglet, bool appliquerChemin)
+    {
+        if (onglet.HeaderTemplate != null)
+        {
+            // Template d'en-tête consommateur : le sélecteur
+            // gardé propagé par PrepareHeaderedContentControl
+            // ferait tracer « HeaderTemplate/
+            // HeaderTemplateSelector » (Error 25) et ne
+            // serait jamais appelé (le template gagne) —
+            // le retirer, même logique que ItemTemplate.
+            if (onglet.HeaderTemplateSelector is SelecteurTexteAfficheGarde)
+                onglet.SetCurrentValue(
+                    HeaderedContentControl.HeaderTemplateSelectorProperty, null);
+            return;
+        }
+        if (onglet.HeaderTemplateSelector != null)
             return;
         // TabItem explicite (re-vérification 2026-12-06) :
         // le natif ignore DisplayMemberPath pour les
@@ -2626,7 +2781,7 @@ internal static class TexteAfficheGarde
             controle.Loaded -= NettoyerSelecteurSiDesign;
             controle.Loaded += NettoyerSelecteurSiDesign;
         }
-        // Le sélecteur gardé est posé TOUJOURS (renfort
+        // Le sélecteur gardé est posé par défaut (renfort
         // round 5, TPL-05) : sans lui, un item dont le
         // ToString lève casse le layout (ContentPresenter
         // nu appelle ToString) et les conteneurs ne se
@@ -2635,6 +2790,33 @@ internal static class TexteAfficheGarde
         // consommateur ou un item FrameworkElement doit
         // gagner (voir SelectTemplate), et un sélecteur
         // consommateur n'est jamais écrasé.
+        // Exception (trace VS Error 25, 2026-12-06) : quand
+        // un ItemTemplate consommateur est présent, le
+        // sélecteur interne est retiré. ChooseTemplate
+        // donne priorité au template et n'appelle jamais
+        // le sélecteur, mais Helper.CheckTemplateAnd-
+        // TemplateSelector trace dès que les deux DP sont
+        // posés en valeurs locales — PrepareContentControl
+        // copie ItemTemplate + ItemTemplateSelector sur
+        // chaque conteneur, donc une trace par conteneur
+        // généré pour tout consommateur avec ItemTemplate.
+        // Le template explicite rend le sélecteur inutile :
+        // ses bindings passent par le moteur de liaison
+        // (exceptions attrapées et tracées, pas de crash
+        // Measure), et le sélecteur est reposé dès que le
+        // template disparaît (OnItemTemplateChanged).
+        // TabControl exclu : ItemTemplate y template le
+        // contenu sélectionné, mais les en-têtes lisent
+        // ItemTemplateSelector (copié en
+        // HeaderTemplateSelector) — retirer le sélecteur
+        // casserait la garde des en-têtes hostiles ; la
+        // trace du contenu sélectionné est traitée dans
+        // TabControlCustom. État refusé DisplayMemberPath
+        // + ItemTemplate local : le natif laisse son
+        // sélecteur DisplayMember en place après son
+        // throw ; on garde le nôtre pour le même état
+        // final (trace = parité native d'une combinaison
+        // déjà interdite).
         // Pose du gardé en mode différé : l'affectation
         // déclenche OnItemTemplateSelectorChanged ->
         // VerifierSourceTemplate, qui lèverait sur un
@@ -2684,11 +2866,75 @@ internal static class TexteAfficheGarde
                 _echangesInternes.Remove(controle);
             }
         }
+        void RetirerSelecteurInterne()
+        {
+            if (_echangesInternes.Contains(controle))
+            {
+                controle.Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    () => MettreAJourSelecteur(controle, leverSiInterdit: false));
+                return;
+            }
+            _echangesInternes.Add(controle);
+            try
+            {
+                // SetCurrentValue : préserve un Binding
+                // consommateur sur ItemTemplateSelector
+                // (évalué null) comme la pose du gardé.
+                controle.SetCurrentValue(ItemsControl.ItemTemplateSelectorProperty, null);
+            }
+            finally
+            {
+                _echangesInternes.Remove(controle);
+            }
+        }
         {
             DataTemplateSelector? selecteurActuel = controle.ItemTemplateSelector;
-            if (selecteurActuel == null || EstSelecteurNatif(selecteurActuel)
-                || selecteurActuel is SelecteurTexteAfficheGarde)
+            bool selecteurInterne = selecteurActuel == null
+                || EstSelecteurNatif(selecteurActuel)
+                || selecteurActuel is SelecteurTexteAfficheGarde;
+            if (selecteurInterne)
             {
+                bool templatePresent = controle.ItemTemplate != null;
+                bool etatRefuseDmp = templatePresent
+                    && !string.IsNullOrEmpty(controle.DisplayMemberPath)
+                    && EstTemplateDefiniLocal(controle);
+                if (templatePresent && !etatRefuseDmp
+                    && controle is not Controls.TabControl)
+                {
+                    if (selecteurActuel != null)
+                        RetirerSelecteurInterne();
+                    return;
+                }
+                // Trace Data Error 26 (sortie VS de Samuel,
+                // 2026-12-06 : 548 occurrences) : le natif
+                // trace « ItemTemplate and
+                // ItemTemplateSelector are ignored for items
+                // already of the container type TabItem » dès
+                // qu'un sélecteur est posé sur un TabControl
+                // dont les items sont des TabItem explicites.
+                // Notre sélecteur est imposé par la
+                // librairie : il ne doit pas imposer ce spam
+                // à tout consommateur en TabItems explicites.
+                // Il ne sert qu'aux conteneurs générés
+                // (données) ; les en-têtes explicites sont
+                // gardés par PoserSelecteurEnTeteGarde.
+                // DisplayMemberPath/ItemStringFormat posés :
+                // le sélecteur reste (le natif pose le sien
+                // et trace pareil — parité, et
+                // VerifierSourceTemplate exige un sélecteur
+                // gardé/natif sous DisplayMemberPath).
+                // Réévalué à chaque changement d'items
+                // (TabControlCustom.OnItemsChanged).
+                if (controle is Controls.TabControl
+                    && string.IsNullOrEmpty(controle.DisplayMemberPath)
+                    && string.IsNullOrEmpty(controle.ItemStringFormat)
+                    && !SertConteneursGeneres(controle))
+                {
+                    if (selecteurActuel != null)
+                        RetirerSelecteurInterne();
+                    return;
+                }
                 PoserGarde();
                 return;
             }
@@ -2742,6 +2988,66 @@ internal static class TexteAfficheGarde
             || (local != null && local != DependencyProperty.UnsetValue
                 && local.GetType().Name == "ResourceReferenceExpression"
                 && local.GetType().Assembly == typeof(ItemsControl).Assembly);
+    }
+
+    // Le sélecteur gardé d'un TabControl ne sert qu'aux
+    // conteneurs générés depuis des données : au moins
+    // un item qui n'est pas déjà un TabItem. TabItems
+    // explicites seuls — Items directs ou ItemsSource
+    // de TabItems (re-vérification 2026-12-06 :
+    // l'ancien raccourci « ItemsSource posé = sert »
+    // imposait le sélecteur, donc Error 26, à tout
+    // consommateur en ItemsSource de TabItems) :
+    // aucun conteneur généré, le sélecteur ne ferait
+    // que tracer Error 26 (les en-têtes explicites
+    // passent par PoserSelecteurEnTeteGarde). Items
+    // reflète l'ItemsSource ; réévalué à chaque
+    // OnItemsChanged, un premier item de données
+    // repose le sélecteur.
+    private static bool SertConteneursGeneres(ItemsControl controle)
+    {
+        foreach (object item in controle.Items)
+            if (item is not Controls.TabItem)
+                return true;
+        return false;
+    }
+
+    // Exécute une mise à jour native qui copie
+    // ItemTemplateSelector vers le contenu sélectionné
+    // (TabControl.UpdateSelectedContentTemplate) sans
+    // laisser le gardé transiter quand un template de
+    // contenu le rendrait traçant (re-vérification
+    // 2026-12-06) : le nettoyage après coup
+    // (NettoyerSelecteurContenuSelectionne) arrivait
+    // après la propagation du binding vers le
+    // présentateur — Error 25 à chaque changement de
+    // sélection avec ItemTemplate. Le gardé est retiré
+    // le temps de l'appel (échange interne silencieux),
+    // puis reposé seulement s'il est toujours absent :
+    // un sélecteur consommateur posé par un handler
+    // synchrone pendant l'appel gagne et n'est jamais
+    // écrasé.
+    internal static void SansSelecteurGarde(ItemsControl controle, Action action)
+    {
+        if (controle.ItemTemplateSelector is not SelecteurTexteAfficheGarde)
+        {
+            action();
+            return;
+        }
+        _echangesInternes.Add(controle);
+        try
+        {
+            controle.SetCurrentValue(
+                ItemsControl.ItemTemplateSelectorProperty, null);
+            action();
+            if (controle.ItemTemplateSelector == null)
+                controle.SetCurrentValue(
+                    ItemsControl.ItemTemplateSelectorProperty, Selecteur);
+        }
+        finally
+        {
+            _echangesInternes.Remove(controle);
+        }
     }
 
     // Le sélecteur natif d'ItemsControl (type interne
@@ -2944,16 +3250,14 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         else
         {
             // Positions [1]/[2] gardées pour le convertisseur,
-            // valeurs Unset (le présentateur n'a ni
-            // DisplayMemberPath ni ItemStringFormat).
-            liaison.Bindings.Add(new Binding("DisplayMemberPath")
-            {
-                RelativeSource = new RelativeSource(RelativeSourceMode.Self)
-            });
-            liaison.Bindings.Add(new Binding("ItemStringFormat")
-            {
-                RelativeSource = new RelativeSource(RelativeSourceMode.Self)
-            });
+            // valeurs constantes vides (le présentateur n'a
+            // ni DisplayMemberPath ni ItemStringFormat).
+            // Source constante, pas un Path Self : un Path
+            // « DisplayMemberPath » sur TextBlock/AccessText
+            // trace Warning 40 à chaque conteneur (sortie
+            // VS de Samuel, 2026-12-06).
+            liaison.Bindings.Add(new Binding { Source = string.Empty });
+            liaison.Bindings.Add(new Binding { Source = string.Empty });
         }
         // Présentateurs de contenu (Button/Card/Expander...) :
         // pas d'ItemsControl ancêtre, le format vient du

@@ -862,40 +862,40 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
        "public static string? SerializeData(Dictionary<string, string> paires)")],
      None, "écrivain JSON v59 (Utf8JsonWriter manuel), verbatim sauf visibilité.", 4),
     ("corps", "DataHelper.cs",
-     "public static string? GetDataValue(DependencyObject element, string name)",
+     "private static string? GetDataValueCore(DependencyObject element, string name)",
      "    public static string? GetDataValue(string? data, string name)",
      [("ArgumentNullException.ThrowIfNull(element);\n", ""),
-      ("ParseData(GetData(element))", "ParseData(data)")],
+      ("ParseData(GetDataCore(element))", "ParseData(data)")],
      None,
      "corps de GetDataValue : la chaîne attachée (GetData(element)) devient le "
      "paramètre data ; le garde élément null est retiré (pas d'élément ici)."),
     ("corps", "DataHelper.cs",
-     "public static void SetDataValue(DependencyObject element, string name, string value)",
+     "private static void SetDataValueCore(DependencyObject element, string name, string value)",
      "    public static string? SetDataValue(string? data, string name, string? value)",
      [("ArgumentNullException.ThrowIfNull(element);\n", ""),
       ("if (string.IsNullOrWhiteSpace(name)) return;",
        "if (string.IsNullOrWhiteSpace(name)) return data;"),
       ("AvertirSiDataIllisible(element);\n", ""),
-      ("ParseData(GetData(element))", "ParseData(data)"),
-      ("SetData(element, SerializeData(paires));", "return SerializeData(paires);")],
+      ("ParseData(GetDataCore(element))", "ParseData(data)"),
+      ("SetDataCore(element, SerializeData(paires));", "return SerializeData(paires);")],
      None,
      "corps de SetDataValue : SetData(element, ...) -> retour de la nouvelle "
      "chaîne ; nom vide -> retourne data inchangée (l'original ne touche à rien)."),
     ("corps", "DataHelper.cs",
-     "public static bool RemoveDataValue(DependencyObject element, string name)",
+     "private static bool RemoveDataValueCore(DependencyObject element, string name)",
      "    public static bool RemoveDataValue(string? data, string name, out string? nouveauData)",
      [("ArgumentNullException.ThrowIfNull(element);", "nouveauData = data;"),
       ("AvertirSiDataIllisible(element);\n", ""),
-      ("ParseData(GetData(element))", "ParseData(data)"),
-      ("SetData(element, SerializeData(paires));", "nouveauData = SerializeData(paires);")],
+      ("ParseData(GetDataCore(element))", "ParseData(data)"),
+      ("SetDataCore(element, SerializeData(paires));", "nouveauData = SerializeData(paires);")],
      None,
      "corps de RemoveDataValue : SetData(element, ...) -> paramètre out "
      "nouveauData (inchangé quand le retour est faux, comme l'original)."),
     ("corps", "DataHelper.cs",
-     "public static bool HasDataValue(DependencyObject element, string name)",
+     "private static bool HasDataValueCore(DependencyObject element, string name)",
      "    public static bool HasDataValue(string? data, string name)",
      [("ArgumentNullException.ThrowIfNull(element);\n", ""),
-      ("ParseData(GetData(element))", "ParseData(data)")],
+      ("ParseData(GetDataCore(element))", "ParseData(data)")],
      None, "corps de HasDataValue : GetData(element) -> paramètre data."),
     ("corps", "DataHelper.cs",
      "private static void OnDataChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)",
@@ -1028,7 +1028,28 @@ travail("AutoComplete.g.cs",
       ("    internal static bool Correspond", "    public static bool Correspond"),
       ("    internal static bool EstProlongement", "    public static bool EstProlongement"),
       ("    internal static List<object?> MaterialiserSourceSure", "    public static List<object?> MaterialiserSourceSure"),
-      ("    internal List<object> Filtrer", "    public List<object> Filtrer")],
+      ("    internal List<object> Filtrer", "    public List<object> Filtrer"),
+      # Renvoi Dispatcher (re-vérification INCC faible) : hors
+      # extraction (console sans WPF) ; la garde d'émetteur et
+      # l'invalidation restent extraites et testées.
+      ("    private Dispatcher? _dispatcher;\n", ""),
+      ("        _dispatcher ??= Dispatcher.CurrentDispatcher;\n", ""),
+      ("        if (_dispatcher != null && !_dispatcher.CheckAccess())\n"
+       "        {\n"
+       "            try { _dispatcher.BeginInvoke(new Action(() => Source_CollectionChanged(sender, e))); }\n"
+       "            catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }\n"
+       "            return;\n"
+       "        }\n", ""),
+      # Manager faible WPF : hors extraction (console sans
+      # WindowsBase) — abonnement direct équivalent pour les
+      # tests d'invalidation (le manager est prouvé par les
+      # filets harnais VIE-16, pas par la console).
+      ("System.Collections.Specialized.CollectionChangedEventManager.AddHandler(\n                _observable, Source_CollectionChanged);",
+       "_observable.CollectionChanged += Source_CollectionChanged;"),
+      ("System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(\n                    _observable, Source_CollectionChanged);",
+       "_observable.CollectionChanged -= Source_CollectionChanged;"),
+      ("System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(\n                _observable, Source_CollectionChanged);",
+       "_observable.CollectionChanged -= Source_CollectionChanged;")],
      None,
      "SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité "
      "(internal -> public) ; caches de matérialisation/textes, filtrage "
@@ -1335,6 +1356,7 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic", "System.Text"], 
               "    private bool _rebuildEnAttente;\n"
               "    private readonly Dictionary<string, int> _miroirTags = new(StringComparer.Ordinal);\n"
               "    private int _miroirTotal;\n"
+              "    private bool _tagsAbonnee;\n"
               "    private void RebuildTags() { if (_suspensionsRebuild > 0) { _rebuildEnAttente = true; return; } NombreRebuilds++; }\n"
               "    // Fin de lot (SEC-18) : les lots du simulateur sont des\n"
               "    // ajouts en fin seulement (TryAddTag) — la sync\n"
@@ -1396,20 +1418,29 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic", "System.Text"], 
      None,
      "verbatim sauf visibilité (morceaux du collage bornés avant "
      "allocation, v59 lot 3B : candidat jamais matérialisé).", 4),
-    ("methode", "TagBoxCustom.cs", "public bool TryAddTag(string? texte)",
-     [("Tags.Add(tag);", "Tags.Add(tag); MiroirAjouter(tag); RebuildTags();")], None,
-     "verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : "
-     "simule le CollectionChanged réel (Tags_CollectionChanged met le "
-     "miroir à jour puis RebuildTags, suspendu pendant un lot v58).", 4),
-    ("methode", "TagBoxCustom.cs", "public int AddTagsFromText(string? texte)",
-     None, None, "verbatim (v58 : séparateurs , ; tabulation et retours, "
-     "rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : "
-     "plages bornées avant allocation via DecouperEnPlages).", 4),
-    ("methode", "TagBoxCustom.cs", "public bool RemoveTag(string tag)",
-     [("return Tags.Remove(tag);",
+    ("methode", "TagBoxCustom.cs", "private bool TryAddTagCore(string? texte)",
+     [("private bool TryAddTagCore(string? texte)", "public bool TryAddTag(string? texte)"),
+      ("Tags.Add(tag);", "Tags.Add(tag); MiroirAjouter(tag); RebuildTags();")], None,
+     "corps UI TryAddTagCore (TPL-10 : le TryAddTag public renvoie en "
+     "synchrone sur le Dispatcher ; le simulateur n'a pas de Dispatcher, "
+     "il extrait le corps UI) + MiroirAjouter(tag) et RebuildTags() après "
+     "l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged "
+     "met le miroir à jour puis RebuildTags, suspendu pendant un lot v58). "
+     "Le renvoi inter-thread est prouvé par le scénario harnais TPL-10.", 4),
+    ("methode", "TagBoxCustom.cs", "private int AddTagsFromTextCore(string? texte)",
+     [("private int AddTagsFromTextCore(string? texte)", "public int AddTagsFromText(string? texte)"),
+      ("TryAddTagCore(", "TryAddTag(")], None,
+     "corps UI AddTagsFromTextCore (TPL-10, même principe que TryAddTag) : "
+     "séparateurs , ; tabulation et retours, rebuild regroupé en lot ; "
+     "v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant "
+     "allocation via DecouperEnPlages.", 4),
+    ("methode", "TagBoxCustom.cs", "private bool RemoveTagCore(string tag)",
+     [("private bool RemoveTagCore(string tag)", "public bool RemoveTag(string tag)"),
+      ("return Tags.Remove(tag);",
        "bool retire = Tags.Remove(tag); if (retire) MiroirRetirer(tag); return retire;")],
      None,
-     "verbatim + MiroirRetirer(tag) quand le retrait réussit : simule "
+     "corps UI RemoveTagCore (TPL-10, même principe que TryAddTag) + "
+     "MiroirRetirer(tag) quand le retrait réussit : simule "
      "le CollectionChanged réel (v59, lot 2C).", 4),
     ("methode", "TagBoxCustom.cs",
      "internal static double AssainirEspacement(double valeur)",
@@ -1991,7 +2022,9 @@ travail("ComboBox.g.cs",
               "    private bool _sourceEchouee;\n"
               "    private SelectionRequestKind _pendingKind = SelectionRequestKind.None;\n"
               "    private object? _pendingItemOrValue;\n"
-              "    private int _pendingIndex;\n\n"
+              "    private int _pendingIndex;\n"
+              "    private bool _selectionAbsenteSansEgal;\n"
+              "    private bool _rebalayerValeurEnAttente;\n\n"
               "    public object? SelectedItem { get; private set; }\n"
               "    public int SelectedIndex { get; private set; } = -1;\n"
               "    public object? SelectedValue { get; private set; }\n"
@@ -2077,11 +2110,24 @@ travail("ComboBox.g.cs",
     ("corps", "ComboBoxCustom.cs",
      "private void OnItemsSourceChangedInternal(",
      "    public void RemplacerItems(System.Collections.IEnumerable? newSource)",
-     [("DesabonnerCollection();\n"
-       "        _observedCollection = newSource as INotifyCollectionChanged;\n"
+     [("        // Même collection reposée (re-vérification INCC faible :\n"
+       "        // Binding qui re-pousse la même instance, pose XAML\n"
+       "        // répétée) : garder l'abonnement tel quel au lieu du\n"
+       "        // cycle désabonner/réabonner — le cycle exposait la\n"
+       "        // double livraison du manager quand un accesseur remove\n"
+       "        // hostile lève (le délégué du manager reste sur la\n"
+       "        // source et le réabonnement en ajoute un second). La\n"
+       "        // re-matérialisation ci-dessous garde la sémantique de\n"
+       "        // reposée (rafraîchissement complet).\n"
+       "        INotifyCollectionChanged? nouvelleObservable = newSource as INotifyCollectionChanged;\n"
+       "        if (nouvelleObservable == null || !ReferenceEquals(nouvelleObservable, _observedCollection))\n"
+       "        {\n"
+       "            DesabonnerCollection();\n"
+       "            _observedCollection = nouvelleObservable;\n"
+       "        }\n"
        "        if (IsLoaded) AbonnerCollection();\n",
        ""),
-      ("RafraichirVueDediee();", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
+      ("RafraichirVueDediee(forcer: true);", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
       ("RefreshDisplayText();", "// RefreshDisplayText : affichage, hors extraction.")],
      None,
      "corps de OnItemsSourceChangedInternal : l'abonnement "
@@ -2095,12 +2141,49 @@ travail("ComboBox.g.cs",
     ("corps", "ComboBoxCustom.cs",
      "private void OnItemsCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)",
      "    public void ChangerCollectionIncrementale(NotifyCollectionChangedAction action, System.Collections.IList? newItems, System.Collections.IList? oldItems, int newStartingIndex, int oldStartingIndex, System.Collections.IEnumerable? newSource)",
-     [("_itemsCache, e.Action, e.NewItems, e.OldItems, e.NewStartingIndex, e.OldStartingIndex",
+     [("        // Renvoi sur le thread d'interface (re-vérification INCC\n"
+       "        // faible, harmonisation RA5.8 avec TagBoxCustom) : le\n"
+       "        // manager faible livre sur le thread qui lève\n"
+       "        // l'événement ; une collection synchronisée\n"
+       "        // (EnableCollectionSynchronization) mutée en\n"
+       "        // arrière-plan livrait ici hors thread — le cache (List\n"
+       "        // simple), la vue et les DP y levaient ou se\n"
+       "        // corrompaient. Le traitement est renvoyé en file\n"
+       "        // (l'ordre d'émission est préservé par la file du\n"
+       "        // Dispatcher).\n"
+       "        if (!Dispatcher.CheckAccess())\n"
+       "        {\n"
+       "            try { Dispatcher.BeginInvoke(new Action(() => OnItemsCollectionChanged(sender, e))); }\n"
+       "            catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }\n"
+       "            return;\n"
+       "        }\n"
+       "        // Garde d'émetteur (re-vérification INCC faible) : un\n"
+       "        // événement d'une ancienne source (entrée orpheline du\n"
+       "        // manager après un accesseur hostile, livraison\n"
+       "        // fantôme) ne doit pas appliquer ses arguments au cache\n"
+       "        // de la source actuelle. Émetteur null toléré (INCC\n"
+       "        // négligent qui lève avec sender null : les arguments\n"
+       "        // restent la seule information, comme la\n"
+       "        // CollectionView de WPF).\n"
+       "        if (sender != null && !ReferenceEquals(sender, ItemsSource)) return;\n"
+       "        // Déduplication de la double livraison (voir\n"
+       "        // _dernierEvenementTraite).\n"
+       "        if (EvenementDejaTraite(e)) return;\n\n",
+       ""),
+      ("int newCount = LireCompte(e.NewItems);", "int newCount = LireCompte(newItems);"),
+      ("int oldItemsCount = LireCompte(e.OldItems);", "int oldItemsCount = LireCompte(oldItems);"),
+      ("AjusterIndexIncremental(selIdxAvant, e.Action, e.NewStartingIndex, e.OldStartingIndex, newCount, oldItemsCount)",
+       "AjusterIndexIncremental(selIdxAvant, action, newStartingIndex, oldStartingIndex, newCount, oldItemsCount)"),
+      ("CompteCoherent(e.Action, oldCount, newCount, oldItemsCount)",
+       "CompteCoherentSimulateur(newSource, action, oldCount, newCount, oldItemsCount)"),
+      ("_itemsCache, e.Action, e.NewItems, e.OldItems, e.NewStartingIndex, e.OldStartingIndex",
        "_itemsCache, action, newItems, oldItems, newStartingIndex, oldStartingIndex"),
-      ("if (ItemsSource is System.Collections.IList listeSource",
-       "if (newSource is System.Collections.IList listeSource"),
+      ("CompteApresCoherent()", "CompteApresCoherentSimulateur(newSource)"),
       ("MaterializeItems(ItemsSource, out _sourceEchouee)", "MaterializeItems(newSource, out _sourceEchouee)"),
-      ("RafraichirVueDediee();", "// RafraichirVueDediee : vue WPF dédiée, hors extraction.")],
+      ("RafraichirVueDediee(forcer: !applique);", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
+      ("ContientEgal(e.OldItems, current)", "ContientEgal(oldItems, current)"),
+      ("ResoudreApresIncremental(e.Action, e.NewStartingIndex, e.OldStartingIndex,",
+       "ResoudreApresIncremental(action, newStartingIndex, oldStartingIndex,")],
      None,
      "corps de OnItemsCollectionChanged (v59, lot 4B) : les arguments de "
      "l'événement deviennent des paramètres (action, listes, indices) ; "
@@ -2109,6 +2192,22 @@ travail("ComboBox.g.cs",
      "CollectionChanged roule) ; RafraichirVueDediee (vue WPF) est "
      "retiré. L'application incrémentale et les décisions de sélection "
      "sont verbatim."),
+    ("texte", "    // Cohérence de compte du simulateur (re-vérification INCC\n"
+              "    // faible) : mêmes gardes que CompteCoherent /\n"
+              "    // CompteApresCoherent du contrôle, la source devient le\n"
+              "    // paramètre newSource des tests.\n"
+              "    private bool CompteCoherentSimulateur(System.Collections.IEnumerable? newSource, NotifyCollectionChangedAction action, int oldCount, int newCount, int oldItemsCount)\n"
+              "    {\n"
+              "        int attendu = CompteApresChangement(oldCount, action, newCount, oldItemsCount);\n"
+              "        if (attendu < 0) return false;\n"
+              "        try { return newSource is not System.Collections.IList liste || liste.Count == attendu; }\n"
+              "        catch { return false; }\n"
+              "    }\n\n"
+              "    private bool CompteApresCoherentSimulateur(System.Collections.IEnumerable? newSource)\n"
+              "    {\n"
+              "        try { return newSource is not System.Collections.IList liste || liste.Count == _itemsCache.Count; }\n"
+              "        catch { return false; }\n"
+              "    }\n\n"),
     ("texte", "    // Compatibilité tests historiques : un changement de\n"
               "    // collection sans arguments détaillés = Reset, donc\n"
               "    // re-matérialisation depuis newSource (sémantique\n"
@@ -2127,6 +2226,38 @@ travail("ComboBox.g.cs",
     ("methode", "ComboBoxCustom.cs",
      "private static List<object?> CopierItems(System.Collections.IList items)",
      None, None, "verbatim.", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private static int LireCompte(System.Collections.IList? items)",
+     None, None, "verbatim (compte gardé des arguments d'événement, re-vérification INCC faible).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "internal static int CompteApresChangement(",
+     [("internal static int CompteApresChangement", "public static int CompteApresChangement")],
+     None, "verbatim sauf visibilité (compte attendu après changement, filet avant application).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "internal static int AjusterIndexIncremental(",
+     [("internal static int AjusterIndexIncremental", "public static int AjusterIndexIncremental")],
+     None, "verbatim sauf visibilité (ajustement d'index par identité d'occurrence, -2 = identité retirée/remplacée).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private void ResoudreApresIncremental(",
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim (résolution incrémentale O(1)/O(tranche), re-vérification INCC faible).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private void ResoudreValeurEnAttenteIncrementale(",
+     None, None, "verbatim (valeur en attente : tranche ajoutée/remplacée seulement).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private int IndexValeurDansTranche(int debut, int nombre, object? valeur)",
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim.", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private void ResoudreSelectionAbsenteIncrementale(",
+     None, None, "verbatim (absence prouvée : tranche seulement).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private void ResoudreSelectionAbsente(object? current)",
+     None, None, "verbatim (apparition par balayage complet, rang 0).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private bool EgalDansTranche(int debut, int nombre, object? item)",
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim.", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "private static bool ContientEgal(System.Collections.IList? items, object? item)",
+     [("BornesSecurite", "BornesExtrait")], None, "verbatim (tranche retirée qui vide le cache).", 4),
     ("methode", "ComboBoxCustom.cs", "private void ResolveOnReplacement(List<object?> oldCache)",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs", "private void ResolveOnGrowth()",

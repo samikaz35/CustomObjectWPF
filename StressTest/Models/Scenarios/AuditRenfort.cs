@@ -794,6 +794,407 @@ public sealed class ValTabControlDisplayMemberPathGarde : ScenarioBase
 }
 
 // =====================================================================
+// VAL-62 — Traces Data WPF : aucun Error 5/25/26 ni Warning 40
+// =====================================================================
+// Écouteur sur PresentationTraceSources.DataBindingSource : la
+// librairie ne doit pas inonder la sortie VS du consommateur
+// (sortie de Samuel 2026-12-06 : Error 25 x469, Error 26 x548,
+// Warning 40 en rafale, Error 5 x1). Chaque bloc vérifie zéro
+// trace nouvelle 5/25/26/40.
+public sealed class ValTracesDataPropres : ScenarioBase
+{
+    public override string Id => "VAL-62";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Traces Data : zéro Error 5/25/26 et Warning 40 sur les chemins gardés";
+    public override string Controle => "ListBoxCustom";
+    public override string Description =>
+        "Écouteur Trace sur la source DataBinding : ListBox avec ItemTemplate consommateur, " +
+        "ListBox DisplayMemberPath hostile, TabControl TabItems explicites, TabControl données, " +
+        "Button/Expander ContentTemplate dynamique, TextBox Padding négatif — aucune trace " +
+        "Error 5/25/26 ni Warning 40 ne doit être émise par les chemins de la librairie. " +
+        "Blocs re-vérification 2026-12-06 : ListBox ItemTemplate dynamique (pose/retrait/repose " +
+        "DisplayMemberPath, sélecteur gardé reposé prouvé par type), sélecteur consommateur " +
+        "jamais retiré (template gagne, sélecteur réutilisé au retrait), TabControl données + " +
+        "ItemTemplate avec changements de sélection (zéro trace), sélecteur consommateur " +
+        "dynamique honoré par le contenu sélectionné sans changement de sélection, TabControl " +
+        "ItemsSource de TabItems (zéro Error 26), Expander HeaderTemplate/ContentTemplate " +
+        "dynamiques (zéro trace).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    private sealed class EcouteurTraceAudit : System.Diagnostics.TraceListener
+    {
+        public List<string> Erreurs { get; } = new();
+
+        public override void TraceEvent(
+            System.Diagnostics.TraceEventCache? eventCache, string source,
+            System.Diagnostics.TraceEventType eventType, int id, string? message)
+        {
+            if (id is 5 or 25 or 26 or 40)
+                Erreurs.Add($"{id}:{message}");
+        }
+
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message) { }
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var ecouteur = new EcouteurTraceAudit();
+        var source = System.Diagnostics.PresentationTraceSources.DataBindingSource;
+        System.Diagnostics.SourceLevels niveauAvant = source.Switch.Level;
+        source.Listeners.Add(ecouteur);
+        source.Switch.Level = System.Diagnostics.SourceLevels.All;
+        int repere = 0;
+        void VerifierSansTrace(string bloc)
+        {
+            List<string> nouvelles = ecouteur.Erreurs.Skip(repere).ToList();
+            repere = ecouteur.Erreurs.Count;
+            ctx.Verifier(nouvelles.Count == 0,
+                $"Traces Data ({bloc}) : [{string.Join(" | ", nouvelles.Take(3))}]");
+        }
+
+        try
+        {
+            // 1) ListBox + ItemTemplate consommateur : le
+            // template gagne, le sélecteur gardé est retiré
+            // (sinon PrepareContentControl copie les deux
+            // sur chaque conteneur -> Error 25 par item).
+            var texteModele = new FrameworkElementFactory(typeof(TextBlock));
+            texteModele.SetBinding(TextBlock.TextProperty,
+                new System.Windows.Data.Binding("Nom") { StringFormat = "M:{0}" });
+            var modele = new DataTemplate { VisualTree = texteModele };
+            modele.Seal();
+            var listeModele = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                ItemTemplate = modele,
+                ItemsSource = new List<object>
+                {
+                    new ValCategorie { Id = 1, Nom = "un" },
+                    new ValCategorie { Id = 2, Nom = "deux" },
+                },
+            };
+            ctx.Zone.Children.Add(listeModele);
+            await ctx.PomperAsync();
+            listeModele.Measure(new Size(300, 120));
+            listeModele.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            List<string> textesModele = ValAide.TrouverTous<TextBlock>(listeModele).Select(x => x.Text).ToList();
+            ctx.Verifier(textesModele.Contains("M:un") && textesModele.Contains("M:deux"),
+                $"ListBox ItemTemplate : textes [{string.Join(" | ", textesModele)}]");
+            VerifierSansTrace("ListBox ItemTemplate");
+
+            // 2) ListBox DisplayMemberPath + item hostile :
+            // résolution gardée, aucune trace.
+            var listeDmp = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                DisplayMemberPath = "Nom",
+                ItemsSource = new List<object>
+                {
+                    new DicoHostileAudit(),
+                    new ValCategorie { Id = 3, Nom = "trois" },
+                },
+            };
+            ctx.Zone.Children.Add(listeDmp);
+            await ctx.PomperAsync();
+            listeDmp.Measure(new Size(300, 120));
+            listeDmp.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            List<string> textesDmp = ValAide.TrouverTous<TextBlock>(listeDmp).Select(x => x.Text).ToList();
+            ctx.Verifier(textesDmp.Contains("trois"),
+                $"ListBox DMP hostile : textes [{string.Join(" | ", textesDmp)}]");
+            VerifierSansTrace("ListBox DMP hostile");
+
+            // 3) TabControl TabItems explicites seuls : pas
+            // de sélecteur imposé, aucun Error 26 ; en-têtes
+            // gardés par onglet.
+            var ongletsExplicites = new TabControlCustom { Width = 300, Height = 140 };
+            ongletsExplicites.Items.Add(new TabItem { Header = "Un", Content = "page un" });
+            ongletsExplicites.Items.Add(new TabItem { Header = new object(), Content = "page deux" });
+            ctx.Zone.Children.Add(ongletsExplicites);
+            await ctx.PomperAsync();
+            ongletsExplicites.Measure(new Size(300, 140));
+            ongletsExplicites.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            List<string> textesOnglets = ValAide.TrouverTous<TextBlock>(ongletsExplicites).Select(x => x.Text).ToList();
+            ctx.Verifier(textesOnglets.Contains("Un"),
+                $"TabControl explicite : en-tête « Un » absent, textes [{string.Join(" | ", textesOnglets)}]");
+            VerifierSansTrace("TabControl explicite");
+
+            // 4) Item de données ajouté aux explicites : le
+            // sélecteur est reposé (conteneur généré gardé).
+            // Error 26 sur les explicites = parité native
+            // dès qu'un sélecteur coexiste avec des
+            // conteneurs explicites — on vérifie la
+            // génération, pas l'absence de trace ici.
+            ongletsExplicites.Items.Add(new ValCategorie { Id = 4, Nom = "quatre" });
+            await ctx.PomperAsync();
+            ongletsExplicites.Measure(new Size(300, 140));
+            ongletsExplicites.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            ctx.Verifier(ongletsExplicites.ItemContainerGenerator.ContainerFromIndex(2) != null,
+                "TabControl mixte : conteneur de l'item de données non généré");
+            repere = ecouteur.Erreurs.Count;
+
+            // 5) Button ContentTemplate dynamique : posé
+            // après le template, le sélecteur gardé se
+            // retire (aucun Error 25), le template gagne ;
+            // retiré, le texte gardé revient.
+            var bouton = new ButtonCustom { Width = 160, Height = 36, Content = "texte" };
+            ctx.Zone.Children.Add(bouton);
+            await ctx.PomperAsync();
+            var texteBouton = new FrameworkElementFactory(typeof(TextBlock));
+            texteBouton.SetValue(TextBlock.TextProperty, "modele");
+            var modeleBouton = new DataTemplate { VisualTree = texteBouton };
+            modeleBouton.Seal();
+            bouton.ContentTemplate = modeleBouton;
+            await ctx.PomperAsync();
+            List<string> textesBouton = ValAide.TrouverTous<TextBlock>(bouton).Select(x => x.Text).ToList();
+            ctx.Verifier(textesBouton.Contains("modele"),
+                $"Button ContentTemplate dynamique : textes [{string.Join(" | ", textesBouton)}]");
+            VerifierSansTrace("Button ContentTemplate dynamique");
+            bouton.ContentTemplate = null;
+            await ctx.PomperAsync();
+            List<string> textesBouton2 = ValAide.TrouverTous<TextBlock>(bouton).Select(x => x.Text).ToList();
+            ctx.Verifier(textesBouton2.Contains("texte"),
+                $"Button ContentTemplate retiré : textes [{string.Join(" | ", textesBouton2)}]");
+            VerifierSansTrace("Button ContentTemplate retiré");
+
+            // 6) TextBox Padding négatif : le watermark
+            // borne son Padding à >= 0 (aucun Error 5).
+            var champ = new TextBoxCustom
+            {
+                Width = 200,
+                Height = 32,
+                Watermark = "aide",
+                Padding = new Thickness(-5, 0, 0, 0),
+            };
+            ctx.Zone.Children.Add(champ);
+            await ctx.PomperAsync();
+            champ.Measure(new Size(200, 32));
+            champ.Arrange(new Rect(0, 0, 200, 32));
+            await ctx.PomperAsync();
+            var filigrane = champ.Template?.FindName("PART_Watermark", champ) as TextBlock;
+            ctx.Verifier(filigrane != null && filigrane.Padding.Left >= 0,
+                $"TextBox Padding négatif : Padding watermark = {filigrane?.Padding}");
+            VerifierSansTrace("TextBox Padding négatif");
+
+            // 7) ListBox ItemTemplate dynamique : pose
+            // après chargement (zéro trace), retrait
+            // (sélecteur gardé reposé), repose
+            // DisplayMemberPath (le gardé décide).
+            var listeDyn = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                DisplayMemberPath = "Nom",
+                ItemsSource = new List<object>
+                {
+                    new DicoHostileAudit(),
+                    new ValCategorie { Id = 5, Nom = "cinq" },
+                },
+            };
+            ctx.Zone.Children.Add(listeDyn);
+            await ctx.PomperAsync();
+            listeDyn.Measure(new Size(300, 120));
+            listeDyn.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(listeDyn).Select(x => x.Text).Contains("cinq"),
+                "ListBox dynamique : texte DMP initial absent");
+            VerifierSansTrace("ListBox dynamique DMP initial");
+            listeDyn.DisplayMemberPath = null;
+            await ctx.PomperAsync();
+            listeDyn.ItemTemplate = modele;
+            await ctx.PomperAsync();
+            listeDyn.Measure(new Size(300, 120));
+            listeDyn.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(listeDyn).Select(x => x.Text).Contains("M:cinq"),
+                "ListBox dynamique : template dynamique non appliqué");
+            VerifierSansTrace("ListBox ItemTemplate dynamique");
+            listeDyn.ItemTemplate = null;
+            await ctx.PomperAsync();
+            listeDyn.Measure(new Size(300, 120));
+            listeDyn.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            ctx.Verifier(listeDyn.ItemTemplateSelector?.GetType().Name == "SelecteurTexteAfficheGarde",
+                $"ListBox dynamique : sélecteur gardé non reposé après retrait du template (relu {listeDyn.ItemTemplateSelector?.GetType().Name ?? "null"})");
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(listeDyn).Select(x => x.Text).Contains("cinq"),
+                "ListBox dynamique : texte gardé absent après retrait du template");
+            VerifierSansTrace("ListBox ItemTemplate retiré");
+            listeDyn.DisplayMemberPath = "Nom";
+            await ctx.PomperAsync();
+            listeDyn.Measure(new Size(300, 120));
+            listeDyn.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(listeDyn).Select(x => x.Text).Contains("cinq"),
+                "ListBox dynamique : DMP reposé non décidé par le gardé");
+            VerifierSansTrace("ListBox DMP reposé");
+
+            // 8) Sélecteur consommateur jamais retiré :
+            // il rend SEL:, le template gagne quand il
+            // arrive (combo consommateur : trace de
+            // parité native, repère réinitialisé), le
+            // sélecteur est réutilisé au retrait.
+            var listeSel = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                ItemsSource = new List<object> { new ValCategorie { Id = 6, Nom = "six" } },
+            };
+            var selecteurConsommateur = new SelecteurPrefixeAudit();
+            listeSel.ItemTemplateSelector = selecteurConsommateur;
+            ctx.Zone.Children.Add(listeSel);
+            await ctx.PomperAsync();
+            listeSel.Measure(new Size(300, 120));
+            listeSel.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(listeSel).Select(x => x.Text).Contains("SEL:six"),
+                "ListBox sélecteur consommateur : texte SEL: absent");
+            VerifierSansTrace("ListBox sélecteur consommateur");
+            listeSel.ItemTemplate = modele;
+            await ctx.PomperAsync();
+            listeSel.Measure(new Size(300, 120));
+            listeSel.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(listeSel).Select(x => x.Text).Contains("M:six"),
+                "ListBox sélecteur consommateur : le template ne gagne pas");
+            ctx.Verifier(ReferenceEquals(listeSel.ItemTemplateSelector, selecteurConsommateur),
+                "ListBox sélecteur consommateur : sélecteur retiré/écrasé par le template");
+            repere = ecouteur.Erreurs.Count;
+            listeSel.ItemTemplate = null;
+            await ctx.PomperAsync();
+            listeSel.Measure(new Size(300, 120));
+            listeSel.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(listeSel).Select(x => x.Text).Contains("SEL:six"),
+                "ListBox sélecteur consommateur : sélecteur non réutilisé après retrait du template");
+            VerifierSansTrace("ListBox sélecteur consommateur réutilisé");
+
+            // 9) TabControl données + ItemTemplate :
+            // changements de sélection sans trace.
+            var texteOnglet = new FrameworkElementFactory(typeof(TextBlock));
+            texteOnglet.SetBinding(TextBlock.TextProperty,
+                new System.Windows.Data.Binding("Nom") { StringFormat = "T:{0}" });
+            var modeleOnglet = new DataTemplate { VisualTree = texteOnglet };
+            modeleOnglet.Seal();
+            var ongletsDonnees = new TabControlCustom
+            {
+                Width = 300,
+                Height = 140,
+                ItemTemplate = modeleOnglet,
+                ItemsSource = new List<object>
+                {
+                    new ValCategorie { Id = 7, Nom = "sept" },
+                    new ValCategorie { Id = 8, Nom = "huit" },
+                },
+            };
+            ctx.Zone.Children.Add(ongletsDonnees);
+            await ctx.PomperAsync();
+            ongletsDonnees.Measure(new Size(300, 140));
+            ongletsDonnees.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(ongletsDonnees).Select(x => x.Text).Contains("T:sept"),
+                "TabControl données : contenu T:sept absent");
+            VerifierSansTrace("TabControl données ItemTemplate");
+            ongletsDonnees.SelectedIndex = 1;
+            await ctx.PomperAsync();
+            ongletsDonnees.Measure(new Size(300, 140));
+            ongletsDonnees.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(ongletsDonnees).Select(x => x.Text).Contains("T:huit"),
+                "TabControl données : contenu T:huit absent après sélection");
+            VerifierSansTrace("TabControl données sélection 1");
+            ongletsDonnees.SelectedIndex = 0;
+            await ctx.PomperAsync();
+            VerifierSansTrace("TabControl données sélection 0");
+
+            // 10) TabControl : sélecteur consommateur
+            // dynamique honoré par le contenu sélectionné
+            // sans changement de sélection.
+            ongletsDonnees.ItemTemplate = null;
+            await ctx.PomperAsync();
+            var selecteurOnglet = new SelecteurPrefixeAudit();
+            ongletsDonnees.ItemTemplateSelector = selecteurOnglet;
+            await ctx.PomperAsync();
+            ctx.Verifier(ReferenceEquals(ongletsDonnees.SelectedContentTemplateSelector, selecteurOnglet),
+                "TabControl sélecteur dynamique : SelectedContentTemplateSelector non mis à jour sans changement de sélection");
+            ongletsDonnees.Measure(new Size(300, 140));
+            ongletsDonnees.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(ongletsDonnees).Select(x => x.Text).Contains("SEL:sept"),
+                "TabControl sélecteur dynamique : contenu SEL:sept absent sans changement de sélection");
+            VerifierSansTrace("TabControl sélecteur dynamique");
+
+            // 11) TabControl ItemsSource de TabItems :
+            // aucun sélecteur imposé, zéro Error 26.
+            var ongletsSource = new TabControlCustom
+            {
+                Width = 300,
+                Height = 140,
+                ItemsSource = new List<TabItem>
+                {
+                    new TabItem { Header = "SourceUn", Content = "page source un" },
+                    new TabItem { Header = "SourceDeux", Content = "page source deux" },
+                },
+            };
+            ctx.Zone.Children.Add(ongletsSource);
+            await ctx.PomperAsync();
+            ongletsSource.Measure(new Size(300, 140));
+            ongletsSource.Arrange(new Rect(0, 0, 300, 140));
+            await ctx.PomperAsync();
+            ctx.Verifier(ValAide.TrouverTous<TextBlock>(ongletsSource).Select(x => x.Text).Contains("SourceUn"),
+                "TabControl ItemsSource TabItems : en-tête absent");
+            VerifierSansTrace("TabControl ItemsSource TabItems");
+
+            // 12) Expander HeaderTemplate/ContentTemplate
+            // dynamiques : zéro trace, templates gagnent,
+            // retrait propre.
+            var expander = new ExpanderCustom { Width = 260, Header = "titre", Content = "texte", IsExpanded = true };
+            ctx.Zone.Children.Add(expander);
+            await ctx.PomperAsync();
+            var texteEntete = new FrameworkElementFactory(typeof(TextBlock));
+            texteEntete.SetValue(TextBlock.TextProperty, "modele-entete");
+            var modeleEntete = new DataTemplate { VisualTree = texteEntete };
+            modeleEntete.Seal();
+            var texteContenu = new FrameworkElementFactory(typeof(TextBlock));
+            texteContenu.SetValue(TextBlock.TextProperty, "modele-contenu");
+            var modeleContenu = new DataTemplate { VisualTree = texteContenu };
+            modeleContenu.Seal();
+            expander.HeaderTemplate = modeleEntete;
+            expander.ContentTemplate = modeleContenu;
+            await ctx.PomperAsync();
+            expander.Measure(new Size(260, 200));
+            expander.Arrange(new Rect(0, 0, 260, 200));
+            await ctx.PomperAsync();
+            List<string> textesExpander = ValAide.TrouverTous<TextBlock>(expander).Select(x => x.Text).ToList();
+            ctx.Verifier(textesExpander.Contains("modele-entete") && textesExpander.Contains("modele-contenu"),
+                $"Expander templates dynamiques : textes [{string.Join(" | ", textesExpander)}]");
+            VerifierSansTrace("Expander templates dynamiques");
+            expander.HeaderTemplate = null;
+            expander.ContentTemplate = null;
+            await ctx.PomperAsync();
+            expander.Measure(new Size(260, 200));
+            expander.Arrange(new Rect(0, 0, 260, 200));
+            await ctx.PomperAsync();
+            List<string> textesExpander2 = ValAide.TrouverTous<TextBlock>(expander).Select(x => x.Text).ToList();
+            ctx.Verifier(textesExpander2.Contains("titre") && textesExpander2.Contains("texte"),
+                $"Expander templates retirés : textes [{string.Join(" | ", textesExpander2)}]");
+            VerifierSansTrace("Expander templates retirés");
+        }
+        finally
+        {
+            source.Listeners.Remove(ecouteur);
+            source.Switch.Level = niveauAvant;
+        }
+    }
+}
+
+// =====================================================================
 // VAL-53 — SliderCustom : Ticks, IsDirectionReversed, bornes ±1e308
 // =====================================================================
 public sealed class ValSliderTicksInverseBornes : ScenarioBase

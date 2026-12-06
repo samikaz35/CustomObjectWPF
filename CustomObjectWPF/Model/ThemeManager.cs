@@ -76,7 +76,12 @@ public class Theme
     /// est partagé tel quel — il est immuable, donc sans danger ;
     /// un pinceau non gelé est cloné (Brush.Clone), donc même
     /// changer sa couleur en place sur la copie ne touche jamais
-    /// au thème d'origine.
+    /// au thème d'origine. Threads (TPL-10) : Clone clone les
+    /// pinceaux (Freezable) — un pinceau non gelé appartient à
+    /// son thread créateur, donc appeler Clone sur le thread
+    /// d'interface quand les pinceaux y vivent (le chemin
+    /// ordinaire ThemeManager.CloneTheme est, lui, renvoyé en
+    /// synchrone sur le Dispatcher).
     /// </summary>
     public Theme Clone()
     {
@@ -152,7 +157,18 @@ public class ThemeChangedEventArgs : EventArgs
 /// Quatre thèmes sont fournis : Clair, Sombre, Vert et Coucher de soleil. Les contrôles de la
 /// librairie gardent leurs propres défauts (le thème fournit les
 /// pinceaux, il ne force rien) : on les utilise en liant Background /
-/// Foreground aux ressources du thème. À appeler sur le thread UI.
+/// Foreground aux ressources du thème. THREADS (TPL-10) :
+/// RegisterTheme / UnregisterTheme / ApplyTheme /
+/// CloneTheme sont appelables depuis un thread
+/// d'arrière-plan — le travail (registre, ressources,
+/// ThemeChanged) est renvoyé en synchrone sur le Dispatcher
+/// de l'application et les retours sont ceux du vrai
+/// travail ; sans Application (test console), l'exécution
+/// est directe. Dispatcher en arrêt : repli (faux / null /
+/// aucun effet) + TraceWarning. Les lectures Themes /
+/// Current / CurrentName restent des lectures directes :
+/// énumérer Themes pendant un RegisterTheme concurrent
+/// garde le contrat ordinaire (thread d'interface).
 /// </summary>
 public static class ThemeManager
 {
@@ -263,6 +279,10 @@ public static class ThemeManager
     /// nom, s'il y en avait un). Le nom ne peut pas être vide.
     /// </summary>
     public static void RegisterTheme(string name, Theme theme)
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => RegisterThemeCore(name, theme), "ThemeManager.RegisterTheme");
+
+    private static void RegisterThemeCore(string name, Theme theme)
     {
         if (string.IsNullOrWhiteSpace(name))
             throw new ArgumentException("Le nom du thème ne peut pas être vide.", nameof(name));
@@ -291,6 +311,10 @@ public static class ThemeManager
     /// n'a pas changé, seul son nom d'enregistrement a bougé).
     /// </summary>
     public static bool UnregisterTheme(string name)
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => UnregisterThemeCore(name), false, "ThemeManager.UnregisterTheme");
+
+    private static bool UnregisterThemeCore(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
         if (!_themes.TryGetValue(name, out Theme? theme)) return false;
@@ -346,6 +370,10 @@ public static class ThemeManager
     /// l'enregistrer.
     /// </summary>
     public static Theme? CloneTheme(string name)
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => CloneThemeCore(name), null, "ThemeManager.CloneTheme");
+
+    private static Theme? CloneThemeCore(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return null;
         return _themes.TryGetValue(name, out Theme? theme) ? theme.Clone() : null;
@@ -356,6 +384,10 @@ public static class ThemeManager
     /// n'existe pas (rien ne change). Insensible à la casse.
     /// </summary>
     public static bool ApplyTheme(string name)
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => ApplyThemeCore(name), false, "ThemeManager.ApplyTheme");
+
+    private static bool ApplyThemeCore(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
         if (!_themes.TryGetValue(name, out Theme? theme)) return false;
@@ -368,6 +400,10 @@ public static class ThemeManager
     /// nom sous lequel il est enregistré, ou son Name s'il ne l'est pas.
     /// </summary>
     public static void ApplyTheme(Theme theme)
+        => RenvoiUI.Executer(Application.Current?.Dispatcher,
+            () => ApplyThemeCore(theme), "ThemeManager.ApplyTheme");
+
+    private static void ApplyThemeCore(Theme theme)
     {
         ArgumentNullException.ThrowIfNull(theme);
         string? name = null;

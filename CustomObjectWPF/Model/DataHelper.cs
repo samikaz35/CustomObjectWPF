@@ -147,6 +147,24 @@ public class DataChangedEventArgs : EventArgs
 /// en lecture seule : GetAllData en rend une copie,
 /// SetDataValue / RemoveDataValue copient avant de muter.
 ///
+/// THREADS (TPL-10, 2026-12-06) : tous les points d'entrée
+/// (GetData / SetData, GetDataValue / SetDataValue /
+/// RemoveDataValue / ClearDataValues, HasDataValue,
+/// GetAllData, FindByData / FindByDataName) sont appelables
+/// depuis un thread d'arrière-plan. Ils touchent une
+/// propriété de dépendance attachée — et l'arbre logique
+/// pour les recherches — donc le travail est renvoyé en
+/// synchrone sur le Dispatcher de l'élément (RenvoiUI) et
+/// les retours sont ceux du vrai travail (RemoveDataValue
+/// rend vrai/faux, GetDataValue la valeur). Dispatcher en
+/// arrêt : repli documenté (null / faux / dictionnaire ou
+/// liste vide / aucun effet) + TraceWarning, jamais
+/// d'exception inter-thread. DataChanged part sur le
+/// thread d'interface, comme pour un appel ordinaire.
+/// L'accès direct par element.SetValue(DataProperty, ...)
+/// en code hôte garde l'affinité native de WPF (thread
+/// d'interface), comme tout SetValue.
+///
 /// La recherche parcourt l'arbre logique à partir de la racine
 /// (les objets déclarés en XAML, même cachés ; les éléments
 /// générés par un DataTemplate ne sont pas trouvés), en
@@ -168,19 +186,30 @@ public static class DataHelper
             typeof(DataHelper),
             new PropertyMetadata(null, OnDataChanged));
 
-    /// <summary>GetData(DependencyObject).</summary>
+    /// <summary>GetData(DependencyObject). Appelable depuis n'importe quel thread (renvoi synchrone, voir le contrat THREADS de la classe).</summary>
     public static string? GetData(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        return (string?)element.GetValue(DataProperty);
+        return RenvoiUI.Executer(element, () => GetDataCore(element), null, "DataHelper.GetData");
     }
 
-    /// <summary>SetData(DependencyObject, string?).</summary>
+    // Corps UI de GetData / SetData (thread d'interface
+    // garanti par le renvoi). Tous les autres corps et
+    // helpers internes passent par ces deux corps, jamais
+    // par les points d'entrée publics : un seul renvoi par
+    // appel (re-vérification RenvoiUI 2026-12-06).
+    private static string? GetDataCore(DependencyObject element)
+        => (string?)element.GetValue(DataProperty);
+
+    /// <summary>SetData(DependencyObject, string?). Appelable depuis n'importe quel thread (renvoi synchrone, voir le contrat THREADS de la classe).</summary>
     public static void SetData(DependencyObject element, string? value)
     {
         ArgumentNullException.ThrowIfNull(element);
-        element.SetValue(DataProperty, value);
+        RenvoiUI.Executer(element, () => SetDataCore(element, value), "DataHelper.SetData");
     }
+
+    private static void SetDataCore(DependencyObject element, string? value)
+        => element.SetValue(DataProperty, value);
 
     /// <summary>
     /// Déclenché quand une donnée change (une clé précise quand une
@@ -264,8 +293,14 @@ public static class DataHelper
     public static string? GetDataValue(DependencyObject element, string name)
     {
         ArgumentNullException.ThrowIfNull(element);
+        return RenvoiUI.Executer(element, () => GetDataValueCore(element, name), null, "DataHelper.GetDataValue");
+    }
+
+    private static string? GetDataValueCore(DependencyObject element, string name)
+    {
+        ArgumentNullException.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return null;
-        return ParseData(GetData(element)).TryGetValue(name.Trim(), out string? valeur) ? valeur : null;
+        return ParseData(GetDataCore(element)).TryGetValue(name.Trim(), out string? valeur) ? valeur : null;
     }
 
     /// <summary>
@@ -275,11 +310,17 @@ public static class DataHelper
     public static void SetDataValue(DependencyObject element, string name, string value)
     {
         ArgumentNullException.ThrowIfNull(element);
+        RenvoiUI.Executer(element, () => SetDataValueCore(element, name, value), "DataHelper.SetDataValue");
+    }
+
+    private static void SetDataValueCore(DependencyObject element, string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return;
         AvertirSiDataIllisible(element);
-        Dictionary<string, string> paires = new(ParseData(GetData(element)), StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> paires = new(ParseData(GetDataCore(element)), StringComparer.OrdinalIgnoreCase);
         paires[name.Trim()] = value ?? string.Empty;
-        SetData(element, SerializeData(paires));
+        SetDataCore(element, SerializeData(paires));
     }
 
     /// <summary>
@@ -288,11 +329,17 @@ public static class DataHelper
     public static bool RemoveDataValue(DependencyObject element, string name)
     {
         ArgumentNullException.ThrowIfNull(element);
+        return RenvoiUI.Executer(element, () => RemoveDataValueCore(element, name), false, "DataHelper.RemoveDataValue");
+    }
+
+    private static bool RemoveDataValueCore(DependencyObject element, string name)
+    {
+        ArgumentNullException.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return false;
         AvertirSiDataIllisible(element);
-        Dictionary<string, string> paires = new(ParseData(GetData(element)), StringComparer.OrdinalIgnoreCase);
+        Dictionary<string, string> paires = new(ParseData(GetDataCore(element)), StringComparer.OrdinalIgnoreCase);
         if (!paires.Remove(name.Trim())) return false;
-        SetData(element, SerializeData(paires));
+        SetDataCore(element, SerializeData(paires));
         return true;
     }
 
@@ -300,25 +347,44 @@ public static class DataHelper
     public static void ClearDataValues(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        SetData(element, null);
+        RenvoiUI.Executer(element, () => ClearDataValuesCore(element), "DataHelper.ClearDataValues");
+    }
+
+    private static void ClearDataValuesCore(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
+        SetDataCore(element, null);
     }
 
     /// <summary>Vrai si l'objet a cette donnée (peu importe sa valeur).</summary>
     public static bool HasDataValue(DependencyObject element, string name)
     {
         ArgumentNullException.ThrowIfNull(element);
+        return RenvoiUI.Executer(element, () => HasDataValueCore(element, name), false, "DataHelper.HasDataValue");
+    }
+
+    private static bool HasDataValueCore(DependencyObject element, string name)
+    {
+        ArgumentNullException.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return false;
-        return ParseData(GetData(element)).ContainsKey(name.Trim());
+        return ParseData(GetDataCore(element)).ContainsKey(name.Trim());
     }
 
     /// <summary>Toutes les paires nom=valeur de l'objet (dictionnaire vide s'il n'en a pas).</summary>
     public static IReadOnlyDictionary<string, string> GetAllData(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
+        return RenvoiUI.Executer(element, () => GetAllDataCore(element),
+            new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase), "DataHelper.GetAllData");
+    }
+
+    private static IReadOnlyDictionary<string, string> GetAllDataCore(DependencyObject element)
+    {
+        ArgumentNullException.ThrowIfNull(element);
         // Copie : ParseData rend le dictionnaire caché partagé
         // (lecture seule interne) ; l'appelant reçoit son
         // propre dictionnaire, comme avant le cache.
-        return new Dictionary<string, string>(ParseData(GetData(element)), StringComparer.OrdinalIgnoreCase);
+        return new Dictionary<string, string>(ParseData(GetDataCore(element)), StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
@@ -329,6 +395,13 @@ public static class DataHelper
     /// présence).
     /// </summary>
     public static IReadOnlyList<DependencyObject> FindByData(DependencyObject root, string name, string value)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return RenvoiUI.Executer(root, () => FindByDataCore(root, name, value),
+            new List<DependencyObject>(), "DataHelper.FindByData");
+    }
+
+    private static IReadOnlyList<DependencyObject> FindByDataCore(DependencyObject root, string name, string value)
     {
         ArgumentNullException.ThrowIfNull(root);
         List<DependencyObject> trouves = new();
@@ -342,6 +415,13 @@ public static class DataHelper
     /// « name », peu importe sa valeur.
     /// </summary>
     public static IReadOnlyList<DependencyObject> FindByDataName(DependencyObject root, string name)
+    {
+        ArgumentNullException.ThrowIfNull(root);
+        return RenvoiUI.Executer(root, () => FindByDataNameCore(root, name),
+            new List<DependencyObject>(), "DataHelper.FindByDataName");
+    }
+
+    private static IReadOnlyList<DependencyObject> FindByDataNameCore(DependencyObject root, string name)
     {
         ArgumentNullException.ThrowIfNull(root);
         List<DependencyObject> trouves = new();
@@ -386,7 +466,7 @@ public static class DataHelper
             // vrai) : FindByData(racine, nom, null) rendait tout
             // l'arbre. Une clé absente ne « vaut » rien ; la
             // présence se cherche par FindByDataName.
-            Dictionary<string, string> paires = ParseData(GetData(courant));
+            Dictionary<string, string> paires = ParseData(GetDataCore(courant));
             if (comparerValeur)
             {
                 if (paires.TryGetValue(nom, out string? v) && string.Equals(v, valeur, StringComparison.Ordinal))
@@ -421,7 +501,7 @@ public static class DataHelper
     // comportement ne change pas : la borne reste la borne).
     private static void AvertirSiDataIllisible(DependencyObject element)
     {
-        string? actuel = GetData(element);
+        string? actuel = GetDataCore(element);
         if (actuel != null && actuel.Length > LongueurMaxData)
             Trace.TraceWarning("DataHelper : le Data actuel ({0} caractères) dépasse la borne de lecture ({1}) — ses paires sont illisibles et seront écrasées par cette écriture.", actuel.Length, LongueurMaxData);
     }

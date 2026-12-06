@@ -269,6 +269,12 @@ public sealed class SuggestionFilterHelper
     // changer hors arbre, re-matérialisation paresseuse).
     private bool _actif;
     private bool _abonne;
+    // Dispatcher du contrôle hôte (re-vérification INCC faible) :
+    // capturé à l'activation (Loaded, thread d'interface) pour
+    // renvoyer les livraisons du manager faible reçues hors
+    // thread — les caches ci-dessous sont des champs simples
+    // lus par Filtrer sur le thread d'interface, une
+    // invalidation d'arrière-plan les corrompait en course.
     // Matérialisation cachée (null = à (re)faire).
     private List<object?>? _items;
     // Textes affichés cachés, par référence d'élément (null =
@@ -306,9 +312,18 @@ public sealed class SuggestionFilterHelper
         // lève retombe sur une source non observable
         // (matérialisée une fois par pose, comme les sources
         // non observables).
-        Desabonner();
+        // Même source reposée (re-vérification INCC faible) :
+        // garder l'abonnement tel quel au lieu du cycle
+        // désabonner/réabonner (double livraison du manager si
+        // un accesseur remove hostile lève). L'invalidation
+        // ci-dessous garde la sémantique de reposée.
+        bool memeSource = ReferenceEquals(source, _source);
+        if (!memeSource)
+        {
+            Desabonner();
+            _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
+        }
         _source = source;
-        _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
         if (_actif) Abonner();
         InvaliderTout();
     }
@@ -324,6 +339,16 @@ public sealed class SuggestionFilterHelper
         _actif = true;
         Abonner();
         InvaliderTout();
+        // Resynchronisation visible (re-vérification INCC
+        // faible) : invalider les caches ne suffit pas — la
+        // liste de suggestions affichée gardait le contenu
+        // d'avant le détachement jusqu'au prochain filtrage
+        // (frappe, focus), et une ouverture programmatique
+        // (IsDropDownOpen, Expand UIA) montrait les suggestions
+        // périmées. SourceChangee refiltre tout de suite
+        // (surbrillance préservée côté contrôle, aucune
+        // ouverture forcée sans focus).
+        SourceChangee?.Invoke();
     }
 
     /// <summary>
@@ -338,23 +363,61 @@ public sealed class SuggestionFilterHelper
         Desabonner();
     }
 
+    // Abonnement FAIBLE (triage run 0f2d321, VIE-16,
+    // harmonisation RA5.8) : CollectionChangedEventManager
+    // tient l'écouteur en référence faible — la collection
+    // partagée ne retient plus le helper (donc le contrôle
+    // hôte) même si un Unloaded est manqué. Activer/
+    // Desactiver (Loaded/Unloaded) conservés : caches
+    // invalidés à la réactivation, comportement inchangé.
     private void Abonner()
     {
         if (_observable == null || _abonne) return;
-        try { _observable.CollectionChanged += Source_CollectionChanged; _abonne = true; }
-        catch { _observable = null; }
+        try
+        {
+            _observable.CollectionChanged += Source_CollectionChanged;
+            _abonne = true;
+        }
+        catch
+        {
+            // Nettoyage de l'entrée du manager (re-vérification
+            // INCC faible, harmonisation RA5.8) : une entrée
+            // vide empoisonnée rendrait la source muette pour
+            // tout abonné ultérieur (voir ComboBoxCustom).
+            try
+            {
+                _observable.CollectionChanged -= Source_CollectionChanged;
+            }
+            catch { /* nettoyage hostile ignoré */ }
+            _observable = null;
+        }
     }
 
     private void Desabonner()
     {
         if (_observable == null || !_abonne) return;
-        try { _observable.CollectionChanged -= Source_CollectionChanged; }
+        try
+        {
+            _observable.CollectionChanged -= Source_CollectionChanged;
+        }
         catch { /* désabonnement hostile ignoré, voir DefinirSource */ }
         _abonne = false;
     }
 
     private void Source_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
+        // Renvoi sur le thread d'interface (re-vérification INCC
+        // faible) : le manager faible livre sur le thread
+        // émetteur ; une collection synchronisée mutée en
+        // arrière-plan invalidait les caches en course avec
+        // Filtrer et levait SourceChangee hors thread (le
+        // refiltrage touche l'interface).
+        // Garde d'émetteur : un événement d'une ancienne source
+        // (livraison fantôme du manager) ne refiltre pas sur la
+        // source actuelle. Émetteur null toléré. La double
+        // livraison éventuelle est sans effet : invalider et
+        // refiltrer sont idempotents.
+        if (sender != null && !ReferenceEquals(sender, _source)) return;
         InvaliderTout();
         SourceChangee?.Invoke();
     }

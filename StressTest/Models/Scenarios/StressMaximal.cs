@@ -287,9 +287,14 @@ public sealed class MaxTempetePopups : ScenarioBase
     // ouverture, création HWND du Popup + layout du contenu
     // (calendrier, palette, listes) + pompes — coût WPF
     // inhérent (témoin HORM-09 round 4 : ~86 ms/cycle sur
-    // machine normale). La dérive par bloc de 10 rondes
+    // machine normale). Run 0f2d321 (machine lente, triage
+    // 2026-12-06) : 35 359 ms à la ronde 29 (~29,8 rondes,
+    // ~1,19 s/ronde) -> 40 rondes ≈ 47,5 s + rondes
+    // simultanées ≈ 6 s ≈ 53,5 s extrapolées ; seuil 65 s
+    // = extrapolé × ~1,2. Timeout 120 s inchangé (marge
+    // ~2,2×). La dérive par bloc de 10 rondes
     // (journalisée) reste le filet fuite HWND.
-    public override long SeuilLentMs => 50000;
+    public override long SeuilLentMs => 65000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -834,7 +839,12 @@ public sealed class MaxFuitesFenetres : ScenarioBase
         "et 0 contrôle encore vivants (WeakReference, signal précis) et croissance mémoire nette ≤ 50 Mio. " +
         "Seuil mémoire volontairement large et honnête : la création de fenêtres réchauffe des caches WPF " +
         "(HWND, styles de thème, BAML) qui ne redescendent pas — le signal fiable est le comptage " +
-        "d'instances, la mémoire n'attrape que les fuites massives. Échauffement de 3 fenêtres avant la base.";
+        "d'instances, la mémoire n'attrape que les fuites massives. Échauffement de 3 fenêtres avant la base. " +
+        "Rétention souris du cadre (triage run 0f2d321, sources WPF MouseDevice) : _mouseOver est une " +
+        "référence forte sur l'élément survolé et Synchronize() est un no-op quand la source d'entrée est " +
+        "disposée (fenêtre fermée sous le curseur) — la dernière fenêtre fermée survit au GC jusqu'au " +
+        "prochain mouvement de souris. Le filet déplace donc le curseur sur la fenêtre du harnais avant le " +
+        "comptage verdict et prouve la parité par une fenêtre témoin 100 % native soumise au même protocole.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
     public override long SeuilLentMs => 60000;
@@ -894,6 +904,111 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             controles.Add(new WeakReference<FrameworkElement>(element));
     }
 
+    // Diagnostic de racine (triage run 0f2d321) : nomme
+    // l'élément survolé, sa fenêtre ancêtre et l'état de sa
+    // source de présentation — la signature souris du cadre
+    // est DirectlyOver dans une fenêtre fermée (source
+    // disposée ou fenêtre hors Application.Windows).
+    private static void JournaliserDiagnosticRacine(ContexteScenario ctx, string etape)
+    {
+        IInputElement? survole = Mouse.PrimaryDevice.DirectlyOver;
+        string fenetreSurvolee = "aucune";
+        string sourceDisposee = "?";
+        if (survole is Visual visuel)
+        {
+            fenetreSurvolee = Window.GetWindow(visuel)?.Title ?? "aucune (détaché)";
+            PresentationSource? source = PresentationSource.FromVisual(visuel);
+            sourceDisposee = source == null ? "sans source (détaché)" : "connectée";
+        }
+        ctx.Journal($"Diagnostic racine [{etape}] : DirectlyOver = {survole?.GetType().Name ?? "null"} (fenêtre : {fenetreSurvolee}, source disposée : {sourceDisposee}) ; FocusedElement = {Keyboard.FocusedElement?.GetType().Name ?? "null"} ; Captured = {Mouse.Captured?.GetType().Name ?? "null"}");
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct PointEcran { public int X; public int Y; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out PointEcran point);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    // Libération curseur (triage run 0f2d321) : déplace le
+    // curseur physique au centre de la fenêtre du harnais
+    // pour forcer un WM_MOUSEMOVE sur une source vivante —
+    // MouseDevice._inputSource bascule sur le harnais et
+    // _mouseOver (référence forte) est réévalué, libérant
+    // la fenêtre fermée sous l'ancien curseur. Synchronize
+    // seul est un no-op sur source disposée (sources WPF).
+    // Retourne la position initiale du curseur (à restaurer
+    // après le verdict), ou null si le déplacement échoue.
+    private static async Task<(int X, int Y)?> LibererCurseurAsync(ContexteScenario ctx)
+    {
+        try
+        {
+            (int X, int Y)? initiale = GetCursorPos(out PointEcran point)
+                ? (point.X, point.Y)
+                : null;
+            Window? fenetre = Window.GetWindow(ctx.Zone);
+            if (fenetre == null)
+            {
+                ctx.Journal("Libération curseur : fenêtre du harnais introuvable, déplacement ignoré");
+                return initiale;
+            }
+            Point centre = fenetre.PointToScreen(
+                new Point(fenetre.ActualWidth / 2, fenetre.ActualHeight / 2));
+            if (!SetCursorPos((int)centre.X, (int)centre.Y))
+            {
+                ctx.Journal("Libération curseur : SetCursorPos a échoué, déplacement ignoré");
+                return initiale;
+            }
+            Mouse.PrimaryDevice.Synchronize();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(200);
+            Mouse.PrimaryDevice.Synchronize();
+            await ctx.PomperAsync();
+            ctx.Journal($"Libération curseur : curseur déplacé au centre du harnais ({(int)centre.X},{(int)centre.Y}), DirectlyOver = {Mouse.PrimaryDevice.DirectlyOver?.GetType().Name ?? "null"}");
+            return initiale;
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"Libération curseur : échec ({ex.GetType().Name}), comptage sans libération physique");
+            return null;
+        }
+    }
+
+    private static void RestaurerCurseur((int X, int Y) position)
+    {
+        try { SetCursorPos(position.X, position.Y); }
+        catch { /* restauration au mieux : le verdict est déjà porté */ }
+    }
+
+    // Fenêtre témoin 100 % native (triage run 0f2d321) :
+    // même géométrie que Fenetre31, contrôles du cadre
+    // seulement — la rétention souris du cadre doit la
+    // retenir avant libération du curseur et la libérer
+    // après, exactement comme nos fenêtres.
+    private static (Window Fenetre, List<FrameworkElement> Controles) FenetreNativeTemoin()
+    {
+        var controles = new List<FrameworkElement>
+        {
+            new ListBox { Width = 300, Height = 120, ItemsSource = new List<string> { "Alpha", "Bêta", "Gamma" } },
+            new ComboBox { Width = 200, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 },
+            new Button { Content = "Témoin natif", Width = 160 },
+            new System.Windows.Shapes.Rectangle { Width = 200, Height = 40, Fill = Brushes.SteelBlue },
+            new TextBox { Width = 200, Text = "témoin" },
+        };
+        var panneau = new StackPanel();
+        foreach (FrameworkElement controle in controles) panneau.Children.Add(controle);
+        var fenetre = new Window
+        {
+            Title = "Stress — témoin natif MAX-07",
+            Width = 900, Height = 700, Left = 40, Top = 40,
+            ShowActivated = false,
+            Content = new ScrollViewer { Content = panneau }
+        };
+        return (fenetre, controles);
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         // Échauffement : les caches WPF (styles, BAML, HWND) se
@@ -916,10 +1031,14 @@ public sealed class MaxFuitesFenetres : ScenarioBase
         tacheFenetres = null;
         Keyboard.ClearFocus();
         Mouse.Capture(null);
-        // Diagnostic + synchronisation souris (round 5, même
-        // traitement que VIE-01) : nomme l'élément survolé et
-        // force la réévaluation MouseOver avant comptage.
-        ctx.Journal($"Diagnostic souris : DirectlyOver = {Mouse.PrimaryDevice.DirectlyOver?.GetType().Name ?? "null"}");
+        // Diagnostic racine (triage run 0f2d321) : nomme
+        // l'élément survolé, sa fenêtre ancêtre et l'état de
+        // sa source — MouseDevice._mouseOver (référence
+        // forte, sources WPF) retient la fenêtre fermée sous
+        // le curseur, et Synchronize() ne réévalue rien si
+        // _inputSource est la source disposée de cette
+        // fenêtre (garde CompositionTarget.IsDisposed).
+        JournaliserDiagnosticRacine(ctx, "avant libération curseur");
         Mouse.PrimaryDevice.Synchronize();
         await ctx.PomperAsync();
         await ctx.AttendreAsync(500); // minuteurs one-shot (Toast, popups) : laisser finir
@@ -937,6 +1056,27 @@ public sealed class MaxFuitesFenetres : ScenarioBase
         int fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
         int controlesVivants = FabriqueStress.CompterVivantes(controles);
         ctx.Journal($"Fenêtres vivantes : {fenetresVivantes} / 50 ; contrôles vivants : {controlesVivants} / {controles.Count}");
+        // Libération curseur (triage run 0f2d321) : si la
+        // dernière fenêtre survit, déplacer physiquement le
+        // curseur sur la fenêtre du harnais force un vrai
+        // WM_MOUSEMOVE sur une source vivante — _inputSource
+        // bascule, _mouseOver est réévalué sur le harnais et
+        // la fenêtre fermée est libérée. Synchronize() seul
+        // ne suffit pas (no-op sur source disposée, sources
+        // WPF). Position du curseur restaurée après le
+        // verdict de comptage.
+        (int X, int Y)? curseurInitial = null;
+        if (fenetresVivantes > 0 || controlesVivants > 0)
+        {
+            curseurInitial = await LibererCurseurAsync(ctx);
+            apres = ctx.MemoireApresCollecte();
+            await ctx.PomperAsync();
+            apres = ctx.MemoireApresCollecte();
+            fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
+            controlesVivants = FabriqueStress.CompterVivantes(controles);
+            ctx.Journal($"Après libération curseur : {fenetresVivantes} fenêtre(s), {controlesVivants} contrôle(s) encore vivants");
+            JournaliserDiagnosticRacine(ctx, "après libération curseur");
+        }
         if (fenetresVivantes > 0 || controlesVivants > 0)
         {
             // Diagnostic d'index (2026-12-04, round 3) : quelle
@@ -982,10 +1122,104 @@ public sealed class MaxFuitesFenetres : ScenarioBase
                 }
             }
         }
+        // Témoin natif de parité (triage run 0f2d321) : une
+        // fenêtre 100 % native (même géométrie) affichée
+        // puis fermée sous le curseur doit subir la même
+        // rétention souris du cadre — retenue avant
+        // libération du curseur, libérée après. Si le témoin
+        // meurt sans libération pendant que nos fenêtres
+        // exigent la libération, la rétention n'est pas la
+        // seule souris du cadre : la bissection ci-dessous
+        // nomme la famille.
+        bool temoinRetenuAvantLiberation = false;
+        bool temoinLibereApres = false;
+        {
+            var (fenetreNative, controlesNatifs) = FenetreNativeTemoin();
+            var refNative = new WeakReference<Window>(fenetreNative);
+            var refsNatifs = controlesNatifs.Select(c => new WeakReference<FrameworkElement>(c)).ToList();
+            fenetreNative.Show();
+            await ctx.PomperAsync();
+            fenetreNative.UpdateLayout();
+            fenetreNative.Close();
+            fenetreNative = null!;
+            controlesNatifs = null!;
+            await ctx.PomperAsync();
+            ctx.MemoireApresCollecte();
+            temoinRetenuAvantLiberation = refNative.TryGetTarget(out _);
+            ctx.Journal($"Témoin natif : fenêtre {(temoinRetenuAvantLiberation ? "vivante" : "morte")} après fermeture + GC (avant libération curseur), contrôles vivants : {FabriqueStress.CompterVivantes(refsNatifs)} / {refsNatifs.Count}");
+            if (temoinRetenuAvantLiberation)
+            {
+                await LibererCurseurAsync(ctx);
+                ctx.MemoireApresCollecte();
+                await ctx.PomperAsync();
+                ctx.MemoireApresCollecte();
+                temoinLibereApres = !refNative.TryGetTarget(out _);
+                ctx.Journal($"Témoin natif après libération curseur : fenêtre {(temoinLibereApres ? "morte (parité souris du cadre prouvée)" : "toujours vivante")}, contrôles vivants : {FabriqueStress.CompterVivantes(refsNatifs)} / {refsNatifs.Count}");
+            }
+            else
+            {
+                temoinLibereApres = true;
+            }
+        }
+        // Bissection par famille si survie après libération
+        // curseur + nettoyage : la racine n'est pas la souris
+        // du cadre — un seul détenteur suffit à retenir le
+        // graphe entier (31 contrôles), on nomme la famille
+        // par construction (3 groupes d'indices Creer31).
+        string resumeBissection = "";
+        if (fenetresVivantes > 0 || controlesVivants > 0)
+        {
+            var groupes = new (string Nom, int Debut, int Fin)[]
+            {
+                ("indices 0-10", 0, 10),
+                ("indices 11-20", 11, 20),
+                ("indices 21-30", 21, 30),
+            };
+            var famillesRetentrices = new List<string>();
+            foreach (var (nomGroupe, debut, fin) in groupes)
+            {
+                var refsGroupe = new List<WeakReference<Window>>();
+                for (int nav = 0; nav < 3; nav++)
+                {
+                    var panneauGroupe = new StackPanel();
+                    for (int k = debut; k <= fin; k++) panneauGroupe.Children.Add(MaxAide.Creer31(k));
+                    var fenetreGroupe = new Window
+                    {
+                        Title = $"Stress — bissection MAX-07 {nomGroupe}",
+                        Width = 900, Height = 700, Left = 40, Top = 40,
+                        ShowActivated = false,
+                        Content = new ScrollViewerCustom { Content = panneauGroupe }
+                    };
+                    refsGroupe.Add(new WeakReference<Window>(fenetreGroupe));
+                    fenetreGroupe.Show();
+                    await ctx.PomperAsync();
+                    fenetreGroupe.UpdateLayout();
+                    fenetreGroupe.Close();
+                    fenetreGroupe = null!;
+                    panneauGroupe = null!;
+                }
+                await ctx.PomperAsync();
+                await LibererCurseurAsync(ctx);
+                ctx.MemoireApresCollecte();
+                int vivantesGroupe = refsGroupe.Count(r => r.TryGetTarget(out _));
+                if (vivantesGroupe > 0)
+                    vivantesGroupe = await ctx.ForcerNettoyageJusquaStableAsync(
+                        () => refsGroupe.Count(r => r.TryGetTarget(out _)), maxRondes: 4);
+                ctx.Journal($"Bissection MAX-07 [{nomGroupe}] : {vivantesGroupe} / 3 fenêtre(s) vivante(s) après libération curseur + stabilisation");
+                if (vivantesGroupe > 0) famillesRetentrices.Add(nomGroupe);
+            }
+            resumeBissection = famillesRetentrices.Count > 0
+                ? $" Bissection : famille(s) retentrice(s) = {string.Join(", ", famillesRetentrices)} (un contrôle de ces indices est abonné à une racine statique ou retient le graphe)."
+                : " Bissection : aucune famille ne retient seule (racine liée à la combinaison complète des 31 contrôles).";
+            ctx.Journal(resumeBissection.Trim());
+        }
+        if (curseurInitial is { } positionInitiale)
+            RestaurerCurseur(positionInitiale);
+        bool pariteSouris = temoinLibereApres;
         ctx.Verifier(fenetresVivantes == 0,
-            $"{fenetresVivantes} fenêtre(s) encore vivante(s) après fermeture + GC forcé (fuite de référence)");
+            $"{fenetresVivantes} fenêtre(s) encore vivante(s) après fermeture + GC forcé + libération curseur (fuite de référence, parité souris témoin : {(pariteSouris ? "prouvée" : "non prouvée")}).{resumeBissection}");
         ctx.Verifier(controlesVivants == 0,
-            $"{controlesVivants} contrôle(s) encore vivant(s) après fermeture des fenêtres + GC forcé (fuite d'abonnement ou de référence)");
+            $"{controlesVivants} contrôle(s) encore vivant(s) après fermeture des fenêtres + GC forcé + libération curseur (fuite d'abonnement ou de référence).{resumeBissection}");
 
         FabriqueStress.VerifierCroissance(ctx, base0, apres, 50L * 1024 * 1024,
             "50 fenêtres fermées (seuil large : caches WPF inclus, voir Description)");

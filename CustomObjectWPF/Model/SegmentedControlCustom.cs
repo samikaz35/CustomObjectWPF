@@ -924,12 +924,41 @@ public class SegmentedControlCustom : Control
     private INotifyCollectionChanged? _sourceObservable;
     private bool _sourceAbonnee;
 
+    // Abonnement FAIBLE (triage run 0f2d321, VIE-16,
+    // harmonisation RA5.8) : CollectionChangedEventManager
+    // tient l'écouteur en référence faible — la collection
+    // partagée ne retient plus le contrôle même si un
+    // Unloaded est manqué. Désabonnement au Unloaded
+    // conservé (reconstruction au Loaded inchangée).
+    // Accesseurs hostiles gardés (repli : source non
+    // observable, comme SuggestionFilterHelper).
     private void AbonnerSource()
     {
         if (_sourceObservable != null && !_sourceAbonnee)
         {
-            _sourceObservable.CollectionChanged += OnItemsSourceCollectionChanged;
-            _sourceAbonnee = true;
+            try
+            {
+                System.Collections.Specialized.CollectionChangedEventManager.AddHandler(
+                    _sourceObservable, OnItemsSourceCollectionChanged);
+                _sourceAbonnee = true;
+            }
+            catch
+            {
+                // Nettoyage de l'entrée du manager (re-vérification
+                // INCC faible, harmonisation RA5.8 avec
+                // ComboBoxCustom) : StartListening lève avant
+                // l'ajout de l'écouteur et laisse une entrée vide
+                // empoisonnée dans la table du manager — sans
+                // RemoveHandler, la source resterait muette pour
+                // tout abonné ultérieur.
+                try
+                {
+                    System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
+                        _sourceObservable, OnItemsSourceCollectionChanged);
+                }
+                catch { /* nettoyage hostile ignoré */ }
+                _sourceObservable = null;
+            }
         }
     }
 
@@ -937,7 +966,12 @@ public class SegmentedControlCustom : Control
     {
         if (_sourceObservable != null && _sourceAbonnee)
         {
-            _sourceObservable.CollectionChanged -= OnItemsSourceCollectionChanged;
+            try
+            {
+                System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
+                    _sourceObservable, OnItemsSourceCollectionChanged);
+            }
+            catch { /* désabonnement hostile ignoré : le manager faible ne retient pas le contrôle */ }
             _sourceAbonnee = false;
         }
     }
@@ -947,28 +981,81 @@ public class SegmentedControlCustom : Control
 
     private void OnLoadedReabonnerSource(object sender, RoutedEventArgs e)
     {
-        if (_sourceObservable == null || _sourceAbonnee) return;
-        AbonnerSource();
-        // La source a pu changer hors arbre : reconstruction.
-        RebuildItems();
+        if (_sourceAbonnee) return;
+        // Re-dérivation (re-vérification INCC faible,
+        // harmonisation RA5.8) : un abonnement hostile raté a
+        // mis _sourceObservable à null — sans re-dérivation, la
+        // reconstruction au Loaded était sautée. La
+        // reconstruction a lieu pour toute source posée
+        // (observable ou non : une List mutée hors arbre est
+        // relue, coût borné au plafond de 100 segments) ; la
+        // voie Items (enfants XAML) est déjà tenue à jour par
+        // son abonnement interne permanent.
+        _sourceObservable ??= ItemsSource as INotifyCollectionChanged;
+        if (_sourceObservable != null) AbonnerSource();
+        if (ItemsSource != null) RebuildItems();
     }
 
     private void OnItemsSourceChangedInternal(IEnumerable? oldSource, IEnumerable? newSource)
     {
-        DesabonnerSource();
-        _sourceObservable = newSource as INotifyCollectionChanged;
+        // Même collection reposée (re-vérification INCC faible) :
+        // garder l'abonnement tel quel au lieu du cycle
+        // désabonner/réabonner (double livraison du manager si
+        // un accesseur remove hostile lève). La reconstruction
+        // ci-dessous garde la sémantique de reposée.
+        INotifyCollectionChanged? nouvelleObservable = newSource as INotifyCollectionChanged;
+        if (nouvelleObservable == null || !ReferenceEquals(nouvelleObservable, _sourceObservable))
+        {
+            DesabonnerSource();
+            _sourceObservable = nouvelleObservable;
+        }
         if (IsLoaded) AbonnerSource();
         RebuildItems();
     }
 
     private void OnItemsSourceCollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
+        // Renvoi sur le thread d'interface (re-vérification INCC
+        // faible, harmonisation RA5.8 avec TagBoxCustom) : le
+        // manager faible livre sur le thread émetteur ; une
+        // collection synchronisée mutée en arrière-plan
+        // reconstruisait les segments hors thread.
+        if (!Dispatcher.CheckAccess())
+        {
+            try { Dispatcher.BeginInvoke(new Action(() => OnItemsSourceCollectionChanged(sender, e))); }
+            catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }
+            return;
+        }
+        // Garde d'émetteur : un événement d'une ancienne source
+        // (livraison fantôme du manager) ne reconstruit pas sur
+        // la source actuelle. Émetteur null toléré. La double
+        // livraison éventuelle (accesseur remove hostile) est
+        // sans effet ici : RebuildItems reconstruit depuis la
+        // source actuelle, de façon idempotente.
+        if (sender != null && !ReferenceEquals(sender, ItemsSource)) return;
         RebuildItems();
+    }
+
+    // Scrutation hors arbre (re-vérification INCC faible) :
+    // désabonné hors arbre, _items ne reflète pas les mutations
+    // de la source — une sélection posée détachée sur un item
+    // ajouté hors arbre était rejetée contre la liste périmée
+    // (repli sur l'ancien segment actif) et perdue avant le
+    // Loaded. Reconstruction immédiate : RebuildItems résout
+    // la sélection depuis les DP déjà posés (SelectedItem
+    // d'abord), un seul SelectionChanged, et le Loaded
+    // ultérieur ne relèvera rien de plus.
+    private bool ResynchroniserSiDetache()
+    {
+        if (ItemsSource == null || _sourceAbonnee) return false;
+        RebuildItems();
+        return true;
     }
 
     private void OnSelectedItemChangedInternal()
     {
         if (_isSyncing) return;
+        if (ResynchroniserSiDetache()) return;
         // Items pas encore là (sélection posée en XAML avant les
         // enfants, RA6.1) : on garde la valeur, RebuildItems la
         // résoudra quand les items arriveront.
@@ -1003,6 +1090,11 @@ public class SegmentedControlCustom : Control
             RefreshSelection();
             return;
         }
+        // Reconstruction d'abord (liste fraîche), puis la pose
+        // d'index s'applique dessus : RebuildItems résout
+        // SelectedItem d'abord et garderait l'ancien segment
+        // si on s'arrêtait là (re-vérification INCC faible).
+        ResynchroniserSiDetache();
         SetSelection(newIndex);
     }
 

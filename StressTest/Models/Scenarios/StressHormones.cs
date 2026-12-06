@@ -26,7 +26,7 @@ using StressTest.Models;
 namespace StressTest.Models.Scenarios;
 
 // =====================================================================
-// Scénarios « Stress hormones » (HORM-01 à HORM-18) — demande de
+// Scénarios « Stress hormones » (HORM-01 à HORM-19) — demande de
 // Samuel (2026-12-04) : cas de stress classiques manquants (endurance,
 // fenêtres multiples, DPI, entrée réelle SendInput, UIA réel, cultures
 // et dates extrêmes) + cas « dopés aux hormones » (×5 à ×10 des MAX,
@@ -844,17 +844,27 @@ public sealed class Horm1000Popups : ScenarioBase
         "puis un départ clavier de l'AutoComplete et du SearchBox vers le contenu principal (leurs listes " +
         "doivent se fermer ; les focalisations différées des Popups frères, elles, ne doivent pas les " +
         "fermer — parité ComboBox natif, triage HORM-09). À la fin : aucun IsDropDownOpen vrai, aucun " +
-        "Popup orphelin dans l'arbre. Seuil Lent 90 s (Ctrl+F5) : 1 000 cycles popup coûtent quelques " +
-        "dizaines de ms pièce ; un dépassement signalerait une fuite de HWND ou un coût croissant par cycle " +
-        "(la durée par bloc de 100 est journalisée pour voir la dérive). Round 4 : mesuré 85 754 ms, " +
-        "blocs de 100 cycles stables (6 720 à 10 732 ms, sans dérive = pas de fuite) : chaque ronde " +
-        "paie 10 pompes (ouverture/fermeture × 5 contrôles), chacune avec création HWND du Popup et " +
-        "layout de son contenu (calendrier, palette, listes) — coût WPF inhérent mesuré à ~8,6 ms " +
-        "par opération. Seuil 90 s = 1 000 ouvertures/fermetures vérifiées × ~75 ms (popup WPF + " +
-        "suivi d'ancrage, analyse perf round 4) ; mesuré 85 754 ms. La dérive par bloc reste le filet fuite.";
+        "Popup orphelin dans l'arbre. Round 4 : mesuré 85 754 ms, blocs de 100 cycles stables " +
+        "(6 720 à 10 732 ms, sans dérive = pas de fuite) : chaque ronde paie 10 pompes " +
+        "(ouverture/fermeture × 5 contrôles), chacune avec création HWND du Popup et layout de son " +
+        "contenu (calendrier, palette, listes) — coût WPF inhérent. Run 0f2d321 (machine lente, " +
+        "triage 2026-12-06) : blocs de 100 cycles de 23 329 à 28 709 ms (moyenne ~27,1 s, soit " +
+        "~1,35 s/ronde et ~271 s extrapolées pour les 200 rondes, phase simultanée en sus) — " +
+        "facteur ~3,2× vs round 4, blocs stables sans coût croissant (plateau 27–29 s après le " +
+        "bloc 5, moyenne 3 derniers / 3 premiers ≈ 1,11 = pas de fuite, le GEL à 240 s était un " +
+        "dépassement de coût, pas une attente circulaire). Timeout 480 s = coût mesuré machine " +
+        "lente (~280 s phase simultanée incluse) × ~1,7 : un vrai gel reste attrapé, le coût " +
+        "légitime ne l'est plus. Seuil Lent 300 s = mesuré × ~1,07. Filets fuite : le Seuil Lent " +
+        "et la dérive par bloc, maintenant vérifiée (moyenne des 3 derniers blocs < moyenne des " +
+        "3 premiers × 1,6), pas seulement journalisée.";
     public override bool Dangereux => true;
-    public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
-    public override long SeuilLentMs => 90000;
+    // Recalibrage run 0f2d321 (voir Description) : coût
+    // mesuré ~271 s sur machine lente (blocs stables
+    // 23–29 s, pas de dérive) ; timeout 480 s ≈ mesuré
+    // phase simultanée incluse × ~1,7, seuil Lent 300 s
+    // ≈ mesuré × ~1,07.
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(480);
+    public override long SeuilLentMs => 300000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -876,9 +886,13 @@ public sealed class Horm1000Popups : ScenarioBase
         // Fenêtre active requise : un Popup StaysOpen=false
         // se ferme proprement quand la fenêtre se désactive
         // (parité native) et la liaison TwoWay recopie
-        // IsDropDownOpen=false — sans activation, un clic
-        // ailleurs pendant le run fait échouer une ronde au
-        // hasard (round 5 : DatePicker ronde 26).
+        // IsDropDownOpen=false ; les popups à capture tenue
+        // par le contrôle (ComboBox, ColorPicker et
+        // TimePicker depuis le triage run 0f2d321) ferment
+        // de même sur capture perdue hors fenêtre — sans
+        // activation, un clic ailleurs pendant le run fait
+        // échouer une ronde au hasard (round 5 :
+        // DatePicker ronde 26).
         Window.GetWindow(ctx.Zone)?.Activate();
         await ctx.PomperAsync();
         ctx.Journal($"Fenêtre du harnais active : {Window.GetWindow(ctx.Zone)?.IsActive}");
@@ -904,6 +918,7 @@ public sealed class Horm1000Popups : ScenarioBase
         };
 
         var chronoBloc = Stopwatch.StartNew();
+        var blocsMs = new List<long>();
         for (int ronde = 0; ronde < 200; ronde++)
         {
             ctx.Annulation.ThrowIfCancellationRequested();
@@ -918,11 +933,25 @@ public sealed class Horm1000Popups : ScenarioBase
             }
             if (ronde % 20 == 19)
             {
+                blocsMs.Add(chronoBloc.ElapsedMilliseconds);
                 ctx.Journal($"Rondes {ronde - 19}–{ronde} : {chronoBloc.ElapsedMilliseconds} ms pour 100 cycles");
                 ctx.Progression($"ronde {ronde}/1000");
                 chronoBloc.Restart();
             }
         }
+        // Dérive par bloc vérifiée (triage run 0f2d321) :
+        // un coût croissant par cycle (fuite HWND, cache
+        // qui grossit) fait monter les blocs ; le coût
+        // WPF inhérent reste stable (run 0f2d321 : blocs
+        // 23–29 s, moyenne 3 derniers / 3 premiers
+        // ≈ 1,11). Borne 1,6 : très au-dessus du bruit
+        // machine mesuré, très au-dessous d'une dérive
+        // de fuite sur 1 000 cycles.
+        double moyennePremiers = blocsMs.Take(3).Average();
+        double moyenneDerniers = blocsMs.Skip(blocsMs.Count - 3).Average();
+        ctx.Journal($"Dérive par bloc : 3 premiers {moyennePremiers:F0} ms, 3 derniers {moyenneDerniers:F0} ms (ratio {moyenneDerniers / moyennePremiers:F2})");
+        ctx.Verifier(moyenneDerniers < moyennePremiers * 1.6,
+            $"Dérive par bloc : 3 derniers blocs {moyenneDerniers:F0} ms vs 3 premiers {moyennePremiers:F0} ms (ratio {moyenneDerniers / moyennePremiers:F2}, borne 1,6 — coût croissant par cycle, fuite probable)");
 
         // Phase simultanée : les 5 ouverts ensemble, puis tout fermer.
         // Poses DP directes (round 4) : ouvrir le DatePicker
@@ -942,9 +971,14 @@ public sealed class Horm1000Popups : ScenarioBase
         // capture souris, sources WPF) : l'AutoComplete exempte
         // donc le focus accueilli par un Popup frère de la même
         // fenêtre, et les 5 restent ouverts ensemble. La
-        // capture StaysOpen=false tolère cette coexistence
-        // programmatique (run 507d5b1 : Combo + 3 Popups
-        // StaysOpen=false ouverts ensemble à la vérification).
+        // Les captures SubTree coexistantes tolèrent cette
+        // ouverture programmatique simultanée (pile de
+        // capture WPF ; run 507d5b1 : Combo + 3 Popups
+        // StaysOpen=false ouverts ensemble à la
+        // vérification ; depuis le triage run 0f2d321,
+        // ColorPicker et TimePicker tiennent leur capture
+        // comme le ComboBox, DatePicker/AutoComplete/
+        // SearchBox restent en capture PopupRoot).
         combo.IsDropDownOpen = true;
         date.IsDropDownOpen = true;
         heure.IsDropDownOpen = true;
@@ -1010,6 +1044,571 @@ public sealed class Horm1000Popups : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(MaxAide.PopupOuvert(ctx.Zone) == null,
             "Popup orphelin dans la zone après 1 000 cycles + phase simultanée");
+    }
+}
+
+// ---------------------------------------------------------------------
+// HORM-19 — Filet capture ColorPicker/TimePicker (triage run 0f2d321)
+// ---------------------------------------------------------------------
+public sealed class HormCaptureColorTime : ScenarioBase
+{
+    public override string Id => "HORM-19";
+    public override string Groupe => "Stress hormones";
+    public override string Titre => "ColorPicker/TimePicker/ComboBox : 200 ouvertures en rafale, capture tenue";
+    public override string Controle => "ColorPickerCustom, TimePickerCustom, ComboBoxCustom";
+    public override string Description =>
+        "Filet du triage run 0f2d321 (MAX-03 ronde 29, HORM-09 ronde 177 : ColorPicker refermé tout " +
+        "seul pendant la pompe — capture PopupRoot StaysOpen=false perdue sans recapture, liaison " +
+        "TwoWay recopiant IsDropDownOpen=false ; même correctif que ComboBoxCustom UIA-07 : " +
+        "StaysOpen=true, capture SubTree tenue par le contrôle, recapture si elle tombe à null, " +
+        "fermeture si elle part hors sous-arbre, crochet de recapture après drag dans le contenu, " +
+        "filet de resynchronisation DP/Popup). 200 rondes × 2 contrôles : pose IsDropDownOpen, " +
+        "vérification immédiate (DP vrai), pompe, vérification après pompes (DP vrai, Popup.IsOpen " +
+        "vrai et connecté, capture tenue par le contrôle ou son sous-arbre), fermeture vérifiée " +
+        "(DP faux, Popup fermé, capture relâchée). À chaque échec, l'état complet est journalisé " +
+        "avant l'anomalie (DP, Popup.IsOpen, connexion, Mouse.Captured, focus clavier, fenêtre " +
+        "active, DirectlyOver) pour trancher le mécanisme au prochain run si ça retombe. Phases " +
+        "capture : capture Element posée sur le contenu (champ Hex / flèche heure) puis relâchée " +
+        "(le popup doit rester ouvert et la capture revenir au contrôle — crochet après drag) ; " +
+        "capture posée hors sous-arbre (bouton témoin du contenu principal) : le popup doit se " +
+        "fermer ; MouseDown capturé synthétique sur le contrôle (OriginalSource == contrôle) : " +
+        "fermeture, comme un clic extérieur. Phases re-vérification 2026-12-06 : Échap réel " +
+        "(événement routé PreviewKeyDown sur le contenu du Popup focalisé, puis sur le champ " +
+        "principal — bouton du champ ColorPicker, champ texte et bouton horloge TimePicker ; " +
+        "ColorPicker doit restaurer la couleur d'ouverture sans ColorConfirmed), fermeture " +
+        "programmatique pendant une capture du contenu (la capture doit être relâchée, pas " +
+        "laissée au contenu d'une Popup fermée), retrait du contrôle de l'arbre Popup ouverte " +
+        "(fermeture propre, aucun orphelin, réouverture après réinsertion), deux frères " +
+        "simultanés (ouverture du second pendant que le premier tient la capture, puis pendant " +
+        "un drag simulé du premier : les deux restent ouverts, la fermeture du second rend la " +
+        "capture au premier par réarmement, une capture hors Popup ferme ensuite). Phases ComboBox " +
+        "(re-vérification INCC faible : adoption du patron capture ColorPicker/TimePicker, RA5.8 — " +
+        "l'ancien OnLostMouseCapture fermait sur tout vol de capture frère et n'avait aucun crochet " +
+        "contenu : la relâche d'un drag de scrollbar laissait la Popup sans capture, le clic " +
+        "extérieur ne fermait plus, et la phase simultanée HORM-09 échouait) : ComboBox dans la " +
+        "rafale et toutes les phases capture/Échap/retrait ci-dessus, drag de scrollbar réel " +
+        "(capture au Thumb de la liste, relâche : popup ouvert, capture revenue au contrôle), " +
+        "frères ComboBox + ColorPicker simultanés (les deux restent ouverts, la fermeture du frère " +
+        "rend la capture au ComboBox par réarmement, vol pendant un drag de scrollbar). Coût : taux " +
+        "HORM-09 run 0f2d321 ~271 ms/cycle machine lente × 600 cycles ≈ 163 s + phases ; seuil Lent " +
+        "200 s, timeout 300 s.";
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    public override long SeuilLentMs => 200000;
+
+    private static Popup? PopupDe(FrameworkElement controle)
+    {
+        if (controle is Popup p) return p;
+        int enfants = VisualTreeHelper.GetChildrenCount(controle);
+        for (int i = 0; i < enfants; i++)
+        {
+            if (VisualTreeHelper.GetChild(controle, i) is FrameworkElement enfant)
+            {
+                Popup? trouve = PopupDe(enfant);
+                if (trouve != null) return trouve;
+            }
+        }
+        return null;
+    }
+
+    private static bool CaptureTenue(FrameworkElement controle, Popup? popup)
+    {
+        if (Mouse.Captured is not DependencyObject capture) return false;
+        if (popup?.Child is Visual contenu && capture is Visual visuel
+            && (ReferenceEquals(visuel, contenu) || contenu.IsAncestorOf(visuel)))
+            return true;
+        DependencyObject? noeud = capture;
+        while (noeud != null)
+        {
+            if (ReferenceEquals(noeud, controle)) return true;
+            noeud = VisualTreeHelper.GetParent(noeud)
+                ?? LogicalTreeHelper.GetParent(noeud);
+        }
+        return false;
+    }
+
+    private static string NomElement(object? element)
+    {
+        if (element == null) return "null";
+        string nom = element is FrameworkElement fe && !string.IsNullOrEmpty(fe.Name)
+            ? $" Name={fe.Name}" : "";
+        return $"{element.GetType().Name}{nom}";
+    }
+
+    private static string Etat(string nom, FrameworkElement controle, Func<bool> ouvert, Popup? popup)
+    {
+        bool connecte = popup?.Child != null
+            && PresentationSource.FromVisual(popup.Child) != null;
+        return $"{nom} : IsDropDownOpen={ouvert()}, Popup.IsOpen={popup?.IsOpen}, connecté={connecte}, " +
+            $"Mouse.Captured={NomElement(Mouse.Captured)}, focus={NomElement(Keyboard.FocusedElement)}, " +
+            $"fenêtre active={Window.GetWindow(controle)?.IsActive}, " +
+            $"DirectlyOver={NomElement(Mouse.PrimaryDevice.DirectlyOver)}";
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var couleur = new ColorPickerCustom { Width = 260, SelectedColor = Colors.SteelBlue };
+        var heure = new TimePickerCustom { Width = 260, SelectedTime = new TimeSpan(14, 30, 0) };
+        // 50 items : la liste défile, le Thumb de scrollbar
+        // existe pour la phase drag.
+        var combo = new ComboBoxCustom
+        {
+            Width = 260,
+            ItemsSource = Enumerable.Range(0, 50).Select(i => "Item " + i).ToList(),
+            SelectedIndex = 0
+        };
+        var temoin = new Button { Content = "Témoin capture", Width = 160 };
+        var panneau = new StackPanel();
+        panneau.Children.Add(couleur);
+        panneau.Children.Add(heure);
+        panneau.Children.Add(combo);
+        panneau.Children.Add(temoin);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        // Fenêtre active requise (même raison que HORM-09 :
+        // capture perdue hors fenêtre = fermeture légitime).
+        Window.GetWindow(ctx.Zone)?.Activate();
+        await ctx.PomperAsync();
+        ctx.Journal($"Fenêtre du harnais active : {Window.GetWindow(ctx.Zone)?.IsActive}");
+
+        var cibles = new (string Nom, FrameworkElement Controle, Func<bool> Ouvert, Action<bool> Poser)[]
+        {
+            ("ColorPicker", couleur, () => couleur.IsDropDownOpen, v => couleur.IsDropDownOpen = v),
+            ("TimePicker", heure, () => heure.IsDropDownOpen, v => heure.IsDropDownOpen = v),
+            ("ComboBox", combo, () => combo.IsDropDownOpen, v => combo.IsDropDownOpen = v),
+        };
+
+        // Rafale : 200 rondes, vérification immédiate puis après pompes.
+        for (int ronde = 0; ronde < 200; ronde++)
+        {
+            ctx.Annulation.ThrowIfCancellationRequested();
+            foreach (var (nom, controle, ouvert, poser) in cibles)
+            {
+                Popup? popup = PopupDe(controle);
+                poser(true);
+                if (!ouvert())
+                {
+                    ctx.Journal("ÉCHEC immédiat — " + Etat(nom, controle, ouvert, popup));
+                    ctx.Verifier(false, $"{nom} : IsDropDownOpen faux immédiatement après pose (ronde {ronde})");
+                }
+                await ctx.PomperAsync();
+                if (!ouvert() || popup?.IsOpen != true || !CaptureTenue(controle, popup))
+                {
+                    ctx.Journal("ÉCHEC après pompes — " + Etat(nom, controle, ouvert, popup));
+                    ctx.Verifier(false,
+                        $"{nom} : popup non tenu après pompes (ronde {ronde}) — état journalisé ci-dessus");
+                }
+                poser(false);
+                await ctx.PomperAsync();
+                if (ouvert() || popup?.IsOpen == true || ReferenceEquals(Mouse.Captured, controle))
+                {
+                    ctx.Journal("ÉCHEC fermeture — " + Etat(nom, controle, ouvert, popup));
+                    ctx.Verifier(false,
+                        $"{nom} : fermeture incomplète (ronde {ronde}) — état journalisé ci-dessus");
+                }
+            }
+            if (ronde % 50 == 49)
+            {
+                ctx.Journal($"Rafale : ronde {ronde} OK (200 ouvertures vérifiées par contrôle à la fin)");
+                ctx.Progression($"ronde {ronde}/200");
+            }
+        }
+        ctx.Journal("Rafale terminée : 200 ouvertures/fermetures par contrôle, capture tenue à chaque vérification après pompes.");
+
+        // Phase capture volée par le contenu puis relâchée
+        // (drag de curseur / appui tenu) : le popup reste
+        // ouvert, la capture revient au contrôle.
+        foreach (var (nom, controle, ouvert, poser) in cibles)
+        {
+            Popup? popup = PopupDe(controle);
+            poser(true);
+            await ctx.PomperAsync();
+            ctx.Verifier(ouvert() && popup?.IsOpen == true, $"{nom} : non ouvert avant phase capture contenu");
+            UIElement? contenu = nom switch
+            {
+                "ColorPicker" => couleur.Template?.FindName("PART_HexBox", couleur) as UIElement,
+                "ComboBox" => combo.Template?.FindName("PART_ListBox", combo) as UIElement,
+                _ => heure.Template?.FindName("PART_HourUpButton", heure) as UIElement
+            };
+            ctx.Verifier(contenu != null, $"{nom} : contenu du Popup introuvable pour la phase capture");
+            Mouse.Capture(contenu, CaptureMode.Element);
+            await ctx.PomperAsync();
+            if (!ouvert())
+            {
+                ctx.Journal("ÉCHEC capture contenu — " + Etat(nom, controle, ouvert, popup));
+                ctx.Verifier(false, $"{nom} : fermé par une capture du contenu (drag) — état journalisé ci-dessus");
+            }
+            Mouse.Capture(null);
+            await ctx.PomperAsync();
+            if (!ouvert() || !ReferenceEquals(Mouse.Captured, controle))
+            {
+                ctx.Journal("ÉCHEC recapture après drag — " + Etat(nom, controle, ouvert, popup));
+                ctx.Verifier(false,
+                    $"{nom} : capture non revenue au contrôle après relâche du contenu — état journalisé ci-dessus");
+            }
+            ctx.Journal($"{nom} : capture contenu tolérée, recapture au contrôle après relâche OK.");
+
+            // Capture posée hors sous-arbre : fermeture
+            // (équivalent capture d'un clic extérieur).
+            Mouse.Capture(temoin, CaptureMode.Element);
+            await ctx.PomperAsync();
+            if (ouvert())
+            {
+                ctx.Journal("ÉCHEC capture extérieure — " + Etat(nom, controle, ouvert, popup));
+                ctx.Verifier(false, $"{nom} : toujours ouvert après capture hors sous-arbre — état journalisé ci-dessus");
+            }
+            Mouse.Capture(null);
+            await ctx.PomperAsync();
+            ctx.Journal($"{nom} : capture hors sous-arbre -> fermeture OK.");
+
+            // MouseDown capturé synthétique (OriginalSource
+            // == contrôle) : fermeture, comme un clic
+            // extérieur redirigé par la capture.
+            poser(true);
+            await ctx.PomperAsync();
+            ctx.Verifier(ouvert() && ReferenceEquals(Mouse.Captured, controle),
+                $"{nom} : non ouvert/capturé avant MouseDown synthétique");
+            var clic = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            {
+                RoutedEvent = Mouse.MouseDownEvent,
+                Source = controle
+            };
+            controle.RaiseEvent(clic);
+            await ctx.PomperAsync();
+            if (ouvert())
+            {
+                ctx.Journal("ÉCHEC MouseDown capturé — " + Etat(nom, controle, ouvert, popup));
+                ctx.Verifier(false, $"{nom} : MouseDown capturé (OriginalSource=contrôle) n'a pas fermé — état journalisé ci-dessus");
+            }
+            ctx.Journal($"{nom} : MouseDown capturé synthétique -> fermeture OK.");
+        }
+
+        // Phases re-vérification 2026-12-06 : Échap réel,
+        // fermeture pendant capture contenu, retrait de
+        // l'arbre, deux frères simultanés.
+        static void LeverEchap(UIElement cible)
+        {
+            var apercu = new KeyEventArgs(Keyboard.PrimaryDevice,
+                PresentationSource.FromVisual(cible), 0, Key.Escape)
+            {
+                RoutedEvent = Keyboard.PreviewKeyDownEvent,
+                Source = cible
+            };
+            cible.RaiseEvent(apercu);
+            if (!apercu.Handled)
+            {
+                var touche = new KeyEventArgs(Keyboard.PrimaryDevice,
+                    PresentationSource.FromVisual(cible), 0, Key.Escape)
+                {
+                    RoutedEvent = Keyboard.KeyDownEvent,
+                    Source = cible
+                };
+                cible.RaiseEvent(touche);
+            }
+        }
+
+        int confirmations = 0;
+        couleur.ColorConfirmed += (_, _) => confirmations++;
+
+        foreach (var (nom, controle, ouvert, poser) in cibles)
+        {
+            Popup? popup = PopupDe(controle);
+            // Échap dans le Popup (contenu focalisé) :
+            // fermeture ; ColorPicker restaure la couleur
+            // d'ouverture sans ColorConfirmed.
+            poser(true);
+            await ctx.PomperAsync();
+            ctx.Verifier(ouvert() && popup?.IsOpen == true,
+                $"{nom} : non ouvert avant Échap Popup");
+            UIElement? contenuEchap = nom switch
+            {
+                "ColorPicker" => couleur.Template?.FindName("PART_HexBox", couleur) as UIElement,
+                "ComboBox" => combo.Template?.FindName("PART_ListBox", combo) as UIElement,
+                _ => heure.Template?.FindName("PART_HourUpButton", heure) as UIElement
+            };
+            ctx.Verifier(contenuEchap != null, $"{nom} : contenu Popup introuvable pour Échap");
+            contenuEchap!.Focus();
+            await ctx.PomperAsync();
+            int confirmationsAvant = confirmations;
+            if (nom == "ColorPicker") couleur.SelectedColor = Colors.Red;
+            LeverEchap(contenuEchap);
+            await ctx.PomperAsync();
+            if (ouvert() || ReferenceEquals(Mouse.Captured, controle))
+            {
+                ctx.Journal("ÉCHEC Échap Popup — " + Etat(nom, controle, ouvert, popup));
+                ctx.Verifier(false, $"{nom} : Échap Popup n'a pas fermé — état journalisé ci-dessus");
+            }
+            if (nom == "ColorPicker")
+            {
+                ctx.Verifier(couleur.SelectedColor == Colors.SteelBlue,
+                    $"ColorPicker : Échap n'a pas restauré la couleur d'ouverture (relu {couleur.SelectedColor})");
+                ctx.Verifier(confirmations == confirmationsAvant,
+                    "ColorPicker : ColorConfirmed levé malgré Échap (annulation)");
+            }
+            ctx.Journal($"{nom} : Échap Popup -> fermeture OK.");
+
+            // Échap depuis le champ principal (focus revenu
+            // au champ pendant l'ouverture).
+            poser(true);
+            await ctx.PomperAsync();
+            ctx.Verifier(ouvert(), $"{nom} : non ouvert avant Échap champ");
+            UIElement? champ = nom switch
+            {
+                "ColorPicker" => couleur.Template?.FindName("PART_FieldButton", couleur) as UIElement,
+                "ComboBox" => combo.Template?.FindName("PART_FieldButton", combo) as UIElement,
+                _ => heure.Template?.FindName("PART_TimeTextBox", heure) as UIElement
+            };
+            ctx.Verifier(champ != null, $"{nom} : champ principal introuvable pour Échap");
+            champ!.Focus();
+            await ctx.PomperAsync();
+            if (nom == "ColorPicker") couleur.SelectedColor = Colors.Red;
+            LeverEchap(champ);
+            await ctx.PomperAsync();
+            if (ouvert())
+            {
+                ctx.Journal("ÉCHEC Échap champ — " + Etat(nom, controle, ouvert, popup));
+                ctx.Verifier(false, $"{nom} : Échap champ principal n'a pas fermé — état journalisé ci-dessus");
+            }
+            if (nom == "ColorPicker")
+                ctx.Verifier(couleur.SelectedColor == Colors.SteelBlue,
+                    $"ColorPicker : Échap champ n'a pas restauré la couleur (relu {couleur.SelectedColor})");
+            ctx.Journal($"{nom} : Échap champ principal -> fermeture OK.");
+
+            // Fermeture programmatique pendant une capture
+            // du contenu (drag en cours) : la capture doit
+            // être relâchée, pas laissée au contenu.
+            poser(true);
+            await ctx.PomperAsync();
+            UIElement? contenuDrag = nom switch
+            {
+                "ColorPicker" => couleur.Template?.FindName("PART_HexBox", couleur) as UIElement,
+                "ComboBox" => combo.Template?.FindName("PART_ListBox", combo) as UIElement,
+                _ => heure.Template?.FindName("PART_HourUpButton", heure) as UIElement
+            };
+            ctx.Verifier(contenuDrag != null, $"{nom} : contenu introuvable pour fermeture pendant drag");
+            Mouse.Capture(contenuDrag, CaptureMode.Element);
+            await ctx.PomperAsync();
+            ctx.Verifier(ouvert(), $"{nom} : fermé par la capture contenu avant fermeture programmatique");
+            poser(false);
+            await ctx.PomperAsync();
+            if (ouvert() || Mouse.Captured != null)
+            {
+                ctx.Journal("ÉCHEC fermeture pendant drag — " + Etat(nom, controle, ouvert, popup));
+                ctx.Verifier(false, $"{nom} : capture non relâchée après fermeture pendant drag — état journalisé ci-dessus");
+            }
+            ctx.Journal($"{nom} : fermeture pendant capture contenu -> capture relâchée OK.");
+
+            // Retrait de l'arbre Popup ouverte : fermeture
+            // propre, aucun orphelin, réouverture après
+            // réinsertion.
+            poser(true);
+            await ctx.PomperAsync();
+            ctx.Verifier(ouvert() && popup?.IsOpen == true,
+                $"{nom} : non ouvert avant retrait de l'arbre");
+            panneau.Children.Remove(controle);
+            await ctx.PomperAsync();
+            if (ouvert() || popup?.IsOpen == true || CaptureTenue(controle, popup))
+            {
+                ctx.Journal("ÉCHEC retrait arbre — " + Etat(nom, controle, ouvert, popup));
+                ctx.Verifier(false, $"{nom} : retrait de l'arbre Popup ouverte non propre — état journalisé ci-dessus");
+            }
+            ctx.Verifier(MaxAide.PopupOuvert(ctx.Zone) == null,
+                $"{nom} : Popup orphelin après retrait de l'arbre");
+            panneau.Children.Add(controle);
+            await ctx.PomperAsync();
+            poser(true);
+            await ctx.PomperAsync();
+            ctx.Verifier(ouvert() && popup?.IsOpen == true,
+                $"{nom} : réouverture après réinsertion échouée");
+            poser(false);
+            await ctx.PomperAsync();
+            ctx.Journal($"{nom} : retrait/réinsertion arbre -> fermeture propre et réouverture OK.");
+        }
+
+        // Deux frères simultanés : le second prend la
+        // capture, les deux restent ouverts ; fermer le
+        // second rend la capture au premier (réarmement).
+        couleur.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(couleur.IsDropDownOpen && ReferenceEquals(Mouse.Captured, couleur),
+            "Frères : ColorPicker non ouvert/capturé avant ouverture du frère");
+        heure.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        if (!couleur.IsDropDownOpen || !heure.IsDropDownOpen)
+        {
+            ctx.Journal("ÉCHEC frères simultanés — " + Etat("ColorPicker", couleur, () => couleur.IsDropDownOpen, PopupDe(couleur))
+                + " ; " + Etat("TimePicker", heure, () => heure.IsDropDownOpen, PopupDe(heure)));
+            ctx.Verifier(false, "Frères : ouverture simultanée fermée à tort — état journalisé ci-dessus");
+        }
+        ctx.Verifier(ReferenceEquals(Mouse.Captured, heure),
+            "Frères : capture non tenue par le dernier ouvert (TimePicker)");
+        heure.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        if (!couleur.IsDropDownOpen || !ReferenceEquals(Mouse.Captured, couleur))
+        {
+            ctx.Journal("ÉCHEC réarmement frères — " + Etat("ColorPicker", couleur, () => couleur.IsDropDownOpen, PopupDe(couleur)));
+            ctx.Verifier(false, "Frères : capture non rendue au premier après fermeture du second — état journalisé ci-dessus");
+        }
+        Mouse.Capture(temoin, CaptureMode.Element);
+        await ctx.PomperAsync();
+        ctx.Verifier(!couleur.IsDropDownOpen,
+            "Frères : capture hors Popup après réarmement n'a pas fermé");
+        Mouse.Capture(null);
+        await ctx.PomperAsync();
+        ctx.Journal("Frères : simultané + réarmement capture OK.");
+
+        // Vol de capture pendant un drag du premier :
+        // le second s'ouvre, les deux restent ouverts ;
+        // fermer le second rend la capture au premier.
+        heure.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        var flecheDrag = heure.Template?.FindName("PART_HourUpButton", heure) as UIElement;
+        ctx.Verifier(flecheDrag != null, "Frères drag : flèche heure introuvable");
+        Mouse.Capture(flecheDrag, CaptureMode.Element);
+        await ctx.PomperAsync();
+        couleur.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        if (!heure.IsDropDownOpen || !couleur.IsDropDownOpen)
+        {
+            ctx.Journal("ÉCHEC vol pendant drag — " + Etat("TimePicker", heure, () => heure.IsDropDownOpen, PopupDe(heure))
+                + " ; " + Etat("ColorPicker", couleur, () => couleur.IsDropDownOpen, PopupDe(couleur)));
+            ctx.Verifier(false, "Frères drag : vol de capture pendant drag a fermé/orpheliné — état journalisé ci-dessus");
+        }
+        couleur.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        if (!heure.IsDropDownOpen || !ReferenceEquals(Mouse.Captured, heure))
+        {
+            ctx.Journal("ÉCHEC réarmement après drag — " + Etat("TimePicker", heure, () => heure.IsDropDownOpen, PopupDe(heure)));
+            ctx.Verifier(false, "Frères drag : capture non rendue après fermeture du voleur — état journalisé ci-dessus");
+        }
+        heure.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Journal("Frères : vol pendant drag + réarmement OK.");
+
+        // ComboBox : drag de scrollbar réel (capture au
+        // Thumb de la liste) — la relâche doit recapturer
+        // au contrôle via le crochet contenu, pas laisser
+        // la Popup sans capture (ancien patron : le clic
+        // extérieur suivant ne fermait plus).
+        static System.Windows.Controls.Primitives.Thumb? ChercherThumbScrollbar(DependencyObject racine)
+        {
+            var pile = new Stack<DependencyObject>();
+            pile.Push(racine);
+            int visites = 0;
+            while (pile.Count > 0 && visites < 4096)
+            {
+                DependencyObject courant = pile.Pop();
+                visites++;
+                if (courant is System.Windows.Controls.Primitives.ScrollBar barre
+                    && barre.Template?.FindName("PART_Track", barre) is System.Windows.Controls.Primitives.Track piste
+                    && piste.Thumb != null)
+                    return piste.Thumb;
+                int enfants = VisualTreeHelper.GetChildrenCount(courant);
+                for (int i = 0; i < enfants; i++)
+                    pile.Push(VisualTreeHelper.GetChild(courant, i));
+            }
+            return null;
+        }
+
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        var listeCombo = combo.Template?.FindName("PART_ListBox", combo) as Controls.ListBox;
+        ctx.Verifier(listeCombo != null, "ComboBox scrollbar : PART_ListBox introuvable");
+        listeCombo!.UpdateLayout();
+        var thumb = ChercherThumbScrollbar(listeCombo);
+        ctx.Verifier(thumb != null, "ComboBox scrollbar : Thumb de scrollbar introuvable (50 items, la liste doit défiler)");
+        Mouse.Capture(thumb, CaptureMode.Element);
+        await ctx.PomperAsync();
+        if (!combo.IsDropDownOpen)
+        {
+            ctx.Journal("ÉCHEC drag scrollbar — " + Etat("ComboBox", combo, () => combo.IsDropDownOpen, PopupDe(combo)));
+            ctx.Verifier(false, "ComboBox : fermé par la capture du Thumb (drag scrollbar) — état journalisé ci-dessus");
+        }
+        Mouse.Capture(null);
+        await ctx.PomperAsync();
+        if (!combo.IsDropDownOpen || !ReferenceEquals(Mouse.Captured, combo))
+        {
+            ctx.Journal("ÉCHEC recapture après drag scrollbar — " + Etat("ComboBox", combo, () => combo.IsDropDownOpen, PopupDe(combo)));
+            ctx.Verifier(false, "ComboBox : capture non revenue au contrôle après relâche du Thumb — état journalisé ci-dessus");
+        }
+        ctx.Journal("ComboBox : drag scrollbar toléré, recapture au contrôle après relâche OK.");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        // Frères ComboBox + ColorPicker simultanés : le
+        // ColorPicker prend la capture, les deux restent
+        // ouverts ; sa fermeture rend la capture au
+        // ComboBox (réarmement) ; une capture hors Popup
+        // ferme ensuite.
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(combo.IsDropDownOpen && ReferenceEquals(Mouse.Captured, combo),
+            "Frères Combo : ComboBox non ouvert/capturé avant ouverture du ColorPicker");
+        couleur.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        if (!combo.IsDropDownOpen || !couleur.IsDropDownOpen)
+        {
+            ctx.Journal("ÉCHEC frères Combo simultanés — " + Etat("ComboBox", combo, () => combo.IsDropDownOpen, PopupDe(combo))
+                + " ; " + Etat("ColorPicker", couleur, () => couleur.IsDropDownOpen, PopupDe(couleur)));
+            ctx.Verifier(false, "Frères Combo : ouverture simultanée fermée à tort — état journalisé ci-dessus");
+        }
+        ctx.Verifier(ReferenceEquals(Mouse.Captured, couleur),
+            "Frères Combo : capture non tenue par le dernier ouvert (ColorPicker)");
+        couleur.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        if (!combo.IsDropDownOpen || !ReferenceEquals(Mouse.Captured, combo))
+        {
+            ctx.Journal("ÉCHEC réarmement Combo — " + Etat("ComboBox", combo, () => combo.IsDropDownOpen, PopupDe(combo)));
+            ctx.Verifier(false, "Frères Combo : capture non rendue au ComboBox après fermeture du ColorPicker — état journalisé ci-dessus");
+        }
+        Mouse.Capture(temoin, CaptureMode.Element);
+        await ctx.PomperAsync();
+        ctx.Verifier(!combo.IsDropDownOpen,
+            "Frères Combo : capture hors Popup après réarmement n'a pas fermé");
+        Mouse.Capture(null);
+        await ctx.PomperAsync();
+        ctx.Journal("Frères Combo : simultané + réarmement capture OK.");
+
+        // Vol de capture pendant un drag de scrollbar du
+        // ComboBox : le ColorPicker s'ouvre, les deux
+        // restent ouverts ; sa fermeture rend la capture
+        // au ComboBox.
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        listeCombo.UpdateLayout();
+        var thumbDrag = ChercherThumbScrollbar(listeCombo);
+        ctx.Verifier(thumbDrag != null, "Frères Combo drag : Thumb introuvable");
+        Mouse.Capture(thumbDrag, CaptureMode.Element);
+        await ctx.PomperAsync();
+        couleur.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        if (!combo.IsDropDownOpen || !couleur.IsDropDownOpen)
+        {
+            ctx.Journal("ÉCHEC vol pendant drag scrollbar — " + Etat("ComboBox", combo, () => combo.IsDropDownOpen, PopupDe(combo))
+                + " ; " + Etat("ColorPicker", couleur, () => couleur.IsDropDownOpen, PopupDe(couleur)));
+            ctx.Verifier(false, "Frères Combo drag : vol de capture pendant drag a fermé/orpheliné — état journalisé ci-dessus");
+        }
+        couleur.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        if (!combo.IsDropDownOpen || !ReferenceEquals(Mouse.Captured, combo))
+        {
+            ctx.Journal("ÉCHEC réarmement après drag scrollbar — " + Etat("ComboBox", combo, () => combo.IsDropDownOpen, PopupDe(combo)));
+            ctx.Verifier(false, "Frères Combo drag : capture non rendue après fermeture du voleur — état journalisé ci-dessus");
+        }
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Journal("Frères Combo : vol pendant drag scrollbar + réarmement OK.");
+
+        await ctx.PomperAsync();
+        foreach (var (nom, controle, ouvert, _) in cibles)
+            ctx.Verifier(!ouvert() && PopupDe(controle)?.IsOpen != true,
+                $"{nom} : popup encore ouvert en fin de filet");
+        ctx.Verifier(MaxAide.PopupOuvert(ctx.Zone) == null,
+            "Popup orphelin dans la zone après le filet capture");
+        ctx.Journal("Filet capture terminé : aucun popup orphelin, captures relâchées.");
     }
 }
 

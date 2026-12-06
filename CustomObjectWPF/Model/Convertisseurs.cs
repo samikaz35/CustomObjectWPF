@@ -36,6 +36,13 @@ public class DoubleToLeftMarginConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         double d = value is double v ? BornesSecurite.MargeFinie(v) : 0;
+        // Cible Padding (watermarks) : TextBlock.Padding
+        // rejette les Thickness négatifs (trace Data
+        // Error 5) — borner à >= 0 quand le paramètre
+        // « padding » est passé ; les cibles Margin
+        // gardent les marges négatives légitimes.
+        if (parameter is string mode && mode == "padding")
+            d = Math.Max(0, d);
         return new Thickness(d, 0, 0, 0);
     }
 
@@ -55,6 +62,10 @@ public class DoubleToRightMarginConverter : IValueConverter
     public object Convert(object value, Type targetType, object parameter, CultureInfo culture)
     {
         double d = value is double v ? BornesSecurite.MargeFinie(v) : 0;
+        // Même borne Padding que le convertisseur gauche
+        // (trace Data Error 5 sur Thickness négatif).
+        if (parameter is string mode && mode == "padding")
+            d = Math.Max(0, d);
         return new Thickness(0, 0, d, 0);
     }
 

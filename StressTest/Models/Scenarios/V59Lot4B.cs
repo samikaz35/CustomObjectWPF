@@ -200,7 +200,12 @@ public sealed class L4B03SelectionMutations : ScenarioBase
         "Sur une ObservableCollection : insertion avant l'élément choisi (l'index " +
         "suit), Move de l'élément choisi, Replace de l'élément choisi (effacée), " +
         "retraits (index suit puis effacée), surlignage du doublon à l'index 1 à " +
-        "l'ouverture, et demande d'index en attente résolue par ajouts successifs.";
+        "l'ouverture, et demande d'index en attente résolue par ajouts successifs. " +
+        "Re-vérification INCC faible : valeur en attente résolue par la tranche " +
+        "ajoutée, apparition d'un item absent gardé (événement compté), doublon " +
+        "de même référence inséré avant l'occurrence choisie (l'index suit " +
+        "l'occurrence), même collection reposée (aucun double abonnement : " +
+        "l'index suit une seule fois).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -277,6 +282,75 @@ public sealed class L4B03SelectionMutations : ScenarioBase
             $"Attente résolue : item {comboAttente.SelectedItem}/index {comboAttente.SelectedIndex}, attendu z/2");
         ctx.Journal("L4B-03 : index suit l'élément (Insert/Move/Remove), Replace et Remove du choisi effacent, attente résolue.");
 
+        // Re-vérification INCC faible : valeur en attente
+        // résolue par la tranche ajoutée (la demande Value
+        // naît sur cache vide ; la croissance la laisse en
+        // attente, l'Add qui apporte la valeur la résout).
+        var sourceValeur = new ObservableCollection<string>();
+        var comboValeur = new ComboBoxCustom { Width = 260, ItemsSource = sourceValeur };
+        panneau.Children.Add(comboValeur);
+        await ctx.PomperAsync();
+        int evenementsValeur = 0;
+        comboValeur.SelectionChanged += (_, _) => evenementsValeur++;
+        comboValeur.SelectedValue = "zzz";
+        await ctx.PomperAsync();
+        sourceValeur.Add("a");
+        await ctx.PomperAsync();
+        Exiger(comboValeur.SelectedItem == null && (string?)comboValeur.SelectedValue == "zzz",
+            $"Valeur en attente après croissance : item {comboValeur.SelectedItem}/valeur {comboValeur.SelectedValue}, attendu attente/zzz");
+        sourceValeur.Add("zzz");
+        await ctx.PomperAsync();
+        Exiger((string?)comboValeur.SelectedItem == "zzz" && comboValeur.SelectedIndex == 1 && evenementsValeur > 0,
+            $"Valeur résolue par Add : item {comboValeur.SelectedItem}/index {comboValeur.SelectedIndex}/événements {evenementsValeur}, attendu zzz/1/>0");
+
+        // Apparition d'un item absent gardé : un Add sans
+        // rapport ne lève rien, l'Add qui l'apporte résout
+        // et lève SelectionChanged une fois.
+        var sourceAbsent = new ObservableCollection<string> { "a", "b" };
+        var comboAbsent = new ComboBoxCustom { Width = 260, ItemsSource = sourceAbsent };
+        panneau.Children.Add(comboAbsent);
+        await ctx.PomperAsync();
+        int evenementsAbsent = 0;
+        comboAbsent.SelectionChanged += (_, _) => evenementsAbsent++;
+        comboAbsent.SelectedItem = "absent";
+        await ctx.PomperAsync();
+        Exiger(comboAbsent.SelectedIndex == -1 && (string?)comboAbsent.SelectedItem == "absent",
+            $"Absent gardé : index {comboAbsent.SelectedIndex}/item {comboAbsent.SelectedItem}, attendu -1/absent");
+        int evenementsAvant = evenementsAbsent;
+        sourceAbsent.Insert(0, "x");
+        await ctx.PomperAsync();
+        Exiger(comboAbsent.SelectedIndex == -1 && evenementsAbsent == evenementsAvant,
+            $"Add sans rapport : index {comboAbsent.SelectedIndex}/événements {evenementsAbsent}, attendu -1/{evenementsAvant} (aucun événement)");
+        sourceAbsent.Add("absent");
+        await ctx.PomperAsync();
+        Exiger(comboAbsent.SelectedIndex == 3 && evenementsAbsent == evenementsAvant + 1,
+            $"Apparition par Add : index {comboAbsent.SelectedIndex}/événements {evenementsAbsent}, attendu 3/{evenementsAvant + 1}");
+
+        // Doublon de même référence : insertion avant
+        // l'occurrence choisie, l'index suit l'occurrence
+        // (identité, parité du Selector natif).
+        var sourceDoublon = new ObservableCollection<string> { "a", "a" };
+        var comboDoublon = new ComboBoxCustom { Width = 260, ItemsSource = sourceDoublon, SelectedIndex = 1 };
+        panneau.Children.Add(comboDoublon);
+        await ctx.PomperAsync();
+        sourceDoublon.Insert(0, "a");
+        await ctx.PomperAsync();
+        Exiger(comboDoublon.SelectedIndex == 2,
+            $"Doublon même référence Insert(0) : index {comboDoublon.SelectedIndex}, attendu 2 (l'occurrence suit)");
+
+        // Même collection reposée : aucun double
+        // abonnement — l'Insert suivant déplace l'index
+        // une seule fois.
+        comboDoublon.ItemsSource = sourceDoublon;
+        await ctx.PomperAsync();
+        Exiger(comboDoublon.SelectedIndex == 2,
+            $"Reposée même instance : index {comboDoublon.SelectedIndex}, attendu 2 (sélection préservée)");
+        sourceDoublon.Insert(0, "z");
+        await ctx.PomperAsync();
+        Exiger(comboDoublon.SelectedIndex == 3,
+            $"Insert après reposée : index {comboDoublon.SelectedIndex}, attendu 3 (un seul abonnement, pas de double application)");
+        ctx.Journal("L4B-03 (re-vérification) : valeur en attente résolue par tranche, apparition comptée, doublon même référence suit, reposée sans double abonnement.");
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -295,7 +369,13 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
         "liée (le cas normal d'un chargement de données) : durée bornée par une " +
         "garde généreuse (avant le lot 4B, chaque Add re-matérialisait toute la " +
         "source, O(n²) copies), puis sélection du dernier item, ouverture " +
-        "(10 000 lignes) et insertion pendant l'ouverture suivie par l'index.";
+        "(10 000 lignes) et insertion pendant l'ouverture suivie par l'index. " +
+        "Re-vérification INCC faible : compte fermé vivant avant ouverture " +
+        "(vue sans mise en forme, aucun Refresh par Add), et phase sélection " +
+        "suivante — 10 000 Add avec SelectedIndex posé sur le dernier item à " +
+        "chaque itération, garde 5 s (le surlignage et la résolution " +
+        "incrémentale sont O(1) par Add ; les balayages complets par Add " +
+        "dépassaient 10 s).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
     // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
@@ -334,6 +414,13 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
         Exiger((string?)combo.SelectedItem == "Item 9999" && combo.SelectedIndex == 9999,
             $"Sélection finale : item {combo.SelectedItem}/index {combo.SelectedIndex}, attendu Item 9999/9999");
 
+        // Compte fermé vivant : la vue dédiée sans mise en
+        // forme sert la liste source, le compte de la liste
+        // interne suit les Add liste fermée sans Refresh.
+        Controls.ListBox? listeFermee = L4BAide.Partie<Controls.ListBox>(combo, "PART_ListBox");
+        Exiger(listeFermee != null && listeFermee.Items.Count == 10000,
+            $"Compte fermé : {listeFermee?.Items.Count} lignes liste fermée, attendu 10000 (compte vivant sans Refresh)");
+
         combo.SelectedIndex = 0;
         await ctx.ChronometrerAsync("Ouverture ComboBox (10000 lignes)", async () =>
         {
@@ -355,6 +442,38 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
             $"Insert ouvert : {liste?.Items.Count} lignes, index {combo.SelectedIndex}/item {combo.SelectedItem}, attendu 10001/1/Item 0");
         combo.IsDropDownOpen = false;
         ctx.Journal($"L4B-04 : 10 000 Add en {duree} ms, sélection et insertion ouverte correctes.");
+
+        // Phase sélection suivante (re-vérification INCC
+        // faible) : chaque Add pose la sélection sur le
+        // dernier item — le chemin incrémental fermé ne
+        // doit ni Refresh ni balayer (résolution O(1),
+        // surlignage O(1) vue sans mise en forme).
+        var sourceSuivante = new ObservableCollection<string>();
+        var comboSuivant = new ComboBoxCustom { Width = 280, ItemsSource = sourceSuivante };
+        panneau.Children.Add(comboSuivant);
+        await ctx.PomperAsync();
+        long dureeSuivante = ctx.Chronometrer("10 000 Add avec sélection suivante", () =>
+        {
+            for (int i = 0; i < 10000; i++)
+            {
+                sourceSuivante.Add("Item " + i);
+                comboSuivant.SelectedIndex = sourceSuivante.Count - 1;
+            }
+        });
+        await ctx.PomperAsync();
+        Exiger(dureeSuivante < 5000, $"10 000 Add avec sélection suivante : {dureeSuivante} ms, attendu < 5000 ms (O(1) par Add, aucun quadratique)");
+        Exiger(comboSuivant.SelectedIndex == 9999 && (string?)comboSuivant.SelectedItem == "Item 9999",
+            $"Sélection suivante finale : index {comboSuivant.SelectedIndex}/item {comboSuivant.SelectedItem}, attendu 9999/Item 9999");
+        Controls.ListBox? listeSuivante = L4BAide.Partie<Controls.ListBox>(comboSuivant, "PART_ListBox");
+        Exiger(listeSuivante != null && listeSuivante.Items.Count == 10000,
+            $"Compte fermé sélection suivante : {listeSuivante?.Items.Count} lignes, attendu 10000");
+        comboSuivant.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        Exiger(listeSuivante != null && listeSuivante.SelectedIndex == 9999,
+            $"Ouverture sélection suivante : surlignage {listeSuivante?.SelectedIndex}, attendu 9999");
+        comboSuivant.IsDropDownOpen = false;
+        ctx.Journal($"L4B-04 (re-vérification) : 10 000 Add avec sélection suivante en {dureeSuivante} ms, compte fermé vivant, surlignage 9999.");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -446,7 +565,10 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
         "sélection (Jazz, index 1) ; Entrée valide le premier visible (Rock, " +
         "index 0) et ferme ; taper « garbage » puis Échap annule la frappe " +
         "(Text resynchronisé sur Rock, sélection intacte) ; réouverture : filtre " +
-        "retiré, 4 items.";
+        "retiré, 4 items. Re-vérification INCC faible : Text posé liste fermée " +
+        "filtre à l'ouverture (2 items) puis réouverture complète ; Text posé " +
+        "fermé suivi d'une sélection posée fermée ouvre la liste complète " +
+        "(le drapeau de texte posé ne survit pas au changement de sélection).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -495,7 +617,40 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
         await ctx.PomperAsync();
         Exiger(liste.Items.Count == 4, $"Réouverture : {liste.Items.Count} items, attendu 4 (filtre retiré)");
         combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
         ctx.Journal("L4B-06 : frappe filtrante sans sélection, Entrée -> Rock, Échap -> resync, réouverture complète.");
+
+        // Text posé liste fermée (re-vérification INCC
+        // faible) : l'ouverture filtre sur le texte posé,
+        // la fermeture retire le filtre.
+        combo.Text = "Rock";
+        await ctx.PomperAsync();
+        Exiger(!combo.IsDropDownOpen, $"Text posé fermé : ouvert {combo.IsDropDownOpen}, attendu fermé (pose DP sans ouverture)");
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Exiger(liste.Items.Count == 2, $"Ouverture après Text posé fermé : {liste.Items.Count} items, attendu 2 (filtre du texte posé)");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Exiger(liste.Items.Count == 4, $"Réouverture après filtre posé : {liste.Items.Count} items, attendu 4 (filtre retiré à la fermeture)");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        // Text posé fermé puis sélection posée fermée : le
+        // drapeau de texte posé tombe avec le changement de
+        // sélection — l'ouverture montre la liste complète,
+        // pas le filtre du texte de sélection.
+        combo.Text = "Rock";
+        await ctx.PomperAsync();
+        combo.SelectedIndex = 2;
+        await ctx.PomperAsync();
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Exiger(liste.Items.Count == 4 && (string?)combo.SelectedItem == "Blues",
+            $"Ouverture après sélection posée fermée : {liste.Items.Count} items/item {combo.SelectedItem}, attendu 4/Blues (aucun filtre périmé)");
+        combo.IsDropDownOpen = false;
+        ctx.Journal("L4B-06 (re-vérification) : Text posé fermé filtre à l'ouverture, sélection posée fermée ouvre la liste complète.");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

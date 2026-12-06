@@ -793,7 +793,17 @@ public class TagBoxCustom : Control
 
     #region Propriétés
 
-    /// <summary>La liste des tags.</summary>
+    /// <summary>
+    /// La liste des tags. Muter la collection directement
+    /// (Tags.Add / Tags.Remove / Tags.Clear en code) garde le
+    /// contrat natif : thread d'interface (le handler de
+    /// collection renvoie quand même la synchronisation des
+    /// pastilles sur le thread d'interface, mais la collection
+    /// elle-même n'est pas protégée contre les mutations
+    /// concurrentes). Les points d'entrée sûrs depuis un
+    /// thread d'arrière-plan sont TryAddTag, AddTagsFromText
+    /// et RemoveTag (renvoi synchrone, TPL-10).
+    /// </summary>
     [Category("Données")]
     [Description("La liste des tags.")]
     public ObservableCollection<string>? Tags
@@ -1156,6 +1166,19 @@ public class TagBoxCustom : Control
     // d'avant pour remplir RemovedTags de TagsChanged.
     private List<string> _contenuPrecedent = new();
 
+    // Génération des changements de collection (re-
+    // vérification RenvoiUI 2026-12-06) : incrémentée à
+    // chaque Tags_CollectionChanged sur le thread
+    // d'interface. SynchroniserPastilles compare la
+    // génération de SON événement à la génération
+    // courante : un handler TagAdded/TagsChanged qui a
+    // modifié Tags en réentrance pendant les événements
+    // (TryAddTag/RemoveTag imbriqué, direct ou renvoyé)
+    // rend les indices de l'événement extérieur périmés —
+    // le delta est alors abandonné au profit du rebuild
+    // complet, qui rétablit l'ordre exact des pastilles.
+    private int _generationChangements;
+
     // Plafonds de sécurité (v59, lot 2C — rapport sécurité §2.8) :
     // un collage ou un Binding hostile ne doit ni geler l'UI
     // (comparaisons quadratiques, milliers de pastilles) ni
@@ -1243,7 +1266,15 @@ public class TagBoxCustom : Control
     private bool ContientTag(string tag)
     {
         if (Tags == null) return false;
-        if (_miroirTotal != Tags.Count) ReconstruireMiroir();
+        // Hors arbre (re-vérification INCC faible) : désabonné,
+        // le miroir n'est plus tenu à jour et le filet de compte
+        // ne suffit pas — des mutations directes à compte net
+        // nul (Replace, Add + Remove) le laissent périmé à
+        // compte égal (doublon accepté, tag disparu refusé).
+        // Reconstruction avant de répondre tant que
+        // l'abonnement ne tient pas le miroir ; coût O(n) par
+        // appel détaché, borné au plafond de tags.
+        if (!_tagsAbonnee || _miroirTotal != Tags.Count) ReconstruireMiroir();
         return _miroirTags.ContainsKey(tag);
     }
 
@@ -1494,13 +1525,45 @@ public class TagBoxCustom : Control
     // pendant que le contrôle est dans l'arbre.
     private ObservableCollection<string>? _collectionTags;
     private bool _tagsAbonnee;
+    // Dernier événement CollectionChanged traité (re-vérification
+    // INCC faible, harmonisation RA5.8 avec ComboBoxCustom) :
+    // référence faible aux arguments — la double livraison du
+    // manager (accesseur remove hostile) lèverait TagAdded /
+    // TagsChanged deux fois pour un seul changement.
+    private WeakReference<NotifyCollectionChangedEventArgs>? _dernierEvenementTraite;
 
+    // Abonnement FAIBLE (triage run 0f2d321, VIE-16,
+    // harmonisation RA5.8) : CollectionChangedEventManager
+    // tient l'écouteur en référence faible — la collection
+    // de tags partagée ne retient plus le contrôle même si
+    // un Unloaded est manqué. Désabonnement au Unloaded
+    // conservé (resynchronisation au Loaded inchangée).
+    // Accesseurs hostiles gardés (repli : source non
+    // observable, comme SuggestionFilterHelper).
     private void AbonnerTags()
     {
         if (_collectionTags != null && !_tagsAbonnee)
         {
-            _collectionTags.CollectionChanged += Tags_CollectionChanged;
-            _tagsAbonnee = true;
+            try
+            {
+                System.Collections.Specialized.CollectionChangedEventManager.AddHandler(
+                    _collectionTags, Tags_CollectionChanged);
+                _tagsAbonnee = true;
+            }
+            catch
+            {
+                // Nettoyage de l'entrée du manager (re-vérification
+                // INCC faible, harmonisation RA5.8) : une entrée
+                // vide empoisonnée rendrait la source muette pour
+                // tout abonné ultérieur (voir ComboBoxCustom).
+                try
+                {
+                    System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
+                        _collectionTags, Tags_CollectionChanged);
+                }
+                catch { /* nettoyage hostile ignoré */ }
+                _collectionTags = null;
+            }
         }
     }
 
@@ -1508,7 +1571,12 @@ public class TagBoxCustom : Control
     {
         if (_collectionTags != null && _tagsAbonnee)
         {
-            _collectionTags.CollectionChanged -= Tags_CollectionChanged;
+            try
+            {
+                System.Collections.Specialized.CollectionChangedEventManager.RemoveHandler(
+                    _collectionTags, Tags_CollectionChanged);
+            }
+            catch { /* désabonnement hostile ignoré : le manager faible ne retient pas le contrôle */ }
             _tagsAbonnee = false;
         }
     }
@@ -1518,7 +1586,13 @@ public class TagBoxCustom : Control
 
     private void OnLoadedReabonnerTags(object sender, RoutedEventArgs e)
     {
-        if (_collectionTags == null || _tagsAbonnee) return;
+        if (_tagsAbonnee) return;
+        // Re-dérivation (re-vérification INCC faible,
+        // harmonisation RA5.8) : si la référence a été perdue
+        // (abonnement raté), la resynchronisation ci-dessous
+        // doit quand même avoir lieu.
+        _collectionTags ??= Tags;
+        if (_collectionTags == null) return;
         AbonnerTags();
         // Resynchronisation : la collection a pu changer hors
         // arbre (ajouts/retraits directs, TryAddTag détaché).
@@ -1549,8 +1623,17 @@ public class TagBoxCustom : Control
         ObservableCollection<string>? ancienne,
         ObservableCollection<string>? nouvelle)
     {
-        DesabonnerTags();
-        _collectionTags = nouvelle;
+        // Même collection reposée (re-vérification INCC faible) :
+        // garder l'abonnement tel quel au lieu du cycle
+        // désabonner/réabonner (double livraison du manager si
+        // un accesseur remove hostile lève). La reconstruction
+        // et le TagsChanged Reset ci-dessous gardent la
+        // sémantique de reposée (contenu égal : aucun événement).
+        if (nouvelle == null || !ReferenceEquals(nouvelle, _collectionTags))
+        {
+            DesabonnerTags();
+            _collectionTags = nouvelle;
+        }
         if (IsLoaded) AbonnerTags();
         ReconstruireMiroir();
         RebuildTags();
@@ -1599,6 +1682,20 @@ public class TagBoxCustom : Control
             catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }
             return;
         }
+        // Garde d'émetteur + déduplication (re-vérification INCC
+        // faible) : un événement d'une ancienne collection
+        // (livraison fantôme du manager) lèverait TagAdded pour
+        // des tags absents de la collection actuelle, et la
+        // double livraison du même événement (accesseur remove
+        // hostile) lèverait chaque événement deux fois.
+        // Émetteur null toléré.
+        if (sender != null && !ReferenceEquals(sender, Tags)) return;
+        if (_dernierEvenementTraite != null
+            && _dernierEvenementTraite.TryGetTarget(out NotifyCollectionChangedEventArgs? dernierEvenement)
+            && ReferenceEquals(dernierEvenement, e))
+            return;
+        _dernierEvenementTraite = new WeakReference<NotifyCollectionChangedEventArgs>(e);
+        int generation = ++_generationChangements;
         // Accessibilité (UIA, audit 2026-12-05) : ancien joint
         // capturé de la photo _contenuPrecedent AVANT sa mise
         // à jour (avant : oldValue null, les clients ne
@@ -1691,7 +1788,7 @@ public class TagBoxCustom : Control
             // pastilles désynchronisées de Tags — l'exception
             // continue de se propager à l'appelant (c'est la
             // sienne), mais l'état du contrôle reste exact.
-            SynchroniserPastilles(e);
+            SynchroniserPastilles(e, generation);
             RefreshWatermark();
             if (ancienJointUia != null)
                 LeverChangementValeurUIA(ancienJointUia, TexteValeurUIA());
@@ -1760,7 +1857,7 @@ public class TagBoxCustom : Control
     // tout cas incohérent (réentrance d'un handler, plafond de
     // rendu franchi) : RebuildTags complet. Les événements sont
     // déjà levés avant cet appel, comme avant.
-    private void SynchroniserPastilles(NotifyCollectionChangedEventArgs e)
+    private void SynchroniserPastilles(NotifyCollectionChangedEventArgs e, int generation)
     {
         if (_suspensionsRebuild > 0)
         {
@@ -1795,6 +1892,21 @@ public class TagBoxCustom : Control
             return;
         }
         if (_tagsPanel == null) return;
+        // Réentrance (re-vérification RenvoiUI 2026-12-06) :
+        // les événements ont été levés AVANT cette
+        // synchronisation (finally de Tags_CollectionChanged) ;
+        // un handler qui a modifié Tags entre-temps a fait
+        // passer une génération plus récente, et les indices
+        // de cet événement-ci ne décrivent plus le panneau
+        // (un retrait avant l'indice d'ajout insérait la
+        // pastille après le champ de saisie, compte final
+        // pourtant juste — le filet de compte ne voyait
+        // rien). Delta suspect : rebuild complet.
+        if (generation != _generationChangements)
+        {
+            RebuildTags();
+            return;
+        }
         // Focus pastille avant synchronisation (v59, D18) :
         // un retrait/remplacement de la pastille focalisée
         // (Suppr au clavier, Remove en code) refocalise la
@@ -1882,8 +1994,20 @@ public class TagBoxCustom : Control
     /// sécurité de 5000 tags — v59, lot 2C). Le tag est rogné
     /// (espaces aux bouts enlevés). Pour découper un texte en
     /// plusieurs tags, voir AddTagsFromText.
+    /// Appelable depuis n'importe quel thread (TPL-10) :
+    /// hors thread d'interface, l'ajout est renvoyé en
+    /// synchrone sur le Dispatcher du contrôle et le retour
+    /// est celui du vrai ajout ; Dispatcher en arrêt =
+    /// faux (TraceWarning), jamais d'exception inter-thread.
     /// </summary>
     public bool TryAddTag(string? texte)
+        => RenvoiUI.Executer(this, () => TryAddTagCore(texte), false, "TagBoxCustom.TryAddTag");
+
+    // Corps UI de TryAddTag : thread d'interface garanti par
+    // le renvoi ci-dessus. Les appelants internes déjà sur
+    // le thread d'interface (clavier, collage, lots) passent
+    // ici directement.
+    private bool TryAddTagCore(string? texte)
     {
         if (Tags == null) return false;
         string? tag = NormaliserTag(texte);
@@ -1936,7 +2060,10 @@ public class TagBoxCustom : Control
     // sites de suspension quand le compteur retombe à 0.
     private void TerminerLotPastilles()
     {
-        // Renvoi UI (re-vérification 2026-12-06) :
+        // Renvoi UI (re-vérification 2026-12-06 ; depuis
+        // TPL-10, AddTagsFromText est renvoyé en bloc sur le
+        // thread d'interface et ce renvoi-ci reste un filet
+        // pour tout chemin interne hors thread) :
         // AddTagsFromText d'arrière-plan décrémente
         // _suspensionsRebuild sur son thread, mais le suivi
         // de lot (_lot*) vit sur le thread UI (les
@@ -2003,8 +2130,19 @@ public class TagBoxCustom : Control
     /// Plafonds de sécurité (v59, lot 2C) : au plus 1000 ajouts et
     /// 10000 morceaux examinés par appel — au-delà, les morceaux
     /// restants sont ignorés (un deuxième appel peut continuer).
+    /// Appelable depuis n'importe quel thread (TPL-10) : le
+    /// lot entier est renvoyé en synchrone sur le Dispatcher
+    /// du contrôle (le compte rendu est celui du vrai lot,
+    /// pastilles reconstruites une fois, sur le thread
+    /// d'interface) ; Dispatcher en arrêt = 0 (TraceWarning).
     /// </summary>
     public int AddTagsFromText(string? texte)
+        => RenvoiUI.Executer(this, () => AddTagsFromTextCore(texte), 0, "TagBoxCustom.AddTagsFromText");
+
+    // Corps UI de AddTagsFromText (thread d'interface garanti
+    // par le renvoi ci-dessus) : le compteur de suspension
+    // et le suivi de lot vivent sur le thread d'interface.
+    private int AddTagsFromTextCore(string? texte)
     {
         if (string.IsNullOrEmpty(texte)) return 0;
         int ajoutes = 0;
@@ -2025,7 +2163,7 @@ public class TagBoxCustom : Control
                 while (finRognee > debutRogne && char.IsWhiteSpace(texte[finRognee - 1])) finRognee--;
                 int longueurRognee = finRognee - debutRogne;
                 if (longueurRognee == 0 || longueurRognee > LongueurMaxTag) continue;
-                if (TryAddTag(texte.Substring(debutRogne, longueurRognee))) ajoutes++;
+                if (TryAddTagCore(texte.Substring(debutRogne, longueurRognee))) ajoutes++;
             }
         }
         finally
@@ -2049,6 +2187,17 @@ public class TagBoxCustom : Control
     // pour une valeur géante) et reconstruisait les pastilles
     // à chaque ajout.
     internal void RemplacerTagsUIA(string? valeur)
+        => RenvoiUI.Executer(this, () => RemplacerTagsUIACore(valeur), "TagBoxCustom.RemplacerTagsUIA");
+
+    // Corps UI de RemplacerTagsUIA (thread d'interface
+    // garanti par le renvoi ci-dessus) : le peer UIA appelle
+    // normalement sur le thread d'interface, mais un
+    // SetValue UIA d'arrière-plan ne doit pas lever
+    // VerifyAccess sur SetCurrentValue — même renvoi
+    // synchrone que les points d'entrée publics
+    // (re-vérification RenvoiUI 2026-12-06 : corps séparé,
+    // plus d'appel récursif au point d'entrée).
+    private void RemplacerTagsUIACore(string? valeur)
     {
         // Pose Binding-safe (audit 2026-12-05) : le wrapper
         // CLR détruisait un Binding TwoWay sur Tags quand la
@@ -2074,7 +2223,7 @@ public class TagBoxCustom : Control
 
     private void RemplacerTagsUIAInterne(string? valeur)
     {
-        // Tags non null ici : RemplacerTagsUIA crée la
+        // Tags non null ici : RemplacerTagsUIACore crée la
         // collection (SetCurrentValue) avant d'appeler.
         if (Tags == null) return;
         _suspensionsRebuild++;
@@ -2090,7 +2239,7 @@ public class TagBoxCustom : Control
                 while (finRognee > debutRogne && char.IsWhiteSpace(valeur[finRognee - 1])) finRognee--;
                 int longueurRognee = finRognee - debutRogne;
                 if (longueurRognee == 0 || longueurRognee > LongueurMaxTag) continue;
-                TryAddTag(valeur.Substring(debutRogne, longueurRognee));
+                TryAddTagCore(valeur.Substring(debutRogne, longueurRognee));
             }
         }
         finally
@@ -2106,9 +2255,17 @@ public class TagBoxCustom : Control
 
     /// <summary>
     /// Enlève un tag. Retourne vrai si le tag était présent.
-    /// (Tags.Remove direct en code fait la même chose.)
+    /// (Tags.Remove direct en code fait la même chose, sur le
+    /// thread d'interface.) Appelable depuis n'importe quel
+    /// thread (TPL-10) : renvoi synchrone, retour du vrai
+    /// retrait ; Dispatcher en arrêt = faux (TraceWarning).
     /// </summary>
     public bool RemoveTag(string tag)
+        => RenvoiUI.Executer(this, () => RemoveTagCore(tag), false, "TagBoxCustom.RemoveTag");
+
+    // Corps UI de RemoveTag (thread d'interface garanti par
+    // le renvoi ci-dessus).
+    private bool RemoveTagCore(string tag)
     {
         if (Tags == null) return false;
         return Tags.Remove(tag);
@@ -2769,7 +2926,7 @@ public class TagBoxCustom : Control
             // première entrée null — sans ce cas, la pastille
             // vide était impossible à enlever à la souris
             // (audit v59).
-            if (bouton.Tag is string tag) RemoveTag(tag);
+            if (bouton.Tag is string tag) RemoveTagCore(tag);
             else Tags?.Remove(null!);
             // Le focus revient au champ de saisie, pour enchaîner
             // avec un autre tag sans re-cliquer.
@@ -3024,7 +3181,7 @@ public class TagBoxCustom : Control
             if (char.IsControl(ch)) return;
         if (texte == "," || texte == ";")
         {
-            int ajoutes = AddTagsFromText(actuel);
+            int ajoutes = AddTagsFromTextCore(actuel);
             if (ajoutes > 0)
                 _inputBox.Text = string.Empty;
             return;
@@ -3087,7 +3244,7 @@ public class TagBoxCustom : Control
 
         if (e.Key == Key.Return)
         {
-            int ajoutes = AddTagsFromText(_inputBox.Text);
+            int ajoutes = AddTagsFromTextCore(_inputBox.Text);
             if (ajoutes > 0)
                 _inputBox.Text = string.Empty;
             e.Handled = true;
@@ -3096,7 +3253,7 @@ public class TagBoxCustom : Control
             && string.IsNullOrEmpty(_inputBox.Text)
             && Tags != null && Tags.Count > 0)
         {
-            RemoveTag(Tags[Tags.Count - 1]);
+            RemoveTagCore(Tags[Tags.Count - 1]);
             e.Handled = true;
         }
         else if (e.Key == (FlowDirection == FlowDirection.RightToLeft ? Key.Right : Key.Left)
@@ -3150,7 +3307,7 @@ public class TagBoxCustom : Control
         if (e.TextComposition is { CompositionText.Length: > 0 }) return;
         if (e.Text == ";" || e.Text == ",")
         {
-            int ajoutes = AddTagsFromText(_inputBox.Text);
+            int ajoutes = AddTagsFromTextCore(_inputBox.Text);
             if (ajoutes > 0)
                 _inputBox.Text = string.Empty;
             e.Handled = true;
@@ -3200,7 +3357,7 @@ public class TagBoxCustom : Control
             {
                 string candidat = morceau.Trim();
                 if (candidat.Length == 0) continue;
-                if (candidat.Length > LongueurMaxTag || !TryAddTag(candidat))
+                if (candidat.Length > LongueurMaxTag || !TryAddTagCore(candidat))
                     refuses.Add(candidat);
             }
         }
@@ -3328,7 +3485,7 @@ public class TagBoxCustom : Control
             {
                 if (ajoutes >= PlafondAjoutsParLot || refuses.Count >= PlafondAjoutsParLot) break;
                 if (longueurRognee == 0) continue;
-                if (longueurRognee <= LongueurMaxTag && TryAddTag(texteMorceau))
+                if (longueurRognee <= LongueurMaxTag && TryAddTagCore(texteMorceau))
                 {
                     ajoutes++;
                 }
