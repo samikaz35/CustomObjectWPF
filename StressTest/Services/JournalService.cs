@@ -126,4 +126,67 @@ public sealed class JournalService
     {
         lock (_verrou) _texte.Clear();
     }
+
+    /// <summary>
+    /// Exception la plus interne d'une chaîne (la cause racine) :
+    /// suit InnerException jusqu'au bout, bornée à 20 niveaux
+    /// (une chaîne fabriquée en cycle ne boucle jamais). Pour une
+    /// AggregateException, suit aussi la première exception
+    /// interne quand InnerException est absent.
+    /// </summary>
+    public static Exception ExceptionLaPlusInterne(Exception exception)
+    {
+        Exception courante = exception;
+        for (int niveau = 0; niveau < 20; niveau++)
+        {
+            Exception? suivante = courante.InnerException
+                ?? (courante as AggregateException)?.InnerExceptions.FirstOrDefault();
+            if (suivante == null || ReferenceEquals(suivante, courante)) break;
+            courante = suivante;
+        }
+        return courante;
+    }
+
+    /// <summary>
+    /// Chaîne d'exceptions complète, niveau par niveau (type,
+    /// message, pile) : le journal du crash de démarrage du
+    /// 2026-12-06 ne montrait que l'exception externe
+    /// (XamlParseException « invocation du constructeur ») sans
+    /// la cause interne — indiagnosticable. Chaque niveau est
+    /// écrit, y compris les informations XamlParseException
+    /// (LineNumber/LinePosition/BaseUri quand présentes).
+    /// Ne lève jamais : un formatage qui casse rend le
+    /// ToString() de l'exception externe.
+    /// </summary>
+    public static string FormaterChaineException(Exception exception)
+    {
+        try
+        {
+            var texte = new StringBuilder();
+            Exception? courante = exception;
+            for (int niveau = 0; niveau < 20 && courante != null; niveau++)
+            {
+                texte.Append("— Niveau ").Append(niveau).Append(" : ")
+                    .Append(courante.GetType().FullName).Append(" — ")
+                    .Append(courante.Message).AppendLine();
+                if (courante is System.Windows.Markup.XamlParseException xaml)
+                {
+                    texte.Append("    XAML : ligne ").Append(xaml.LineNumber)
+                        .Append(", position ").Append(xaml.LinePosition)
+                        .Append(", base ").Append(xaml.BaseUri?.ToString() ?? "(aucune)")
+                        .AppendLine();
+                }
+                texte.AppendLine(courante.StackTrace ?? "    (pas de pile)");
+                Exception? suivante = courante.InnerException
+                    ?? (courante as AggregateException)?.InnerExceptions.FirstOrDefault();
+                if (suivante != null && ReferenceEquals(suivante, courante)) break;
+                courante = suivante;
+            }
+            return texte.ToString();
+        }
+        catch
+        {
+            return exception.ToString();
+        }
+    }
 }

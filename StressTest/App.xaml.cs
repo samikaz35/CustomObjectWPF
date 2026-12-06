@@ -163,12 +163,13 @@ public partial class App : Application
         if (vm != null)
         {
             Journal.Journaliser($"💥 Exception non gérée (Dispatcher) pendant {scenario} : {e.Exception.GetType().FullName} — {e.Exception.Message}");
-            Journal.Journaliser(e.Exception.StackTrace ?? "(pas de pile)");
+            Journal.Journaliser(JournalService.FormaterChaineException(e.Exception));
             vm.MarquerScenarioCourantCrash(e.Exception);
         }
         else
         {
-            Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception non gérée (Dispatcher) pendant {scenario} : {e.Exception}");
+            Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception non gérée (Dispatcher) pendant {scenario} : {e.Exception.GetType().FullName} — {e.Exception.Message}");
+            Journal.Ecrire(JournalService.FormaterChaineException(e.Exception));
         }
 
         // Le harnais survit pour recueillir les autres problèmes en un
@@ -188,10 +189,12 @@ public partial class App : Application
     private void GererEchecDemarrage(Exception exception)
     {
         string horodatage = DateTime.Now.ToString("HH:mm:ss.fff");
+        Exception causeInterne = JournalService.ExceptionLaPlusInterne(exception);
         try
         {
             Journal.Ecrire($"[{horodatage}] ⛔ DÉMARRAGE ÉCHOUÉ : exception Dispatcher avant l'affichage de la fenêtre principale : {exception.GetType().FullName} — {exception.Message}");
-            Journal.Ecrire(exception.StackTrace ?? "(pas de pile)");
+            Journal.Ecrire($"[{horodatage}] ⛔ Cause interne : {causeInterne.GetType().FullName} — {causeInterne.Message}");
+            Journal.Ecrire(JournalService.FormaterChaineException(exception));
             Journal.Ecrire($"[{horodatage}] ⛔ Terminaison propre (code 1) : le harnais ne reste pas vivant sans fenêtre.");
         }
         catch
@@ -201,7 +204,8 @@ public partial class App : Application
         }
 
         string resume =
-            $"StressTest n'a pas pu démarrer :\n\n{exception.GetType().FullName} — {exception.Message}\n\n" +
+            $"StressTest n'a pas pu démarrer :\n\nCause interne : {causeInterne.GetType().FullName} — {causeInterne.Message}\n\n" +
+            $"Exception externe : {exception.GetType().FullName} — {exception.Message}\n\n" +
             $"Journal : {Journal.Chemin ?? "(inconnu)"}\n" +
             "Le processus se termine proprement (code 1).";
 
@@ -226,7 +230,7 @@ public partial class App : Application
             {
                 string chemin = System.IO.Path.Combine(AppContext.BaseDirectory, "ERREUR-DEMARRAGE.txt");
                 System.IO.File.WriteAllText(chemin,
-                    resume + "\n\n" + exception);
+                    resume + "\n\n" + JournalService.FormaterChaineException(exception));
             }
             catch
             {
@@ -257,7 +261,10 @@ public partial class App : Application
         // Le processus est en train de mourir : on écrit au mieux, sans
         // toucher à l'interface. Tout ce qui précède est déjà sur disque.
         string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
-        Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception AppDomain non gérée pendant {scenario} (terminaison : {e.IsTerminating}) : {e.ExceptionObject}");
+        string detailAppDomain = e.ExceptionObject is Exception exceptionAppDomain
+            ? JournalService.FormaterChaineException(exceptionAppDomain)
+            : e.ExceptionObject?.ToString() ?? "(objet d'exception inconnu)";
+        Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception AppDomain non gérée pendant {scenario} (terminaison : {e.IsTerminating}) : {detailAppDomain}");
 
         // Même leçon côté AppDomain : une mort avant la fenêtre
         // principale laisse un fichier visible à côté de l'exe.
@@ -266,8 +273,11 @@ public partial class App : Application
             try
             {
                 string chemin = System.IO.Path.Combine(AppContext.BaseDirectory, "ERREUR-DEMARRAGE.txt");
+                string causeAppDomain = e.ExceptionObject is Exception exAppDomain
+                    ? $"{JournalService.ExceptionLaPlusInterne(exAppDomain).GetType().FullName} — {JournalService.ExceptionLaPlusInterne(exAppDomain).Message}"
+                    : e.ExceptionObject?.ToString() ?? "(inconnue)";
                 System.IO.File.WriteAllText(chemin,
-                    $"StressTest n'a pas pu démarrer (exception AppDomain) :\n\n{e.ExceptionObject}\n\nJournal : {Journal.Chemin ?? "(inconnu)"}");
+                    $"StressTest n'a pas pu démarrer (exception AppDomain) :\n\nCause interne : {causeAppDomain}\n\n{detailAppDomain}\n\nJournal : {Journal.Chemin ?? "(inconnu)"}");
             }
             catch
             {
@@ -279,7 +289,7 @@ public partial class App : Application
     private void SurExceptionTacheNonObservee(object? sender, UnobservedTaskExceptionEventArgs e)
     {
         string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
-        Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception de tâche non observée pendant {scenario} : {e.Exception.GetBaseException()}");
+        Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception de tâche non observée pendant {scenario} : {JournalService.FormaterChaineException(e.Exception)}");
         e.SetObserved();
     }
 }
