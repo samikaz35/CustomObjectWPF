@@ -53,6 +53,28 @@ public partial class App : Application
     private string? _signatureDerniereException;
     private int _repetitionsDerniereException;
 
+    // Fenêtre principale chargée (Loaded reçu) : frontière entre
+    // échec de démarrage et crash de run. Leçon du 2026-12-06 : une
+    // exception pendant la première mesure de Window.Show était
+    // avalée par le filet (Handled=true) et le processus restait
+    // vivant sans fenêtre — invisible et indiagnosticable de
+    // l'extérieur. Avant Loaded, une exception Dispatcher est un
+    // échec de démarrage : journalisée, affichée, terminaison
+    // propre. Après Loaded, le comportement de run (compter,
+    // coalescer, arrêter après 5) est inchangé.
+    private bool _fenetrePrincipaleChargee;
+    private bool _echecDemarrageTraite;
+
+    /// <summary>
+    /// Décision pure : une exception Dispatcher doit-elle terminer le
+    /// processus comme échec de démarrage ? Oui si la fenêtre
+    /// principale n'a pas encore reçu Loaded et que l'échec n'a pas
+    /// déjà été traité (garde anti-récursion : la boîte d'erreur ou
+    /// l'écriture du fichier ne doit pas relancer le traitement).
+    /// </summary>
+    internal static bool DoitTerminerAuDemarrage(bool fenetreChargee, bool dejaTraite)
+        => !fenetreChargee && !dejaTraite;
+
     protected override void OnStartup(StartupEventArgs e)
     {
         base.OnStartup(e);
@@ -77,6 +99,18 @@ public partial class App : Application
 
     private void BrancherFilets()
     {
+        // Frontière démarrage/run : le Loaded de la fenêtre
+        // principale. Un handler de classe (la fenêtre StartupUri
+        // n'existe pas encore dans OnStartup) ; Loaded ne part
+        // qu'après la première mesure/arrange réussie — une
+        // exception pendant Window.Show le précède toujours.
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((sender, _) =>
+            {
+                if (ReferenceEquals(sender, Current.MainWindow))
+                    _fenetrePrincipaleChargee = true;
+            }));
+
         DispatcherUnhandledException += SurExceptionDispatcher;
         AppDomain.CurrentDomain.UnhandledException += SurExceptionAppDomain;
         TaskScheduler.UnobservedTaskException += SurExceptionTacheNonObservee;
@@ -84,6 +118,18 @@ public partial class App : Application
 
     private void SurExceptionDispatcher(object sender, DispatcherUnhandledExceptionEventArgs e)
     {
+        // Échec de démarrage : avant le Loaded de la fenêtre
+        // principale, avaler l'exception laisserait un processus
+        // vivant sans fenêtre (2026-12-06). On journalise, on
+        // affiche, on termine proprement — jamais en silence.
+        if (DoitTerminerAuDemarrage(_fenetrePrincipaleChargee, _echecDemarrageTraite))
+        {
+            _echecDemarrageTraite = true;
+            e.Handled = true;
+            GererEchecDemarrage(e.Exception);
+            return;
+        }
+
         _exceptionsNonGerees++;
         string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
         var vm = (Current.MainWindow as MainWindow)?.ViewModel;
@@ -132,6 +178,65 @@ public partial class App : Application
         DemanderArretSiTropDeCrashs(vm);
     }
 
+    /// <summary>
+    /// Échec de démarrage : pile complète au journal, résumé visible
+    /// (boîte de message en interactif, fichier ERREUR-DEMARRAGE.txt
+    /// à côté de l'exécutable en mode auto ou si la boîte lève),
+    /// puis terminaison propre code 1. Chaque étape est gardée :
+    /// rien ici ne doit lever ni relancer le filet.
+    /// </summary>
+    private void GererEchecDemarrage(Exception exception)
+    {
+        string horodatage = DateTime.Now.ToString("HH:mm:ss.fff");
+        try
+        {
+            Journal.Ecrire($"[{horodatage}] ⛔ DÉMARRAGE ÉCHOUÉ : exception Dispatcher avant l'affichage de la fenêtre principale : {exception.GetType().FullName} — {exception.Message}");
+            Journal.Ecrire(exception.StackTrace ?? "(pas de pile)");
+            Journal.Ecrire($"[{horodatage}] ⛔ Terminaison propre (code 1) : le harnais ne reste pas vivant sans fenêtre.");
+        }
+        catch
+        {
+            // Journal inaccessible : le fichier d'erreur ci-dessous
+            // porte le résumé.
+        }
+
+        string resume =
+            $"StressTest n'a pas pu démarrer :\n\n{exception.GetType().FullName} — {exception.Message}\n\n" +
+            $"Journal : {Journal.Chemin ?? "(inconnu)"}\n" +
+            "Le processus se termine proprement (code 1).";
+
+        bool affiche = false;
+        if (!ModeAuto)
+        {
+            try
+            {
+                MessageBox.Show(resume, "StressTest — échec de démarrage",
+                    MessageBoxButton.OK, MessageBoxImage.Error);
+                affiche = true;
+            }
+            catch
+            {
+                affiche = false;
+            }
+        }
+
+        if (!affiche)
+        {
+            try
+            {
+                string chemin = System.IO.Path.Combine(AppContext.BaseDirectory, "ERREUR-DEMARRAGE.txt");
+                System.IO.File.WriteAllText(chemin,
+                    resume + "\n\n" + exception);
+            }
+            catch
+            {
+                // Dernier recours impossible : la terminaison suit.
+            }
+        }
+
+        Shutdown(1);
+    }
+
     private void DemanderArretSiTropDeCrashs(StressTest.ViewModels.MainViewModel? vm)
     {
         if (_exceptionsNonGerees > MaxExceptionsNonGerees && !_arretDemande)
@@ -153,6 +258,22 @@ public partial class App : Application
         // toucher à l'interface. Tout ce qui précède est déjà sur disque.
         string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
         Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] 💥 Exception AppDomain non gérée pendant {scenario} (terminaison : {e.IsTerminating}) : {e.ExceptionObject}");
+
+        // Même leçon côté AppDomain : une mort avant la fenêtre
+        // principale laisse un fichier visible à côté de l'exe.
+        if (!_fenetrePrincipaleChargee)
+        {
+            try
+            {
+                string chemin = System.IO.Path.Combine(AppContext.BaseDirectory, "ERREUR-DEMARRAGE.txt");
+                System.IO.File.WriteAllText(chemin,
+                    $"StressTest n'a pas pu démarrer (exception AppDomain) :\n\n{e.ExceptionObject}\n\nJournal : {Journal.Chemin ?? "(inconnu)"}");
+            }
+            catch
+            {
+                // Le processus meurt : rien de plus à tenter.
+            }
+        }
     }
 
     private void SurExceptionTacheNonObservee(object? sender, UnobservedTaskExceptionEventArgs e)
