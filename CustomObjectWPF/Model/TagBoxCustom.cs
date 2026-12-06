@@ -41,6 +41,21 @@ public class TagEventArgs : RoutedEventArgs
 
     /// <summary>Tag.</summary>
     public string Tag { get; }
+    // Invocation typée (VAL-13) : sans cette surcharge, WPF
+    // appelle le handler par DynamicInvoke et emballe son
+    // exception dans TargetInvocationException ; l'appel
+    // direct la laisse remonter telle quelle (parité WPF :
+    // ses EventArgs typés font pareil). Repli sur la base
+    // pour un handler d'un autre type de délégué (ex. :
+    // RoutedEventHandler posé par AddHandler).
+    /// <summary>InvokeEventHandler : appel direct du handler typé, exception du handler remontée telle quelle (VAL-13).</summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is TagEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
 }
 
 /// <summary>TagEventHandler.</summary>
@@ -78,6 +93,21 @@ public class TagsChangedEventArgs : RoutedEventArgs
 
     /// <summary>RemovedTags.</summary>
     public IReadOnlyList<string> RemovedTags { get; }
+    // Invocation typée (VAL-13) : sans cette surcharge, WPF
+    // appelle le handler par DynamicInvoke et emballe son
+    // exception dans TargetInvocationException ; l'appel
+    // direct la laisse remonter telle quelle (parité WPF :
+    // ses EventArgs typés font pareil). Repli sur la base
+    // pour un handler d'un autre type de délégué (ex. :
+    // RoutedEventHandler posé par AddHandler).
+    /// <summary>InvokeEventHandler : appel direct du handler typé, exception du handler remontée telle quelle (VAL-13).</summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is TagsChangedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
 }
 
 /// <summary>TagsChangedEventHandler.</summary>

@@ -1184,6 +1184,9 @@ public class ComboBoxCustom : Control
     // collection et détruisait un filtre posé par l'hôte à la
     // fermeture (corruption d'état hôte).
     private readonly ListCollectionView _vueDediee;
+    // Vue dédiée à rafraîchir à la prochaine ouverture
+    // (rafraîchissement différé liste fermée, VAL-08).
+    private bool _vueSale;
 
     private INotifyCollectionChanged? _observedCollection;
 
@@ -1738,6 +1741,25 @@ public class ComboBoxCustom : Control
     // rien de légitime.
     private void RafraichirVueDediee()
     {
+        // Rafraîchissement différé liste fermée (2026-12-05,
+        // VAL-08) : Refresh() sur 50 000 items liste fermée
+        // coûtait ~70 s à la pose (la liste interne réagit
+        // au Reset et ses conteneurs sont générés/mesurés
+        // pendant la pompe de layout, alors que rien n'est
+        // visible). Liste fermée, la vue n'alimente aucun
+        // affichage : la résolution de sélection travaille
+        // sur _itemsCache (à jour synchrone) et le surlignage
+        // est recalculé à l'ouverture. On marque donc la vue
+        // sale et on rafraîchit à l'ouverture (Popup_Opened,
+        // avant le surlignage). Liste ouverte ou cache vide :
+        // Refresh synchrone comme avant (l'état visible et
+        // le contrat W6 « cache vidé » restent immédiats).
+        if (!IsDropDownOpen && _itemsCache.Count > 0)
+        {
+            _vueSale = true;
+            return;
+        }
+        _vueSale = false;
         bool etaitEnSynchro = _isSyncingSelection;
         _isSyncingSelection = true;
         try
@@ -2273,7 +2295,20 @@ public class ComboBoxCustom : Control
             // perdait le focus ; les chemins Échap/Entrée/clic
             // appelaient Focus() à la main, pas celui-ci).
             if (!(bool)e.NewValue)
+            {
                 c._rendreFocusALaFermeture = c._listBox?.IsKeyboardFocusWithin == true;
+                // Restaurer le focus MAINTENANT, avant que le
+                // binding ferme la Popup (parité ComboBox
+                // natif) : après destruction du HWND, le
+                // focus orphelin rend Focus() fragile
+                // (renfort round 5, PERSO-09). Popup_Closed
+                // garde le filet via le drapeau.
+                if (c._rendreFocusALaFermeture && c.IsEnabled)
+                {
+                    if (c.IsEditable && c._textBox != null) c._textBox.Focus();
+                    else c.Focus();
+                }
+            }
             if (!SilentUpdate.IsSilent)
             {
                 c.RaiseEvent(new RoutedEventArgs(
@@ -2654,6 +2689,7 @@ public class ComboBoxCustom : Control
         string filtre = _editBox?.Text ?? string.Empty;
         if (string.IsNullOrEmpty(filtre)) _vueDediee.Filter = null;
         else _vueDediee.Filter = item => IsItemVisible(item);
+        _vueSale = false; // le setter Filter a rafraîchi la vue
         RafraichirVueDediee();
         // La vue vient de changer : le surlignage doit viser la
         // bonne occurrence dans la vue filtrée (v58, item 5).
@@ -2664,6 +2700,7 @@ public class ComboBoxCustom : Control
     {
         if (_listBox == null) return;
         _vueDediee.Filter = null;
+        _vueSale = false; // le setter Filter a rafraîchi la vue
         RafraichirVueDediee();
     }
 
@@ -3107,7 +3144,20 @@ public class ComboBoxCustom : Control
         // En mode éditable, le focus reste sur le champ de frappe (sinon
         // l'utilisateur ne pourrait pas taper) ; sinon, il va à la liste
         // pour naviguer aux flèches tout de suite.
-        if (!IsEditable) _listBox?.Focus();
+        // Focus différé façon native (renfort round 5,
+        // PERSO-09) : synchrone dans Popup.Opened, il
+        // échouait quand la fenêtre n'était pas au premier
+        // plan (AcquireFocus refusé, focus retombé à null,
+        // Échap inopérant).
+        if (!IsEditable)
+            UiaHelper.FocaliserPopupDiffere(
+                Dispatcher, () => _listBox, () => IsDropDownOpen && _popup?.IsOpen == true);
+
+        // Vue rafraîchie différée pendant la fermeture
+        // (VAL-08) : Refresh avant le surlignage, pour que
+        // la liste et le comptage d'occurrences lisent la
+        // vue à jour.
+        if (_vueSale) RafraichirVueDediee();
 
         // Surlignage sur la bonne occurrence + défilement jusqu'à
         // elle (v58, item 5 : les doublons égaux surlignaient la
