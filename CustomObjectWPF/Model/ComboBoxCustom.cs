@@ -4112,7 +4112,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             int index = visibles[v];
             if (Controle.IndexEgaliteUIA(index) != index) continue;
             ComboBoxItemCustomAutomationPeer peer = PeerItemUIA(index);
-            if (propertyId == 0) return ProviderFromPeer(peer);
+            if (propertyId == 0) return UiaHelper.FournisseurGarde(peer, ProviderFromPeer);
             object? valeurActuelle;
             try
             {
@@ -4135,18 +4135,18 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 if (value is not string cherche) continue;
                 string actuel = valeurActuelle as string ?? string.Empty;
                 if (string.Equals(actuel, cherche, StringComparison.Ordinal))
-                    return ProviderFromPeer(peer);
+                    return UiaHelper.FournisseurGarde(peer, ProviderFromPeer);
                 continue;
             }
             if (value == null || valeurActuelle == null)
             {
-                if (value == null && valeurActuelle == null) return ProviderFromPeer(peer);
+                if (value == null && valeurActuelle == null) return UiaHelper.FournisseurGarde(peer, ProviderFromPeer);
                 continue;
             }
             bool egal;
             try { egal = value.Equals(valeurActuelle); }
             catch { egal = false; }
-            if (egal) return ProviderFromPeer(peer);
+            if (egal) return UiaHelper.FournisseurGarde(peer, ProviderFromPeer);
         }
         return null;
     }

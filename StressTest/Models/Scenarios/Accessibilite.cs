@@ -1358,7 +1358,9 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         "Selection par le chemin client (IsSelectionRequired vrai pour TabControl comme la base), " +
         "Select/Add/Remove, FindItemByProperty (nom, IsSelected, propriété non supportée), PositionInSet/" +
         "SizeOfSet, nom d'item par DisplayMemberPath, et item GetHashCode/Equals/ToString hostile : " +
-        "GetSelection, FindItemByProperty et les lectures de propriétés ne lèvent pas.";
+        "GetSelection, FindItemByProperty et les lectures de propriétés ne lèvent pas ; le stockage " +
+        "natif de peers (hachage d'item par StaticWrap) est neutralisé en identité (2e recherche, " +
+        "RuntimeId, pagination et sélection de l'hostile sans exception).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1616,6 +1618,46 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Verifier(apresLoin == null,
             "ListBox longue hostile : pagination après l'hostile hors viewport doit rendre null");
         ctx.Zone.Children.Remove(listeLongue);
+
+        // Stockage natif haché (UIA-11/15 round 2, run
+        // 0f2d321) : StaticWrap ajoute le proxy au stockage
+        // natif en hachant l'item (WeakObjectHashtable ->
+        // GetHashCode) — InvalidOperationException vers le
+        // client. Filet : 2e FindItemByProperty identique,
+        // RuntimeId lu par le fournisseur (chemin client
+        // GetHashCode du peer), pagination complète après
+        // l'hostile (startAfter hostile -> Item 36), et
+        // sélection programmatique de l'hostile
+        // (RaiseSelectionEvents de base -> StaticWrap
+        // interne) sans exception Dispatcher.
+        var listeStockage = new ListBoxCustom { Width = 260, Height = 100, ItemsSource = sourceLongue };
+        ctx.Zone.Children.Add(listeStockage);
+        await ctx.PomperAsync();
+        var conteneurStockage = UiaAide.MotifClient<IItemContainerProvider>(
+            UiaAide.PeerDe(listeStockage), PatternInterface.ItemContainer, "ListBox stockage hostile");
+        IRawElementProviderSimple? hostileStockage1 = conteneurStockage.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, string.Empty);
+        ctx.Verifier(hostileStockage1 != null,
+            "ListBox stockage hostile : 1er FindItemByProperty(nom vide) sans résultat");
+        IRawElementProviderSimple? hostileStockage2 = conteneurStockage.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, string.Empty);
+        ctx.Verifier(hostileStockage2 != null,
+            "ListBox stockage hostile : 2e FindItemByProperty(nom vide) sans résultat");
+        object? runtimeId = hostileStockage2!.GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id);
+        ctx.Verifier(runtimeId is int[] { Length: > 0 },
+            "ListBox stockage hostile : RuntimeId de l'hostile illisible");
+        IRawElementProviderSimple? apresStockage = conteneurStockage.FindItemByProperty(
+            hostileStockage2, AutomationElementIdentifiers.NameProperty.Id, "Item 36");
+        ctx.Verifier(apresStockage != null,
+            "ListBox stockage hostile : pagination après l'hostile ne rend pas Item 36");
+        listeStockage.SelectedIndex = 35;
+        await ctx.PomperAsync();
+        var selectionStockage = UiaAide.MotifClient<ISelectionProvider>(
+            UiaAide.PeerDe(listeStockage), PatternInterface.Selection, "ListBox stockage hostile");
+        ctx.VerifierEgal(1, selectionStockage.GetSelection().Length,
+            "ListBox stockage hostile : GetSelection après sélection de l'hostile");
+        ctx.Zone.Children.Remove(listeStockage);
+        await ctx.PomperAsync();
 
         // Cache de peers par référence borné sous churn
         // (re-vérification 2026-12-05, UIA-11) : la valeur du
@@ -2277,6 +2319,28 @@ public sealed class UiaPeersHostilesCousins : ScenarioBase
             .FindItemByProperty(null, AutomationElementIdentifiers.NameProperty.Id, "");
         ctx.Verifier(fournisseurHostile != null,
             "ListBox hostile : FindItemByProperty (nom vide) ne trouve pas l'item hostile");
+        // Stockage natif haché (round 2, run 0f2d321) :
+        // le fournisseur rendu passe par StaticWrap ->
+        // AddProxyToWeakRefStorage (hachage d'item). Le
+        // RuntimeId et une 2e recherche exercent le même
+        // chemin sans laisser passer l'exception hostile.
+        LireSansHostile(() => fournisseurHostile!.GetPropertyValue(
+            AutomationElementIdentifiers.RuntimeIdProperty.Id),
+            "ListBox hostile : RuntimeId de l'item hostile");
+        var conteneurCousins = UiaAide.MotifClient<IItemContainerProvider>(
+            peerListe, PatternInterface.ItemContainer, "ListBox hostile ItemContainer (2e)");
+        IRawElementProviderSimple? hostileBis = null;
+        LireSansHostile(() => hostileBis = conteneurCousins.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, ""),
+            "ListBox hostile : 2e FindItemByProperty (nom vide)");
+        ctx.Verifier(hostileBis != null,
+            "ListBox hostile : 2e FindItemByProperty (nom vide) sans résultat");
+        IRawElementProviderSimple? apresBis = null;
+        LireSansHostile(() => apresBis = conteneurCousins.FindItemByProperty(
+            hostileBis, AutomationElementIdentifiers.NameProperty.Id, "Beta"),
+            "ListBox hostile : pagination après l'hostile");
+        ctx.Verifier(apresBis == null,
+            "ListBox hostile : pagination après l'hostile doit rendre null");
         AutomationPeer? peerHostile = null;
         foreach (AutomationPeer enfant in peerListe.GetChildren())
         {

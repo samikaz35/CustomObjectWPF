@@ -1651,3 +1651,57 @@ Measure/première mesure (famille du correctif 7d037b0) :
   tête de ChercherItemGarde (ListBox, TabControl,
   ListeSuggestions). Filet UIA-11 : hostile hors viewport
   (index 35/40, conteneur non réalisé asserté).
+
+[Durcissement harnais — échec de démarrage visible (2026-12-06)]
+Leçon du matin même : le filet Dispatcher du StressTest avalait
+(Handled=true) une exception levée pendant la première mesure de
+Window.Show ; le processus restait vivant sans fenêtre, invisible
+et indiagnosticable de l'extérieur (VS le voyait vivant). Correctif
+(App.xaml.cs) : frontière démarrage/run = le Loaded de la fenêtre
+principale (handler de classe, la fenêtre StartupUri n'existe pas
+encore dans OnStartup ; Loaded ne part qu'après la première
+mesure/arrange réussie). Avant Loaded, une exception Dispatcher est
+un échec de démarrage : pile complète au journal fichier, résumé
+visible (MessageBox en interactif ; ERREUR-DEMARRAGE.txt à côté de
+l'exécutable en mode auto ou si la boîte lève), puis Shutdown(1).
+Chaque étape est gardée (rien ne lève, garde anti-récursion
+_echecDemarrageTraite). Le filet AppDomain laisse aussi le fichier
+visible si le processus meurt avant la fenêtre. Après Loaded, le
+comportement de run est inchangé (compter, coalescer les tempêtes,
+arrêter après 5 exceptions). Décision pure extraite :
+DoitTerminerAuDemarrage(fenetreChargee, dejaTraite) — pas de test
+console (la console teste la librairie extraite, pas le harnais) ;
+preuve par lecture du chemin + build. Aucun scénario runtime
+possible ici (Linux) : la validation est le prochain démarrage de
+Samuel.
+[UIA-11/15 round 2 — stockage natif haché, run 0f2d321]
+Le correctif de connexion (TrySetParentInfo +
+ResetChildrenCache) a fait avancer le chemin client
+jusqu'à ElementProxy.StaticWrap ->
+AddToParentProxyWeakRefCache ->
+AddProxyToWeakRefStorage : le stockage natif
+(ItemPeersStorage -> WeakObjectHashtable) hache
+l'item (obj.GetHashCode(), EqualityWeakReference
+appelle o.GetHashCode() à la construction) — un
+GetHashCode hostile levait InvalidOperationException
+vers le client UIA (crash UIA-11/15), y compris depuis
+les appels internes de la base (UpdateChildrenInternal
+-> ProviderFromPeerNoDelegation). Correctif racine :
+les stockages natifs de nos peers d'items (ListBox,
+TabControl, ListeSuggestions) passent en identité de
+référence (comparateur Hashtable remplacé par
+réflexion gardée, types internes à
+PresentationFramework) et le proxy d'un item hostile
+est pré-inséré par identité (wrapper construit sans
+son constructeur hachant) pour que l'ajout natif soit
+sauté ; FournisseurGarde récupère le proxy créé avant
+l'exception sur nos chemins. Déviation assumée : deux
+items égaux mais distincts ont des peers distincts
+(notre cache par référence le faisait déjà). Filets :
+UIA-11 (2e FindItemByProperty, RuntimeId, pagination
+après l'hostile, sélection programmatique de
+l'hostile), UIA-15 (RuntimeId, 2e recherche,
+pagination). Aucun GetHashCodeCore à surcharger :
+AutomationPeer ne définit pas de Core de hachage (le
+hachage de peer est l'identité d'objet) — le trou
+était le hachage d'ITEM du stockage, pas du peer.

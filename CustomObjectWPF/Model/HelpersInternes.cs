@@ -1037,7 +1037,8 @@ internal sealed class ListeSuggestions : Controls.ListBox
 /// </summary>
 internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
 {
-    internal ListeSuggestionsAutomationPeer(ListeSuggestions owner) : base(owner) { }
+    internal ListeSuggestionsAutomationPeer(ListeSuggestions owner) : base(owner)
+        => UiaHelper.NeutraliserStockages(this);
 
     private ListeSuggestions Liste => (ListeSuggestions)Owner;
 
@@ -1090,6 +1091,9 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
     {
+        // Stockages natifs en identité (UIA-11/15 round 2) :
+        // _reusablePeers peut apparaître après le ctor.
+        UiaHelper.NeutraliserStockages(this);
         ItemAutomationPeer? parReference = PeerParReference(item);
         if (parReference != null)
         {
@@ -1120,6 +1124,11 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
                 UiaHelper.ConnecterPeerItem(peer, this);
                 BrancherWrapperParIndex(peer, item);
+                // Pré-insertion du proxy (UIA-11/15 round 2) :
+                // StaticWrap ajoute le proxy au stockage
+                // natif en hachant l'item — pré-inséré par
+                // identité, l'ajout natif est sauté.
+                UiaHelper.PreinsererProxy(this, peer, ProviderFromPeer);
                 return peer;
             }
             catch { return null!; }
@@ -1272,7 +1281,8 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
                 try
                 {
                     AutomationPeer? peer = FindOrCreateItemAutomationPeer(item);
-                    if (peer != null) fournisseurs.Add(ProviderFromPeer(peer));
+                    if (peer != null && UiaHelper.FournisseurGarde(peer, ProviderFromPeer) is { } fournisseur)
+                        fournisseurs.Add(fournisseur);
                 }
                 catch
                 {
@@ -1901,6 +1911,231 @@ internal static class UiaHelper
         catch { /* Connexion au mieux : l'arbre connectera via GetChildren. */ }
     }
 
+    // Neutralisation des stockages natifs de peers d'items
+    // (UIA-11/15 round 2, run 0f2d321) : ItemPeersStorage
+    // (ItemsControlAutomationPeer, sources WPF) hache les
+    // items dès le premier item stocké (WeakObjectHashtable
+    // -> obj.GetHashCode(), EqualityWeakReference appelle
+    // o.GetHashCode() à la construction). Le correctif de
+    // connexion (TrySetParentInfo + ResetChildrenCache) a
+    // fait avancer le chemin client jusqu'à
+    // ElementProxy.StaticWrap -> AddToParentProxyWeakRefCache
+    // -> AddProxyToWeakRefStorage -> WeakRefElementProxyStorage
+    // [item] : un GetHashCode hostile levait
+    // InvalidOperationException vers le client UIA
+    // (crash UIA-11/15), y compris depuis les appels
+    // internes de la base (UpdateChildrenInternal ->
+    // ProviderFromPeerNoDelegation). Aucun chemin UIA ne
+    // doit exécuter du code consommateur : les stockages
+    // natifs de nos peers passent en identité de référence
+    // (comparateur remplacé par réflexion gardée — les
+    // types sont internes à PresentationFramework), et le
+    // proxy d'un item hostile est pré-inséré par identité
+    // pour que l'ajout natif ne repasse jamais par
+    // SetWeak (dont le wrapper hache l'item). Déviation
+    // assumée : deux items égaux mais distincts ont des
+    // peers distincts (notre cache par référence le fait
+    // déjà) au lieu du peer partagé natif.
+    private sealed class ComparateurIdentiteFaible : System.Collections.IEqualityComparer
+    {
+        public new bool Equals(object? x, object? y)
+            => ReferenceEquals(Deballer(x), Deballer(y));
+
+        public int GetHashCode(object obj)
+        {
+            object? cible = Deballer(obj);
+            return RuntimeHelpers.GetHashCode(cible ?? obj);
+        }
+
+        private static object? Deballer(object? o)
+        {
+            if (o == null) return null;
+            Type type = o.GetType();
+            if (type.Name != "EqualityWeakReference") return o;
+            try
+            {
+                System.Reflection.PropertyInfo? cible = type.GetProperty("Target",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                return cible?.GetValue(o) ?? o;
+            }
+            catch { return o; }
+        }
+    }
+
+    private static readonly ComparateurIdentiteFaible ComparateurIdentite = new();
+
+    private static System.Reflection.FieldInfo? ChampPrive(Type type, string nom)
+    {
+        for (Type? t = type; t != null; t = t.BaseType)
+        {
+            System.Reflection.FieldInfo? champ = t.GetField(nom,
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.DeclaredOnly);
+            if (champ != null) return champ;
+        }
+        return null;
+    }
+
+    private static System.Collections.Hashtable? TableStockage(object stockage)
+    {
+        // ItemPeersStorage._hashtable (WeakDictionary) puis
+        // WeakDictionary._hashTable (Hashtable).
+        object? dictionnaire = ChampPrive(stockage.GetType(), "_hashtable")?.GetValue(stockage);
+        if (dictionnaire == null) return null;
+        return ChampPrive(dictionnaire.GetType(), "_hashTable")?.GetValue(dictionnaire)
+            as System.Collections.Hashtable;
+    }
+
+    private static void NeutraliserStockage(object? stockage)
+    {
+        if (stockage == null) return;
+        try
+        {
+            Type typeStockage = stockage.GetType();
+            System.Reflection.FieldInfo? champTable = ChampPrive(typeStockage, "_hashtable");
+            if (champTable == null) return;
+            object? dictionnaire = champTable.GetValue(stockage);
+            if (dictionnaire == null)
+            {
+                System.Reflection.ConstructorInfo? ctor = champTable.FieldType.GetConstructor(
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance,
+                    null, Type.EmptyTypes, null);
+                dictionnaire = ctor?.Invoke(null);
+                if (dictionnaire == null) return;
+                champTable.SetValue(stockage, dictionnaire);
+            }
+            ChampPrive(typeStockage, "_usesHashCode")?.SetValue(stockage, true);
+            System.Collections.Hashtable? table = TableStockage(stockage);
+            if (table == null) return;
+            // Comparateur de Hashtable : champ IEqualityComparer
+            // (nom variable selon le runtime — trouvé par type).
+            for (Type? t = table.GetType(); t != null; t = t.BaseType)
+            {
+                foreach (System.Reflection.FieldInfo champ in t.GetFields(
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.DeclaredOnly))
+                {
+                    if (champ.FieldType == typeof(System.Collections.IEqualityComparer))
+                    {
+                        if (champ.GetValue(table) is not ComparateurIdentiteFaible)
+                            champ.SetValue(table, ComparateurIdentite);
+                        return;
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Neutralisation au mieux : les gardes d'appel
+            // (FournisseurGarde, try de FindOrCreate) restent.
+        }
+    }
+
+    /// <summary>
+    /// Passe les stockages natifs de peers d'items du peer
+    /// donné en identité de référence (voir le commentaire
+    /// de ComparateurIdentiteFaible). Idempotent, gardé.
+    /// </summary>
+    internal static void NeutraliserStockages(ItemsControlAutomationPeer peer)
+    {
+        try
+        {
+            NeutraliserStockage(ChampPrive(typeof(ItemsControlAutomationPeer), "_dataChildren")?.GetValue(peer));
+            NeutraliserStockage(ChampPrive(typeof(ItemsControlAutomationPeer), "_WeakRefElementProxyStorage")?.GetValue(peer));
+            NeutraliserStockage(ChampPrive(typeof(ItemsControlAutomationPeer), "_reusablePeers")?.GetValue(peer));
+        }
+        catch
+        {
+            // Au mieux, comme NeutraliserStockage.
+        }
+    }
+
+    private static readonly System.Reflection.PropertyInfo? ProprieteProxyFaible =
+        typeof(AutomationPeer).GetProperty("ElementProxyWeakReference",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    /// <summary>
+    /// Fournisseur gardé : ProviderFromPeer peut lever sur
+    /// l'ajout du proxy au stockage natif (hachage d'item
+    /// hostile) APRÈS avoir créé le proxy et posé
+    /// ElementProxyWeakReference — le proxy récupéré est
+    /// un fournisseur valide pour le client.
+    /// </summary>
+    internal static IRawElementProviderSimple? FournisseurGarde(
+        AutomationPeer peer,
+        Func<AutomationPeer, IRawElementProviderSimple> fournisseur)
+    {
+        try { return fournisseur(peer); }
+        catch
+        {
+            try
+            {
+                return (ProprieteProxyFaible?.GetValue(peer) as WeakReference)?.Target
+                    as IRawElementProviderSimple;
+            }
+            catch { return null; }
+        }
+    }
+
+    /// <summary>
+    /// Pré-insertion du proxy d'un item hostile dans
+    /// WeakRefElementProxyStorage, par identité : sans
+    /// elle, AddProxyToWeakRefStorage (appelé par
+    /// ElementProxy.StaticWrap, y compris depuis les
+    /// appels internes de la base) repasse par SetWeak,
+    /// dont le wrapper hache l'item. Après pré-insertion,
+    /// GetPeerFromWeakRefStorage rend le peer et l'ajout
+    /// natif est sauté. Gardé, au mieux.
+    /// </summary>
+    internal static void PreinsererProxy(
+        ItemsControlAutomationPeer peerControle,
+        ItemAutomationPeer peerItem,
+        Func<AutomationPeer, IRawElementProviderSimple> fournisseur)
+    {
+        try
+        {
+            object? item = peerItem.Item;
+            if (item == null) return;
+            // Déclenche la création du proxy (lève à l'ajout
+            // au stockage tant que la pré-insertion n'a pas
+            // eu lieu ; le proxy survit dans
+            // ElementProxyWeakReference).
+            IRawElementProviderSimple? proxy = FournisseurGarde(peerItem, fournisseur);
+            if (proxy == null) return;
+            WeakReference? refProxy = ProprieteProxyFaible?.GetValue(peerItem) as WeakReference;
+            if (refProxy == null) return;
+            object? stockage = ChampPrive(typeof(ItemsControlAutomationPeer),
+                "_WeakRefElementProxyStorage")?.GetValue(peerControle);
+            if (stockage == null) return;
+            NeutraliserStockage(stockage);
+            System.Collections.Hashtable? table = TableStockage(stockage);
+            if (table == null) return;
+            // Wrapper EqualityWeakReference construit sans
+            // son constructeur (qui hache l'item) : hash
+            // d'identité + WeakReference posés par réflexion.
+            Type? typeWrapper = table.GetType().GetNestedType("EqualityWeakReference",
+                System.Reflection.BindingFlags.NonPublic);
+            if (typeWrapper == null) return;
+            object wrapper = RuntimeHelpers.GetUninitializedObject(typeWrapper);
+            ChampPrive(typeWrapper, "_hashCode")?.SetValue(wrapper, RuntimeHelpers.GetHashCode(item));
+            ChampPrive(typeWrapper, "_weakRef")?.SetValue(wrapper, new WeakReference(item));
+            if (!table.ContainsKey(wrapper))
+            {
+                table[wrapper] = refProxy;
+                System.Reflection.FieldInfo? champCompte = ChampPrive(stockage.GetType(), "_count");
+                if (champCompte?.GetValue(stockage) is int compte)
+                    champCompte.SetValue(stockage, compte + 1);
+            }
+        }
+        catch
+        {
+            // Au mieux : FournisseurGarde récupère le proxy
+            // sur nos chemins ; les appels internes de la
+            // base restent couverts par le comparateur
+            // identité pour les lectures.
+        }
+    }
+
     internal static IRawElementProviderSimple? ChercherItem(
         ItemsControl controle,
         Func<object, ItemAutomationPeer?> trouverPeer,
@@ -1952,7 +2187,7 @@ internal static class UiaHelper
             catch { continue; }
             if (peer == null) continue;
 
-            if (propertyId == 0) return fournisseur(peer);
+            if (propertyId == 0) return FournisseurGarde(peer, fournisseur);
 
             object? valeurActuelle;
             try
@@ -2000,20 +2235,20 @@ internal static class UiaHelper
                 if (value is not string cherche) continue;
                 string actuel = valeurActuelle as string ?? string.Empty;
                 if (string.Equals(actuel, cherche, StringComparison.Ordinal))
-                    return fournisseur(peer);
+                    return FournisseurGarde(peer, fournisseur);
                 continue;
             }
 
             if (value == null || valeurActuelle == null)
             {
-                if (value == null && valeurActuelle == null) return fournisseur(peer);
+                if (value == null && valeurActuelle == null) return FournisseurGarde(peer, fournisseur);
                 continue;
             }
 
             bool egal;
             try { egal = value.Equals(valeurActuelle); }
             catch { egal = false; }
-            if (egal) return fournisseur(peer);
+            if (egal) return FournisseurGarde(peer, fournisseur);
         }
         return null;
     }

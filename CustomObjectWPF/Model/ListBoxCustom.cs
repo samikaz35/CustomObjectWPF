@@ -1838,7 +1838,8 @@ public class ListBoxCustom : Controls.ListBox
 public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
 {
     /// <summary>Crée le peer pour la liste donnée.</summary>
-    public ListBoxCustomAutomationPeer(ListBoxCustom owner) : base(owner) { }
+    public ListBoxCustomAutomationPeer(ListBoxCustom owner) : base(owner)
+        => UiaHelper.NeutraliserStockages(this);
 
     // GetLabeledByCore de base crée le peer de l'élément
     // étiquette (CreatePeerForElement) : un
@@ -1928,6 +1929,9 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
     {
+        // Stockages natifs en identité (UIA-11/15 round 2) :
+        // _reusablePeers peut apparaître après le ctor.
+        UiaHelper.NeutraliserStockages(this);
         ItemAutomationPeer? parReference = PeerParReference(item);
         if (parReference != null)
         {
@@ -1968,6 +1972,11 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
                 // (UIA-11/15, prouvé par les sources WPF).
                 UiaHelper.ConnecterPeerItem(peer, this);
                 BrancherWrapperParIndex(peer, item);
+                // Pré-insertion du proxy (UIA-11/15 round 2) :
+                // StaticWrap ajoute le proxy au stockage
+                // natif en hachant l'item — pré-inséré par
+                // identité, l'ajout natif est sauté.
+                UiaHelper.PreinsererProxy(this, peer, ProviderFromPeer);
                 return peer;
             }
             catch { return null!; }
@@ -2130,7 +2139,8 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
                 try
                 {
                     AutomationPeer? peer = FindOrCreateItemAutomationPeer(item);
-                    if (peer != null) fournisseurs.Add(ProviderFromPeer(peer));
+                    if (peer != null && UiaHelper.FournisseurGarde(peer, ProviderFromPeer) is { } fournisseur)
+                        fournisseurs.Add(fournisseur);
                 }
                 catch
                 {
