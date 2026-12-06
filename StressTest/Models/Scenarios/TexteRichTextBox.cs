@@ -1497,6 +1497,9 @@ public sealed class TxtLiensDangereux : ScenarioBase
         await ctx.PomperAsync();
 
         string longueUrl = "https://example.com/" + new string('a', 10000);
+        // Frontière du plafond URL (décision 2e ronde : 8 192) :
+        // exactement 8 192 caractères = lien ; au-delà, littéral.
+        string urlLimite = "https://example.com/" + new string('b', 8192 - "https://example.com/".Length);
         string document =
             "[ok](https://example.com/page) " +
             "[mail](mailto:a@b.c) " +
@@ -1509,6 +1512,7 @@ public sealed class TxtLiensDangereux : ScenarioBase
             "[espace](https://example.com/a b) " +
             "[vide]() " +
             $"[long]({longueUrl}) " +
+            $"[limite]({urlLimite}) " +
             "[parenthese](https://example.com/a(b)) " +
             "**[gras](https://example.com/gras)**";
         rtb.Text = document;
@@ -1526,8 +1530,12 @@ public sealed class TxtLiensDangereux : ScenarioBase
         Exiger(liens.Any(l => l.NavigateUri?.Scheme == "https" && l.NavigateUri.AbsoluteUri == "https://example.com/page"),
             "Lien https valide absent de l'aperçu");
         Exiger(liens.Any(l => l.NavigateUri?.Scheme == "mailto"), "Lien mailto absent de l'aperçu");
-        Exiger(liens.Any(l => l.NavigateUri != null && l.NavigateUri.AbsoluteUri.Length > 10000),
-            "URL de 10000 caractères : lien absent ou tronqué");
+        Exiger(liens.Any(l => l.NavigateUri?.AbsoluteUri == urlLimite),
+            "URL de 8192 caractères (frontière) : lien absent ou tronqué");
+        Exiger(!liens.Any(l => l.NavigateUri != null && l.NavigateUri.AbsoluteUri.Length > 8192),
+            "URL de 10000 caractères : lien rendu au-delà du plafond 8192, attendu littéral");
+        Exiger(TxtAide.TexteApercu(rtb).Contains(new string('a', 1000)),
+            "URL de 10000 caractères : destination absente du texte littéral de l'aperçu");
         Exiger(liens.Any(l => l.NavigateUri?.AbsoluteUri == "https://example.com/gras"),
             "Lien dans un gras absent de l'aperçu");
         Exiger(!liens.Any(l => (l.NavigateUri?.AbsoluteUri ?? string.Empty).Contains("chemin")),
@@ -1639,17 +1647,21 @@ public sealed class TxtCompteursNulls : ScenarioBase
         Exiger(changements == 3, $"Document posé : TextChanged {changements}, attendu 3");
         rtb.Document = new FlowDocument(new Paragraph(new Run("c")));
         await ctx.PomperAsync();
-        Exiger(changements == 3, $"Document même texte : TextChanged {changements}, attendu 3 (aucun changement)");
+        // Contrat 2026-12-05 (re-vérification UIA-08) : un
+        // Document remplacé au même texte lève TextChanged
+        // une fois (formatage-seul), comme une frappe qui ne
+        // change que la mise en forme.
+        Exiger(changements == 4, $"Document même texte : TextChanged {changements}, attendu 4 (remplacement d'instance, formatage-seul)");
         rtb.MarkdownPreview = true;
         await ctx.PomperAsync();
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
-        Exiger(changements == 3, $"Bascules aperçu : TextChanged {changements}, attendu 3 (aucune levée)");
+        Exiger(changements == 4, $"Bascules aperçu : TextChanged {changements}, attendu 4 (aucune levée CLR)");
         rtb.SetValue(RichTextBoxCustom.TextProperty, null);
         await ctx.PomperAsync();
         ctx.Journal($"Text=null via SetValue → relu « {rtb.Text} », TextChanged {changements}");
         Exiger(rtb.Text == string.Empty, $"Text=null : relu « {rtb.Text} », attendu vide coercé");
-        Exiger(changements == 4, $"Text=null : TextChanged {changements}, attendu 4");
+        Exiger(changements == 5, $"Text=null : TextChanged {changements}, attendu 5");
 
         // Document null après template.
         rtb.Text = "quelque chose";
@@ -1681,7 +1693,11 @@ public sealed class TxtCompteursNulls : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal($"SelectAll → SelectionChanged {selections}, sélection « {TxtAide.TexteSelection(rtb)} »");
         Exiger(selections >= 1, $"SelectAll : SelectionChanged {selections}, attendu ≥ 1");
-        Exiger(TxtAide.TexteSelection(rtb) == "sélection test",
+        // Parité RichTextBox de base : Selection.Text d'une
+        // sélection complète se termine par le retour du
+        // dernier paragraphe (\r\n) — comparaison à retours
+        // finaux près.
+        Exiger(TxtAide.TexteSelection(rtb).TrimEnd('\r', '\n') == "sélection test",
             $"SelectAll : sélection « {TxtAide.TexteSelection(rtb)} », attendu tout le texte");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));

@@ -186,7 +186,8 @@ public class RichTextBoxCustom : Control
             new FrameworkPropertyMetadata(
                 null,
                 FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
-                OnDocumentChanged));
+                OnDocumentChanged,
+                CoerceDocumentValue));
 
     /// <summary>
     /// Affiche la barre d'outils de mise en forme au-dessus du texte.
@@ -1412,6 +1413,24 @@ public class RichTextBoxCustom : Control
     // aucune). Sert de point de depart a la recherche suivante.
     private int _positionRecherche = -1;
 
+    // Reconnaissance de la dernière occurrence (renfort
+    // TXT-05/25, 2026-12-05) : motif pour lequel
+    // _positionRecherche vaut, et pointeurs exacts de la
+    // sélection posée par SelectionnerOccurrence (document +
+    // version de carte). La reconnaissance par
+    // IndexDepuisPointer(selDebut) == _positionRecherche
+    // ratait au runtime (chat : première occurrence sautée ;
+    // FindPrevious chevauchant : même occurrence rendue) ;
+    // la comparaison de pointeurs (positions symboles,
+    // insensible à la gravité) et le motif mémorisé rendent
+    // la machine à états indépendante du recalcul d'index
+    // et du moment du reset par OnSearchTextChanged.
+    private string? _motifPositionRecherche;
+    private TextPointer? _debutOccurrenceRecherche;
+    private TextPointer? _finOccurrenceRecherche;
+    private FlowDocument? _documentOccurrenceRecherche;
+    private int _versionOccurrenceRecherche = -1;
+
     // Cache de cartographie de recherche (optimisation
     // 2026-12-04, TXT-05) : FindNext/FindPrevious reconstruisaient
     // le texte brut complet à chaque appel (5000 FindNext =
@@ -1725,6 +1744,30 @@ public class RichTextBoxCustom : Control
         }
     }
 
+    // Document vide coercé (triage round 5, TXT-12) : poser
+    // Document=null quand la valeur effective est déjà null
+    // (défaut, avant template) ne déclenchait aucun callback —
+    // Text gardait l'ancien texte (« avant template » relu
+    // après Document=null). La coercition rend un document
+    // vide neuf quand null est posé sur un état non vide
+    // (Text ou document courant non vide) : le callback part
+    // et Text suit le vide. État déjà vide : l'instance
+    // coercée courante est rendue telle quelle (aucune
+    // re-coercition ne remplace le document pour rien).
+    private FlowDocument? _docVideCoerce;
+
+    private static object? CoerceDocumentValue(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is FlowDocument) return baseValue;
+        if (d is not RichTextBoxCustom c) return baseValue;
+        FlowDocument? actuel = c.GetValue(DocumentProperty) as FlowDocument;
+        bool etatVide = string.IsNullOrEmpty(c.Text)
+            && (actuel == null || LireTexteDocument(actuel).Length == 0);
+        if (etatVide && actuel != null) return actuel;
+        c._docVideCoerce = new FlowDocument(new Paragraph());
+        return c._docVideCoerce;
+    }
+
     // Coercition de Text (v56) : null -> "". Le setter CLR
     // faisait déjà ce ménage, mais un Binding pose la valeur
     // sans passer par le setter : sans coercition, Text pouvait
@@ -1739,6 +1782,10 @@ public class RichTextBoxCustom : Control
         if (d is RichTextBoxCustom c)
         {
             c._positionRecherche = -1;
+            c._motifPositionRecherche = null;
+            c._debutOccurrenceRecherche = null;
+            c._finOccurrenceRecherche = null;
+            c._documentOccurrenceRecherche = null;
         }
     }
 
@@ -1836,7 +1883,7 @@ public class RichTextBoxCustom : Control
                 // UIA-08 : détacher l'adaptateur avant le
                 // remplacement (levées natives du détachement
                 // de l'ancien document, voir le peer).
-                RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
+                DebutRemplacementPilote(_innerBox);
                 try
                 {
                     _innerBox.Document = doc;
@@ -1873,7 +1920,7 @@ public class RichTextBoxCustom : Control
                         nouveauTexte = LireTexteDocument(_innerBox.Document);
                     }
                 }
-                RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
+                FinRemplacementPilote(_innerBox);
             }
             // Cache alimenté après l'assignation réussie (audit
             // 2026-12-05, équipe 3) : avant, il était posé avant
@@ -2170,6 +2217,29 @@ public class RichTextBoxCustom : Control
         foreach (TextChange c in changements) changement = c;
         FlowDocument doc = _innerBox.Document;
         string ancien = _texteCache;
+        // Espace document (2026-12-05, TXT-08) : le cache
+        // retire le retour final du document
+        // (LireTexteDocument), mais les offsets de la carte
+        // des bords comptent ce retour (fin de paragraphe =
+        // 2 caractères). Une insertion en fin de document
+        // (Offset après le symbole de fin de paragraphe,
+        // ex. Selection.Text à ContentEnd) donnait
+        // debutChars = cache.Length + 2 et un suffixe
+        // négatif : le splice échouait à chaque frappe et
+        // chaque frappe retombait sur lecture complète +
+        // reconstruction de carte O(n), soit O(n²) sur
+        // 4 000 frappes (gel TXT-08). Le splice travaille
+        // donc en espace document (retour final inclus,
+        // longueur déduite de la carte des bords vérifiée),
+        // puis retire le retour final comme
+        // LireTexteDocument. Longueur de retour hors
+        // 0..2 = cache et carte incohérents : repli lecture
+        // complète, comme avant.
+        int caracteresDoc = CharsAvantSymboles(_totalSymbolesCache);
+        int suffixeRetire = caracteresDoc - ancien.Length;
+        if (suffixeRetire < 0 || suffixeRetire > 2) return false;
+        string ancienDoc = suffixeRetire == 0 ? ancien
+            : ancien + (suffixeRetire == 2 ? "\r\n" : "\n");
         if (changement.Offset < 0 || changement.Offset > _totalSymbolesCache
             || changement.RemovedLength < 0
             || changement.Offset + changement.RemovedLength > _totalSymbolesCache
@@ -2193,7 +2263,7 @@ public class RichTextBoxCustom : Control
         int supprimes = changement.RemovedLength
             + SommeDeltasBords(changement.Offset,
                 changement.Offset + changement.RemovedLength);
-        int suffixeChars = ancien.Length - debutChars - supprimes;
+        int suffixeChars = ancienDoc.Length - debutChars - supprimes;
         if (supprimes < 0 || suffixeChars < 0) return false;
         int totalChars = debutChars + ajoute.Length + suffixeChars;
 
@@ -2205,37 +2275,34 @@ public class RichTextBoxCustom : Control
             TextPointer? debutFenetre = ReculerChars(debut, kAvant, out int recule);
             if (debutFenetre == null || recule != kAvant) return false;
             string fenetre = new TextRange(debutFenetre, debut).Text;
-            if (!ancien.AsSpan(debutChars - kAvant, kAvant).SequenceEqual(fenetre))
+            if (!ancienDoc.AsSpan(debutChars - kAvant, kAvant).SequenceEqual(fenetre))
                 return false;
         }
-        // Fenêtre après : idem juste après le segment ajouté
-        // (élagage du retour final si la fenêtre touche la fin
-        // du document, comme LireTexteDocument).
+        // Fenêtre après : idem juste après le segment ajouté,
+        // en espace document (le retour final y est un texte
+        // comme un autre, plus d'élagage spécial).
         TextPointer? finFenetre = AvancerChars(fin, 64, out int avance);
         if (finFenetre == null) return false;
         if (avance > 0)
         {
             string fenetre = new TextRange(fin, finFenetre).Text;
-            if (finFenetre.GetPointerContext(LogicalDirection.Forward)
-                    == TextPointerContext.None
-                && fenetre.EndsWith("\r\n", StringComparison.Ordinal))
-            {
-                fenetre = fenetre[..^2];
-                // L'élagage réduit aussi l'avance comptée (audit
-                // 2026-12-05, équipe 3) : sans ça, tout splice en
-                // fin de document échouait sur fenetre.Length.
-                avance -= 2;
-            }
-            if (avance < 0 || fenetre.Length != avance) return false;
-            if (debutChars + supprimes + avance > ancien.Length) return false;
-            if (!ancien.AsSpan(debutChars + supprimes, avance).SequenceEqual(fenetre))
+            if (fenetre.Length != avance) return false;
+            if (debutChars + supprimes + avance > ancienDoc.Length) return false;
+            if (!ancienDoc.AsSpan(debutChars + supprimes, avance).SequenceEqual(fenetre))
                 return false;
         }
 
-        texte = string.Concat(
-            ancien.AsSpan(0, debutChars), ajoute,
-            ancien.AsSpan(debutChars + supprimes));
-        if (texte.Length != totalChars) return false;
+        string texteDoc = string.Concat(
+            ancienDoc.AsSpan(0, debutChars), ajoute,
+            ancienDoc.AsSpan(debutChars + supprimes));
+        if (texteDoc.Length != totalChars) return false;
+        // Retour à l'espace cache : même retrait du retour
+        // final que LireTexteDocument.
+        texte = texteDoc.EndsWith("\r\n", StringComparison.Ordinal)
+            ? texteDoc[..^2]
+            : texteDoc.EndsWith("\n", StringComparison.Ordinal)
+                ? texteDoc[..^1]
+                : texteDoc;
         MettreAJourCarteBords(changement, bordsAjoutes);
         _texteCache = texte;
         _ancreSplice = fin;
@@ -2470,13 +2537,20 @@ public class RichTextBoxCustom : Control
         return 0;
     }
 
-    // Idem en marche arrière (miroir : début de paragraphe
-    // franchi en arrière = le retour qui le précède).
+    // Idem en marche arrière : miroir exact de la marche
+    // avant (2026-12-05, TXT-08 — l'ancien miroir comptait
+    // le début de paragraphe et la fin de LineBreak, soit
+    // les symboles qui ne produisent aucun caractère : la
+    // fenêtre arrière franchissant une fin de paragraphe
+    // comptait 0 pour le \r\n relu, sa longueur ne collait
+    // plus et le splice échouait). Franchir en arrière une
+    // fin de paragraphe ou un début de LineBreak traverse
+    // les 2 caractères que ces symboles produisent.
     private static int CharsContexteArriere(TextPointer pointeur, TextPointerContext contexte)
     {
-        if (contexte == TextPointerContext.ElementStart
-            && pointeur.Parent is Paragraph) return 2;
         if (contexte == TextPointerContext.ElementEnd
+            && pointeur.GetAdjacentElement(LogicalDirection.Backward) is Paragraph) return 2;
+        if (contexte == TextPointerContext.ElementStart
             && pointeur.GetAdjacentElement(LogicalDirection.Backward) is LineBreak) return 2;
         return 0;
     }
@@ -2641,9 +2715,9 @@ public class RichTextBoxCustom : Control
         _isSyncing = true;
         try
         {
-            RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
+            DebutRemplacementPilote(_innerBox);
             _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
-            RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
+            FinRemplacementPilote(_innerBox);
             _documentTexteBrut = true;
             _texteCache = texte;
             _positionRecherche = -1;
@@ -2699,7 +2773,7 @@ public class RichTextBoxCustom : Control
         // adaptateur détaché avant, une seule levée par
         // LeverTextChanged (le natif lèverait aussi, et
         // l'aperçu re-rendu lèverait la sienne).
-        RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
+        DebutRemplacementPilote(_innerBox);
         _isSyncing = true;
         bool undoActif = _innerBox.IsUndoEnabled;
         try
@@ -2717,6 +2791,7 @@ public class RichTextBoxCustom : Control
         {
             _innerBox.IsUndoEnabled = undoActif;
             _isSyncing = false;
+            FinRemplacementPilote(_innerBox);
         }
         _texteCache = texte;
         ReconstruireCarteBords();
@@ -3042,6 +3117,48 @@ public class RichTextBoxCustom : Control
     // TextSelection.cs) ou tombe sur des pointeurs morts.
     private void InvaliderCarteRecherche() => _carteVersion++;
 
+    // Fenêtre de remplacement piloté (UIA-08, round 5) : pendant
+    // un remplacement de Document (ou une mutation de plage)
+    // piloté par le contrôle, l'adaptateur natif est détaché et
+    // ne doit pas être recréé — une recréation au milieu du
+    // remplacement (lecture client pendant le layout)
+    // réabonnerait l'adaptateur au conteneur pendant que les
+    // propriétés héritées retombent/fluent, et chaque
+    // TextContainer.Changed lèverait un TextChanged UIA natif.
+    // Les levées UIA demandées pendant la fenêtre sont
+    // accumulées et levées une seule fois à la fermeture, par
+    // le mécanisme coalescé existant. Les levées CLR
+    // (TextChanged) ne sont pas touchées : elles partent comme
+    // avant, hors fenêtre, par LeverTextChanged.
+    private int _remplacementPiloteProfondeur;
+    private bool _uiaTexteEnAttente;
+    private bool _uiaSelectionEnAttente;
+
+    internal bool RemplacementPiloteEnCours => _remplacementPiloteProfondeur > 0;
+
+    private void DebutRemplacementPilote(Controls.RichTextBox boite)
+    {
+        _remplacementPiloteProfondeur++;
+        RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(boite);
+    }
+
+    private void FinRemplacementPilote(Controls.RichTextBox boite)
+    {
+        RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(boite);
+        if (--_remplacementPiloteProfondeur > 0) return;
+        _remplacementPiloteProfondeur = 0;
+        if (_uiaTexteEnAttente)
+        {
+            _uiaTexteEnAttente = false;
+            LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextChanged);
+        }
+        if (_uiaSelectionEnAttente)
+        {
+            _uiaSelectionEnAttente = false;
+            LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextSelectionChanged);
+        }
+    }
+
     private void LeverTextChanged(bool texteChange = true)
     {
         // Mise en forme seule (texteChange=false, audit
@@ -3103,6 +3220,14 @@ public class RichTextBoxCustom : Control
     private void LeverEvenementUiaSiNonCouvert(AutomationEvents evenement)
     {
         if (!AutomationPeer.ListenerExists(evenement)) return;
+        if (RemplacementPiloteEnCours)
+        {
+            if (evenement == AutomationEvents.TextPatternOnTextChanged)
+                _uiaTexteEnAttente = true;
+            else
+                _uiaSelectionEnAttente = true;
+            return;
+        }
         if (UIElementAutomationPeer.CreatePeerForElement(this)
             is not RichTextBoxCustomAutomationPeer peer) return;
         peer.LierBoites();
@@ -3419,14 +3544,14 @@ public class RichTextBoxCustom : Control
                 blocModele.SourceLength,
                 source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
         }
-        RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_previewBox);
+        DebutRemplacementPilote(_previewBox);
         _previewBox.Document = rendu;
         // Nouvelle instance : les segments de la carte de
         // recherche pointent dans l'ancien rendu (audit C,
         // 2026-12-05). Le chemin cache ci-dessus garde la
         // meme instance et n'invalide pas.
         InvaliderCarteRecherche();
-        RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_previewBox);
+        FinRemplacementPilote(_previewBox);
         _apercuSourceCache = source;
         _apercuDocCache = rendu;
         _apercuEditionTouchee = false;
@@ -3480,6 +3605,14 @@ public class RichTextBoxCustom : Control
 
         Point point = e.GetPosition(_previewBox);
 
+        // Point hors des bornes de l'aperçu (position d'appareil
+        // périmée d'un clic synthétique, capture perdue) : aucun
+        // bloc ne peut être visé, on ne fait rien plutôt que
+        // d'éditer un bloc au hasard (TXT-17).
+        if (point.X < 0 || point.Y < 0
+            || point.X > _previewBox.ActualWidth
+            || point.Y > _previewBox.ActualHeight) return;
+
         // Glissement : l'utilisateur sélectionne du texte rendu pour
         // le copier, pas d'édition. Même chose si une sélection
         // existe déjà (double-clic = mot sélectionné). Sans point de
@@ -3499,17 +3632,21 @@ public class RichTextBoxCustom : Control
         TextPointer? position = _previewBox.GetPositionFromPoint(point, true);
         if (position != null && EstDansLien(position)) return;
 
-        BlocSource? bloc = BlocAuPoint(point, out int offsetRendu);
-        if (bloc != null)
+        // Zone d'ajout d'abord (TXT-17) : sous le dernier bloc,
+        // la position accrochée tombe à la fin du dernier bloc —
+        // sans cette priorité, le test de bloc l'éditerait au
+        // lieu d'en commencer un nouveau.
+        if (EstZoneAjout(point))
         {
-            CommencerEditionBloc(bloc, offsetRendu);
+            CommencerEditionNouveauBloc();
             e.Handled = true;
             return;
         }
 
-        if (EstZoneAjout(point))
+        BlocSource? bloc = BlocAuPoint(point, out int offsetRendu);
+        if (bloc != null)
         {
-            CommencerEditionNouveauBloc();
+            CommencerEditionBloc(bloc, offsetRendu);
             e.Handled = true;
         }
     }
@@ -3553,27 +3690,48 @@ public class RichTextBoxCustom : Control
         if (_previewBox == null) return null;
         TextPointer? position = _previewBox.GetPositionFromPoint(point, true);
         if (position == null) return null;
+        // Le bloc est choisi par la position accrochée seule
+        // (TXT-17) : GetPositionFromPoint(snap) a déjà tranché
+        // le bloc le plus proche du point. L'ancien test de
+        // tolérance verticale rendait null dès que le point
+        // sortait des bornes du bloc accrochée (marges,
+        // écarts d'espace de coordonnées bordure/padding,
+        // position d'appareil légèrement décalée) et le clic
+        // ne faisait rien — en session complète, aucun bloc
+        // ne s'ouvrait. Le vide sous le dernier bloc reste
+        // la zone d'ajout, testée avant par l'appelant.
         foreach (BlocSource bloc in _blocsApercu)
         {
             if (position.CompareTo(bloc.Bloc.ContentStart) < 0
                 || position.CompareTo(bloc.Bloc.ContentEnd) > 0) continue;
-            Rect haut = bloc.Bloc.ContentStart.GetCharacterRect(LogicalDirection.Forward);
-            Rect bas = bloc.Bloc.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
-            // Tolérance = marges du bloc (v58) : un clic dans la
-            // marge du bloc (8 px sous un paragraphe, 12 px au-dessus
-            // d'un titre) édite ce bloc au lieu de ne rien faire ;
-            // seuls les clics franchement hors du bloc (et de ses
-            // marges) sont refusés ici (zone d'ajout sous le dernier
-            // bloc, voir EstZoneAjout).
-            double toleranceHaut = 2 + bloc.Bloc.Margin.Top;
-            double toleranceBas = 2 + bloc.Bloc.Margin.Bottom;
-            if (!haut.IsEmpty && !bas.IsEmpty
-                && (point.Y < haut.Top - toleranceHaut
-                    || point.Y > bas.Bottom + toleranceBas)) return null;
             offsetRendu = new TextRange(bloc.Bloc.ContentStart, position).Text.Length;
             return bloc;
         }
-        return null;
+        // Position entre deux blocs (frontière de structure) :
+        // le bloc le plus proche verticalement, pour qu'un
+        // clic dans un interligne édite quand même un bloc.
+        BlocSource? proche = null;
+        double distanceProche = double.MaxValue;
+        foreach (BlocSource bloc in _blocsApercu)
+        {
+            Rect haut = bloc.Bloc.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            Rect bas = bloc.Bloc.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+            if (haut.IsEmpty || bas.IsEmpty) continue;
+            double distance = point.Y < haut.Top
+                ? haut.Top - point.Y
+                : point.Y > bas.Bottom ? point.Y - bas.Bottom : 0;
+            if (distance < distanceProche)
+            {
+                distanceProche = distance;
+                proche = bloc;
+            }
+        }
+        if (proche != null)
+        {
+            offsetRendu = new TextRange(proche.Bloc.ContentStart, position).Text.Length;
+            if (offsetRendu < 0) offsetRendu = 0;
+        }
+        return proche;
     }
 
     // Zone d'ajout : le vide sous le dernier bloc rendu (ou tout
@@ -3811,16 +3969,19 @@ public class RichTextBoxCustom : Control
     // qui retirent le champ (pose externe, re-rendu) remettent
     // _editionEnCours à false eux-mêmes.
     // Focalisation différée de l'éditeur de bloc (audit
-    // 2026-12-05, TXT-14/17) : Focus() à priorité Input (après le
-    // layout qui connecte le champ dans l'arbre), réessai unique
-    // à priorité Loaded si le premier Focus() échoue (champ pas
-    // encore focalisable), puis établissement à priorité
-    // Background : passé ce cycle complet, les réévaluations de
-    // focus (Input) et re-layouts (Render/Loaded) de l'ouverture
-    // sont derrière nous et une perte de focus redevient un
-    // geste utilisateur. Toutes les étapes sont gardées par
-    // l'identité de l'éditeur : une édition terminée ou
-    // remplacée entre-temps rend les callbacks inertes.
+    // 2026-12-05, TXT-14/17 ; établissement vérifié triage
+    // round 5) : Focus() à priorité Input (après le layout qui
+    // connecte le champ dans l'arbre), réessai unique à
+    // priorité Loaded si le premier Focus() échoue (champ pas
+    // encore focalisable), puis établissement vérifié
+    // (PlanifierEtablissement : deux cycles Background
+    // consécutifs où l'éditeur tient le focus) : passé là,
+    // les réévaluations de focus de l'ouverture sont derrière
+    // nous et une perte de focus vers un autre contrôle
+    // redevient un geste utilisateur. Toutes les étapes sont
+    // gardées par l'identité de l'éditeur : une édition
+    // terminée ou remplacée entre-temps rend les callbacks
+    // inertes.
     private void FocaliserEditeurBloc(Controls.TextBox editeur, BlockUIContainer conteneur, int caret)
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
@@ -3841,17 +4002,77 @@ public class RichTextBoxCustom : Control
                 editeur.CaretIndex = Math.Clamp(caret, 0, editeur.Text.Length);
                 conteneur.BringIntoView();
             }
-            Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+            // Établissement vérifié (triage round 5, TXT-17) :
+            // un seul cycle Background ne suffisait pas — une
+            // réévaluation de focus WPF après ce cycle volait
+            // le focus de l'éditeur ouvert au clic et la perte
+            // confirmait l'édition aussitôt (focus relu
+            // MainWindow, éditeur fermé). On n'établit qu'après
+            // deux vérifications Background consécutives où
+            // l'éditeur tient le focus ; toute perte avant
+            // refocalise (EditeurBloc_LostKeyboardFocus).
+            PlanifierEtablissement(editeur, 0);
+        });
+    }
+
+    private void PlanifierEtablissement(Controls.TextBox editeur, int verifications)
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (!_editionEnCours || _editeurBloc != editeur || _editionEtablie) return;
+            if (verifications > 20)
             {
-                if (_editionEnCours && _editeurBloc == editeur)
-                    _editionEtablie = true;
-            });
+                // Plafond (TXT-17) : l'éditeur ne prend pas le
+                // focus (état transitoire persistant) — on
+                // établit quand même plutôt que de refocaliser
+                // en boucle à chaque cycle du Dispatcher ;
+                // l'édition reste ouverte et un clic de
+                // l'utilisateur la focalisera.
+                _editionEtablie = true;
+                return;
+            }
+            if (!editeur.IsKeyboardFocused)
+            {
+                Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+                {
+                    if (_editionEnCours && _editeurBloc == editeur && !editeur.IsKeyboardFocused)
+                        editeur.Focus();
+                    PlanifierEtablissement(editeur, verifications + 1);
+                });
+                return;
+            }
+            if (verifications >= 2)
+            {
+                _editionEtablie = true;
+                return;
+            }
+            PlanifierEtablissement(editeur, verifications + 1);
         });
     }
 
     private void EditeurBloc_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (!_editionEnCours || sender != _editeurBloc) return;
+        // Vol de focus (triage round 5, TXT-17) : la
+        // réévaluation de focus WPF pendant les re-layouts
+        // rend le focus à l'aperçu ou à la fenêtre — ce n'est
+        // pas un geste utilisateur, on refocalise l'éditeur
+        // au lieu de confirmer. Un clic dans l'aperçu passe
+        // par PreviewBox_PreviewMouseLeftButtonUp, qui
+        // confirme et rouvre le bloc cliqué (ce refocus gardé
+        // par l'identité de l'éditeur devient alors inerte).
+        // Un vrai geste vers un autre contrôle (barre
+        // d'outils, autre champ) confirme comme avant.
+        if (e.NewFocus == _previewBox || e.NewFocus is Window)
+        {
+            Controls.TextBox editeurVol = _editeurBloc;
+            Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
+            {
+                if (_editionEnCours && _editeurBloc == editeurVol && !editeurVol.IsKeyboardFocused)
+                    editeurVol.Focus();
+            });
+            return;
+        }
         if (!_editionEtablie)
         {
             // Perte de focus pendant l'établissement de
@@ -4011,7 +4232,16 @@ public class RichTextBoxCustom : Control
         try
         {
             (string carto, List<SegmentTexte> segments) = CartographierTexte(_innerBox);
-            if (!TextesEgauxARetoursPres(texteActuel, carto)) return false;
+            // Retours finaux tolérés (triage round 5, TXT-04) :
+            // la carte se termine par le \r\n du dernier
+            // paragraphe (TextRange.Text), Text non — l'égalité
+            // stricte échouait, le repli remplacement complet
+            // détruisait l'historique Undo et Ctrl+Z ne
+            // restaurait rien. Les offsets du bloc sont avant
+            // ces retours finaux : le mapping n'est pas affecté.
+            if (!TextesEgauxARetoursPres(
+                    texteActuel.TrimEnd('\r', '\n'), carto.TrimEnd('\r', '\n')))
+                return false;
             int debutCarto = MapperOffsetRetours(texteActuel, carto, _editionDebut);
             int finCarto = MapperOffsetRetours(
                 texteActuel, carto, _editionDebut + _editionLongueur);
@@ -4044,7 +4274,7 @@ public class RichTextBoxCustom : Control
             if (!TextesEgauxARetoursPres(plageTexte, _editionSourceOriginale))
                 return false;
 
-            RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
+            DebutRemplacementPilote(_innerBox);
             _isSyncing = true;
             try
             {
@@ -4054,12 +4284,14 @@ public class RichTextBoxCustom : Control
             finally
             {
                 _isSyncing = false;
+                FinRemplacementPilote(_innerBox);
             }
 
             string attendu = texteActuel[.._editionDebut]
                 + nouvelleSource
                 + texteActuel[(_editionDebut + _editionLongueur)..];
-            return TextesEgauxARetoursPres(LireTexteInner(), attendu);
+            return TextesEgauxARetoursPres(
+                LireTexteInner().TrimEnd('\r', '\n'), attendu.TrimEnd('\r', '\n'));
         }
         catch (Exception)
         {
@@ -4209,31 +4441,75 @@ public class RichTextBoxCustom : Control
     private Controls.RichTextBox? BoiteRecherche()
         => MarkdownPreview && _previewBox != null ? _previewBox : _innerBox;
 
+    // La sélection courante est-elle exactement la dernière
+    // occurrence trouvée pour le motif courant, dans le même
+    // document non modifié depuis ? Comparaison par
+    // pointeurs (positions symboles) : aucun recalcul
+    // d'index, donc aucun décalage possible.
+    private bool OccurrenceReconnue(Controls.RichTextBox boite)
+        => _positionRecherche >= 0
+            && string.Equals(_motifPositionRecherche, SearchText, StringComparison.Ordinal)
+            && ReferenceEquals(_documentOccurrenceRecherche, boite.Document)
+            && _versionOccurrenceRecherche == _carteVersion
+            && _debutOccurrenceRecherche != null
+            && _finOccurrenceRecherche != null
+            && boite.Selection.Start.CompareTo(_debutOccurrenceRecherche) == 0
+            && boite.Selection.End.CompareTo(_finOccurrenceRecherche) == 0;
+
+    // Motif frais : aucune occurrence mémorisée pour le
+    // motif courant (motif changé, texte remplacé, échec
+    // précédent). Le motif mémorisé fait foi, pas le seul
+    // _positionRecherche : un reset manqué ou tardif ne
+    // peut plus faire repartir la recherche d'une position
+    // de l'ancien motif.
+    private bool MotifRechercheFrais
+        => _positionRecherche < 0
+            || !string.Equals(_motifPositionRecherche, SearchText, StringComparison.Ordinal);
+
+    private void EffacerEtatRecherche()
+    {
+        _positionRecherche = -1;
+        _motifPositionRecherche = null;
+        _debutOccurrenceRecherche = null;
+        _finOccurrenceRecherche = null;
+        _documentOccurrenceRecherche = null;
+    }
+
     private bool FindNextCore(bool focus)
     {
         Controls.RichTextBox? boite = BoiteRecherche();
         if (boite == null || string.IsNullOrEmpty(SearchText)) return false;
         (string texte, List<SegmentTexte> segments) = CartographierTexte(boite);
-        // Départ (audit 2026-12-05, équipe 3) : si la sélection
-        // courante est exactement la dernière occurrence trouvée,
-        // avancer d'UN caractère (chevauchements : « aa » dans
-        // « aaa » se trouve aussi en 1) ; sinon repartir de la fin
-        // de la sélection courante (clic, sélection manuelle, pose
-        // programmatique) au lieu d'ignorer le curseur.
-        int selDebut = IndexDepuisPointer(boite, segments, boite.Selection.Start);
-        int selFin = IndexDepuisPointer(boite, segments, boite.Selection.End);
-        // Chevauchements (décision D9, 2026-12-05) : depuis la
-        // dernière occurrence, avancer d'UN caractère après
-        // son début, jamais de la longueur du motif (« aa »
-        // dans « aaa » se trouve en 0 puis en 1). Le début de
-        // sélection suffit à reconnaître l'occurrence : exiger
-        // aussi la fin exacte ratait les occurrences qui
-        // traversent des segments marqueurs, où la fin relue
-        // par pointeurs ne vaut pas début + longueur.
-        int depart = _positionRecherche >= 0
-            && selDebut == _positionRecherche
-            ? _positionRecherche + 1
-            : selFin;
+        // Départ (renfort TXT-05/25, 2026-12-05) :
+        // - occurrence reconnue : avancer d'UN caractère
+        //   après son début (chevauchements, décision D9 :
+        //   « aa » dans « aaa » se trouve en 0 puis en 1) ;
+        // - motif frais, sélection non vide (occurrence
+        //   périmée de l'ancien motif, sélection manuelle) :
+        //   repartir du début du document — partir de la
+        //   fin de sélection sautait la première occurrence
+        //   (TXT-05 chat) ; l'absence de sélection se lit
+        //   sur Selection.IsEmpty (pointeurs), pas sur des
+        //   index recalculés ;
+        // - motif frais, curseur posé (sélection vide) :
+        //   partir du curseur (TXT-25) ;
+        // - sinon (curseur/sélection déplacés à la main,
+        //   même motif) : partir de la fin de la sélection.
+        int depart;
+        if (OccurrenceReconnue(boite))
+        {
+            depart = _positionRecherche + 1;
+        }
+        else if (MotifRechercheFrais)
+        {
+            depart = boite.Selection.IsEmpty
+                ? IndexDepuisPointer(boite, segments, boite.Selection.End)
+                : 0;
+        }
+        else
+        {
+            depart = IndexDepuisPointer(boite, segments, boite.Selection.End);
+        }
         int index = depart <= texte.Length
             ? texte.IndexOf(SearchText, depart, StringComparison.OrdinalIgnoreCase)
             : -1;
@@ -4243,7 +4519,7 @@ public class RichTextBoxCustom : Control
         }
         if (index < 0)
         {
-            _positionRecherche = -1;
+            EffacerEtatRecherche();
             return false;
         }
         return SelectionnerOccurrence(boite, segments, texte, index, focus);
@@ -4254,29 +4530,40 @@ public class RichTextBoxCustom : Control
         Controls.RichTextBox? boite = BoiteRecherche();
         if (boite == null || string.IsNullOrEmpty(SearchText)) return false;
         (string texte, List<SegmentTexte> segments) = CartographierTexte(boite);
-        // Miroir de FindNextCore (audit 2026-12-05, équipe 3) :
-        // depuis la dernière occurrence, reculer d'un caractère
-        // avant son début (chevauchements) ; sinon partir du
-        // début de la sélection courante.
-        int selDebut = IndexDepuisPointer(boite, segments, boite.Selection.Start);
-        int selFin = IndexDepuisPointer(boite, segments, boite.Selection.End);
         int index;
-        // Même reconnaissance que FindNextCore (décision D9,
-        // 2026-12-05) : le début de sélection suffit.
-        if (_positionRecherche >= 0
-            && selDebut == _positionRecherche)
+        // LastIndexOf borne par la FIN du match : un match
+        // commençant en s n'est trouvé que si
+        // s + longueur - 1 <= startIndex (« aaa ».LastIndexOf(
+        // « aa », 1) = 0, vérifié). Pour la dernière
+        // occurrence commençant strictement avant la borne B
+        // (chevauchements inclus), startIndex vaut donc
+        // B + longueur - 2.
+        int BornePrecedente(int borne)
         {
-            index = _positionRecherche > 0
-                ? texte.LastIndexOf(SearchText, _positionRecherche - 1,
-                    StringComparison.OrdinalIgnoreCase)
+            if (borne <= 0 || texte.Length == 0) return -1;
+            int startIndex = Math.Min(texte.Length - 1, borne + SearchText.Length - 2);
+            return startIndex >= 0
+                ? texte.LastIndexOf(SearchText, startIndex, StringComparison.OrdinalIgnoreCase)
+                : -1;
+        }
+        // Miroir de FindNextCore (renfort TXT-05/25) :
+        // occurrence reconnue -> strictement avant son
+        // début ; motif frais + sélection non vide -> retour
+        // à la fin (wrap) ; motif frais + curseur -> avant
+        // le curseur ; sinon avant le début de sélection.
+        if (OccurrenceReconnue(boite))
+        {
+            index = BornePrecedente(_positionRecherche);
+        }
+        else if (MotifRechercheFrais)
+        {
+            index = boite.Selection.IsEmpty
+                ? BornePrecedente(IndexDepuisPointer(boite, segments, boite.Selection.Start))
                 : -1;
         }
         else
         {
-            index = selDebut > 0
-                ? texte.LastIndexOf(SearchText, selDebut - 1,
-                    StringComparison.OrdinalIgnoreCase)
-                : -1;
+            index = BornePrecedente(IndexDepuisPointer(boite, segments, boite.Selection.Start));
         }
         if (index < 0)
         {
@@ -4284,7 +4571,7 @@ public class RichTextBoxCustom : Control
         }
         if (index < 0)
         {
-            _positionRecherche = -1;
+            EffacerEtatRecherche();
             return false;
         }
         return SelectionnerOccurrence(boite, segments, texte, index, focus);
@@ -4336,6 +4623,14 @@ public class RichTextBoxCustom : Control
         if (debut == null || fin == null) return false;
         boite.Selection.Select(debut, fin);
         _positionRecherche = index;
+        _motifPositionRecherche = SearchText;
+        // Pointeurs relus après Select : ce sont les bornes
+        // normalisées que la prochaine reconnaissance
+        // comparera (CompareTo = positions symboles).
+        _debutOccurrenceRecherche = boite.Selection.Start;
+        _finOccurrenceRecherche = boite.Selection.End;
+        _documentOccurrenceRecherche = boite.Document;
+        _versionOccurrenceRecherche = _carteVersion;
         // Ramener l'occurrence dans la vue (v58) : sélectionner un
         // texte hors écran ne faisait rien voir (constat v57 : « le
         // bouton rechercher ne fait rien » quand le résultat était
@@ -4796,9 +5091,17 @@ public class RichTextBoxCustom : Control
         }
         _toolbarPanel = GetTemplateChild("PART_ToolbarPanel") as Controls.StackPanel;
         _hamburgerBtn = GetTemplateChild("PART_HamburgerBtn") as Controls.Button;
-        if (_overflowPopup != null) _overflowPopup.Closed -= OverflowPopup_Closed;
+        if (_overflowPopup != null)
+        {
+            _overflowPopup.Closed -= OverflowPopup_Closed;
+            _overflowPopup.Opened -= OverflowPopup_Opened;
+        }
         _overflowPopup = GetTemplateChild("PART_OverflowPopup") as Controls.Primitives.Popup;
-        if (_overflowPopup != null) _overflowPopup.Closed += OverflowPopup_Closed;
+        if (_overflowPopup != null)
+        {
+            _overflowPopup.Closed += OverflowPopup_Closed;
+            _overflowPopup.Opened += OverflowPopup_Opened;
+        }
         _overflowPanel = GetTemplateChild("PART_OverflowPanel") as Controls.StackPanel;
         _watermark = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
@@ -4907,7 +5210,14 @@ public class RichTextBoxCustom : Control
         {
             _overflowPopup.PlacementTarget = _hamburgerBtn;
             _overflowPopup.Placement = PlacementMode.Bottom;
-            _overflowPopup.StaysOpen = false;
+            // StaysOpen=true (triage round 5, TXT-27) : à
+            // false, l'ouverture de la liste d'une combo du
+            // menu (sa propre Popup, capture native) fermait
+            // le débordement pendant le choix de police. La
+            // fermeture extérieure est manuelle, comme les
+            // popups de couleur (suivi de fenêtre : clic
+            // extérieur, Échap, désactivation).
+            _overflowPopup.StaysOpen = true;
         }
 
         // Nouvelle boîte interne possible : le cache de texte
@@ -4930,15 +5240,14 @@ public class RichTextBoxCustom : Control
                     && !ReferenceEquals(ancienInner, _innerBox)
                     && ReferenceEquals(ancienInner.Document, Document))
                 {
-                    RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(ancienInner);
+                    DebutRemplacementPilote(ancienInner);
                     ancienInner.Document = new FlowDocument();
-                    RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(ancienInner);
+                    FinRemplacementPilote(ancienInner);
                 }
-                RichTextBoxCustomAutomationPeer.DetacherAdaptateurAvantRemplacement(_innerBox);
+                DebutRemplacementPilote(_innerBox);
                 try
                 {
                     _innerBox.Document = Document;
-                    RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
                 }
                 catch (ArgumentException)
                 {
@@ -4955,7 +5264,6 @@ public class RichTextBoxCustom : Control
                         try
                         {
                             _innerBox.Document = clone;
-                            RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(_innerBox);
                             SetCurrentValue(DocumentProperty, clone);
                             clonePose = true;
                         }
@@ -4966,6 +5274,10 @@ public class RichTextBoxCustom : Control
                     }
                     if (!clonePose)
                         SetCurrentValue(DocumentProperty, _innerBox.Document);
+                }
+                finally
+                {
+                    FinRemplacementPilote(_innerBox);
                 }
             }
         }
@@ -7008,6 +7320,7 @@ public class RichTextBoxCustom : Control
                 Fonts.SystemFontFamilies.OrderBy(f => f.Source).ToList();
             _comboPolice.SelectionChanged += ComboPolice_SelectionChanged;
             _comboPolice.DropDownOpened += Combo_DropDownOpened;
+            _comboPolice.DropDownClosed += Combo_DropDownClosed;
         }
 
         // Taille : liste + saisie libre (IsEditable déclaré en XAML).
@@ -7017,6 +7330,7 @@ public class RichTextBoxCustom : Control
             _comboTaille.SelectionChanged += ComboTaille_SelectionChanged;
             _comboTaille.LostFocus += ComboTaille_LostFocus;
             _comboTaille.DropDownOpened += Combo_DropDownOpened;
+            _comboTaille.DropDownClosed += Combo_DropDownClosed;
             // Champ éditable borné (audit B) : une taille de
             // police tient en 10 caractères ; le collage y est
             // filtré par MaxLength en plus du plafond Pasting.
@@ -7166,12 +7480,14 @@ public class RichTextBoxCustom : Control
         {
             _comboPolice.SelectionChanged -= ComboPolice_SelectionChanged;
             _comboPolice.DropDownOpened -= Combo_DropDownOpened;
+            _comboPolice.DropDownClosed -= Combo_DropDownClosed;
         }
         if (_comboTaille != null)
         {
             _comboTaille.SelectionChanged -= ComboTaille_SelectionChanged;
             _comboTaille.LostFocus -= ComboTaille_LostFocus;
             _comboTaille.DropDownOpened -= Combo_DropDownOpened;
+            _comboTaille.DropDownClosed -= Combo_DropDownClosed;
         }
         if (_btnGras != null) _btnGras.Click -= BtnGras_Click;
         if (_btnItalique != null) _btnItalique.Click -= BtnItalique_Click;
@@ -7705,10 +8021,48 @@ public class RichTextBoxCustom : Control
     // Fenêtre désactivée (audit 2026-12-05, équipe 3) : les
     // popups de couleur StaysOpen=true ne se ferment pas toutes
     // seules quand l'utilisateur change d'application.
+    // Transfert d'activation interne (TXT-27) : l'ouverture
+    // d'une liste déroulante native (combo police/taille,
+    // palette du picker) active sa propre fenêtre Popup et
+    // désactive la fenêtre hôte le temps du choix — fermer
+    // le débordement à ce moment arrachait le menu pendant
+    // le choix de police. La fermeture est donc différée
+    // d'un cycle et sautée si la fenêtre est redevenue
+    // active ou si une liste interne est ouverte ; un vrai
+    // changement d'application (aucune liste interne, fenêtre
+    // toujours inactive au cycle suivant) ferme comme avant.
     private void Fenetre_DeactivatedPopups(object? sender, EventArgs e)
-        => FermerPopupsCouleur();
+        => PlanifierFermetureSiInactive();
+
+    private void PlanifierFermetureSiInactive()
+    {
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, () =>
+        {
+            if (_fenetreSuiviPopups == null) return;
+            if (_fenetreSuiviPopups.IsActive) return;
+            if (ListeInterneOuverte()) return;
+            FermerPopupsCouleur();
+            FermerPopupDebordement();
+        });
+    }
+
+    private bool ListeInterneOuverte()
+        => (_comboPolice?.IsDropDownOpen ?? false)
+            || (_comboTaille?.IsDropDownOpen ?? false)
+            || (_popupRecherche?.IsOpen ?? false)
+            || PalettePickerOuverte(_popupCouleurTexte)
+            || PalettePickerOuverte(_popupSurligneur);
+
+    private static bool PalettePickerOuverte(Controls.Primitives.Popup? popup)
+        => popup?.IsOpen == true
+            && popup.Child is Border cadre
+            && cadre.Child is ColorPickerCustom picker
+            && picker.IsDropDownOpen;
 
     private void PopupCouleur_Opened(object? sender, EventArgs e)
+        => AttacherSuiviPopups();
+
+    private void AttacherSuiviPopups()
     {
         if (_fenetreSuiviPopups != null) return;
         _fenetreSuiviPopups = Window.GetWindow(this);
@@ -7751,6 +8105,7 @@ public class RichTextBoxCustom : Control
         AnnulerPaletteInterne(_popupCouleurTexte);
         AnnulerPaletteInterne(_popupSurligneur);
         FermerPopupsCouleur();
+        FermerPopupDebordement();
     }
 
     private static void AnnulerPaletteInterne(Controls.Primitives.Popup? popup)
@@ -7770,6 +8125,14 @@ public class RichTextBoxCustom : Control
         if (PointDansBoutonCouleur(pointEcran)) return;
         FermerPopupSiExterieur(_popupCouleurTexte, pointEcran);
         FermerPopupSiExterieur(_popupSurligneur, pointEcran);
+        // Débordement StaysOpen=true (TXT-27) : clic hors du
+        // menu et hors du hamburger = fermeture manuelle. Un
+        // clic dans la liste d'une combo du menu ne passe pas
+        // par cette fenêtre (Popup séparée) : le menu reste
+        // ouvert pendant le choix. Le hamburger est exclu :
+        // son Click bascule lui-même.
+        if (!PointDansElement(_hamburgerBtn, pointEcran))
+            FermerPopupSiExterieur(_overflowPopup, pointEcran);
     }
 
     private bool PointDansBoutonCouleur(Point pointEcran)
@@ -7847,7 +8210,8 @@ public class RichTextBoxCustom : Control
     private void PopupCouleur_Closed(object? sender, EventArgs e)
     {
         if ((_popupCouleurTexte?.IsOpen ?? false) == false
-            && (_popupSurligneur?.IsOpen ?? false) == false)
+            && (_popupSurligneur?.IsOpen ?? false) == false
+            && (_overflowPopup?.IsOpen ?? false) == false)
             DetacherSuiviPopups();
         if (_changementPopupCouleur) return;
         if ((_popupCouleurTexte?.IsOpen ?? false)
@@ -8991,6 +9355,15 @@ public class RichTextBoxCustom : Control
         if (sender is Controls.ComboBox combo) AttacherMoletteListeDeroulante(combo);
     }
 
+    // Liste interne refermée (TXT-27) : si la désactivation
+    // de la fenêtre avait été sautée parce que cette liste
+    // était ouverte et que l'utilisateur a réellement changé
+    // d'application entre-temps, la fermeture différée part
+    // maintenant (fenêtre toujours inactive, plus aucune
+    // liste interne ouverte).
+    private void Combo_DropDownClosed(object? sender, EventArgs e)
+        => PlanifierFermetureSiInactive();
+
     private void AttacherMoletteListeDeroulante(Controls.ComboBox combo)
     {
         // La liste est dans la Popup PART_Popup du template : on
@@ -9062,8 +9435,14 @@ public class RichTextBoxCustom : Control
     // rend le focus à la boîte active dans ce seul cas ; les
     // chemins qui focalisent ensuite (recherche, couleurs)
     // posent leur propre focus après.
+    private void OverflowPopup_Opened(object? sender, EventArgs e)
+        => AttacherSuiviPopups();
+
     private void OverflowPopup_Closed(object? sender, EventArgs e)
     {
+        if ((_popupCouleurTexte?.IsOpen ?? false) == false
+            && (_popupSurligneur?.IsOpen ?? false) == false)
+            DetacherSuiviPopups();
         if (Keyboard.FocusedElement == null && IsEnabled)
         {
             if (MarkdownPreview) _previewBox?.Focus();
@@ -9824,6 +10203,13 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
             if (!AssurerBoiteActive())
                 return null;
             Controls.RichTextBox boite = BoiteActive!;
+            // Fenêtre de remplacement piloté (UIA-08) : ne pas
+            // recréer l'adaptateur au milieu du remplacement —
+            // servir l'existant (nul pendant la fenêtre : les
+            // lectures client sont marshalisées après le travail
+            // synchrone en cours, la fenêtre est fermée avant).
+            if (Controle.RemplacementPiloteEnCours)
+                return AdaptateurExistant(boite);
             RafraichirAdaptateurSiPerime(boite);
             // Le fournisseur s'obtient par GetPattern(Text) sur
             // le peer natif, JAMAIS par cast du peer (round 5,
@@ -9931,6 +10317,25 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         catch
         {
             // Repli : adaptateur périmé conservé (parité base).
+        }
+    }
+
+    // Adaptateur déjà créé du peer natif, sans création
+    // (fenêtre de remplacement piloté, UIA-08) : GetPattern(Text)
+    // recréerait l'adaptateur et le réabonnerait au conteneur
+    // au milieu du remplacement.
+    internal static ITextProvider? AdaptateurExistant(Controls.RichTextBox boite)
+    {
+        try
+        {
+            AutomationPeer? peer = UIElementAutomationPeer.FromElement(boite);
+            if (peer == null) return null;
+            FieldInfo? champ = ChampTextPattern(peer.GetType());
+            return champ?.GetValue(peer) as ITextProvider;
+        }
+        catch
+        {
+            return null;
         }
     }
 
@@ -10059,6 +10464,32 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         {
             object? conteneur = ChampConteneurAdaptateur(adaptateur.GetType())?.GetValue(adaptateur);
             if (conteneur == null) return;
+            // Retrait par le champ délégué ChangedHandler du
+            // conteneur (triage round 5, UIA-08) : l'ancien
+            // retrait passait par Delegate.CreateDelegate sur
+            // TextContainerChangedEventHandler, type de délégué
+            // interne à PresentationFramework — la création
+            // levait en silence (catch), l'adaptateur restait
+            // abonné à l'ancien conteneur et levait
+            // TextPatternOnTextChanged à chaque propriété
+            // héritée retombée pendant le détachement du
+            // document (6 levées natives + la nôtre = 7 pour
+            // une pose de Text). Manipuler le champ délégué
+            // directement ne nomme jamais le type interne :
+            // on filtre la liste d'invocation par cible.
+            FieldInfo? champ = null;
+            for (Type? courant = conteneur.GetType(); courant != null && champ == null; courant = courant.BaseType)
+                champ = courant.GetField("ChangedHandler",
+                    BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.DeclaredOnly);
+            if (champ?.GetValue(conteneur) is Delegate abonnements)
+            {
+                Delegate[] restants = abonnements.GetInvocationList()
+                    .Where(d => !ReferenceEquals(d.Target, adaptateur))
+                    .ToArray();
+                champ.SetValue(conteneur,
+                    restants.Length == 0 ? null : Delegate.Combine(restants));
+                return;
+            }
             EventInfo? evenement = conteneur.GetType().GetEvent(
                 "Changed", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic);
             MethodInfo? methode = adaptateur.GetType().GetMethod(

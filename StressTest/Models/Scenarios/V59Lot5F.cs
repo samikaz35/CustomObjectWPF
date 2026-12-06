@@ -495,11 +495,30 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
             // les 1500 ms restantes : le garde attrape toujours
             // un cycle, il ne masque que l'établissement borné.
             await ctx.PomperAsync();
+            // Établissement jusqu'à constance (triage round 5,
+            // L5F-04 « couleur ouverte » 25 -> 27) : l'ouverture
+            // couleur enchaîne ses layouts bornés sur plus de
+            // 500 ms (PopupRoot, palette différée Input, suivi
+            // Background), puis le compteur reste constant
+            // (fenêtre suivante 29 -> 29) — établissement lent,
+            // pas cycle. On attend 750 ms sans LayoutUpdated
+            // (plafond 4000 ms journalisé) ; un cycle lent
+            // (~750 ms) ne peut pas produire 750 ms de
+            // constance puis 1500 ms assertées sans se trahir.
             int avantEtablissement = layouts;
-            await ctx.AttendreAsync(500);
+            int dernierVu = layouts;
+            int constantDepuisMs = 0;
+            int ecouleMs = 0;
+            while (constantDepuisMs < 750 && ecouleMs < 4000)
+            {
+                await ctx.AttendreAsync(100);
+                ecouleMs += 100;
+                if (layouts == dernierVu) constantDepuisMs += 100;
+                else { dernierVu = layouts; constantDepuisMs = 0; }
+            }
             int avant = layouts;
             ctx.Journal(
-                $"L5F-04 {etiquette} : établissement 500 ms = {avant - avantEtablissement} LayoutUpdated (borné, non asserté)");
+                $"L5F-04 {etiquette} : établissement {ecouleMs} ms = {avant - avantEtablissement} LayoutUpdated (borné, non asserté)");
             await ctx.AttendreAsync(1500);
             Exiger(layouts == avant,
                 $"{etiquette} : LayoutUpdated {avant} -> {layouts} sur les 1500 dernières ms à taille constante (boucle de layout).");
