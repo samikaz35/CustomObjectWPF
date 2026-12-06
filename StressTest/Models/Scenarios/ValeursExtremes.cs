@@ -1590,6 +1590,26 @@ public sealed class ValComboItemsSource : ScenarioBase
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
     public override long SeuilLentMs => 10000;
 
+    // Conteneurs réellement générés dans le panneau de la
+    // liste interne (enfants du VirtualizingStackPanel) :
+    // 0 quand le template de liste n'est pas appliqué ou
+    // que la vue est détachée liste fermée (VAL-08).
+    private static int CompterConteneursGeneres(ComboBoxCustom combo)
+    {
+        ListBox? liste = ValAide.Partie<ListBox>(combo, "PART_ListBox");
+        if (liste == null) return 0;
+        VirtualizingStackPanel? panneau = null;
+        void Visiter(DependencyObject noeud)
+        {
+            if (panneau != null) return;
+            if (noeud is VirtualizingStackPanel vsp) { panneau = vsp; return; }
+            int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+            for (int i = 0; i < enfants; i++) Visiter(VisualTreeHelper.GetChild(noeud, i));
+        }
+        Visiter(liste);
+        return panneau == null ? 0 : VisualTreeHelper.GetChildrenCount(panneau);
+    }
+
     private static IEnumerable<object> EnumerateurQuiLeve()
     {
         yield return "premier";
@@ -1641,11 +1661,29 @@ public sealed class ValComboItemsSource : ScenarioBase
         // 50 000 items.
         var gros = new List<string>(50000);
         for (int i = 0; i < 50000; i++) gros.Add($"Item {i}");
-        long dureePose = await ctx.ChronometrerAsync("ItemsSource 50000 items", async () =>
+        // Pose décomposée (2026-12-05, VAL-08 récidive) : la
+        // pose synchrone (matérialisation + résolution) et la
+        // pompe de layout sont chronométrées séparément — au
+        // run 507d5b1, la pose totale valait 90 519 ms alors
+        // que l'ouverture virtualisée valait 511 ms : le coût
+        // vivait dans la pompe (génération/mesure liste
+        // fermée), pas dans la matérialisation. Le correctif
+        // détache la vue de la liste interne liste fermée :
+        // la pompe ne doit plus générer aucun conteneur, ce
+        // que le comptage ci-dessous prouve directement.
+        long dureePoseSync = ctx.Chronometrer("Pose synchrone 50000 items", () =>
         {
             combo.ItemsSource = gros;
+        });
+        long dureePosePompe = await ctx.ChronometrerAsync("Pompe après pose 50000 items", async () =>
+        {
             await ctx.PomperAsync();
         });
+        long dureePose = dureePoseSync + dureePosePompe;
+        int conteneursGeneres = CompterConteneursGeneres(combo);
+        ctx.Journal($"Conteneurs générés liste fermée après pose : {conteneursGeneres}");
+        Exiger(conteneursGeneres < 100,
+            $"Pose 50000 liste fermée : {conteneursGeneres} conteneurs générés, attendu < 100 (aucune génération liste fermée, VAL-08)");
         combo.SelectedIndex = 49999;
         await ctx.PomperAsync();
         Exiger(combo.SelectedIndex == 49999 && Equals(combo.SelectedItem, "Item 49999"),
@@ -1740,6 +1778,45 @@ public sealed class ValComboItemsSource : ScenarioBase
             $"Réouverture sans filtre : liste {listeInterne?.Items.Count} items, sélection {combo.SelectedItem}, attendu 3/'b'");
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
+
+        // Occurrence des doublons égaux (re-vérification
+        // 2026-12-06) : IndexOfItem rendait la première
+        // occurrence égale — 2ᵉ occurrence sélectionnée,
+        // Add("c") faisait retomber SelectedIndex à 0 en
+        // silence. Le Selector natif préserve l'occurrence.
+        var doublon1 = new string('x', 1);
+        var doublon2 = new string('x', 1);
+        var collDoublons = new ObservableCollection<object> { doublon1, doublon2, "b" };
+        combo.ItemsSource = collDoublons;
+        combo.SelectedIndex = 1;
+        await ctx.PomperAsync();
+        Exiger(combo.SelectedIndex == 1 && ReferenceEquals(combo.SelectedItem, doublon2),
+            $"Doublons : Index relu {combo.SelectedIndex}, attendu 1 (2ᵉ occurrence)");
+        collDoublons.Add("c");
+        await ctx.PomperAsync();
+        Exiger(combo.SelectedIndex == 1 && ReferenceEquals(combo.SelectedItem, doublon2),
+            $"Doublons après Add : Index relu {combo.SelectedIndex}, attendu 1 (occurrence préservée, pas de dérive à 0)");
+        combo.ItemsSource = new List<object> { new string('x', 1), new string('x', 1), "b" };
+        await ctx.PomperAsync();
+        Exiger(combo.SelectedIndex == 1,
+            $"Doublons après remplacement équivalent : Index relu {combo.SelectedIndex}, attendu 1 (rang d'occurrence)");
+
+        // Apparition d'un item absent gardé : l'index -1 -> i
+        // doit lever SelectionChanged (avant : pose
+        // silencieuse, abonnés et UIA non avertis).
+        var collApparition = new ObservableCollection<object> { "a" };
+        combo.ItemsSource = collApparition;
+        combo.SelectedItem = "absent";
+        await ctx.PomperAsync();
+        Exiger(combo.SelectedIndex == -1, $"Apparition : Index relu {combo.SelectedIndex}, attendu -1 avant ajout");
+        int evenementsApparition = 0;
+        combo.SelectionChanged += (_, _) => evenementsApparition++;
+        collApparition.Add("absent");
+        await ctx.PomperAsync();
+        Exiger(combo.SelectedIndex == 1,
+            $"Apparition : Index relu {combo.SelectedIndex}, attendu 1 après ajout de l'item gardé");
+        Exiger(evenementsApparition >= 1,
+            "Apparition : aucun SelectionChanged levé quand l'item gardé apparaît");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

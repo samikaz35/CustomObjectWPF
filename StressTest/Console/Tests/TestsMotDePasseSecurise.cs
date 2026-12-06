@@ -82,6 +82,42 @@ public static class TestsMotDePasseSecurise
             $"Frontière exacte : longueur {limite.Length}, attendu 65536");
     }
 
+    public static void Test_SecureString_PasseUnique()
+    {
+        // Mandat lents 2026-12-05 : CreerSecureString construit
+        // en une passe (constructeur bulk) au lieu de la boucle
+        // AppendChar (O(n²) DPAPI sous Windows). Équivalence
+        // prouvée contre une référence construite par boucle :
+        // même longueur, même contenu, troncature pareille.
+        // (Le gain Windows n'est pas mesurable ici : sous
+        // Linux, SecureString n'utilise pas DPAPI.)
+        foreach (string source in new[] { "", "a", "MotDePasse!é\U0001F511", new string('x', 65536), new string('y', 100001) })
+        {
+            using SecureString reference = new();
+            int limite = Math.Min(source.Length, 65536);
+            for (int i = 0; i < limite; i++) reference.AppendChar(source[i]);
+            using SecureString bulk = MotDePasseSecuriseExtrait.CreerSecureString(source);
+            Cadre.Verifier(bulk.Length == limite,
+                $"Passe unique : longueur {bulk.Length}, attendu {limite} (source {source.Length})");
+            Cadre.Verifier(MotDePasseSecuriseExtrait.SecureStringsEgaux(reference, bulk),
+                $"Passe unique : contenu différent de la référence boucle (source {source.Length})");
+        }
+        // Copie en une passe : modifiable et indépendante.
+        using SecureString original = MotDePasseSecuriseExtrait.CreerSecureString("secret");
+        using SecureString copie = MotDePasseSecuriseExtrait.CopierSecureString(original);
+        copie.AppendChar('!');
+        Cadre.Verifier(copie.Length == 7 && original.Length == 6,
+            $"Copie passe unique : copie {copie.Length}/original {original.Length}, attendu 7/6 (copie modifiable, indépendante)");
+        // Source en lecture seule : la copie reste modifiable
+        // (repli boucle, sémantique d'avant préservée).
+        using SecureString gele = MotDePasseSecuriseExtrait.CreerSecureString("gele");
+        gele.MakeReadOnly();
+        using SecureString copieGelee = MotDePasseSecuriseExtrait.CopierSecureString(gele);
+        copieGelee.AppendChar('!');
+        Cadre.Verifier(copieGelee.Length == 5,
+            $"Copie d'une source lecture seule : longueur {copieGelee.Length}, attendu 5 (modifiable)");
+    }
+
     public static void Test_SecureString_EgaliteFuzz()
     {
         // Fuzz seedé : égalité SecureString == égalité de chaînes.

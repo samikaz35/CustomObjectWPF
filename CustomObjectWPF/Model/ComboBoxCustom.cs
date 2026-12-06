@@ -1187,6 +1187,8 @@ public class ComboBoxCustom : Control
     // Vue dédiée à rafraîchir à la prochaine ouverture
     // (rafraîchissement différé liste fermée, VAL-08).
     private bool _vueSale;
+    private bool _vueDetachee;
+    private string _filtreApplique = string.Empty;
 
     private INotifyCollectionChanged? _observedCollection;
     private bool _collectionAbonnee;
@@ -1390,7 +1392,12 @@ public class ComboBoxCustom : Control
             return;
         }
         _pendingKind = SelectionRequestKind.None;
-        SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath), comparerIndex: true);
+        // Pose explicite par référence (re-vérification
+        // 2026-12-06) : SelectedItem posé sur la 2ᵉ
+        // occurrence d'un doublon égal doit sélectionner
+        // cette occurrence (parité Selector), pas la
+        // première égale.
+        SyncSelection(item, oldItem, IndexOccurrence(item, null), GetPathValue(item, SelectedValuePath), comparerIndex: true);
     }
 
     private void RequestIndex(int index)
@@ -1563,9 +1570,15 @@ public class ComboBoxCustom : Control
         bool indexChange = comparerIndex && ancienIndex != newIndex;
         if (!SilentUpdate.IsSilent && (elementChange || indexChange))
         {
+            // Apparition (re-vérification 2026-12-06) : un
+            // item absent gardé (index -1) qui apparaît
+            // dans la collection devient sélectionné —
+            // l'événement annonce un ajout, pas un
+            // remplacement de l'item par lui-même.
+            bool apparition = !elementChange && ancienIndex < 0 && newIndex >= 0;
             RaiseEvent(new SelectionChangedEventArgs(
                 Selector.SelectionChangedEvent,
-                oldItem == null ? new List<object>() : new List<object> { oldItem },
+                apparition || oldItem == null ? new List<object>() : new List<object> { oldItem },
                 newItem == null ? new List<object>() : new List<object> { newItem }));
         }
         // Événements UIA de sélection (audit UIA 2026-12-05,
@@ -1663,6 +1676,7 @@ public class ComboBoxCustom : Control
         if (IsLoaded) AbonnerCollection();
 
         bool wasReady = _itemsCache.Count > 0;
+        List<object?> oldCache = new(_itemsCache);
         // Reconstruction EN PLACE du cache stable (v59, lot 4B) :
         // la vue dédiée pointe sur cette liste, la remplacer
         // la laisserait sur un cache périmé.
@@ -1672,7 +1686,7 @@ public class ComboBoxCustom : Control
 
         if (_itemsCache.Count > 0)
         {
-            ResolveOnReplacement();
+            ResolveOnReplacement(oldCache);
         }
         else if (wasReady)
         {
@@ -1800,9 +1814,40 @@ public class ComboBoxCustom : Control
         // avant le surlignage). Liste ouverte ou cache vide :
         // Refresh synchrone comme avant (l'état visible et
         // le contrat W6 « cache vidé » restent immédiats).
+        // Détachement de la vue liste fermée (2026-12-05,
+        // VAL-08 récidive, run 507d5b1 : pose 90 519 ms
+        // malgré le Refresh différé, ouverture 511 ms) :
+        // différer le Refresh ne suffisait pas — le cache
+        // est muté en place et la ListCollectionView
+        // l'expose tel quel (InternalList = la liste source
+        // quand aucun filtre/tri ne force une copie locale,
+        // sources WPF ListCollectionView.RefreshOverride) :
+        // la liste interne voyait donc son Count passer à
+        // 50 000 sans notification, avec un générateur et
+        // un Selector restés sur l'ancien état, et la pompe
+        // de layout payait la génération/mesure des
+        // conteneurs liste fermée. Liste fermée et vue
+        // sale, on détache donc ItemsSource de la liste
+        // interne : aucun générateur, aucun Selector,
+        // aucune mesure ne peut travailler sur les
+        // 50 000 items tant que rien n'est visible. Le
+        // rattachement + Refresh se fait à l'ouverture
+        // (Popup_Opened -> RafraichirVueDediee, branche
+        // ouverte ci-dessous), avant le surlignage ; la
+        // génération y est virtualisée (MaxDropDownHeight
+        // borne la mesure du popup, VirtualizingStackPanel
+        // Recycling : ouverture mesurée 511 ms au run
+        // 507d5b1). Changement de comportement assumé : la
+        // liste interne (PART_ListBox, non publique) compte
+        // 0 item liste fermée après un remplacement de
+        // source, jusqu'à l'ouverture ; la sélection et
+        // l'UIA liste fermée travaillent sur _itemsCache
+        // et les peers virtuels, inchangés.
+        _versionCacheUIA++;
         if (!IsDropDownOpen && _itemsCache.Count > 0)
         {
             _vueSale = true;
+            DetacherVueListeFermee();
             return;
         }
         _vueSale = false;
@@ -1810,7 +1855,42 @@ public class ComboBoxCustom : Control
         _isSyncingSelection = true;
         try
         {
+            // Rattachement de la vue détachée liste fermée
+            // (VAL-08) : avant le Refresh, pour que le Reset
+            // régénère les seuls conteneurs visibles.
+            if (_listBox != null && _listBox.ItemsSource == null)
+                _listBox.ItemsSource = _vueDediee;
+            _vueDetachee = false;
             _vueDediee.Refresh();
+        }
+        finally
+        {
+            _isSyncingSelection = etaitEnSynchro;
+        }
+    }
+
+    // Détache la vue dédiée de la liste interne liste
+    // fermée (VAL-08, voir RafraichirVueDediee) : sous garde
+    // _isSyncingSelection, le SelectionChanged fabriqué par
+    // le détachement (sélection effacée côté liste) ne doit
+    // pas router en choix explicite — la sélection du
+    // contrôle vit dans _itemsCache/SyncSelection et le
+    // surlignage est reposé à l'ouverture.
+    private void DetacherVueListeFermee()
+    {
+        if (_listBox == null || _listBox.ItemsSource == null) return;
+        bool etaitEnSynchro = _isSyncingSelection;
+        _isSyncingSelection = true;
+        try
+        {
+            _listBox.ItemsSource = null;
+            // État détaché explicite (re-vérification
+            // 2026-12-06) : _vueSale n'est pas un proxy
+            // fiable (ApplyFilter/ClearFilter liste fermée
+            // l'effacent vue détachée) — la réapplication du
+            // template rattache sur ce drapeau, pas sur
+            // _vueSale.
+            _vueDetachee = true;
         }
         finally
         {
@@ -1922,7 +2002,7 @@ public class ComboBoxCustom : Control
     }
 
     // Arrivée d'une nouvelle source non vide : résolution stricte.
-    private void ResolveOnReplacement()
+    private void ResolveOnReplacement(List<object?> oldCache)
     {
         object? oldItem = SelectedItem;
 
@@ -1933,9 +2013,10 @@ public class ComboBoxCustom : Control
                 SyncSelection(null, oldItem, -1, null);
                 return;
             }
-            int keptIndex = IndexOfItem(oldItem);
+            int keptIndex = IndexOccurrence(oldItem, oldCache);
             if (keptIndex >= 0)
-                SyncSelection(oldItem, oldItem, keptIndex, GetPathValue(oldItem, SelectedValuePath));
+                SyncSelection(oldItem, oldItem, keptIndex, GetPathValue(oldItem, SelectedValuePath),
+                    comparerIndex: _dernierIndexSynchronise < 0);
             else
                 SyncSelection(null, oldItem, -1, null);
             return;
@@ -1990,7 +2071,8 @@ public class ComboBoxCustom : Control
         if (_pendingKind == SelectionRequestKind.None)
         {
             if (oldItem != null)
-                SyncSelection(oldItem, oldItem, IndexOfItem(oldItem), GetPathValue(oldItem, SelectedValuePath));
+                SyncSelection(oldItem, oldItem, IndexOccurrence(oldItem, null), GetPathValue(oldItem, SelectedValuePath),
+                    comparerIndex: _dernierIndexSynchronise < 0);
             return;
         }
 
@@ -1998,7 +2080,8 @@ public class ComboBoxCustom : Control
         {
             object? item = _pendingItemOrValue;
             _pendingKind = SelectionRequestKind.None;
-            SyncSelection(item, oldItem, IndexOfItem(item), GetPathValue(item, SelectedValuePath));
+            SyncSelection(item, oldItem, IndexOccurrence(item, null), GetPathValue(item, SelectedValuePath),
+                comparerIndex: _dernierIndexSynchronise < 0);
             return;
         }
 
@@ -2036,11 +2119,15 @@ public class ComboBoxCustom : Control
         object? current = SelectedItem;
         if (current == null) return;
 
-        int index = IndexOfItem(current);
+        int index = IndexOccurrence(current, oldCache);
         if (index >= 0)
         {
-            // Toujours là (peut-être déplacé) : l'index suit, sans événement.
-            SyncSelection(current, current, index, GetPathValue(current, SelectedValuePath));
+            // Toujours là (peut-être déplacé) : l'index suit
+            // l'occurrence, sans événement — sauf apparition
+            // (absent gardé qui vient d'entrer : index -1 ->
+            // i, événement + UIA, re-vérification 2026-12-06).
+            SyncSelection(current, current, index, GetPathValue(current, SelectedValuePath),
+                comparerIndex: _dernierIndexSynchronise < 0);
         }
         else if (ContainsItem(oldCache, current))
         {
@@ -2101,6 +2188,46 @@ public class ComboBoxCustom : Control
             if (BornesSecurite.EgalSur(_itemsCache[i], item)) return i;
         }
         return -1;
+    }
+
+    // Index de l'occurrence sélectionnée (re-vérification
+    // 2026-12-06, VAL-08) : IndexOfItem rend la première
+    // occurrence égale — avec des doublons égaux de
+    // références distinctes, Revalidate/Resolve faisaient
+    // retomber SelectedIndex silencieusement sur la
+    // première occurrence après un Add ou un remplacement
+    // de source (2ᵉ occurrence cliquée, Add("c") ->
+    // index 0 sans événement). Le Selector natif préserve
+    // l'occurrence (ItemInfo indexé). Résolution : même
+    // référence à l'index synchronisé, puis même
+    // référence déplacée, puis même rang d'occurrence
+    // parmi les égaux (remplacement par une liste
+    // équivalente de nouvelles références), puis première
+    // occurrence égale.
+    private int IndexOccurrence(object? item, List<object?>? oldCache)
+    {
+        int actuel = _dernierIndexSynchronise;
+        if (actuel >= 0 && actuel < _itemsCache.Count
+            && ReferenceEquals(_itemsCache[actuel], item))
+            return actuel;
+        for (int i = 0; i < _itemsCache.Count; i++)
+            if (ReferenceEquals(_itemsCache[i], item)) return i;
+        int rang = 0;
+        if (oldCache != null && actuel >= 0)
+        {
+            for (int i = 0; i < Math.Min(actuel, oldCache.Count); i++)
+                if (BornesSecurite.EgalSur(oldCache[i], item)) rang++;
+        }
+        int vu = 0;
+        int premier = -1;
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            if (!BornesSecurite.EgalSur(_itemsCache[i], item)) continue;
+            if (premier < 0) premier = i;
+            if (vu == rang) return i;
+            vu++;
+        }
+        return premier;
     }
 
     private int IndexOfValue(object? value)
@@ -2342,6 +2469,18 @@ public class ComboBoxCustom : Control
             // appelaient Focus() à la main, pas celui-ci).
             if ((bool)e.NewValue)
             {
+                // Rattachement dès l'ouverture (re-vérification
+                // 2026-12-06) : le rattachement ne dépendait
+                // que de Popup_Opened — fenêtre IsDropDownOpen
+                // vrai avant Opened où GetSelection déléguait
+                // à la liste détachée (sélection vide) et où
+                // Entrée perdait le choix ; un template
+                // consommateur sans PART_Popup lié ne
+                // rattacherait jamais. RafraichirVueDediee est
+                // idempotent (Popup_Opened le rejoue sans
+                // effet quand la vue est propre).
+                if (c._vueSale || c._vueDetachee)
+                    c.RafraichirVueDediee();
                 // Capture souris sur le ComboBox (parité
                 // ComboBox.OnIsDropDownOpenChanged, sources
                 // WPF) : avec StaysOpen vrai, le Popup ne
@@ -2584,6 +2723,10 @@ public class ComboBoxCustom : Control
     private void SyncListBoxHighlight(bool defiler = false)
     {
         if (_listBox == null) return;
+        // Vue détachée liste fermée (VAL-08) : aucun
+        // surlignage à poser, il est recalculé à l'ouverture
+        // après rattachement (Popup_Opened).
+        if (_listBox.ItemsSource == null) return;
         object? item = SelectedItem;
         int index = SelectedIndex;
         if (item == null || index < 0 || index >= _itemsCache.Count) return;
@@ -2755,6 +2898,8 @@ public class ComboBoxCustom : Control
     {
         if (_listBox == null) return;
         string filtre = _editBox?.Text ?? string.Empty;
+        _filtreApplique = filtre;
+        _versionCacheUIA++;
         // Le setter Filter rafraîchit déjà la vue
         // (CollectionView.Filter appelle Refresh) : le
         // RafraichirVueDediee qui suivait doublait le
@@ -2797,6 +2942,8 @@ public class ComboBoxCustom : Control
         // Filter=null inconditionnel + RafraichirVueDediee
         // re-salissait la vue à chaque fermeture.
         if (_vueDediee.Filter == null) return;
+        _filtreApplique = string.Empty;
+        _versionCacheUIA++;
         bool etaitEnSynchro = _isSyncingSelection;
         _isSyncingSelection = true;
         try
@@ -2994,9 +3141,23 @@ public class ComboBoxCustom : Control
         return -1;
     }
 
+    // Cache des indices visibles (re-vérification
+    // 2026-12-06) : GetChildrenCore liste fermée énumère
+    // les peers virtuels (choix accessibilité équipe D) —
+    // PassesFilter par item à chaque lecture d'arbre
+    // coûtait 50 000 résolutions de texte sur un gros
+    // ComboBox fermé. Le cache est invalidé par
+    // _versionCacheUIA (RafraichirVueDediee, ApplyFilter,
+    // ClearFilter : mutations du cache et du filtre).
+    private List<int>? _indicesVisiblesCache;
+    private int _versionCacheUIA;
+    private int _versionIndicesVisibles = -1;
+
     /// <summary>Indices des items visibles (filtre de la vue dédiée appliqué) (UIA).</summary>
     internal List<int> IndicesVisiblesUIA()
     {
+        if (_indicesVisiblesCache != null && _versionIndicesVisibles == _versionCacheUIA)
+            return new List<int>(_indicesVisiblesCache);
         var indices = new List<int>();
         for (int i = 0; i < _itemsCache.Count; i++)
         {
@@ -3011,7 +3172,19 @@ public class ComboBoxCustom : Control
                 // GetChildrenCore.
             }
         }
-        return indices;
+        _indicesVisiblesCache = indices;
+        _versionIndicesVisibles = _versionCacheUIA;
+        return new List<int>(indices);
+    }
+
+    /// <summary>Première occurrence égale de l'item à l'index donné (UIA, parité IndexOf).</summary>
+    internal int IndexEgaliteUIA(int index)
+    {
+        object? item = ItemUIA(index);
+        if (item == null) return index;
+        for (int i = 0; i < _itemsCache.Count; i++)
+            if (BornesSecurite.EgalSur(_itemsCache[i], item)) return i;
+        return index;
     }
 
     /// <summary>Texte affiché gardé de l'item à l'index donné (UIA).</summary>
@@ -3174,7 +3347,12 @@ public class ComboBoxCustom : Control
             // (L4B-06 : taper forçait la sélection). La sélection
             // est pilotée par SyncSelection/SyncListBoxHighlight.
             _listBox.IsSynchronizedWithCurrentItem = false;
-            _listBox.ItemsSource = _vueDediee;
+            // Vue sale liste fermée (VAL-08) : la liste reste
+            // détachée jusqu'à l'ouverture (Popup_Opened
+            // rattache + Refresh) — réattacher ici à la
+            // réapplication du template rouvrirait le coût de
+            // génération liste fermée.
+            if (!_vueDetachee) _listBox.ItemsSource = _vueDediee;
             // Nom UIA gardé des items (audit UIA 2026-12-05,
             // équipe D) : la liste interne est une
             // ListeSuggestions dont le peer replie sur le
@@ -3262,8 +3440,22 @@ public class ComboBoxCustom : Control
         // Vue rafraîchie différée pendant la fermeture
         // (VAL-08) : Refresh avant le surlignage, pour que
         // la liste et le comptage d'occurrences lisent la
-        // vue à jour.
-        if (_vueSale) RafraichirVueDediee();
+        // vue à jour. La condition couvre aussi la vue
+        // détachée sans _vueSale : ApplyFilter/ClearFilter
+        // liste fermée rafraîchissent la vue détachée via
+        // le setter Filter et effacent _vueSale — le
+        // rattachement ne doit pas dépendre du seul drapeau.
+        if (_vueSale || _vueDetachee || (_listBox != null && _listBox.ItemsSource == null))
+            RafraichirVueDediee();
+
+        // Filtre programmatique liste fermée (re-vérification
+        // 2026-12-06) : Text posé par code liste fermée ne
+        // filtrait pas (OnTextChangedInternal ne filtre
+        // qu'ouvert) et l'ouverture par la flèche montrait
+        // la liste non filtrée sous le texte. Ré-appliquer
+        // si le texte du champ diffère du filtre appliqué.
+        if (IsEditable && !string.Equals(_editBox?.Text ?? string.Empty, _filtreApplique, StringComparison.Ordinal))
+            ApplyFilter();
 
         // Surlignage sur la bonne occurrence + défilement jusqu'à
         // elle (v58, item 5 : les doublons égaux surlignaient la
@@ -3720,7 +3912,7 @@ public class ComboBoxCustom : Control
 /// aucun peer d'élément n'est exposé, le motif Selection n'est
 /// donc pas offert.
 /// </summary>
-public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider, ISelectionProvider
+public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExpandCollapseProvider, IValueProvider, ISelectionProvider, IItemContainerProvider
 {
     /// <summary>Crée le peer pour le ComboBox donné.</summary>
     public ComboBoxCustomAutomationPeer(ComboBoxCustom owner) : base(owner)
@@ -3786,7 +3978,8 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     {
         if (patternInterface == PatternInterface.ExpandCollapse
             || patternInterface == PatternInterface.Value
-            || patternInterface == PatternInterface.Selection)
+            || patternInterface == PatternInterface.Selection
+            || patternInterface == PatternInterface.ItemContainer)
             return this;
         if (patternInterface == PatternInterface.Scroll)
         {
@@ -3878,6 +4071,84 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         if (index < 0 || Controle.ItemUIA(index) == null)
             return Array.Empty<IRawElementProviderSimple>();
         return new IRawElementProviderSimple[] { ProviderFromPeer(PeerItemUIA(index)) };
+    }
+
+    // Motif ItemContainer (re-vérification 2026-12-06) :
+    // le ComboBox natif (SelectorAutomationPeer) l'offre
+    // liste fermée — sans lui, FindItemByProperty était
+    // impossible fermé et les clients devaient énumérer
+    // l'arbre. Même sémantique que ChercherItem (parité
+    // base : propriétés Name/AutomationId/ControlType/
+    // IsSelected, doublons égaux sautés, pagination par
+    // première occurrence égale), sur les indices
+    // visibles du cache gardé.
+    /// <inheritdoc/>
+    public IRawElementProviderSimple? FindItemByProperty(
+        IRawElementProviderSimple? startAfter, int propertyId, object? value)
+    {
+        if (propertyId != 0
+            && propertyId != AutomationElementIdentifiers.NameProperty.Id
+            && propertyId != AutomationElementIdentifiers.AutomationIdProperty.Id
+            && propertyId != AutomationElementIdentifiers.ControlTypeProperty.Id
+            && propertyId != SelectionItemPatternIdentifiers.IsSelectedProperty.Id)
+            throw new ArgumentException(
+                "Propriété non prise en charge par FindItemByProperty.", nameof(propertyId));
+
+        List<int> visibles = Controle.IndicesVisiblesUIA();
+        int depart = 0;
+        if (startAfter != null)
+        {
+            if (PeerFromProvider(startAfter) is not ComboBoxItemCustomAutomationPeer apres)
+                return null;
+            int indexApres = apres.IndexUIA;
+            if (indexApres < 0) return null;
+            int seuil = Controle.IndexEgaliteUIA(indexApres);
+            depart = visibles.FindIndex(i => i > seuil);
+            if (depart < 0) return null;
+        }
+
+        for (int v = depart; v < visibles.Count; v++)
+        {
+            int index = visibles[v];
+            if (Controle.IndexEgaliteUIA(index) != index) continue;
+            ComboBoxItemCustomAutomationPeer peer = PeerItemUIA(index);
+            if (propertyId == 0) return ProviderFromPeer(peer);
+            object? valeurActuelle;
+            try
+            {
+                valeurActuelle =
+                    propertyId == AutomationElementIdentifiers.NameProperty.Id ? peer.GetName()
+                    : propertyId == AutomationElementIdentifiers.AutomationIdProperty.Id ? peer.GetAutomationId()
+                    : propertyId == AutomationElementIdentifiers.ControlTypeProperty.Id ? (int)peer.GetAutomationControlType()
+                    : (peer.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider)?.IsSelected;
+            }
+            catch
+            {
+                if (propertyId != AutomationElementIdentifiers.NameProperty.Id
+                    && propertyId != AutomationElementIdentifiers.AutomationIdProperty.Id)
+                    continue;
+                valeurActuelle = string.Empty;
+            }
+            if (propertyId == AutomationElementIdentifiers.NameProperty.Id
+                || propertyId == AutomationElementIdentifiers.AutomationIdProperty.Id)
+            {
+                if (value is not string cherche) continue;
+                string actuel = valeurActuelle as string ?? string.Empty;
+                if (string.Equals(actuel, cherche, StringComparison.Ordinal))
+                    return ProviderFromPeer(peer);
+                continue;
+            }
+            if (value == null || valeurActuelle == null)
+            {
+                if (value == null && valeurActuelle == null) return ProviderFromPeer(peer);
+                continue;
+            }
+            bool egal;
+            try { egal = value.Equals(valeurActuelle); }
+            catch { egal = false; }
+            if (egal) return ProviderFromPeer(peer);
+        }
+        return null;
     }
 
     // Un peer ne doit jamais lever sur un objet consommateur
@@ -4057,6 +4328,8 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     internal object? ItemRef { get; }
 
     private int Index => _owner.IndexItemUIA(ItemRef, _indexConnu);
+
+    internal int IndexUIA => Index;
 
     internal void LeverIsSelectedUIA(bool selectionne)
         => RaisePropertyChangedEvent(

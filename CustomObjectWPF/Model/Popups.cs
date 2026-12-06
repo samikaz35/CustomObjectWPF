@@ -429,6 +429,179 @@ internal sealed class PopupFollowHelper
 /// jamais dans un autre conteneur : ce helper n'y changerait
 /// rien et n'y est pas appliqué (voir le rapport Lot 2A).
 /// </summary>
+// Exemption « focus accueilli par un Popup frère »
+// (HORM-09, run 507d5b1 ; balayage famille 2026-12-06 :
+// SearchBox partageait le trou). Le ComboBox natif n'a
+// aucun OnLostKeyboardFocus : fermer une liste de
+// suggestions quand le focus part dans le Popup ouvert
+// d'un contrôle frère de la même fenêtre rendait
+// l'ouverture programmatique simultanée impossible (les
+// focalisations différées des frères volaient le focus
+// pendant la pompe). Le départ clavier vers le contenu
+// principal ferme toujours ; seul le focus accueilli
+// par un autre Popup ouvert est exempté, en parité
+// native. La racine visuelle du focus tranche : Window
+// = contenu principal ; PopupRoot (type interne WPF,
+// détecté par nom) = contenu d'un Popup. Le Popup est
+// attribué par remontée logique (Popup.Child a le Popup
+// pour parent logique) et la même fenêtre hôte est
+// exigée ; un Popup non attribuable garde l'exemption
+// (le ComboBox de base ne ferme jamais sur un simple
+// déplacement de focus).
+internal static class PopupFocusHelper
+{
+    internal static bool FocusDansPopupFrere(DependencyObject nouveau, DependencyObject soi)
+    {
+        // Un focus sur un ContentElement (Hyperlink d'un
+        // FlowDocument hébergé dans un Popup frère) n'est pas
+        // un Visual : remonter au Visual hôte plutôt que
+        // refuser l'exemption (re-vérification 2026-12-06).
+        Visual? visuel = VersVisuel(nouveau);
+        if (visuel == null) return false;
+        Visual? racine = PresentationSource.FromVisual(visuel)?.RootVisual;
+        if (racine == null || racine.GetType().Name != "PopupRoot") return false;
+        Popup? frere = TrouverPopup(nouveau);
+        if (frere == null) return true;
+        // Fenêtre hôte par remontée PlacementTarget
+        // (re-vérification 2026-12-06) : Window.GetWindow
+        // remonte l'arbre visuel et s'arrête à PopupRoot —
+        // un Popup imbriqué (liste police dans le
+        // débordement hamburger du RichTextBox), un contrôle
+        // lui-même hébergé dans un Popup, ou un Popup
+        // consommateur posé par PlacementTarget seul
+        // rendaient une fenêtre nulle et perdaient
+        // l'exemption, alors qu'un Popup non attribuable la
+        // gardait. Fenêtre introuvable des deux côtés =
+        // exemption gardée, comme le non-attribuable.
+        Window? fenetreFrere = FenetreHote(frere);
+        Window? fenetre = FenetreHote(soi);
+        return fenetreFrere == null || fenetre == null || fenetreFrere == fenetre;
+    }
+
+    // Réarmement après exemption (re-vérification
+    // 2026-12-06) : l'exemption ne fait que ne pas fermer
+    // au départ du focus. Quand le Popup frère se ferme
+    // ensuite et rend le focus au contenu principal
+    // (Échap, choix Entrée, fermeture programmatique ou
+    // UIA), aucun OnLostKeyboardFocus ne repart chez nous :
+    // la liste restait ouverte indéfiniment, focus dans le
+    // contenu principal. On surveille donc la suite :
+    // GotKeyboardFocus à la fenêtre hôte (le focus revenu
+    // au contenu principal y bulle ; le focus dans un
+    // Popup bulle à son PopupRoot, pas à la fenêtre) et
+    // Closed du Popup frère attribué (re-vérification
+    // différée Background, couvre le contrôle hébergé
+    // dans un Popup). Focus revenu chez nous ou liste
+    // fermée = désarmement ; focus dans un autre Popup
+    // frère = on reste armé ; focus dans le contenu
+    // principal = fermeture.
+    internal static void RearmerApresExemption(
+        FrameworkElement soi,
+        DependencyObject nouveau,
+        Func<DependencyObject, bool> focusChezNous,
+        Func<bool> estOuvert,
+        Action fermer,
+        Action surDesarmement)
+    {
+        UIElement? racine = FenetreHote(soi) as UIElement
+            ?? PresentationSource.FromVisual(soi)?.RootVisual as UIElement;
+        Popup? frere = TrouverPopup(nouveau);
+        bool desarme = false;
+        KeyboardFocusChangedEventHandler? surFocus = null;
+        EventHandler? surFermeture = null;
+
+        void Desarmer()
+        {
+            if (desarme) return;
+            desarme = true;
+            if (racine != null && surFocus != null)
+                racine.RemoveHandler(Keyboard.GotKeyboardFocusEvent, surFocus);
+            if (frere != null && surFermeture != null)
+                frere.Closed -= surFermeture;
+            surDesarmement();
+        }
+
+        surFocus = (_, e) =>
+        {
+            if (!estOuvert()) { Desarmer(); return; }
+            if (e.NewFocus is not DependencyObject cible) return;
+            if (focusChezNous(cible)) { Desarmer(); return; }
+            if (FocusDansPopupFrere(cible, soi)) return;
+            Desarmer();
+            fermer();
+        };
+        if (racine != null)
+            racine.AddHandler(Keyboard.GotKeyboardFocusEvent, surFocus, true);
+
+        if (frere != null)
+        {
+            surFermeture = (_, _) =>
+            {
+                soi.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () =>
+                {
+                    if (desarme) return;
+                    if (!estOuvert()) { Desarmer(); return; }
+                    if (Keyboard.FocusedElement is DependencyObject focus
+                        && (focusChezNous(focus) || FocusDansPopupFrere(focus, soi)))
+                        return;
+                    Desarmer();
+                    fermer();
+                });
+            };
+            frere.Closed += surFermeture;
+        }
+    }
+
+    private static Visual? VersVisuel(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        while (courant != null)
+        {
+            if (courant is Visual visuel) return visuel;
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    private static Popup? TrouverPopup(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        while (courant != null)
+        {
+            if (courant is Popup popup) return popup;
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    private static Window? FenetreHote(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        for (int i = 0; i < 16 && courant != null; i++)
+        {
+            if (courant is Window fenetre) return fenetre;
+            if (courant is Popup popup)
+            {
+                courant = popup.PlacementTarget ?? LogicalTreeHelper.GetParent(popup);
+                continue;
+            }
+            if (courant is Visual visuel)
+            {
+                Visual? racine = PresentationSource.FromVisual(visuel)?.RootVisual;
+                if (racine is Window fenetreRacine) return fenetreRacine;
+                if (racine != null && racine.GetType().Name == "PopupRoot")
+                {
+                    courant = TrouverPopup(courant);
+                    continue;
+                }
+                return null;
+            }
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+}
+
 internal static class PopupAnchorHelper
 {
     /// <summary>

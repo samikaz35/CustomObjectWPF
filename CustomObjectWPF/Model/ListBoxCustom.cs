@@ -140,7 +140,15 @@ public class ListBoxCustom : Controls.ListBox
     protected override void OnItemTemplateChanged(DataTemplate oldItemTemplate, DataTemplate newItemTemplate)
     {
         TexteAfficheGarde.VerifierSourceTemplate(this);
-        Items.Refresh();
+        // Base sûre DMP vide (re-vérification 2026-12-06) :
+        // CheckTemplateSource natif ne lève pas sans
+        // DisplayMemberPath et le générateur se rafraîchit
+        // par le chemin natif ; DMP actif, la base lèverait
+        // sur notre sélecteur gardé, Items.Refresh régénère.
+        if (string.IsNullOrEmpty(DisplayMemberPath))
+            base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate);
+        else
+            Items.Refresh();
     }
 
     /// <inheritdoc/>
@@ -149,12 +157,20 @@ public class ListBoxCustom : Controls.ListBox
         TexteAfficheGarde.VerifierSourceTemplate(this);
         // Sélecteur consommateur retiré : reposer le gardé
         // (rendu hostile gardé en permanence, TPL-05).
-        if (!TexteAfficheGarde.EchangeInterne)
-            TexteAfficheGarde.MettreAJourSelecteur(this);
+        // Non levant : le callback natif
+        // OnItemTemplateSelectorChanged ne passe que par
+        // CheckTemplateSource (VerifierSourceTemplate
+        // ci-dessus, parité) — jamais par UpdateDisplay-
+        // MemberTemplateSelector. Sans ce false, poser un
+        // sélecteur consommateur après ItemStringFormat
+        // (DisplayMemberPath vide) levait ici alors que le
+        // natif tolère (le sélecteur gagne).
+        if (!TexteAfficheGarde.EchangeInternePour(this))
+            TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
         // Échange interne gardé -> natif (PreparerAvantNatif) :
         // le natif repose son sélecteur juste après, inutile
         // de régénérer les conteneurs pour l'intermédiaire.
-        if (!TexteAfficheGarde.EchangeInterne && ItemTemplate == null) Items.Refresh();
+        if (!TexteAfficheGarde.EchangeInternePour(this) && ItemTemplate == null) Items.Refresh();
     }
 
     #region Dependency Properties
@@ -929,7 +945,11 @@ public class ListBoxCustom : Controls.ListBox
         base.OnApplyTemplate();
         // Sélecteur gardé dès le premier template (rendu
         // hostile gardé même sans DisplayMemberPath).
-        TexteAfficheGarde.MettreAJourSelecteur(this);
+        // Non levant : ApplyTemplate part pendant Measure —
+        // une combinaison interdite déjà refusée à la pose
+        // ne doit pas relancer l'exception en non gérée
+        // pendant le layout (VAL-60).
+        TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
         _emptyText = GetTemplateChild("PART_EmptyText") as Controls.TextBlock;
         RefreshEmptyText();
 
@@ -1711,6 +1731,13 @@ public class ListBoxCustom : Controls.ListBox
         presenter.SetValue(
             Controls.ContentPresenter.VerticalAlignmentProperty,
             VerticalAlignment.Center);
+        // Parité template ListBoxItem natif (re-vérification
+        // 2026-12-06) : sans RecognizesAccessKey, le
+        // sélecteur gardé rendait le template TextBlock et
+        // « _Fichier » s'affichait avec son marqueur.
+        presenter.SetValue(
+            Controls.ContentPresenter.RecognizesAccessKeyProperty,
+            true);
 
         itemBorder.AppendChild(presenter);
 
@@ -1903,7 +1930,20 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     {
         ItemAutomationPeer? parReference = PeerParReference(item);
         if (parReference != null) return parReference;
-        try { return base.FindOrCreateItemAutomationPeer(item); }
+        try
+        {
+            ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
+            // Peer du stockage natif suivi par référence
+            // (re-vérification 2026-12-06) :
+            // EnfantsItemsGardes ne sondait que ce cache —
+            // un peer créé par FindItemByProperty pour un
+            // item non réalisé disparaissait de
+            // GetChildrenCore.
+            if (peerBase != null)
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
+                    new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
+            return peerBase;
+        }
         catch
         {
             if (item == null) return null!;
@@ -2105,45 +2145,21 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
         _liste = (ListBoxCustom)peerListe.Owner;
     }
 
+    // Nom sans base.GetNameCore() (UIA-11/15, racine) : la
+    // base exécute ContainerFromItem (Equals des items), le
+    // conteneur recyclable (PrepareItemContainer : sélecteur
+    // et convertisseurs du consommateur) et item.ToString()
+    // sans garde pendant la lecture UIA — le nom d'un item
+    // hostile n'était pas déterministe et
+    // FindItemByProperty(nom vide) ne le trouvait pas.
+    // NomItemGarde couvre les mêmes sources que la base
+    // (Name posé, texte affiché DisplayMemberPath /
+    // ItemTemplate / ItemStringFormat) en gardé seulement ;
+    // le repli LabeledBy reste assuré par GetPropertyValue
+    // via GetLabeledByCore ci-dessous.
     /// <inheritdoc/>
     protected override string GetNameCore()
-    {
-        string nomBase;
-        try { nomBase = base.GetNameCore(); }
-        catch { return ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.DisplayMemberPath); }
-        // DisplayMemberPath posé : le nom de base vient de
-        // GetPlainText (Content.ToString de l'item), pas du
-        // texte affiché — un item objet s'annonçait par son
-        // nom de type alors que la liste montre le chemin.
-        // Le texte résolu gagne quand le nom de base n'est
-        // que le ToString brut ; un Name ou un LabeledBy posé
-        // par l'app (nom de base différent du ToString)
-        // garde priorité.
-        if (!string.IsNullOrEmpty(_liste.DisplayMemberPath))
-        {
-            string resolu = ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.DisplayMemberPath);
-            if (!string.IsNullOrEmpty(resolu)
-                && (string.IsNullOrEmpty(nomBase)
-                    || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null)))
-                return resolu;
-        }
-        // ItemTemplate sans DisplayMemberPath : le nom de
-        // base n'est que le ToString brut (nom de type) alors
-        // que l'écran montre le libellé du template. Repli :
-        // premier texte visible du conteneur réalisé.
-        if (Item is not string
-            && (string.IsNullOrEmpty(nomBase)
-                || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null))
-            && UiaHelper.ConteneurParBalayage(_liste, Item) is { } conteneur)
-        {
-            string visuel = UiaHelper.TexteVisuelGarde(conteneur);
-            if (!string.IsNullOrEmpty(visuel)) return visuel;
-        }
-        // Jamais null : AutomationPeer.GetName rend _name
-        // tel quel et un nom null casse la comparaison
-        // FindItemByProperty(Name, "") côté client (UIA-11).
-        return nomBase ?? string.Empty;
-    }
+        => UiaHelper.NomItemGarde(_liste, Item, _liste.DisplayMemberPath);
 
     // GetLabeledByCore de base (ItemAutomationPeer) passe
     // par GetWrapper -> ContainerFromItem, dont la
@@ -2369,7 +2385,8 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
 // ========================================================================
 internal static class TexteAfficheGarde
 {
-    private static readonly SelecteurTexteAfficheGarde Selecteur = new();
+    private static readonly SelecteurTexteAfficheGarde Selecteur = new(cheminItemsControl: true);
+    private static readonly SelecteurTexteAfficheGarde SelecteurContenu = new(cheminItemsControl: false);
 
     // Présentateurs de contenu des contrôles ContentControl
     // (Button, Card, Expander, CheckBox, RadioButton,
@@ -2389,7 +2406,7 @@ internal static class TexteAfficheGarde
             || presentateur.ContentTemplateSelector != null)
             return;
         presentateur.SetCurrentValue(
-            ContentPresenter.ContentTemplateSelectorProperty, Selecteur);
+            ContentPresenter.ContentTemplateSelectorProperty, SelecteurContenu);
     }
 
     // En-tête d'onglet (TPL-05) : PrepareHeaderedContent-
@@ -2399,13 +2416,20 @@ internal static class TexteAfficheGarde
     // hostile passait alors par le DefaultTemplate sans
     // garde. Pose le sélecteur gardé quand l'app n'a posé
     // ni HeaderTemplate ni HeaderTemplateSelector.
-    internal static void PoserSelecteurEnTeteGarde(TabItem onglet)
+    internal static void PoserSelecteurEnTeteGarde(TabItem onglet, bool appliquerChemin)
     {
         if (onglet.HeaderTemplate != null
             || onglet.HeaderTemplateSelector != null)
             return;
+        // TabItem explicite (re-vérification 2026-12-06) :
+        // le natif ignore DisplayMemberPath pour les
+        // en-têtes d'items TabItem (Header="abc",
+        // DMP="Length" affichait « 3 ») — sélecteur contenu
+        // sans chemin pour eux, sélecteur item pour les
+        // onglets générés depuis des données.
         onglet.SetCurrentValue(
-            HeaderedContentControl.HeaderTemplateSelectorProperty, Selecteur);
+            HeaderedContentControl.HeaderTemplateSelectorProperty,
+            appliquerChemin ? Selecteur : SelecteurContenu);
     }
 
     // Au design-time, ne pas poser notre sélecteur : le
@@ -2440,10 +2464,18 @@ internal static class TexteAfficheGarde
         }
     }
 
-    // Vrai pendant l'échange gardé -> natif de
-    // PreparerAvantNatif : les contrôles sautent alors le
-    // Items.Refresh intermédiaire.
-    internal static bool EchangeInterne { get; private set; }
+    // Contrôles en échange gardé -> natif (PreparerAvant-
+    // Natif) ou en pose différée du gardé : ils sautent
+    // alors le Items.Refresh intermédiaire et la
+    // vérification silencieuse. Par contrôle, pas global
+    // (re-vérification 2026-12-06) : un handler consommateur
+    // synchrone (DependencyPropertyDescriptor) pendant
+    // l'échange d'un contrôle ne doit pas faire sauter la
+    // vérification d'un autre contrôle.
+    private static readonly HashSet<ItemsControl> _echangesInternes = new();
+
+    internal static bool EchangeInternePour(ItemsControl controle)
+        => _echangesInternes.Contains(controle);
 
     // Échange notre sélecteur gardé contre un sélecteur
     // NATIF (DisplayMemberTemplateSelector, type interne
@@ -2468,17 +2500,22 @@ internal static class TexteAfficheGarde
             return;
         DataTemplateSelector? natif = CreerSelecteurNatif(
             controle.DisplayMemberPath, controle.ItemStringFormat);
-        EchangeInterne = true;
+        _echangesInternes.Add(controle);
         try
         {
+            // SetCurrentValue (re-vérification 2026-12-06) :
+            // poser le gardé par le wrapper CLR détruisait
+            // un Binding consommateur sur
+            // ItemTemplateSelector (Sel=null au départ, le
+            // VM posait ensuite son sélecteur sans effet).
             if (natif != null)
-                controle.ItemTemplateSelector = natif;
+                controle.SetCurrentValue(ItemsControl.ItemTemplateSelectorProperty, natif);
             else
                 controle.ClearValue(ItemsControl.ItemTemplateSelectorProperty);
         }
         finally
         {
-            EchangeInterne = false;
+            _echangesInternes.Remove(controle);
         }
     }
 
@@ -2495,8 +2532,26 @@ internal static class TexteAfficheGarde
             // future version de WPF déplace le type.
             Type? type = typeof(ItemsControl).Assembly
                 .GetType("MS.Internal.Data.DisplayMemberTemplateSelector");
-            type ??= typeof(ItemsControl).Assembly.GetTypes()
-                .FirstOrDefault(x => x.Name == "DisplayMemberTemplateSelector");
+            if (type == null)
+            {
+                // GetTypes hors garde levait
+                // ReflectionTypeLoadException hors parité
+                // (re-vérification 2026-12-06).
+                try
+                {
+                    type = typeof(ItemsControl).Assembly.GetTypes()
+                        .FirstOrDefault(x => x.Name == "DisplayMemberTemplateSelector");
+                }
+                catch (ReflectionTypeLoadException ex)
+                {
+                    type = ex.Types.FirstOrDefault(
+                        x => x != null && x.Name == "DisplayMemberTemplateSelector");
+                }
+                catch
+                {
+                    type = null;
+                }
+            }
             _ctorSelecteurNatif = type?.GetConstructor(
                 BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic,
                 null, new[] { typeof(string), typeof(string) }, null);
@@ -2515,7 +2570,21 @@ internal static class TexteAfficheGarde
 
     // Équivalent gardé de ItemsControl.UpdateDisplayMember-
     // TemplateSelector (sources WPF, même logique).
-    internal static void MettreAJourSelecteur(ItemsControl controle)
+    // leverSiInterdit : le natif ne lève que depuis les
+    // callbacks DisplayMemberPath/ItemStringFormat (pose
+    // synchrone) — jamais pendant ApplyTemplate/Measure.
+    // Nos appels différés (OnApplyTemplate, re-pose après
+    // OnItemTemplateSelectorChanged, construction) passent
+    // false : après le refus synchrone de parité (valeur DP
+    // déjà stockée, le throw ne rollback pas), l'état
+    // interdit subsiste et le layout ne doit pas relancer
+    // l'exception en non gérée (VAL-60, 2026-12-05 : pile
+    // OnApplyTemplate -> MettreAJourSelecteur pendant
+    // Measure). En mode non levant, le sélecteur
+    // consommateur en place gagne — l'état final natif
+    // après son propre throw (Update lève avant de poser
+    // son sélecteur).
+    internal static void MettreAJourSelecteur(ItemsControl controle, bool leverSiInterdit = true)
     {
         if (EstDesign(controle))
             return;
@@ -2533,12 +2602,61 @@ internal static class TexteAfficheGarde
         // consommateur ou un item FrameworkElement doit
         // gagner (voir SelectTemplate), et un sélecteur
         // consommateur n'est jamais écrasé.
+        // Pose du gardé en mode différé : l'affectation
+        // déclenche OnItemTemplateSelectorChanged ->
+        // VerifierSourceTemplate, qui lèverait sur un
+        // ItemTemplate local déjà présent (état laissé par
+        // un refus synchrone attrapé) — pendant
+        // ApplyTemplate/Measure, ce serait l'exception non
+        // gérée de VAL-60 sous une autre forme. Le natif
+        // n'assigne ItemTemplateSelector que dans Update
+        // (callbacks DMP/ISF) : en différé, on pose sous
+        // EchangeInterne (vérification silencieuse, comme
+        // l'échange gardé -> natif) et le rendu continue —
+        // SelectTemplate rend null quand un ItemTemplate
+        // consommateur doit gagner.
+        void PoserGarde()
+        {
+            // Réentrance pendant l'échange gardé -> natif
+            // (re-vérification 2026-12-06) : un handler
+            // consommateur synchrone qui repose
+            // DisplayMemberPath pendant la fenêtre faisait
+            // poser le gardé par le callback imbriqué, puis
+            // l'UpdateDisplayMemberTemplateSelector externe
+            // levait sur une re-pose légale. Pendant
+            // l'échange, la pose du gardé est reportée après
+            // l'Update externe (Background, non levant).
+            if (_echangesInternes.Contains(controle))
+            {
+                controle.Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    () => MettreAJourSelecteur(controle, leverSiInterdit: false));
+                return;
+            }
+            // SetCurrentValue (re-vérification 2026-12-06) :
+            // le wrapper CLR détruisait un Binding
+            // consommateur sur ItemTemplateSelector.
+            if (leverSiInterdit)
+            {
+                controle.SetCurrentValue(ItemsControl.ItemTemplateSelectorProperty, Selecteur);
+                return;
+            }
+            _echangesInternes.Add(controle);
+            try
+            {
+                controle.SetCurrentValue(ItemsControl.ItemTemplateSelectorProperty, Selecteur);
+            }
+            finally
+            {
+                _echangesInternes.Remove(controle);
+            }
+        }
         {
             DataTemplateSelector? selecteurActuel = controle.ItemTemplateSelector;
             if (selecteurActuel == null || EstSelecteurNatif(selecteurActuel)
                 || selecteurActuel is SelecteurTexteAfficheGarde)
             {
-                controle.ItemTemplateSelector = Selecteur;
+                PoserGarde();
                 return;
             }
         }
@@ -2561,11 +2679,20 @@ internal static class TexteAfficheGarde
                 if (controle.ReadLocalValue(ItemsControl.ItemTemplateSelectorProperty) != DependencyProperty.UnsetValue
                     || controle.ReadLocalValue(ItemsControl.DisplayMemberPathProperty) == DependencyProperty.UnsetValue)
                 {
-                    throw new InvalidOperationException(
-                        "DisplayMemberPath et ItemTemplateSelector ne peuvent pas être définis en même temps.");
+                    if (leverSiInterdit)
+                    {
+                        throw new InvalidOperationException(
+                            "DisplayMemberPath et ItemTemplateSelector ne peuvent pas être définis en même temps.");
+                    }
+                    // Appel différé : combinaison interdite déjà
+                    // refusée synchroniquement à la pose (parité
+                    // native) — le sélecteur consommateur reste
+                    // en place et le rendu continue, sans relancer
+                    // l'exception pendant le layout.
+                    return;
                 }
             }
-            controle.ItemTemplateSelector = Selecteur;
+            PoserGarde();
         }
         // DisplayMemberPath/ItemStringFormat vides : le
         // sélecteur gardé reste posé (rendu hostile gardé,
@@ -2606,7 +2733,7 @@ internal static class TexteAfficheGarde
         // (réflexion en échec) lèverait sur le sélecteur de
         // Style ressurgi ou sur null, avant que le natif
         // applique sa propre logique.
-        if (EchangeInterne)
+        if (EchangeInternePour(controle))
             return;
         // Au design-time, ne jamais lever : le designer a son
         // propre diagnostic (XDG0010) et une exception ici
@@ -2651,8 +2778,22 @@ internal static class TexteAfficheGarde
 // les conteneurs).
 internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
 {
-    private static readonly DataTemplate Template = CreerTemplate(acces: false);
-    private static readonly DataTemplate TemplateAcces = CreerTemplate(acces: true);
+    // Deux modes (re-vérification 2026-12-06) : item (le
+    // template lit DisplayMemberPath/ItemStringFormat sur
+    // l'ItemsControl ancêtre) et contenu (présentateurs de
+    // Button/Card/en-têtes TabItem explicites : aucun
+    // chemin — avant, un ButtonCustom dans un ItemTemplate
+    // de ListBox DisplayMemberPath="Nom" résolvait « Nom »
+    // sur son texte et s'affichait vide).
+    private readonly bool _cheminItemsControl;
+
+    internal SelecteurTexteAfficheGarde(bool cheminItemsControl)
+        => _cheminItemsControl = cheminItemsControl;
+
+    private static readonly DataTemplate TemplateItem = CreerTemplate(acces: false, chemin: true);
+    private static readonly DataTemplate TemplateItemAcces = CreerTemplate(acces: true, chemin: true);
+    private static readonly DataTemplate TemplateContenu = CreerTemplate(acces: false, chemin: false);
+    private static readonly DataTemplate TemplateContenuAcces = CreerTemplate(acces: true, chemin: false);
 
     public override DataTemplate? SelectTemplate(object item, DependencyObject container)
     {
@@ -2663,33 +2804,80 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         // sélecteur natif DisplayMember.
         if (item is FrameworkElement || item is FrameworkContentElement)
             return null;
-        if (container is FrameworkElement element
-            && ItemsControl.ItemsControlFromItemContainer(element) is ItemsControl controle
-            && controle.ItemTemplate != null)
+        FrameworkElement? element = container as FrameworkElement;
+        ItemsControl? controle = null;
+        if (element != null)
+        {
+            controle = ItemsControl.ItemsControlFromItemContainer(element)
+                ?? (element.TemplatedParent is FrameworkElement parent
+                    ? ItemsControl.ItemsControlFromItemContainer(parent)
+                    : null);
+            if (controle?.ItemTemplate != null)
+                return null;
+        }
+        bool cheminActif = _cheminItemsControl && controle != null
+            && (!string.IsNullOrEmpty(controle.DisplayMemberPath)
+                || !string.IsNullOrEmpty(controle.ItemStringFormat));
+        // Templates implicites (re-vérification 2026-12-06) :
+        // ContentPresenter ne fait le lookup implicite
+        // (DataTemplateKey/DataType) que si le sélecteur
+        // rend null — le gardé toujours posé les bloquait
+        // (DataTemplate DataType ignoré, ToString affiché).
+        // Hors chemin DMP/ISF actif (où le sélecteur natif
+        // DisplayMember gagne aussi), un template implicite
+        // du type de l'item rend null.
+        if (!cheminActif && element != null && TemplateImpliciteExiste(element, item.GetType()))
             return null;
         // Parité DefaultTemplate natif (sources WPF,
         // ContentPresenter.CreateDefaultTemplate) : un
         // présentateur RecognizesAccessKey (items de liste,
         // libellés de boutons/cases) affiche un AccessText
         // pour garder les mnémoniques (_X) fonctionnels.
-        if (container is ContentPresenter presentateur && presentateur.RecognizesAccessKey)
-            return TemplateAcces;
-        return Template;
+        bool acces = container is ContentPresenter presentateur && presentateur.RecognizesAccessKey;
+        return _cheminItemsControl
+            ? (acces ? TemplateItemAcces : TemplateItem)
+            : (acces ? TemplateContenuAcces : TemplateContenu);
     }
 
-    private static DataTemplate CreerTemplate(bool acces)
+    private static bool TemplateImpliciteExiste(FrameworkElement element, Type type)
+    {
+        for (Type? t = type; t != null; t = t.BaseType)
+            if (element.TryFindResource(new DataTemplateKey(t)) is DataTemplate) return true;
+        foreach (Type iface in type.GetInterfaces())
+            if (element.TryFindResource(new DataTemplateKey(iface)) is DataTemplate) return true;
+        return false;
+    }
+
+    private static DataTemplate CreerTemplate(bool acces, bool chemin)
     {
         var texte = new FrameworkElementFactory(acces ? typeof(AccessText) : typeof(TextBlock));
         var liaison = new MultiBinding { Converter = new TexteAfficheGardeConverter() };
         liaison.Bindings.Add(new Binding());
-        liaison.Bindings.Add(new Binding("DisplayMemberPath")
+        if (chemin)
         {
-            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ItemsControl), 1)
-        });
-        liaison.Bindings.Add(new Binding("ItemStringFormat")
+            liaison.Bindings.Add(new Binding("DisplayMemberPath")
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ItemsControl), 1)
+            });
+            liaison.Bindings.Add(new Binding("ItemStringFormat")
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ItemsControl), 1)
+            });
+        }
+        else
         {
-            RelativeSource = new RelativeSource(RelativeSourceMode.FindAncestor, typeof(ItemsControl), 1)
-        });
+            // Positions [1]/[2] gardées pour le convertisseur,
+            // valeurs Unset (le présentateur n'a ni
+            // DisplayMemberPath ni ItemStringFormat).
+            liaison.Bindings.Add(new Binding("DisplayMemberPath")
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.Self)
+            });
+            liaison.Bindings.Add(new Binding("ItemStringFormat")
+            {
+                RelativeSource = new RelativeSource(RelativeSourceMode.Self)
+            });
+        }
         // Présentateurs de contenu (Button/Card/Expander...) :
         // pas d'ItemsControl ancêtre, le format vient du
         // ContentStringFormat du présentateur (parité

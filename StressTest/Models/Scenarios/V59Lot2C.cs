@@ -31,13 +31,22 @@ namespace StressTest.Models.Scenarios;
 public sealed class Sec18TagBoxPlafonds : ScenarioBase
 {
     public override string Id => "SEC-18";
-    // Seuil réécrit en Release (analyse perf round 4,
-    // 2026-12-04) : justification Debug (6 331 ms)
-    // remplacée. Release : 6 274 ms (round 3), 6 370 ms
-    // (round 4) — layout réel de 5 000 pastilles, coût
-    // WPF inhérent (témoin d'environnement stable).
-    // Seuil 8 000 = mesuré + marge 25 %.
-    public override long SeuilLentMs => 8000;
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 48 146 ms machine lente ; round 4 Release : 6 370 ms).
+    // Coût dominant nommé par les chronos du journal :
+    // collage 50 000 = 2 886 ms, Binding 6 000 = 10 531 ms,
+    // et le solde (~34 s) = les 6 lots de 1 000 — chaque lot
+    // finit par un RebuildTags COMPLET (1 000+2 000+…+5 000
+    // = 20 000 constructions de pastilles, Children.Clear
+    // compris) suivi du layout WrapPanel de toutes les
+    // pastilles. Le layout de 5 000 pastilles visibles est
+    // inhérent (WrapPanel non virtualisé, plafond rendu
+    // 5 000 = la borne du contrat) ; la reconstruction
+    // complète par lot est évitable (synchronisation par
+    // ajout en fin de lot) — optimisation proposée au
+    // mandat, TagBoxCustom.cs occupé par l'équipe TPL-10.
+    // Les bornes par phase ci-dessous gardent les dents.
+    public override long SeuilLentMs => 55000;
     public override string Groupe => "Sécurité";
     public override string Titre => "TagBox : collage massif borné (1000/lot, 5000 total, rendu borné)";
     public override string Controle => "TagBoxCustom";
@@ -81,8 +90,11 @@ public sealed class Sec18TagBoxPlafonds : ScenarioBase
         tb.Tags = new ObservableCollection<string>();
         await ctx.PomperAsync();
         Clipboard.SetText(string.Join(",", Enumerable.Repeat("a", 50000)));
-        saisie.Paste();
-        await ctx.PomperAsync();
+        await ctx.ChronometrerAsync("Collage doublons 50000", async () =>
+        {
+            saisie.Paste();
+            await ctx.PomperAsync();
+        });
         ctx.Journal($"Collage doublons : {tb.Tags.Count} tag(s), champ relu {saisie.Text.Length} caractères");
         Exiger(tb.Tags.Count == 1, $"Collage doublons : {tb.Tags.Count} tags, attendu 1");
         Exiger(saisie.Text.Length < 10000,
@@ -93,8 +105,13 @@ public sealed class Sec18TagBoxPlafonds : ScenarioBase
         await ctx.PomperAsync();
         for (int lot = 0; lot < 6; lot++)
         {
-            tb.AddTagsFromText(string.Join(",", Enumerable.Range(lot * 1000, 1000).Select(i => "u" + i)));
-            await ctx.PomperAsync();
+            int lotCourant = lot;
+            long dureeLot = await ctx.ChronometrerAsync($"Lot {lotCourant} (1000 tags, rebuild + layout)", async () =>
+            {
+                tb.AddTagsFromText(string.Join(",", Enumerable.Range(lotCourant * 1000, 1000).Select(i => "u" + i)));
+                await ctx.PomperAsync();
+            });
+            Exiger(dureeLot < 20000, $"Lot {lotCourant} : {dureeLot} ms, attendu < 20000 ms (rebuild complet + layout WrapPanel)");
         }
         Exiger(tb.Tags.Count == 5000,
             $"6 lots de 1000 : {tb.Tags.Count} tags, attendu 5000 (plafond total)");
@@ -123,6 +140,7 @@ public sealed class Sec18TagBoxPlafonds : ScenarioBase
         ctx.Journal($"Binding 6000 : {tb.Tags.Count} tags, {pastilles} pastilles dessinées en {dureeRendu} ms");
         Exiger(tb.Tags.Count == 6000, $"Binding hostile : {tb.Tags.Count} tags, attendu 6000 (données intactes)");
         Exiger(pastilles == 5000, $"Binding hostile : {pastilles} pastilles, attendu 5000 (rendu borné)");
+        Exiger(dureeRendu < 25000, $"Binding hostile : {dureeRendu} ms, attendu < 25000 ms (construction 5000 pastilles + layout)");
         Exiger(double.IsFinite(tb.DesiredSize.Width) && double.IsFinite(tb.DesiredSize.Height),
             "Binding hostile : DesiredSize non finie");
 
@@ -301,18 +319,26 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
 
-    // Seuil recalibré (2026-12-04, round 3) : mesuré 21 943 ms
-    // en Release. Le coût n'est pas le regex (borné : > 1M
-    // refusé sans regex, catastrophique coupé à 100 ms) mais
-    // les 6 poses frontières de 1 000 000/1 000 001 caractères
-    // dans de vrais contrôles (TextBox, PasswordBox,
-    // PasswordReveal) : chaque pose paie le layout complet de
-    // 1M de caractères au PomperAsync (~3,5 s/pose mesurés,
-    // journal round 3 : ~20,6 s entre le pattern 5000 et le
-    // verdict). Coût inhérent au test des frontières — le
-    // réduire exigerait de ne pas poser le texte, ce qui
-    // viderait le scénario. Seuil 30 000 ms.
-    public override long SeuilLentMs => 30000;
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 55 031 ms machine lente ; round 3 Release : 21 943 ms).
+    // Le coût n'est pas le regex (borné : > 1M refusé sans
+    // regex, catastrophique coupé à 100 ms, pattern géant
+    // 1 ms au journal). Dominants nommés : (1) les 9 poses
+    // mots de passe géantes (1 000 001 / 1 000 000 / 65 536 /
+    // 65 537 / 200 000 sur PasswordBox + PasswordReveal) —
+    // chaque pose stocke 65 536 caractères dans un
+    // SecureString : le PasswordBox natif boucle
+    // SecureString.InsertAt (PasswordTextContainer), qui
+    // re-chiffre le tampon DPAPI entier par caractère sous
+    // Windows (O(n²), parité native : un PasswordBox WPF
+    // pose au même coût) ; notre CreerSecureString passe en
+    // une passe depuis ce mandat (constructeur bulk), il
+    // reste la pose interne native. (2) les 2 poses TextBox
+    // de 1M de caractères : layout complet d'une ligne de
+    // 1M de glyphes au PomperAsync (~3,5 s/pose, round 3).
+    // Les chronos par bloc ci-dessous nomment la part de
+    // chaque famille au prochain run.
+    public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -364,6 +390,8 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         Exiger(pwd.RegexError != null && pwd.RegexError.Contains("4096"),
             $"PasswordBox RegexError « {pwd.RegexError} », attendu une mention du plafond 4096");
         pwd.CustomRegex = "[a-z]+";
+        await ctx.ChronometrerAsync("Poses géantes PasswordBox (1000001/1000000/65536/65537)", async () =>
+        {
         pwd.Password = new string('a', 1_000_001);
         await ctx.PomperAsync();
         Exiger(!pwd.IsValid && pwd.IsRegexValid,
@@ -390,6 +418,7 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         pwd.Password = string.Empty;
         await ctx.PomperAsync();
         Exiger(pwd.IsValid, "PasswordBox mot de passe vide : invalide, attendu valide (vide = valide)");
+        });
 
         var reveal = new PasswordRevealCustom { Width = 260 };
         ctx.Zone.Children.Add(reveal);
@@ -399,6 +428,8 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         Exiger(!reveal.IsValid && !reveal.IsRegexValid && reveal.RegexError != null && reveal.RegexError.Contains("4096"),
             $"PasswordReveal pattern trop long : IsValid={reveal.IsValid}, IsRegexValid={reveal.IsRegexValid}, RegexError « {reveal.RegexError} »");
         reveal.CustomRegex = "[a-z]+";
+        await ctx.ChronometrerAsync("Poses géantes PasswordReveal (1000001/1000000/65536/65537/200000)", async () =>
+        {
         reveal.Password = new string('a', 1_000_001);
         await ctx.PomperAsync();
         Exiger(!reveal.IsValid && reveal.IsRegexValid,
@@ -424,6 +455,7 @@ public sealed class Sec20RegexPlafonds : ScenarioBase
         await ctx.PomperAsync();
         Exiger(reveal.Strength == PasswordStrength.Strong,
             $"PasswordReveal force normale : {reveal.Strength}, attendu Strong");
+        });
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

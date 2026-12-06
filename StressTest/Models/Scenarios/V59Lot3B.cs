@@ -311,7 +311,8 @@ public sealed class Tpl09NumericTemplate : ScenarioBase
         // dans les enfants avant pose du texte (constat round 2,
         // TPL-09/10). On prouve présence + transitions de
         // visibilité, pas un +1 d'enfants.
-        Border? badge = racine.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, bordure));
+        Border? badge = racine.Children.OfType<Border>()
+            .FirstOrDefault(b => !b.IsHitTestVisible && b.Child is TextBlock);
         ctx.Verifier(badge != null && badge.Visibility != Visibility.Visible,
             "Numeric badge sans texte : pastille présente et masquée");
         n.BadgeText = "3";
@@ -556,6 +557,19 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         ctx.Verifier(Val52TagBoxRoving.LeverTexte(saisie, ","), "TagBox : virgule non levée");
         await ctx.PomperAsync();
         ctx.VerifierEgal(2, tb.Tags.Count, "TagBox : virgule ajoute le tag");
+        // TPL-10 (2026-12-05) : la garde du handler tunnel
+        // lisait e.Source, remplacé par le TagBox au
+        // franchissement du template (AdjustEventSource) —
+        // la virgule ne validait plus rien. Elle ne doit
+        // pas non plus entrer dans le champ, et le
+        // point-virgule suit le même chemin.
+        ctx.VerifierEgal("", saisie.Text, "TagBox : virgule non insérée dans le champ");
+        saisie.Text = "WPF";
+        ctx.Verifier(Val52TagBoxRoving.LeverTexte(saisie, ";"), "TagBox : point-virgule non levé");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(3, tb.Tags.Count, "TagBox : point-virgule ajoute le tag");
+        tb.RemoveTag("WPF");
+        await ctx.PomperAsync();
 
         ctx.Verifier(ValAide.LeverTouche(saisie, Key.Back, preview: true), "TagBox : touche Backspace non levée");
         await ctx.PomperAsync();
@@ -564,6 +578,47 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         tb.RemoveTag("C#");
         await ctx.PomperAsync();
         ctx.Journal("TagBox : clavier Entrée/virgule/Backspace sur PART_InputBox OK");
+
+        // Composition multi-caractères + pose directe
+        // (re-vérification 2026-12-06, TPL-10) : un IME qui
+        // valide « alpha,beta » en une composition, ou un
+        // SetValue UIA sur le champ interne, ne lève ni le
+        // « , » unique ni Pasting — les séparateurs doivent
+        // quand même découper (segments validés, reste dans
+        // le champ), comme le collage.
+        saisie.Focus();
+        ctx.Verifier(Val52TagBoxRoving.LeverTexte(saisie, "alpha,beta"), "TagBox : composition multi non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(1, tb.Tags.Count, "TagBox : composition « alpha,beta » ne crée pas le tag alpha");
+        ctx.VerifierEgal("alpha", tb.Tags[0], "TagBox : tag de la composition multi");
+        ctx.VerifierEgal("beta", saisie.Text, "TagBox : reste de la composition multi dans le champ");
+        ctx.Verifier(Val52TagBoxRoving.LeverTexte(saisie, ",gamma,"), "TagBox : composition « ,gamma, » non levée");
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(3, tb.Tags.Count, "TagBox : composition « beta,gamma, » ne crée pas beta+gamma");
+        ctx.VerifierEgal("", saisie.Text, "TagBox : champ non vidé après composition terminée par séparateur");
+        saisie.Text = "delta,epsilon";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(4, tb.Tags.Count, "TagBox : pose directe « delta,epsilon » ne crée pas le tag delta");
+        ctx.VerifierEgal("epsilon", saisie.Text, "TagBox : reste de la pose directe dans le champ");
+        while (tb.Tags.Count > 0) tb.RemoveTag(tb.Tags[0]);
+        saisie.Text = string.Empty;
+        await ctx.PomperAsync();
+        ctx.Journal("TagBox : composition multi-caractères + pose directe découpées OK");
+
+        // Lot depuis un thread d'arrière-plan
+        // (re-vérification 2026-12-06) : AddTagsFromText
+        // hors thread UI — le suivi de lot lisait le
+        // panneau hors try (exception inter-thread) ; le
+        // renvoi UI doit livrer pastilles et champ.
+        await Task.Run(() => tb.AddTagsFromText("arriere,plan"));
+        await ctx.PomperAsync();
+        ctx.Verifier(tb.Tags.SequenceEqual(new[] { "arriere", "plan" }),
+            $"TagBox arrière-plan : tags [{string.Join(", ", tb.Tags)}], attendu [arriere, plan]");
+        ctx.VerifierEgal(tb.Tags.Count + 1, panneauTags.Children.Count,
+            "TagBox arrière-plan : pastilles + champ dans le panneau");
+        while (tb.Tags.Count > 0) tb.RemoveTag(tb.Tags[0]);
+        saisie.Text = string.Empty;
+        await ctx.PomperAsync();
 
         // =============================================================
         // 5) Collage Excel + bornage avant split (lot 3B).
@@ -641,7 +696,8 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
 
         // Même contrat BadgeHelper que TPL-09 : pastille attachée
         // dès OnApplyTemplate, présence + visibilité prouvées.
-        Border? badge = racine.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, bordure));
+        Border? badge = racine.Children.OfType<Border>()
+            .FirstOrDefault(b => !b.IsHitTestVisible && b.Child is TextBlock);
         ctx.Verifier(badge != null && badge.Visibility != Visibility.Visible,
             "TagBox badge sans texte : pastille présente et masquée");
         tb.BadgeText = "2";

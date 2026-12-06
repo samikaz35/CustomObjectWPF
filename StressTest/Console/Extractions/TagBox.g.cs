@@ -11,11 +11,11 @@
 // Extrait de TagBoxCustom.cs:1455 le 2026-12-06 — adaptations : verbatim sauf visibilité (texte de pastille plafonné).
 // Extrait de TagBoxCustom.cs:1352 le 2026-12-06 — adaptations : verbatim sauf visibilité (séparateur du candidat de collage virtuel, v59 lot 3B).
 // Extrait de TagBoxCustom.cs:1376 le 2026-12-06 — adaptations : verbatim sauf visibilité (morceaux du collage bornés avant allocation, v59 lot 3B : candidat jamais matérialisé).
-// Extrait de TagBoxCustom.cs:1859 le 2026-12-06 — adaptations : verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58).
-// Extrait de TagBoxCustom.cs:1899 le 2026-12-06 — adaptations : verbatim (v58 : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages).
-// Extrait de TagBoxCustom.cs:2003 le 2026-12-06 — adaptations : verbatim + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
+// Extrait de TagBoxCustom.cs:1886 le 2026-12-06 — adaptations : verbatim + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58).
+// Extrait de TagBoxCustom.cs:2007 le 2026-12-06 — adaptations : verbatim (v58 : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages).
+// Extrait de TagBoxCustom.cs:2111 le 2026-12-06 — adaptations : verbatim + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
 // Extrait de TagBoxCustom.cs:394 le 2026-12-06 — adaptations : verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).
-// Extrait de TagBoxCustom.cs:3189 le 2026-12-06 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
+// Extrait de TagBoxCustom.cs:3422 le 2026-12-06 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
 // Extrait de TagBoxCustom.cs:277 le 2026-12-06 — adaptations : plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.
 // Extrait de TagBoxCustom.cs:283 le 2026-12-06 — adaptations : verbatim sauf visibilité (watermark plafonné, v59 lot 3B).
 
@@ -38,12 +38,17 @@ public sealed class TagBoxSim
     public bool AllowDuplicates { get; set; }
     public int MaxTags { get; set; }
     public int NombreRebuilds { get; private set; }
+    public int NombreSyncsIncrementales { get; private set; }
     private static readonly char[] SeparateursTags = { ',', ';', '\t', '\r', '\n' };
     private int _suspensionsRebuild;
     private bool _rebuildEnAttente;
     private readonly Dictionary<string, int> _miroirTags = new(StringComparer.Ordinal);
     private int _miroirTotal;
     private void RebuildTags() { if (_suspensionsRebuild > 0) { _rebuildEnAttente = true; return; } NombreRebuilds++; }
+    // Fin de lot (SEC-18) : les lots du simulateur sont des
+    // ajouts en fin seulement (TryAddTag) — la sync
+    // incrémentale réelle s'applique, aucun rebuild.
+    private void TerminerLotPastilles() { NombreSyncsIncrementales++; }
     internal const int LongueurMaxTag = 1024;
     internal const int PlafondAjoutsParLot = 1000;
     internal const int PlafondMorceauxParLot = 10000;
@@ -283,7 +288,7 @@ public sealed class TagBoxSim
             if (_suspensionsRebuild == 0 && _rebuildEnAttente)
             {
                 _rebuildEnAttente = false;
-                RebuildTags();
+                TerminerLotPastilles();
             }
         }
         return ajoutes;

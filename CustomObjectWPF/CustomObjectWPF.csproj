@@ -4,6 +4,8 @@
     <TargetFrameworks>net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- SecureString en une passe (SEC-20/SEC-36, mandat lents 2026-12-05) : constructeur (char*, longueur) dans Securite.cs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWPF>true</UseWPF>
     <!-- Durcissement v59 (2026-12-04) : documentation XML générée
          (IntelliSense chez le consommateur), builds déterministes,

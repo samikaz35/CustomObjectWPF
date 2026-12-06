@@ -256,7 +256,8 @@ public sealed class Tpl11DatePickerTemplate : ScenarioBase
 
         dp.BadgeText = "3";
         await ctx.PomperAsync();
-        Border? badge = fieldGrid.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, glowBorder));
+        Border? badge = fieldGrid.Children.OfType<Border>()
+            .FirstOrDefault(b => !b.IsHitTestVisible && b.Child is TextBlock);
         Exiger(badge != null && badge.Visibility == Visibility.Visible,
             "Badge : pastille visible introuvable sur PART_FieldGrid");
         Exiger(badge?.Child is TextBlock texteBadge && texteBadge.Text == "3",
@@ -512,7 +513,8 @@ public sealed class Tpl12TimePickerTemplate : ScenarioBase
 
         tp.BadgeText = "3";
         await ctx.PomperAsync();
-        Border? badge = fieldGrid.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, glowBorder));
+        Border? badge = fieldGrid.Children.OfType<Border>()
+            .FirstOrDefault(b => !b.IsHitTestVisible && b.Child is TextBlock);
         Exiger(badge != null && badge.Visibility == Visibility.Visible,
             "Badge : pastille visible introuvable sur PART_FieldGrid");
         tp.BadgeText = null;

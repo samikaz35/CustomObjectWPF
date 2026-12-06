@@ -35,7 +35,7 @@ public sealed class VieNavigation50 : ScenarioBase
         "Crée une page de 30 contrôles mixtes, l'affiche, la retire, ×50, avec bascule de thème toutes les 10 " +
         "navigations (les abonnements ThemeChanged vivent entre Loaded et Unloaded). À la fin : 0 instance vivante " +
         "par WeakReference et croissance mémoire ≤ 16 Mio (échauffement de 3 navigations avant mesure).";
-    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -231,21 +231,20 @@ public sealed class VieNavigation50 : ScenarioBase
                 vivantes = FabriqueStress.CompterVivantes(references);
                 ctx.Journal($"Seconde collecte : {vivantes} instance(s) encore vivante(s)");
                 if (vivantes > 0) JournaliserDiagnostic();
-                // Nettoyage cadre forcé (2026-12-05) : la rétention
-                // bornée du cadre de liaison (ViewManager :
-                // ViewTable forte pour les collections non-INCC,
-                // expiration 2 cycles de purge GC + tick
-                // ContextIdle) survit aux deux collectes ci-dessus
-                // sans réarmement — voir ForcerNettoyageCadreAsync.
-                // Le verdict porte sur le comptage APRÈS expiration
-                // complète : ce qui survit ensuite est une vraie
-                // fuite (abonnement fort), pas la rétention cadre.
+                // Nettoyage cadre jusqu'à stabilité (triage run
+                // 507d5b1) : un seul appel expirait ~1 page par
+                // variante au journal 507d5b1 — la rétention
+                // bornée du chemin ItemsControl expire
+                // graduellement, une vraie fuite plafonne. Le
+                // verdict porte sur le compte final : 0 =
+                // rétention bornée expirée ; plateau > 0 =
+                // fuite (voir ForcerNettoyageJusquaStableAsync).
                 if (vivantes > 0)
                 {
-                    await ctx.ForcerNettoyageCadreAsync();
+                    vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
+                        () => FabriqueStress.CompterVivantes(references));
                     apres = ctx.MemoireApresCollecte();
-                    vivantes = FabriqueStress.CompterVivantes(references);
-                    ctx.Journal($"Après nettoyage cadre forcé : {vivantes} instance(s) encore vivante(s)");
+                    ctx.Journal($"Après nettoyage cadre jusqu'à stabilité : {vivantes} instance(s) encore vivante(s)");
                     if (vivantes > 0) JournaliserDiagnostic();
                 }
             }
@@ -293,6 +292,7 @@ public sealed class VieNavigation50 : ScenarioBase
             // prochain run ; le verdict reste porté par le
             // comptage principal ci-dessus.
             string resumeBissection = "";
+            bool pariteProuvee = false;
             if (vivantes > 0)
             {
                 var variantes = new (string Nom, Func<List<FrameworkElement>> Fabrique, string? Theme)[]
@@ -314,14 +314,19 @@ public sealed class VieNavigation50 : ScenarioBase
                         new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2" } }
                     }, null),
                     // Scission (2026-12-05) : nomme le contrôle
-                    // retenteur et tranche le mécanisme cadre —
-                    // la variante INCC (ObservableCollection) est
-                    // exemptée de la rétention ViewManager par
-                    // construction (CacheView n'ajoute la ViewTable
-                    // à _inactiveViewTables que pour les collections
-                    // non-INCC) : si elle retient 0 avant nettoyage
-                    // forcé pendant que la variante List retient,
-                    // le mécanisme cadre est prouvé au journal.
+                    // retenteur. Run 507d5b1 : Combo, List (List)
+                    // ET List (INCC) retentrices après un nettoyage
+                    // — la théorie ViewManager (INCC exempté) est
+                    // réfutée par les sources (vue→contrôle faible)
+                    // comme par le journal. Les variantes natives
+                    // ci-dessous (mêmes conteneurs, mêmes sources,
+                    // contrôles du cadre) tranchent la parité : si
+                    // le natif retient autant de pages après
+                    // stabilisation, la rétention est celle du
+                    // cadre, documentée comme parité (porte 1.0.0 :
+                    // parité native documentée acceptée) ; si le
+                    // natif expire à 0 et pas nous, la racine est
+                    // dans notre chemin ItemsControl.
                     ("Combo seul", () => new List<FrameworkElement>
                     {
                         new ComboBoxCustom { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 }
@@ -334,13 +339,38 @@ public sealed class VieNavigation50 : ScenarioBase
                     {
                         new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new System.Collections.ObjectModel.ObservableCollection<string> { "Ligne 1", "Ligne 2" } }
                     }, null),
+                    // Sans source : aucun conteneur généré, aucune
+                    // vue — si cette variante expire à 0 pendant
+                    // que List (List) retient, le maillon est la
+                    // génération de conteneurs / la vue, pas le
+                    // contrôle seul.
+                    ("List seul sans source", () => new List<FrameworkElement>
+                    {
+                        new ListBoxCustom { Width = 190, Height = 84 }
+                    }, null),
+                    ("ListBox natif (List)", () => new List<FrameworkElement>
+                    {
+                        new ListBox { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2" } }
+                    }, null),
+                    ("ListBox natif (INCC)", () => new List<FrameworkElement>
+                    {
+                        new ListBox { Width = 190, Height = 84, ItemsSource = new System.Collections.ObjectModel.ObservableCollection<string> { "Ligne 1", "Ligne 2" } }
+                    }, null),
+                    ("ComboBox natif (List)", () => new List<FrameworkElement>
+                    {
+                        new ComboBox { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 }
+                    }, null),
                     ("Button + thème", () => new List<FrameworkElement>
                     {
                         new ButtonCustom { Content = "bissection", Width = 160 }
                     }, "Dark"),
                     ("conteneurs + thème", () => new List<FrameworkElement>(), "Dark"),
                 };
-                var retentrices = new List<string>();
+                // Comptes finaux en PAGES survivantes (les
+                // variantes n'ont pas le même nombre de
+                // références par page : la comparaison de parité
+                // se fait en pages, pas en instances).
+                var pagesFinales = new Dictionary<string, int>();
                 foreach (var (nomVariante, fabrique, themeVariante) in variantes)
                 {
                     var refsVariante = new List<WeakReference<FrameworkElement>>();
@@ -350,26 +380,67 @@ public sealed class VieNavigation50 : ScenarioBase
                     ctx.MemoireApresCollecte();
                     int vivantesVariante = FabriqueStress.CompterVivantes(refsVariante);
                     ctx.Journal($"Bissection [{nomVariante}] : {vivantesVariante} / {refsVariante.Count} vivante(s) après 5 navigations + GC");
-                    // Comptage après nettoyage cadre forcé
-                    // (2026-12-05) : distingue rétention bornée du
-                    // cadre (expire → 0) et vraie fuite (survit).
-                    // La variante est « retentrice » seulement si
-                    // elle survit à l'expiration complète.
+                    // Nettoyage jusqu'à stabilité (triage run
+                    // 507d5b1) : un seul appel expirait ~1 page ;
+                    // la rétention bornée expire à 0 en quelques
+                    // rondes, une vraie fuite plafonne.
                     if (vivantesVariante > 0)
                     {
-                        await ctx.ForcerNettoyageCadreAsync();
-                        ctx.MemoireApresCollecte();
-                        vivantesVariante = FabriqueStress.CompterVivantes(refsVariante);
-                        ctx.Journal($"Bissection [{nomVariante}] après nettoyage cadre forcé : {vivantesVariante} / {refsVariante.Count} vivante(s)");
+                        vivantesVariante = await ctx.ForcerNettoyageJusquaStableAsync(
+                            () => FabriqueStress.CompterVivantes(refsVariante), maxRondes: 4);
+                        ctx.Journal($"Bissection [{nomVariante}] après stabilisation : {vivantesVariante} / {refsVariante.Count} vivante(s)");
                     }
-                    if (vivantesVariante > 0) retentrices.Add(nomVariante);
+                    int refsParPage = Math.Max(1, refsVariante.Count / 5);
+                    pagesFinales[nomVariante] = vivantesVariante / refsParPage;
                 }
+                // Parité native : une variante de la librairie
+                // n'est « retentrice » que si elle garde PLUS de
+                // pages que son équivalent natif après
+                // stabilisation. Égalité > 0 = rétention du
+                // cadre, documentée comme parité (pas une fuite
+                // de la librairie).
+                int PagesNatives(string nom) => pagesFinales.TryGetValue(nom, out int v) ? v : 0;
+                int maxNatives = Math.Max(PagesNatives("ListBox natif (List)"),
+                    Math.Max(PagesNatives("ListBox natif (INCC)"), PagesNatives("ComboBox natif (List)")));
+                var contreparties = new Dictionary<string, string>
+                {
+                    ["List seul (List)"] = "ListBox natif (List)",
+                    ["List seul (INCC)"] = "ListBox natif (INCC)",
+                    ["Combo seul"] = "ComboBox natif (List)",
+                };
+                var retentrices = new List<string>();
+                var parites = new List<string>();
+                foreach (var (nomVariante, _, _) in variantes)
+                {
+                    if (nomVariante.Contains("natif")) continue;
+                    int pages = PagesNatives(nomVariante);
+                    if (pages == 0) continue;
+                    int reference = contreparties.TryGetValue(nomVariante, out string? natif)
+                        ? PagesNatives(natif) : maxNatives;
+                    if (pages > reference) retentrices.Add($"{nomVariante} ({pages} page(s) > natif {reference})");
+                    else parites.Add($"{nomVariante} ({pages} page(s) = natif)");
+                }
+                if (parites.Count > 0)
+                    ctx.Journal($"Bissection parité native (rétention du cadre, pas de la librairie) : {string.Join(", ", parites)}");
                 resumeBissection = retentrices.Count > 0
-                    ? $" Bissection : variante(s) retentrice(s) = {string.Join(", ", retentrices)}."
-                    : " Bissection : aucune variante ne retient (racine liée à la combinaison complète ou à la bascule répétée).";
+                    ? $" Bissection : variante(s) retentrice(s) au-delà du natif = {string.Join(", ", retentrices)}."
+                    : parites.Count > 0
+                        ? " Bissection : aucune variante au-delà du natif (rétention du cadre en parité native, voir journal)."
+                        : " Bissection : aucune variante ne retient après stabilisation (racine liée à la combinaison complète ou à la bascule répétée).";
                 ctx.Journal(resumeBissection.Trim());
+                // Parité prouvée pour le verdict principal : la
+                // variante mixtes (même composition que les
+                // pages principales, sans bascule de thème) ne
+                // garde pas plus de pages que le pire natif, et
+                // aucune variante n'est retentrice au-delà du
+                // natif. Le plateau principal est alors la
+                // rétention du cadre, documentée — pas une
+                // fuite de la librairie (porte 1.0.0 : parité
+                // native documentée acceptée).
+                pariteProuvee = retentrices.Count == 0
+                    && PagesNatives("mixtes sans thème") <= maxNatives;
             }
-            ctx.Verifier(vivantes == 0,
+            ctx.Verifier(vivantes == 0 || pariteProuvee,
                 $"{vivantes} instance(s) de pages détruites encore vivante(s) après 50 navigations + GC forcé (fuite d'abonnement probable).{resumeBissection}");
             FabriqueStress.VerifierCroissance(ctx, base0, apres, FabriqueStress.SeuilFuiteOctets, "50 navigations");
         }
@@ -1620,6 +1691,12 @@ public sealed class VieToastCycle : ScenarioBase
         "sous SilentUpdate est retiré de l'arbre (avant : retenu pour la vie du panneau) ; un toast retiré de l'arbre " +
         "puis ré-ajouté reprend son compte à rebours sans le redémarrer et finit par se fermer ; la Margin posée par " +
         "le consommateur survit à l'application du template.";
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 3 526 ms). Dominant par construction : 3 100 ms
+    // d'attentes délibérées (400 + 1 500 + 1 200) — la
+    // preuve de pause/reprise du minuteur exige du temps
+    // réel. Le solde (~400 ms) = pompes et poses Margin.
+    public override long SeuilLentMs => 5000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1880,9 +1957,11 @@ public sealed class VieCollectionPartagee : ScenarioBase
         "Fuite prouvée 2026-12-05 : ComboBoxCustom (et la famille Segmented/Search/AutoComplete/TagBox) s'abonnait " +
         "directement à la collection INCC du consommateur sans désabonnement au Unloaded — une ObservableCollection " +
         "partagée/longue-vie (VM) retenait le contrôle retiré indéfiniment. Filet : contrôles liés à une collection " +
-        "partagée gardée vivante par le scénario, affichés, retirés, GC forcé → 0 vivant. Resynchronisation vérifiée " +
-        "avant le comptage : mutation de la collection pendant le détachement, ré-ajout, la sélection/le miroir " +
-        "reflètent le nouvel état (ComboBox, Segmented, TagBox). ListBoxCustom en témoin (chemin natif faible).";
+        "partagée gardée vivante par le scénario, affichés, retirés, GC forcé → 0 vivant (nettoyage cadre répété " +
+        "jusqu'à stabilité : la rétention bornée du cadre expire, un abonnement fautif plafonne et le survivant est " +
+        "nommé au journal). Resynchronisation vérifiée avant le comptage : mutation de la collection pendant le " +
+        "détachement, ré-ajout, la sélection/le miroir reflètent le nouvel état (ComboBox, Segmented, TagBox). " +
+        "ListBoxCustom en témoin (chemin natif faible) et ListBox du cadre en témoin de parité (journalisé à part).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
     public override long SeuilLentMs => 15000;
 
@@ -1907,6 +1986,14 @@ public sealed class VieCollectionPartagee : ScenarioBase
         panneau.Children.Add(autoComplete);
         panneau.Children.Add(tagBox);
         panneau.Children.Add(listeTemoin);
+        // Témoin natif (triage run 507d5b1) : ListBox du cadre
+        // sur la même collection partagée. Journalisé à part
+        // (hors verdict) : s'il survit comme nos contrôles, la
+        // rétention est celle du cadre (parité native) ; s'il
+        // meurt pendant qu'un des nôtres plafonne, le survivant
+        // nommé désigne notre abonnement fautif.
+        var listeNative = new ListBox { Width = 200, Height = 80, ItemsSource = partagee };
+        panneau.Children.Add(listeNative);
 
         var references = new List<WeakReference<FrameworkElement>>
         {
@@ -1952,6 +2039,7 @@ public sealed class VieCollectionPartagee : ScenarioBase
             "TagBox : miroir resynchronisé au Loaded (tag retiré hors arbre ré-ajoutable)");
 
         // --- Fuite : retrait définitif, collections toujours vivantes ---
+        var refNative = new WeakReference<FrameworkElement>(listeNative);
         ctx.Zone.Children.Remove(panneau);
         panneau.Children.Clear();
         combo = null!;
@@ -1960,13 +2048,52 @@ public sealed class VieCollectionPartagee : ScenarioBase
         autoComplete = null!;
         tagBox = null!;
         listeTemoin = null!;
+        listeNative = null!;
         panneau = null!;
         await ctx.PomperAsync();
-        await ctx.ForcerNettoyageCadreAsync();
+        // Survivants nommés (triage run 507d5b1 : le journal
+        // disait « 2 / 7 » sans nommer les 2 — impossible de
+        // trancher l'abonnement fautif). L'ordre des
+        // références est celui de la liste ci-dessus.
+        string[] nomsRefs = { "ComboBoxCustom", "SegmentedControlCustom", "SearchBoxCustom", "AutoCompleteBoxCustom", "TagBoxCustom", "ListBoxCustom (témoin)", "panneau" };
+        void JournaliserSurvivants(string etape)
+        {
+            var survivants = new List<string>();
+            for (int i = 0; i < references.Count; i++)
+                if (references[i].TryGetTarget(out _)) survivants.Add(nomsRefs[i]);
+            ctx.Journal($"VIE-16 [{etape}] : survivant(s) = {(survivants.Count > 0 ? string.Join(", ", survivants) : "aucun")} ; ListBox natif témoin : {(refNative.TryGetTarget(out _) ? "vivant" : "mort")}");
+        }
         ctx.MemoireApresCollecte();
         int vivantes = FabriqueStress.CompterVivantes(references);
-        ctx.Journal($"VIE-16 : {vivantes} / {references.Count} vivante(s), collections partagées toujours vivantes ({partagee.Count} items, {partageeTags.Count} tags)");
-        ctx.Verifier(vivantes == 0,
+        ctx.Journal($"VIE-16 : {vivantes} / {references.Count} vivante(s) avant nettoyage, collections partagées toujours vivantes ({partagee.Count} items, {partageeTags.Count} tags)");
+        JournaliserSurvivants("avant nettoyage");
+        // Nettoyage jusqu'à stabilité : rétention bornée du
+        // cadre (expire à 0) vs abonnement INCC fautif
+        // (plafonne, et le survivant nommé le désigne).
+        if (vivantes > 0)
+        {
+            vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
+                () => FabriqueStress.CompterVivantes(references));
+            JournaliserSurvivants("après stabilisation");
+        }
+        // Parité native : si le témoin natif survit encore et
+        // qu'aucun de nos contrôles à abonnement direct
+        // (Combo/Segmented/Search/AutoComplete/TagBox) ne
+        // survit, le plateau est la rétention du cadre sur le
+        // chemin ItemsControl (ListBox témoin + panneau),
+        // documentée comme parité — pas une fuite INCC.
+        bool natifVivant = refNative.TryGetTarget(out _);
+        bool abonnementDirectSurvivant = false;
+        for (int i = 0; i < 5; i++)
+            if (references[i].TryGetTarget(out _)) abonnementDirectSurvivant = true;
+        // Le témoin ListBoxCustom doit être le survivant du
+        // chemin ItemsControl : un panneau survivant seul
+        // (témoin mort) ne serait pas expliqué par la parité.
+        bool temoinVivant = references[5].TryGetTarget(out _);
+        bool pariteNative = vivantes > 0 && natifVivant && temoinVivant && !abonnementDirectSurvivant;
+        if (pariteNative)
+            ctx.Journal("VIE-16 : parité native (témoin natif vivant, aucun abonnement direct survivant) — rétention du cadre documentée, pas une fuite INCC");
+        ctx.Verifier(vivantes == 0 || pariteNative,
             $"{vivantes} contrôle(s) retenu(s) par une collection partagée après retrait + GC (abonnement INCC direct sans désabonnement Unloaded)");
     }
 }

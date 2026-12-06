@@ -463,71 +463,11 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         rtb.UpdateLayout();
         await ctx.PomperAsync();
 
-        // Filet stabilité (gel L5F-04 round 2) : compteurs
-        // LayoutUpdated/SizeChanged journalisés à chaque étape
-        // pour localiser l'étape qui boucle, et assertion de
-        // stabilité : à taille constante, aucun LayoutUpdated
-        // après l'établissement borné de 500 ms (voir
-        // VerifierStabilite — triage round 5).
-        int layouts = 0;
-        int tailles = 0;
-        rtb.LayoutUpdated += (s, e) => layouts++;
-        void Etape(string nom) => ctx.Journal(
-            $"L5F-04 {nom} : layout={layouts} taille={tailles} exceptions={exceptionsDispatcher}");
-        async Task VerifierStabilite(string etiquette)
-        {
-            // Établissement légitime (triage round 5, L5F-04
-            // ANOMALIE « stabilité couleur ouverte » 23 -> 25) :
-            // l'ouverture de la popup couleur enchaîne des
-            // layouts uniques et bornés — création du PopupRoot
-            // et première mesure/arrange du contenu, palette
-            // interne du picker ouverte en différé Input
-            // (OuvrirPalettePicker), suivi fenêtre attaché à
-            // l'Opened, RefreshDebordement différé Background
-            // coalescé. Le journal le prouve : +2 LayoutUpdated
-            // dans la fenêtre d'ouverture, puis 0 dans la
-            // fenêtre « couleur appliquée » (27 -> 27) à taille
-            // constante et exceptions=0 — un cycle lent
-            // produirait des LayoutUpdated réguliers sur TOUTE
-            // la fenêtre, y compris la dernière seconde. On
-            // laisse donc 500 ms d'établissement (journalisées,
-            // non assertées), puis on exige 0 LayoutUpdated sur
-            // les 1500 ms restantes : le garde attrape toujours
-            // un cycle, il ne masque que l'établissement borné.
-            await ctx.PomperAsync();
-            // Établissement jusqu'à constance (triage round 5,
-            // L5F-04 « couleur ouverte » 25 -> 27) : l'ouverture
-            // couleur enchaîne ses layouts bornés sur plus de
-            // 500 ms (PopupRoot, palette différée Input, suivi
-            // Background), puis le compteur reste constant
-            // (fenêtre suivante 29 -> 29) — établissement lent,
-            // pas cycle. On attend 750 ms sans LayoutUpdated
-            // (plafond 4000 ms journalisé) ; un cycle lent
-            // (~750 ms) ne peut pas produire 750 ms de
-            // constance puis 1500 ms assertées sans se trahir.
-            int avantEtablissement = layouts;
-            int dernierVu = layouts;
-            int constantDepuisMs = 0;
-            int ecouleMs = 0;
-            while (constantDepuisMs < 750 && ecouleMs < 4000)
-            {
-                await ctx.AttendreAsync(100);
-                ecouleMs += 100;
-                if (layouts == dernierVu) constantDepuisMs += 100;
-                else { dernierVu = layouts; constantDepuisMs = 0; }
-            }
-            int avant = layouts;
-            ctx.Journal(
-                $"L5F-04 {etiquette} : établissement {ecouleMs} ms = {avant - avantEtablissement} LayoutUpdated (borné, non asserté)");
-            await ctx.AttendreAsync(1500);
-            Exiger(layouts == avant,
-                $"{etiquette} : LayoutUpdated {avant} -> {layouts} sur les 1500 dernières ms à taille constante (boucle de layout).");
-            Etape(etiquette);
-        }
-
+        // Parties et popups d'abord : le filet stabilité
+        // ci-dessous signe la géométrie de ces éléments à
+        // chaque passe de layout.
         Button? btnRecherche = Lot5FAide.Partie<Button>(rtb, "PART_BtnRecherche");
         StackPanel? panneauBarre = Lot5FAide.Partie<StackPanel>(rtb, "PART_ToolbarPanel");
-        if (panneauBarre != null) panneauBarre.SizeChanged += (s, e) => tailles++;
         Button? btnCouleur = Lot5FAide.Partie<Button>(rtb, "PART_BtnCouleurTexte");
         Button? hamburger = Lot5FAide.Partie<Button>(rtb, "PART_HamburgerBtn");
         StackPanel? debordement = Lot5FAide.Partie<StackPanel>(rtb, "PART_OverflowPanel");
@@ -536,6 +476,7 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         Popup? popupCouleur = TxtAide.Champ<Popup>(rtb, "_popupCouleurTexte");
         Controls.TextBox? champ = TxtAide.Champ<Controls.TextBox>(rtb, "_champRecherche");
         ColorPickerCustom? picker = TxtAide.Champ<ColorPickerCustom>(rtb, "_pickerCouleurTexte");
+        Popup? popupPalette = picker == null ? null : TxtAide.Champ<Popup>(picker, "_popup");
         Rectangle? barreCouleur = Lot5FAide.Partie<Rectangle>(rtb, "PART_BarreCouleurTexte");
         RichTextBox? interne = TxtAide.BoiteInterne(rtb);
         Exiger(btnRecherche != null && btnCouleur != null && hamburger != null && debordement != null
@@ -548,6 +489,116 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
         {
             ctx.Verifier(false, string.Join(" | ", fautes));
             return;
+        }
+
+        // Filet stabilité (gel L5F-04 round 2 ; passes réelles
+        // triage run 507d5b1) : LayoutUpdated est levé par le
+        // LayoutManager à tous les abonnés du Dispatcher
+        // après chaque passe de layout, y compris les passes
+        // du clignotement du caret natif d'un TextBox
+        // focalisé. Fenêtres couleur du run 507d5b1 :
+        // LayoutUpdated 27 -> 29 puis 30 -> 32 sur 1500 ms à
+        // taille constante (~1/750 ms) — la palette ouverte
+        // focalise le champ Hex natif
+        // (ColorPickerCustom.Popup_Opened ->
+        // UiaHelper.FocaliserPopupDiffere(_hexBox)) et son
+        // caret clignote ; aucun minuteur périodique
+        // n'existe dans notre chemin popup (suivi
+        // PopupFollowHelper réactif + gel anti-boucle,
+        // focus différé one-shot, minuteur copie 1,2 s non
+        // démarré ici). Le filet compte donc les passes
+        // RÉELLES : celles où la signature géométrique
+        // (tailles désirées/réelles, offsets des popups,
+        // position du contrôle) change d'une passe à
+        // l'autre. Un vrai cycle (suivi qui oscille,
+        // débordement qui rebascule, InvalidateMeasure en
+        // boucle) change la signature ou fait exploser le
+        // compteur brut ; le caret natif ne change ni l'un
+        // ni l'autre. Le témoin caret en fin de scénario
+        // prouve le rythme brut sans nos popups.
+        int layouts = 0;
+        int passesReelles = 0;
+        int tailles = 0;
+        (double, double, double, double, double, double, int,
+         bool, double, double, double, double,
+         bool, double, double, double, double,
+         double, double) derniereSignature = default;
+        bool signatureInitialisee = false;
+        (double, double, double, double, double, double, int,
+         bool, double, double, double, double,
+         bool, double, double, double, double,
+         double, double) SignatureLayout()
+        {
+            double posX = -9999, posY = -9999;
+            try
+            {
+                Point position = rtb.TranslatePoint(new Point(0, 0), ctx.Zone);
+                posX = position.X; posY = position.Y;
+            }
+            catch { /* déconnecté : sentinelle stable */ }
+            FrameworkElement? contenuCouleur = popupCouleur.Child as FrameworkElement;
+            FrameworkElement? contenuPalette = popupPalette?.Child as FrameworkElement;
+            return (
+                rtb.ActualWidth, rtb.ActualHeight,
+                rtb.DesiredSize.Width, rtb.DesiredSize.Height,
+                panneauBarre?.ActualWidth ?? -1, panneauBarre?.ActualHeight ?? -1,
+                panneauBarre?.Children.Count ?? -1,
+                popupCouleur.IsOpen, popupCouleur.HorizontalOffset, popupCouleur.VerticalOffset,
+                contenuCouleur?.ActualWidth ?? -1, contenuCouleur?.ActualHeight ?? -1,
+                popupPalette?.IsOpen ?? false,
+                popupPalette?.HorizontalOffset ?? 0, popupPalette?.VerticalOffset ?? 0,
+                contenuPalette?.ActualWidth ?? -1, contenuPalette?.ActualHeight ?? -1,
+                posX, posY);
+        }
+        rtb.LayoutUpdated += (s, e) =>
+        {
+            layouts++;
+            var signature = SignatureLayout();
+            if (!signatureInitialisee || signature != derniereSignature)
+            {
+                if (signatureInitialisee) passesReelles++;
+                derniereSignature = signature;
+                signatureInitialisee = true;
+            }
+        };
+        if (panneauBarre != null) panneauBarre.SizeChanged += (s, e) => tailles++;
+        void Etape(string nom) => ctx.Journal(
+            $"L5F-04 {nom} : layout={layouts} reelles={passesReelles} taille={tailles} exceptions={exceptionsDispatcher}");
+        async Task VerifierStabilite(string etiquette)
+        {
+            // Établissement jusqu'à constance des passes
+            // réelles (750 ms sans passe réelle, plafond
+            // 4000 ms journalisé) : l'ouverture des popups
+            // enchaîne des passes réelles bornées (PopupRoot,
+            // palette différée Input, suivi Background) ; un
+            // cycle lent réel ne peut pas produire 750 ms de
+            // constance géométrique puis 1500 ms assertées
+            // sans se trahir. Les passes du caret natif
+            // (signature inchangée) ne réarment pas
+            // l'établissement.
+            await ctx.PomperAsync();
+            int reellesAvantEtablissement = passesReelles;
+            int dernierVu = passesReelles;
+            int constantDepuisMs = 0;
+            int ecouleMs = 0;
+            while (constantDepuisMs < 750 && ecouleMs < 4000)
+            {
+                await ctx.AttendreAsync(100);
+                ecouleMs += 100;
+                if (passesReelles == dernierVu) constantDepuisMs += 100;
+                else { dernierVu = passesReelles; constantDepuisMs = 0; }
+            }
+            int reellesAvant = passesReelles;
+            int brutAvant = layouts;
+            object? focusActuel = System.Windows.Input.Keyboard.FocusedElement;
+            ctx.Journal(
+                $"L5F-04 {etiquette} : établissement {ecouleMs} ms = {reellesAvant - reellesAvantEtablissement} passes réelles (borné, non asserté) ; focus={(focusActuel == null ? "(null)" : focusActuel.GetType().Name)}");
+            await ctx.AttendreAsync(1500);
+            Exiger(passesReelles == reellesAvant,
+                $"{etiquette} : passes de layout réelles {reellesAvant} -> {passesReelles} sur les 1500 dernières ms à géométrie constante (boucle de layout).");
+            Exiger(layouts - brutAvant <= 20,
+                $"{etiquette} : LayoutUpdated bruts {brutAvant} -> {layouts} sur 1500 ms (> 20 : boucle de layout rapide ; le caret natif reste à quelques passes).");
+            Etape(etiquette);
         }
 
         // Stabilité à 900 px avant toute popup (gel L5F-04
@@ -638,6 +689,33 @@ public sealed class L5f04PopupsAncrees : ScenarioBase
             "Couleur fermée : sélection non réduite (la couleur appliquée doit se voir sans le bleu de sélection)");
 
         Etape("couleur terminée");
+
+        // Témoin caret natif (triage run 507d5b1, L5F-04) :
+        // un TextBox natif nu focalisé, aucune popup de la
+        // bibliothèque ouverte. Si le rythme brut
+        // LayoutUpdated des fenêtres couleur (~2/1500 ms)
+        // existe aussi ici, la source est le clignotement
+        // du caret natif du champ Hex focalisé par la
+        // palette, pas un cycle de notre code. Le filet
+        // exige 0 passe réelle pendant le témoin, quel que
+        // soit le rythme brut de la machine (CaretBlinkRate
+        // configurable).
+        var temoinCaret = new Controls.TextBox { Width = 160, Height = 24, Text = "témoin" };
+        ctx.Zone.Children.Add(temoinCaret);
+        temoinCaret.Focus();
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(300);
+        int brutTemoinAvant = layouts;
+        int reellesTemoinAvant = passesReelles;
+        await ctx.AttendreAsync(1500);
+        object? focusTemoin = System.Windows.Input.Keyboard.FocusedElement;
+        ctx.Journal(
+            $"L5F-04 témoin caret natif : LayoutUpdated bruts {layouts - brutTemoinAvant} / 1500 ms, passes réelles {passesReelles - reellesTemoinAvant}, focus={(focusTemoin == null ? "(null)" : focusTemoin.GetType().Name)} (TextBox nu, aucune popup)");
+        Exiger(passesReelles == reellesTemoinAvant,
+            "Témoin caret : passes réelles pendant le clignotement du caret natif (la signature géométrique ne doit pas bouger).");
+        ctx.Zone.Children.Remove(temoinCaret);
+        await ctx.PomperAsync();
+
         ctx.Zone.Dispatcher.UnhandledException -= CompterException;
         Exiger(exceptionsDispatcher == 0,
             $"Exceptions Dispatcher pendant le scénario : {exceptionsDispatcher}, attendu 0 (boucle layout/popup).");

@@ -152,7 +152,7 @@ public static class TestsDataHelperJson
             VerifierDicosEgaux(attendu, nouveau, $"Fixture {id} : nouveau ParseData vs attendu d'avant migration");
             VerifierDicosEgaux(ancien, nouveau, $"Fixture {id} : différentiel ancien/nouveau");
             if (entree != null)
-                Cadre.Verifier(!DataHelperExtrait.CommenceParMarqueurJson(entree),
+                Cadre.Verifier(!DataHelperExtrait.CommenceCommeObjetJsonData(entree),
                     $"Fixture {id} : ne doit pas être détectée JSON");
         }
     }
@@ -178,7 +178,7 @@ public static class TestsDataHelperJson
             var morceaux = new string[nb];
             for (int j = 0; j < nb; j++) morceaux[j] = fragments[rnd.Next(fragments.Length)];
             string s = string.Concat(morceaux);
-            if (DataHelperExtrait.CommenceParMarqueurJson(s)) { sautes++; continue; }
+            if (DataHelperExtrait.CommenceCommeObjetJsonData(s)) { sautes++; continue; }
             var ancien = DataHelperExtrait.ParseDataLegacy(s);
             var nouveau = DataHelperExtrait.ParseData(s);
             VerifierDicosEgaux(ancien, nouveau, $"Fuzz legacy #{i} s=[{s}]");
@@ -198,12 +198,15 @@ public static class TestsDataHelperJson
             "k", "Groupe", "groupe", "a;b", "a=b", "=", ";", "\\", "{", "\"",
             "{\"format\"", "{\"format\":\"CustomObjectWPF.Data;v1\"",
             "{\"format\":\"CustomObjectWPF.Data", "clé été", "🔑", " x", "y ",
-            "format", "data", "CustomObjectWPF.Data;v1"
+            "format", "data", "CustomObjectWPF.Data;v1",
+            "{\"format\":1,\"data\":{\"a\":\"x", "{\"format\":x",
+            "{\"data\":{\"a\":\"b\"}}", "{\"format\":null"
         };
         string[] valeurs =
         {
             "v", "menu", "a;b=c", "C:\\path", "C:\\temp", "  Québec  ", "",
             "{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}",
+            "{\"format\":1,\"data\":{}}",
             "x;admin=oui", "\n\t", "🎉", "Drame; comédie", "\\s", "a b"
         };
         var rnd = new Random(777);
@@ -219,7 +222,7 @@ public static class TestsDataHelperJson
                 Cadre.VerifierEgal(0, dico.Count, $"Écrivain legacy #{i} : null seulement si vide");
                 continue;
             }
-            Cadre.Verifier(!DataHelperExtrait.CommenceParMarqueurJson(ser),
+            Cadre.Verifier(!DataHelperExtrait.CommenceCommeObjetJsonData(ser),
                 $"Écrivain legacy #{i} : sortie détectée JSON (interdit) : [{ser}]");
             VerifierDicosEgaux(
                 DataHelperExtrait.ParseDataLegacy(ser), DataHelperExtrait.ParseData(ser),
@@ -319,10 +322,31 @@ public static class TestsDataHelperJson
         // (acceptation compacte stricte) — avant, il tombait dans
         // l'ancien parseur et rendait des clés fantômes.
         string espace = "{\"format\" : \"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}";
-        Cadre.Verifier(DataHelperExtrait.CommenceParMarqueurJson(espace),
+        Cadre.Verifier(DataHelperExtrait.CommenceCommeObjetJsonData(espace),
             "Marqueur espacé : routé JSON (détection tolérante SEC-37)");
         Cadre.VerifierEgal(0, DataHelperExtrait.ParseData(espace).Count,
             "Marqueur espacé : rejet propre (vide), aucune clé fantôme legacy");
+        // Format non-chaîne (SEC-37, run Samuel 2026-12-05
+        // 23:47) : routé JSON dès l'objet Data détectable,
+        // rejeté en bloc — avant, le routage exigeait la
+        // chaîne du marqueur et l'ancien parseur rendait la
+        // chaîne entière comme clé (1 paire).
+        string formatNombre = "{\"format\":1,\"data\":{\"a\":\"b\"}}";
+        Cadre.Verifier(DataHelperExtrait.CommenceCommeObjetJsonData(formatNombre),
+            "Format nombre : routé JSON (objet Data détectable)");
+        Cadre.VerifierEgal(0, DataHelperExtrait.ParseData(formatNombre).Count,
+            "Format nombre : rejet en bloc (vide), aucune paire legacy");
+        // Garde legacy : une sortie de l'ancien écrivain dont
+        // la clé commence comme un objet JSON reste legacy —
+        // son premier séparateur non échappé est le « = » de
+        // la paire (preuve de non-collision du routage élargi).
+        string sortieLegacy = DataHelperExtrait.SerializeDataLegacy(
+            Dico(("{\"format\":1,\"data\":{\"a\":\"x", "y\"}}"))) !;
+        Cadre.Verifier(!DataHelperExtrait.CommenceCommeObjetJsonData(sortieLegacy),
+            "Sortie ancien écrivain JSON-shaped : pas de routage JSON (garde premier séparateur)");
+        VerifierDicosEgaux(DataHelperExtrait.ParseDataLegacy(sortieLegacy),
+            DataHelperExtrait.ParseData(sortieLegacy),
+            "Sortie ancien écrivain JSON-shaped : relecture legacy intacte");
         // Cache de parse par instance (SEC-37) : même instance de
         // chaîne = même dictionnaire mémoïsé ; SetDataValue copie
         // avant de muter, le cache de l'ancienne chaîne reste pur.
@@ -340,7 +364,7 @@ public static class TestsDataHelperJson
         // (guillemets doubles) ne correspond pas — relu en ancien
         // format, même nuance documentée.
         string simples = "{'format':'CustomObjectWPF.Data;v1','data':{'a':'b'}}";
-        Cadre.Verifier(!DataHelperExtrait.CommenceParMarqueurJson(simples),
+        Cadre.Verifier(!DataHelperExtrait.CommenceCommeObjetJsonData(simples),
             "Guillemets simples : pas de routage JSON");
         VerifierDicosEgaux(DataHelperExtrait.ParseDataLegacy(simples),
             DataHelperExtrait.ParseData(simples), "Guillemets simples : relu en ancien format");
@@ -395,6 +419,24 @@ public static class TestsDataHelperJson
             Marqueur + ",\"data\":{\"a\":" + new string('[', 10_000) + new string(']', 10_000) + "}}",
             "{ \"format\"\t:\n\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}",
             "{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"ok\":\"1\",\"n\":42}}",
+            // SEC-37 (run 2026-12-05 23:47) : format non-chaîne
+            // ou malformé — routé JSON par la détection élargie
+            // (objet Data détectable + garde legacy), rejeté en
+            // bloc ; avant, {"format":1,...} retombait en
+            // legacy et rendait la chaîne entière comme clé.
+            "{\"format\":1,\"data\":{\"a\":\"b\"}}",
+            "{\"format\":-1.5e3,\"data\":{\"a\":\"b\"}}",
+            "{\"format\":null,\"data\":{\"a\":\"b\"}}",
+            "{\"format\":true,\"data\":{\"a\":\"b\"}}",
+            "{\"format\":false,\"data\":{\"a\":\"b\"}}",
+            "{\"format\":[\"CustomObjectWPF.Data;v1\"],\"data\":{\"a\":\"b\"}}",
+            "{\"format\":{\"v\":1},\"data\":{\"a\":\"b\"}}",
+            "{\"format\":\"autre\",\"data\":{\"a\":\"b\"}}",
+            "{\"data\":{\"a\":\"b\"}}",
+            "{ \"format\" : 1 , \"data\" : {\"a\":\"b\"} }",
+            "{\"FORMAT\":null,\"data\":{\"a\":\"b\"}}",
+            "{\"format\":1}",
+            "{\"format\":}",
         };
         foreach (string h in hostiles)
         {
@@ -409,6 +451,45 @@ public static class TestsDataHelperJson
         var (reluGeant, duree) = Cadre.Chronometrer(() => DataHelperExtrait.ParseData(geantJson));
         Cadre.VerifierEgal(0, reluGeant.Count, "JSON de 2M caractères : vide (borne)");
         Cadre.Verifier(duree < 2000, $"JSON 2M rejeté vite : {duree} ms");
+    }
+
+    // ----------------------------------------------------------------
+    // Clés échappées (SEC-37, re-vérification 2026-12-06) : la
+    // détection littérale laissait \u0066ormat au parseur legacy
+    // (paires poubelle) au lieu du rejet en bloc — la détection
+    // décode maintenant les deux premières clés (borné).
+    // ----------------------------------------------------------------
+
+    public static void Test_DataJson_ClesEchappees()
+    {
+        string[] rejetes =
+        {
+            "{\"\\u0066ormat\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}",
+            "{\"\\u0064ata\":{\"a\":\"b\"},\"format\":\"CustomObjectWPF.Data;v1\"}",
+            "{\"\\u0066ormat\":1,\"data\":{\"a\":\"b\"}}",
+            "{\"autre\":1,\"\\u0064ata\":{\"a\":\"b\"}}",
+            "{\"\\u0046ormat\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}",
+            "{\"for\\u006dat\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}",
+        };
+        foreach (string h in rejetes)
+        {
+            Cadre.VerifierEgal(0, DataHelperExtrait.ParseData(h).Count,
+                $"Clé échappée rejetée en bloc : [{h}]");
+            Cadre.VerifierEgal(null, DataHelperExtrait.GetDataValue(h, "a"),
+                $"Clé échappée : GetDataValue null : [{h}]");
+        }
+        // Non-collision legacy : un nom legacy en forme d'objet
+        // JSON reste legacy (« = » avant « ; »).
+        Cadre.VerifierEgal("v", DataHelperExtrait.GetDataValue("{\"format\":x=v", "{\"format\":x"),
+            "Legacy en forme JSON : relecture legacy conservée");
+        // Clé malformée : pas de routage JSON (la clé ne se
+        // décode pas), relecture legacy comme avant — le texte
+        // entier devient une clé legacy, aucune donnée Data
+        // n'en sort.
+        Cadre.Verifier(!DataHelperExtrait.CommenceCommeObjetJsonData("{\"\\u00zz\":1}"),
+            "Échappement invalide : aucun routage JSON");
+        Cadre.VerifierEgal(null, DataHelperExtrait.GetDataValue("{\"\\u00zz\":1}", "a"),
+            "Échappement invalide : aucune donnée Data");
     }
 
     // ----------------------------------------------------------------

@@ -1445,6 +1445,19 @@ public class RichTextBoxCustom : Control
     private string _carteTexteCache = string.Empty;
     private List<SegmentTexte> _carteSegmentsCache = new();
 
+    // Cache incrémental PointerVersIndex (mandat lents
+    // 2026-12-05, TXT-05) : en rafale FindNext, résoudre
+    // chaque borne depuis le début du segment coûtait
+    // O(n²) pas de symboles sur un long Run. Le dernier
+    // pointeur résolu sert de base quand il est dans le
+    // même segment et avant l'index visé ; la clé
+    // (version de carte + instance du document) couvre
+    // éditions et remplacements de document.
+    private TextPointer? _pointeurResolu;
+    private int _indexPointeurResolu;
+    private int _versionPointeurResolu = -1;
+    private FlowDocument? _documentPointeurResolu;
+
     // ScrollViewer interne de chaque zone (editeur / apercu), trouve
     // paresseusement pour la molette (v53, C3).
     private ScrollViewer? _scrollEditeur;
@@ -1618,7 +1631,18 @@ public class RichTextBoxCustom : Control
         // tout à jour. Aucun abonnement statique : le contrôle se
         // suffit à lui-même : le gestionnaire de langue reste à
         // la vitrine.
-        Loaded += (_, _) => RefreshLangueUi();
+        Loaded += (_, _) =>
+        {
+            PlanifierRefreshLangueUi();
+            // MAX-04 (re-vérification 2026-12-06) :
+            // déchargement/rechargement sans réapplication
+            // du template — le ScrollViewer repart sans
+            // barre calculée ; re-préparer si le document
+            // affiché est gros (le saut « déjà Visible »
+            // rend l'appel gratuit en régime établi).
+            if (_innerBox != null && DocumentEstGros(_innerBox.Document))
+                PreparerBarrePourGrosDocument(_innerBox);
+        };
 
         // Garde des liens (v59, durcissement) : les liens créés par
         // le rendu Markdown portent déjà leur handler (allowlist
@@ -1663,7 +1687,15 @@ public class RichTextBoxCustom : Control
 
     private void DescendantTexte_Pasting(object sender, DataObjectPastingEventArgs e)
     {
-        if (e.Source is not Controls.TextBox) return;
+        // OriginalSource, jamais Source : AdjustEventSource
+        // remplace Source par le RichTextBoxCustom au
+        // franchissement du template (le champ de recherche
+        // n'est pas un descendant logique du contrôle), donc
+        // le test sur Source rejetait tous les collages et
+        // le plafond ne s'appliquait jamais (même famille
+        // que TPL-10, 2026-12-05). Même test que les
+        // handlers de glisser-déposer ci-dessous.
+        if (!CibleTextePlain(e.OriginalSource)) return;
         string? texte = LireTexteBrut(e.DataObject);
         if (texte == null || texte.Length > PastePolicy.MaxTextChars)
         {
@@ -1886,6 +1918,10 @@ public class RichTextBoxCustom : Control
                 DebutRemplacementPilote(_innerBox);
                 try
                 {
+                    // MAX-04 chemin Document (re-vérification
+                    // 2026-12-06) : préparer la barre avant la
+                    // pose, sinon double formatage.
+                    if (DocumentEstGros(doc)) PreparerBarrePourGrosDocument(_innerBox);
                     _innerBox.Document = doc;
                     documentRemplace = true;
                 }
@@ -2065,7 +2101,7 @@ public class RichTextBoxCustom : Control
 
     private static void OnUiLanguageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RichTextBoxCustom c) c.RefreshLangueUi();
+        if (d is RichTextBoxCustom c) c.PlanifierRefreshLangueUi();
     }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -2751,6 +2787,10 @@ public class RichTextBoxCustom : Control
         _isSyncing = true;
         try
         {
+            // Gros texte : même préparation que l'aperçu
+            // (un seul formatage au premier affichage).
+            if (texte.Length > 50000)
+                PreparerBarrePourGrosDocument(_innerBox);
             DebutRemplacementPilote(_innerBox);
             try
             {
@@ -3203,11 +3243,24 @@ public class RichTextBoxCustom : Control
 
     private void LeverTextChanged(bool texteChange = true)
     {
-        // Mise en forme seule (texteChange=false, audit
-        // 2026-12-05, équipe 3) : ni le texte ni les symboles
-        // n'ont bougé, la cartographie de recherche et la
-        // position de recherche restent valides.
-        if (texteChange) InvaliderCarteRecherche();
+        // Mise en forme seule (texteChange=false) : le texte
+        // ne bouge pas, mais les SYMBOLES bougent — appliquer
+        // Gras à une partie de Run scinde le Run
+        // (ElementEnd/ElementStart, 2 symboles par scission).
+        // La carte et le cache pointeur P1, clés sur
+        // _carteVersion, résolvaient alors des pointeurs
+        // décalés de 2 caractères par scission franchie
+        // (re-vérification 2026-12-06, P1 majeur : FindNext
+        // sélectionnait « bcde » au lieu du motif). La carte
+        // est donc invalidée aussi sur formatage seul ; les
+        // pointeurs d'occurrence restent valides (positions
+        // logiques suivies par le conteneur, indices
+        // caractères inchangés), on ré-aligne leur version
+        // pour que FindNext continue après l'occurrence
+        // formatée au lieu de la re-trouver.
+        InvaliderCarteRecherche();
+        if (!texteChange && _versionOccurrenceRecherche >= 0)
+            _versionOccurrenceRecherche = _carteVersion;
         if (!SilentUpdate.IsSilent) TextChanged?.Invoke(this, EventArgs.Empty);
         // Accessibilité (UIA) : le texte du document a changé.
         // Le TextAdaptor natif lève déjà TextPatternOnTextChanged
@@ -3430,6 +3483,11 @@ public class RichTextBoxCustom : Control
         // recherche (la source porte les marqueurs Markdown, le
         // rendu non) : la position mémorisée repart de zéro (v58).
         _positionRecherche = -1;
+        // Retour en source sur un gros texte : l'éditeur
+        // redevient visible et serait remesuré en deux
+        // passes (voir PreparerBarrePourGrosDocument).
+        if (!MarkdownPreview && _innerBox != null && (Text?.Length ?? 0) > 50000)
+            PreparerBarrePourGrosDocument(_innerBox);
         RendreApercu();
         // Bascule Source <-> Apercu : compteurs et barre de statut
         // reposes (v54, lot J — visibles et justes dans les deux
@@ -3538,6 +3596,113 @@ public class RichTextBoxCustom : Control
     // non éditables passaient inaperçus.
     private bool _apercuTronque;
 
+    // MAX-04 (2026-12-05) : ScrollViewer.MeasureOverride
+    // (sources WPF) mesure le contenu une première fois,
+    // puis, si la barre Auto devient visible, invalide et
+    // remesure à la largeur réduite — pour un RichTextBox,
+    // chaque mesure reformate tout le document. Un gros
+    // document paie donc DEUX formatages complets au
+    // premier affichage (coût dominant de MAX-04 : ~28 s
+    // de formatage sur 31 s au run du 2026-12-05). Poser
+    // la barre Visible AVANT la première mesure donne la
+    // largeur finale d'emblée : un seul formatage. Auto
+    // est restauré après le premier layout (Loaded) :
+    // gros document = barre toujours visible (remesure
+    // sur lignes en cache, même largeur), petit document
+    // = barre masquée comme avant. État stable identique,
+    // aucun changement de contrat.
+    private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite)
+    {
+        if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Auto) return;
+        // Régime établi (mandat lents 2026-12-05, TXT-02/03) :
+        // si la barre calculée est déjà visible, la largeur
+        // de formatage est déjà finale — poser Visible puis
+        // restaurer Auto ne ferait que payer deux mesures
+        // complètes de plus à chaque bascule. Le bénéfice
+        // MAX-04 ne vaut qu'à la première mesure, où la
+        // barre n'est pas encore calculée visible.
+        ScrollViewer? scroll = ReferenceEquals(boite, _previewBox)
+            ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
+            : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
+        if (scroll?.ComputedVerticalScrollBarVisibility == Visibility.Visible) return;
+        boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+            ScrollBarVisibility.Visible);
+        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
+        {
+            if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Visible) return;
+            // Restauration non aveugle (re-vérification
+            // 2026-12-06) : notre pose est un SetCurrentValue
+            // (valeur de base intacte). Si le consommateur a
+            // posé Visible en valeur de base pendant la
+            // fenêtre transitoire (SetValue local ou source
+            // de Binding), on ne l'écrase pas en Auto : un
+            // Binding est re-poussé depuis sa source, une
+            // valeur locale Visible reste.
+            var expression = BindingOperations.GetBindingExpressionBase(boite,
+                ScrollViewer.VerticalScrollBarVisibilityProperty);
+            if (expression != null) { expression.UpdateTarget(); return; }
+            if (boite.ReadLocalValue(ScrollViewer.VerticalScrollBarVisibilityProperty)
+                is ScrollBarVisibility.Visible) return;
+            boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                ScrollBarVisibility.Auto);
+        });
+    }
+
+    // Chemin Document (re-vérification 2026-12-06) : la
+    // préparation MAX-04 ne partait que des poses de
+    // texte (SyncTextToInner, aperçu) — un gros
+    // FlowDocument posé par Document (runtime ou XAML au
+    // premier affichage) payait le double formatage que
+    // le mécanisme devait supprimer. Même seuil que les
+    // chemins texte : > 200 blocs ou > 50 000 caractères
+    // estimés (parcours borné, sortie dès le seuil).
+    private static bool DocumentEstGros(FlowDocument? doc)
+    {
+        if (doc == null) return false;
+        if (doc.Blocks.Count > 200) return true;
+        long caracteres = 0;
+        return CompterCaracteresBlocs(doc.Blocks, ref caracteres);
+    }
+
+    private static bool CompterCaracteresBlocs(BlockCollection blocs, ref long caracteres)
+    {
+        foreach (Block bloc in blocs)
+        {
+            switch (bloc)
+            {
+                case Paragraph paragraphe:
+                    if (CompterCaracteresInlines(paragraphe.Inlines, ref caracteres)) return true;
+                    break;
+                case List liste:
+                    foreach (ListItem item in liste.ListItems)
+                        if (CompterCaracteresBlocs(item.Blocks, ref caracteres)) return true;
+                    break;
+                case Table tableau:
+                    foreach (TableRowGroup groupe in tableau.RowGroups)
+                        foreach (TableRow ligne in groupe.Rows)
+                            foreach (TableCell cellule in ligne.Cells)
+                                if (CompterCaracteresBlocs(cellule.Blocks, ref caracteres)) return true;
+                    break;
+                case Section section:
+                    if (CompterCaracteresBlocs(section.Blocks, ref caracteres)) return true;
+                    break;
+            }
+        }
+        return caracteres > 50000;
+    }
+
+    private static bool CompterCaracteresInlines(InlineCollection inlines, ref long caracteres)
+    {
+        foreach (Inline inline in inlines)
+        {
+            if (inline is Run run) caracteres += run.Text.Length;
+            else if (inline is LineBreak) caracteres++;
+            else if (inline is Span span && CompterCaracteresInlines(span.Inlines, ref caracteres)) return true;
+            if (caracteres > 50000) return true;
+        }
+        return false;
+    }
+
     private void RendreApercu()
     {
         if (_previewBox == null || !MarkdownPreview) return;
@@ -3586,6 +3751,10 @@ public class RichTextBoxCustom : Control
                 blocModele.SourceLength,
                 source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
         }
+        // Gros rendu : barre Visible transitoire avant la
+        // première mesure (voir PreparerBarrePourGrosDocument).
+        if (modele.Blocks.Count > 200)
+            PreparerBarrePourGrosDocument(_previewBox);
         DebutRemplacementPilote(_previewBox);
         try
         {
@@ -3670,10 +3839,18 @@ public class RichTextBoxCustom : Control
                 || Math.Abs(point.Y - _pointSourisApercu.Y) > 5)) return;
         if (_previewBox.Selection != null && !_previewBox.Selection.IsEmpty) return;
 
-        // Le clic hors du champ d'édition a normalement déjà confirmé
-        // l'édition en cours (perte de focus clavier) et re-rendu
-        // l'aperçu ; par sécurité, on confirme ici aussi, puis on
-        // refait le test de position sur le nouveau rendu.
+        // Confirmation du clic dans l'aperçu (triage run
+        // 507d5b1, TXT-04) : la perte de focus clavier vers
+        // l'aperçu ne confirme PAS — NewFocus aperçu/fenêtre/
+        // null est la signature du vol de focus WPF
+        // (réévaluation pendant les re-layouts d'ouverture,
+        // TXT-17) et EditeurBloc_LostKeyboardFocus refocalise
+        // l'éditeur. C'est donc ce gestionnaire souris qui
+        // confirme un vrai clic dans l'aperçu, puis rouvre
+        // le bloc cliqué ; un geste vers un autre contrôle
+        // focalisable confirme par la perte de focus. On
+        // confirme ici, puis on refait le test de position
+        // sur le nouveau rendu.
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
         _previewBox.UpdateLayout();
 
@@ -4944,14 +5121,42 @@ public class RichTextBoxCustom : Control
             if (index <= fin)
             {
                 int delta = index - segment.IndexDebut;
+                TextPointer? resultat;
+                int indexResultat;
                 if (segment.Symboles == segment.Texte.Length)
-                    return segment.Debut.GetPositionAtOffset(delta);
-                // Segment marqueur (audit 2026-12-05, équipe 3) :
-                // début du marqueur, ou juste après lui si
-                // l'index vise sa fin.
-                return delta <= 0
-                    ? segment.Debut
-                    : segment.Debut.GetPositionAtOffset(segment.Symboles);
+                {
+                    // Base incrémentale : le pointeur mémorisé
+                    // est dans ce segment (index entre son
+                    // début et l'index visé) et la carte n'a
+                    // pas changé — avancer depuis lui coûte
+                    // seulement le delta restant.
+                    resultat = _pointeurResolu != null
+                        && _versionPointeurResolu == _carteVersion
+                        && ReferenceEquals(_documentPointeurResolu, boite.Document)
+                        && _indexPointeurResolu >= segment.IndexDebut
+                        && _indexPointeurResolu <= index
+                        ? _pointeurResolu.GetPositionAtOffset(index - _indexPointeurResolu)
+                        : segment.Debut.GetPositionAtOffset(delta);
+                    indexResultat = index;
+                }
+                else
+                {
+                    // Segment marqueur (audit 2026-12-05, équipe 3) :
+                    // début du marqueur, ou juste après lui si
+                    // l'index vise sa fin.
+                    resultat = delta <= 0
+                        ? segment.Debut
+                        : segment.Debut.GetPositionAtOffset(segment.Symboles);
+                    indexResultat = delta <= 0 ? segment.IndexDebut : fin;
+                }
+                if (resultat != null)
+                {
+                    _pointeurResolu = resultat;
+                    _indexPointeurResolu = indexResultat;
+                    _versionPointeurResolu = _carteVersion;
+                    _documentPointeurResolu = boite.Document;
+                }
+                return resultat;
             }
             // Index dans un séparateur : début du segment suivant.
             if (candidat + 1 < segments.Count) return segments[candidat + 1].Debut;
@@ -5026,7 +5231,7 @@ public class RichTextBoxCustom : Control
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == LanguageProperty) RefreshLangueUi();
+        if (e.Property == LanguageProperty) PlanifierRefreshLangueUi();
         // Largeurs de barre dépendantes de la police héritée
         // (libellé de la bascule) : cache vidé (gel L5F-04
         // round 2).
@@ -5310,6 +5515,12 @@ public class RichTextBoxCustom : Control
                 DebutRemplacementPilote(_innerBox);
                 try
                 {
+                    // MAX-04 chemin Document (re-vérification
+                    // 2026-12-06) : Document gros posé en XAML
+                    // au premier affichage — SyncTextToInner
+                    // prendra la branche « texte égal » sans
+                    // préparer ; préparer ici, avant la pose.
+                    if (DocumentEstGros(Document)) PreparerBarrePourGrosDocument(_innerBox);
                     _innerBox.Document = Document;
                 }
                 catch (ArgumentException)
@@ -7742,6 +7953,31 @@ public class RichTextBoxCustom : Control
     // (UIA), jamais un clic déjà fait.
     private readonly Dictionary<Controls.Primitives.ToggleButton, int> _basculesEnAttente = new();
 
+    // Alignement différé « dernier gagne » (mandat lents
+    // 2026-12-05, TXT-10) : les alignements sont idempotents
+    // et s'écrasent — appliquer chaque bascule UIA d'une
+    // rafale paie une EditingCommand + unité Undo par
+    // bouton, là où seul le dernier compte. Le chemin Click
+    // réel reste synchrone (BtnAlign*_Click).
+    private TextAlignment? _alignementEnAttente;
+    private bool _alignementPlanifie;
+
+    private void PlanifierAlignement(TextAlignment alignement)
+    {
+        _alignementEnAttente = alignement;
+        if (_alignementPlanifie) return;
+        _alignementPlanifie = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            _alignementPlanifie = false;
+            if (_alignementEnAttente is TextAlignment enAttente)
+            {
+                _alignementEnAttente = null;
+                AppliquerAlignement(enAttente);
+            }
+        });
+    }
+
     private void Bascule_CheckedUnchecked(object sender, RoutedEventArgs e)
     {
         if (_majBarre || sender is not Controls.Primitives.ToggleButton bouton) return;
@@ -7762,10 +7998,10 @@ public class RichTextBoxCustom : Control
             else if (bouton == _btnSouligne) { if (impair) BasculerSouligne(); }
             else if (bouton == _btnBarre) { if (impair) BasculerBarre(); }
             else if (bouton == _btnSurligneur) { if (impair) BasculerSurligneur(); }
-            else if (bouton == _btnAlignGauche) AppliquerAlignement(TextAlignment.Left);
-            else if (bouton == _btnAlignCentre) AppliquerAlignement(TextAlignment.Center);
-            else if (bouton == _btnAlignDroite) AppliquerAlignement(TextAlignment.Right);
-            else if (bouton == _btnAlignJustifie) AppliquerAlignement(TextAlignment.Justify);
+            else if (bouton == _btnAlignGauche) PlanifierAlignement(TextAlignment.Left);
+            else if (bouton == _btnAlignCentre) PlanifierAlignement(TextAlignment.Center);
+            else if (bouton == _btnAlignDroite) PlanifierAlignement(TextAlignment.Right);
+            else if (bouton == _btnAlignJustifie) PlanifierAlignement(TextAlignment.Justify);
             else if (bouton == _btnPuces) { if (impair) BasculerPuces(); }
             else if (bouton == _btnNumeros) { if (impair) BasculerNumeros(); }
             else if (bouton == _btnBasculeApercu) { if (impair) MarkdownPreview = !MarkdownPreview; }
@@ -7882,13 +8118,36 @@ public class RichTextBoxCustom : Control
         RefreshBarreOutils();
     }
 
-    private void BtnAlignGauche_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Left);
+    // Un Click réel d'alignement purge l'alignement
+    // différé en attente (re-vérification 2026-12-06, P4) :
+    // sans purge, une bascule UIA AlignCenter planifiée
+    // (Render) écrasait un Click AlignLeft synchrone
+    // survenu entre les deux hops Render — l'action la
+    // plus récente perdait. Le compte _basculesEnAttente
+    // ne protégeait que le même bouton.
+    private void BtnAlignGauche_Click(object sender, RoutedEventArgs e)
+    {
+        _alignementEnAttente = null;
+        AppliquerAlignement(TextAlignment.Left);
+    }
 
-    private void BtnAlignCentre_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Center);
+    private void BtnAlignCentre_Click(object sender, RoutedEventArgs e)
+    {
+        _alignementEnAttente = null;
+        AppliquerAlignement(TextAlignment.Center);
+    }
 
-    private void BtnAlignDroite_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Right);
+    private void BtnAlignDroite_Click(object sender, RoutedEventArgs e)
+    {
+        _alignementEnAttente = null;
+        AppliquerAlignement(TextAlignment.Right);
+    }
 
-    private void BtnAlignJustifie_Click(object sender, RoutedEventArgs e) => AppliquerAlignement(TextAlignment.Justify);
+    private void BtnAlignJustifie_Click(object sender, RoutedEventArgs e)
+    {
+        _alignementEnAttente = null;
+        AppliquerAlignement(TextAlignment.Justify);
+    }
 
     private void BtnPuces_Click(object sender, RoutedEventArgs e) => BasculerPuces();
 
@@ -8741,6 +9000,17 @@ public class RichTextBoxCustom : Control
     private void AppliquerAlignement(TextAlignment alignement)
     {
         if (_innerBox == null || IsReadOnly) return;
+        // Déjà aligné (mandat lents 2026-12-05, TXT-10) :
+        // l'EditingCommand serait un no-op payé en unité
+        // Undo + TextChanged + invalidation. Valeur mixte
+        // (UnsetValue) ou différente : on exécute.
+        if (_innerBox.Selection.GetPropertyValue(Paragraph.TextAlignmentProperty)
+            is TextAlignment actuel && actuel == alignement)
+        {
+            _innerBox.Focus();
+            RefreshBarreOutils();
+            return;
+        }
         switch (alignement)
         {
             case TextAlignment.Center:
@@ -8874,6 +9144,9 @@ public class RichTextBoxCustom : Control
     // juste avant le prochain rendu (les lectures après
     // PomperAsync, priorité Background, voient l'état à jour).
     private bool _barreRafraichissementPlanifie;
+    // Rafraîchissement de langue coalescé (mandat lents
+    // 2026-12-05, TXT-09) : même patron Render que la barre.
+    private bool _langueUiPlanifiee;
     // États de barre périmés pendant qu'elle était masquée
     // (ShowToolbar=false) : recalculés à sa réapparition
     // (2026-12-04, round 3).
@@ -9090,6 +9363,27 @@ public class RichTextBoxCustom : Control
     // barre de statut, correcteur. Appelé au changement de
     // UiLanguage, au changement de la Language héritée et au
     // Loaded. Chaque méthode appelée garde ses champs null.
+    private void PlanifierRefreshLangueUi()
+    {
+        // Caches de la barre de statut invalidés tout de
+        // suite (re-vérification 2026-12-06, P2) : poser
+        // UiLanguage puis Text dans la même pile écrivait
+        // les compteurs dans l'ancien format jusqu'au
+        // Render. Nuller deux champs est gratuit ; le
+        // prochain RefreshStatusBar reconstruit dans la
+        // nouvelle langue. Les textes de barre d'outils
+        // (coûteux) restent différés au Render.
+        _formatStatutCache = null;
+        _texteTronqueCache = null;
+        if (_langueUiPlanifiee) return;
+        _langueUiPlanifiee = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            _langueUiPlanifiee = false;
+            RefreshLangueUi();
+        });
+    }
+
     private void RefreshLangueUi()
     {
         // Les libellés de barre changent de langue : largeurs

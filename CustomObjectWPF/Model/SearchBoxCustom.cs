@@ -1281,6 +1281,7 @@ public class SearchBoxCustom : Controls.TextBox
 
     // ---- Autocomplétion (nouveau v37) ----
     private Popup? _suggestionPopup;
+    private bool _surveillanceFocusArmee;
     private Controls.ListBox? _suggestionListBox;
 
     // Accessibilité (UIA, balayage anomalies latentes
@@ -2044,6 +2045,29 @@ public class SearchBoxCustom : Controls.TextBox
             if (_suggestionPopup?.Child is DependencyObject contenu
                 && (contenu == nouveau || (contenu is Visual visuel && visuel.IsAncestorOf(nouveau))))
                 return;
+            // Exemption popup frère (HORM-09, balayage famille
+            // 2026-12-06) : même parité native qu'AutoComplete
+            // — le focus accueilli par le Popup ouvert d'un
+            // frère ne ferme pas la liste.
+            if (PopupFocusHelper.FocusDansPopupFrere(nouveau, this))
+            {
+                // Réarmement (re-vérification 2026-12-06) :
+                // même surveillance qu'AutoComplete — la
+                // fermeture ultérieure du frère ne doit pas
+                // laisser la liste périmée ouverte.
+                if (!_surveillanceFocusArmee)
+                {
+                    _surveillanceFocusArmee = true;
+                    PopupFocusHelper.RearmerApresExemption(this, nouveau,
+                        n => n == this || IsAncestorOf(n)
+                            || (_suggestionPopup?.Child is DependencyObject c
+                                && (c == n || (c is Visual v && v.IsAncestorOf(n)))),
+                        () => IsDropDownOpen,
+                        () => SetCurrentValue(IsDropDownOpenProperty, false),
+                        () => _surveillanceFocusArmee = false);
+                }
+                return;
+            }
         }
         SetCurrentValue(IsDropDownOpenProperty, false);
     }

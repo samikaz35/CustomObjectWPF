@@ -758,6 +758,21 @@ def _template_principal(root_el, ctrl):
                     defaut = (not cle) or (ctrl in cle)
                     candidats.append((0 if defaut else 1, d))
                     break
+            else:
+                # Template nommé : Setter Value="{StaticResource K}"
+                # vers un ControlTemplate x:Key="K" du même
+                # dictionnaire (SliderCustom, TPL-02 2026-12-05 —
+                # le trigger du thème Slider échangeait le
+                # template inline, le nommé est réappliqué par un
+                # trigger du style dérivé).
+                m = re.search(r"StaticResource\s+([\w\.]+)", setter.get("Value") or "")
+                if m:
+                    for d in root_el.iter():
+                        if local_name(d.tag) == "ControlTemplate" and d.get(X_NS + "Key") == m.group(1):
+                            cle = el.get(X_NS + "Key") or ""
+                            defaut = (not cle) or (ctrl in cle)
+                            candidats.append((0 if defaut else 1, d))
+                            break
     if not candidats:
         return None
     candidats.sort(key=lambda c: c[0])

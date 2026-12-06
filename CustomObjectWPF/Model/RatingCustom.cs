@@ -796,7 +796,17 @@ public class RatingCustom : Control
         // La valeur reçue est déjà bornée et arrondie (coercition) :
         // oldValue / newValue sont les valeurs EFFECTIVES, donc
         // ValueChanged se lève une fois par changement effectif.
-        RefreshIcons();
+        // Rafraîchissement visuel coalescé (PERF-09, 2026-12-05) :
+        // en rafale de bindings (10 000 poses), RefreshIcons
+        // reposait les découpes des icônes à chaque pose alors
+        // que seul l'état final de la trame compte — le travail
+        // visuel est différé à priorité Render, fusionné par
+        // drapeau (même patron que RefreshBarreOutils du
+        // RichTextBox). L'événement ValueChanged et les levées
+        // UIA restent synchrones ; les chemins structurels
+        // (RebuildIcons, pinceaux, template) gardent le
+        // rafraîchissement immédiat.
+        PlanifierRefreshIcons();
         LeverEvenementsValeurUia(oldValue, newValue);
         if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
@@ -1371,6 +1381,22 @@ public class RatingCustom : Control
     // Recalcule les couleurs et les découpes selon la valeur affichée
     // (Value, ou la prévisualisation au survol). Appelée à chaque
     // changement de Value / couleurs / survol / template.
+    // Coalescence du rafraîchissement visuel des icônes
+    // (PERF-09, 2026-12-05) : un seul RefreshIcons par trame
+    // au plus sur les chemins valeur/survol.
+    private bool _refreshIconesPlanifie;
+
+    private void PlanifierRefreshIcons()
+    {
+        if (_refreshIconesPlanifie) return;
+        _refreshIconesPlanifie = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
+        {
+            _refreshIconesPlanifie = false;
+            RefreshIcons();
+        });
+    }
+
     private void RefreshIcons()
     {
         // Template pas encore appliqué (Value posée en XAML pendant le
@@ -1520,7 +1546,7 @@ public class RatingCustom : Control
         // SetCurrentValue : le clic met à jour la source d'un
         // Binding TwoWay sans le détruire (v54, lot H).
         if (value != Value) SetCurrentValue(ValueProperty, value);
-        else RefreshIcons();
+        else PlanifierRefreshIcons();
         e.Handled = true;
     }
 
@@ -1538,7 +1564,7 @@ public class RatingCustom : Control
         {
             _hoverValue = value;
             _isHovering = true;
-            RefreshIcons();
+            PlanifierRefreshIcons();
         }
     }
 
@@ -1553,7 +1579,7 @@ public class RatingCustom : Control
         {
             _isHovering = false;
             _hoverValue = null;
-            RefreshIcons();
+            PlanifierRefreshIcons();
         }
     }
 

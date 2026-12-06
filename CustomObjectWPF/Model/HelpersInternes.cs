@@ -1018,7 +1018,10 @@ internal sealed class ListeSuggestions : Controls.ListBox
         // Sélecteur gardé dès la construction : une
         // suggestion hostile (ToString qui lève) ne doit
         // pas casser le layout de la liste déroulante.
-        TexteAfficheGarde.MettreAJourSelecteur(this);
+        // Non levant : un constructeur ne lève jamais sur
+        // une combinaison (aucune n'est posée ici, mais le
+        // contrat différé vaut partout).
+        TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
     }
 
     /// <inheritdoc/>
@@ -1089,7 +1092,20 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     {
         ItemAutomationPeer? parReference = PeerParReference(item);
         if (parReference != null) return parReference;
-        try { return base.FindOrCreateItemAutomationPeer(item); }
+        try
+        {
+            ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
+            // Peer du stockage natif suivi par référence
+            // (re-vérification 2026-12-06) :
+            // EnfantsItemsGardes ne sondait que ce cache —
+            // un peer créé par FindItemByProperty pour un
+            // item non réalisé disparaissait de
+            // GetChildrenCore.
+            if (peerBase != null)
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
+                    new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
+            return peerBase;
+        }
         catch
         {
             if (item == null) return null!;
@@ -1280,29 +1296,11 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         _liste = (ListeSuggestions)peerListe.Owner;
     }
 
+    // Même racine que ListBoxItemCustomAutomationPeer
+    // (UIA-11/15) : nom sans base.GetNameCore().
     /// <inheritdoc/>
     protected override string GetNameCore()
-    {
-        string nomBase;
-        try { nomBase = base.GetNameCore(); }
-        catch { return ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.CheminAffichage); }
-        // Chemin d'affichage posé : le nom de base vient de
-        // GetPlainText (Content.ToString de l'item), pas du
-        // texte affiché — un item objet s'annonçait par son
-        // nom de type alors que la suggestion montre le
-        // chemin. Le texte résolu gagne quand le nom de base
-        // n'est que le ToString brut (même patron que
-        // ListBoxItemCustomAutomationPeer).
-        if (!string.IsNullOrEmpty(_liste.CheminAffichage))
-        {
-            string resolu = ComboBoxCustom.ResoudreTexteAffiche(Item, _liste.CheminAffichage);
-            if (!string.IsNullOrEmpty(resolu)
-                && (string.IsNullOrEmpty(nomBase)
-                    || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null)))
-                return resolu;
-        }
-        return nomBase;
-    }
+        => UiaHelper.NomItemGarde(_liste, Item, _liste.CheminAffichage);
 
     // Même garde LabeledBy que ListBoxItemCustom-
     // AutomationPeer (UIA-11/15) : la base compare les
@@ -1639,6 +1637,41 @@ internal static class UiaHelper
     }
 
     /// <summary>
+    /// Première occurrence ÉGALE de l'item (parité
+    /// items.IndexOf de la base) : ReferenceEquals ou
+    /// Equals gardé, premier index. Distinct de
+    /// IndexReferenceItem (référence d'abord) : la
+    /// pagination FindItemByProperty saute les doublons
+    /// égaux comme la base — avec l'index par référence,
+    /// un doublon de référence distincte n'était jamais
+    /// sauté et le même provider revenait en boucle
+    /// (re-vérification 2026-12-06).
+    /// </summary>
+    internal static int IndexEgaliteItem(ItemsControl controle, object? item)
+    {
+        if (item == null) return -1;
+        int compte;
+        try { compte = controle.Items.Count; }
+        catch { return -1; }
+        for (int i = 0; i < compte; i++)
+        {
+            object? candidat;
+            try { candidat = controle.Items[i]; }
+            catch { continue; }
+            if (ReferenceEquals(candidat, item)) return i;
+            try
+            {
+                if (candidat != null && candidat.Equals(item)) return i;
+            }
+            catch
+            {
+                // Equals hostile : item écarté du balayage.
+            }
+        }
+        return -1;
+    }
+
+    /// <summary>
     /// Position (1-based) de l'item pour PositionInSet,
     /// repli gardé du IndexOf de base. -1 si introuvable
     /// (valeur « inconnu » du contrat UIA).
@@ -1864,7 +1897,7 @@ internal static class UiaHelper
                 return null;
             if (startAfterItem.Item == null)
                 throw new InvalidOperationException("startAfter ne désigne aucun item.");
-            startIndex = IndexReferenceItem(controle, startAfterItem.Item) + 1;
+            startIndex = IndexEgaliteItem(controle, startAfterItem.Item) + 1;
             if (startIndex == 0 || startIndex == compte) return null;
         }
 
@@ -1876,8 +1909,12 @@ internal static class UiaHelper
             if (item == null) continue;
             // Doublons égaux : seule la première occurrence est
             // rendue, comme la base (items.IndexOf(items[i])
-            // == i) — ici par balayage gardé.
-            if (IndexReferenceItem(controle, item) != i) continue;
+            // == i) — ici par balayage d'égalité gardé
+            // (re-vérification 2026-12-06 : l'index par
+            // référence rendait l'index propre d'un doublon
+            // de référence distincte, jamais sauté, et le
+            // même provider revenait en boucle).
+            if (IndexEgaliteItem(controle, item) != i) continue;
 
             ItemAutomationPeer? peer;
             try { peer = trouverPeer(item); }
@@ -1895,12 +1932,25 @@ internal static class UiaHelper
                     : propertyId == AutomationElementIdentifiers.ControlTypeProperty.Id ? (int)peer.GetAutomationControlType()
                     : (peer.GetPattern(PatternInterface.SelectionItem) as ISelectionItemProvider)?.IsSelected;
             }
+            catch (ElementNotAvailableException)
+            {
+                // Peer périmé (item retiré de l'arbre) : écarté,
+                // comme la base.
+                continue;
+            }
             catch
             {
-                // Item illisible (hostile ou non disponible) :
-                // écarté, la recherche continue — jamais la
-                // valeur de l'item précédent.
-                continue;
+                // Lecture de nom/id qui lève autre chose
+                // (UIA-11/15) : l'item n'a pas de nom lisible, il
+                // est donc cherchable par nom vide — l'écarter
+                // rendait l'item hostile introuvable alors que
+                // son nom gardé est vide. Les autres propriétés
+                // gardent l'écartement (valeur inconnue, jamais
+                // la valeur de l'item précédent).
+                if (propertyId != AutomationElementIdentifiers.NameProperty.Id
+                    && propertyId != AutomationElementIdentifiers.AutomationIdProperty.Id)
+                    continue;
+                valeurActuelle = string.Empty;
             }
 
             // Un nom UIA null et un nom vide sont le même
@@ -1912,7 +1962,11 @@ internal static class UiaHelper
             if (propertyId == AutomationElementIdentifiers.NameProperty.Id
                 || propertyId == AutomationElementIdentifiers.AutomationIdProperty.Id)
             {
-                string cherche = value as string ?? string.Empty;
+                // Valeur null ou non-chaîne : aucun match
+                // (parité base, re-vérification 2026-12-06) —
+                // chercher « » rendait l'item sans nom pour
+                // une valeur que le client n'a pas demandée.
+                if (value is not string cherche) continue;
                 string actuel = valeurActuelle as string ?? string.Empty;
                 if (string.Equals(actuel, cherche, StringComparison.Ordinal))
                     return fournisseur(peer);
@@ -1945,13 +1999,207 @@ internal static class UiaHelper
     /// </summary>
     internal static string TexteVisuelGarde(DependencyObject racine)
     {
-        string? texte = PremierTexte(racine, 0);
+        // Présentateur de contenu préféré (re-vérification
+        // 2026-12-06) : la pastille de badge est une
+        // surimpression sœur du présentateur — le premier
+        // TextBlock non vide de l'arbre pouvait être le
+        // badge d'un item au texte vide, et
+        // FindItemByProperty("") échouait.
+        ContentPresenter? presentateur = PremierPresentateur(racine, 0);
+        string? texte = presentateur != null
+            ? PremierTexte(presentateur, 0)
+            : PremierTexte(racine, 0);
         return texte ?? string.Empty;
+    }
+
+    private static ContentPresenter? PremierPresentateur(DependencyObject noeud, int profondeur)
+    {
+        if (profondeur > 12) return null;
+        if (noeud is ContentPresenter presentateur) return presentateur;
+        int nombre;
+        try { nombre = VisualTreeHelper.GetChildrenCount(noeud); }
+        catch { return null; }
+        for (int i = 0; i < nombre; i++)
+        {
+            DependencyObject enfant;
+            try { enfant = VisualTreeHelper.GetChild(noeud, i); }
+            catch { continue; }
+            ContentPresenter? trouve = PremierPresentateur(enfant, profondeur + 1);
+            if (trouve != null) return trouve;
+        }
+        return null;
+    }
+
+    /// <summary>
+    /// Nom UIA gardé d'un item (UIA-11/15, racine) : calculé
+    /// SANS base.GetNameCore() d'ItemAutomationPeer — la base
+    /// passe par GetWrapper (ContainerFromItem compare les
+    /// items, Equals hostile), par le conteneur recyclable
+    /// (PrepareItemContainer exécute sélecteur de template et
+    /// convertisseurs du consommateur pendant une lecture
+    /// UIA) puis par item.ToString() sans garde : le nom d'un
+    /// item hostile dépendait de code hostile et de la
+    /// machinerie de template au lieu d'être déterministe, et
+    /// FindItemByProperty(nom vide) ne le trouvait pas.
+    /// Sources gardées seulement, dans l'ordre de la base :
+    /// AutomationProperties.Name du conteneur réalisé (par
+    /// index), texte visible du conteneur réalisé (texte
+    /// affiché : DisplayMemberPath, ItemTemplate,
+    /// ItemStringFormat déjà appliqués par le template),
+    /// sinon résolution d'affichage gardée (chemin +
+    /// ItemStringFormat, getter/ToString hostiles → vide).
+    /// Jamais null : un nom null casse la comparaison
+    /// FindItemByProperty(Name, "") côté client.
+    /// </summary>
+    internal static string NomItemGarde(ItemsControl controle, object? item, string? cheminAffichage)
+    {
+        if (item == null) return string.Empty;
+        UIElement? conteneur = ConteneurParBalayage(controle, item) as UIElement;
+        // Nom stable avec ItemTemplate (re-vérification
+        // 2026-12-06) : conteneur non réalisé, le repli
+        // DisplayMemberPath rendait un nom différent de
+        // celui du conteneur réalisé (texte du template) —
+        // le nom changeait à la réalisation. Avec un
+        // ItemTemplate ou un sélecteur consommateur, on
+        // réalise le conteneur comme la base (son
+        // FindItemByProperty réalise via le wrapper), sous
+        // garde ; le chemin DisplayMemberPath seul garde
+        // la résolution directe (même texte).
+        if (conteneur == null && TemplateItemConsommateur(controle))
+            conteneur = RealiserConteneurPourNom(controle, item);
+        if (conteneur != null)
+        {
+            string? nomPose = null;
+            try { nomPose = AutomationProperties.GetName(conteneur); }
+            catch { /* Nom posé illisible : étiquette/texte ci-dessous. */ }
+            if (!string.IsNullOrEmpty(nomPose)) return nomPose;
+            // LabeledBy avant le texte visible (ordre natif
+            // Name -> LabeledBy -> texte, re-vérification
+            // 2026-12-06 : le texte visible rendait le nom
+            // et FindItemByProperty(Name, étiquette)
+            // échouait).
+            string? etiquette = NomEtiquetteGardee(conteneur);
+            if (!string.IsNullOrEmpty(etiquette)) return etiquette;
+            string visuel = TexteVisuelGarde(conteneur);
+            if (!string.IsNullOrEmpty(visuel)) return visuel;
+        }
+        object? valeur = ComboBoxCustom.ResoudreValeurAffiche(item, cheminAffichage);
+        if (valeur == null) return string.Empty;
+        string? format = null;
+        try { format = controle.ItemStringFormat; }
+        catch { /* Format illisible : texte brut ci-dessous. */ }
+        if (!string.IsNullOrEmpty(format))
+        {
+            try { return string.Format(CultureInfo.CurrentCulture, format, valeur) ?? string.Empty; }
+            catch { /* Format invalide/hostile : texte brut ci-dessous. */ }
+        }
+        try { return RetirerMarqueursAcces(valeur.ToString() ?? string.Empty); }
+        catch { return string.Empty; }
+    }
+
+    private static bool TemplateItemConsommateur(ItemsControl controle)
+    {
+        try
+        {
+            if (controle.ItemTemplate != null) return true;
+            DataTemplateSelector? selecteur = controle.ItemTemplateSelector;
+            return selecteur != null
+                && selecteur is not SelecteurTexteAfficheGarde
+                && !TexteAfficheGarde.EstSelecteurNatif(selecteur);
+        }
+        catch { return false; }
+    }
+
+    private static UIElement? RealiserConteneurPourNom(ItemsControl controle, object item)
+    {
+        try
+        {
+            int index = IndexReferenceItem(controle, item);
+            if (index < 0) return null;
+            IItemContainerGenerator generateur = controle.ItemContainerGenerator;
+            GeneratorPosition position = generateur.GeneratorPositionFromIndex(index);
+            using (generateur.StartAt(position, GeneratorDirection.Forward, allowStartAtRealizedItem: true))
+            {
+                DependencyObject? conteneur = generateur.GenerateNext(out bool nouveau);
+                if (conteneur == null) return null;
+                if (nouveau) generateur.PrepareItemContainer(conteneur);
+                return conteneur as UIElement;
+            }
+        }
+        catch
+        {
+            // Génération hostile (template/convertisseur
+            // consommateur qui lève) : repli résolution
+            // d'affichage ci-dessous.
+            return null;
+        }
+    }
+
+    private static string? NomEtiquetteGardee(UIElement conteneur)
+    {
+        try
+        {
+            if (AutomationProperties.GetLabeledBy(conteneur) is not UIElement etiquette)
+                return null;
+            AutomationPeer? peer = EtiquetteGardee(conteneur);
+            if (peer != null)
+            {
+                try
+                {
+                    string nom = peer.GetName();
+                    if (!string.IsNullOrEmpty(nom)) return nom;
+                }
+                catch { /* Texte visible de l'étiquette ci-dessous. */ }
+            }
+            string visuel = TexteVisuelGarde(etiquette);
+            return string.IsNullOrEmpty(visuel) ? null : visuel;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // Marqueurs d'accès (_X -> X, __ -> _) : le nom natif
+    // passe par AccessText/GetPlainText qui les retire ;
+    // notre résolution DisplayMemberPath rendait le texte
+    // brut avec marqueur (re-vérification 2026-12-06).
+    internal static string RetirerMarqueursAcces(string texte)
+    {
+        if (texte.IndexOf('_') < 0) return texte;
+        var sb = new System.Text.StringBuilder(texte.Length);
+        for (int i = 0; i < texte.Length; i++)
+        {
+            if (texte[i] == '_' && i + 1 < texte.Length)
+            {
+                if (texte[i + 1] == '_') { sb.Append('_'); i++; continue; }
+                continue;
+            }
+            sb.Append(texte[i]);
+        }
+        return sb.ToString();
     }
 
     private static string? PremierTexte(DependencyObject noeud, int profondeur)
     {
         if (profondeur > 12) return null;
+        // Décorations non interactives (badge en
+        // surimpression, IsHitTestVisible=false) : jamais
+        // le nom de l'item (re-vérification 2026-12-06).
+        if (profondeur > 0 && noeud is UIElement element && !element.IsHitTestVisible)
+            return null;
+        if (noeud is AccessText acces)
+        {
+            try
+            {
+                string texte = RetirerMarqueursAcces(acces.Text ?? string.Empty);
+                if (!string.IsNullOrWhiteSpace(texte)) return texte.Trim();
+            }
+            catch
+            {
+                // AccessText illisible : on continue la marche.
+            }
+        }
         if (noeud is TextBlock bloc)
         {
             try

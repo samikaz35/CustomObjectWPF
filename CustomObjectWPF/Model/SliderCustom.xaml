@@ -30,86 +30,108 @@
          est le Thumb). -->
     <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
 
+    <!-- Template nomme (TPL-02, 2026-12-05) : le style du
+         Slider natif (Aero2) porte un Style.Trigger
+         Orientation=Vertical qui pose SON template
+         vertical natif. Notre style BasedOn herite ce
+         trigger, et un trigger bat un Setter : en vertical,
+         notre template etait remplace par le natif
+         (PART_Track devient un Track, PART_Thumb disparait,
+         les anciennes parties retombent aux defauts —
+         VerticalAlignment Stretch observe au journal). Le
+         trigger ci-dessous, dans NOTRE style, reapplique
+         notre template en vertical : a niveau de trigger
+         egal, le style derive est applique apres le style
+         de base (fusion BasedOn), donc il gagne. -->
+    <ControlTemplate x:Key="SliderCustomTemplate" TargetType="{x:Type local:SliderCustom}">
+        <!-- Ressources locales au template : les StaticResource
+             internes se résolvent ici, sans dépendre de la
+             recherche différée entre dictionnaires fusionnés
+             (échec designer XDG0066). -->
+        <ControlTemplate.Resources>
+            <ControlTemplate x:Key="SliderThumbTemplate" TargetType="Thumb">
+                <Border Background="{Binding ThumbBrush, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
+                        BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
+                        BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
+                        Width="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
+                        Height="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}">
+                    <Border.CornerRadius>
+                        <MultiBinding Converter="{StaticResource EffectiveCornerRadius}">
+                            <Binding Path="CornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:SliderCustom}}"/>
+                            <Binding Path="ThumbCornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:SliderCustom}}"/>
+                        </MultiBinding>
+                    </Border.CornerRadius>
+                </Border>
+            </ControlTemplate>
+        </ControlTemplate.Resources>
+        <!-- Dimensions piste/grille posées en code
+             (AppliquerDimensionsPiste), aucun TemplateBinding
+             ici (re-vérification 2026-12-06) : le moteur de
+             propriétés notifie les dépendants (bindings)
+             APRÈS le callback d'instance — un TrackHeight
+             posé à l'exécution en vertical repoussait
+             Height=TrackHeight par-dessus le NaN du code,
+             piste effondrée en carré, course à 0. -->
+        <Grid x:Name="PART_SliderGrid" Background="Transparent">
+            <Border x:Name="PART_Track" VerticalAlignment="Center" HorizontalAlignment="Stretch"
+                    Background="{TemplateBinding TrackBrush}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}">
+                <Border.CornerRadius>
+                    <MultiBinding Converter="{StaticResource EffectiveCornerRadius}">
+                        <Binding Path="CornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                        <Binding Path="TrackCornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                    </MultiBinding>
+                </Border.CornerRadius>
+            </Border>
+            <Thumb x:Name="PART_Thumb" Template="{StaticResource SliderThumbTemplate}" Focusable="False"
+                   HorizontalAlignment="Left" VerticalAlignment="Center"/>
+        </Grid>
+        <ControlTemplate.Triggers>
+            <!-- Vertical : la piste devient une colonne, la
+                 pastille part du bas (PositionThumb pose
+                 la marge basse).
+                 Binding en Setter de trigger (v59,
+                 TPL-02, rounds 3-5) : l'expression est
+                 créée par StyleHelper.GetInstanceValue
+                 via ProvideValue avec (élément cible du
+                 TargetName, DP) comme cible — Self
+                 désigne donc PART_Track/PART_SliderGrid
+                 (aucune propriété TrackHeight/ThumbSize,
+                 largeur NaN, prouvé round 4) et
+                 TemplatedParent ne résout pas non plus
+                 vers le contrôle dans ce chemin
+                 (NaN round 3). AncestorType remonte la
+                 chaîne de parents jusqu'au SliderCustom,
+                 comme les liaisons du sous-template de
+                 la pastille ci-dessus. -->
+            <!-- Dimensions (Width/Height de la piste,
+                 MinWidth/MinHeight de la grille) posées
+                 en code par AppliquerDimensionsPiste
+                 (TPL-02, round 5) : un Binding dans un
+                 Setter.Value de trigger ne se rattache
+                 pas de façon fiable. Le trigger ne
+                 garde que les alignements. -->
+            <Trigger Property="Orientation" Value="Vertical">
+                <Setter TargetName="PART_Track" Property="HorizontalAlignment" Value="Center"/>
+                <Setter TargetName="PART_Track" Property="VerticalAlignment" Value="Stretch"/>
+                <Setter TargetName="PART_Thumb" Property="HorizontalAlignment" Value="Center"/>
+                <Setter TargetName="PART_Thumb" Property="VerticalAlignment" Value="Bottom"/>
+            </Trigger>
+        </ControlTemplate.Triggers>
+    </ControlTemplate>
+
     <Style TargetType="{x:Type local:SliderCustom}" BasedOn="{StaticResource {x:Type Slider}}">
         <!-- Pas de MinWidth/MinHeight de style (round 5, VIE-15) : ils
-             écrasaient un Width/Height explicite du consommateur
-             (ListBox Height=80 rendu 100). La taille au dépôt vient
+             ecrasaient un Width/Height explicite du consommateur
+             (ListBox Height=80 rendu 100). La taille au depot vient
              des initializers design-time (Width/Height explicites). -->
-        <Setter Property="Template">
-            <Setter.Value>
-                <ControlTemplate TargetType="{x:Type local:SliderCustom}">
-                    <!-- Ressources locales au template : les StaticResource
-                         internes se résolvent ici, sans dépendre de la
-                         recherche différée entre dictionnaires fusionnés
-                         (échec designer XDG0066). -->
-                    <ControlTemplate.Resources>
-                        <ControlTemplate x:Key="SliderThumbTemplate" TargetType="Thumb">
-                            <Border Background="{Binding ThumbBrush, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
-                                    BorderBrush="{Binding BorderBrush, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
-                                    BorderThickness="{Binding BorderThickness, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
-                                    Width="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}"
-                                    Height="{Binding ThumbSize, RelativeSource={RelativeSource AncestorType={x:Type local:SliderCustom}}}">
-                                <Border.CornerRadius>
-                                    <MultiBinding Converter="{StaticResource EffectiveCornerRadius}">
-                                        <Binding Path="CornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:SliderCustom}}"/>
-                                        <Binding Path="ThumbCornerRadius" RelativeSource="{RelativeSource AncestorType={x:Type local:SliderCustom}}"/>
-                                    </MultiBinding>
-                                </Border.CornerRadius>
-                            </Border>
-                        </ControlTemplate>
-                    </ControlTemplate.Resources>
-                    <Grid x:Name="PART_SliderGrid" Background="Transparent"
-                          MinHeight="{TemplateBinding ThumbSize}">
-                        <Border x:Name="PART_Track" VerticalAlignment="Center" HorizontalAlignment="Stretch"
-                                Height="{TemplateBinding TrackHeight}"
-                                Background="{TemplateBinding TrackBrush}"
-                                BorderBrush="{TemplateBinding BorderBrush}"
-                                BorderThickness="{TemplateBinding BorderThickness}">
-                            <Border.CornerRadius>
-                                <MultiBinding Converter="{StaticResource EffectiveCornerRadius}">
-                                    <Binding Path="CornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                    <Binding Path="TrackCornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                </MultiBinding>
-                            </Border.CornerRadius>
-                        </Border>
-                        <Thumb x:Name="PART_Thumb" Template="{StaticResource SliderThumbTemplate}" Focusable="False"
-                               HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                    </Grid>
-                    <ControlTemplate.Triggers>
-                        <!-- Vertical : la piste devient une colonne, la
-                             pastille part du bas (PositionThumb pose
-                             la marge basse).
-                             Binding en Setter de trigger (v59,
-                             TPL-02, rounds 3-5) : l'expression est
-                             créée par StyleHelper.GetInstanceValue
-                             via ProvideValue avec (élément cible du
-                             TargetName, DP) comme cible — Self
-                             désigne donc PART_Track/PART_SliderGrid
-                             (aucune propriété TrackHeight/ThumbSize,
-                             largeur NaN, prouvé round 4) et
-                             TemplatedParent ne résout pas non plus
-                             vers le contrôle dans ce chemin
-                             (NaN round 3). AncestorType remonte la
-                             chaîne de parents jusqu'au SliderCustom,
-                             comme les liaisons du sous-template de
-                             la pastille ci-dessus. -->
-                        <!-- Dimensions (Width/Height de la piste,
-                             MinWidth/MinHeight de la grille) posées
-                             en code par AppliquerDimensionsPiste
-                             (TPL-02, round 5) : un Binding dans un
-                             Setter.Value de trigger ne se rattache
-                             pas de façon fiable. Le trigger ne
-                             garde que les alignements. -->
-                        <Trigger Property="Orientation" Value="Vertical">
-                            <Setter TargetName="PART_Track" Property="HorizontalAlignment" Value="Center"/>
-                            <Setter TargetName="PART_Track" Property="VerticalAlignment" Value="Stretch"/>
-                            <Setter TargetName="PART_Thumb" Property="HorizontalAlignment" Value="Center"/>
-                            <Setter TargetName="PART_Thumb" Property="VerticalAlignment" Value="Bottom"/>
-                        </Trigger>
-                    </ControlTemplate.Triggers>
-                </ControlTemplate>
-            </Setter.Value>
-        </Setter>
+        <Setter Property="Template" Value="{StaticResource SliderCustomTemplate}"/>
+        <Style.Triggers>
+            <Trigger Property="Orientation" Value="Vertical">
+                <Setter Property="Template" Value="{StaticResource SliderCustomTemplate}"/>
+            </Trigger>
+        </Style.Triggers>
     </Style>
 
 </ResourceDictionary>

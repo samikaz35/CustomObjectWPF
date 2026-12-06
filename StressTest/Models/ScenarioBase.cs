@@ -125,51 +125,48 @@ public sealed class ContexteScenario
 
     /// <summary>
     /// Force les cycles de nettoyage du cadre de liaison WPF
-    /// jusqu'à expiration complète, avant un comptage de fuite
-    /// (VIE-01/MAX-07, 2026-12-05).
+    /// avant un comptage de fuite (VIE-01/MAX-07, 2026-12-05).
     ///
-    /// Chaîne prouvée par les sources WPF (ViewManager.cs,
-    /// CleanupHelper.cs, DataBindEngine.cs) : pour une
-    /// collection qui n'implémente pas INotifyCollectionChanged
-    /// (nos List&lt;string&gt;), ViewManager garde la ViewTable
-    /// en référence FORTE dans _inactiveViewTables avec une
-    /// expiration de InactivityThreshold = 2 cycles de purge ;
-    /// chaque purge (DataBindEngine.DoCleanup → ViewManager.
-    /// Purge) décrémente l'expiration, et toute activité sur la
-    /// vue la réarme à 2. La purge ne part que sur un tick
-    /// DispatcherTimer à priorité ContextIdle (intervalle
-    /// 400 ms) ET après un GC (GCDetector : _waitingForGC) ;
-    /// ScheduleCleanup n'est réarmé que par une nouvelle
-    /// activité de collection. Compter juste après
-    /// MemoireApresCollecte — sans pompe ContextIdle ni
-    /// réarmement — mesure donc cette rétention bornée du
-    /// cadre (dernière(s) page(s) ItemsControl, expiration
-    /// bloquée à 1) comme si c'était une fuite : exactement
-    /// le signe VIE-01 (33 = page 49 aux deux collectes,
-    /// bissection ItemsControl retentrice) et MAX-07
-    /// (1 fenêtre). Toute la famille de rétentions du chemin
-    /// ItemsControl expire sur ces mêmes cycles (ViewManager,
-    /// tâches AttachToContext en Retry du DataBindEngine,
-    /// purge WeakEventTable) : forcer les cycles jusqu'à
-    /// expiration complète tranche rétention bornée vs vraie
-    /// fuite, et la bissection VIE-01 (variante INCC exemptée
-    /// de la rétention ViewManager par construction, Combo et
-    /// List scindés) nomme le détenteur exact au prochain run
-    /// si quelque chose survit. Ce n'est pas une fuite de la
-    /// librairie :
-    /// audit complet des += de ComboBoxCustom/ListBoxCustom
-    /// (abonnements internes au graphe, ThemeChanged
-    /// équilibré Loaded/Unloaded, suivi popup fermé hors
-    /// ouverture, caches de peers à valeurs faibles) — aucun
-    /// abonnement fort vers un objet vivant.
+    /// Ce que les sources WPF prouvent (ViewManager.cs,
+    /// CleanupHelper.cs, DataBindEngine.cs, ItemCollection.cs,
+    /// WeakEventManager.cs) : ViewManager garde la ViewTable
+    /// des collections non-INCC en référence forte
+    /// (_inactiveViewTables, expiration InactivityThreshold =
+    /// 2 purges), mais la vue ne retient PAS le contrôle :
+    /// ItemCollection écoute la vue par les managers faibles
+    /// (CurrentChanged/PropertyChangedEventManager, cible en
+    /// WeakReference) et la vue écoute la collection par
+    /// CollectionChangedEventManager (faible aussi). ViewManager
+    /// retient donc collections et vues, jamais les pages —
+    /// la théorie « ViewManager retient la page » est réfutée
+    /// par les sources ET par le run 507d5b1 (variante INCC,
+    /// exemptée des tables inactives, retentrice elle aussi ;
+    /// nettoyage forcé expirant ~1 page par appel, pas
+    /// l'expiration 2→0 d'un coup).
+    ///
+    /// Reste une rétention bornée du chemin ItemsControl
+    /// (dernières pages/fenêtre, expiration graduelle sur les
+    /// cycles GC + tick ContextIdle + pompes) dont le
+    /// détenteur exact n'est pas nommé par le code : audits
+    /// complets des += de ComboBox/ListBox/Segmented/Search/
+    /// AutoComplete/TagBox et helpers (abonnements INCC liés
+    /// à l'arbre, désabonnement Unloaded symétrique vérifié
+    /// ligne par ligne, ThemeChanged équilibré, suivi popup
+    /// fermé hors ouverture, caches statiques sans élément,
+    /// timers gardés) — aucun abonnement fort vers un objet
+    /// enraciné. La discrimination rétention bornée vs vraie
+    /// fuite se fait donc par le comportement : répéter les
+    /// cycles jusqu'à stabilité (ForcerNettoyageJusquaStableAsync)
+    /// — la rétention bornée expire à 0, une vraie fuite
+    /// plafonne > 0 ; les variantes natives de la bissection
+    /// VIE-01 (ListBox/ComboBox du cadre, mêmes sources)
+    /// tranchent la parité native.
     ///
     /// Chaque ronde : (1) enregistre une collection factice
     /// neuve (ListBox + List neuve affichée puis retirée) pour
     /// réarmer ScheduleCleanup, (2) force un GC (déclenche le
     /// GCDetector), (3) pompe à ContextIdle + attend 450 ms
-    /// pour laisser le tick de nettoyage partir (purge :
-    /// expiration −1). Trois rondes font passer l'expiration
-    /// 2 → 0 : ce qui survit ensuite est une vraie fuite.
+    /// pour laisser le tick de nettoyage partir.
     /// </summary>
     public async Task ForcerNettoyageCadreAsync()
     {
@@ -186,6 +183,38 @@ public sealed class ContexteScenario
             await Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
             await AttendreAsync(450);
         }
+    }
+
+    /// <summary>
+    /// Répète ForcerNettoyageCadreAsync + collecte jusqu'à
+    /// stabilité du comptage (triage run 507d5b1, VIE-01/
+    /// VIE-16/MAX-07) : la rétention bornée du cadre expire
+    /// graduellement (~1 page par appel mesurée au journal
+    /// 507d5b1), une vraie fuite plafonne. Arrêt à 0, ou
+    /// après deux rondes consécutives au même compte > 0
+    /// (plateau = signature de fuite), ou à maxRondes.
+    /// Chaque ronde est journalisée ; retourne le compte
+    /// final, sur lequel porte le verdict de l'appelant.
+    /// </summary>
+    public async Task<int> ForcerNettoyageJusquaStableAsync(
+        Func<int> compter, int maxRondes = 6)
+    {
+        int precedent = -1;
+        int compte = compter();
+        for (int ronde = 1; ronde <= maxRondes && compte > 0; ronde++)
+        {
+            await ForcerNettoyageCadreAsync();
+            MemoireApresCollecte();
+            precedent = compte;
+            compte = compter();
+            Journal($"Nettoyage cadre ronde {ronde} : {compte} encore vivant(s)");
+            if (compte == precedent)
+            {
+                Journal("Nettoyage cadre : plateau (compte inchangé) — signature de fuite, arrêt");
+                break;
+            }
+        }
+        return compte;
     }
 
     /// <summary>

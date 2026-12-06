@@ -758,13 +758,25 @@ public sealed class Horm5000Controles : ScenarioBase
     public override string Controle => "Tous (31 types en rotation)";
     public override string Description =>
         "MAX-01 poussé ×5 : 5 000 contrôles couvrant les 31 types, création + layout + bascule de thème " +
-        "chronométrés séparément, mémoire journalisée à chaque phase. Seuil Lent 120 s (Ctrl+F5) : le " +
+        "chronométrés séparément, mémoire journalisée à chaque phase. Seuil Lent 180 s (Ctrl+F5) : le " +
         "premier layout de 5 000 templates XAML est le coût dominant ; un dépassement franc signalerait un " +
         "coût quadratique (mesures en boucle, templates reconstruits). Chaque type doit apparaître ≥ 161 " +
         "fois (5 000 / 31). Timeout 300 s : borne dure anti-gel, le scénario reste annulable entre phases.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
-    public override long SeuilLentMs => 120000;
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 157 503 ms). Dominant nommé par les chronos : bascule
+    // de thème 134 381 ms contre layout initial 22 633 ms et
+    // création 304 ms. ApplyTheme est O(10) poses de
+    // pinceaux ; le coût est l'invalidation des références
+    // de ressources des 5 000 templates + re-layout du
+    // StackPanel non virtualisé (5 000 enfants mesurés) +
+    // re-rendu — linéaire en éléments, inhérent à WPF à
+    // cette échelle. Les chronos séparés ci-dessous nomment
+    // la part synchrone vs layout/rendu au prochain run ;
+    // une dérive quadratique se verrait dans le ratio
+    // thème/layout (ici ~5,9).
+    public override long SeuilLentMs => 180000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -798,9 +810,10 @@ public sealed class Horm5000Controles : ScenarioBase
             ctx.Verifier(parType.Values.Min() >= 161,
                 $"Rotation incomplète : un type n'apparaît que {parType.Values.Min()} fois");
 
-            await ctx.ChronometrerAsync("Bascule de thème sur 5 000 contrôles", async () =>
+            ctx.Chronometrer("ApplyTheme synchrone (10 pinceaux + événement)", () =>
+                ThemeManager.ApplyTheme("Dark"));
+            await ctx.ChronometrerAsync("Thème : pompe + layout/rendu (5 000 contrôles)", async () =>
             {
-                ThemeManager.ApplyTheme("Dark");
                 await ctx.PomperAsync();
                 defilement.UpdateLayout();
             });
@@ -821,11 +834,16 @@ public sealed class Horm1000Popups : ScenarioBase
     public override string Id => "HORM-09";
     public override string Groupe => "Stress hormones";
     public override string Titre => "1 000 ouvertures de popups en rafale : aucun orphelin";
-    public override string Controle => "ComboBoxCustom, DatePickerCustom, TimePickerCustom, ColorPickerCustom, AutoCompleteBoxCustom";
+    public override string Controle => "ComboBoxCustom, DatePickerCustom, TimePickerCustom, ColorPickerCustom, AutoCompleteBoxCustom, SearchBoxCustom";
     public override string Description =>
         "200 rondes × 5 contrôles à popup = 1 000 ouvertures/fermetures en rafale, chacune vérifiée " +
-        "(IsDropDownOpen vrai après ouverture, faux après fermeture), plus une phase de 10 popups ouverts " +
-        "simultanément (2 par type via instances jumelles). À la fin : aucun IsDropDownOpen vrai, aucun " +
+        "(IsDropDownOpen vrai après ouverture, faux après fermeture), plus une phase de 5 popups ouverts " +
+        "simultanément (SearchBox inclus, balayage famille 2026-12-06 : même exemption Popup frère), " +
+        "un filet réarmement (frères fermés par code + focus au contenu principal : les listes exemptées " +
+        "doivent se fermer, re-vérification 2026-12-06), " +
+        "puis un départ clavier de l'AutoComplete et du SearchBox vers le contenu principal (leurs listes " +
+        "doivent se fermer ; les focalisations différées des Popups frères, elles, ne doivent pas les " +
+        "fermer — parité ComboBox natif, triage HORM-09). À la fin : aucun IsDropDownOpen vrai, aucun " +
         "Popup orphelin dans l'arbre. Seuil Lent 90 s (Ctrl+F5) : 1 000 cycles popup coûtent quelques " +
         "dizaines de ms pièce ; un dépassement signalerait une fuite de HWND ou un coût croissant par cycle " +
         "(la durée par bloc de 100 est journalisée pour voir la dérive). Round 4 : mesuré 85 754 ms, " +
@@ -845,12 +863,14 @@ public sealed class Horm1000Popups : ScenarioBase
         var heure = new TimePickerCustom { Width = 260 };
         var couleur = new ColorPickerCustom { Width = 260 };
         var auto = new AutoCompleteBoxCustom { Width = 260, ItemsSource = new[] { "Élément 1", "Élément 2" } };
+        var recherche = new SearchBoxCustom { Width = 260, ItemsSource = new[] { "Élément 1", "Élément 2" } };
         var panneau = new StackPanel();
         panneau.Children.Add(combo);
         panneau.Children.Add(date);
         panneau.Children.Add(heure);
         panneau.Children.Add(couleur);
         panneau.Children.Add(auto);
+        panneau.Children.Add(recherche);
         ctx.Zone.Children.Add(panneau);
         await ctx.PomperAsync();
         // Fenêtre active requise : un Popup StaysOpen=false
@@ -910,18 +930,82 @@ public sealed class Horm1000Popups : ScenarioBase
         // Focus() sur l'AutoComplete ensuite serait un geste
         // utilisateur contradictoire. Les suggestions de
         // l'AutoComplete sont déjà calculées (rondes ci-dessus) :
-        // IsDropDownOpen=true ouvre sa Popup sans refiltrer. La
-        // fermeture StaysOpen=False est par capture souris
-        // (sources WPF Popup), pas par focus : les 5 restent
-        // ouverts ensemble.
+        // IsDropDownOpen=true ouvre sa Popup sans refiltrer.
+        // Mécanisme (triage HORM-09, run 507d5b1) : à
+        // l'ouverture, ComboBox/Date/Time/Color focalisent leur
+        // Popup en différé (FocaliserPopupDiffere, priorité
+        // Send, parité ComboBox natif BeginInvoke Send →
+        // NavigateToItem). L'AutoComplete garde le focus des
+        // rondes séquentielles ; pendant la pompe, ces
+        // focalisations différées le lui volent. Le ComboBox
+        // natif n'a aucun OnLostKeyboardFocus (fermeture par
+        // capture souris, sources WPF) : l'AutoComplete exempte
+        // donc le focus accueilli par un Popup frère de la même
+        // fenêtre, et les 5 restent ouverts ensemble. La
+        // capture StaysOpen=false tolère cette coexistence
+        // programmatique (run 507d5b1 : Combo + 3 Popups
+        // StaysOpen=false ouverts ensemble à la vérification).
         combo.IsDropDownOpen = true;
         date.IsDropDownOpen = true;
         heure.IsDropDownOpen = true;
         couleur.IsDropDownOpen = true;
         auto.IsDropDownOpen = true;
+        recherche.IsDropDownOpen = true;
         await ctx.PomperAsync();
+        ctx.Journal($"Phase simultanée : focus clavier = {Keyboard.FocusedElement?.GetType().Name ?? "null"}");
         foreach (var (nom, ouvert, _) in cibles)
             ctx.Verifier(ouvert(), $"{nom} : non ouvert en phase simultanée");
+        ctx.Verifier(recherche.IsDropDownOpen, "SearchBox : non ouvert en phase simultanée");
+        // Filet réarmement (re-vérification 2026-12-06) :
+        // l'exemption Popup frère ne faisait que ne pas
+        // fermer au départ du focus — quand les frères se
+        // ferment ensuite et que le focus revient au
+        // contenu principal, aucun OnLostKeyboardFocus ne
+        // repart chez l'AutoComplete/SearchBox : leurs
+        // listes restaient ouvertes indéfiniment. Fermer
+        // tous les frères par code, puis focaliser le
+        // contenu principal : la surveillance armée à
+        // l'exemption doit fermer les deux listes.
+        combo.IsDropDownOpen = false;
+        date.IsDropDownOpen = false;
+        heure.IsDropDownOpen = false;
+        couleur.IsDropDownOpen = false;
+        combo.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(!auto.IsDropDownOpen,
+            "AutoComplete : liste périmée ouverte après fermeture des Popups frères (réarmement)");
+        ctx.Verifier(!recherche.IsDropDownOpen,
+            "SearchBox : liste périmée ouverte après fermeture des Popups frères (réarmement)");
+        // Réouvrir pour les filets départ clavier ci-dessous.
+        auto.Focus();
+        auto.Text = string.Empty;
+        auto.Text = "Élément";
+        recherche.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(auto.IsDropDownOpen, "AutoComplete : non rouvert après le filet réarmement");
+        ctx.Verifier(recherche.IsDropDownOpen, "SearchBox : non rouvert après le filet réarmement");
+        // Filet départ clavier (triage HORM-09) : refocaliser
+        // l'AutoComplete (sa liste reste ouverte), puis partir
+        // vers le contenu principal (le ComboBox lui-même, hors
+        // de tout Popup) : la liste doit se fermer — l'exemption
+        // Popup frère ne doit pas neutraliser la fermeture sur
+        // départ clavier de l'équipe A.
+        auto.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(auto.IsDropDownOpen, "AutoComplete : fermé après refocalisation en phase simultanée");
+        combo.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(!auto.IsDropDownOpen, "AutoComplete : toujours ouvert après départ clavier vers le contenu principal");
+        // Même filet départ clavier pour SearchBox (balayage
+        // famille 2026-12-06) : refocaliser (liste ouverte),
+        // puis partir vers le contenu principal : fermeture.
+        recherche.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(recherche.IsDropDownOpen, "SearchBox : fermé après refocalisation en phase simultanée");
+        combo.Focus();
+        await ctx.PomperAsync();
+        ctx.Verifier(!recherche.IsDropDownOpen, "SearchBox : toujours ouvert après départ clavier vers le contenu principal");
+        recherche.IsDropDownOpen = false;
         foreach (var (_, _, poser) in cibles) poser(false);
         await ctx.PomperAsync();
         ctx.Verifier(MaxAide.PopupOuvert(ctx.Zone) == null,

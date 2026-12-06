@@ -240,14 +240,56 @@ public class TabControlCustom : Controls.TabControl
     {
         base.PrepareContainerForItemOverride(element, item);
         if (element is Controls.TabItem onglet)
-            TexteAfficheGarde.PoserSelecteurEnTeteGarde(onglet);
+            TexteAfficheGarde.PoserSelecteurEnTeteGarde(onglet,
+                appliquerChemin: !ReferenceEquals(item, element));
     }
 
     /// <inheritdoc/>
     protected override void OnItemTemplateChanged(DataTemplate oldItemTemplate, DataTemplate newItemTemplate)
     {
         TexteAfficheGarde.VerifierSourceTemplate(this);
-        Items.Refresh();
+        if (string.IsNullOrEmpty(DisplayMemberPath))
+        {
+            // Base sûre DMP vide (re-vérification
+            // 2026-12-06) : CheckTemplateSource natif ne
+            // lève pas et TabControl met à jour
+            // SelectedContentTemplate — sans base, le
+            // contenu sélectionné gardait l'ancien template
+            // jusqu'au prochain changement de sélection.
+            base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate);
+        }
+        else
+        {
+            // DMP actif : la base lèverait sur notre sélecteur
+            // gardé (pas le type DisplayMember natif) ; on
+            // régénère et on réplique
+            // UpdateSelectedContentTemplate.
+            Items.Refresh();
+            MettreAJourTemplateContenuSelectionne();
+        }
+    }
+
+    // Réplique TabControl.UpdateSelectedContentTemplate
+    // (privé, sources WPF) pour le chemin DMP actif où
+    // l'appel base est unsafe : SelectedContentTemplate/
+    // Selector suivent le TabItem sélectionné ou
+    // ItemTemplate/ItemTemplateSelector.
+    private void MettreAJourTemplateContenuSelectionne()
+    {
+        DataTemplate? template;
+        DataTemplateSelector? selecteur;
+        if (SelectedItem is Controls.TabItem onglet)
+        {
+            template = onglet.ContentTemplate;
+            selecteur = onglet.ContentTemplateSelector;
+        }
+        else
+        {
+            template = ItemTemplate;
+            selecteur = ItemTemplateSelector;
+        }
+        SetCurrentValue(SelectedContentTemplateProperty, template);
+        SetCurrentValue(SelectedContentTemplateSelectorProperty, selecteur);
     }
 
     /// <inheritdoc/>
@@ -256,9 +298,21 @@ public class TabControlCustom : Controls.TabControl
         TexteAfficheGarde.VerifierSourceTemplate(this);
         // Sélecteur consommateur retiré : reposer le gardé
         // (rendu hostile gardé en permanence, TPL-05).
-        if (!TexteAfficheGarde.EchangeInterne)
-            TexteAfficheGarde.MettreAJourSelecteur(this);
-        if (!TexteAfficheGarde.EchangeInterne && ItemTemplate == null) Items.Refresh();
+        // Non levant : le callback natif
+        // OnItemTemplateSelectorChanged ne passe que par
+        // CheckTemplateSource (VerifierSourceTemplate
+        // ci-dessus, parité) — jamais par UpdateDisplay-
+        // MemberTemplateSelector. Sans ce false, poser un
+        // sélecteur consommateur après ItemStringFormat
+        // (DisplayMemberPath vide) levait ici alors que le
+        // natif tolère (le sélecteur gagne).
+        if (!TexteAfficheGarde.EchangeInternePour(this))
+            TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
+        if (!TexteAfficheGarde.EchangeInternePour(this) && ItemTemplate == null) Items.Refresh();
+        // Même trou que OnItemTemplateChanged : le sélecteur
+        // de contenu sélectionné suit le nouveau sélecteur.
+        if (!TexteAfficheGarde.EchangeInternePour(this) && !string.IsNullOrEmpty(DisplayMemberPath))
+            MettreAJourTemplateContenuSelectionne();
     }
 
     #region Dependency Properties
@@ -796,7 +850,11 @@ public class TabControlCustom : Controls.TabControl
         base.OnApplyTemplate();
         // Sélecteur gardé dès le premier template (rendu
         // hostile gardé même sans DisplayMemberPath).
-        TexteAfficheGarde.MettreAJourSelecteur(this);
+        // Non levant : ApplyTemplate part pendant Measure —
+        // une combinaison interdite déjà refusée à la pose
+        // ne doit pas relancer l'exception en non gérée
+        // pendant le layout (VAL-60).
+        TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
         // Parties du template XAML (v59, lot 5C) : contrat PART_
         // déclaré par les [TemplatePart] de la classe. La grille
         // racine (PART_RootGrid) n'est pas récupérée : aucun
@@ -1194,7 +1252,20 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     {
         ItemAutomationPeer? parReference = PeerParReference(item);
         if (parReference != null) return parReference;
-        try { return base.FindOrCreateItemAutomationPeer(item); }
+        try
+        {
+            ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
+            // Peer du stockage natif suivi par référence
+            // (re-vérification 2026-12-06) :
+            // EnfantsItemsGardes ne sondait que ce cache —
+            // un peer créé par FindItemByProperty pour un
+            // item non réalisé disparaissait de
+            // GetChildrenCore.
+            if (peerBase != null)
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
+                    new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
+            return peerBase;
+        }
         catch
         {
             if (item == null) return null!;
@@ -1387,62 +1458,38 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         _controle = (TabControlCustom)peerControle.Owner;
     }
 
+    // Nom sans base.GetNameCore() (UIA-11/15, racine, même
+    // patron que ListBoxItemCustomAutomationPeer) : la base
+    // exécute ContainerFromItem, le conteneur recyclable et
+    // Header.ToString()/item.ToString() sans garde pendant
+    // la lecture UIA. Onglet XAML : Name posé, sinon
+    // en-tête (chaîne marqueurs d'accès retirés comme la
+    // base, élément visuel par son texte visible, objet par
+    // la résolution gardée). Item brut (ItemsSource) :
+    // NomItemGarde (Name posé, texte d'en-tête affiché,
+    // DisplayMemberPath/ItemStringFormat gardés).
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        string nomBase;
-        try { nomBase = base.GetNameCore(); }
-        catch
+        if (Item is Controls.TabItem onglet)
         {
-            if (Item is Controls.TabItem onglet)
+            string? nomPose = null;
+            try { nomPose = AutomationProperties.GetName(onglet); }
+            catch { /* Nom posé illisible : en-tête ci-dessous. */ }
+            if (!string.IsNullOrEmpty(nomPose)) return RetirerMarqueursAcces(nomPose);
+            object? header = null;
+            try { header = onglet.Header; }
+            catch { /* En-tête illisible : nom vide ci-dessous. */ }
+            if (header == null) return string.Empty;
+            if (header is string texte) return RetirerMarqueursAcces(texte);
+            if (header is DependencyObject headerVisuel)
             {
-                object? header = onglet.Header;
-                if (header == null) return string.Empty;
-                return header is string texte
-                    ? RetirerMarqueursAcces(texte)
-                    : ComboBoxCustom.ResoudreTexteAffiche(header, null);
-            }
-            return ComboBoxCustom.ResoudreTexteAffiche(Item, _controle.DisplayMemberPath);
-        }
-        // ItemsSource d'objets + DisplayMemberPath : le nom de
-        // base vient de GetPlainText (Header.ToString), pas du
-        // texte affiché — l'onglet s'annonçait par le nom de
-        // type de l'objet. Le texte résolu gagne quand le nom
-        // de base n'est que le ToString brut (même patron que
-        // ListBoxItemCustomAutomationPeer) ; les onglets XAML
-        // (Item = TabItem, Header explicite) ne sont pas
-        // touchés.
-        if (Item is not Controls.TabItem && !string.IsNullOrEmpty(_controle.DisplayMemberPath))
-        {
-            string resolu = ComboBoxCustom.ResoudreTexteAffiche(Item, _controle.DisplayMemberPath);
-            if (!string.IsNullOrEmpty(resolu)
-                && (string.IsNullOrEmpty(nomBase)
-                    || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null)))
-                return resolu;
-        }
-        // Header FrameworkElement (ou ItemTemplate d'en-tête)
-        // : le nom de base n'est que le ToString brut (nom de
-        // type de l'élément ou de l'objet) alors que l'écran
-        // montre le libellé de l'en-tête. Repli : premier
-        // texte visible de l'en-tête (le conteneur TabItem ne
-        // contient que l'en-tête, le contenu vit dans
-        // SelectedContentHost).
-        if (Item is not string
-            && (string.IsNullOrEmpty(nomBase)
-                || nomBase == ComboBoxCustom.ResoudreTexteAffiche(Item, null)))
-        {
-            DependencyObject? source = null;
-            if (Item is Controls.TabItem onglet && onglet.Header is DependencyObject headerVisuel)
-                source = headerVisuel;
-            else if (UiaHelper.ConteneurParBalayage(_controle, Item) is { } conteneur)
-                source = conteneur;
-            if (source != null)
-            {
-                string visuel = UiaHelper.TexteVisuelGarde(source);
+                string visuel = UiaHelper.TexteVisuelGarde(headerVisuel);
                 if (!string.IsNullOrEmpty(visuel)) return visuel;
             }
+            return ComboBoxCustom.ResoudreTexteAffiche(header, null);
         }
-        return nomBase;
+        return UiaHelper.NomItemGarde(_controle, Item, _controle.DisplayMemberPath);
     }
 
     // Même garde LabeledBy que ListBoxItemCustom-

@@ -67,6 +67,39 @@ internal sealed class SelecteurVideAudit : DataTemplateSelector
     public override DataTemplate? SelectTemplate(object item, DependencyObject container) => null;
 }
 
+/// <summary>Sélecteur consommateur qui rend un template texte préfixé (Binding vivant).</summary>
+internal sealed class SelecteurPrefixeAudit : DataTemplateSelector
+{
+    public override DataTemplate? SelectTemplate(object item, DependencyObject container)
+    {
+        var texte = new FrameworkElementFactory(typeof(TextBlock));
+        texte.SetBinding(TextBlock.TextProperty,
+            new System.Windows.Data.Binding("Nom") { StringFormat = "SEL:{0}" });
+        var template = new DataTemplate { VisualTree = texte };
+        template.Seal();
+        return template;
+    }
+}
+
+/// <summary>Source Binding pour ItemTemplateSelector (null au départ).</summary>
+internal sealed class SourceSelecteurAudit : INotifyPropertyChanged
+{
+    private DataTemplateSelector? _sel;
+    public DataTemplateSelector? Sel
+    {
+        get => _sel;
+        set
+        {
+            if (!ReferenceEquals(_sel, value))
+            {
+                _sel = value;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Sel)));
+            }
+        }
+    }
+    public event PropertyChangedEventHandler? PropertyChanged;
+}
+
 // =====================================================================
 // VAL-60 — ListBoxCustom : DisplayMemberPath gardé (L2A-02)
 // =====================================================================
@@ -84,7 +117,11 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         "ItemTemplate (local) et DisplayMemberPath + ItemTemplateSelector (deux directions, null " +
         "compris) lèvent InvalidOperationException comme le natif ; ItemTemplate + " +
         "ItemTemplateSelector et ItemTemplate de Style + DisplayMemberPath sont tolérés comme le " +
-        "natif (le template gagne).";
+        "natif (le template gagne). Après chaque refus synchrone attrapé, le layout et une " +
+        "réapplication de template ne relancent aucune exception (le natif ne lève jamais " +
+        "pendant ApplyTemplate/Measure — filet VAL-60 différé). ItemStringFormat + sélecteur " +
+        "consommateur : l'ordre sélecteur-puis-format lève comme le natif, l'ordre inverse est " +
+        "toléré (le sélecteur gagne).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -178,11 +215,46 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
             () => listeA.ItemTemplate = new DataTemplate(),
             "ListBox DisplayMemberPath + ItemTemplate");
 
-        var listeB = new ListBoxCustom { ItemTemplateSelector = new SelecteurVideAudit() };
+        var listeB = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            ItemTemplateSelector = new SelecteurVideAudit(),
+            ItemsSource = new List<object> { new ValCategorie { Id = 8, Nom = "Hotel" } },
+        };
         ctx.Zone.Children.Add(listeB);
         UiaAide.ExigerLeve<InvalidOperationException>(
             () => listeB.DisplayMemberPath = "Nom",
             "ListBox ItemTemplateSelector + DisplayMemberPath");
+        // Chemin fautif VAL-60 (journal 2026-12-05 23:33) :
+        // le refus synchrone ci-dessus laisse DisplayMemberPath
+        // stocké (le throw DP ne rollback pas) ; le layout
+        // suivant lançait OnApplyTemplate -> MettreAJourSelecteur
+        // qui relançait l'exception en non gérée pendant
+        // Measure. Le natif ne lève jamais pendant
+        // ApplyTemplate : layout + réapplication de template
+        // forcée doivent rendre sans lever, le sélecteur
+        // consommateur en place gagnant (état final natif).
+        await ctx.PomperAsync();
+        listeB.Measure(new Size(300, 100));
+        listeB.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        ctx.Verifier(listeB.ItemContainerGenerator.ContainerFromIndex(0) != null,
+            "ListBox après refus DisplayMemberPath : conteneur non généré (layout cassé par l'exception différée)");
+        List<string> textesB = ValAide.TrouverTous<TextBlock>(listeB).Select(x => x.Text).ToList();
+        ctx.Verifier(textesB.Contains("Hotel"),
+            $"ListBox après refus DisplayMemberPath : « Hotel » absent (sélecteur consommateur doit gagner), textes [{string.Join(" | ", textesB)}]");
+        listeB.Style = new Style(typeof(ListBoxCustom))
+        {
+            BasedOn = (Style)liste.FindResource(typeof(ListBoxCustom)),
+        };
+        await ctx.PomperAsync();
+        listeB.Measure(new Size(300, 100));
+        listeB.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        textesB = ValAide.TrouverTous<TextBlock>(listeB).Select(x => x.Text).ToList();
+        ctx.Verifier(textesB.Contains("Hotel"),
+            $"ListBox re-template après refus : « Hotel » absent, textes [{string.Join(" | ", textesB)}]");
 
         // ItemTemplate + ItemTemplateSelector : le natif ne
         // lève PAS (CheckTemplateAndTemplateSelector trace
@@ -213,11 +285,27 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
 
         // Direction inverse de DMP + ITS : sélecteur
         // consommateur posé APRÈS DisplayMemberPath.
-        var listeE = new ListBoxCustom { DisplayMemberPath = "Nom" };
+        var listeE = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            DisplayMemberPath = "Nom",
+            ItemsSource = new List<object> { new ValCategorie { Id = 9, Nom = "India" } },
+        };
         ctx.Zone.Children.Add(listeE);
         UiaAide.ExigerLeve<InvalidOperationException>(
             () => listeE.ItemTemplateSelector = new SelecteurVideAudit(),
             "ListBox DisplayMemberPath puis ItemTemplateSelector");
+        // Même filet différé, direction inverse : le
+        // sélecteur consommateur refusé reste stocké ; le
+        // layout rend avec lui, sans exception relancée.
+        await ctx.PomperAsync();
+        listeE.Measure(new Size(300, 100));
+        listeE.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesE = ValAide.TrouverTous<TextBlock>(listeE).Select(x => x.Text).ToList();
+        ctx.Verifier(textesE.Contains("India"),
+            $"ListBox après refus ItemTemplateSelector : « India » absent, textes [{string.Join(" | ", textesE)}]");
 
         // ItemTemplateSelector=null sous DisplayMemberPath :
         // le natif lève (CheckTemplateSource exige le
@@ -298,7 +386,136 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         List<string> textesD2 = ValAide.TrouverTous<TextBlock>(listeD).Select(t => t.Text).ToList();
         ctx.Verifier(textesD2.Contains("3"),
             $"ListBox Style-sélecteur re-pose DisplayMemberPath : « 3 » absent, textes [{string.Join(" | ", textesD2)}]");
+
+        // ItemStringFormat + sélecteur consommateur, deux
+        // ordres (parité native asymétrique) : sélecteur
+        // d'abord -> UpdateDisplayMemberTemplateSelector lève
+        // à la pose du format ; format d'abord -> poser le
+        // sélecteur ne lève pas (CheckTemplateSource ne
+        // regarde que DisplayMemberPath), le sélecteur gagne.
+        var listeI = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            ItemStringFormat = "{0} !",
+            ItemsSource = new List<object> { new ValCategorie { Id = 10, Nom = "Juliett" } },
+        };
+        ctx.Zone.Children.Add(listeI);
+        listeI.ItemTemplateSelector = new SelecteurVideAudit(); // ne doit pas lever
         await ctx.PomperAsync();
+        listeI.Measure(new Size(300, 100));
+        listeI.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesI = ValAide.TrouverTous<TextBlock>(listeI).Select(x => x.Text).ToList();
+        ctx.Verifier(textesI.Contains("Juliett"),
+            $"ListBox ItemStringFormat puis sélecteur : « Juliett » absent (sélecteur doit gagner), textes [{string.Join(" | ", textesI)}]");
+
+        var listeJ = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            ItemTemplateSelector = new SelecteurVideAudit(),
+            ItemsSource = new List<object> { new ValCategorie { Id = 11, Nom = "Kilo" } },
+        };
+        ctx.Zone.Children.Add(listeJ);
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => listeJ.ItemStringFormat = "{0} !",
+            "ListBox ItemTemplateSelector + ItemStringFormat");
+        await ctx.PomperAsync();
+        listeJ.Measure(new Size(300, 100));
+        listeJ.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesJ = ValAide.TrouverTous<TextBlock>(listeJ).Select(x => x.Text).ToList();
+        ctx.Verifier(textesJ.Contains("Kilo"),
+            $"ListBox après refus ItemStringFormat : « Kilo » absent, textes [{string.Join(" | ", textesJ)}]");
+
+        // ItemTemplate local PUIS DisplayMemberPath : le
+        // natif lève synchroniquement (CheckTemplateSource
+        // sur l'affectation du sélecteur DisplayMember) ;
+        // l'état laissé (sélecteur natif + template local)
+        // ne doit pas relancer l'exception à la
+        // réapplication du template — le template gagne.
+        var modeleK = new DataTemplate();
+        var texteK = new FrameworkElementFactory(typeof(TextBlock));
+        texteK.SetValue(TextBlock.TextProperty, "ModèleK");
+        modeleK.VisualTree = texteK;
+        modeleK.Seal();
+        var listeK = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            ItemTemplate = modeleK,
+            ItemsSource = new List<object> { new ValCategorie { Id = 12, Nom = "Lima" } },
+        };
+        ctx.Zone.Children.Add(listeK);
+        await ctx.PomperAsync();
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => listeK.DisplayMemberPath = "Nom",
+            "ListBox ItemTemplate puis DisplayMemberPath");
+        listeK.Style = new Style(typeof(ListBoxCustom))
+        {
+            BasedOn = (Style)liste.FindResource(typeof(ListBoxCustom)),
+        };
+        await ctx.PomperAsync();
+        listeK.Measure(new Size(300, 100));
+        listeK.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesK = ValAide.TrouverTous<TextBlock>(listeK).Select(x => x.Text).ToList();
+        ctx.Verifier(textesK.Contains("ModèleK"),
+            $"ListBox ItemTemplate puis DisplayMemberPath refusé, re-template : « ModèleK » absent, textes [{string.Join(" | ", textesK)}]");
+        await ctx.PomperAsync();
+
+        // Template implicite DataType (re-vérification
+        // 2026-12-06) : le sélecteur gardé toujours posé
+        // bloquait le lookup implicite de ContentPresenter
+        // (qui n'a lieu que si le sélecteur rend null) —
+        // l'item affichait ToString au lieu du template.
+        var modeleImplicite = new DataTemplate(typeof(ValCategorie));
+        var texteImplicite = new FrameworkElementFactory(typeof(TextBlock));
+        texteImplicite.SetBinding(TextBlock.TextProperty,
+            new System.Windows.Data.Binding("Nom") { StringFormat = "Film:{0}" });
+        modeleImplicite.VisualTree = texteImplicite;
+        modeleImplicite.Seal();
+        var listeImplicite = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            ItemsSource = new List<object> { new ValCategorie { Id = 21, Nom = "Implicite" } },
+        };
+        listeImplicite.Resources[new DataTemplateKey(typeof(ValCategorie))] = modeleImplicite;
+        ctx.Zone.Children.Add(listeImplicite);
+        await ctx.PomperAsync();
+        listeImplicite.Measure(new Size(300, 100));
+        listeImplicite.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesImplicite = ValAide.TrouverTous<TextBlock>(listeImplicite).Select(x => x.Text).ToList();
+        ctx.Verifier(textesImplicite.Contains("Film:Implicite"),
+            $"ListBox template implicite DataType : « Film:Implicite » absent, textes [{string.Join(" | ", textesImplicite)}]");
+
+        // Binding sur ItemTemplateSelector (re-vérification
+        // 2026-12-06) : poser le gardé par le wrapper CLR
+        // détruisait le Binding (Sel=null au départ) — le
+        // sélecteur posé ensuite par le VM restait sans
+        // effet. SetCurrentValue garde le Binding vivant.
+        var sourceSel = new SourceSelecteurAudit();
+        var listeSel = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            ItemsSource = new List<object> { new ValCategorie { Id = 22, Nom = "Lie" } },
+        };
+        listeSel.SetBinding(ItemsControl.ItemTemplateSelectorProperty,
+            new System.Windows.Data.Binding(nameof(SourceSelecteurAudit.Sel)) { Source = sourceSel });
+        ctx.Zone.Children.Add(listeSel);
+        await ctx.PomperAsync();
+        sourceSel.Sel = new SelecteurPrefixeAudit();
+        await ctx.PomperAsync();
+        listeSel.Measure(new Size(300, 100));
+        listeSel.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesSel = ValAide.TrouverTous<TextBlock>(listeSel).Select(x => x.Text).ToList();
+        ctx.Verifier(textesSel.Contains("SEL:Lie"),
+            $"ListBox Binding ItemTemplateSelector : « SEL:Lie » absent (Binding détruit ?), textes [{string.Join(" | ", textesSel)}]");
     }
 }
 
@@ -367,6 +584,81 @@ public sealed class ValTabControlDisplayMemberPathGarde : ScenarioBase
         UiaAide.ExigerLeve<InvalidOperationException>(
             () => onglets.ItemTemplate = new DataTemplate(),
             "TabControl DisplayMemberPath + ItemTemplate");
+
+        // Chemin différé VAL-60, famille TabControl : refus
+        // synchrone attrapé, puis layout — aucune exception
+        // relancée pendant ApplyTemplate/Measure, l'en-tête
+        // rend avec le sélecteur consommateur en place.
+        var ongletsB = new TabControlCustom
+        {
+            Width = 400,
+            Height = 200,
+            ItemTemplateSelector = new SelecteurVideAudit(),
+            ItemsSource = new List<object> { new ValCategorie { Id = 2, Nom = "OngletB" } },
+        };
+        ctx.Zone.Children.Add(ongletsB);
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => ongletsB.DisplayMemberPath = "Nom",
+            "TabControl ItemTemplateSelector + DisplayMemberPath");
+        await ctx.PomperAsync();
+        ongletsB.Measure(new Size(400, 200));
+        ongletsB.Arrange(new Rect(0, 0, 400, 200));
+        await ctx.PomperAsync();
+        List<string> textesB = ValAide.TrouverTous<TextBlock>(ongletsB).Select(x => x.Text).ToList();
+        ctx.Verifier(textesB.Contains("OngletB"),
+            $"TabControl après refus DisplayMemberPath : en-tête « OngletB » absent, textes [{string.Join(" | ", textesB)}]");
+
+        // TabItem explicite + DisplayMemberPath
+        // (re-vérification 2026-12-06) : le natif ignore
+        // DMP pour les en-têtes d'items TabItem — le gardé
+        // appliquait « Length » à « abc » et affichait « 3 ».
+        var ongletsC = new TabControlCustom
+        {
+            Width = 400,
+            Height = 200,
+            DisplayMemberPath = "Length",
+        };
+        ongletsC.Items.Add(new TabItem { Header = "abc", Content = new TextBlock { Text = "PageC" } });
+        ctx.Zone.Children.Add(ongletsC);
+        await ctx.PomperAsync();
+        ongletsC.Measure(new Size(400, 200));
+        ongletsC.Arrange(new Rect(0, 0, 400, 200));
+        await ctx.PomperAsync();
+        List<string> textesC = ValAide.TrouverTous<TextBlock>(ongletsC).Select(x => x.Text).ToList();
+        ctx.Verifier(textesC.Contains("abc") && !textesC.Contains("3"),
+            $"TabControl TabItem explicite : en-tête attendu « abc » (pas « 3 »), textes [{string.Join(" | ", textesC)}]");
+
+        // ItemTemplate changé à l'exécution (re-vérification
+        // 2026-12-06) : sans l'appel base,
+        // SelectedContentTemplate gardait l'ancien template
+        // jusqu'au prochain changement de sélection.
+        DataTemplate ModeleContenu(string prefixe)
+        {
+            var texte = new FrameworkElementFactory(typeof(TextBlock));
+            texte.SetBinding(TextBlock.TextProperty,
+                new System.Windows.Data.Binding("Nom") { StringFormat = prefixe + ":{0}" });
+            var modele = new DataTemplate { VisualTree = texte };
+            modele.Seal();
+            return modele;
+        }
+        var ongletsD = new TabControlCustom
+        {
+            Width = 400,
+            Height = 200,
+            ItemTemplate = ModeleContenu("A"),
+            ItemsSource = new List<object> { new ValCategorie { Id = 31, Nom = "Contenu" } },
+            SelectedIndex = 0,
+        };
+        ctx.Zone.Children.Add(ongletsD);
+        await ctx.PomperAsync();
+        List<string> textesD1 = ValAide.TrouverTous<TextBlock>(ongletsD).Select(x => x.Text).ToList();
+        ctx.Verifier(textesD1.Contains("A:Contenu"),
+            $"TabControl contenu initial : « A:Contenu » absent, textes [{string.Join(" | ", textesD1)}]");
+        ongletsD.ItemTemplate = ModeleContenu("B");
+        await ctx.PomperAsync();
+        List<string> textesD2 = ValAide.TrouverTous<TextBlock>(ongletsD).Select(x => x.Text).ToList();
+        ctx.Verifier(textesD2.Contains("B:Contenu") && !textesD2.Contains("A:Contenu"),
+            $"TabControl ItemTemplate changé : contenu attendu « B:Contenu », textes [{string.Join(" | ", textesD2)}]");
     }
 }
 
@@ -1052,6 +1344,18 @@ public sealed class SecMotDePassePlafond : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 19 838 ms). Dominant : les 3 poses géantes (200 000 x2,
+    // collage 100 000) stockent 65 536 caractères dans un
+    // SecureString — le PasswordBox natif boucle
+    // SecureString.InsertAt (PasswordTextContainer), qui
+    // re-chiffre le tampon DPAPI entier par caractère sous
+    // Windows (O(n²), parité native). Notre
+    // CreerSecureString passe en une passe depuis ce mandat ;
+    // il reste la pose interne native, inévitable (l'API
+    // PasswordBox n'a pas de poseur SecureString).
+    public override long SeuilLentMs => 25000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var pwd = new PasswordBoxCustom { Width = 300, CustomRegex = "^a+$" };
@@ -1059,8 +1363,11 @@ public sealed class SecMotDePassePlafond : ScenarioBase
         await ctx.PomperAsync();
 
         // Pose programmatique géante : tronquée, aucun lever.
-        pwd.Password = new string('a', 200_000);
-        await ctx.PomperAsync();
+        await ctx.ChronometrerAsync("Pose PasswordBox 200000", async () =>
+        {
+            pwd.Password = new string('a', 200_000);
+            await ctx.PomperAsync();
+        });
         ctx.VerifierEgal(65536, pwd.Password.Length, "Pose 200 000 : longueur stockée tronquée à 65 536");
         ctx.Verifier(!pwd.IsValid, "Pose tronquée : IsValid devrait être faux (regex non lancé sur le préfixe)");
         ctx.Verifier(pwd.IsRegexValid, "Pose tronquée : le regex reste valide (IsRegexValid vrai)");
@@ -1078,9 +1385,27 @@ public sealed class SecMotDePassePlafond : ScenarioBase
             Clipboard.SetText(new string('b', 100_000));
             interne.Focus();
             await ctx.PomperAsync();
-            ApplicationCommands.Paste.Execute(null, interne);
-            await ctx.PomperAsync();
+            await ctx.ChronometrerAsync("Collage PasswordBox 100000", async () =>
+            {
+                ApplicationCommands.Paste.Execute(null, interne);
+                await ctx.PomperAsync();
+            });
             ctx.VerifierEgal(65536, interne.Password.Length, "Collage 100 000 : tronqué à 65 536 sans exception");
+            // Lectures SecurePassword après frappe
+            // (re-vérification 2026-12-06) : la copie du
+            // champ natif est lecture seule — la copie
+            // retombait sur AppendChar O(n²) à chaque
+            // lecture. Copie en une passe : 20 lectures
+            // bornées, copies indépendantes.
+            long msLectures = ctx.Chronometrer("20 lectures SecurePassword 65536", () =>
+            {
+                for (int i = 0; i < 20; i++)
+                {
+                    using System.Security.SecureString copie = pwd.SecurePassword;
+                    if (copie.Length != 65536) throw new AnomalieException("SecurePassword : longueur inattendue");
+                }
+            });
+            ctx.Verifier(msLectures < 2000, $"20 lectures SecurePassword : {msLectures} ms, attendu < 2000 (copie une passe)");
         }
         finally
         {
@@ -1101,10 +1426,31 @@ public sealed class SecMotDePassePlafond : ScenarioBase
         var reveal = new PasswordRevealCustom { Width = 300, CustomRegex = "^a+$" };
         ctx.Zone.Children.Add(reveal);
         await ctx.PomperAsync();
-        reveal.Password = new string('a', 200_000);
-        await ctx.PomperAsync();
+        await ctx.ChronometrerAsync("Pose PasswordReveal 200000", async () =>
+        {
+            reveal.Password = new string('a', 200_000);
+            await ctx.PomperAsync();
+        });
         ctx.VerifierEgal(65536, reveal.Password.Length, "Reveal pose 200 000 : tronquée à 65 536");
         ctx.Verifier(!reveal.IsValid, "Reveal pose tronquée : IsValid devrait être faux");
+
+        // Template sans plafond Cap simulé (re-vérification
+        // 2026-12-06) : le plafond du champ révélé ne vit
+        // que dans le binding du template livré — sans lui,
+        // un collage > 65 536 stockait tronqué avec la
+        // brute perdue (validation jugée sur le préfixe,
+        // faux-valide). La longueur brute du champ est
+        // retenue : IsValid doit rester faux.
+        reveal.Password = "aaa";
+        await ctx.PomperAsync();
+        ctx.Verifier(reveal.IsValid, "Reveal sans Cap : « aaa » devrait être valide avant simulation");
+        TextBox? champReveal = ValAide.TrouverTous<TextBox>(reveal).FirstOrDefault();
+        ctx.Verifier(champReveal != null, "Reveal : champ texte interne introuvable");
+        champReveal!.MaxLength = 0;
+        champReveal.Text = new string('a', 100_000);
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(65536, reveal.Password.Length, "Reveal sans Cap : stockage tronqué à 65 536");
+        ctx.Verifier(!reveal.IsValid, "Reveal sans Cap : IsValid devrait être faux (brute 100 000 retenue, pas le préfixe)");
     }
 }
 

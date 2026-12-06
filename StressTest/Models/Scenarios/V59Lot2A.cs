@@ -370,6 +370,19 @@ public sealed class L2A04Virtualisation : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
 
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 8 546 ms). Dominant nommé par les horodatages du
+    // journal : ListBoxCustom réalisée en ~0,6 s (7
+    // conteneurs), puis ~8,1 s pour la phase ComboBox —
+    // ouverture du Popup (HWND), Refresh différé de la vue
+    // dédiée sur 5 000 items et première mesure du
+    // VirtualizingStackPanel interne. Le coût d'ouverture
+    // à grande échelle est le mandat VAL-08 en cours (gel
+    // à 50 000 items) ; le chrono ci-dessous le nomme à
+    // chaque run. La virtualisation elle-même est prouvée
+    // (7 conteneurs réalisés, borne < 200).
+    public override long SeuilLentMs => 12000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         List<string> items = Enumerable.Range(0, 5000).Select(i => "Item " + i).ToList();
@@ -394,9 +407,12 @@ public sealed class L2A04Virtualisation : ScenarioBase
         ctx.Zone.Children.Add(combo);
         await ctx.PomperAsync();
         combo.Focus();
-        combo.IsDropDownOpen = true;
-        await ctx.PomperAsync();
-        await ctx.AttendreAsync(150);
+        await ctx.ChronometrerAsync("Ouverture ComboBox (5000 items)", async () =>
+        {
+            combo.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(150);
+        });
 
         ListBox? interne = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ctx.Verifier(interne != null, "ComboBox : ListBox interne introuvable");

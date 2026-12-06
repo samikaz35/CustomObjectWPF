@@ -259,6 +259,12 @@ public sealed class Sec22CollageXamlRefuse : ScenarioBase
     public override string Id => "SEC-22";
     public override string Groupe => "Sécurité";
     public override string Titre => "Collage XAML refusé par défaut (AllowXamlPaste=false)";
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 2 007 ms). Dominant : création du RichTextBox complet +
+    // 6 cycles collage/pompe + aperçu Markdown + éditeur de
+    // bloc, sur machine lente. Les refus eux-mêmes sont
+    // bornés par les plafonds PastePolicy (aucun parse XAML).
+    public override long SeuilLentMs => 4000;
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "Presse-papiers réel : fragment XAML avec Button (instanciation si parsé) seul -> document inchangé ; " +
@@ -570,6 +576,27 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
             ctx.Journal($"1M accepté : Text {rtb.Text.Length} caractères (+{rtb.Text.Length - longueurAvant}), {dureeMega} ms");
             ctx.VerifierEgal(longueurAvant + 1_000_000, rtb.Text.Length,
                 "Texte 1M : doit coller intégralement");
+
+            // Surfaces plain secondaires (2026-12-05, famille
+            // TPL-10) : le Pasting de la partie éditable de la
+            // combo taille bouillonne jusqu'au RichTextBoxCustom,
+            // où AdjustEventSource a remplacé Source par le
+            // contrôle — le plafond lu sur e.Source ne
+            // s'appliquait jamais. Collage > plafond refusé.
+            Controls.ComboBox? comboTaille = rtb.Template.FindName("PART_ComboTaille", rtb) as Controls.ComboBox;
+            ctx.Verifier(comboTaille != null, "Combo taille introuvable");
+            comboTaille!.ApplyTemplate();
+            var champTaille = comboTaille.Template.FindName("PART_EditableTextBox", comboTaille) as Controls.TextBox;
+            ctx.Verifier(champTaille != null, "Partie éditable de la combo taille introuvable");
+            string tailleAvant = champTaille!.Text;
+            var trop = new DataObject();
+            trop.SetData(DataFormats.UnicodeText, new string('d', 1_000_001));
+            await SecEAide.PoserPressePapiersAsync(ctx, trop);
+            champTaille.Focus();
+            champTaille.Paste();
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(tailleAvant, champTaille.Text,
+                "Combo taille : collage > plafond refusé (plafond surfaces plain)");
         }
         finally
         {

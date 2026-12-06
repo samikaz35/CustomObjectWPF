@@ -1784,8 +1784,9 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
         "1 000 000 écrite mais relue vide — nuance documentée —, clé de 10 000 caractères, 100 000 paires " +
         "sous la borne) ; (b) JSON hostile (profondeur 10 000, tronqué, virgule traînante, commentaire, " +
         "valeurs nombre/null/tableau/objet rejetées en bloc sans résultat partiel, clés dupliquées exactes/" +
-        "échappées rejetées, doublons de casse/rognage dernier-gagne, clés vides ignorées, format forgé v2/" +
-        "casse/espaces dans le marqueur rejetés proprement — routage tolérant + acceptation compacte SEC-37 —, " +
+        "échappées rejetées, doublons de casse/rognage dernier-gagne, clés vides ignorées, format forgé " +
+        "v2/casse/espaces/non-chaîne (nombre, null, booléen, tableau, objet) ou manquant rejetés " +
+        "proprement — objet JSON Data détectable routé, acceptation compacte SEC-37, jamais de relecture legacy —, " +
         "BOM/préfixe rejetés, legacy mélangé au JSON sans injection) ; (c) unicode (RTL arabe/hébreu, emoji " +
         "ZWJ, graphèmes combinants, C0/C1 et NUL exacts, surrogates orphelins normalisés U+FFFD à l'écriture " +
         "JSON mais gardés en legacy) ; (d) injection par SetDataValue (valeurs et clés contenant ; = \\; \\=, " +
@@ -1926,7 +1927,27 @@ public sealed class Sec37DataHelperHostile : ScenarioBase
             Rejete("{\"format\":\"CustomObjectWPF.Data;v2\",\"data\":{\"a\":\"b\"}}", "version v2 forgée");
             Rejete("{\"format\":\"CustomObjectWPF.Data;v1 \",\"data\":{\"a\":\"b\"}}", "version avec espace final");
             Rejete("{\"format\":1,\"data\":{\"a\":\"b\"}}", "format non chaîne");
-            Rejete("{\"data\":{\"a\":\"b\"}}", "format manquant (routé legacy, a illisible)");
+            // Clés échappées (re-vérification 2026-12-06) : la
+            // détection littérale laissait \u0066ormat au
+            // parseur legacy (paires poubelle) au lieu du
+            // rejet en bloc — la détection décode les clés.
+            Rejete("{\"\\u0066ormat\":\"CustomObjectWPF.Data;v1\",\"data\":{\"groupe\":\"menu\"}}", "clé format échappée \\u0066");
+            Rejete("{\"\\u0064ata\":{\"a\":\"b\"},\"format\":\"CustomObjectWPF.Data;v1\"}", "clé data échappée en tête");
+            Rejete("{\"\\u0066ormat\":1,\"data\":{\"a\":\"b\"}}", "format échappé non chaîne");
+            Rejete("{\"autre\":1,\"\\u0064ata\":{\"a\":\"b\"}}", "data échappée en 2e clé, format manquant");
+            // Non-collision legacy : un nom legacy en forme
+            // d'objet JSON reste legacy (« = » avant « ; »).
+            DataHelper.SetData(bouton, "{\"format\":x=v");
+            ctx.VerifierEgal("v", DataHelper.GetDataValue(bouton, "{\"format\":x"),
+                "Legacy en forme JSON : relecture legacy conservée (garde = avant ;)");
+            Rejete("{\"format\":null,\"data\":{\"a\":\"b\"}}", "format null");
+            Rejete("{\"format\":true,\"data\":{\"a\":\"b\"}}", "format booléen");
+            Rejete("{\"format\":[1],\"data\":{\"a\":\"b\"}}", "format tableau");
+            Rejete("{\"format\":{\"v\":1},\"data\":{\"a\":\"b\"}}", "format objet imbriqué");
+            Rejete("{\"format\":-1.5e3,\"data\":{\"a\":\"b\"}}", "format nombre décimal");
+            Rejete("{\"format\":\"autre\",\"data\":{\"a\":\"b\"}}", "format chaîne inconnue");
+            Rejete("{ \"format\" : null , \"data\" : {\"a\":\"b\"} }", "format null espacé");
+            Rejete("{\"data\":{\"a\":\"b\"}}", "format manquant (objet Data détecté, rejeté)");
             Rejete("{\"format\":\"CustomObjectWPF.Data;v1\"}", "data manquant");
             Rejete("{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"},\"extra\":1}", "propriété racine en trop");
             Rejete("{\"format\":\"CustomObjectWPF.Data;v1\",\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}", "format en double");

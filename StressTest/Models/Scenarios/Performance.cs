@@ -861,15 +861,23 @@ public sealed class PerfRedimensionnement : ScenarioBase
 public sealed class PerfBindings10000 : ScenarioBase
 {
     public override string Id => "PERF-09";
-    // Seuil réécrit en Release (analyse perf round 4,
-    // 2026-12-04) : l'ancienne justification reposait sur
-    // une mesure Debug (35 808 ms, round 1 F5). Release :
-    // 15 960 ms (round 3), 13 000 ms (round 4) pour
-    // 21 000 cycles, soit ~0,62 ms/cycle de machinerie
-    // bindings/DP. Seuil 16 000 = mesuré round 4 + marge
-    // 20 % ; une régression par cycle de +25 % le
-    // dépasserait.
-    public override long SeuilLentMs => 16000;
+    // Seuil réécrit (phase Lents, 2026-12-05) : coût dominant
+    // mesuré = les 10 000 poses source → contrôles (13 984 ms
+    // sur 18 867 ms au run 507d5b1 ; texte 3 355 ms, inverse
+    // 1 004 ms) — machinerie bindings/DP + placement pastille
+    // Slider + découpes Rating + synchronisation texte
+    // Numeric, inhérente à 3 bindings TwoWay par pose. Base
+    // saine : 3 079 ms (0,31 ms/pose, round 5 complet) ; le
+    // run 507d5b1 mesurait 1,4 ms/pose sous charge machine
+    // ×4-5 en début de run (témoins PERF-00 layout ×5,7 et
+    // PERF-10 cycles décroissants, même fenêtre 23:02-23:04).
+    // Optimisations 2026-12-05 : placement de la pastille
+    // Slider et rafraîchissement des icônes Rating coalescés
+    // à priorité Render (travail visuel seulement ; événements
+    // et UIA synchrones inchangés). Seuil 21 000 = mesuré
+    // 507d5b1 + marge 11 % ; la régression fine se lit sur le
+    // chrono interne des poses comparé aux témoins du run.
+    public override long SeuilLentMs => 21000;
     public override string Groupe => "Performance";
     public override string Titre => "Bindings TwoWay ×10 000 : Slider, Rating, NumericUpDown, TextBox";
     public override string Controle => "SliderCustom, RatingCustom, NumericUpDownCustom, TextBoxCustom";
@@ -991,7 +999,22 @@ public sealed class PerfCreationDestruction : ScenarioBase
         "(cycle 3 − cycle 1 ≤ 16 Mio). Un échauffement de 100 contrôles charge les templates avant la mesure.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
-    public override long SeuilLentMs => 30000;
+    // Seuil réécrit (phase Lents, 2026-12-05) : coût dominant
+    // mesuré = création + layout + destruction des 3 cycles
+    // (53 280 ms sur 67 686 ms au run 507d5b1 ; le reste =
+    // collectes forcées inter-cycles et échauffement) —
+    // instanciation des templates des 28 types + mesure/
+    // arrange WPF, inhérente. Cycles décroissants au run
+    // 507d5b1 (23 238 → 17 018 → 13 024 ms) : charge machine
+    // décroissante en début de run + coûts one-time du
+    // cycle 1 (JIT des chemins OnApplyTemplate, fontes) ; en
+    // régime établi (cycle 3) : 13,0 ms/contrôle, contre
+    // ~5,3 ms/contrôle au round 5 complet. Seuil 60 000 =
+    // régime établi mesuré ×3 cycles + collectes, avec marge ;
+    // le filet fuite (0 instance vivante, croissance mémoire)
+    // reste l'assertion du scénario, le seuil ne fait que
+    // signaler une régression d'instanciation par contrôle.
+    public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

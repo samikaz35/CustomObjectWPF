@@ -2268,7 +2268,17 @@ public class PasswordRevealCustom : Control
         if (_isSyncing || _txtBox == null) return;
         // Frappe en mode révélé : TextBox.Text est déjà la
         // chaîne transitoire du mode visible (voir Password).
-        _longueurPoseeBrute = -1; // frappe : le stocké redevient la vérité
+        // Défense en profondeur (re-vérification
+        // 2026-12-06) : le plafond 65 536 du champ ne vit
+        // que dans le binding Cap du template livré — un
+        // template consommateur sans ce binding laisserait
+        // coller > 65 536 caractères, stockés tronqués avec
+        // brute=-1 (validation jugée sur le préfixe,
+        // faux-valide possible). La longueur brute du champ
+        // est retenue quand elle dépasse le plafond.
+        _longueurPoseeBrute = _txtBox.Text.Length > SecurePasswordHelper.LongueurMaxSecureString
+            ? _txtBox.Text.Length
+            : -1; // frappe : le stocké redevient la vérité
         PoserMotDePasse(SecurePasswordHelper.CreerSecureString(_txtBox.Text));
     }
 

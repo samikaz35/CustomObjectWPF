@@ -258,11 +258,32 @@ public sealed class Tpl01PariteTemplatesXaml : ScenarioBase
         carte.BadgeText = "3";
         await ctx.PomperAsync();
         ctx.VerifierEgal(3, grille!.Children.Count, "Card BadgeText=3 : enfants de PART_RootGrid");
-        Border? badge = grille.Children.OfType<Border>().FirstOrDefault(b => !ReferenceEquals(b, glow));
+        // Pastille = signature de BadgeHelper.CreateBadge
+        // (Border non cliquable portant un TextBlock). La
+        // recherche « premier Border qui n'est pas le glow »
+        // rendait le Border de contenu sans nom ajouté par
+        // la restructuration C2 (2026-12-05) : toujours
+        // Visible, donc « visible avec texte » passait
+        // trivialement et « masquée sans texte » échouait
+        // (TPL-01 — scénario fautif, librairie correcte).
+        Border? badge = grille.Children.OfType<Border>()
+            .FirstOrDefault(b => !b.IsHitTestVisible && b.Child is TextBlock);
         ctx.Verifier(badge != null && badge.Visibility == Visibility.Visible, "Card badge : pastille visible attendue");
+        ctx.VerifierEgal("3", (badge!.Child as TextBlock)?.Text,
+            "Card : texte affiché de la pastille");
+        // Contrat Badge complet (BadgeHelper.UpdateBadge) :
+        // "" = mode point (rond 12x12, texte masqué),
+        // null = aucun badge (Collapsed).
+        carte.BadgeText = "";
+        await ctx.PomperAsync();
+        ctx.Verifier(badge.Visibility == Visibility.Visible,
+            "Card BadgeText=\"\" : mode point visible attendu");
+        ctx.VerifierEgal(12.0, badge.MinWidth, "Card mode point : MinWidth 12");
+        ctx.Verifier((badge.Child as TextBlock)?.Visibility == Visibility.Collapsed,
+            "Card mode point : texte masqué");
         carte.BadgeText = null;
         await ctx.PomperAsync();
-        ctx.Verifier(badge!.Visibility == Visibility.Collapsed, "Card BadgeText=null : pastille masquée attendue");
+        ctx.Verifier(badge.Visibility == Visibility.Collapsed, "Card BadgeText=null : pastille masquée attendue");
 
         // Restylage consommateur : BasedOn le défaut, template à fond jaune
         // avec les mêmes parties -> bindings, Néon et badge doivent suivre.
@@ -841,6 +862,7 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
 
         ctx.Verifier(slider.TryFindResource(slider.GetType()) is Style && slider.Template != null, "Slider : style/template par défaut absent");
         Border? pisteSlider = ValAide.Partie<Border>(slider, "PART_Track");
+        ControlTemplate? templateHorizontal = slider.Template;
         Thumb? pastilleSlider = ValAide.Partie<Thumb>(slider, "PART_Thumb");
         ctx.Verifier(pisteSlider != null && pastilleSlider != null, "Slider : parties PART_ introuvables");
 
@@ -881,6 +903,12 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         slider.Orientation = Orientation.Vertical;
         await ctx.PomperAsync();
         slider.UpdateLayout();
+        // TPL-02 (2026-12-05) : le trigger Orientation du
+        // style Slider natif (hérité via BasedOn) échangeait
+        // notre template contre le template vertical natif.
+        // Le template doit rester LE NÔTRE (même instance).
+        ctx.Verifier(ReferenceEquals(templateHorizontal, slider.Template),
+            "Slider vertical : template échangé (trigger du thème non battu)");
         ctx.VerifierEgal(slider.TrackHeight, pisteSlider.Width, "Slider vertical : largeur piste = TrackHeight");
         ctx.VerifierEgal(VerticalAlignment.Bottom, pastilleSlider.VerticalAlignment, "Slider vertical : pastille en bas");
         // Liaison vivante (round 5) : changer TrackHeight pendant
@@ -889,6 +917,14 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         slider.TrackHeight = 10;
         await ctx.PomperAsync();
         ctx.VerifierEgal(10.0, pisteSlider.Width, "Slider vertical : largeur piste suit TrackHeight=10 (liaison vivante)");
+        // Re-vérification 2026-12-06 : les TemplateBindings
+        // du corps (Height=TrackHeight, MinHeight=ThumbSize)
+        // étaient repoussés APRÈS le callback d'instance —
+        // Height retombait à 10 en vertical, piste effondrée
+        // en carré, course à 0. La hauteur réelle doit
+        // rester étirée (~200), pas 10.
+        ctx.Verifier(pisteSlider.ActualHeight > 100,
+            $"Slider vertical TrackHeight=10 : hauteur piste {pisteSlider.ActualHeight:0}, attendu étirée (> 100), pas effondrée à 10");
         slider.TrackHeight = 6;
         await ctx.PomperAsync();
         slider.Value = 100;
@@ -906,6 +942,8 @@ public sealed class Tpl02PariteTemplatesXaml2 : ScenarioBase
         slider.Value = 50;
         await ctx.PomperAsync();
         slider.UpdateLayout();
+        ctx.Verifier(ReferenceEquals(templateHorizontal, slider.Template),
+            "Slider retour horizontal : template échangé");
         ctx.VerifierEgal(slider.TrackHeight, pisteSlider.Height, "Slider horizontal : hauteur piste = TrackHeight");
         ctx.Verifier(Math.Abs(pastilleSlider.Margin.Left - course / 2) < 2,
             $"Slider retour horizontal : marge {pastilleSlider.Margin.Left:0}, attendu ≈ {course / 2:0}");
@@ -1688,6 +1726,11 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         "WPF standard, lot 1 §8.1) : le panneau hôte du nouveau template reçoit les icônes ; style sans parties " +
         "sur Segmented : aucun crash.";
 
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 2 286 ms). Dominant : 30 pompes layout/rendu + le
+    // restylage sans BasedOn (réapplication complète des
+    // templates) sur machine lente. Aucun coût structurel.
+    public override long SeuilLentMs => 4000;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

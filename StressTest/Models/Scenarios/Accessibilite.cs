@@ -433,6 +433,16 @@ public sealed class UiaValeursEtDocument : ScenarioBase
     public override string Description =>
         "Value sur chemin et tags ; champs mot de passe IsPassword avec valeur toujours vide ; Expander Expand/Collapse ; RichTextBox Document avec motif Text (enfants promus, RangeFromChild, attributs, sélection, Scroll, SetFocus, aperçu Markdown, événement TextChanged unique).";
 
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 4 755 ms). Dominant : la section RichTextBox (motif
+    // Text par le chemin client réel : RangeFromChild,
+    // attributs, Scroll, bascules d'aperçu Markdown avec
+    // rendu, poses de Document comptées) + 35 pompes
+    // layout/rendu sur 6 contrôles — nommé par le chrono
+    // de section ci-dessous. Les opérations UIA elles-mêmes
+    // sont O(1) à O(document) borné.
+    public override long SeuilLentMs => 7000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         // --- FilePicker ---
@@ -501,6 +511,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         ctx.Verifier(!expander.IsExpanded, "Expander : IsExpanded vrai après Collapse()");
 
         // --- RichTextBox : Document + motif Text ---
+        long debutSectionRtb = Environment.TickCount64;
         var rtb = new RichTextBoxCustom { Width = 600, Height = 200 };
         rtb.Text = "Bonjour accessibilité";
         // Peer interrogé avant tout layout et avant connexion à
@@ -849,6 +860,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
             Automation.RemoveAutomationEventHandler(
                 TextPattern.TextChangedEvent, elementUia!, gestionnaireTexte);
         }
+        ctx.Journal($"⏱ Section RichTextBox UIA-08 : {Environment.TickCount64 - debutSectionRtb} ms");
     }
 }
 
@@ -866,6 +878,14 @@ public sealed class UiaContratsValeurRange : ScenarioBase
     public override string Controle => "SliderCustom, NumericUpDownCustom, RatingCustom, ProgressBarCustom, PaginationCustom, RangeSliderCustom, ComboBoxCustom, DatePickerCustom, TagBoxCustom, PasswordBoxCustom";
     public override string Description =>
         "Chemin client complet : SetValue hors bornes/désactivé/NaN lève le bon type d'exception, les invariants RangeValue tiennent (Pagination sans pages, RangeSlider), les événements UIA partent une fois, les enfants composites sont dans l'arbre et un Binding TwoWay survit à Expand.";
+
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 2 373 ms, 373 ms au-dessus du défaut). Dominant :
+    // 29 pompes layout/rendu sur 10 contrôles (chaque pose
+    // UIA est suivie d'une pompe pour laisser le layout se
+    // stabiliser) — coût de harnais sur machine lente, les
+    // opérations UIA sont O(1). Aucun coût structurel.
+    public override long SeuilLentMs => 4000;
 
     private sealed class SourceOuverture : System.ComponentModel.INotifyPropertyChanged
     {
@@ -1383,6 +1403,90 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         UiaAide.ExigerLeve<ArgumentException>(
             () => conteneur.FindItemByProperty(null, 999999, null),
             "ListBox : FindItemByProperty(propriété inconnue) doit lever ArgumentException");
+
+        // Pagination avec doublons égaux (re-vérification
+        // 2026-12-06) : le saut par référence rendait le
+        // même fournisseur en boucle (IndexOf = première
+        // occurrence égale) — le saut par égalité avance.
+        var listeDoublons = new ListBoxCustom { Width = 260, Height = 120 };
+        listeDoublons.Items.Add(new string('x', 1));
+        listeDoublons.Items.Add(new string('x', 1));
+        listeDoublons.Items.Add("y");
+        ctx.Zone.Children.Add(listeDoublons);
+        await ctx.PomperAsync();
+        var conteneurDoublons = UiaAide.MotifClient<IItemContainerProvider>(
+            UiaAide.PeerDe(listeDoublons), PatternInterface.ItemContainer, "ListBox doublons");
+        IRawElementProviderSimple? premierX = conteneurDoublons.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, "x");
+        ctx.Verifier(premierX != null, "ListBox doublons : FindItemByProperty(Name=x) sans résultat");
+        IRawElementProviderSimple? xSuivant = conteneurDoublons.FindItemByProperty(
+            premierX, AutomationElementIdentifiers.NameProperty.Id, "x");
+        ctx.Verifier(xSuivant == null,
+            "ListBox doublons : pagination rend encore un « x » (boucle sur la première occurrence)");
+        IRawElementProviderSimple? apresX = conteneurDoublons.FindItemByProperty(premierX, 0, null);
+        ctx.VerifierEgal("y", apresX?.GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string,
+            "ListBox doublons : l'item après le groupe « x » devrait être « y »");
+
+        // Marqueur d'accès dans un item texte : le nom UIA
+        // le retire (parité GetPlainText natif).
+        var listeAcces = new ListBoxCustom { Width = 260, Height = 80 };
+        listeAcces.Items.Add("_Fichier");
+        ctx.Zone.Children.Add(listeAcces);
+        await ctx.PomperAsync();
+        AutomationPeer? peerAcces = null;
+        foreach (AutomationPeer enfant in UiaAide.PeerDe(listeAcces).GetChildren())
+            if (enfant.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider) peerAcces = enfant;
+        ctx.VerifierEgal("Fichier", peerAcces?.GetName(),
+            "ListBox : nom d'item « _Fichier » devrait perdre son marqueur d'accès");
+
+        // LabeledBy d'un conteneur d'item : le nom UIA est
+        // l'étiquette, et FindItemByProperty la retrouve.
+        var etiquette = new TextBlock { Text = "Étiquette" };
+        ctx.Zone.Children.Add(etiquette);
+        var listeEtiquette = new ListBoxCustom
+        {
+            Width = 260,
+            Height = 100,
+        };
+        listeEtiquette.Items.Add("Alpha");
+        listeEtiquette.Items.Add("Beta");
+        ctx.Zone.Children.Add(listeEtiquette);
+        await ctx.PomperAsync();
+        for (int i = 0; i < 2; i++)
+        {
+            if (listeEtiquette.ItemContainerGenerator.ContainerFromIndex(i) is ListBoxItem ligneEtiquette)
+                AutomationProperties.SetLabeledBy(ligneEtiquette, etiquette);
+        }
+        await ctx.PomperAsync();
+        var conteneurEtiquette = UiaAide.MotifClient<IItemContainerProvider>(
+            UiaAide.PeerDe(listeEtiquette), PatternInterface.ItemContainer, "ListBox LabeledBy");
+        IRawElementProviderSimple? trouveEtiquette = conteneurEtiquette.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, "Étiquette");
+        ctx.Verifier(trouveEtiquette != null,
+            "ListBox LabeledBy : FindItemByProperty(Name=Étiquette) sans résultat (étiquette ignorée)");
+
+        // ComboBox fermé : motif ItemContainer offert
+        // (re-vérification 2026-12-06) — avant, aucun motif
+        // et FindItemByProperty inaccessible liste fermée.
+        var comboUia = new ComboBoxCustom
+        {
+            Width = 220,
+            ItemsSource = new List<object> { "Rouge", "Vert", "Vert" },
+        };
+        ctx.Zone.Children.Add(comboUia);
+        await ctx.PomperAsync();
+        var conteneurCombo = UiaAide.MotifClient<IItemContainerProvider>(
+            UiaAide.PeerDe(comboUia), PatternInterface.ItemContainer, "ComboBox fermé");
+        IRawElementProviderSimple? vert = conteneurCombo.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, "Vert");
+        ctx.Verifier(vert != null, "ComboBox fermé : FindItemByProperty(Name=Vert) sans résultat");
+        IRawElementProviderSimple? vertSuivant = conteneurCombo.FindItemByProperty(
+            vert, AutomationElementIdentifiers.NameProperty.Id, "Vert");
+        ctx.Verifier(vertSuivant == null,
+            "ComboBox fermé : pagination rend encore un « Vert » (boucle sur la première occurrence)");
+        IRawElementProviderSimple? premierCombo = conteneurCombo.FindItemByProperty(null, 0, null);
+        ctx.VerifierEgal("Rouge", premierCombo?.GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string,
+            "ComboBox fermé : premier item attendu « Rouge »");
 
         // --- Sélection multiple : Add/Remove.
         liste.SelectionMode = SelectionMode.Multiple;

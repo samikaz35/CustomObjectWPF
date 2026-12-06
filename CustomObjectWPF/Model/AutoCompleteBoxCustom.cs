@@ -1167,6 +1167,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     #region Champs
 
     private Popup? _popup;
+    private bool _surveillanceFocusArmee;
     private Controls.ListBox? _listBox;
 
     // Accessibilité (UIA, balayage anomalies latentes
@@ -1881,6 +1882,26 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // n'est ni le champ, ni un de ses descendants visuels,
     // ni le contenu du Popup (clic dans la liste, navigation
     // clavier dedans : le focus y reste légitime).
+    //
+    // Exception Popup frère (triage HORM-09, run 507d5b1) :
+    // le ComboBox natif n'a AUCUN OnLostKeyboardFocus
+    // (ComboBox.cs, sources WPF : fermeture par capture
+    // souris — OnLostMouseCapture —, Échap/Entrée et clic
+    // extérieur capturé) et il focalise sa Popup en différé
+    // à l'ouverture (BeginInvoke Send → NavigateToItem),
+    // comme nos ComboBox/Date/Time/Color
+    // (FocaliserPopupDiffere). Fermer ici quand le focus
+    // part dans le Popup ouvert d'un contrôle frère de la
+    // même fenêtre rendait l'ouverture programmatique
+    // simultanée impossible : les focalisations différées
+    // des frères volaient le focus pendant la pompe et la
+    // liste se refermait aussitôt (HORM-09 phase
+    // simultanée, les 200 rondes séquentielles passaient).
+    // Le départ clavier vers le contenu principal
+    // (Shift+Tab, Focus() sur un champ ordinaire) ferme
+    // toujours, comme le veut l'équipe A ; seul le focus
+    // accueilli par un autre Popup ouvert est exempté, en
+    // parité native.
     /// <inheritdoc/>
     protected override void OnLostKeyboardFocus(KeyboardFocusChangedEventArgs e)
     {
@@ -1892,6 +1913,26 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             if (_popup?.Child is DependencyObject contenu
                 && (contenu == nouveau || (contenu is Visual visuel && visuel.IsAncestorOf(nouveau))))
                 return;
+            if (PopupFocusHelper.FocusDansPopupFrere(nouveau, this))
+            {
+                // Réarmement (re-vérification 2026-12-06) :
+                // sans surveillance, la fermeture ultérieure
+                // du Popup frère rendait le focus au contenu
+                // principal sans aucun événement chez nous —
+                // liste périmée ouverte indéfiniment.
+                if (!_surveillanceFocusArmee)
+                {
+                    _surveillanceFocusArmee = true;
+                    PopupFocusHelper.RearmerApresExemption(this, nouveau,
+                        n => n == this || IsAncestorOf(n)
+                            || (_popup?.Child is DependencyObject c
+                                && (c == n || (c is Visual v && v.IsAncestorOf(n)))),
+                        () => IsDropDownOpen,
+                        () => SetCurrentValue(IsDropDownOpenProperty, false),
+                        () => _surveillanceFocusArmee = false);
+                }
+                return;
+            }
         }
         SetCurrentValue(IsDropDownOpenProperty, false);
     }

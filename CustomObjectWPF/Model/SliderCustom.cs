@@ -769,13 +769,20 @@ public class SliderCustom : Slider
     // TemplatedParent échouent aussi dans ce chemin, voir
     // le commentaire du trigger dans SliderCustom.xaml).
     // Le trigger ne garde que les alignements. Horizontal :
-    // Height = TrackHeight (le TemplateBinding du corps du
-    // template pose la même valeur, gardé pour les
-    // templates consommateurs qui le liraient), Width
-    // libre (Stretch) ; vertical : Width = TrackHeight,
-    // Height libre (Stretch). Minima de grille : la
-    // dimension transversale réserve la place de la
-    // pastille (ThumbSize), l'autre repart à 0.
+    // Height = TrackHeight, Width libre (Stretch) ;
+    // vertical : Width = TrackHeight, Height libre
+    // (Stretch). Minima de grille : la dimension
+    // transversale réserve la place de la pastille
+    // (ThumbSize), l'autre repart à 0. Le corps du template
+    // ne porte AUCUN TemplateBinding sur ces dimensions
+    // (re-vérification 2026-12-06) : les dépendants sont
+    // notifiés après le callback d'instance, donc un
+    // TrackHeight posé à l'exécution en vertical
+    // repoussait Height=TrackHeight par-dessus le NaN posé
+    // ici — piste effondrée, course à 0. Le code est seul
+    // maître, appelé à l'application du template et à
+    // chaque changement de TrackHeight/ThumbSize/
+    // Orientation.
     private void AppliquerDimensionsPiste()
     {
         if (_track == null || _grid == null) return;
@@ -805,12 +812,40 @@ public class SliderCustom : Slider
     protected override void OnValueChanged(double oldValue, double newValue)
     {
         base.OnValueChanged(oldValue, newValue);
-        PositionThumb();
         // Bulle ouverte (pendant un drag) : son texte suit la valeur.
         if (_valuePopup != null && _valuePopup.IsOpen && _valuePopupText != null)
         {
+            // Drag en cours : la pastille se place tout de suite
+            // (la bulle se repositionne sur sa position arrangée
+            // dans le même geste, voir Thumb_DragDelta).
+            PositionThumb();
             _valuePopupText.Text = FormatTooltipValue();
         }
+        else
+        {
+            // Hors drag (PERF-09, 2026-12-05) : poser la marge de
+            // la pastille à chaque pose (10 000 en rafale de
+            // bindings) ne sert qu'à invalider l'arrange — seul
+            // l'état final de la trame compte, comme le Slider
+            // natif qui place sa pastille dans l'arrange. Le
+            // placement est coalescé à priorité Render ; les
+            // chemins géométriques (taille, template, piste)
+            // gardent le placement immédiat.
+            PlanifierPositionThumb();
+        }
+    }
+
+    private bool _positionThumbPlanifiee;
+
+    private void PlanifierPositionThumb()
+    {
+        if (_positionThumbPlanifiee) return;
+        _positionThumbPlanifiee = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
+        {
+            _positionThumbPlanifiee = false;
+            PositionThumb();
+        });
     }
 
     /// <summary>OnRenderSizeChanged(SizeChangedInfo).</summary>

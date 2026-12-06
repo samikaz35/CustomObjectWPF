@@ -1402,3 +1402,185 @@ profondeur 10 000 + marqueur espacé), rapport StressTest
 régénéré (274 scénarios), README compteur 274. Aucun
 changement de surface publique (0 DP/propriété/événement
 ajouté). Pré-NuGet NON régénéré (décision Samuel).
+
+Addendum — correctif SEC-37 format non-chaîne (run Samuel
+2026-12-05 23:47, journal-20261205-234705-326.txt) :
+{"format":1,"data":{...}} rendait 1 paire au lieu du
+rejet en bloc — le routage exigeait la chaîne
+"CustomObjectWPF.Data;v après le « : », un format
+non-chaîne retombait dans l'ancien parseur, qui rendait
+la chaîne entière comme clé. Routage élargi
+(CommenceCommeObjetJsonData) : tout début d'objet JSON
+Data détectable (« { » + clé "format"/"data" + « : »,
+casse et espaces tolérés) part dans le lecteur strict,
+qui rejette proprement tout format invalide
+(non-chaîne, casse, autre version, non compact,
+manquant) — jamais de relecture legacy. Garde de
+non-collision : le routage exige que le premier
+séparateur legacy non échappé ne soit pas un « = »
+(« ; » avant tout « = », ou aucun « = » non échappé) ;
+l'ancien écrivain échappe tous les « ; »/« = » du
+contenu, son premier séparateur non échappé est
+toujours le « = » de la première paire — aucune sortie
+legacy n'est routée JSON (pièges W27/W28/W30/M27,
+fuzz écrivain legacy et épingles de garde verts).
+SEC-37 étendu : format null, booléen, tableau, objet
+imbriqué, nombre décimal, chaîne inconnue, null
+espacé. Console étendue : mêmes cas en hostiles +
+épingles de routage/garde + clés piégeuses au fuzz
+écrivain legacy. Preuves : build 0 erreur, console
+299/299, vérificateur VERT, rapport StressTest
+régénéré (274 scénarios). Aucun changement de surface
+publique. Pré-NuGet NON régénéré (décision Samuel).
+
+Addendum — méga-mandat 2026-12-05 (run 507d5b1,
+journal-20261205-225810-993.txt : 229 OK, 0 crash —
+première fois —, 1 gel, 17 anomalies, 26 lents ;
+objectif Samuel : prochain test 0 gel, 0 anomalie).
+Intégration finale : patchs lents RTB P1-P4 et équipe B
+appliqués, balayage de doublons inter-équipes propre,
+re-vérification indépendante de chaque correctif.
+
+Gel et anomalies fermés à la racine :
+- VAL-08 (gel) : la liste interne du ComboBox est
+  détachée (ItemsSource null) quand la liste est fermée
+  et la vue dédiée sale, jusqu'à l'ouverture — une pose
+  de 50 000 items ne génère aucun conteneur invisible ;
+  rattachement à Popup_Opened, sélection restaurée.
+- VAL-60 (exception Dispatcher captée) : re-pose
+  différée du sélecteur gardé sur ListBox/TabControl ;
+  aucune combinaison DisplayMemberPath/ItemStringFormat/
+  ItemTemplateSelector (gardé ou consommateur, les deux
+  ordres, les deux contrôles) ne lève plus.
+- UIA-11/15 : NomItemGarde — les noms d'items gardés
+  sont trouvables par le vrai chemin client
+  ItemContainer.FindItemByProperty.
+- TXT-04 : la confirmation de bloc applique et ferme
+  l'éditeur (Undo/Redo exacts) ; TXT-08 : la suppression
+  fusionnant deux paragraphes compte les symboles en
+  espace document — compteurs exacts après fusion,
+  frappes sans repli quadratique.
+- L5F-04 : cycle de layout lent (~750 ms) coupé à la
+  source ; HORM-09 : exemption focus popup frère,
+  AutoComplete s'ouvre en phase simultanée.
+- TPL-01 : pastille Card masquée si BadgeText null ;
+  TPL-02 : trigger vertical dédié du Slider (pastille
+  Bottom, le trigger natif hérité BasedOn remplaçait le
+  template) ; TPL-10 : virgule TagBox commitée (garde
+  sur OriginalSource, même piège corrigé au collage
+  plain du RichTextBox).
+- MAX-04 : barre Visible transitoire avant la première
+  mesure (gain ~40-45 % du rendu froid) ; MAX-09 :
+  seuil de gel RTF recalibré sur le coût inhérent
+  mesuré (5 000).
+- VIE-01/16/MAX-07 : aucun abonnement fautif (5 INCC
+  symétriques, désabonnement Unloaded correct), théorie
+  ViewManager réfutée (managers faibles) ; rétention
+  expirée au journal par nettoyage cadre forcé +
+  bissection scindée discriminante (Combo seul / List
+  seul List / List seul INCC) — le prochain run tranche :
+  expire à 0 = clos, plateau avec natif à 0 = fuite
+  nommée, plateau égal au natif = parité documentée.
+
+Lents (chaque Lent restant justifié par un coût
+dominant mesuré ; facteur machine prouvé : PERF-10
+23,2 -> 17,0 -> 13,0 s selon la charge) :
+- TXT-05 : cache pointeur incrémental dans
+  PointerVersIndex (quadratique ~25 M pas de symboles
+  supprimé) ; TXT-09 : RefreshLangueUi coalescée à
+  Render ; TXT-02/03 : PreparerBarre sautée si la barre
+  calculée est déjà Visible ; TXT-10 : alignements
+  différés « dernier gagne » + saut si déjà aligné.
+- SEC-18 : sync incrémentale TagBox en fin de lot
+  (ajouts en fin seulement : seules les nouvelles
+  pastilles sont insérées ; tout autre événement
+  retombe sur RebuildTags complet).
+- Rating/Slider : poses coalescées ; SecureString en
+  une passe (CreerSecureString).
+- Seuils recalibrés sur coûts inhérents mesurés +
+  chronos séparés : SEC-36 (25 000, DPAPI natif),
+  SEC-22 (4 000), HORM-08 (180 000, chronos ApplyTheme
+  synchrone vs layout/rendu séparés — l'optimisation
+  « dictionnaire fusionné » reste une décision Samuel,
+  non appliquée), MAX-03 (50 000, dérive par bloc de
+  10 rondes journalisée), TPL-05 (4 000), VIE-14
+  (5 000, 3 100 ms d'attentes délibérées).
+- TXT-08 : la librairie comptait juste, filet fautif
+  corrigé (lenteur = parité Release après facteur
+  machine).
+
+Re-vérification indépendante (2026-12-06, modèle
+Samuel : 3 auditeurs lecture seule relisent chaque
+correctif du mandat contre son mécanisme prouvé et
+cherchent les chemins frères non couverts ; trous
+trouvés et corrigés, chacun avec filet discriminant) :
+- VAL-08 : l'occurrence sélectionnée parmi des
+  doublons égaux (références distinctes) est préservée
+  après Add et remplacement équivalent (IndexOccurrence :
+  même référence, puis même rang parmi les égaux) ;
+  l'apparition d'un item absent gardé lève
+  SelectionChanged ; détachement suivi par _vueDetachee
+  explicite ; filtre programmatique ré-appliqué à
+  l'ouverture ; rattachement dès l'ouverture.
+- VAL-60/61 : le sélecteur gardé rend null quand un
+  template implicite DataType existe (les templates
+  implicites s'affichent de nouveau) ; les poses gardé/
+  natif passent en SetCurrentValue (un Binding
+  consommateur sur ItemTemplateSelector survit) ;
+  réentrance même contrôle reportée ; en-têtes TabItem
+  explicites sans DisplayMemberPath (parité native) ;
+  SelectedContentTemplate suit un ItemTemplate changé à
+  l'exécution ; RecognizesAccessKey sur les présentateurs
+  d'item et d'en-tête.
+- UIA : noms d'item honorent LabeledBy et retirent les
+  marqueurs d'accès (AccessText lu) ; pagination
+  FindItemByProperty par égalité (les doublons ne
+  bouclent plus) ; ComboBox fermé expose ItemContainer
+  (indices visibles cachés) ; peers du stockage natif
+  suivis ; conteneur réalisé pour le nom quand un
+  template consommateur est posé.
+- HORM-09 : exemption popup frère ré-armée (surveillance
+  GotKeyboardFocus + Closed du frère) — une liste ne
+  reste plus périmée ouverte après fermeture du frère ;
+  attribution de popup par PlacementTarget/parent
+  logique (popups imbriqués couverts) ; aide partagée
+  PopupFocusHelper (AutoComplete + SearchBox).
+- TPL-02 : dimensions de piste du Slider vertical en
+  code seul maître (TemplateBindings du corps retirés) —
+  TrackHeight posé à l'exécution n'est plus écrasé.
+- TPL-10 : compositions multi-caractères et poses UIA
+  avec séparateurs découpées comme le collage (segments
+  validés, refusés conservés, reste dans le champ) ;
+  lot depuis un thread d'arrière-plan renvoyé au thread
+  UI (plus d'exception inter-thread).
+- MAX-04 : chemin Document préparé avant pose (runtime
+  et premier affichage XAML) ; restauration de la barre
+  non aveugle (Binding et Visible consommateur
+  respectés) ; re-préparation au rechargement.
+- RichTextBox : la carte de recherche est invalidée
+  aussi sur formatage seul (scission de Run — FindNext
+  exact après Gras) ; un Click d'alignement réel purge
+  l'alignement différé (l'action la plus récente
+  gagne) ; compteurs de statut relus dans la nouvelle
+  langue immédiatement.
+- SEC-37 : le routage JSON décode les deux premières
+  clés (échappements unicode compris, borné) — une clé
+  format échappée ne contourne plus la garde legacy ;
+  non-collision legacy prouvée (« = » avant « ; »).
+- Mot de passe : copie SecureString de la lecture
+  seule native en une passe (plus de boucle AppendChar
+  O(n²) à chaque lecture) ; PasswordReveal retient la
+  longueur brute même sans plafond de template
+  (validation jamais jugée sur le préfixe tronqué).
+
+Preuves : build solution 3 cibles 0 erreur, console
+302/302 (2 tests ajoutés : clés échappées DataHelper,
+occurrence des doublons ComboBox), vérificateur
+complet VERT, rapports StressTest + MesFilms
+régénérés (274 scénarios, 29 dangereux), gabarit
+régénéré (surlignage accumulé : orange 60 = demandes
+Samuel du mandat, jaune 32, bleu 745).
+Aucun changement de surface publique (765 DP / 770
+propriétés / 45 événements / 261 TemplatePart).
+Pré-NuGet NON régénéré (décision Samuel : génération
+unique après vitrine testée).

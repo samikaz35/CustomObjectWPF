@@ -3,7 +3,7 @@
 // Extrait de RatingCustom.cs:788 le 2026-12-06 — adaptations : callback de coercition DP -> fonction pure int->int (le cast (int)baseValue devient le paramètre) ; corps inchangé.
 // Extrait de RatingCustom.cs:297 le 2026-12-06 — adaptations : coercition IconSize (v58, W8) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 24, sinon max(1, v)).
 // Extrait de RatingCustom.cs:303 le 2026-12-06 — adaptations : coercition IconSpacing (v58, W8) : callback DP -> fonction pure ; corps inchangé (non fini -> défaut 4, sinon max(0, v)).
-// Extrait de RatingCustom.cs:1056 le 2026-12-06 — adaptations : résolution des couleurs (v58, IconColor) : Brush -> jetons string ; FirstNonNullBrushConverter (Common.cs : premier Brush non nul, sinon UnsetValue) -> premier jeton non nul. Les chaînes testées sont celles d'EffectiveFilledBrush / EffectiveHoverBrush / EffectiveEmptyBrush.
+// Extrait de RatingCustom.cs:1066 le 2026-12-06 — adaptations : résolution des couleurs (v58, IconColor) : Brush -> jetons string ; FirstNonNullBrushConverter (Common.cs : premier Brush non nul, sinon UnsetValue) -> premier jeton non nul. Les chaînes testées sont celles d'EffectiveFilledBrush / EffectiveHoverBrush / EffectiveEmptyBrush.
 
 #nullable enable
 

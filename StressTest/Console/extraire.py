@@ -748,9 +748,29 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
      None,
      "dispatch v59 : borne de longueur, routage JSON/ancien format, résultat mémoïsé par instance (SEC-37) ; verbatim sauf visibilité.", 4),
     ("methode", "DataHelper.cs",
-     "private static bool CommenceParMarqueurJson(string data)",
-     [("private static bool CommenceParMarqueurJson", "public static bool CommenceParMarqueurJson")],
-     None, "routage JSON v59 (préfixe après espaces/BOM, casse ignorée), verbatim sauf visibilité.", 4),
+     "private static bool CommenceCommeObjetJsonData(string data)",
+     [("private static bool CommenceCommeObjetJsonData", "public static bool CommenceCommeObjetJsonData")],
+     None, "routage JSON v59 (objet JSON Data détectable + garde legacy premier séparateur, SEC-37 run 23:47), verbatim sauf visibilité.", 4),
+    ("expression", "DataHelper.cs",
+     "private static bool EstCleDataJson(string cle)",
+     [("private static bool EstCleDataJson", "public static bool EstCleDataJson")],
+     None, "verbatim sauf visibilité (clés format/data, casse ignorée, SEC-37 re-vérification 2026-12-06).", 4),
+    ("methode", "DataHelper.cs",
+     "private static void SauterEspacesJson(string data, ref int i)",
+     [("private static void SauterEspacesJson", "public static void SauterEspacesJson")],
+     None, "verbatim sauf visibilité.", 4),
+    ("methode", "DataHelper.cs",
+     "private static string? LireCleJson(string data, ref int i)",
+     [("private static string? LireCleJson", "public static string? LireCleJson")],
+     None, "verbatim sauf visibilité (décodage borné des clés JSON, échappements unicode compris, SEC-37 re-vérification 2026-12-06).", 4),
+    ("methode", "DataHelper.cs",
+     "private static bool LireHex4(string data, int debut, out int code)",
+     [("private static bool LireHex4", "public static bool LireHex4")],
+     None, "verbatim sauf visibilité (lecture hexadécimale bornée des échappements unicode).", 4),
+    ("methode", "DataHelper.cs",
+     "private static bool SauterValeurJson(string data, ref int i)",
+     [("private static bool SauterValeurJson", "public static bool SauterValeurJson")],
+     None, "verbatim sauf visibilité (saut borné 8 192 vers la 2e clé).", 4),
     ("methode", "DataHelper.cs",
      "private static int DebutApresPrefixes(string data)",
      [("private static int DebutApresPrefixes", "public static int DebutApresPrefixes")],
@@ -1309,12 +1329,17 @@ travail("TagBox.g.cs", ["System", "System.Collections.Generic", "System.Text"], 
               "    public bool AllowDuplicates { get; set; }\n"
               "    public int MaxTags { get; set; }\n"
               "    public int NombreRebuilds { get; private set; }\n"
+              "    public int NombreSyncsIncrementales { get; private set; }\n"
               "    private static readonly char[] SeparateursTags = { ',', ';', '\\t', '\\r', '\\n' };\n"
               "    private int _suspensionsRebuild;\n"
               "    private bool _rebuildEnAttente;\n"
               "    private readonly Dictionary<string, int> _miroirTags = new(StringComparer.Ordinal);\n"
               "    private int _miroirTotal;\n"
-              "    private void RebuildTags() { if (_suspensionsRebuild > 0) { _rebuildEnAttente = true; return; } NombreRebuilds++; }\n\n"),
+              "    private void RebuildTags() { if (_suspensionsRebuild > 0) { _rebuildEnAttente = true; return; } NombreRebuilds++; }\n"
+              "    // Fin de lot (SEC-18) : les lots du simulateur sont des\n"
+              "    // ajouts en fin seulement (TryAddTag) — la sync\n"
+              "    // incrémentale réelle s'applique, aucun rebuild.\n"
+              "    private void TerminerLotPastilles() { NombreSyncsIncrementales++; }\n\n"),
     ("extrait", "TagBoxCustom.cs",
      "internal const int LongueurMaxTag",
      "internal const int PlafondTotalTags",
@@ -2026,9 +2051,15 @@ travail("ComboBox.g.cs",
        "        NommerBoutonChampUIA();\n", ""),
       ("if (!SilentUpdate.IsSilent && (elementChange || indexChange))\n"
        "        {\n"
+       "            // Apparition (re-vérification 2026-12-06) : un\n"
+       "            // item absent gardé (index -1) qui apparaît\n"
+       "            // dans la collection devient sélectionné —\n"
+       "            // l'événement annonce un ajout, pas un\n"
+       "            // remplacement de l'item par lui-même.\n"
+       "            bool apparition = !elementChange && ancienIndex < 0 && newIndex >= 0;\n"
        "            RaiseEvent(new SelectionChangedEventArgs(\n"
        "                Selector.SelectionChangedEvent,\n"
-       "                oldItem == null ? new List<object>() : new List<object> { oldItem },\n"
+       "                apparition || oldItem == null ? new List<object>() : new List<object> { oldItem },\n"
        "                newItem == null ? new List<object>() : new List<object> { newItem }));\n"
        "        }",
        "if (!SilentUpdate.IsSilent && (elementChange || indexChange)) NombreEvenementsSelection++;")],
@@ -2096,7 +2127,7 @@ travail("ComboBox.g.cs",
     ("methode", "ComboBoxCustom.cs",
      "private static List<object?> CopierItems(System.Collections.IList items)",
      None, None, "verbatim.", 4),
-    ("methode", "ComboBoxCustom.cs", "private void ResolveOnReplacement()",
+    ("methode", "ComboBoxCustom.cs", "private void ResolveOnReplacement(List<object?> oldCache)",
      None, None, "verbatim.", 4),
     ("methode", "ComboBoxCustom.cs", "private void ResolveOnGrowth()",
      None, None, "verbatim.", 4),
@@ -2111,6 +2142,9 @@ travail("ComboBox.g.cs",
     ("methode", "ComboBoxCustom.cs", "private int IndexOfItem(object? item)",
      [("BornesSecurite", "BornesExtrait"), ("private int IndexOfItem", "public int IndexOfItem")],
      None, "verbatim sauf visibilité (vérification d'invariants).", 4),
+    ("methode", "ComboBoxCustom.cs", "private int IndexOccurrence(object? item, List<object?>? oldCache)",
+     [("BornesSecurite", "BornesExtrait"), ("private int IndexOccurrence", "public int IndexOccurrence")],
+     None, "verbatim sauf visibilité (occurrence des doublons égaux, VAL-08 re-vérification 2026-12-06 : même référence, puis même rang parmi les égaux).", 4),
     ("methode", "ComboBoxCustom.cs", "private int IndexOfValue(object? value)",
      [("BornesSecurite", "BornesExtrait"), ("private int IndexOfValue", "public int IndexOfValue")],
      None, "verbatim sauf visibilité (vérification d'invariants).", 4),

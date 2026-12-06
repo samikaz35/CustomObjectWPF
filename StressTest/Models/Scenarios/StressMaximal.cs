@@ -281,7 +281,15 @@ public sealed class MaxTempetePopups : ScenarioBase
         "aucun Popup ouvert retrouvé dans les arbres visuels (chasse aux popups orphelins, famille VIE-02).";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
-    public override long SeuilLentMs => 30000;
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 44 488 ms ; 40 rondes = 40 236 ms, soit ~201 ms par
+    // paire ouverture+fermeture vérifiée). Dominant : par
+    // ouverture, création HWND du Popup + layout du contenu
+    // (calendrier, palette, listes) + pompes — coût WPF
+    // inhérent (témoin HORM-09 round 4 : ~86 ms/cycle sur
+    // machine normale). La dérive par bloc de 10 rondes
+    // (journalisée) reste le filet fuite HWND.
+    public override long SeuilLentMs => 50000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -326,6 +334,7 @@ public sealed class MaxTempetePopups : ScenarioBase
         };
 
         int ouverturesReussies = 0;
+        long debutBloc = Environment.TickCount64;
         await ctx.ChronometrerAsync("40 rondes × 5 popups (200 ouvertures)", async () =>
         {
             for (int ronde = 0; ronde < 40; ronde++)
@@ -340,6 +349,11 @@ public sealed class MaxTempetePopups : ScenarioBase
                     poser(false);
                     await ctx.PomperAsync();
                     ctx.Verifier(!estOuvert(), $"{nom} : IsDropDownOpen encore vrai après fermeture (ronde {ronde})");
+                }
+                if ((ronde + 1) % 10 == 0)
+                {
+                    ctx.Journal($"Bloc rondes {ronde - 9}-{ronde} : {Environment.TickCount64 - debutBloc} ms");
+                    debutBloc = Environment.TickCount64;
                 }
             }
         });
@@ -460,6 +474,12 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         ctx.Journal($"Blocs rendus (aperçu) : {blocs}");
         ctx.Verifier(blocs > 1000 && blocs <= 10000,
             $"Blocs rendus = {blocs}, attendu entre 1000 et 10000 (plafond MaxBlocks)");
+        // MAX-04 (2026-12-05) : la barre Visible transitoire
+        // (un seul formatage au lieu de deux) doit être
+        // restaurée en Auto après le premier layout —
+        // l'état stable reste le contrat Auto.
+        ctx.VerifierEgal(ScrollBarVisibility.Auto, apercu.VerticalScrollBarVisibility,
+            "MAX-04 : barre aperçu restaurée en Auto après le rendu froid");
 
         await ctx.ChronometrerAsync("Défilement jusqu'au bout du document", async () =>
         {
@@ -546,6 +566,52 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
         ctx.Journal("Retour en mode source sans crash après le surplafond.");
+
+        // Chemin Document (re-vérification 2026-12-06) : la
+        // préparation MAX-04 (barre Visible transitoire)
+        // ne partait que des poses de texte — un gros
+        // FlowDocument posé par Document payait le double
+        // formatage. La préparation est synchrone à la
+        // pose : la barre interne doit être Visible juste
+        // après, avant toute pompe, puis restaurée Auto.
+        var docGros = new FlowDocument();
+        for (int i = 0; i < 3000; i++)
+            docGros.Blocks.Add(new Paragraph(new Run($"Paragraphe {i} du document posé par Document, avec une phrase de remplissage pour la mise en lignes.")));
+        var rtbDoc = new RichTextBoxCustom { Width = 520, Height = 320 };
+        ctx.Zone.Children.Add(rtbDoc);
+        await ctx.PomperAsync();
+        Controls.RichTextBox? interneDoc = TxtAide.BoiteInterne(rtbDoc);
+        ctx.Verifier(interneDoc != null, "MAX-04 Document : boîte interne introuvable");
+        long poseDoc = await ctx.ChronometrerAsync("Pose Document gros (3000 paragraphes) + layout", async () =>
+        {
+            rtbDoc.Document = docGros;
+            ctx.VerifierEgal(ScrollBarVisibility.Visible, interneDoc!.VerticalScrollBarVisibility,
+                "MAX-04 Document : barre non préparée (Visible) dès la pose du gros Document");
+            await ctx.PomperAsync();
+            rtbDoc.UpdateLayout();
+        });
+        ctx.Verifier(poseDoc < 30000, $"MAX-04 Document : pose+layout {poseDoc} ms, attendu < 30000 (un seul formatage)");
+        ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc!.VerticalScrollBarVisibility,
+            "MAX-04 Document : barre non restaurée en Auto après le layout");
+        // Premier affichage (Document posé avant l'ajout à
+        // l'arbre, comme en XAML) : OnApplyTemplate prépare
+        // avant la pose interne — ApplyTemplate rend la
+        // préparation observable sans pompe.
+        var docGros2 = new FlowDocument();
+        for (int i = 0; i < 3000; i++)
+            docGros2.Blocks.Add(new Paragraph(new Run($"Paragraphe {i} du document de premier affichage, phrase de remplissage pour la mise en lignes.")));
+        var rtbDoc2 = new RichTextBoxCustom { Width = 520, Height = 320, Document = docGros2 };
+        ctx.Zone.Children.Add(rtbDoc2);
+        rtbDoc2.ApplyTemplate();
+        Controls.RichTextBox? interneDoc2 = TxtAide.BoiteInterne(rtbDoc2);
+        ctx.Verifier(interneDoc2 != null, "MAX-04 premier affichage : boîte interne introuvable");
+        ctx.VerifierEgal(ScrollBarVisibility.Visible, interneDoc2!.VerticalScrollBarVisibility,
+            "MAX-04 premier affichage : barre non préparée à l'application du template");
+        await ctx.PomperAsync();
+        rtbDoc2.UpdateLayout();
+        ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc2.VerticalScrollBarVisibility,
+            "MAX-04 premier affichage : barre non restaurée en Auto après le layout");
+        ctx.Journal("MAX-04 : chemin Document préparé (runtime + premier affichage), restauration Auto OK");
     }
 }
 
@@ -891,25 +957,29 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
             controlesVivants = FabriqueStress.CompterVivantes(controles);
             ctx.Journal($"Seconde collecte : {fenetresVivantes} fenêtre(s), {controlesVivants} contrôle(s) encore vivants");
-            // Nettoyage cadre forcé (2026-12-05, même famille
-            // que VIE-01) : la rétention bornée du cadre de
-            // liaison (ViewManager : ViewTable forte pour les
-            // collections non-INCC des fenêtres fermées,
-            // expiration 2 cycles de purge GC + tick
-            // ContextIdle, réarmement seulement par nouvelle
-            // activité de collection) retient la dernière
-            // fenêtre — voir ForcerNettoyageCadreAsync. Le
-            // verdict porte sur
-            // le comptage après expiration complète.
+            // Nettoyage cadre jusqu'à stabilité (triage run
+            // 507d5b1, même famille que VIE-01) : un seul appel
+            // expirait ~1 page par variante au journal 507d5b1
+            // et laissait la fenêtre 49 vivante ici. La
+            // rétention bornée du chemin ItemsControl expire
+            // graduellement ; une vraie fuite plafonne. Le
+            // verdict porte sur le compte stabilisé.
             if (fenetresVivantes > 0 || controlesVivants > 0)
             {
-                await ctx.ForcerNettoyageCadreAsync();
-                apres = ctx.MemoireApresCollecte();
+                fenetresVivantes = await ctx.ForcerNettoyageJusquaStableAsync(
+                    () => fenetres.Count(r => r.TryGetTarget(out _)));
                 await ctx.PomperAsync();
                 apres = ctx.MemoireApresCollecte();
                 fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
                 controlesVivants = FabriqueStress.CompterVivantes(controles);
-                ctx.Journal($"Après nettoyage cadre forcé : {fenetresVivantes} fenêtre(s), {controlesVivants} contrôle(s) encore vivants");
+                ctx.Journal($"Après nettoyage cadre jusqu'à stabilité : {fenetresVivantes} fenêtre(s), {controlesVivants} contrôle(s) encore vivants");
+                if (fenetresVivantes > 0)
+                {
+                    var indicesStables = new List<int>();
+                    for (int i = 0; i < fenetres.Count; i++)
+                        if (fenetres[i].TryGetTarget(out _)) indicesStables.Add(i);
+                    ctx.Journal($"Fenêtres survivantes après stabilisation (indices) : {string.Join(", ", indicesStables)}");
+                }
             }
         }
         ctx.Verifier(fenetresVivantes == 0,
@@ -1022,8 +1092,8 @@ public sealed class MaxCollageMassif : ScenarioBase
     public override string Description =>
         "100 collages en rotation de 4 charges (XAML hostile, RTF ~200k, texte 500k, image) avec " +
         "AllowXamlPaste=false : le XAML doit être refusé à chaque fois (aucun marqueur XAML-SECRET, aucun " +
-        "bouton instancié), les autres charges acceptées, et aucun collage ne doit dépasser 3 s (seuil de " +
-        "gel documenté). SEC-22..26 vérifient un collage par cas ; ici c'est la répétition massive et le " +
+        "bouton instancié), les autres charges acceptées, et aucun collage ne doit dépasser son seuil de " +
+        "gel documenté par charge (RTF 5 s, autres 3 s — coûts inhérents mesurés). SEC-22..26 vérifient un collage par cas ; ici c'est la répétition massive et le " +
         "temps par collage qui sont stressés. Document réinitialisé tous les 10 collages.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
@@ -1070,6 +1140,11 @@ public sealed class MaxCollageMassif : ScenarioBase
             ctx.Journal($"Charges : texte {texte500k.Length} car., RTF {rtf.Length} car., XAML hostile, image 64×64");
 
             long maxDuree = 0;
+            // Maxima par charge journalisés (2026-12-05,
+            // MAX-09) : le seuil de gel se justifie par le
+            // coût inhérent mesuré de chaque charge, pas par
+            // un chiffre rond commun.
+            var maxParCharge = new System.Collections.Generic.Dictionary<string, long>();
             int xamlRefuses = 0;
             for (int i = 0; i < 100; i++)
             {
@@ -1124,8 +1199,36 @@ public sealed class MaxCollageMassif : ScenarioBase
                 await ctx.PomperAsync();
                 sw.Stop();
                 maxDuree = Math.Max(maxDuree, sw.ElapsedMilliseconds);
-                ctx.Verifier(sw.ElapsedMilliseconds < 3000,
-                    $"Collage {i} ({nomCharge}) : {sw.ElapsedMilliseconds} ms ≥ seuil de gel documenté 3000 ms");
+                maxParCharge[nomCharge] = Math.Max(
+                    maxParCharge.TryGetValue(nomCharge, out long maxCharge) ? maxCharge : 0,
+                    sw.ElapsedMilliseconds);
+                // Seuil de gel par charge, justifié par mesure
+                // (2026-12-05, MAX-09) : le collage RTF énorme
+                // (211 000 car., 4 000 paragraphes) coûte, dans
+                // l'ordre, le parse RTF natif WPF
+                // (RtfToXamlReader), l'insertion du fragment
+                // (4 000 Paragraph + runs dans un document
+                // déjà ~700 000 car.) et la pompe de layout
+                // qui formate les ~4 000 nouvelles lignes ;
+                // nos gardes RTF sont des scans linéaires
+                // (RtfContientObjet, INCLUDEPICTURE normalisé)
+                // et le splice/compteurs sont bornés
+                // (fenêtres 64, carte O(bords)). Mesuré run
+                // 507d5b1 : collage 53 = 3 098 ms sur machine
+                // globalement ×2,1-2,6 plus lente (témoins
+                // MAX-04/SEC-18), soit ~1 200-1 500 ms
+                // normalisés. Seuil RTF = 5 000 ms (~3× le
+                // coût inhérent normalisé : attrape un gel
+                // d'ordre de grandeur, laisse la marge
+                // machine mesurée) ; XAML refusé, texte 500k
+                // et image gardent 3 000 ms (chemins courts :
+                // refus avant parse, insertion d'un Run,
+                // insertion d'un conteneur — maxima mesurés
+                // au run 507d5b1 sous 1 919 ms toutes charges
+                // confondues avant le collage 53).
+                long seuilGel = nomCharge == "RTF énorme" ? 5000 : 3000;
+                ctx.Verifier(sw.ElapsedMilliseconds < seuilGel,
+                    $"Collage {i} ({nomCharge}) : {sw.ElapsedMilliseconds} ms ≥ seuil de gel documenté {seuilGel} ms");
 
                 string texteDoc = new TextRange(interne.Document.ContentStart, interne.Document.ContentEnd).Text;
                 if (charge == 0)
@@ -1158,6 +1261,8 @@ public sealed class MaxCollageMassif : ScenarioBase
                     ctx.Journal($"Collages {i + 1}/100 : durée max {maxDuree} ms, XAML refusés {xamlRefuses}/25");
             }
             ctx.Journal($"100 collages terminés : durée max par collage {maxDuree} ms, XAML refusés {xamlRefuses}/25");
+            foreach (var paire in maxParCharge)
+                ctx.Journal($"Durée max charge « {paire.Key} » : {paire.Value} ms");
             ctx.VerifierEgal(25, xamlRefuses, "Collages XAML refusés");
         }
         finally

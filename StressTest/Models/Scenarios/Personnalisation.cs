@@ -640,6 +640,16 @@ public sealed class Perso08NavigationTab : ScenarioBase
         "100 contrôles focusables alternés, traversée Tab programmatique (MoveFocus) de bout en bout : " +
         "ordre respecté, aucun contrôle ne piège le focus, la boucle se referme proprement.";
 
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 6 535 ms). Dominant : 100 pas × (MoveFocus + pompe
+    // layout/rendu + défilement BringIntoView du
+    // ScrollViewer) ≈ 65 ms/pas sur machine lente — le coût
+    // d'une traversée Tab réelle avec défilement, pas un
+    // quadratique de la librairie (la navigation WPF parcourt
+    // l'arbre en O(n) par pas, 100 pas = négligeable devant
+    // les passes de layout). Le chrono nomme la traversée.
+    public override long SeuilLentMs => 10000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var panneau = new StackPanel();
@@ -666,6 +676,8 @@ public sealed class Perso08NavigationTab : ScenarioBase
         var visites = new List<UIElement>();
         var vus = new HashSet<UIElement>();
         bool boucleRefermee = false;
+        await ctx.ChronometrerAsync("Traversée Tab (100 contrôles)", async () =>
+        {
         for (int pas = 0; pas < 300; pas++)
         {
             UIElement? actuel = PersoAide.FocusActuel;
@@ -686,6 +698,7 @@ public sealed class Perso08NavigationTab : ScenarioBase
                 break;
             }
         }
+        });
 
         ctx.Journal($"Traversée : {visites.Count} contrôles distincts visités sur 100, boucle refermée sur le premier : {boucleRefermee}.");
         int dansOrdre = 0;
@@ -1100,19 +1113,32 @@ public sealed class Perso12DataHelperPersonnalisation : ScenarioBase
         "Data sur 200 éléments + FindByData (temps) ; handler DataChanged qui modifie Data (réentrance bornée) : " +
         "aucun débordement de pile, état final cohérent, compteur d'imbrication exact.";
 
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 4 920 ms). FindByData mesure 0 ms aux deux requêtes et
+    // la réentrance 1 ms (chronos du journal) : DataHelper
+    // est hors coût. Le solde = création + premier layout
+    // de 200 ButtonCustom (application des templates),
+    // nommé par le chrono ci-dessous. La mémoïsation du
+    // parse (SEC-37, 132a8a1) rend les lectures suivantes
+    // O(1) par élément.
+    public override long SeuilLentMs => 7000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var panneau = new StackPanel();
         var elements = new List<ButtonCustom>();
-        for (int i = 0; i < 200; i++)
+        await ctx.ChronometrerAsync("Création + premier layout (200 boutons)", async () =>
         {
-            var b = new ButtonCustom { Content = $"Élément {i}" };
-            DataHelper.SetData(b, $"groupe=stress;index={i};pair={(i % 2 == 0 ? "oui" : "non")}");
-            panneau.Children.Add(b);
-            elements.Add(b);
-        }
-        ctx.Zone.Children.Add(panneau);
-        await ctx.PomperAsync();
+            for (int i = 0; i < 200; i++)
+            {
+                var b = new ButtonCustom { Content = $"Élément {i}" };
+                DataHelper.SetData(b, $"groupe=stress;index={i};pair={(i % 2 == 0 ? "oui" : "non")}");
+                panneau.Children.Add(b);
+                elements.Add(b);
+            }
+            ctx.Zone.Children.Add(panneau);
+            await ctx.PomperAsync();
+        });
 
         IReadOnlyList<DependencyObject> tous = Array.Empty<DependencyObject>();
         long msTous = ctx.Chronometrer("FindByData(groupe=stress) sur 200 éléments", () =>

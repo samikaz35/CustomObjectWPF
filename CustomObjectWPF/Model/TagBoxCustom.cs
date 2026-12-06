@@ -1765,6 +1765,33 @@ public class TagBoxCustom : Control
         if (_suspensionsRebuild > 0)
         {
             _rebuildEnAttente = true;
+            // Suivi du lot (SEC-18) : premier événement du lot,
+            // on photographie le nombre de pastilles ; ensuite
+            // seuls des ajouts exactement en fin de collection
+            // gardent la sync incrémentale possible.
+            if (!_lotSuivi)
+            {
+                _lotSuivi = true;
+                _lotIndexDepart = _tagsPanel == null
+                    ? -1
+                    : _tagsPanel.Children.Count - (_inputBox == null ? 0 : 1);
+                _lotCompteAttendu = _lotIndexDepart;
+                _lotIncrementalPossible = _lotIndexDepart >= 0;
+            }
+            if (_lotIncrementalPossible)
+            {
+                if (e.Action == NotifyCollectionChangedAction.Add
+                    && e.NewItems != null
+                    && e.NewStartingIndex == _lotCompteAttendu
+                    && (Tags?.Count ?? 0) <= PlafondTotalTags)
+                {
+                    _lotCompteAttendu += e.NewItems.Count;
+                }
+                else
+                {
+                    _lotIncrementalPossible = false;
+                }
+            }
             return;
         }
         if (_tagsPanel == null) return;
@@ -1884,6 +1911,87 @@ public class TagBoxCustom : Control
     private int _suspensionsRebuild;
     private bool _rebuildEnAttente;
 
+    // Synchronisation incrémentale de fin de lot (mandat
+    // lents 2026-12-05, SEC-18) : quand tous les changements
+    // d'un lot suspendu sont des ajouts en fin de collection
+    // (cas AddTagsFromText / collage), la fin du lot insère
+    // seulement les nouvelles pastilles au lieu de
+    // reconstruire tout le panneau (6 lots de 1 000 : 20 000
+    // constructions + déconnexions d'arbres complets avant).
+    // _lotIndexDepart = nombre de pastilles au premier
+    // événement du lot (-1 : pas de lot suivi) ;
+    // _lotCompteAttendu = compte Tags attendu si chaque
+    // événement est un ajout en fin ; tout autre événement
+    // (Remove/Replace/Move/Reset, plafond de rendu franchi,
+    // changement visuel ou rebuild demandé pendant le lot)
+    // éteint _lotIncrementalPossible et la fin de lot
+    // retombe sur RebuildTags complet.
+    private int _lotIndexDepart = -1;
+    private int _lotCompteAttendu;
+    private bool _lotIncrementalPossible;
+    private bool _lotSuivi; // époque de lot commencée (même si le panneau était absent)
+
+    // Fin de lot suspendu : sync incrémentale si le lot le
+    // permet, sinon rebuild complet. Appelé par les trois
+    // sites de suspension quand le compteur retombe à 0.
+    private void TerminerLotPastilles()
+    {
+        // Renvoi UI (re-vérification 2026-12-06) :
+        // AddTagsFromText d'arrière-plan décrémente
+        // _suspensionsRebuild sur son thread, mais le suivi
+        // de lot (_lot*) vit sur le thread UI (les
+        // CollectionChanged y sont renvoyés). Terminer le
+        // lot depuis l'arrière-plan lisait
+        // _tagsPanel.Children hors du try de
+        // EssayerSyncIncrementaleLot — exception
+        // inter-thread traversant le finally de
+        // AddTagsFromText, champs de lot non réinitialisés.
+        // Même renvoi que RebuildTags.
+        if (!Dispatcher.CheckAccess())
+        {
+            try { Dispatcher.BeginInvoke(new Action(TerminerLotPastilles)); }
+            catch (Exception) { /* Dispatcher en arrêt */ }
+            return;
+        }
+        bool incremental = EssayerSyncIncrementaleLot();
+        _lotIndexDepart = -1;
+        _lotCompteAttendu = 0;
+        _lotIncrementalPossible = false;
+        _lotSuivi = false;
+        if (!incremental) RebuildTags();
+    }
+
+    private bool EssayerSyncIncrementaleLot()
+    {
+        if (!_lotIncrementalPossible || _tagsPanel == null || Tags == null) return false;
+        // Lectures du panneau sous le même try que les
+        // insertions (re-vérification 2026-12-06) : tout
+        // écart ou exception retombe sur RebuildTags.
+        try
+        {
+        int compte = Tags.Count;
+        if (compte > PlafondTotalTags || _lotCompteAttendu != compte) return false;
+        int pastilles = _tagsPanel.Children.Count - (_inputBox == null ? 0 : 1);
+        if (pastilles != _lotIndexDepart || _lotIndexDepart > compte) return false;
+        int focusPastilleAvant = IndexPastilleFocalisee();
+            Brush fond = EffectiveTagBackground();
+            Brush texte = EffectiveTagForeground();
+            double espacement = AssainirEspacement(TagSpacing);
+            for (int i = _lotIndexDepart; i < compte; i++)
+                _tagsPanel.Children.Insert(i, BuildTagPill(Tags[i], fond, texte, espacement));
+            if (_tagsPanel.Children.Count != compte + (_inputBox == null ? 0 : 1)) return false;
+            _gelPanneau = -1;
+            PlanifierRefreshInputWidth();
+            ActualiserTabStopsPastilles();
+            RestaurerFocusPastille(focusPastilleAvant);
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
     /// <summary>
     /// Ajoute chaque morceau d'un texte séparé par des virgules,
     /// des points-virgules, des tabulations ou des retours de
@@ -1926,7 +2034,7 @@ public class TagBoxCustom : Control
             if (_suspensionsRebuild == 0 && _rebuildEnAttente)
             {
                 _rebuildEnAttente = false;
-                RebuildTags();
+                TerminerLotPastilles();
             }
         }
         return ajoutes;
@@ -1991,7 +2099,7 @@ public class TagBoxCustom : Control
             if (_suspensionsRebuild == 0 && _rebuildEnAttente)
             {
                 _rebuildEnAttente = false;
-                RebuildTags();
+                TerminerLotPastilles();
             }
         }
     }
@@ -2365,6 +2473,8 @@ public class TagBoxCustom : Control
         if (_suspensionsRebuild > 0)
         {
             _rebuildEnAttente = true;
+            _lotSuivi = true;
+            _lotIncrementalPossible = false;
             return;
         }
         if (_tagsPanel == null) return;
@@ -2431,6 +2541,8 @@ public class TagBoxCustom : Control
         if (_suspensionsRebuild > 0)
         {
             _rebuildEnAttente = true;
+            _lotSuivi = true;
+            _lotIncrementalPossible = false;
             return;
         }
         // Template pas encore appliqué (Tags posée en XAML pendant le
@@ -2898,6 +3010,15 @@ public class TagBoxCustom : Control
         }
         int max = _inputBox.MaxLength > 0 ? _inputBox.MaxLength : int.MaxValue;
         if (actuel.Length - longueur + texte.Length > max) return;
+        // Composition multi-caractères avec séparateur
+        // (re-vérification 2026-12-06, TPL-10) : même
+        // découpage que dans le champ.
+        if (texte.Length > 1 && (texte.IndexOf(',') >= 0 || texte.IndexOf(';') >= 0))
+        {
+            string complet = actuel.Substring(0, debut) + texte + actuel.Substring(debut + longueur);
+            ValiderSegmentsSaisie(complet, actuel.Length - (debut + longueur));
+            return;
+        }
         _inputBox.Text = actuel.Substring(0, debut) + texte + actuel.Substring(debut + longueur);
         _inputBox.CaretIndex = debut + texte.Length;
     }
@@ -2927,6 +3048,7 @@ public class TagBoxCustom : Control
     // validation ou annulation : TextInput ; perte de focus :
     // remise à faux en ceinture-bretelles).
     private bool _compositionEnCours;
+    private bool _traitementSeparateurs;
 
     private void InputBox_PreviewTextInputStart(object sender, TextCompositionEventArgs e)
         => _compositionEnCours = true;
@@ -2987,8 +3109,16 @@ public class TagBoxCustom : Control
         // Branché sur le TagBox (tunnel, voir OnApplyTemplate) :
         // seules les frappes destinées au champ valident un
         // tag ici — celles des pastilles passent par
-        // Pastille_PreviewTextInput.
-        if (!ReferenceEquals(e.Source, _inputBox)) return;
+        // Pastille_PreviewTextInput. La garde lit
+        // OriginalSource, jamais Source : FrameworkElement
+        // .AdjustEventSource remplace Source par l'élément
+        // courant quand la source n'est pas son descendant
+        // LOGIQUE — le champ vit dans le template (descendant
+        // visuel seulement), donc au nœud TagBox Source vaut
+        // le TagBox et la garde sur Source rejetait toutes
+        // les frappes (TPL-10, 2026-12-05). OriginalSource
+        // n'est jamais ajusté.
+        if (!ReferenceEquals(e.OriginalSource, _inputBox)) return;
         // Composition IME encore en cours : laisser passer.
         // TextComposition.Stage est interne à WPF ; le signal
         // public équivalent est CompositionText non vide
@@ -2997,18 +3127,113 @@ public class TagBoxCustom : Control
         // un séparateur validé par un IME qui compose chaque
         // frappe valide donc le tag comme une frappe ordinaire.
         if (e.TextComposition is { CompositionText.Length: > 0 }) return;
-        if (e.Text != ";" && e.Text != ",") return;
-        int ajoutes = AddTagsFromText(_inputBox.Text);
-        if (ajoutes > 0)
-            _inputBox.Text = string.Empty;
-        e.Handled = true;
+        if (e.Text == ";" || e.Text == ",")
+        {
+            int ajoutes = AddTagsFromText(_inputBox.Text);
+            if (ajoutes > 0)
+                _inputBox.Text = string.Empty;
+            e.Handled = true;
+            return;
+        }
+        // Composition multi-caractères contenant un
+        // séparateur (re-vérification 2026-12-06, TPL-10) :
+        // un IME qui valide une phrase, la dictée ou un
+        // clavier virtuel livrent « abc, » en une seule
+        // composition — l'égalité stricte ci-dessus laissait
+        // la virgule entrer dans le champ sans créer de
+        // tag, alors que le collage du même texte découpait
+        // immédiatement. Même découpage ici : segments
+        // complets validés, reste après le dernier
+        // séparateur gardé dans le champ.
+        if (e.Text.Length > 1 && (e.Text.IndexOf(',') >= 0 || e.Text.IndexOf(';') >= 0))
+        {
+            string actuel = _inputBox.Text ?? string.Empty;
+            int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
+            int longueur = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
+            string complet = actuel.Substring(0, debut) + e.Text + actuel.Substring(debut + longueur);
+            ValiderSegmentsSaisie(complet, actuel.Length - (debut + longueur));
+            e.Handled = true;
+        }
+    }
+
+    // Découpe un texte de saisie complet sur le dernier
+    // séparateur : tout ce qui précède est validé segment
+    // par segment (refusés conservés dans le champ, joints
+    // par « , », comme le collage), le reste après le
+    // dernier séparateur devient le nouveau texte du
+    // champ. longueurApres = caractères après le point
+    // d'insertion, pour replacer le curseur à la fin du
+    // reste inséré.
+    private void ValiderSegmentsSaisie(string texteComplet, int longueurApres)
+    {
+        if (_inputBox == null) return;
+        int dernier = Math.Max(texteComplet.LastIndexOf(','), texteComplet.LastIndexOf(';'));
+        if (dernier < 0) return;
+        string aValider = texteComplet.Substring(0, dernier);
+        string reste = texteComplet.Substring(dernier + 1);
+        var refuses = new List<string>();
+        _suspensionsRebuild++;
+        try
+        {
+            foreach (string morceau in aValider.Split(',', ';'))
+            {
+                string candidat = morceau.Trim();
+                if (candidat.Length == 0) continue;
+                if (candidat.Length > LongueurMaxTag || !TryAddTag(candidat))
+                    refuses.Add(candidat);
+            }
+        }
+        finally
+        {
+            _suspensionsRebuild--;
+            if (_suspensionsRebuild == 0 && _rebuildEnAttente)
+            {
+                _rebuildEnAttente = false;
+                TerminerLotPastilles();
+            }
+        }
+        string nouveauTexte = refuses.Count > 0
+            ? string.Join(", ", refuses) + ", " + reste
+            : reste;
+        _traitementSeparateurs = true;
+        try
+        {
+            _inputBox.Text = nouveauTexte;
+            _inputBox.CaretIndex = Math.Clamp(nouveauTexte.Length - longueurApres, 0, nouveauTexte.Length);
+        }
+        finally
+        {
+            _traitementSeparateurs = false;
+        }
+        RefreshWatermark();
     }
 
     // Le texte a changé (tapé, collé, effacé) : le watermark
-    // apparaît / disparaît.
+    // apparaît / disparaît. Pose directe introduisant un
+    // séparateur (re-vérification 2026-12-06, TPL-10 :
+    // ValuePattern.SetValue UIA sur le champ interne ne
+    // lève ni PreviewTextInput ni Pasting) : même
+    // découpage. Le changement doit avoir INTRODUIT le
+    // séparateur — taper après des refusés conservés dans
+    // le champ ne revalide pas leurs segments.
     private void InputBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
     {
         RefreshWatermark();
+        if (_traitementSeparateurs || _compositionEnCours || _inputBox == null) return;
+        string texte = _inputBox.Text ?? string.Empty;
+        if (texte.IndexOf(',') < 0 && texte.IndexOf(';') < 0) return;
+        foreach (Controls.TextChange changement in e.Changes)
+        {
+            if (changement.AddedLength <= 0) continue;
+            int debut = Math.Clamp(changement.Offset, 0, texte.Length);
+            int longueur = Math.Clamp(changement.AddedLength, 0, texte.Length - debut);
+            string ajoute = texte.Substring(debut, longueur);
+            if (ajoute.IndexOf(',') >= 0 || ajoute.IndexOf(';') >= 0)
+            {
+                ValiderSegmentsSaisie(texte, 0);
+                return;
+            }
+        }
     }
 
     // Collage (v58, W8 ; borné v59, lots 2C et 3B) : si le texte qui résulterait du collage
@@ -3100,12 +3325,20 @@ public class TagBoxCustom : Control
             if (_suspensionsRebuild == 0 && _rebuildEnAttente)
             {
                 _rebuildEnAttente = false;
-                RebuildTags();
+                TerminerLotPastilles();
             }
         }
         e.CancelCommand();
-        _inputBox.Text = string.Join(", ", refuses);
-        _inputBox.CaretIndex = _inputBox.Text.Length;
+        _traitementSeparateurs = true;
+        try
+        {
+            _inputBox.Text = string.Join(", ", refuses);
+            _inputBox.CaretIndex = _inputBox.Text.Length;
+        }
+        finally
+        {
+            _traitementSeparateurs = false;
+        }
         RefreshWatermark();
     }
 

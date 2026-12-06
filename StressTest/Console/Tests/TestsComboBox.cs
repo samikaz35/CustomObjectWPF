@@ -50,6 +50,34 @@ public static class TestsComboBox
         Cadre.VerifierEgal(null, sim.SelectedValue, "Index hors bornes : SelectedValue null");
     }
 
+    // Occurrence des doublons égaux (VAL-08, re-vérification
+    // 2026-12-06) : IndexOfItem rendait la première occurrence
+    // égale — la 2e occurrence sélectionnée retombait à 0 en
+    // silence après un Add ou un remplacement équivalent.
+    public static void Test_Combo_OccurrenceDoublons()
+    {
+        var d1 = new string('x', 1);
+        var d2 = new string('x', 1);
+        var sim = SimAvec(d1, d2, "b");
+        sim.OnSelectedIndexChangedInternal(1);
+        Cadre.VerifierEgal(1, sim.SelectedIndex, "Doublons : index 1 posé");
+        Cadre.Verifier(ReferenceEquals(d2, sim.SelectedItem), "Doublons : 2e occurrence sélectionnée");
+        sim.ChangerCollection(new List<object?> { d1, d2, "b", "c" });
+        Cadre.VerifierEgal(1, sim.SelectedIndex, "Doublons après Add : index préservé (pas de dérive à 0)");
+        Cadre.Verifier(ReferenceEquals(d2, sim.SelectedItem), "Doublons après Add : même référence");
+        sim.RemplacerItems(new List<object?> { new string('x', 1), new string('x', 1), "b" });
+        Cadre.VerifierEgal(1, sim.SelectedIndex, "Doublons après remplacement équivalent : rang d'occurrence préservé");
+        // Apparition d'un item absent gardé : l'index -1 -> i
+        // lève SelectionChanged (avant : pose silencieuse).
+        var sim2 = SimAvec("a");
+        sim2.OnSelectedItemChangedInternal(null, "absent");
+        Cadre.VerifierEgal(-1, sim2.SelectedIndex, "Apparition : index -1 avant ajout");
+        int avant = sim2.NombreEvenementsSelection;
+        sim2.ChangerCollection(new List<object?> { "a", "absent" });
+        Cadre.VerifierEgal(1, sim2.SelectedIndex, "Apparition : index 1 après ajout de l'item gardé");
+        Cadre.Verifier(sim2.NombreEvenementsSelection > avant, "Apparition : SelectionChanged levé");
+    }
+
     public static void Test_Combo_SelectionParValeurEtChemin()
     {
         var f1 = new Film { Id = 1, Nom = "Rocky" };

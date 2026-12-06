@@ -186,11 +186,13 @@ public static class TestsTagBoxV58
         var t = new TagBoxSim();
         int ajoutes = t.AddTagsFromText(string.Join(",", Enumerable.Range(0, 200).Select(i => "tag" + i)));
         Cadre.VerifierEgal(200, ajoutes, "200 tags d'un collage");
-        Cadre.VerifierEgal(1, t.NombreRebuilds,
-            "un seul rebuild pour 200 tags (avant v58 : un rebuild complet par tag, O(n²))");
+        Cadre.VerifierEgal(1, t.NombreSyncsIncrementales,
+            "une seule sync incrémentale pour 200 tags (SEC-18 : ajouts en fin, pastilles insérées sans rebuild)");
+        Cadre.VerifierEgal(0, t.NombreRebuilds,
+            "aucun rebuild complet pour un lot d'ajouts en fin (avant SEC-18 : un rebuild par lot ; avant v58 : un par tag, O(n²))");
         t.AddTagsFromText("solo1, solo2");
-        Cadre.VerifierEgal(2, t.NombreRebuilds,
-            "deuxième lot : un rebuild de plus (un par lot, pas un par tag)");
+        Cadre.VerifierEgal(2, t.NombreSyncsIncrementales,
+            "deuxième lot : une sync incrémentale de plus (une par lot, pas une par tag)");
     }
 
     public static void Test_TagBox_EspacementAssaini()

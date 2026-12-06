@@ -62,22 +62,24 @@ public class DataChangedEventArgs : EventArgs
 /// (v46-v58) reste lu exactement comme avant — c'est le format
 /// qu'on écrit en XAML (voir l'exemple ci-dessus). Détection :
 /// après avoir sauté les espaces et BOM de tête, une chaîne qui
-/// commence par le marqueur {"format":"CustomObjectWPF.Data;v
-/// (casse ignorée et espaces JSON tolérés entre les jetons du
-/// marqueur pour le routage — SEC-37) part dans le lecteur JSON
-/// strict ; tout le reste part dans l'ancien parseur, inchangé.
-/// Le routage tolérant ne peut pas avaler une sortie de
-/// l'ancien écrivain : il exige un « ; » non échappé avant tout
-/// « = », or l'ancien écrivain échappe les « ; » des noms et
-/// valeurs (\;) — aucune ancienne sortie ne contient le
-/// marqueur brut.
-/// Le marqueur ne peut pas être confondu avec une sortie de
-/// l'ancien écrivain : il contient un « ; » avant tout « = », or
-/// l'ancien écrivain n'émet un « ; » non échappé qu'en séparateur
-/// de paires, donc toujours après le « = » de la première paire,
-/// et il échappe les « ; » / « = » des noms et valeurs — aucune
-/// ancienne sortie ne commence par le marqueur (prouvé par les
-/// tests console : différentiel + fuzz sur l'ancien écrivain).
+/// commence comme un objet JSON Data — « { », clé "format" ou
+/// "data" détectable (casse ignorée, espaces JSON tolérés entre
+/// les jetons — SEC-37), « : » — part dans le lecteur JSON
+/// strict, quelle que soit la valeur de "format" (chaîne,
+/// nombre, null, booléen, tableau, objet) : tout échec
+/// d'acceptation stricte y rend un dictionnaire vide, jamais
+/// une relecture par l'ancien parseur. Tout le reste part dans
+/// l'ancien parseur, inchangé.
+/// Le routage ne peut pas avaler une sortie de l'ancien
+/// écrivain : il exige en plus que le premier séparateur
+/// legacy non échappé ne soit pas le « = » d'une paire (« ; »
+/// non échappé avant tout « = », ou aucun « = » non échappé),
+/// or l'ancien écrivain échappe les « ; » / « = » des noms et
+/// valeurs (\;, \=) et n'émet un « ; » non échappé qu'en
+/// séparateur de paires, donc toujours après le « = » de la
+/// première paire — aucune ancienne sortie ne satisfait le
+/// routage (prouvé par les tests console : différentiel +
+/// fuzz sur l'ancien écrivain, pièges W27/W28/W30/M27).
 ///
 /// LECTEUR JSON STRICT : marqueur au tout début (aucun préfixe
 /// espace/BOM), version exactement "CustomObjectWPF.Data;v1",
@@ -92,9 +94,14 @@ public class DataChangedEventArgs : EventArgs
 /// la main : l'acceptation exige le marqueur compact et exact
 /// ({"format":"CustomObjectWPF.Data;v1",...} sans espaces) ;
 /// une variante (casse, autre version, espaces dans le
-/// marqueur) est routée vers le lecteur JSON par la détection
-/// tolérante puis rejetée proprement (dictionnaire vide) au
-/// lieu d'être relue de travers par l'ancien parseur.
+/// marqueur, format non chaîne ou manquant, clés
+/// échappées \uXXXX décodées à la détection) est routée
+/// vers le lecteur JSON par la détection puis rejetée
+/// proprement (dictionnaire vide) au lieu d'être relue de
+/// travers par l'ancien parseur — sauf si la garde legacy
+/// ci-dessus refuse le routage (« = » non échappé avant
+/// tout « ; » : l'ancien écrivain peut avoir produit ce
+/// texte, la priorité legacy est le contrat).
 ///
 /// BORNES ET ÉCHEC PROPRE : une chaîne Data de plus de
 /// 1 000 000 caractères (les deux formats), un JSON invalide ou
@@ -188,9 +195,10 @@ public static class DataHelper
     // chaque GetDataValue / FindByData).
     private const int LongueurMaxData = 1000000;
 
-    // Préfixe de routage JSON (voir le commentaire de classe pour
-    // la preuve qu'aucune sortie de l'ancien écrivain ne commence
-    // par ce préfixe : « ; » avant tout « = »).
+    // Préfixe d'acceptation JSON : marqueur compact exact exigé
+    // par ParseDataJson. Le routage, lui, est plus large (tout
+    // objet JSON Data détectable) — voir
+    // CommenceCommeObjetJsonData et sa garde legacy.
     private const string PrefixeDetectionJson = "{\"format\":\"CustomObjectWPF.Data;v";
 
     // Version de format écrite et seule acceptée en lecture.
@@ -435,36 +443,214 @@ public static class DataHelper
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
         if (string.IsNullOrWhiteSpace(data)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        return CacheParse.GetValue(data, static d => CommenceParMarqueurJson(d) ? ParseDataJson(d) : ParseDataLegacy(d));
+        return CacheParse.GetValue(data, static d => CommenceCommeObjetJsonData(d) ? ParseDataJson(d) : ParseDataLegacy(d));
     }
 
     // Routage : on saute les espaces et BOM de tête, puis on
-    // reconnaît le marqueur sans tenir compte de la casse et en
-    // tolérant les espaces JSON entre ses jetons (« {"format" :
-    // "CustomObjectWPF.Data;v... ») — une variante doit échouer
-    // proprement dans le lecteur JSON, pas être relue de
-    // travers par l'ancien parseur (SEC-37 : avant, un espace
-    // après le « : » contournait la détection et l'ancien
-    // parseur rendait des clés fantômes). L'acceptation, elle,
-    // reste stricte : marqueur compact exact exigé dans
-    // ParseDataJson. Preuve qu'aucune sortie de l'ancien
-    // écrivain ne passe ici : le marqueur exige un « ; » brut
-    // avant tout « = », or l'ancien écrivain échappe les « ; »
-    // des noms et valeurs (\;) — le « ; » du marqueur serait
-    // échappé dans toute ancienne sortie.
-    private static bool CommenceParMarqueurJson(string data)
+    // reconnaît un début d'objet JSON Data : « { », espaces
+    // JSON tolérés, clé « "format" » ou « "data" » (casse
+    // ignorée), espaces, « : ». La valeur de « format » n'a
+    // pas à être une chaîne pour router : nombre, null,
+    // booléen, tableau ou objet routent aussi (SEC-37, run
+    // Samuel 2026-12-05 23:47 : {"format":1,...} retombait
+    // dans l'ancien parseur, qui rendait la chaîne entière
+    // comme clé — 1 paire au lieu du rejet en bloc). Toute
+    // forme routée passe par ParseDataJson, dont
+    // l'acceptation reste stricte (marqueur compact exact
+    // v1) : format invalide (non-chaîne, casse, autre
+    // version, non compact, manquant) = rejet propre (vide),
+    // jamais de relecture legacy.
+    //
+    // Garde de non-collision legacy (preuve) : l'ancien
+    // écrivain (EscapeData, référence figée côté console)
+    // échappe TOUS les « ; » et « = » des noms et valeurs
+    // (\;, \=) et double les antislashs. Dans toute sortie
+    // de l'ancien écrivain, le premier séparateur NON
+    // échappé (au sens de TryEscapeLength) est donc le « = »
+    // de la première paire : un « ; » non échappé ne le
+    // précède jamais, et un « = » non échappé existe toujours
+    // (au moins une paire ; dictionnaire vide = null). Le
+    // routage exige l'inverse — « ; » non échappé avant tout
+    // « = », ou aucun « = » non échappé — donc aucune sortie
+    // de l'ancien écrivain n'est routée JSON (pièges
+    // W27/W28/W30/M27 : le « = » séparateur y est le premier
+    // séparateur non échappé, relecture legacy conservée).
+    // Seules les chaînes écrites à la main en forme d'objet
+    // JSON sans séparateur legacy changent de lecture :
+    // rejetées vides au lieu d'une clé poubelle — c'est le
+    // contrat SEC-37.
+    private static bool CommenceCommeObjetJsonData(string data)
     {
         int i = DebutApresPrefixes(data);
         if (i >= data.Length || data[i] != '{') return false;
         i++;
-        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
-        if (!data.AsSpan(i).StartsWith("\"format\"", StringComparison.OrdinalIgnoreCase)) return false;
-        i += "\"format\"".Length;
-        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
+        SauterEspacesJson(data, ref i);
+        // Clés DÉCODÉES (re-vérification 2026-12-06, SEC-37) :
+        // la lecture littérale « "format" » laissait passer
+        // une clé échappée ({"\u0066ormat":...}) vers le
+        // parseur legacy, qui fabriquait des paires poubelle
+        // au lieu du rejet en bloc. Les deux premières clés
+        // sont décodées (échappements JSON, borné) : l'ancien
+        // écrivain double les antislashs, donc un \u0066
+        // simple ne peut pas venir de lui (décodé, il donne
+        // un antislash littéral, jamais « format »), et la
+        // garde legacy ci-dessous protège toujours les
+        // collisions de noms écrits à la main.
+        string? cle = LireCleJson(data, ref i);
+        if (cle == null) return false;
+        if (!EstCleDataJson(cle))
+        {
+            SauterEspacesJson(data, ref i);
+            if (i >= data.Length || data[i] != ':') return false;
+            i++;
+            if (!SauterValeurJson(data, ref i)) return false;
+            SauterEspacesJson(data, ref i);
+            if (i >= data.Length || data[i] != ',') return false;
+            i++;
+            SauterEspacesJson(data, ref i);
+            cle = LireCleJson(data, ref i);
+            if (cle == null || !EstCleDataJson(cle)) return false;
+        }
+        SauterEspacesJson(data, ref i);
         if (i >= data.Length || data[i] != ':') return false;
-        i++;
+        // Garde legacy : premier séparateur non échappé.
+        // « = » d'abord = sortie legacy possible, on ne route
+        // pas ; « ; » d'abord ou aucun « = » = l'ancien
+        // écrivain ne peut pas avoir produit ce texte.
+        for (int j = 0; j < data.Length; j++)
+        {
+            if (data[j] == '\\' && TryEscapeLength(data, j, out int longueur))
+            {
+                j += longueur - 1;
+                continue;
+            }
+            if (data[j] == '=') return false;
+            if (data[j] == ';') return true;
+        }
+        return true;
+    }
+
+    private static bool EstCleDataJson(string cle)
+        => string.Equals(cle, "format", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(cle, "data", StringComparison.OrdinalIgnoreCase);
+
+    private static void SauterEspacesJson(string data, ref int i)
+    {
         while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
-        return data.AsSpan(i).StartsWith("\"CustomObjectWPF.Data;v", StringComparison.OrdinalIgnoreCase);
+    }
+
+    // Décode une chaîne JSON commençant à i (guillemet
+    // ouvrant attendu) : échappements \" \\ \/ \b \f
+    // \n \r \t \uXXXX (paires de substitution comprises).
+    // Borné : une clé décodée de plus de 64 caractères ou
+    // un balayage de plus de 512 caractères rend null
+    // (ce n'est ni « format » ni « data »). Mal formé =
+    // null, jamais d'exception.
+    private static string? LireCleJson(string data, ref int i)
+    {
+        if (i >= data.Length || data[i] != '"') return null;
+        i++;
+        int debut = i;
+        var sb = new System.Text.StringBuilder();
+        while (i < data.Length)
+        {
+            if (i - debut > 512 || sb.Length > 64) return null;
+            char c = data[i];
+            if (c == '"') { i++; return sb.ToString(); }
+            if (c < 0x20) return null;
+            if (c != '\\') { sb.Append(c); i++; continue; }
+            i++;
+            if (i >= data.Length) return null;
+            switch (data[i])
+            {
+                case '"': sb.Append('"'); i++; break;
+                case '\\': sb.Append('\\'); i++; break;
+                case '/': sb.Append('/'); i++; break;
+                case 'b': sb.Append('\b'); i++; break;
+                case 'f': sb.Append('\f'); i++; break;
+                case 'n': sb.Append('\n'); i++; break;
+                case 'r': sb.Append('\r'); i++; break;
+                case 't': sb.Append('\t'); i++; break;
+                case 'u':
+                    if (!LireHex4(data, i + 1, out int code)) return null;
+                    i += 5;
+                    if (code >= 0xD800 && code <= 0xDBFF
+                        && i + 1 < data.Length && data[i] == '\\' && data[i + 1] == 'u'
+                        && LireHex4(data, i + 2, out int bas)
+                        && bas >= 0xDC00 && bas <= 0xDFFF)
+                    {
+                        sb.Append((char)code);
+                        sb.Append((char)bas);
+                        i += 6;
+                    }
+                    else sb.Append((char)code);
+                    break;
+                default: return null;
+            }
+        }
+        return null;
+    }
+
+    private static bool LireHex4(string data, int debut, out int code)
+    {
+        code = 0;
+        if (debut + 4 > data.Length) return false;
+        for (int k = 0; k < 4; k++)
+        {
+            char c = data[debut + k];
+            int v = c switch
+            {
+                >= '0' and <= '9' => c - '0',
+                >= 'a' and <= 'f' => c - 'a' + 10,
+                >= 'A' and <= 'F' => c - 'A' + 10,
+                _ => -1
+            };
+            if (v < 0) return false;
+            code = (code << 4) | v;
+        }
+        return true;
+    }
+
+    // Saute une valeur JSON (chaîne, objet, tableau,
+    // littéral) pour atteindre la deuxième clé. Balayage
+    // borné à 8 192 caractères, chaînes et imbrications
+    // respectées ; au-delà ou mal formé = false (pas de
+    // routage, relecture legacy comme avant).
+    private static bool SauterValeurJson(string data, ref int i)
+    {
+        SauterEspacesJson(data, ref i);
+        int debut = i;
+        int profondeur = 0;
+        while (i < data.Length)
+        {
+            if (i - debut > 8192) return false;
+            char c = data[i];
+            if (c == '"')
+            {
+                i++;
+                while (i < data.Length && data[i] != '"')
+                {
+                    if (data[i] == '\\') i++;
+                    i++;
+                }
+                if (i >= data.Length) return false;
+                i++;
+                if (profondeur == 0) return true;
+                continue;
+            }
+            if (c == '{' || c == '[') { profondeur++; i++; continue; }
+            if (c == '}' || c == ']')
+            {
+                if (profondeur == 0) return true;
+                profondeur--;
+                i++;
+                if (profondeur == 0) return true;
+                continue;
+            }
+            if (c == ',' && profondeur == 0) return true;
+            i++;
+        }
+        return profondeur == 0;
     }
 
     // Position du premier caractère qui n'est ni un espace Unicode
@@ -494,11 +680,13 @@ public static class DataHelper
     private static Dictionary<string, string> ParseDataJson(string data)
     {
         if (DebutApresPrefixes(data) != 0) return EchecJson("préfixe avant le marqueur JSON");
-        // Acceptation stricte (SEC-37) : le routage tolère casse
-        // et espaces pour REJETER proprement les variantes ;
-        // seul le marqueur compact exact de notre écrivain est
-        // accepté. Une variante (espace après le « : », casse,
-        // autre version) échoue ici, jamais relue de travers.
+        // Acceptation stricte (SEC-37) : le routage reconnaît
+        // toute forme d'objet JSON Data pour REJETER proprement
+        // les variantes ; seul le marqueur compact exact de
+        // notre écrivain est accepté. Une variante (espace
+        // après le « : », casse, autre version, format
+        // non-chaîne ou manquant) échoue ici, jamais relue de
+        // travers.
         if (!data.StartsWith(PrefixeDetectionJson + "1\"", StringComparison.Ordinal))
             return EchecJson("marqueur JSON non compact ou version inconnue");
         JsonDocument document;

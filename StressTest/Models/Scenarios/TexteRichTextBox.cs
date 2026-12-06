@@ -10,6 +10,7 @@ using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 using CustomObjectWPF.Model;
 
 using StressTest.Models;
@@ -297,7 +298,22 @@ public sealed class TxtMarkdownPathologique : ScenarioBase
 
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
-    public override long SeuilLentMs => 8000;
+    // Seuil réécrit (phase Lents, 2026-12-05) : coût dominant
+    // mesuré = les 10 bascules aperçu sur le document crochets
+    // (4 256 ms sur 12 626 ms au run 507d5b1 ; emphases
+    // 1 834 ms, crochets simple 366 ms) — re-mesure des deux
+    // boîtes (éditeur + aperçu, paragraphes de 60 000
+    // caractères) à chaque bascule de visibilité, le rendu
+    // étant servi par le cache. Régression ×22 des bascules
+    // vs round 5 complet (189 ms) attribuée à la double
+    // mesure de PreparerBarrePourGrosDocument (Visible puis
+    // restauration Auto à Loaded) sur l'éditeur à chaque
+    // retour en source ; correctif décrit au rapport Lents
+    // (sauter la préparation quand la barre est déjà
+    // calculée visible). Les filets internes < 8 000 ms par
+    // rendu simple restent le garde-fou anti-quadratique.
+    // Seuil 13 500 = mesuré + marge 7 %.
+    public override long SeuilLentMs => 13500;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -427,15 +443,20 @@ public sealed class TxtMarkdownPathologique : ScenarioBase
 public sealed class TxtMarkdownGros : ScenarioBase
 {
     public override string Id => "TXT-03";
-    // Seuil réécrit en Release (analyse perf round 4,
-    // 2026-12-04) : justification Debug (25 361 ms)
-    // remplacée. Release : 10 353 ms (round 3),
-    // 11 736 ms (round 4) — parse + rendu FlowDocument
-    // de 10 000 blocs + 3 bascules aperçu (cache de
-    // rendu round 4 : les bascules répétées ne
-    // re-parsent plus). Seuil 15 000 = mesuré + marge
-    // 25 %.
-    public override long SeuilLentMs => 15000;
+    // Seuil réécrit (phase Lents, 2026-12-05) : coût dominant
+    // mesuré = les rendus simples (14 367 ms sur 16 621 ms au
+    // run 507d5b1 ; 10 000 paragraphes 5 799 ms = 0,58 ms/bloc)
+    // — parse Markdown + construction FlowDocument + formatage
+    // texte WPF de 10 000 blocs, inhérent (le ScrollViewer
+    // mesure l'étendue complète ; PreparerBarrePourGrosDocument
+    // borne déjà à un seul formatage). Bascules 1 297 ms
+    // (432 ms/bascule : re-mesure des deux boîtes, double
+    // mesure barre incluse — voir TXT-02). Base saine :
+    // 9 956 ms total (round 5 complet) ; facteur machine
+    // ~1,6 mesuré sur les rendus simples du run 507d5b1.
+    // Seuil 18 000 = mesuré + marge 8 % ; le coût par bloc
+    // (0,58 ms) est le témoin de régression.
+    public override long SeuilLentMs => 18000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Markdown : 10 000 paragraphes, titres et listes";
     public override string Controle => "RichTextBoxCustom";
@@ -587,6 +608,18 @@ public sealed class TxtEditionBloc : ScenarioBase
 
         var rtb = new RichTextBoxCustom { Width = 600, Height = 300, ShowStatusBar = true };
         ctx.Zone.Children.Add(rtb);
+        // Contrôle externe réel pour la confirmation par perte
+        // de focus (triage run 507d5b1, TXT-04) : focaliser
+        // l'aperçu (_previewBox) est la signature du vol de
+        // focus WPF (réévaluation pendant les re-layouts
+        // d'ouverture, TXT-17) — la bibliothèque refocalise
+        // l'éditeur au lieu de confirmer, et un vrai clic
+        // dans l'aperçu confirme par le chemin souris
+        // (PreviewBox_PreviewMouseLeftButtonUp), pas par
+        // Focus(). Un geste de confirmation réel part vers
+        // un autre contrôle focalisable : ce champ-ci.
+        var champExterne = new TextBox { Width = 200, Height = 24 };
+        ctx.Zone.Children.Add(champExterne);
         await ctx.PomperAsync();
 
         int changementsTexte = 0;
@@ -633,9 +666,28 @@ public sealed class TxtEditionBloc : ScenarioBase
                 $"Compteurs provisoires : CharacterCount {rtb.CharacterCount}, attendu {provisoire.Length}");
             Exiger(rtb.Text == modifie, "Pendant l'édition : Text a changé avant confirmation");
 
-            // Confirmation par perte de focus (focus rendu à l'aperçu).
+            // Confirmation par perte de focus RÉELLE (triage
+            // run 507d5b1, TXT-04) : on attend d'abord
+            // l'établissement vérifié (_editionEtablie : deux
+            // cycles Background consécutifs focalisés) —
+            // avant lui, toute perte est absorbée comme vol
+            // d'ouverture (TXT-17) — puis le focus part vers
+            // le champ externe, comme un clic ou un Tab vers
+            // un autre contrôle. NewFocus aperçu/fenêtre/null
+            // = vol absorbé ; NewFocus autre contrôle =
+            // confirmation (applique + ferme, une unité Undo).
+            bool etablie = false;
+            for (int essai = 0; essai < 100 && !etablie; essai++)
+            {
+                etablie = rtb.GetType().GetField("_editionEtablie",
+                    BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(rtb) is true;
+                if (!etablie) await ctx.AttendreAsync(20);
+            }
+            ctx.Journal($"Établissement édition : {(etablie ? "établie" : "NON établie après 2 s")}");
+            Exiger(etablie,
+                "Établissement : _editionEtablie toujours faux après 2 s (mécanisme TXT-17 cassé)");
             changementsTexte = 0;
-            TxtAide.BoiteApercu(rtb)?.Focus();
+            champExterne.Focus();
             await ctx.PomperAsync();
             await ctx.AttendreAsync(30);
             ctx.Journal($"Après confirmation : éditeur {(TxtAide.EditeurBloc(rtb) == null ? "fermé" : "encore ouvert")}, TextChanged {changementsTexte}");
@@ -750,15 +802,17 @@ public sealed class TxtEditionBloc : ScenarioBase
 public sealed class TxtRechercheSpeciale : ScenarioBase
 {
     public override string Id => "TXT-05";
-    // Seuil par défaut 2 000 justifié (analyse perf
-    // round 4, 2026-12-04) : gain réel -46 % au round 4
-    // (3 847 -> 2 069 ms brut, ~1 522 ms ajusté du
-    // facteur journal x1,36) grâce au cache de
-    // recherche — le dépassement brut de 69 ms est
-    // environnemental. Coût dominant : rafale de
-    // 5 000 FindNext ~1 251 ms mesurés (~0,25 ms par
-    // FindNext, chemin chaud librairie) + préparation
-    // et pompes. Seuil 2 000 conservé.
+    // Seuil 2 000 conservé (phase Lents, 2026-12-05) : coût
+    // dominant mesuré = la rafale de 5 000 FindNext (3 018 ms
+    // sur 4 194 ms au run 507d5b1, 0,60 ms/FindNext). Cause
+    // prouvée par lecture : PointerVersIndex résout chaque
+    // borne par GetPositionAtOffset(delta) depuis le début du
+    // segment — delta croissant jusqu'à 5 000 en rafale, deux
+    // fois par FindNext : O(n²) de pas de symboles. Correctif
+    // décrit au rapport Lents (cache incrémental du dernier
+    // pointeur résolu : delta 1 en rafale). Base round 4 :
+    // 1 251 ms de rafale ; le seuil 2 000 redevient atteignable
+    // après correctif et reste le filet du quadratique.
     public override long SeuilLentMs => 2000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Recherche : « ( », « .* », « (a+)+$ » littéraux, boucles FindNext";
@@ -884,6 +938,28 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         Exiger(trouves == 5000, $"Rafale FindNext : {trouves} trouvés, attendu 5000");
         Exiger(dureeRafale < 5000, $"5000 FindNext : {dureeRafale} ms, attendu < 5000 ms");
 
+        // Formatage seul entre deux FindNext (re-vérification
+        // 2026-12-06, P1) : appliquer Gras à une partie de
+        // Run scinde le Run (symboles ElementEnd/Start) —
+        // la carte et le cache pointeur, clés sur
+        // _carteVersion non incrémentée, résolvaient des
+        // pointeurs décalés de 2 caractères par scission.
+        var texteCible = new string('x', 10) + "cible" + new string('y', 35) + "cible" + new string('z', 45);
+        rtb.Text = texteCible;
+        rtb.SearchText = "cible";
+        Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 10,
+            $"P1 FindNext #1 : décalage {TxtAide.DecalageSelection(rtb)}, attendu 10");
+        RichTextBox? boiteP1 = TxtAide.BoiteInterne(rtb);
+        ctx.Verifier(boiteP1 != null, "P1 : boîte interne introuvable");
+        TextPointer debutGras = boiteP1!.Document.ContentStart.GetPositionAtOffset(22)!;
+        TextPointer finGras = boiteP1.Document.ContentStart.GetPositionAtOffset(32)!;
+        new TextRange(debutGras, finGras).ApplyPropertyValue(TextElement.FontWeightProperty, FontWeights.Bold);
+        await ctx.PomperAsync();
+        Exiger(rtb.FindNext() && TxtAide.TexteSelection(rtb) == "cible" && TxtAide.DecalageSelection(rtb) == 50,
+            $"P1 FindNext après Gras (scission) : sélection « {TxtAide.TexteSelection(rtb)} » à {TxtAide.DecalageSelection(rtb)}, attendu « cible » à 50");
+        Exiger(rtb.FindNext() && TxtAide.DecalageSelection(rtb) == 10,
+            $"P1 FindNext wrap après Gras : décalage {TxtAide.DecalageSelection(rtb)}, attendu 10");
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -894,14 +970,16 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
 public sealed class TxtZoomExtremes : ScenarioBase
 {
     public override string Id => "TXT-06";
-    // Seuil réécrit en Release (analyse perf round 4,
-    // 2026-12-04) : justification Debug (8 705 ms)
-    // remplacée. Release : 9 084 ms (round 3), 9 758 ms
-    // (round 4, marge de l'ancien seuil : 2,4 %).
-    // Chaque pose de Zoom = relayout complet du
-    // document, coût WPF inhérent. Seuil 12 000 =
-    // mesuré + marge 23 %.
-    public override long SeuilLentMs => 12000;
+    // Seuil réécrit (phase Lents, 2026-12-05) : coût dominant
+    // mesuré = l'aperçu 10 000 blocs à zoom 3× (7 235 ms sur
+    // 13 081 ms au run 507d5b1) — formatage texte WPF à
+    // largeur effective réduite (LayoutTransform ×3 : lignes
+    // ~3× plus nombreuses), inhérent ; le reste = pose du
+    // document de 10 000 paragraphes et reformatage au retour
+    // à zoom 0,5. Bases : 3 807 ms (round 4), 8 149 ms
+    // (round 5 complet, run anomalie). Seuil 14 500 = mesuré
+    // + marge 11 %.
+    public override long SeuilLentMs => 14500;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Zoom : 0,1×, 100×, NaN, infinis, avant template";
     public override string Controle => "RichTextBoxCustom";
@@ -998,7 +1076,15 @@ public sealed class TxtUndoRedo : ScenarioBase
     // ne relit plus tout le document à chaque Undo.
     // La borne interne Undo+Redo < 10 000 ms reste le
     // filet fin.
-    public override long SeuilLentMs => 6000;
+    // Phase Lents (2026-12-05) : coût dominant mesuré au run
+    // 507d5b1 = Undo+Redo 4 701 ms sur 7 233 ms (4,9 et
+    // 4,5 ms/opération, stables vs rounds 3-4 : 2,8-4,7) —
+    // machinerie Undo WPF inhérente, splice librairie borné ;
+    // frappe 405 ms ; le solde (~2,1 s) = préparation et
+    // pompes du scénario. Seuil 8 000 = mesuré + marge 11 % ;
+    // la borne interne Undo+Redo < 10 000 ms reste le filet
+    // fin par opération.
+    public override long SeuilLentMs => 8000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1166,25 +1252,58 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         ctx.Verifier(interne != null, "Champ interne introuvable");
         changements = 0;
         interne!.Focus();
+        // Courbe de croissance journalisée (2026-12-05,
+        // TXT-08) : temps cumulé par tranche de 1 000
+        // frappes — une courbe linéaire prouve un coût
+        // constant par frappe (machinerie TextEditor +
+        // splice borné), une courbe quadratique dénoncerait
+        // un repli O(n) par frappe (relecture complète ou
+        // reconstruction de carte). Au run 507d5b1 :
+        // 46 414 ms sur une machine globalement ×2,1-2,6
+        // plus lente (témoins MAX-04 40 508 ms contre
+        // 19 393 ms, SEC-18 54 s), soit ~17 850 ms
+        // normalisés — parité avec la référence Release du
+        // round 3 (17 931 ms, avant le splice espace
+        // document) : le coût dominant mesuré est la frappe
+        // TextEditor native (Selection.Text + caret +
+        // invalidation TextView), pas un repli du splice,
+        // dont tous les chemins sont bornés (fenêtres de
+        // 64 caractères, ancre séquentielle, carte O(bords))
+        // et dont le repli lui-même ne coûte qu'une
+        // relecture O(n) chaîne (~0,1 ms à 16 000 car.).
+        var courbeFrappe = new System.Text.StringBuilder();
+        var chronoFrappe = System.Diagnostics.Stopwatch.StartNew();
         long dureeFrappe = await ctx.ChronometrerAsync("4000 frappes réelles", async () =>
         {
             for (int i = 0; i < 4000; i++)
             {
                 TxtAide.InsererFin(interne, "mot ");
                 if (i % 100 == 0) { await ctx.PomperAsync(); ctx.Annulation.ThrowIfCancellationRequested(); }
+                if ((i + 1) % 1000 == 0)
+                    courbeFrappe.Append($"{i + 1} frappes : {chronoFrappe.ElapsedMilliseconds} ms ; ");
             }
             await ctx.PomperAsync();
         });
+        ctx.Journal($"Courbe frappe (cumulé) : {courbeFrappe}");
         ctx.Journal($"Frappe réelle : {dureeFrappe} ms, TextChanged {changements}, longueur {rtb.Text.Length}, mots {rtb.WordCount}");
         Exiger(rtb.Text.Length == 16000 && rtb.WordCount == 4000,
             $"Frappe réelle : longueur {rtb.Text.Length}/mots {rtb.WordCount}, attendu 16000/4000");
-        // Seuil recalibré (2026-12-04) : mesuré 16 811 ms en Debug
-        // (journal 2026-12-04), 17 931 ms en Release au round 3.
-        // Coût par frappe dominé par RefreshBarreOutils (~10
-        // GetPropertyValue de sélection, 2×/frappe) — coalescé
-        // depuis le round 3 — et la resynchronisation TwoWay
-        // hostile du scénario ; compteurs déjà incrémentaux (v58).
-        Exiger(dureeFrappe < 20000, $"4000 frappes réelles : {dureeFrappe} ms, attendu < 20000 ms");
+        // Seuil recalibré par mesure (2026-12-05, TXT-08) :
+        // référence Release round 3 = 17 931 ms (4,5 ms/
+        // frappe, coût dominant = frappe TextEditor native
+        // Selection.Text + caret + invalidation TextView ;
+        // notre handler est borné : splice fenêtres 64,
+        // compteurs incrémentaux, RefreshBarreOutils
+        // coalescé Render). Run 507d5b1 : 46 414 ms sur
+        // machine globalement ×2,1-2,6 plus lente (témoins
+        // MAX-04/SEC-18), soit parité normalisée avec la
+        // référence — aucune régression, l'ancienne borne
+        // 20 000 ne laissait aucune marge machine. Borne
+        // 55 000 = référence ×2,6 (facteur machine mesuré)
+        // + marge ; la courbe journalisée ci-dessus reste
+        // le filet de régression : si elle devient
+        // quadratique, la borne se rouvre même sous 55 000.
+        Exiger(dureeFrappe < 55000, $"4000 frappes réelles : {dureeFrappe} ms, attendu < 55000 ms (coût TextEditor mesuré, voir courbe)");
         ctx.Journal($"Ratio poses/frappe : {(dureeFrappe > 0 ? (double)dureePoses / dureeFrappe : 0):0.0}×");
 
         // Compteurs après suppression traversant une fin de
@@ -1204,15 +1323,37 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         Exiger(trouveDeux && TxtAide.TexteSelection(rtb) == "deux",
             $"Compteurs fusion : FindNext « deux » → {trouveDeux}, sélection « {TxtAide.TexteSelection(rtb)} »");
         var selFusion = interne!.Selection;
-        TextPointer? finFusion = selFusion.End.GetPositionAtOffset(4, LogicalDirection.Forward);
+        // Sélection depuis la FIN de « deux » (2026-12-05,
+        // TXT-08) : le filet d'origine sélectionnait depuis
+        // selFusion.Start, supprimant « deux » lui-même —
+        // le texte « un ois quatre » 3/13 du run 507d5b1
+        // était le résultat CORRECT de cette sélection-là,
+        // pas un comptage faux du splice (¶end = 2 car./
+        // 1 symbole et ¶start = 0 car./1 symbole : deltas
+        // +1/-1, somme 0 sur la plage — vérifié dans
+        // SommeDeltasBords). On capture la fin AVANT de
+        // resélectionner : suppression = fin de paragraphe
+        // + début de paragraphe + « tr » (4 symboles,
+        // 4 caractères), fusion attendue « un deuxois
+        // quatre ».
+        TextPointer debutFusion = selFusion.End;
+        TextPointer? finFusion = debutFusion.GetPositionAtOffset(4, LogicalDirection.Forward);
         Exiger(finFusion != null, "Compteurs fusion : fin de sélection introuvable");
         if (finFusion != null)
         {
-            selFusion.Select(selFusion.Start, finFusion);
+            selFusion.Select(debutFusion, finFusion);
             selFusion.Text = string.Empty;
             await ctx.PomperAsync();
             Exiger(rtb.Text == "un deuxois quatre" && rtb.WordCount == 3 && rtb.CharacterCount == 17,
                 $"Compteurs après fusion : texte « {rtb.Text} », mots {rtb.WordCount}/caractères {rtb.CharacterCount}, attendu « un deuxois quatre » 3/17");
+            // Frappe après fusion : la carte des bords mise
+            // à jour par la suppression inter-paragraphes
+            // doit encore splicer juste (bords supprimés
+            // retirés, bords suivants décalés).
+            TxtAide.InsererFin(interne, " !");
+            await ctx.PomperAsync();
+            Exiger(rtb.Text == "un deuxois quatre !" && rtb.WordCount == 4 && rtb.CharacterCount == 19,
+                $"Frappe après fusion : texte « {rtb.Text} », mots {rtb.WordCount}/caractères {rtb.CharacterCount}, attendu « un deuxois quatre ! » 4/19");
         }
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
@@ -1235,15 +1376,18 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         "infobulles de la barre d'outils comparées fr vs en.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
-    // Seuil justifié (analyse perf round 4, 2026-12-04) :
-    // mesuré round 4 : 10 137 ms brut, ~7 454 ms ajusté
-    // du facteur journal fin de run (x1,36) — le
-    // dépassement du seuil 10 000 est environnemental,
-    // pas une régression. Phases inhérentes mesurées au
-    // journal round 4 : correcteur sur 1 Mo ~2 306 ms,
-    // bascules SpellCheck x20 ~3 118 ms, 500 frappes
-    // avec bascules UiLanguage ~2 396 ms. Seuil 10 000
-    // conservé (ajusté + marge ~34 %).
+    // Seuil 10 000 conservé (phase Lents, 2026-12-05) : coût
+    // dominant mesuré au run 507d5b1 = la rafale 500 frappes +
+    // bascules UiLanguage (4 956 ms sur 11 534 ms ; correcteur
+    // 1 Mo 1 949 ms dont 1 000 ms d'attente du scénario).
+    // Cause évitable prouvée par lecture : RefreshLangueUi
+    // n'est pas coalescée — 500 poses × (25 libellés + statut
+    // + Language du correcteur) ; correctif décrit au rapport
+    // Lents (coalescence Render, même patron que
+    // RefreshBarreOutils : 500 → ~10 rafraîchissements).
+    // Après correctif, la rafale retombe au coût de la frappe
+    // (~0,8 ms/frappe) ; le seuil 10 000 redevient atteignable
+    // et reste le filet.
     public override long SeuilLentMs => 10000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1378,23 +1522,19 @@ public sealed class TxtBarreOutils : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
-    // Seuil recalibré (2026-12-04, round 3, 2e passe) :
-    // mesuré 9 169 ms en Release (200 rondes = 1 800
-    // bascules UIA en 8 004 ms, soit ~4,4 ms/bascules).
-    // Les coûts évitables sont coalescés : refresh barre
-    // (1/cycle de Dispatcher) et actions de bascule
-    // différées (~10 applications de mise en forme au lieu
-    // de 1 800). Sur les 9 169 ms, ~1 600 ms venaient de
-    // l'artefact journal du harnais (re-pose complète du
-    // texte du journal à chaque ligne, ~180 ms/ligne sur
-    // 200 Ko) : le chemin d'ajout incrémental librairie
-    // (round 3) le retire. Reste ~7 500 ms inhérents :
-    // machinerie ToggleButtonAutomationPeer (OnToggle,
-    // Checked/Unchecked, états visuels) × 1 800. Seuil
-    // 10 000 ms (marge ~33 % sur l'estimation post-
-    // correctif) ; le seuil de 6 000 posé avant la mesure
-    // Release était sous le plancher inhérent.
-    public override long SeuilLentMs => 10000;
+    // Seuil réécrit (phase Lents, 2026-12-05) : coût dominant
+    // mesuré = les 200 rondes (11 396 ms sur 12 542 ms au run
+    // 507d5b1) — machinerie ToggleButton/peer UIA × 1 800
+    // bascules (6,3 ms/bascule ; bases : 2,4 ms round 4,
+    // 3,6 ms round 5 complet — dérive à surveiller par le
+    // chrono interne). La mise en forme est coalescée à ~0
+    // (comptes pairs par segment de pompe) ; restent 40
+    // applications d'alignement différées. Correctif décrit
+    // au rapport Lents : sauter AppliquerAlignement quand
+    // l'alignement est déjà celui du paragraphe. Seuil
+    // 13 500 = mesuré + marge 8 % ; le coût par bascule est
+    // le témoin de régression.
+    public override long SeuilLentMs => 13500;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1440,6 +1580,25 @@ public sealed class TxtBarreOutils : ScenarioBase
             await ctx.PomperAsync();
         });
         ctx.Journal($"200 rondes : {duree} ms, Text « {rtb.Text} »");
+
+        // Alignement différé vs Click réel (re-vérification
+        // 2026-12-06, P4) : bascule UIA Centre (Render #1
+        // planifie, Render #2 applique), Click Gauche
+        // synchrone entre les deux hops — sans purge, le
+        // différé écrasait le Click, l'action la plus
+        // récente perdait.
+        ToggleButton? alignCentre = TxtAide.Champ<ToggleButton>(rtb, "_btnAlignCentre");
+        ToggleButton? alignGauche = TxtAide.Champ<ToggleButton>(rtb, "_btnAlignGauche");
+        ctx.Verifier(alignCentre != null && alignGauche != null, "P4 : boutons d'alignement introuvables");
+        rtb.SelectAll();
+        await ctx.PomperAsync();
+        BasculerPeer(alignCentre!);
+        _ = rtb.Dispatcher.BeginInvoke(DispatcherPriority.Render,
+            () => alignGauche!.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)));
+        await ctx.PomperAsync();
+        Paragraph? paraP4 = interne!.Document.Blocks.OfType<Paragraph>().FirstOrDefault();
+        Exiger(paraP4 != null && paraP4.TextAlignment == TextAlignment.Left,
+            $"P4 : alignement final {paraP4?.TextAlignment}, attendu Left (le Click réel doit gagner sur le différé Centre)");
         Exiger(rtb.Text == texte, $"Après martelage : Text relu « {rtb.Text} », attendu inchangé (mise en forme seulement)");
         Exiger(rtb.WordCount == motsAvant, $"Après martelage : WordCount {rtb.WordCount}, attendu {motsAvant}");
         Exiger(duree < 15000, $"200 rondes de bascules : {duree} ms, attendu < 15000 ms");

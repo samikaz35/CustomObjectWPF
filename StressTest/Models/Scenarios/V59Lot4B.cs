@@ -298,6 +298,16 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
         "(10 000 lignes) et insertion pendant l'ouverture suivie par l'index.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 12 911 ms). Les 10 000 Add coûtent 153 ms (chrono du
+    // journal : aucun quadratique, le but du scénario) ; le
+    // solde (~12,7 s) = sélection du dernier item +
+    // ouverture sur 10 000 lignes + insertion pendant
+    // l'ouverture — la même phase d'ouverture que L2A-04
+    // (mandat VAL-08). Les chronos ci-dessous nomment
+    // chaque phase au prochain run.
+    public override long SeuilLentMs => 18000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var fautes = new List<string>();
@@ -316,21 +326,30 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
         await ctx.PomperAsync();
         Exiger(duree < 10000, $"10 000 Add : {duree} ms, attendu < 10000 ms (garde généreuse anti-quadratique)");
 
-        combo.SelectedIndex = 9999;
-        await ctx.PomperAsync();
+        await ctx.ChronometrerAsync("Sélection du dernier item (9999)", async () =>
+        {
+            combo.SelectedIndex = 9999;
+            await ctx.PomperAsync();
+        });
         Exiger((string?)combo.SelectedItem == "Item 9999" && combo.SelectedIndex == 9999,
             $"Sélection finale : item {combo.SelectedItem}/index {combo.SelectedIndex}, attendu Item 9999/9999");
 
         combo.SelectedIndex = 0;
-        combo.IsDropDownOpen = true;
-        await ctx.PomperAsync();
-        await ctx.AttendreAsync(80);
+        await ctx.ChronometrerAsync("Ouverture ComboBox (10000 lignes)", async () =>
+        {
+            combo.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(80);
+        });
         Controls.ListBox? liste = L4BAide.Partie<Controls.ListBox>(combo, "PART_ListBox");
         Exiger(liste != null && liste.Items.Count == 10000 && liste.SelectedIndex == 0,
             $"Ouverture : {liste?.Items.Count} lignes, surlignage {liste?.SelectedIndex}, attendu 10000/0");
 
-        source.Insert(0, "Nouveau");
-        await ctx.PomperAsync();
+        await ctx.ChronometrerAsync("Insertion pendant l'ouverture", async () =>
+        {
+            source.Insert(0, "Nouveau");
+            await ctx.PomperAsync();
+        });
         Exiger(liste != null && liste.Items.Count == 10001 && combo.SelectedIndex == 1
             && (string?)combo.SelectedItem == "Item 0",
             $"Insert ouvert : {liste?.Items.Count} lignes, index {combo.SelectedIndex}/item {combo.SelectedItem}, attendu 10001/1/Item 0");

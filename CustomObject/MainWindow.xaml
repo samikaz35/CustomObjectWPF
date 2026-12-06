@@ -5764,7 +5764,7 @@
                 <!-- ===== Badge ===== -->
                 <StackPanel x:Name="page_Badge" Visibility="Collapsed">
                     <TextBlock Text="Badge" Style="{StaticResource TitrePage}" />
-                    <TextBlock Text="Une pastille de notification sur le contrôle. 4 réglages : BadgeText (le texte, vide = pas de badge), BadgePosition (TopRight par défaut), BadgeBackground et BadgeForeground. 29 contrôles l'ont — tous sauf TabControl et ScrollViewer. Pour CheckBox, ToggleSwitch et RadioButton, le badge est à côté du texte et BadgePosition est ignoré." Style="{StaticResource DescriptionPage}" />
+                    <TextBlock Text="Une pastille de notification sur le contrôle. 4 réglages : BadgeText (le texte ; null = pas de badge, vide = point 12×12), BadgePosition (TopRight par défaut), BadgeBackground et BadgeForeground. 29 contrôles l'ont — tous sauf TabControl et ScrollViewer. Pour CheckBox, ToggleSwitch et RadioButton, le badge est à côté du texte et BadgePosition est ignoré." Style="{StaticResource DescriptionPage}" />
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
                             <TextBlock Text="Choisir un contrôle" Style="{StaticResource TitrePropriete}" />
