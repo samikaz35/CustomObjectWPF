@@ -50,6 +50,21 @@ public class SuggestionSelectedEventArgs : RoutedEventArgs
 
     /// <summary>L'élément choisi dans la liste des suggestions (tel quel, pas son texte).</summary>
     public object? Suggestion { get; }
+    // Invocation typée (VAL-13) : sans cette surcharge, WPF
+    // appelle le handler par DynamicInvoke et emballe son
+    // exception dans TargetInvocationException ; l'appel
+    // direct la laisse remonter telle quelle (parité WPF :
+    // ses EventArgs typés font pareil). Repli sur la base
+    // pour un handler d'un autre type de délégué (ex. :
+    // RoutedEventHandler posé par AddHandler).
+    /// <summary>InvokeEventHandler : appel direct du handler typé, exception du handler remontée telle quelle (VAL-13).</summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is SuggestionSelectedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
 }
 
 /// <summary>SuggestionSelectedEventHandler.</summary>

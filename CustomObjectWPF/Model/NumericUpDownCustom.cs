@@ -89,9 +89,12 @@ public class NumericUpDownCustom : Control
     // finis sont acceptés pour Value, Minimum et Maximum. Le
     // moteur DP lève ArgumentException quand ce callback rend
     // faux, et la valeur précédente est gardée (pose en code,
-    // SetCurrentValue, XAML). Un Binding qui pousse NaN/±Infini
-    // échoue comme avec un Slider de base : la valeur effective
-    // reste la précédente. Les coercitions (CoerceValue,
+    // SetCurrentValue, XAML). Un Binding qui pousse NaN suit
+    // le moteur natif (BindingExpression.TransferValue :
+    // IsValidValue faux -> UnsetValue -> UseFallbackValue ->
+    // valeur par défaut de la propriété, coercée à Minimum
+    // — parité Slider de base, sources WPF ; VAL-49). Les
+    // coercitions (CoerceValue,
     // CoerceMinimum, CoerceMaximum) restent le filet pour
     // l'ordre des bornes finies ; leurs branches NaN/infini
     // deviennent inatteignables par les poses normales.

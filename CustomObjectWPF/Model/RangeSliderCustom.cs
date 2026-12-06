@@ -76,6 +76,21 @@ public class RangeDragCompletedEventArgs : RoutedEventArgs
 
     /// <summary>Déplacement vertical total du geste, en pixels (utile en Orientation Vertical).</summary>
     public double VerticalChange { get; }
+    // Invocation typée (VAL-13) : sans cette surcharge, WPF
+    // appelle le handler par DynamicInvoke et emballe son
+    // exception dans TargetInvocationException ; l'appel
+    // direct la laisse remonter telle quelle (parité WPF :
+    // ses EventArgs typés font pareil). Repli sur la base
+    // pour un handler d'un autre type de délégué (ex. :
+    // RoutedEventHandler posé par AddHandler).
+    /// <summary>InvokeEventHandler : appel direct du handler typé, exception du handler remontée telle quelle (VAL-13).</summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is RangeDragCompletedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
 }
 
 /// <summary>
@@ -1230,9 +1245,23 @@ public class RangeSliderCustom : Control
         return double.IsFinite(v) ? v : 10.0;
     }
 
+    private bool _recoercitionCroisee;
+
     private void OnLowerValueChangedInternal(double oldValue, double newValue)
     {
         // La valeur reçue est déjà bornée par CoerceLowerValue.
+        // VAL-28 (round 5) : la haute se re-borne depuis sa
+        // valeur de base — une base haute écrasée par l'ancienne
+        // basse (ou l'inverse) doit revivre quand l'autre
+        // pastille bouge, sinon poser Lower=20 puis Upper=80
+        // depuis 0/0 laissait Lower à 0 (bornée par l'ancien
+        // Upper=0, jamais re-coercée).
+        if (!_recoercitionCroisee)
+        {
+            _recoercitionCroisee = true;
+            try { CoerceValue(UpperValueProperty); }
+            finally { _recoercitionCroisee = false; }
+        }
         PositionThumbs();
         RefreshValuesLabel();
         LeverEvenementsBasseUia(oldValue, newValue);
@@ -1245,6 +1274,14 @@ public class RangeSliderCustom : Control
 
     private void OnUpperValueChangedInternal(double oldValue, double newValue)
     {
+        // VAL-28 (round 5) : symétrique — la basse se re-borne
+        // depuis sa base quand la haute bouge.
+        if (!_recoercitionCroisee)
+        {
+            _recoercitionCroisee = true;
+            try { CoerceValue(LowerValueProperty); }
+            finally { _recoercitionCroisee = false; }
+        }
         PositionThumbs();
         RefreshValuesLabel();
         LeverEvenementTexteUia(oldValue, newValue);

@@ -1584,7 +1584,10 @@ public class TimePickerCustom : Control
         // première flèche — une ouverture en code laissait
         // le focus hors de la Popup, flèches et Échap
         // inaccessibles au clavier.
-        _hourUpButton?.Focus();
+        // Focus différé façon native (renfort round 5) :
+        // synchrone, il échouait fenêtre inactive.
+        UiaHelper.FocaliserPopupDiffere(
+            Dispatcher, () => _hourUpButton, () => _timePopup?.IsOpen == true);
     }
 
     private void Popup_Closed(object? sender, EventArgs e)

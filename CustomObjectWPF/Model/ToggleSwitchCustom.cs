@@ -555,6 +555,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         _glowTrack = GetTemplateChild("PART_Track") as Border;
         _thumb = GetTemplateChild("PART_Thumb") as Border;
         _contentPresenter = GetTemplateChild("PART_ContentPresenter") as ContentPresenter;
+        TexteAfficheGarde.PoserSelecteurContenuGarde(_contentPresenter);
         RefreshNeon();
         _contentPanel = GetTemplateChild("PART_ContentPanel") as Controls.StackPanel;
         AttachBadge(_contentPanel);
@@ -851,6 +852,38 @@ public class ToggleSwitchCustom : Controls.CheckBox
         _contentPresenter.Content = EstOn()
             ? (OnContent ?? Content)
             : (OffContent ?? Content);
+    }
+
+    // Content changé par le consommateur (TPL-07, round 5) :
+    // le libellé est posé en code, donc sans ce relais le
+    // présentateur gardait l'ancien contenu (un Content=42
+    // après un objet laissait l'objet affiché, StringFormat
+    // jamais lu). OnContent/OffContent passent déjà par
+    // leur callback DP (OnContentChanged statique).
+    /// <summary>OnContentChanged(object, object).</summary>
+    protected override void OnContentChanged(object oldContent, object newContent)
+    {
+        base.OnContentChanged(oldContent, newContent);
+        RefreshContent();
+    }
+
+    // ContentStringFormat changé après l'expansion
+    // (TPL-07, round 5) : le ContentPresenter ne ré-expanse
+    // pas son contenu sur un changement de format seul
+    // (le format n'est lu qu'à l'expansion) — un format
+    // posé ou lié après l'affichage restait sans effet.
+    // Rebond du contenu du présentateur : null puis la
+    // même instance force une ré-expansion au prochain
+    // passage de mesure, avec le format courant.
+    /// <summary>OnContentStringFormatChanged(string, string).</summary>
+    protected override void OnContentStringFormatChanged(string oldStringFormat, string newStringFormat)
+    {
+        base.OnContentStringFormatChanged(oldStringFormat, newStringFormat);
+        if (_contentPresenter == null) return;
+        object? contenu = _contentPresenter.Content;
+        if (contenu == null) return;
+        _contentPresenter.Content = null;
+        _contentPresenter.Content = contenu;
     }
 
     #endregion

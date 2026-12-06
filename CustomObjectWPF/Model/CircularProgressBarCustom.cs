@@ -212,16 +212,34 @@ public class CircularProgressBarCustom : Control
     // ramenée) — le peer RangeValue expose ces bornes,
     // jamais un NaN ni une inversion qui casseraient
     // l'invariant Minimum <= Value <= Maximum.
-    internal (double Lo, double Hi) BornesEffectivesUIA() => BornesEffectivesPour(Minimum, Maximum);
+    internal (double Lo, double Hi) BornesEffectivesUIA() => BornesUiaFinies();
 
     private static (double Lo, double Hi) BornesEffectivesPour(double minimum, double maximum)
     {
-        // Audit 2026-12-05 : bornes toujours finies (NaN et
-        // ±Infini assainis) — un Minimum=+Infini donnait une
-        // Value infinie et un peer RangeValue invalide.
-        double lo = double.IsFinite(minimum) ? minimum : 0.0;
-        double hi = double.IsFinite(maximum) ? maximum : lo;
+        // VAL-05 (round 5) : une borne infinie « ouverte »
+        // (Maximum=+Infini, Minimum=-Infini) ne borne pas de
+        // son côté — l'ancien assainissement ramenait
+        // Maximum=+Infini à Minimum et écrasait Value à 0.
+        // NaN reste assaini (Minimum -> 0, Maximum -> lo) et
+        // l'inversion est ramenée ; la Value effective reste
+        // finie par CoerceProgressValue (pose non finie =
+        // valeur précédente gardée).
+        double lo = double.IsNaN(minimum) ? 0.0 : minimum;
+        double hi = double.IsNaN(maximum) ? lo : maximum;
         if (hi < lo) hi = lo;
+        return (lo, hi);
+    }
+
+    // Bornes UIA toujours finies : une borne infinie ouverte
+    // est présentée au client RangeValue comme la valeur
+    // courante du côté ouvert (invariant Lo <= Value <= Hi
+    // préservé, jamais d'infini exposé).
+    private (double Lo, double Hi) BornesUiaFinies()
+    {
+        (double lo, double hi) = BornesEffectivesPour(Minimum, Maximum);
+        double v = Value;
+        if (!double.IsFinite(lo)) lo = Math.Min(0.0, v);
+        if (!double.IsFinite(hi)) hi = Math.Max(lo, v);
         return (lo, hi);
     }
 
@@ -267,7 +285,17 @@ public class CircularProgressBarCustom : Control
         var control = (CircularProgressBarCustom)d;
         (double lo, double hi) = BornesEffectivesPour(control.Minimum, control.Maximum);
         double v = (double)baseValue;
-        double coerced = double.IsNaN(v) || v < lo ? lo : v > hi ? hi : v;
+        double coerced = double.IsNaN(v) ? (double.IsFinite(lo) ? lo : 0.0)
+            : v < lo ? lo : v > hi ? hi : v;
+        // Pose non finie contre borne ouverte (Value=+Infini,
+        // Maximum=+Infini) : la valeur effective précédente
+        // est gardée — jamais de Value infinie relisible.
+        if (!double.IsFinite(coerced))
+        {
+            double precedente = control.Value;
+            coerced = double.IsFinite(precedente) ? precedente
+                : double.IsFinite(lo) ? lo : 0.0;
+        }
         // Correction différée (round 2, VAL-24) : quand la
         // coercition change la valeur (150 -> 100) mais que la
         // valeur effective ne bouge pas (100 -> 100, pose

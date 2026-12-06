@@ -59,6 +59,25 @@ internal static class PersoAide
         return f is FrameworkElement fe ? $"{fe.GetType().Name} (Name=[{fe.Name}])" : f.GetType().Name;
     }
 
+    /// <summary>
+    /// Amène la fenêtre du harnais au premier plan avant les
+    /// assertions de focus clavier : fenêtre inactive,
+    /// Keyboard.Focus pose le focus logique mais
+    /// Keyboard.FocusedElement reste null (parité native).
+    /// Sans activation, un clic ailleurs pendant le run
+    /// fait échouer PERSO-01/08/09 sur un focus « null »
+    /// qui n'est pas un bug de la librairie (round 5 :
+    /// trois contrôles sans rapport échouent ensemble à
+    /// 17:53, le focus refonctionne après).
+    /// </summary>
+    public static async Task ActiverFenetreAsync(ContexteScenario ctx)
+    {
+        Window? fenetre = Window.GetWindow(ctx.Zone);
+        fenetre?.Activate();
+        await ctx.PomperAsync();
+        ctx.Journal($"Fenêtre du harnais active : {fenetre?.IsActive}");
+    }
+
     /// <summary>Vrai si l'élément est l'ancêtre visuel de l'autre (ou lui-même).</summary>
     public static bool EstAncetre(DependencyObject ancetre, DependencyObject? element)
     {
@@ -117,6 +136,7 @@ public sealed class Perso01PinceauxTransparents : ScenarioBase
         foreach (FrameworkElement c in tous) panneau.Children.Add(c);
         ctx.Zone.Children.Add(panneau);
         await ctx.PomperAsync();
+        await PersoAide.ActiverFenetreAsync(ctx);
 
         foreach (FrameworkElement c in tous)
         {
@@ -636,6 +656,7 @@ public sealed class Perso08NavigationTab : ScenarioBase
         var defilement = new ScrollViewerCustom { Content = panneau, Height = 300 };
         ctx.Zone.Children.Add(defilement);
         await ctx.PomperAsync();
+        await PersoAide.ActiverFenetreAsync(ctx);
 
         Keyboard.Focus(controles[0]);
         await ctx.PomperAsync();
@@ -702,6 +723,7 @@ public sealed class Perso09FocusPopups : ScenarioBase
         panneau.Children.Add(couleur);
         ctx.Zone.Children.Add(panneau);
         await ctx.PomperAsync();
+        await PersoAide.ActiverFenetreAsync(ctx);
 
         // --- ComboBox ---
         combo.IsDropDownOpen = true;
@@ -729,6 +751,19 @@ public sealed class Perso09FocusPopups : ScenarioBase
         ctx.Verifier(combo.SelectedIndex == 2, "Le choix confirmé doit rester sélectionné.");
         ctx.Verifier(PersoAide.FocusActuel != null && PersoAide.EstAncetre(combo, PersoAide.FocusActuel),
             $"Après confirmation, le focus devrait rester dans le ComboBox, obtenu {PersoAide.DecrireFocus()}.");
+
+        // Focus orphelin à la fermeture (round 5) : focus
+        // effacé pendant que la liste est ouverte, la
+        // fermeture doit quand même rendre le focus au
+        // contrôle.
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Keyboard.ClearFocus();
+        await ctx.PomperAsync();
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(PersoAide.FocusActuel != null && PersoAide.EstAncetre(combo, PersoAide.FocusActuel),
+            $"Fermeture avec focus orphelin : le focus devrait revenir dans le ComboBox, obtenu {PersoAide.DecrireFocus()}.");
 
         // --- DatePicker ---
         date.IsDropDownOpen = true;

@@ -853,6 +853,15 @@ public sealed class Horm1000Popups : ScenarioBase
         panneau.Children.Add(auto);
         ctx.Zone.Children.Add(panneau);
         await ctx.PomperAsync();
+        // Fenêtre active requise : un Popup StaysOpen=false
+        // se ferme proprement quand la fenêtre se désactive
+        // (parité native) et la liaison TwoWay recopie
+        // IsDropDownOpen=false — sans activation, un clic
+        // ailleurs pendant le run fait échouer une ronde au
+        // hasard (round 5 : DatePicker ronde 26).
+        Window.GetWindow(ctx.Zone)?.Activate();
+        await ctx.PomperAsync();
+        ctx.Journal($"Fenêtre du harnais active : {Window.GetWindow(ctx.Zone)?.IsActive}");
 
         var cibles = new (string Nom, Func<bool> Ouvert, Action<bool> Poser)[]
         {
@@ -882,7 +891,7 @@ public sealed class Horm1000Popups : ScenarioBase
             {
                 poser(true);
                 await ctx.PomperAsync();
-                ctx.Verifier(ouvert(), $"{nom} : popup non ouvert à la ronde {ronde}");
+                ctx.Verifier(ouvert(), $"{nom} : popup non ouvert à la ronde {ronde} (fenêtre active={Window.GetWindow(ctx.Zone)?.IsActive})");
                 poser(false);
                 await ctx.PomperAsync();
                 ctx.Verifier(!ouvert(), $"{nom} : popup toujours ouvert après fermeture (ronde {ronde})");

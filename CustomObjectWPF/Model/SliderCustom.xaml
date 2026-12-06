@@ -93,19 +93,14 @@
                              chaîne de parents jusqu'au SliderCustom,
                              comme les liaisons du sous-template de
                              la pastille ci-dessus. -->
+                        <!-- Dimensions (Width/Height de la piste,
+                             MinWidth/MinHeight de la grille) posées
+                             en code par AppliquerDimensionsPiste
+                             (TPL-02, round 5) : un Binding dans un
+                             Setter.Value de trigger ne se rattache
+                             pas de façon fiable. Le trigger ne
+                             garde que les alignements. -->
                         <Trigger Property="Orientation" Value="Vertical">
-                            <Setter TargetName="PART_SliderGrid" Property="MinWidth">
-                                <Setter.Value>
-                                    <Binding Path="ThumbSize" RelativeSource="{RelativeSource AncestorType={x:Type local:SliderCustom}}"/>
-                                </Setter.Value>
-                            </Setter>
-                            <Setter TargetName="PART_SliderGrid" Property="MinHeight" Value="0"/>
-                            <Setter TargetName="PART_Track" Property="Width">
-                                <Setter.Value>
-                                    <Binding Path="TrackHeight" RelativeSource="{RelativeSource AncestorType={x:Type local:SliderCustom}}"/>
-                                </Setter.Value>
-                            </Setter>
-                            <Setter TargetName="PART_Track" Property="Height" Value="NaN"/>
                             <Setter TargetName="PART_Track" Property="HorizontalAlignment" Value="Center"/>
                             <Setter TargetName="PART_Track" Property="VerticalAlignment" Value="Stretch"/>
                             <Setter TargetName="PART_Thumb" Property="HorizontalAlignment" Value="Center"/>

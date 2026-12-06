@@ -307,11 +307,17 @@ public sealed class Tpl08FilePickerTemplateXaml : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(glowBorder.Effect == null, "FilePicker Neon éteint : effet retiré");
 
+        // Patron commun (Card TPL-01) : la pastille est
+        // attachée dès OnApplyTemplate et masquée tant que
+        // BadgeText est null — le compte d'enfants ne bouge
+        // pas quand le texte arrive, seule la visibilité suit.
         int enfantsAvant = fieldGrid.Children.Count;
+        var badge = fieldGrid.Children[fieldGrid.Children.Count - 1] as Border;
+        ctx.Verifier(badge != null && badge.Visibility == Visibility.Collapsed,
+            "FilePicker badge : pastille attachée dès le template, masquée sans texte");
         picker.BadgeText = "3";
         await ctx.PomperAsync();
-        ctx.VerifierEgal(enfantsAvant + 1, fieldGrid.Children.Count, "FilePicker badge : pastille ajoutée à PART_FieldGrid");
-        var badge = fieldGrid.Children[fieldGrid.Children.Count - 1] as Border;
+        ctx.VerifierEgal(enfantsAvant, fieldGrid.Children.Count, "FilePicker badge : pastille déjà attachée (compte inchangé)");
         ctx.Verifier(badge != null && badge.Visibility == Visibility.Visible, "FilePicker badge : pastille visible");
         picker.BadgeText = null;
         await ctx.PomperAsync();

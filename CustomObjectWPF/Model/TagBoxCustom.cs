@@ -2031,9 +2031,9 @@ public class TagBoxCustom : Control
         if (_inputBox != null)
         {
             _inputBox.PreviewKeyDown -= InputBox_PreviewKeyDown;
-            _inputBox.PreviewTextInput -= InputBox_PreviewTextInput;
+            RemoveHandler(TextCompositionManager.PreviewTextInputEvent, new TextCompositionEventHandler(InputBox_PreviewTextInput));
             _inputBox.TextChanged -= InputBox_TextChanged;
-            _inputBox.TextInput -= InputBox_TextInput;
+            _inputBox.RemoveHandler(TextCompositionManager.TextInputEvent, new TextCompositionEventHandler(InputBox_TextInput));
             _inputBox.LostKeyboardFocus -= InputBox_LostKeyboardFocus;
             TextCompositionManager.RemovePreviewTextInputStartHandler(_inputBox, InputBox_PreviewTextInputStart);
             DataObject.RemovePastingHandler(_inputBox, InputBox_Pasting);
@@ -2091,12 +2091,28 @@ public class TagBoxCustom : Control
             // focus part du peer du champ interne.
             UiaHelper.TransmettreNomUia(_inputBox);
             _inputBox.PreviewKeyDown += InputBox_PreviewKeyDown;
-            _inputBox.PreviewTextInput += InputBox_PreviewTextInput;
+            // PreviewTextInput branché sur le TagBox, pas
+            // sur le champ (TPL-10, round 5) : en tunnel,
+            // le TagBox reçoit l'événement AVANT le nœud
+            // TextBox, donc avant les handlers de classe du
+            // TextEditor — ceux-ci marquent gérées les
+            // compositions non-framework (frappe
+            // synthétique/automatisée) et un abonnement
+            // ordinaire sur le champ ne recevait jamais la
+            // virgule (la même frappe sur une pastille,
+            // sans TextEditor, fonctionnait). Le handler
+            // ne traite que les frappes dont la source est
+            // le champ (les pastilles ont leur handler).
+            AddHandler(TextCompositionManager.PreviewTextInputEvent, new TextCompositionEventHandler(InputBox_PreviewTextInput));
             _inputBox.TextChanged += InputBox_TextChanged;
             // Suivi de composition IME (audit v59, voir
             // _compositionEnCours) : début de composition,
             // validation (TextInput) et perte de focus.
-            _inputBox.TextInput += InputBox_TextInput;
+            // TextInput en handledEventsToo : le TextEditor
+            // marque l'événement géré en insérant le texte,
+            // la remise à faux du suivi doit quand même
+            // arriver.
+            _inputBox.AddHandler(TextCompositionManager.TextInputEvent, new TextCompositionEventHandler(InputBox_TextInput), true);
             _inputBox.LostKeyboardFocus += InputBox_LostKeyboardFocus;
             TextCompositionManager.AddPreviewTextInputStartHandler(_inputBox, InputBox_PreviewTextInputStart);
             // Collage multi-séparateurs (v58, W8) : intercepté avant
@@ -2903,6 +2919,11 @@ public class TagBoxCustom : Control
     private void InputBox_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
         if (_inputBox == null) return;
+        // Branché sur le TagBox (tunnel, voir OnApplyTemplate) :
+        // seules les frappes destinées au champ valident un
+        // tag ici — celles des pastilles passent par
+        // Pastille_PreviewTextInput.
+        if (!ReferenceEquals(e.Source, _inputBox)) return;
         // Composition IME encore en cours : laisser passer.
         // TextComposition.Stage est interne à WPF ; le signal
         // public équivalent est CompositionText non vide

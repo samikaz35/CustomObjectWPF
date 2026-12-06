@@ -124,6 +124,71 @@ public sealed class ContexteScenario
     }
 
     /// <summary>
+    /// Force les cycles de nettoyage du cadre de liaison WPF
+    /// jusqu'à expiration complète, avant un comptage de fuite
+    /// (VIE-01/MAX-07, 2026-12-05).
+    ///
+    /// Chaîne prouvée par les sources WPF (ViewManager.cs,
+    /// CleanupHelper.cs, DataBindEngine.cs) : pour une
+    /// collection qui n'implémente pas INotifyCollectionChanged
+    /// (nos List&lt;string&gt;), ViewManager garde la ViewTable
+    /// en référence FORTE dans _inactiveViewTables avec une
+    /// expiration de InactivityThreshold = 2 cycles de purge ;
+    /// chaque purge (DataBindEngine.DoCleanup → ViewManager.
+    /// Purge) décrémente l'expiration, et toute activité sur la
+    /// vue la réarme à 2. La purge ne part que sur un tick
+    /// DispatcherTimer à priorité ContextIdle (intervalle
+    /// 400 ms) ET après un GC (GCDetector : _waitingForGC) ;
+    /// ScheduleCleanup n'est réarmé que par une nouvelle
+    /// activité de collection. Compter juste après
+    /// MemoireApresCollecte — sans pompe ContextIdle ni
+    /// réarmement — mesure donc cette rétention bornée du
+    /// cadre (dernière(s) page(s) ItemsControl, expiration
+    /// bloquée à 1) comme si c'était une fuite : exactement
+    /// le signe VIE-01 (33 = page 49 aux deux collectes,
+    /// bissection ItemsControl retentrice) et MAX-07
+    /// (1 fenêtre). Toute la famille de rétentions du chemin
+    /// ItemsControl expire sur ces mêmes cycles (ViewManager,
+    /// tâches AttachToContext en Retry du DataBindEngine,
+    /// purge WeakEventTable) : forcer les cycles jusqu'à
+    /// expiration complète tranche rétention bornée vs vraie
+    /// fuite, et la bissection VIE-01 (variante INCC exemptée
+    /// de la rétention ViewManager par construction, Combo et
+    /// List scindés) nomme le détenteur exact au prochain run
+    /// si quelque chose survit. Ce n'est pas une fuite de la
+    /// librairie :
+    /// audit complet des += de ComboBoxCustom/ListBoxCustom
+    /// (abonnements internes au graphe, ThemeChanged
+    /// équilibré Loaded/Unloaded, suivi popup fermé hors
+    /// ouverture, caches de peers à valeurs faibles) — aucun
+    /// abonnement fort vers un objet vivant.
+    ///
+    /// Chaque ronde : (1) enregistre une collection factice
+    /// neuve (ListBox + List neuve affichée puis retirée) pour
+    /// réarmer ScheduleCleanup, (2) force un GC (déclenche le
+    /// GCDetector), (3) pompe à ContextIdle + attend 450 ms
+    /// pour laisser le tick de nettoyage partir (purge :
+    /// expiration −1). Trois rondes font passer l'expiration
+    /// 2 → 0 : ce qui survit ensuite est une vraie fuite.
+    /// </summary>
+    public async Task ForcerNettoyageCadreAsync()
+    {
+        for (int ronde = 0; ronde < 3; ronde++)
+        {
+            var factice = new ListBox { ItemsSource = new List<string> { "nettoyage" } };
+            Zone.Children.Add(factice);
+            await PomperAsync();
+            Zone.Children.Remove(factice);
+            factice = null!;
+            await PomperAsync();
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            await Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.ContextIdle);
+            await AttendreAsync(450);
+        }
+    }
+
+    /// <summary>
     /// Crée un fichier dans le dossier temporaire du système (jamais
     /// ailleurs) ; le runner le supprime après le scénario.
     /// </summary>

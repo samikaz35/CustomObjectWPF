@@ -198,22 +198,49 @@ public class TabControlCustom : Controls.TabControl
             new FrameworkPropertyMetadata(null, OnItemStringFormatChangedGarde));
     }
 
+    // Chaînés APRÈS les callbacks natifs (Merge, base
+    // d'abord) : voir ListBoxCustom.
     private static void OnDisplayMemberPathChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TabControlCustom tabs)
-        {
-            tabs.OnDisplayMemberPathChanged((string)e.OldValue, (string)e.NewValue);
             TexteAfficheGarde.MettreAJourSelecteur(tabs);
-        }
     }
 
     private static void OnItemStringFormatChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TabControlCustom tabs)
-        {
-            tabs.OnItemStringFormatChanged((string)e.OldValue, (string)e.NewValue);
             TexteAfficheGarde.MettreAJourSelecteur(tabs);
-        }
+    }
+
+    // Pré-hooks avant UpdateDisplayMemberTemplateSelector
+    // natif : échange gardé -> natif (voir ListBoxCustom,
+    // crash VAL-60).
+    /// <inheritdoc/>
+    protected override void OnDisplayMemberPathChanged(string oldDisplayMemberPath, string newDisplayMemberPath)
+    {
+        base.OnDisplayMemberPathChanged(oldDisplayMemberPath, newDisplayMemberPath);
+        TexteAfficheGarde.PreparerAvantNatif(this);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnItemStringFormatChanged(string oldItemStringFormat, string newItemStringFormat)
+    {
+        base.OnItemStringFormatChanged(oldItemStringFormat, newItemStringFormat);
+        TexteAfficheGarde.PreparerAvantNatif(this);
+    }
+
+    // En-tête gardé (TPL-05) : la propagation native
+    // ItemTemplateSelector -> HeaderTemplateSelector est
+    // sautée quand l'item est le TabItem lui-même
+    // (PrepareHeaderedContentControl : item == this,
+    // sources WPF) — un Header hostile passait par le
+    // DefaultTemplate (ToString sans garde au Measure).
+    /// <inheritdoc/>
+    protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
+    {
+        base.PrepareContainerForItemOverride(element, item);
+        if (element is Controls.TabItem onglet)
+            TexteAfficheGarde.PoserSelecteurEnTeteGarde(onglet);
     }
 
     /// <inheritdoc/>
@@ -227,7 +254,11 @@ public class TabControlCustom : Controls.TabControl
     protected override void OnItemTemplateSelectorChanged(DataTemplateSelector oldItemTemplateSelector, DataTemplateSelector newItemTemplateSelector)
     {
         TexteAfficheGarde.VerifierSourceTemplate(this);
-        if (ItemTemplate == null) Items.Refresh();
+        // Sélecteur consommateur retiré : reposer le gardé
+        // (rendu hostile gardé en permanence, TPL-05).
+        if (!TexteAfficheGarde.EchangeInterne)
+            TexteAfficheGarde.MettreAJourSelecteur(this);
+        if (!TexteAfficheGarde.EchangeInterne && ItemTemplate == null) Items.Refresh();
     }
 
     #region Dependency Properties
@@ -763,6 +794,9 @@ public class TabControlCustom : Controls.TabControl
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
+        // Sélecteur gardé dès le premier template (rendu
+        // hostile gardé même sans DisplayMemberPath).
+        TexteAfficheGarde.MettreAJourSelecteur(this);
         // Parties du template XAML (v59, lot 5C) : contrat PART_
         // déclaré par les [TemplatePart] de la classe. La grille
         // racine (PART_RootGrid) n'est pas récupérée : aucun
@@ -1262,50 +1296,16 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try
-        {
-            List<AutomationPeer>? enfantsBase = base.GetChildrenCore();
-            if (enfantsBase != null) return enfantsBase;
-            // Base sans liste alors que des items existent
-            // (ItemsHost pas encore posé) : le repli par
-            // index ci-dessous expose les onglets au lieu de
-            // rendre null (harmonisation RA5.8, TPL-05).
-            if (Controle.Items.Count == 0) return enfantsBase!;
-        }
-        catch
-        {
-            // Repli gardé ci-dessous.
-        }
-        {
-            // Repli dégradé : onglets un par un, l'item hostile
-            // reçoit son peer par référence
-            // (FindOrCreateItemAutomationPeer ci-dessus), les
-            // autres restent exposés. Le
-            // contenu sélectionné reste exposé par le peer de
-            // l'onglet actif (TabItemAutomationPeer ajoute les
-            // enfants du contenu sous l'onglet, pas ici).
-            // Dédupliqué par référence (deux items égaux
-            // rendaient deux fois le même peer, et
-            // EnsureChildren écrase _index du peer dupliqué).
-            var enfants = new List<AutomationPeer>();
-            var vus = new HashSet<AutomationPeer>();
-            int compte;
-            try { compte = Controle.Items.Count; }
-            catch { return enfants; }
-            for (int i = 0; i < compte; i++)
-            {
-                try
-                {
-                    AutomationPeer? peer = FindOrCreateItemAutomationPeer(Controle.Items[i]);
-                    if (peer != null && vus.Add(peer)) enfants.Add(peer);
-                }
-                catch
-                {
-                    // Item hostile écarté.
-                }
-            }
-            return enfants;
-        }
+        // Construction par index (renfort round 5) : même
+        // trou que ListBox — la base rendait une liste non
+        // null mais incomplète sur item hostile.
+        List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
+            Controle,
+            item => FindOrCreateItemAutomationPeer(item),
+            item => PeerParReference(item) != null);
+        if (enfants != null) return enfants;
+        try { return base.GetChildrenCore() ?? new List<AutomationPeer>(); }
+        catch { return new List<AutomationPeer>(); }
     }
 
     /// <inheritdoc/>
@@ -1444,6 +1444,15 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         }
         return nomBase;
     }
+
+    // Même garde LabeledBy que ListBoxItemCustom-
+    // AutomationPeer (UIA-11/15) : la base compare les
+    // items (ContainerFromItem) pendant GetName().
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.ConteneurParBalayage(_controle, Item) is UIElement conteneur
+            ? UiaHelper.EtiquetteGardee(conteneur)!
+            : null!;
 
     /// <inheritdoc/>
     protected override string GetHelpTextCore()

@@ -175,10 +175,27 @@ public sealed class Tpl09NumericTemplate : ScenarioBase
         ctx.VerifierEgal(Visibility.Visible, haut.Visibility, "Numeric : boutons visibles");
         n.ShowButtonsOnHover = true;
         await ctx.PomperAsync();
-        if (!n.IsMouseOver)
-            ctx.VerifierEgal(Visibility.Collapsed, haut.Visibility, "Numeric : boutons au survol seulement, hors survol");
+        // Contrat D12 : visibles au survol OU au focus
+        // clavier, masqués en Hidden sinon (place gardée).
+        // Les étapes précédentes ont focalisé le champ :
+        // on défocalise avant de lire l'état hors survol,
+        // sinon le focus clavier garde les boutons visibles
+        // à raison.
+        Keyboard.ClearFocus();
+        await ctx.PomperAsync();
+        if (!n.IsMouseOver && !n.IsKeyboardFocusWithin)
+        {
+            ctx.VerifierEgal(Visibility.Hidden, haut.Visibility, "Numeric : boutons au survol seulement, hors survol et hors focus (Hidden, D12)");
+            // Focus clavier : les boutons reviennent.
+            n.Focus();
+            await ctx.PomperAsync();
+            if (n.IsKeyboardFocusWithin)
+                ctx.VerifierEgal(Visibility.Visible, haut.Visibility, "Numeric : boutons visibles au focus clavier");
+            else
+                ctx.Journal("Numeric : focus clavier non forcé (système), retour au focus non prouvé");
+        }
         else
-            ctx.Journal("Numeric : IsMouseOver système vrai, visibilité au survol non forcée");
+            ctx.Journal("Numeric : survol/focus système actif, visibilité au survol non forcée");
         n.ShowButtonsOnHover = false;
 
         string geoTriangles = symHaut.Data?.ToString() ?? "";
@@ -532,7 +549,11 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
         ctx.VerifierEgal("", saisie.Text, "TagBox : champ vidé après Entrée");
 
         saisie.Text = "MVVM";
-        ctx.Verifier(ValAide.LeverTouche(saisie, Key.OemComma, preview: true), "TagBox : touche virgule non levée");
+        // La virgule est gérée sur le caractère tapé
+        // (PreviewTextInput), pas sur la touche physique
+        // OemComma (AZERTY / Maj+virgule, v59) : on lève
+        // le texte « , » comme une frappe réelle.
+        ctx.Verifier(Val52TagBoxRoving.LeverTexte(saisie, ","), "TagBox : virgule non levée");
         await ctx.PomperAsync();
         ctx.VerifierEgal(2, tb.Tags.Count, "TagBox : virgule ajoute le tag");
 
@@ -971,7 +992,7 @@ public sealed class Val52TagBoxRoving : ScenarioBase
     }
 
     // Lève un PreviewTextInput avec le texte donné (frappe simulée).
-    private static bool LeverTexte(UIElement cible, string texte)
+    internal static bool LeverTexte(UIElement cible, string texte)
     {
         PresentationSource? source = PresentationSource.FromVisual(cible);
         if (source == null) return false;

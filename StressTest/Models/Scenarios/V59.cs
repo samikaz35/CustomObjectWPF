@@ -41,7 +41,7 @@ public sealed class Tpl01PariteTemplatesXaml : ScenarioBase
         "Divider : style par défaut (Generic.xaml) appliqué, parties PART_ trouvées, trait pleine largeur, " +
         "texte/pastille, TextLineGap (2e segment), tirets/couleur/épaisseur, vertical, IsEnabled -> opacité 1 (aucun état désactivé visuel, D1), " +
         "CornerRadius sur la pastille. Card : TemplateBinding (Background/Border/CornerRadius/Titre/HeaderBackground), " +
-        "trigger titre vide (PART_Title masqué, bandeau conservé — parité), titre null sans crash, contenu affiché, " +
+        "trigger titre vide (PART_Title et bandeau repliés — C4), titre null coercé en vide sans crash, contenu affiché, " +
         "Néon sur PART_GlowBorder (pas sur le contrôle), badge attaché à PART_RootGrid. Restylage : Style BasedOn " +
         "le défaut avec template consommateur (mêmes PART_) -> le code pilote le nouveau template ; template sans " +
         "parties -> aucun crash (gardes null, fallback Néon sur le contrôle).";
@@ -227,18 +227,22 @@ public sealed class Tpl01PariteTemplatesXaml : ScenarioBase
         bool corpsTrouve = ValAide.TrouverTous<TextBlock>(carte).Any(tb => tb.Text == "corps");
         ctx.Verifier(corpsTrouve, "Card : contenu « corps » introuvable dans l'arbre visuel");
 
-        // Trigger titre vide : PART_Title masqué, bandeau conservé (parité
-        // avec l'ancien template en code — le bandeau garde son padding).
+        // Trigger titre vide (C4, audit 2026-12-05) : pas de
+        // titre = pas de bandeau — PART_Title ET le bandeau
+        // sont repliés (avant C4, seul le texte était masqué
+        // et le bandeau vide gardait son padding).
         carte.Title = "";
         await ctx.PomperAsync();
         ctx.VerifierEgal(Visibility.Collapsed, titre.Visibility, "Card Title vide : PART_Title masqué");
-        ctx.VerifierEgal(Visibility.Visible, bandeau.Visibility, "Card Title vide : bandeau conservé (parité)");
-        ctx.Journal($"Card titre vide : bandeau H={bandeau.ActualHeight:0} (padding conservé, parité v58)");
+        ctx.VerifierEgal(Visibility.Collapsed, bandeau.Visibility, "Card Title vide : bandeau replié (C4)");
+        ctx.Journal($"Card titre vide : bandeau H={bandeau.ActualHeight:0} (replié, C4)");
 
-        // Titre null : le trigger (Value="") ne masque pas ; aucun crash.
+        // Titre null : coercé en "" (CoerceTitle) — même
+        // masquage que le vide, aucun crash.
         carte.Title = null!;
         await ctx.PomperAsync();
-        ctx.Verifier(titre.Visibility != Visibility.Collapsed, "Card Title=null : PART_Title ne doit pas être masqué (parité)");
+        ctx.VerifierEgal(Visibility.Collapsed, titre.Visibility, "Card Title=null : PART_Title masqué (coercé en vide)");
+        ctx.VerifierEgal(Visibility.Collapsed, bandeau.Visibility, "Card Title=null : bandeau replié (coercé en vide)");
         carte.Title = "Titre";
 
         // Néon : effet sur PART_GlowBorder, pas sur le contrôle (RA8.1).
@@ -2003,6 +2007,13 @@ public sealed class Tpl05PariteTemplatesXamlLot2 : ScenarioBase
         var selectionListe = (ISelectionProvider)peerListe.GetPattern(PatternInterface.Selection)!;
         ctx.Verifier(selectionListe.GetSelection().Length == 1,
             "ListBox peer : GetSelection doit rendre l'item sélectionné sans lever");
+        // L'item hostile non réalisé reste trouvable par
+        // ItemContainer (peer virtuel, nom gardé vide) —
+        // renfort round 5, UIA-11.
+        var fournisseurHostile = ((IItemContainerProvider)peerListe.GetPattern(PatternInterface.ItemContainer)!)
+            .FindItemByProperty(null, AutomationElementIdentifiers.NameProperty.Id, "");
+        ctx.Verifier(fournisseurHostile != null,
+            "ListBox peer : FindItemByProperty (nom vide) ne trouve pas l'item hostile");
         panneau.Children.Remove(listeHostile);
 
         // TabControl : en-tête hostile.

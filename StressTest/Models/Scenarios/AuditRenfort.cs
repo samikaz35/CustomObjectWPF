@@ -79,9 +79,12 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
     public override string Description =>
         "Un item IDictionary dont l'énumérateur lève, avec DisplayMemberPath : le mécanisme natif " +
         "crashait le Measure (L2A-02) ; la résolution gardée affiche les items normaux et un texte " +
-        "vide pour l'hostile. ItemStringFormat formate la valeur brute. DisplayMemberPath + " +
-        "ItemTemplate, DisplayMemberPath + ItemTemplateSelector et ItemTemplate + ItemTemplateSelector " +
-        "lèvent InvalidOperationException comme le natif.";
+        "vide pour l'hostile. ItemStringFormat formate la valeur brute. Re-poses de " +
+        "DisplayMemberPath/ItemStringFormat et effacement/re-pose sans lever. DisplayMemberPath + " +
+        "ItemTemplate (local) et DisplayMemberPath + ItemTemplateSelector (deux directions, null " +
+        "compris) lèvent InvalidOperationException comme le natif ; ItemTemplate + " +
+        "ItemTemplateSelector et ItemTemplate de Style + DisplayMemberPath sont tolérés comme le " +
+        "natif (le template gagne).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -132,6 +135,42 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         ctx.Verifier(textesFormat.Contains("N° 7"),
             $"ListBox ItemStringFormat : « N° 7 » absent, textes [{string.Join(" | ", textesFormat)}]");
 
+        // Re-poses (filet crash VAL-60, 2026-12-05) : notre
+        // sélecteur gardé occupe ItemTemplateSelector en
+        // valeur locale ; le callback natif levait sur lui
+        // dès la 2e pose (ItemStringFormat après
+        // DisplayMemberPath dans l'initialiseur ci-dessus,
+        // re-pose de l'un ou l'autre). Aucune re-pose
+        // permise par le natif ne doit lever, et les textes
+        // suivent la nouvelle valeur.
+        listeFormat.DisplayMemberPath = "Nom";
+        await ctx.PomperAsync();
+        listeFormat.Measure(new Size(300, 100));
+        listeFormat.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesRepose = ValAide.TrouverTous<TextBlock>(listeFormat).Select(t => t.Text).ToList();
+        ctx.Verifier(textesRepose.Contains("N° Sept"),
+            $"ListBox re-pose DisplayMemberPath : « N° Sept » absent, textes [{string.Join(" | ", textesRepose)}]");
+        listeFormat.ItemStringFormat = "{0} !";
+        await ctx.PomperAsync();
+        listeFormat.Measure(new Size(300, 100));
+        listeFormat.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        textesRepose = ValAide.TrouverTous<TextBlock>(listeFormat).Select(t => t.Text).ToList();
+        ctx.Verifier(textesRepose.Contains("Sept !"),
+            $"ListBox re-pose ItemStringFormat : « Sept ! » absent, textes [{string.Join(" | ", textesRepose)}]");
+        listeFormat.DisplayMemberPath = null;
+        listeFormat.ItemStringFormat = null;
+        await ctx.PomperAsync();
+        listeFormat.DisplayMemberPath = "Nom";
+        await ctx.PomperAsync();
+        listeFormat.Measure(new Size(300, 100));
+        listeFormat.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        textesRepose = ValAide.TrouverTous<TextBlock>(listeFormat).Select(t => t.Text).ToList();
+        ctx.Verifier(textesRepose.Contains("Sept"),
+            $"ListBox effacement/re-pose DisplayMemberPath : « Sept » absent, textes [{string.Join(" | ", textesRepose)}]");
+
         // Combinaisons interdites (parité CheckTemplateSource natif).
         var listeA = new ListBoxCustom { DisplayMemberPath = "Nom" };
         ctx.Zone.Children.Add(listeA);
@@ -145,11 +184,81 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
             () => listeB.DisplayMemberPath = "Nom",
             "ListBox ItemTemplateSelector + DisplayMemberPath");
 
-        var listeC = new ListBoxCustom { ItemTemplate = new DataTemplate() };
+        // ItemTemplate + ItemTemplateSelector : le natif ne
+        // lève PAS (CheckTemplateAndTemplateSelector trace
+        // seulement, bug 1434271) — le template gagne sur le
+        // sélecteur (ContentPresenter). Notre vérificateur
+        // levait à tort (parité corrigée, triage VAL-60).
+        var modeleC = new DataTemplate();
+        var texteC = new FrameworkElementFactory(typeof(TextBlock));
+        texteC.SetValue(TextBlock.TextProperty, "ModèleC");
+        modeleC.VisualTree = texteC;
+        modeleC.Seal();
+        var listeC = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            ItemTemplate = modeleC,
+            ItemsSource = new List<object> { new ValCategorie { Id = 4, Nom = "Delta" } },
+        };
         ctx.Zone.Children.Add(listeC);
+        listeC.ItemTemplateSelector = new SelecteurVideAudit(); // ne doit pas lever
+        await ctx.PomperAsync();
+        listeC.Measure(new Size(300, 100));
+        listeC.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesC = ValAide.TrouverTous<TextBlock>(listeC).Select(t => t.Text).ToList();
+        ctx.Verifier(textesC.Contains("ModèleC"),
+            $"ListBox ItemTemplate + ItemTemplateSelector : le template doit gagner, textes [{string.Join(" | ", textesC)}]");
+
+        // Direction inverse de DMP + ITS : sélecteur
+        // consommateur posé APRÈS DisplayMemberPath.
+        var listeE = new ListBoxCustom { DisplayMemberPath = "Nom" };
+        ctx.Zone.Children.Add(listeE);
         UiaAide.ExigerLeve<InvalidOperationException>(
-            () => listeC.ItemTemplateSelector = new SelecteurVideAudit(),
-            "ListBox ItemTemplate + ItemTemplateSelector");
+            () => listeE.ItemTemplateSelector = new SelecteurVideAudit(),
+            "ListBox DisplayMemberPath puis ItemTemplateSelector");
+
+        // ItemTemplateSelector=null sous DisplayMemberPath :
+        // le natif lève (CheckTemplateSource exige le
+        // sélecteur DisplayMember) — il faut d'abord
+        // effacer DisplayMemberPath.
+        var listeF = new ListBoxCustom { DisplayMemberPath = "Nom" };
+        ctx.Zone.Children.Add(listeF);
+        UiaAide.ExigerLeve<InvalidOperationException>(
+            () => listeF.ItemTemplateSelector = null,
+            "ListBox DisplayMemberPath + ItemTemplateSelector=null");
+
+        // ItemTemplate venu d'un Style + DisplayMemberPath
+        // local : toléré par le natif (IsTemplateDefined ne
+        // compte que le local) — le template de Style gagne
+        // sur le sélecteur gardé.
+        var modeleH = new DataTemplate();
+        var texteH = new FrameworkElementFactory(typeof(TextBlock));
+        texteH.SetValue(TextBlock.TextProperty, "ModèleH");
+        modeleH.VisualTree = texteH;
+        modeleH.Seal();
+        var listeH = new ListBoxCustom
+        {
+            Width = 300,
+            Height = 100,
+            Style = new Style(typeof(ListBoxCustom))
+            {
+                BasedOn = (Style)liste.FindResource(typeof(ListBoxCustom)),
+                Setters = { new Setter(ItemsControl.ItemTemplateProperty, modeleH) },
+            },
+            ItemsSource = new List<object> { new ValCategorie { Id = 6, Nom = "Foxtrot" } },
+        };
+        ctx.Zone.Children.Add(listeH);
+        await ctx.PomperAsync();
+        listeH.DisplayMemberPath = "Nom"; // ne doit pas lever
+        await ctx.PomperAsync();
+        listeH.Measure(new Size(300, 100));
+        listeH.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesH = ValAide.TrouverTous<TextBlock>(listeH).Select(t => t.Text).ToList();
+        ctx.Verifier(textesH.Contains("ModèleH"),
+            $"ListBox Style-ItemTemplate + DisplayMemberPath : le template doit gagner, textes [{string.Join(" | ", textesH)}]");
 
         // Sélecteur venu d'un Style + DisplayMemberPath local :
         // permis par le natif (UpdateDisplayMemberTemplateSelector
@@ -177,6 +286,18 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         List<string> textesD = ValAide.TrouverTous<TextBlock>(listeD).Select(t => t.Text).ToList();
         ctx.Verifier(textesD.Contains("Gamma"),
             $"ListBox Style-sélecteur + DisplayMemberPath local : « Gamma » absent, textes [{string.Join(" | ", textesD)}]");
+        // Re-pose avec sélecteur de Style sous le gardé :
+        // effacer le gardé ferait ressurgir le sélecteur de
+        // Style et lever à tort ; l'échange gardé -> natif
+        // doit garder la re-pose permise.
+        listeD.DisplayMemberPath = "Id";
+        await ctx.PomperAsync();
+        listeD.Measure(new Size(300, 100));
+        listeD.Arrange(new Rect(0, 0, 300, 100));
+        await ctx.PomperAsync();
+        List<string> textesD2 = ValAide.TrouverTous<TextBlock>(listeD).Select(t => t.Text).ToList();
+        ctx.Verifier(textesD2.Contains("3"),
+            $"ListBox Style-sélecteur re-pose DisplayMemberPath : « 3 » absent, textes [{string.Join(" | ", textesD2)}]");
         await ctx.PomperAsync();
     }
 }
@@ -225,6 +346,23 @@ public sealed class ValTabControlDisplayMemberPathGarde : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal(1, onglets.SelectedIndex, "TabControl SelectedIndex après pose");
         ctx.Verifier(onglets.SelectedItem is ValCategorie, "TabControl : SelectedItem n'est pas la catégorie");
+
+        // Re-poses (même filet que VAL-60) : ItemStringFormat
+        // après DisplayMemberPath, puis re-pose de
+        // DisplayMemberPath, sans lever sur le sélecteur gardé.
+        onglets.ItemStringFormat = "{0}";
+        await ctx.PomperAsync();
+        onglets.DisplayMemberPath = "Id";
+        await ctx.PomperAsync();
+        onglets.Measure(new Size(400, 200));
+        onglets.Arrange(new Rect(0, 0, 400, 200));
+        await ctx.PomperAsync();
+        List<string> textesId = ValAide.TrouverTous<TextBlock>(onglets).Select(t => t.Text).ToList();
+        ctx.Verifier(textesId.Contains("1"),
+            $"TabControl re-pose DisplayMemberPath : en-tête « 1 » absent, textes [{string.Join(" | ", textesId)}]");
+        onglets.DisplayMemberPath = "Nom";
+        onglets.ItemStringFormat = null;
+        await ctx.PomperAsync();
 
         UiaAide.ExigerLeve<InvalidOperationException>(
             () => onglets.ItemTemplate = new DataTemplate(),
@@ -361,17 +499,22 @@ public sealed class ValPaginationFocusRestaure : ScenarioBase
         ctx.Zone.Children.Add(pag);
         await ctx.PomperAsync();
 
-        Button? bouton7 = BoutonParTag(pag, 7);
-        ctx.Verifier(bouton7 != null, "Pagination : bouton page 7 introuvable");
-        bouton7!.Focus();
+        // Fenêtre réelle (ComputeVisiblePages, total 10, max 5,
+        // page 5) : 1, …, 4, 5, 6, …, 10 — le bouton 7 n'existe
+        // pas à cette page (scénario réaligné round 5).
+        Button? bouton6 = BoutonParTag(pag, 6);
+        ctx.Verifier(bouton6 != null, "Pagination : bouton page 6 introuvable");
+        bouton6!.Focus();
         await ctx.PomperAsync();
-        ctx.VerifierEgal<int?>(7, TagFocalise(), "Focus initial sur le bouton 7");
+        ctx.VerifierEgal<int?>(6, TagFocalise(), "Focus initial sur le bouton 6");
 
-        // Changement de page : reconstruction complète des boutons.
-        pag.CurrentPage = 8;
+        // Changement de page : reconstruction complète des boutons
+        // (fenêtre page 6 : 1, …, 5, 6, 7, …, 10 — le bouton 6
+        // existe encore, son focus doit être restauré).
+        pag.CurrentPage = 6;
         await ctx.PomperAsync();
         ctx.Verifier(Keyboard.FocusedElement != null, "Pagination : focus orphelin après changement de page");
-        ctx.VerifierEgal<int?>(7, TagFocalise(), "Focus restauré sur le Tag 7 après reconstruction");
+        ctx.VerifierEgal<int?>(6, TagFocalise(), "Focus restauré sur le Tag 6 après reconstruction");
 
         // Le bouton focalisé disparaît (TotalPages réduit) : repli
         // sur le bouton de la page courante.

@@ -150,6 +150,33 @@ public class ToastCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ToastCustom),
             new FrameworkPropertyMetadata(typeof(ToastCustom)));
+        // VIE-14 (renfort 2026-12-05) : adoption de la Margin
+        // consommateur par coercition. Une pose consommateur
+        // égale à la valeur effective (Margin = 0 pendant que
+        // le toast est fermé, marge effective déjà 0) ne
+        // déclenche aucun callback de changement : l'adoption
+        // par OnPropertyChanged ratait la pose et l'ouverture
+        // restaurait l'ancienne marge de coin. La coercition,
+        // elle, part à chaque pose de source (SetValue,
+        // Binding, style) ; les poses internes passent par
+        // SetCurrentValue, qui la contourne — aucune fausse
+        // adoption. Fermé, la coercition rend 0 (marge
+        // effective) après adoption de la valeur de base.
+        MarginProperty.OverrideMetadata(typeof(ToastCustom),
+            new FrameworkPropertyMetadata(
+                new Thickness(),
+                FrameworkPropertyMetadataOptions.AffectsMeasure
+                    | FrameworkPropertyMetadataOptions.AffectsArrange,
+                null,
+                CoerceMarginToast));
+    }
+
+    private static object CoerceMarginToast(DependencyObject d, object baseValue)
+    {
+        var toast = (ToastCustom)d;
+        if (!toast._poseMargeInterne && baseValue is Thickness marge)
+            toast._margeBase = marge;
+        return toast.IsOpen ? baseValue : new Thickness(0);
     }
 
     #region Dependency Properties

@@ -916,6 +916,10 @@ public class ExpanderCustom : ContentControl
         NommerBoutonEnTete();
         _contentHost = GetTemplateChild("PART_ContentHost") as Controls.Border;
         _contentPresenter = GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter;
+        // Contenu et en-tête hostiles gardés (TPL-05).
+        TexteAfficheGarde.PoserSelecteurContenuGarde(_contentPresenter);
+        TexteAfficheGarde.PoserSelecteurContenuGarde(
+            GetTemplateChild("PART_HeaderPresenter") as Controls.ContentPresenter);
         _arrowText = GetTemplateChild("PART_ArrowText") as Controls.TextBlock;
         Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
 

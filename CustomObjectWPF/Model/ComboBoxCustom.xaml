@@ -177,11 +177,16 @@
                                  Visibility="Collapsed"
                                  Foreground="{TemplateBinding Foreground}"
                                  FontSize="{TemplateBinding FontSize}"/>
-                        <!-- Liste déroulée : Popup (StaysOpen faux : un clic ailleurs
-                             ferme) + cadre arrondi + ListBox. IsOpen lié TwoWay à
-                             IsDropDownOpen, comme avant. -->
+                        <!-- Liste déroulée : Popup StaysOpen vrai (parité ComboBox
+                             natif, sources WPF) : la capture souris est tenue par le
+                             ComboBox (SubTree), qui ferme sur LostMouseCapture hors
+                             sous-arbre et sur clic extérieur capturé — avec
+                             StaysOpen faux, le Popup capturait le PopupRoot et
+                             fermait dès que la capture le quittait, sans la
+                             recapture de secours du natif (UIA-07). IsOpen lié
+                             TwoWay à IsDropDownOpen, comme avant. -->
                         <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2"
-                               StaysOpen="False" AllowsTransparency="True"
+                               StaysOpen="True" AllowsTransparency="True"
                                Width="{Binding ActualWidth, ElementName=PART_FieldGrid}"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                             <Border Background="White" BorderBrush="#FFABADB3" BorderThickness="1"

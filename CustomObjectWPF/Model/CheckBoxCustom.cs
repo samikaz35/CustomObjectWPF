@@ -471,6 +471,8 @@ public class CheckBoxCustom : Controls.CheckBox
         // la référence au thème ou la retombée ancêtre (lot G).
         _themeForeground.Refresh();
         _glowBox = GetTemplateChild("PART_CheckBoxBorder") as Border;
+        TexteAfficheGarde.PoserSelecteurContenuGarde(
+            GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter);
         RefreshNeon();
         AttachBadge(GetTemplateChild("PART_ContentPanel") as Controls.StackPanel);
     }

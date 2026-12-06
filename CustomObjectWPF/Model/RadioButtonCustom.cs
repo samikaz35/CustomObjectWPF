@@ -550,6 +550,8 @@ public class RadioButtonCustom : Controls.RadioButton
         // la référence au thème ou la retombée ancêtre (lot G/H).
         _themeForeground.Refresh();
         _glowCircle = GetTemplateChild("PART_RadioBorder") as Border;
+        TexteAfficheGarde.PoserSelecteurContenuGarde(
+            GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter);
         _dot = GetTemplateChild("PART_OptionDot") as WPF.Shapes.Ellipse;
         Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
         // La visibilité du point est gérée par le trigger IsChecked

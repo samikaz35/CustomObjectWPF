@@ -4,6 +4,8 @@ using System.Windows;
 using System.Windows.Data;
 using System.Windows.Documents;
 using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
 using System.Windows.Automation.Provider;
@@ -320,9 +322,22 @@ public sealed class UiaPopupsValeur : ScenarioBase
         UiaAide.MotifClient<IExpandCollapseProvider>(peerCombo, PatternInterface.ExpandCollapse, "ComboBox");
         UiaAide.MotifClient<IValueProvider>(peerCombo, PatternInterface.Value, "ComboBox");
         var expansionCombo = UiaAide.Motif<IExpandCollapseProvider>(peerCombo, "ComboBox");
+        int fermeturesCombo = 0;
+        combo.DropDownClosed += (s, e) => fermeturesCombo++;
         expansionCombo.Expand();
+        ctx.Journal($"UIA-07 ComboBox : synchrone après Expand() IsDropDownOpen={combo.IsDropDownOpen}");
         await ctx.PomperAsync();
+        var popupCombo = combo.Template.FindName("PART_Popup", combo) as Popup;
+        ctx.Journal($"UIA-07 ComboBox : après pompage IsDropDownOpen={combo.IsDropDownOpen}, "
+            + $"Popup.IsOpen={popupCombo?.IsOpen.ToString() ?? "?"}, fermetures={fermeturesCombo}, "
+            + $"Mouse.Captured={(Mouse.Captured as FrameworkElement)?.GetType().Name ?? "null"}, "
+            + $"FocusedElement={(Keyboard.FocusedElement as FrameworkElement)?.GetType().Name ?? "null"}");
         ctx.Verifier(combo.IsDropDownOpen, "ComboBox : menu non ouvert après Expand()");
+        // Filet capture (parité native, UIA-07) : menu
+        // ouvert, la capture souris SubTree est tenue par
+        // le ComboBox, pas par le PopupRoot.
+        ctx.Verifier(ReferenceEquals(Mouse.Captured, combo),
+            "ComboBox : capture souris non tenue par le ComboBox menu ouvert");
         ctx.VerifierEgal(ExpandCollapseState.Expanded, expansionCombo.ExpandCollapseState, "ComboBox état Expanded");
         expansionCombo.Collapse();
         await ctx.PomperAsync();
@@ -2065,7 +2080,15 @@ public sealed class UiaPeersHostilesCousins : ScenarioBase
             AutomationProperties.SetLabeledBy(controle, etiquette);
             ctx.Zone.Children.Add(controle);
         }
-        ctx.Zone.Children.Add(etiquette);
+        // Étiquette DÉTACHÉE (réalignement scénario) : dans
+        // l'arbre vivant, la marche d'arbre du cadre
+        // (UIElementAutomationPeer.iterate, fireAutomation-
+        // Events) appelle OnCreateAutomationPeer de
+        // l'étiquette sans garde — exception Dispatcher
+        // qu'aucun code librairie ne peut empêcher (parité
+        // native : tout contrôle natif étiqueté ainsi lève
+        // pareil). Détachée, GetLabeledBy/GetName restent
+        // exercés via EtiquetteGardee.
         await ctx.PomperAsync();
         foreach (FrameworkElement controle in new FrameworkElement[] { champTexte, numerique, curseur, combo, bouton })
         {
@@ -2106,6 +2129,17 @@ public sealed class UiaPeersHostilesCousins : ScenarioBase
         await ctx.PomperAsync();
         liste.Items.Add(new ObjetHostileCousins());
         AutomationPeer peerListe = UiaAide.PeerDe(liste);
+        // L'item hostile n'est pas réalisé (ajouté sans
+        // pompage, virtualisation) : la voie UIA d'un item
+        // virtualisé est ItemContainer.FindItemByProperty,
+        // qui crée son peer virtuel ; GetChildren l'expose
+        // ensuite (peer déjà créé par référence, renfort
+        // round 5).
+        var fournisseurHostile = UiaAide.MotifClient<IItemContainerProvider>(
+                peerListe, PatternInterface.ItemContainer, "ListBox hostile ItemContainer")
+            .FindItemByProperty(null, AutomationElementIdentifiers.NameProperty.Id, "");
+        ctx.Verifier(fournisseurHostile != null,
+            "ListBox hostile : FindItemByProperty (nom vide) ne trouve pas l'item hostile");
         AutomationPeer? peerHostile = null;
         foreach (AutomationPeer enfant in peerListe.GetChildren())
         {

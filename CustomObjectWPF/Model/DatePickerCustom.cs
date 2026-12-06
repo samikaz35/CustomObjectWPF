@@ -1015,6 +1015,11 @@ public class DatePickerCustom : Control
                 c._dateOuverture = c.SelectedDate;
                 if (!c._displayDateExplicite) c.AlignDisplayDateWithSelectedDate();
                 c.RefreshCalendar();
+                // Resynchronisation popup (HORM-09 round 5) :
+                // revérifier après la pompe que la Popup est
+                // réellement ouverte et connectée.
+                c.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(c.ResynchroniserPopup));
             }
             // Fermeture (round 2, PERSO-09) : si le focus clavier
             // est dans le calendrier (Popup_Opened l'y met), il
@@ -1022,7 +1027,21 @@ public class DatePickerCustom : Control
             // sinon l'élément focalisé quitte l'arbre et le
             // focus retombe sur la fenêtre ou un voisin.
             if (!(bool)e.NewValue)
-                c._rendreFocusALaFermeture = c._calendar?.IsKeyboardFocusWithin == true;
+                // Focus orphelin (PERSO-09 round 5, même
+                // garde que ComboBoxCustom) : focus null à
+                // la fermeture -> rendre quand même.
+                c._rendreFocusALaFermeture = c._calendar?.IsKeyboardFocusWithin == true
+                    || Keyboard.FocusedElement == null;
+                // Restaurer le focus AVANT que le binding
+                // ferme la Popup (parité native, renfort
+                // round 5) : après destruction du HWND, le
+                // focus orphelin rend Focus() fragile.
+                // Popup_Closed garde le filet via le drapeau.
+                if (c._rendreFocusALaFermeture && c.IsEnabled)
+                {
+                    if (c._dateTextBox != null) c._dateTextBox.Focus();
+                    else c.Focus();
+                }
             if (!SilentUpdate.IsSilent)
             {
                 c.RaiseEvent(new RoutedEventArgs(
@@ -1587,18 +1606,42 @@ public class DatePickerCustom : Control
     private void Popup_Opened(object? sender, EventArgs e)
     {
         _suiviPopup.DemarrerSuivi();
-        _calendar?.Focus();
+        // Focus différé façon native (renfort round 5,
+        // HORM-09) : synchrone, il échouait quand la
+        // fenêtre n'était pas au premier plan.
+        UiaHelper.FocaliserPopupDiffere(
+            Dispatcher, () => _calendar, () => IsDropDownOpen && _calendarPopup?.IsOpen == true);
     }
 
     private void Popup_Closed(object? sender, EventArgs e)
     {
         _suiviPopup.ArreterSuivi();
-        if (_rendreFocusALaFermeture)
+        // Revérification : le focus peut s'orpheliner
+        // pendant la fermeture même (HWND détruit).
+        if (_rendreFocusALaFermeture || Keyboard.FocusedElement == null)
         {
             _rendreFocusALaFermeture = false;
             if (_dateTextBox != null) _dateTextBox.Focus();
             else Focus();
         }
+    }
+
+    // Resynchronise la Popup réelle sur IsDropDownOpen
+    // (HORM-09 round 5) : DP ouverte mais Popup fermée ou
+    // déconnectée de sa source de présentation = état
+    // résiduel — on repose IsOpen pour recréer la fenêtre,
+    // la pose IsDropDownOpen=true rouvre donc toujours.
+    // DP fermée (fermeture normale, ou fermeture propre du
+    // Popup par désactivation/clic extérieur recopiée par
+    // la liaison TwoWay) : rien à faire.
+    private void ResynchroniserPopup()
+    {
+        if (!IsDropDownOpen || _calendarPopup == null) return;
+        bool connectee = _calendarPopup.Child != null
+            && PresentationSource.FromVisual(_calendarPopup.Child) != null;
+        if (_calendarPopup.IsOpen && connectee) return;
+        _calendarPopup.SetCurrentValue(Popup.IsOpenProperty, false);
+        _calendarPopup.SetCurrentValue(Popup.IsOpenProperty, true);
     }
 
     // Échap dans le calendrier : ferme sans changer la date

@@ -836,6 +836,10 @@ public class ButtonCustom : Controls.Button
         _contentPanelElement = GetTemplateChild("PART_ContentPanel") as FrameworkElement;
         _iconImage = GetTemplateChild("PART_IconImage") as Controls.Image;
         _contentPresenter = GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter;
+        // Contenu hostile gardé (TPL-05) : sans template
+        // consommateur, le DefaultTemplate appelle
+        // ToString() sans garde au Measure.
+        TexteAfficheGarde.PoserSelecteurContenuGarde(_contentPresenter);
         _spinner = GetTemplateChild("PART_LoadingSpinner") as WPF.Shapes.Ellipse;
         // Arrêt du spinner au déchargement (audit round 5) :
         // l'animation de rotation est RepeatBehavior.Forever ;

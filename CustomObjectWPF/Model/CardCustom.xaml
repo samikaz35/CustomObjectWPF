@@ -93,7 +93,7 @@
                                         </TextBlock.Foreground>
                                     </TextBlock>
                                 </Border>
-                                <ContentPresenter Grid.Row="1"
+                                <ContentPresenter x:Name="PART_ContentPresenter" Grid.Row="1"
                                                   HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                                   VerticalAlignment="{TemplateBinding VerticalContentAlignment}"
                                                   Content="{TemplateBinding Content}"
@@ -104,9 +104,16 @@
                         </Border>
                     </Grid>
                     <ControlTemplate.Triggers>
-                        <!-- C4 : pas de titre = pas de bandeau. -->
+                        <!-- C4 : pas de titre = pas de bandeau.
+                             Title null est coercé en "" (CoerceTitle),
+                             donc ce seul trigger couvre null et vide.
+                             PART_Title est aussi replié : un lecteur
+                             de Visibility sur la partie (filets
+                             TPL-01/06) doit voir Collapsed, pas un
+                             texte visible dans un bandeau replié. -->
                         <Trigger Property="Title" Value="">
                             <Setter TargetName="PART_HeaderBand" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="PART_Title" Property="Visibility" Value="Collapsed"/>
                         </Trigger>
                     </ControlTemplate.Triggers>
                 </ControlTemplate>

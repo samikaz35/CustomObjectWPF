@@ -682,12 +682,31 @@ public class SliderCustom : Slider
         // la piste a changé dans l'échange.
         if (e.Property == OrientationProperty)
         {
+            AppliquerDimensionsPiste();
             PositionThumb();
         }
 
         // ThumbSize influence la course de la pastille : on la repositionne
         // (sinon elle reste décalée jusqu'au prochain changement de valeur).
-        if (e.Property == ThumbSizeProperty)
+        // TrackHeight/ThumbSize pilotent aussi les dimensions de
+        // la piste et les minima de la grille (TPL-02, voir
+        // AppliquerDimensionsPiste).
+        if (e.Property == ThumbSizeProperty || e.Property == TrackHeightProperty)
+        {
+            AppliquerDimensionsPiste();
+            PositionThumb();
+        }
+
+        // VAL-53 (round 5) : IsDirectionReversed inverse le
+        // ratio sans changer ni la valeur ni la taille — sans
+        // repositionnement ici, la pastille restait à l'ancienne
+        // marge (70,5 des deux côtés). Minimum/Maximum changent
+        // le ratio à valeur égale : même repositionnement
+        // (garde d'égalité dans PositionThumb, coût nul si la
+        // marge ne bouge pas).
+        if (e.Property == IsDirectionReversedProperty
+            || e.Property == MinimumProperty
+            || e.Property == MaximumProperty)
         {
             PositionThumb();
         }
@@ -736,7 +755,44 @@ public class SliderCustom : Slider
         AttachBadge(_grid);
 
         RefreshNeon();
+        AppliquerDimensionsPiste();
         PositionThumb();
+    }
+
+    // Dimensions de la piste et minima de la grille selon
+    // l'orientation (TPL-02, round 5). Posées en code : un
+    // Binding AncestorType dans un Setter.Value de trigger
+    // de template ne se rattache pas de façon fiable
+    // (l'expression est créée avant que la partie soit
+    // connectée à l'arbre, l'ancêtre n'est pas trouvé et
+    // Width reste NaN — constaté aux rounds 3-5 ; Self et
+    // TemplatedParent échouent aussi dans ce chemin, voir
+    // le commentaire du trigger dans SliderCustom.xaml).
+    // Le trigger ne garde que les alignements. Horizontal :
+    // Height = TrackHeight (le TemplateBinding du corps du
+    // template pose la même valeur, gardé pour les
+    // templates consommateurs qui le liraient), Width
+    // libre (Stretch) ; vertical : Width = TrackHeight,
+    // Height libre (Stretch). Minima de grille : la
+    // dimension transversale réserve la place de la
+    // pastille (ThumbSize), l'autre repart à 0.
+    private void AppliquerDimensionsPiste()
+    {
+        if (_track == null || _grid == null) return;
+        if (Orientation == Orientation.Vertical)
+        {
+            _track.Width = TrackHeight;
+            _track.Height = double.NaN;
+            _grid.MinWidth = ThumbSize;
+            _grid.MinHeight = 0;
+        }
+        else
+        {
+            _track.Width = double.NaN;
+            _track.Height = TrackHeight;
+            _grid.MinWidth = 0;
+            _grid.MinHeight = ThumbSize;
+        }
     }
 
     /// <summary>OnValueChanged(double, double).</summary>

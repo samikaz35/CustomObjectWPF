@@ -37,6 +37,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_HeaderBand", Type = typeof(Border))]
 [TemplatePart(Name = "PART_Title", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
 public class CardCustom : ContentControl
 {
     // v59 : le template vit en XAML (Model/CardCustom.xaml,
@@ -454,6 +455,8 @@ public class CardCustom : ContentControl
         base.OnApplyTemplate();
         _themeForeground.Refresh();
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        TexteAfficheGarde.PoserSelecteurContenuGarde(
+            GetTemplateChild("PART_ContentPresenter") as ContentPresenter);
         RefreshNeon();
         AttachBadge(GetTemplateChild("PART_RootGrid") as Controls.Grid);
     }

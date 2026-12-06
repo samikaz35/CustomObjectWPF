@@ -23,6 +23,7 @@ using System.Windows.Media;
 using System.Windows.Media.Animation;
 using System.Windows.Media.Effects;
 using System.Windows.Shapes;
+using System.Windows.Threading;
 using Controls = System.Windows.Controls;
 using Media = System.Windows.Media;
 using WPF = System.Windows;
@@ -966,6 +967,17 @@ internal sealed class ListeSuggestions : Controls.ListBox
     /// <summary>DisplayMemberPath de l'hôte, pour le repli de nom UIA des items.</summary>
     internal string? CheminAffichage;
 
+    // Constructeur public : le compilateur XAML exige un
+    // constructeur sans parametre public pour un element
+    // nomme (MC3054), meme pour un type interne.
+    public ListeSuggestions()
+    {
+        // Sélecteur gardé dès la construction : une
+        // suggestion hostile (ToString qui lève) ne doit
+        // pas casser le layout de la liste déroulante.
+        TexteAfficheGarde.MettreAJourSelecteur(this);
+    }
+
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() =>
         new ListeSuggestionsAutomationPeer(this);
@@ -1136,55 +1148,16 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try
-        {
-            List<AutomationPeer>? enfantsBase = base.GetChildrenCore();
-            if (enfantsBase != null) return enfantsBase;
-            // Base sans liste alors que des items existent
-            // (ItemsHost pas encore posé) : le repli par
-            // index ci-dessous expose les conteneurs
-            // réalisés au lieu de rendre null
-            // (harmonisation RA5.8, TPL-05).
-            if (Liste.Items.Count == 0) return enfantsBase!;
-        }
-        catch
-        {
-            // Repli gardé ci-dessous.
-        }
-        {
-            // Repli dégradé (même patron que ListBoxCustom) :
-            // l'item hostile reçoit son peer par référence,
-            // les autres restent
-            // exposés au client UIA. Dédupliqué par référence
-            // (deux items égaux rendaient deux fois le même
-            // peer, et EnsureChildren écrase _index du peer
-            // dupliqué) ; virtualisé = conteneurs réalisés
-            // seulement, comme la branche virtualisée de base
-            // (itérer tous les Items créait un peer par item
-            // non réalisé, que UpdateSubtree relisait ensuite
-            // un par un — préparation de conteneurs en chaîne).
-            var enfants = new List<AutomationPeer>();
-            var vus = new HashSet<AutomationPeer>();
-            int compte;
-            try { compte = Liste.Items.Count; }
-            catch { return enfants; }
-            bool virtualise = VirtualizingPanel.GetIsVirtualizing(Liste);
-            for (int i = 0; i < compte; i++)
-            {
-                try
-                {
-                    if (virtualise && Liste.ItemContainerGenerator.ContainerFromIndex(i) == null)
-                        continue;
-                    AutomationPeer? peer = FindOrCreateItemAutomationPeer(Liste.Items[i]);
-                    if (peer != null && vus.Add(peer)) enfants.Add(peer);
-                }
-                catch
-                {
-                    // Item hostile écarté.
-                }
-            }
-            return enfants;
-        }
+        // Construction par index (renfort round 5) : la base
+        // rendait une liste non null mais incomplète sur
+        // item hostile (même trou que ListBox, UIA-11/15).
+        List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
+            Liste,
+            item => FindOrCreateItemAutomationPeer(item),
+            item => PeerParReference(item) != null);
+        if (enfants != null) return enfants;
+        try { return base.GetChildrenCore() ?? new List<AutomationPeer>(); }
+        catch { return new List<AutomationPeer>(); }
     }
 
     // GetLabeledByCore de base crée le peer de l'élément
@@ -1287,6 +1260,15 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         }
         return nomBase;
     }
+
+    // Même garde LabeledBy que ListBoxItemCustom-
+    // AutomationPeer (UIA-11/15) : la base compare les
+    // items (ContainerFromItem) pendant GetName().
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.ConteneurParBalayage(_liste, Item) is UIElement conteneur
+            ? UiaHelper.EtiquetteGardee(conteneur)!
+            : null!;
 
     /// <inheritdoc/>
     protected override string GetHelpTextCore()
@@ -1705,6 +1687,99 @@ internal static class UiaHelper
     }
 
     /// <summary>
+    /// Focus d'ouverture de Popup différé (renfort round 5,
+    /// PERSO-09 / HORM-09 / UIA-07) : le ComboBox natif
+    /// diffère le focus de l'item après l'ouverture
+    /// (BeginInvoke Send, garde IsItemsHostVisible) — un
+    /// Focus() synchrone dans Popup.Opened part avant que
+    /// la fenêtre Popup soit active et échoue en silence
+    /// quand la fenêtre hôte n'est pas au premier plan
+    /// (KeyboardDevice.TryChangeFocus annule le changement
+    /// si AcquireFocus échoue : le focus retombe à null et
+    /// Échap ne ferme plus rien). Même patron ici, avec un
+    /// réessai unique à priorité Background si le premier
+    /// Focus() rend faux et que la Popup est toujours
+    /// ouverte (fenêtre d'établissement, comme TXT-14).
+    /// </summary>
+    internal static void FocaliserPopupDiffere(
+        Dispatcher dispatcher, Func<UIElement?> cible, Func<bool> popupOuverte)
+    {
+        dispatcher.BeginInvoke(DispatcherPriority.Send, new Action(() =>
+        {
+            UIElement? element = null;
+            try { element = cible(); } catch { }
+            if (element == null || !popupOuverte()) return;
+            bool ok = false;
+            try { ok = element.Focus(); } catch { }
+            if (!ok && popupOuverte())
+            {
+                dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+                {
+                    try
+                    {
+                        if (popupOuverte()) cible()?.Focus();
+                    }
+                    catch { }
+                }));
+            }
+        }));
+    }
+
+    /// <summary>
+    /// Enfants d'items construits par index (renfort round 5,
+    /// UIA-11/15 + TPL-05) : le GetChildrenCore de base rend
+    /// une liste NON null mais incomplète quand un item
+    /// hostile casse son chemin (stockage haché, wrapper,
+    /// layout avorté) — l'ancien repli « seulement si la base
+    /// lève ou rend null » ne se déclenchait jamais et
+    /// l'item sain réalisé disparaissait des enfants UIA.
+    /// Construction déterministe : items réalisés (conteneur
+    /// par index, aucune comparaison d'items) + peers déjà
+    /// créés par référence (un peer virtuel déjà remis à un
+    /// client UIA reste dans l'arbre) ; sans virtualisation,
+    /// tous les items. Le groupement garde le chemin de
+    /// base (rend null ici, l'appelant retombe dessus).
+    /// </summary>
+    internal static List<AutomationPeer>? EnfantsItemsGardes(
+        ItemsControl controle,
+        Func<object, AutomationPeer?> trouverPeer,
+        Func<object, bool> peerDejaCree)
+    {
+        try
+        {
+            if (controle.Items.GroupDescriptions.Count > 0) return null;
+        }
+        catch { return null; }
+        var enfants = new List<AutomationPeer>();
+        var vus = new HashSet<AutomationPeer>();
+        int compte;
+        try { compte = controle.Items.Count; }
+        catch { return enfants; }
+        bool virtualise = VirtualizingPanel.GetIsVirtualizing(controle);
+        for (int i = 0; i < compte; i++)
+        {
+            object? item;
+            try { item = controle.Items[i]; }
+            catch { continue; }
+            if (item == null) continue;
+            try
+            {
+                if (virtualise
+                    && controle.ItemContainerGenerator.ContainerFromIndex(i) == null
+                    && !peerDejaCree(item))
+                    continue;
+                AutomationPeer? peer = trouverPeer(item);
+                if (peer != null && vus.Add(peer)) enfants.Add(peer);
+            }
+            catch
+            {
+                // Item hostile écarté sans casser la liste.
+            }
+        }
+        return enfants;
+    }
+
+    /// <summary>
     /// FindItemByProperty gardé (miroir de
     /// ItemsControlAutomationPeer.FindItemByProperty des
     /// sources WPF, boucle refaite par index) : mêmes
@@ -1782,6 +1857,22 @@ internal static class UiaHelper
                 // Item illisible (hostile ou non disponible) :
                 // écarté, la recherche continue — jamais la
                 // valeur de l'item précédent.
+                continue;
+            }
+
+            // Un nom UIA null et un nom vide sont le même
+            // « pas de nom » côté client (AutomationPeer rend
+            // _name, qui peut être null quand le core rend
+            // null) : normaliser avant de comparer, sinon
+            // FindItemByProperty(Name, "") ne trouvait jamais
+            // un item hostile sans nom (UIA-11).
+            if (propertyId == AutomationElementIdentifiers.NameProperty.Id
+                || propertyId == AutomationElementIdentifiers.AutomationIdProperty.Id)
+            {
+                string cherche = value as string ?? string.Empty;
+                string actuel = valeurActuelle as string ?? string.Empty;
+                if (string.Equals(actuel, cherche, StringComparison.Ordinal))
+                    return fournisseur(peer);
                 continue;
             }
 

@@ -231,6 +231,23 @@ public sealed class VieNavigation50 : ScenarioBase
                 vivantes = FabriqueStress.CompterVivantes(references);
                 ctx.Journal($"Seconde collecte : {vivantes} instance(s) encore vivante(s)");
                 if (vivantes > 0) JournaliserDiagnostic();
+                // Nettoyage cadre forcé (2026-12-05) : la rétention
+                // bornée du cadre de liaison (ViewManager :
+                // ViewTable forte pour les collections non-INCC,
+                // expiration 2 cycles de purge GC + tick
+                // ContextIdle) survit aux deux collectes ci-dessus
+                // sans réarmement — voir ForcerNettoyageCadreAsync.
+                // Le verdict porte sur le comptage APRÈS expiration
+                // complète : ce qui survit ensuite est une vraie
+                // fuite (abonnement fort), pas la rétention cadre.
+                if (vivantes > 0)
+                {
+                    await ctx.ForcerNettoyageCadreAsync();
+                    apres = ctx.MemoireApresCollecte();
+                    vivantes = FabriqueStress.CompterVivantes(references);
+                    ctx.Journal($"Après nettoyage cadre forcé : {vivantes} instance(s) encore vivante(s)");
+                    if (vivantes > 0) JournaliserDiagnostic();
+                }
             }
 
             // Bissection (triage round 5, VIE-01 ANOMALIE
@@ -296,6 +313,27 @@ public sealed class VieNavigation50 : ScenarioBase
                         new ComboBoxCustom { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 },
                         new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2" } }
                     }, null),
+                    // Scission (2026-12-05) : nomme le contrôle
+                    // retenteur et tranche le mécanisme cadre —
+                    // la variante INCC (ObservableCollection) est
+                    // exemptée de la rétention ViewManager par
+                    // construction (CacheView n'ajoute la ViewTable
+                    // à _inactiveViewTables que pour les collections
+                    // non-INCC) : si elle retient 0 avant nettoyage
+                    // forcé pendant que la variante List retient,
+                    // le mécanisme cadre est prouvé au journal.
+                    ("Combo seul", () => new List<FrameworkElement>
+                    {
+                        new ComboBoxCustom { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 }
+                    }, null),
+                    ("List seul (List)", () => new List<FrameworkElement>
+                    {
+                        new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2" } }
+                    }, null),
+                    ("List seul (INCC)", () => new List<FrameworkElement>
+                    {
+                        new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new System.Collections.ObjectModel.ObservableCollection<string> { "Ligne 1", "Ligne 2" } }
+                    }, null),
                     ("Button + thème", () => new List<FrameworkElement>
                     {
                         new ButtonCustom { Content = "bissection", Width = 160 }
@@ -312,6 +350,18 @@ public sealed class VieNavigation50 : ScenarioBase
                     ctx.MemoireApresCollecte();
                     int vivantesVariante = FabriqueStress.CompterVivantes(refsVariante);
                     ctx.Journal($"Bissection [{nomVariante}] : {vivantesVariante} / {refsVariante.Count} vivante(s) après 5 navigations + GC");
+                    // Comptage après nettoyage cadre forcé
+                    // (2026-12-05) : distingue rétention bornée du
+                    // cadre (expire → 0) et vraie fuite (survit).
+                    // La variante est « retentrice » seulement si
+                    // elle survit à l'expiration complète.
+                    if (vivantesVariante > 0)
+                    {
+                        await ctx.ForcerNettoyageCadreAsync();
+                        ctx.MemoireApresCollecte();
+                        vivantesVariante = FabriqueStress.CompterVivantes(refsVariante);
+                        ctx.Journal($"Bissection [{nomVariante}] après nettoyage cadre forcé : {vivantesVariante} / {refsVariante.Count} vivante(s)");
+                    }
                     if (vivantesVariante > 0) retentrices.Add(nomVariante);
                 }
                 resumeBissection = retentrices.Count > 0

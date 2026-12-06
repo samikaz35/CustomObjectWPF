@@ -2294,9 +2294,31 @@ public class ComboBoxCustom : Control
             // fermeture programmatique après confirmation
             // perdait le focus ; les chemins Échap/Entrée/clic
             // appelaient Focus() à la main, pas celui-ci).
+            if ((bool)e.NewValue)
+            {
+                // Capture souris sur le ComboBox (parité
+                // ComboBox.OnIsDropDownOpenChanged, sources
+                // WPF) : avec StaysOpen vrai, le Popup ne
+                // capture plus le PopupRoot — le ComboBox tient
+                // la capture SubTree, ferme sur LostMouseCapture
+                // hors sous-arbre et sur clic extérieur capturé
+                // (UIA-07 : Expand() posait IsDropDownOpen mais
+                // le menu se refermait pendant les pompes, la
+                // capture PopupRoot perdue sans recapture).
+                Mouse.Capture(c, CaptureMode.SubTree);
+            }
             if (!(bool)e.NewValue)
             {
-                c._rendreFocusALaFermeture = c._listBox?.IsKeyboardFocusWithin == true;
+                // Relâche de capture à la fermeture (parité
+                // native : HasCapture -> Capture(null)).
+                if (c.ALaCapture()) Mouse.Capture(null);
+                // Focus orphelin (PERSO-09 round 5) : focus
+                // clavier null à la fermeture (tentative
+                // d'entrée échouée) -> rendre quand même ;
+                // un focus chez un autre contrôle n'est
+                // jamais volé.
+                c._rendreFocusALaFermeture = c._listBox?.IsKeyboardFocusWithin == true
+                    || Keyboard.FocusedElement == null;
                 // Restaurer le focus MAINTENANT, avant que le
                 // binding ferme la Popup (parité ComboBox
                 // natif) : après destruction du HWND, le
@@ -3208,10 +3230,73 @@ public class ComboBoxCustom : Control
         _suiviPopup.DemarrerSuivi();
     }
 
+    // Capture perdue pendant l'ouverture (parité
+    // ComboBox.OnLostMouseCapture, sources WPF) : capture
+    // tombée à null alors que la souris est encore sur
+    // notre fenêtre -> recapture (le natif teste
+    // GetCapture()==0 ; DirectlyOver non null est
+    // l'équivalent public, la librairie n'a aucun
+    // P/Invoke) ; capture passée hors du sous-arbre
+    // (ComboBox + contenu du Popup) -> fermeture.
+    /// <inheritdoc/>
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        if (!IsDropDownOpen) return;
+        IInputElement? capture = Mouse.Captured;
+        if (capture == null)
+        {
+            if (Mouse.PrimaryDevice.DirectlyOver != null)
+                Mouse.Capture(this, CaptureMode.SubTree);
+            else
+                SetCurrentValue(IsDropDownOpenProperty, false);
+        }
+        else if (!EstDescendantCapture(capture as DependencyObject))
+        {
+            SetCurrentValue(IsDropDownOpenProperty, false);
+        }
+    }
+
+    // Clic extérieur capturé (parité ComboBox.OnMouse-
+    // ButtonDown, sources WPF) : capturé par nous et
+    // OriginalSource == le ComboBox lui-même (clic sur le
+    // chrome hors bouton bascule et hors liste) -> ferme.
+    /// <inheritdoc/>
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (IsDropDownOpen && ALaCapture()
+            && ReferenceEquals(e.OriginalSource, this))
+            SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
+    private bool ALaCapture() => ReferenceEquals(Mouse.Captured, this);
+
+    // Descendant au sens capture (parité MenuBase.
+    // IsDescendant, sources WPF) : contenu du Popup (arbre
+    // visuel séparé, PopupRoot est interne à WPF) ou
+    // remontée visuelle/logique jusqu'au ComboBox.
+    private bool EstDescendantCapture(DependencyObject? noeud)
+    {
+        if (noeud == null) return false;
+        if (_popup?.Child is Visual contenu && noeud is Visual visuel
+            && (ReferenceEquals(visuel, contenu) || contenu.IsAncestorOf(visuel)))
+            return true;
+        while (noeud != null)
+        {
+            if (ReferenceEquals(noeud, this)) return true;
+            noeud = VisualTreeHelper.GetParent(noeud)
+                ?? LogicalTreeHelper.GetParent(noeud);
+        }
+        return false;
+    }
+
     private void Popup_Closed(object? sender, EventArgs e)
     {
         _suiviPopup.ArreterSuivi();
-        if (_rendreFocusALaFermeture)
+        // Revérification : le focus peut s'orpheliner
+        // pendant la fermeture même (HWND détruit).
+        if (_rendreFocusALaFermeture || Keyboard.FocusedElement == null)
         {
             _rendreFocusALaFermeture = false;
             Focus();

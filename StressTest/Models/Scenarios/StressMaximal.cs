@@ -891,6 +891,26 @@ public sealed class MaxFuitesFenetres : ScenarioBase
             fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
             controlesVivants = FabriqueStress.CompterVivantes(controles);
             ctx.Journal($"Seconde collecte : {fenetresVivantes} fenêtre(s), {controlesVivants} contrôle(s) encore vivants");
+            // Nettoyage cadre forcé (2026-12-05, même famille
+            // que VIE-01) : la rétention bornée du cadre de
+            // liaison (ViewManager : ViewTable forte pour les
+            // collections non-INCC des fenêtres fermées,
+            // expiration 2 cycles de purge GC + tick
+            // ContextIdle, réarmement seulement par nouvelle
+            // activité de collection) retient la dernière
+            // fenêtre — voir ForcerNettoyageCadreAsync. Le
+            // verdict porte sur
+            // le comptage après expiration complète.
+            if (fenetresVivantes > 0 || controlesVivants > 0)
+            {
+                await ctx.ForcerNettoyageCadreAsync();
+                apres = ctx.MemoireApresCollecte();
+                await ctx.PomperAsync();
+                apres = ctx.MemoireApresCollecte();
+                fenetresVivantes = fenetres.Count(r => r.TryGetTarget(out _));
+                controlesVivants = FabriqueStress.CompterVivantes(controles);
+                ctx.Journal($"Après nettoyage cadre forcé : {fenetresVivantes} fenêtre(s), {controlesVivants} contrôle(s) encore vivants");
+            }
         }
         ctx.Verifier(fenetresVivantes == 0,
             $"{fenetresVivantes} fenêtre(s) encore vivante(s) après fermeture + GC forcé (fuite de référence)");

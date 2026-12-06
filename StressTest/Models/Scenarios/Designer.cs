@@ -75,6 +75,17 @@ public sealed class DsgTaillesDepot : ScenarioBase
         foreach ((string nom, Func<FrameworkElement> fabriquer) in controles)
         {
             FrameworkElement controle = fabriquer();
+            // ScrollViewer et Toast : taille intrinsèque 0
+            // légitime à vide (viewer sans contenu ; toast
+            // fermé = aucune place, contrat VIE-14). Au dépôt
+            // VS, l'assembly Design pose les tailles explicites
+            // DefaultSize (MetadataStore : ScrollViewer 300x200,
+            // Toast 320x80) — on simule le dépôt en posant ces
+            // tailles, puis on exige que la mesure les honore
+            // (jamais un dépôt 0x0 invisible). Les 29 autres
+            // contrôles doivent mesurer > 0 intrinsèquement.
+            if (nom == "ScrollViewerCustom") { controle.Width = 300; controle.Height = 200; }
+            if (nom == "ToastCustom") { controle.Width = 320; controle.Height = 80; }
             ctx.Zone.Children.Add(controle);
             await ctx.PomperAsync();
             controle.Measure(new Size(800, 600));

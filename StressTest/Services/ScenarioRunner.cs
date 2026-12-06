@@ -135,6 +135,18 @@ public sealed class ScenarioRunner
 
         var zone = _zoneTest!;
         zone.Children.Clear();
+        // Fenêtre au premier plan avant chaque scénario
+        // (renfort round 5, PERSO-01/08/09 + HORM-09) : un
+        // scénario précédent qui laisse une Popup ouverte
+        // (PERF-02) fait perdre l'activation à la fenêtre
+        // principale quand la Zone est vidée ; ensuite
+        // Keyboard.Focus échoue en silence (AcquireFocus
+        // refusé) et les Popup StaysOpen=false se referment
+        // aussitôt ouvertes — des échecs d'environnement,
+        // pas de la librairie. Activate() ne vole rien si
+        // la fenêtre est déjà active.
+        if (Window.GetWindow(zone) is Window fenetre && !fenetre.IsActive)
+            fenetre.Activate();
         await PomperAsync();
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(annulationGlobale);

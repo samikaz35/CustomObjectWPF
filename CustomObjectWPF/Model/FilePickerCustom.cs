@@ -70,6 +70,21 @@ public class FilePickedEventArgs : RoutedEventArgs
     /// n'est levé que quand un fichier est choisi).
     /// </summary>
     public string FilePath { get; }
+    // Invocation typée (VAL-13) : sans cette surcharge, WPF
+    // appelle le handler par DynamicInvoke et emballe son
+    // exception dans TargetInvocationException ; l'appel
+    // direct la laisse remonter telle quelle (parité WPF :
+    // ses EventArgs typés font pareil). Repli sur la base
+    // pour un handler d'un autre type de délégué (ex. :
+    // RoutedEventHandler posé par AddHandler).
+    /// <summary>InvokeEventHandler : appel direct du handler typé, exception du handler remontée telle quelle (VAL-13).</summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is FilePickedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
 }
 
 /// <summary>

@@ -343,27 +343,10 @@ public static class WheelScrollHelper
         return Math.Clamp(cible, 0, max);
     }
 
-    // Accumulateurs haute résolution par viewer (C9) : le
-    // helper est statique, l'état vit dans une table faible —
-    // un viewer retiré de l'arbre n'est pas retenu par son
-    // reste de Delta. Un reste par axe : Shift+molette
-    // n'écrase pas l'accumulation verticale en cours.
-    private sealed class AccumulateurMolette
-    {
-        public long Vertical;
-        public long Horizontal;
-    }
-
-    private static readonly ConditionalWeakTable<ScrollViewer, AccumulateurMolette> Accumulateurs = new();
-
-    private static long Accumuler(ScrollViewer scroll, int delta, bool horizontal)
-    {
-        AccumulateurMolette acc = Accumulateurs.GetValue(scroll, _ => new AccumulateurMolette());
-        long effectif = AccumulerDelta(horizontal ? acc.Horizontal : acc.Vertical, delta, out long reste);
-        if (horizontal) acc.Horizontal = reste;
-        else acc.Vertical = reste;
-        return effectif;
-    }
+    // VAL-34 (round 5) : l'accumulateur par viewer (C9) est
+    // retiré — la production suit la parité native (cran
+    // minimum par événement, voir DefilerAxe). La fonction
+    // pure AccumulerDelta reste extraite pour la console.
 
     // Bornes d'itération (v57 W2, conservées) : au-delà, un
     // seul saut au bout remplace la boucle — le résultat est
@@ -423,12 +406,18 @@ public static class WheelScrollHelper
             : PeutDefiler(scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta);
         if (!peut) return;
 
-        long effectif = Accumuler(scroll, e.Delta, horizontal);
-        // Consommé dès que le viewer peut défiler dans ce sens :
-        // même sans cran complet accumulé, l'ancêtre ne doit pas
-        // prendre les Delta fins (le pas partira au cran).
+        // VAL-34 (round 5) : parité native — ScrollViewer
+        // .OnMouseWheel appelle MouseWheelDown/Up une fois par
+        // événement dès que Delta != 0 (sources WPF), donc un
+        // Delta fin (-60, -1) vaut un cran plein, sans
+        // accumulation. L'accumulateur C9 déviait : un Delta
+        // isolé sous 120 ne défilait jamais. Cran minimum par
+        // événement ; au-delà, les multiples de 120 gardent
+        // leur magnitude (LignesPourDelta).
+        long effectif = Math.Abs((long)e.Delta) < 120
+            ? Math.Sign(e.Delta) * 120L
+            : e.Delta;
         e.Handled = true;
-        if (effectif == 0) return;
 
         bool versFin = horizontal ? (e.Delta < 0) != rtl : e.Delta < 0;
         int lignesParCran = SystemParameters.WheelScrollLines;

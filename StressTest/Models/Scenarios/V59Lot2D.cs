@@ -42,7 +42,7 @@ public sealed class Tpl06CardContentTemplate : ScenarioBase
         "rendu par le template (posé après affichage, contenu changé, template retiré), sélecteur " +
         "choisi selon le contenu (objet -> template film, texte -> template texte), " +
         "ContentStringFormat appliqué (42 -> 0042, retiré -> 42), parité sans template (texte brut, " +
-        "élément direct, contenu null) et bandeau à titre vide conservé (quirk préservé).";
+        "élément direct, contenu null) et titre vide repliant titre et bandeau (C4).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -220,17 +220,18 @@ public sealed class Tpl06CardContentTemplate : ScenarioBase
         ctx.Journal("Card parité sans template : texte / élément direct / null inchangés");
 
         // =============================================================
-        // 6) Quirk préservé : titre vide -> PART_Title masqué,
-        //    bandeau conservé (inchangé par le correctif).
+        // 6) Titre vide (C4, audit 2026-12-05) : PART_Title
+        //    masqué ET bandeau replié (avant C4, le bandeau
+        //    vide gardait son padding — quirk retiré).
         // =============================================================
         carte.Title = "";
         await ctx.PomperAsync();
         TextBlock? titre = ValAide.Partie<TextBlock>(carte, "PART_Title");
         Border? bandeau = ValAide.Partie<Border>(carte, "PART_HeaderBand");
         ctx.Verifier(titre != null && bandeau != null, "Card : parties titre/bandeau introuvables");
-        ctx.VerifierEgal(Visibility.Collapsed, titre!.Visibility, "Card titre vide : PART_Title masqué (parité)");
-        ctx.VerifierEgal(Visibility.Visible, bandeau!.Visibility, "Card titre vide : bandeau conservé (quirk préservé)");
-        ctx.Journal("Card titre vide : bandeau conservé (quirk préservé, non touché par le lot 2 D)");
+        ctx.VerifierEgal(Visibility.Collapsed, titre!.Visibility, "Card titre vide : PART_Title masqué");
+        ctx.VerifierEgal(Visibility.Collapsed, bandeau!.Visibility, "Card titre vide : bandeau replié (C4)");
+        ctx.Journal("Card titre vide : titre et bandeau repliés (C4)");
 
         ctx.Journal("TPL-06 terminé : transmission ContentTemplate/Selector/StringFormat prouvée, parité conservée.");
     }

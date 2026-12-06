@@ -89,6 +89,21 @@ public class ColorChangedEventArgs : RoutedEventArgs
 
     /// <summary>NewColor.</summary>
     public Media.Color NewColor { get; }
+    // Invocation typée (VAL-13) : sans cette surcharge, WPF
+    // appelle le handler par DynamicInvoke et emballe son
+    // exception dans TargetInvocationException ; l'appel
+    // direct la laisse remonter telle quelle (parité WPF :
+    // ses EventArgs typés font pareil). Repli sur la base
+    // pour un handler d'un autre type de délégué (ex. :
+    // RoutedEventHandler posé par AddHandler).
+    /// <summary>InvokeEventHandler : appel direct du handler typé, exception du handler remontée telle quelle (VAL-13).</summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is ColorChangedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
 }
 
 /// <summary>ColorChangedEventHandler.</summary>
@@ -129,6 +144,21 @@ public class ColorConfirmedEventArgs : RoutedEventArgs
 
     /// <summary>IsEmpty.</summary>
     public bool IsEmpty { get; }
+    // Invocation typée (VAL-13) : sans cette surcharge, WPF
+    // appelle le handler par DynamicInvoke et emballe son
+    // exception dans TargetInvocationException ; l'appel
+    // direct la laisse remonter telle quelle (parité WPF :
+    // ses EventArgs typés font pareil). Repli sur la base
+    // pour un handler d'un autre type de délégué (ex. :
+    // RoutedEventHandler posé par AddHandler).
+    /// <summary>InvokeEventHandler : appel direct du handler typé, exception du handler remontée telle quelle (VAL-13).</summary>
+    protected override void InvokeEventHandler(Delegate genericHandler, object genericTarget)
+    {
+        if (genericHandler is ColorConfirmedEventHandler handler)
+            handler(genericTarget, this);
+        else
+            base.InvokeEventHandler(genericHandler, genericTarget);
+    }
 }
 
 /// <summary>ColorConfirmedEventHandler.</summary>
@@ -2056,7 +2086,10 @@ public class ColorPickerCustom : Control
         // (coalescence des CollectionChanged) : la
         // palette affichée est à jour dès l'ouverture.
         RefreshPresets();
-        _hexBox?.Focus();
+        // Focus différé façon native (renfort round 5) :
+        // synchrone, il échouait fenêtre inactive.
+        UiaHelper.FocaliserPopupDiffere(
+            Dispatcher, () => _hexBox, () => _popup?.IsOpen == true);
 
         // La Popup doit suivre le champ quand on défile :
         // PopupFollowHelper (Common.cs) tient le suivi et la

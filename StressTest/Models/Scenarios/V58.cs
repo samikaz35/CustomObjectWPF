@@ -889,6 +889,41 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
                 $"Passage à false : Text relu « {rtb.Text} », attendu édition confirmée appliquée");
         }
 
+        // Clic dans l'interligne entre deux blocs (re-vérification
+        // cce4f8a) : la position accrochée tombe sur une frontière
+        // de structure — l'éditeur doit s'ouvrir sur un bloc
+        // voisin, sans lever (le repli « bloc le plus proche »
+        // construisait un TextRange inversé : ArgumentException).
+        rtb.MarkdownBlockEditingEnabled = true;
+        rtb.Text = document;
+        await ctx.PomperAsync();
+        apercu.UpdateLayout();
+        Block? para1 = apercu.Document!.Blocks.FirstBlock?.NextBlock;
+        Block? para2 = para1?.NextBlock;
+        if (para1 != null && para2 != null)
+        {
+            Rect bas1 = para1.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+            Rect haut2 = para2.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            var pointInterligne = new Point(bas1.Left + 4, (bas1.Bottom + haut2.Top) / 2);
+            await V58Aide.CliquerAsync(ctx, apercu, pointInterligne);
+            TextBox? editeur3 = TxtAide.EditeurBloc(rtb);
+            if (editeur3 == null)
+            {
+                apercu.UpdateLayout();
+                await V58Aide.CliquerAsync(ctx, apercu, pointInterligne);
+                editeur3 = TxtAide.EditeurBloc(rtb);
+            }
+            ctx.Journal($"Clic interligne : éditeur {(editeur3 == null ? "absent" : "ouvert")}, contenu « {editeur3?.Text} »");
+            Exiger(editeur3 != null, "Clic interligne : l'éditeur ne s'est pas ouvert");
+            if (editeur3 != null)
+            {
+                Exiger(editeur3.Text.Contains("Premier paragraphe") || editeur3.Text.Contains("Deuxième paragraphe"),
+                    $"Clic interligne : éditeur sur « {editeur3.Text} », attendu un paragraphe voisin");
+                TxtAide.LeverTouche(editeur3, Key.Escape, preview: true);
+                await ctx.PomperAsync();
+            }
+        }
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
