@@ -191,7 +191,13 @@ public class ButtonCustom : Controls.Button
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ButtonCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
     /// <summary>Identifie la propriété de dépendance CornerRadius.</summary>
     public static readonly DependencyProperty CornerRadiusProperty =
@@ -215,7 +221,7 @@ public class ButtonCustom : Controls.Button
     }
 
     private static double RayonSur(double rayon) =>
-        double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     // FIX (2026-11-05) : défaut null, pas gris clair imposé.
     // Avant, HoverBackground valait #E4E4E4 et PressedBackground #A8A8A8
@@ -905,11 +911,14 @@ public class ButtonCustom : Controls.Button
         // bouton moins bordure moins Padding, comme le
         // ContentPresenter d'un Button WPF (dans un Border
         // bordé + paddé). Le spinner prend la même marge.
+        // MargeFinie par terme (fuzz équipe 4) : Padding et
+        // BorderThickness finis énormes (1e308 chacun)
+        // additionnés donnaient +Infini, rejeté par Measure.
         Thickness baseMarge = new Thickness(
-            Padding.Left + BorderThickness.Left,
-            Padding.Top + BorderThickness.Top,
-            Padding.Right + BorderThickness.Right,
-            Padding.Bottom + BorderThickness.Bottom);
+            BornesSecurite.MargeFinie(Padding.Left) + BornesSecurite.MargeFinie(BorderThickness.Left),
+            BornesSecurite.MargeFinie(Padding.Top) + BornesSecurite.MargeFinie(BorderThickness.Top),
+            BornesSecurite.MargeFinie(Padding.Right) + BornesSecurite.MargeFinie(BorderThickness.Right),
+            BornesSecurite.MargeFinie(Padding.Bottom) + BornesSecurite.MargeFinie(BorderThickness.Bottom));
         if (_spinner != null) _spinner.Margin = baseMarge;
         // B8 : sans icône, ou icône qui n'est pas enfant de
         // la rangée (template consommateur différent), on ne

@@ -378,7 +378,15 @@ public class ColorPickerCustom : Control
             nameof(HexWatermark),
             typeof(string),
             typeof(ColorPickerCustom),
-            new PropertyMetadata("#RRGGBB", OnHexWatermarkChanged));
+            new PropertyMetadata("#RRGGBB", OnHexWatermarkChanged, CoerceHexWatermark));
+    // Coercition HexWatermark (fuzz équipe 4, 2026-12-06) :
+    // même plafond 256 que les watermarks frères (mesure du
+    // TextBlock d'aide bornée) ; null préservé.
+    private static object CoerceHexWatermark(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string texte || texte.Length <= 256) return baseValue;
+        return texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+    }
 
     /// <summary>
     /// Couleur du texte d'aide du champ Hex. Défaut : gris #FF808080.
@@ -471,7 +479,15 @@ public class ColorPickerCustom : Control
             nameof(DropdownCornerRadius),
             typeof(CornerRadius?),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, CoerceDropdownCornerRadius));
+
+    // Coercition DropdownCornerRadius (fuzz équipe 4,
+    // 2026-12-06) : null reste null (suit le champ) ; une valeur
+    // posée est assainie comme les coins des contrôles frères
+    // (AutoComplete/SearchBox) — NaN/négatif faisait rejeter le
+    // CornerRadius du Border en trace de binding.
+    private static object CoerceDropdownCornerRadius(DependencyObject d, object baseValue)
+        => baseValue is CornerRadius coins ? BornesSecurite.CoinsSurs(coins) : baseValue;
 
     /// <summary>
     /// Taille des pastilles de la palette (carrés cliquables), en
@@ -610,7 +626,13 @@ public class ColorPickerCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
     /// <summary>
     /// Coin où se pose la pastille badge. Défaut : TopRight (en haut
@@ -1351,7 +1373,14 @@ public class ColorPickerCustom : Control
 
     private static void OnUiLanguageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ColorPickerCustom picker) picker.RefreshLangueUi();
+        if (d is ColorPickerCustom picker)
+        {
+            picker.RefreshLangueUi();
+            // Mot du point badge dans la nouvelle langue
+            // (re-vérification adverse 2026-12-06).
+            UiaHelper.LeverChangementStatutBadgeLangue(
+                picker, picker.BadgeText, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1876,7 +1905,11 @@ public class ColorPickerCustom : Control
         // espaces autour restent tolérés, sémantique inchangée.
         // Le champ Hex borne déjà la frappe à 9 (MaxLength).
         if (texte.AsSpan().Trim().Length > 9) return false;
-        string hex = texte.Trim();
+        // Chiffres natifs (équipe 3, 2026-12-06) : un code
+        // tapé en chiffres arabo-indiens/persans était rejeté
+        // par l'analyse hexadécimale invariante.
+        string hex = BornesSecurite.NormaliserChiffresNatifs(
+            texte.Trim(), CultureInfo.CurrentCulture);
         if (hex.StartsWith("#", StringComparison.Ordinal))
             hex = hex[1..];
         if (hex.Length == 3)
@@ -2048,6 +2081,7 @@ public class ColorPickerCustom : Control
             _hexBox.TextChanged -= HexBox_TextChanged;
             _hexBox.KeyDown -= HexBox_KeyDown;
             _hexBox.LostFocus -= HexBox_LostFocus;
+            CollageTextePlain.Retirer(_hexBox);
         }
         if (_copyHexButton != null) _copyHexButton.Click -= CopyHexButton_Click;
         if (_clearColorButton != null) _clearColorButton.Click -= ClearColorButton_Click;
@@ -2121,6 +2155,9 @@ public class ColorPickerCustom : Control
             _hexBox.TextChanged += HexBox_TextChanged;
             _hexBox.KeyDown += HexBox_KeyDown;
             _hexBox.LostFocus += HexBox_LostFocus;
+            // Dépôt hostile (équipe 3, 2026-12-06) : sonde
+            // PreviewDrop partagée (CollageTextePlain).
+            CollageTextePlain.ProtegerDepot(_hexBox);
         }
         if (_copyHexButton != null) _copyHexButton.Click += CopyHexButton_Click;
         if (_clearColorButton != null) _clearColorButton.Click += ClearColorButton_Click;
@@ -2735,6 +2772,15 @@ public class ColorPickerCustom : Control
             && (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt)
         {
             SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
+            e.Handled = true;
+        }
+        else if (e.Key == Key.F4
+            && (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
+        {
+            // F4 bascule (équipe 3, 2026-12-06, parité de
+            // base) ; fermée par F4 = annulation comme Échap.
+            if (IsDropDownOpen) AnnulerEtFermer();
+            else SetCurrentValue(IsDropDownOpenProperty, true);
             e.Handled = true;
         }
         else if (!IsDropDownOpen && (e.Key == Key.Down || e.Key == Key.Enter || e.Key == Key.Space))

@@ -134,6 +134,7 @@
                             <TextBox x:Name="PART_TimeTextBox" Grid.Column="0"
                                      Background="Transparent" BorderThickness="0" Padding="0"
                                      MaxLength="64" FocusVisualStyle="{x:Null}"
+                                     KeyboardNavigation.IsTabStop="False"
                                      VerticalAlignment="Center" VerticalContentAlignment="Center"
                                      Foreground="{TemplateBinding Foreground}"
                                      FontSize="{TemplateBinding FontSize}"/>
@@ -144,7 +145,7 @@
                                  template (coins, survol) est posé en code
                                  (voir l'en-tête). -->
                             <Button x:Name="PART_ClockButton" Grid.Column="1"
-                                    Width="28" Height="28"
+                                    Width="28" Height="28" Focusable="False"
                                     HorizontalAlignment="Right" VerticalAlignment="Center"
                                     Margin="0,0,4,0">
                                 <Canvas Width="16" Height="16">

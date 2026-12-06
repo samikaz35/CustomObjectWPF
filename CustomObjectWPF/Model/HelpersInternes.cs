@@ -340,16 +340,22 @@ internal sealed class SuggestionFilterHelper
 
     /// <summary>
     /// Le texte correspond-il au filtre ? (Contains/StartsWith,
-    /// OrdinalIgnoreCase ; filtre vide = tout passe.) Même
-    /// comparaison que les anciens MatchesFilter /
+    /// insensible à la casse selon la culture ; filtre vide =
+    /// tout passe.) Parité TextSearch de WPF (CompareInfo de
+    /// CurrentCulture, sources WPF TextSearch.cs:311) depuis
+    /// l'équipe 3 (2026-12-06) : OrdinalIgnoreCase refusait
+    /// « I » pour « ıspanak » en tr-TR. Repli ordinal d'abord
+    /// (rapide), comparaison culture ensuite
+    /// (BornesSecurite.ContientCulture / CommenceParCulture).
+    /// Même comparaison que les anciens MatchesFilter /
     /// MatchesSuggestionFilter des deux contrôles, factorisée ici.
     /// </summary>
     internal static bool Correspond(string texte, string filtre, AutoCompleteFilterMode mode)
     {
         if (string.IsNullOrEmpty(filtre)) return true;
         return mode == AutoCompleteFilterMode.StartsWith
-            ? texte.StartsWith(filtre, StringComparison.OrdinalIgnoreCase)
-            : texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0;
+            ? BornesSecurite.CommenceParCulture(texte, filtre, System.Globalization.CultureInfo.CurrentCulture)
+            : BornesSecurite.ContientCulture(texte, filtre, System.Globalization.CultureInfo.CurrentCulture);
     }
 
     /// <summary>
@@ -357,9 +363,34 @@ internal sealed class SuggestionFilterHelper
     /// insensible à la casse : « po » prolonge « P » — les
     /// correspondances restent un sous-ensemble, la comparaison
     /// des textes étant elle aussi insensible à la casse.)
+    /// Garde équipe 3 (2026-12-06) : un filtre contenant une
+    /// marque combinante (ex. « e » + U+0301) n'est jamais un
+    /// prolongement — la comparaison culture reconnaît
+    /// l'équivalence canonique (« é » précomposé correspond à
+    /// « e » + marque) alors que le filtre précédent « e » ne
+    /// la reconnaissait pas : réutiliser le sous-ensemble
+    /// précédent perdrait ces correspondances. Repli : filtrage
+    /// complet, toujours correct.
     /// </summary>
     internal static bool EstProlongement(string nouveau, string? ancien)
-        => ancien != null && nouveau.StartsWith(ancien, StringComparison.OrdinalIgnoreCase);
+        => ancien != null
+            && nouveau.StartsWith(ancien, StringComparison.OrdinalIgnoreCase)
+            && !ContientMarqueCombinante(nouveau)
+            && !ContientMarqueCombinante(ancien);
+
+    private static bool ContientMarqueCombinante(string texte)
+    {
+        foreach (char c in texte)
+        {
+            System.Globalization.UnicodeCategory categorie =
+                System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+            if (categorie == System.Globalization.UnicodeCategory.NonSpacingMark
+                || categorie == System.Globalization.UnicodeCategory.SpacingCombiningMark
+                || categorie == System.Globalization.UnicodeCategory.EnclosingMark)
+                return true;
+        }
+        return false;
+    }
 
     // Matérialise la source sans planter (v58, W6/RA5.8 ; déplacé
     // des deux contrôles vers ce helper au Lot 4C) : un
@@ -2105,7 +2136,7 @@ internal static class UiaHelper
     /// textes UIA localisés. Jamais de levée : un peer ne
     /// lève pas sur un propriétaire hostile (repli vide).
     /// </summary>
-    internal static string StatutBadge(UIElement? proprietaire, string? texteBadge, string? statutPose = null, string? uiLanguage = null)
+    internal static string StatutBadge(UIElement? proprietaire, string? texteBadge, string? statutPose = null, string? uiLanguage = null, string? etiquetteForcee = null)
     {
         try
         {
@@ -2113,7 +2144,8 @@ internal static class UiaHelper
             if (texteBadge == null) return string.Empty;
             if (texteBadge.Length == 0)
             {
-                string? etiquette = (proprietaire as FrameworkElement)?.Language?.IetfLanguageTag;
+                string? etiquette = etiquetteForcee
+                    ?? (proprietaire as FrameworkElement)?.Language?.IetfLanguageTag;
                 return StringTable.Get("Badge_Dot", "notification", uiLanguage, etiquette);
             }
             return BadgeHelper.TexteAfficheBadge(texteBadge);
@@ -2149,6 +2181,49 @@ internal static class UiaHelper
             catch { /* pose illisible : le badge décide */ }
             string ancien = StatutBadge(hote, ancienTexte, pose, uiLanguage);
             string nouveau = StatutBadge(hote, nouveauTexte, pose, uiLanguage);
+            if (string.Equals(ancien, nouveau, StringComparison.Ordinal)) return;
+            FrameworkElementAutomationPeer.FromElement(hote)?.RaisePropertyChangedEvent(
+                AutomationElementIdentifiers.ItemStatusProperty, ancien, nouveau);
+        }
+        catch
+        {
+            // Notification au mieux : l'état reste lisible par
+            // GetItemStatusCore à la prochaine lecture.
+        }
+    }
+
+    /// <summary>
+    /// Lève le PropertyChanged ItemStatus quand la langue
+    /// change (re-vérification adverse 2026-12-06) : en mode
+    /// point, le mot annoncé (« notification » /
+    /// « Benachrichtigung »...) dépend de la langue — sans
+    /// événement, un client UIA attaché garde l'ancien mot en
+    /// cache jusqu'à sa prochaine lecture. Ancien et nouveau
+    /// statuts passent par StatutBadge avec les langues
+    /// d'avant/après (hors mode point, ils sont égaux et aucun
+    /// événement ne part). Points d'appel : UiLanguage des
+    /// trois contrôles qui en portent une (RichTextBox,
+    /// ColorPicker, FilePicker) et Language héritée du
+    /// RichTextBox, qui a déjà le crochet OnPropertyChanged.
+    /// Les autres hôtes suivent la Language héritée sans
+    /// événement, comme les noms UIA localisés (WPF ne lève
+    /// aucun événement de changement de Language : la lecture
+    /// au focus donne le mot juste, prouvé UIA-12). Jamais de
+    /// levée, même contrat que LeverChangementStatutBadge.
+    /// </summary>
+    internal static void LeverChangementStatutBadgeLangue(
+        FrameworkElement hote, string? texteBadge,
+        string? ancienneUiLanguage, string? nouvelleUiLanguage,
+        string? ancienneEtiquette = null, string? nouvelleEtiquette = null)
+    {
+        try
+        {
+            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
+            string? pose = null;
+            try { pose = AutomationProperties.GetItemStatus(hote); }
+            catch { /* pose illisible : le badge décide */ }
+            string ancien = StatutBadge(hote, texteBadge, pose, ancienneUiLanguage, ancienneEtiquette);
+            string nouveau = StatutBadge(hote, texteBadge, pose, nouvelleUiLanguage, nouvelleEtiquette);
             if (string.Equals(ancien, nouveau, StringComparison.Ordinal)) return;
             FrameworkElementAutomationPeer.FromElement(hote)?.RaisePropertyChangedEvent(
                 AutomationElementIdentifiers.ItemStatusProperty, ancien, nouveau);
@@ -3214,5 +3289,66 @@ internal static class RenvoiUI
         }
         erreurTravail?.Throw();
         return resultat;
+    }
+}
+
+/// <summary>
+/// Recherche de ressource par clé string sans trace
+/// ResourceDictionary Warning 9 (audit rétrospectif partie B,
+/// 2026-12-06 : 3 178 Warning 9 dans la sortie VS du run
+/// 0f2d321, dont TagPillStyle/TagRemoveButtonTemplate x5 et
+/// ScrollBarThumbTemplate/ScrollBarPageButtonStyle x2).
+/// TryFindResource trace « Resource not found » à chaque
+/// échec de marche complète, et une clé string d'un
+/// dictionnaire de thème est invisible à TryFindResource
+/// (SystemResources ne sert que les clés Type/ResourceKey,
+/// cause prouvée TPL-16) : les résolutions multi-sources
+/// (TagBox, ScrollViewer) traçaient donc un Warning 9 par
+/// instance avant de trouver la ressource par les sondes
+/// Contains du template/style. Cette marche sonde les
+/// dictionnaires par Contains (aucune trace) : élément,
+/// parents logiques et parents de template, puis ressources
+/// d'application — même priorité consommateur que
+/// TryFindResource pour les portées arbre/application.
+/// Portées exotiques restantes : l'appelant garde un
+/// TryFindResource final, qui ne trace alors qu'en vrai
+/// échec (repli code). Ne lève jamais : une ressource
+/// différée qui lève à sa réalisation rend null.
+/// </summary>
+internal static class RessourceTraceHelper
+{
+    internal static object? ChercherSansTrace(FrameworkElement depart, string cle)
+    {
+        try
+        {
+            DependencyObject? noeud = depart;
+            for (int pas = 0; noeud != null && pas < 1000; pas++)
+            {
+                if (noeud is FrameworkElement element)
+                {
+                    if (element.Resources.Contains(cle))
+                        return element.Resources[cle];
+                    noeud = LogicalTreeHelper.GetParent(element) ?? element.TemplatedParent;
+                }
+                else if (noeud is FrameworkContentElement contenu)
+                {
+                    if (contenu.Resources.Contains(cle))
+                        return contenu.Resources[cle];
+                    noeud = LogicalTreeHelper.GetParent(contenu);
+                }
+                else
+                {
+                    break;
+                }
+            }
+            Application? app = Application.Current;
+            if (app != null && app.Resources.Contains(cle))
+                return app.Resources[cle];
+        }
+        catch
+        {
+            return null;
+        }
+        return null;
     }
 }

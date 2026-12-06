@@ -419,8 +419,9 @@ travail("RangeSlider.g.cs", ["System"], [
     ("methode", "RangeSliderCustom.cs",
      "private static double RayonSur(double rayon)",
      [("private static double RayonSur(double rayon)",
-       "public static double RayonSur(double rayon)")],
-     None, "garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.", 4),
+       "public static double RayonSur(double rayon)"),
+      ("BornesSecurite", "BornesExtrait")],
+     None, "garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; plafond central BornesExtrait.TailleLayoutMax (fuzz équipe 4). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.", 4),
     ("methode", "RangeSliderCustom.cs",
      "private static double? DeltaGlissement(double changement, double course, double plage, bool vertical)",
      [("private static double? DeltaGlissement(double changement, double course, double plage, bool vertical)",
@@ -465,8 +466,9 @@ travail("Slider.g.cs", ["System", "System.Collections.Generic"], [
     ("methode", "SliderCustom.cs",
      "private static double RayonSur(double rayon)",
      [("private static double RayonSur(double rayon)",
-       "public static double RayonSur(double rayon)")],
-     None, "garde géométrique des rayons (v58, W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius (Slider/TabControl/Divider) est de la colle WPF vérifiée par compilation.", 4),
+       "public static double RayonSur(double rayon)"),
+      ("BornesSecurite", "BornesExtrait")],
+     None, "garde géométrique des rayons (v58, W8) : visibilité public ; plafond central BornesExtrait.TailleLayoutMax (fuzz équipe 4). La reconstruction CornerRadius de CoerceCornerRadius (Slider/TabControl/Divider) est de la colle WPF vérifiée par compilation.", 4),
     ("texte", "}\n"),
 ])
 
@@ -490,10 +492,11 @@ travail("Numeric.g.cs", ["System", "System.Globalization"], [
        "            return;\n"
        "        }",
        "if (texte != null && texte.Length > LongueurMaxSaisie) return false;"),
-      ("double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed)",
-       "double.TryParse(texte, NumberStyles.Float | NumberStyles.AllowThousands, culture, out double parsed)"),
-      ("double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out parsed)",
-       "double.TryParse(texte, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out parsed)"),
+      ("string texteAnalyse = BornesSecurite.NormaliserChiffresNatifs(\n"
+       "            _valueBox.Text, CultureInfo.CurrentCulture);",
+       "string texteAnalyse = BornesExtrait.NormaliserChiffresNatifs(texte, culture);"),
+      ("double.TryParse(texteAnalyse, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed)",
+       "double.TryParse(texteAnalyse, NumberStyles.Float | NumberStyles.AllowThousands, culture, out double parsed)"),
       ("SetCurrentValue(ValueProperty, parsed);", "valeur = parsed;\n            return true;"),
       ("SyncTextFromValue(force: true);", "return false;")],
      None,
@@ -941,6 +944,7 @@ travail("ColorPicker.g.cs", ["System", "System.Globalization"], [
      [("public static bool TryParseHex(string? texte, out Media.Color couleur)",
        "public static bool TryParseHex(string? texte, out uint argb)"),
       ("couleur = Media.Colors.Black;", "argb = 0xFF000000u;"),
+      ("BornesSecurite.NormaliserChiffresNatifs(", "BornesExtrait.NormaliserChiffresNatifs("),
       ("couleur = Media.Color.FromArgb(\n"
        "            (byte)(valeur >> 24),\n"
        "            (byte)(valeur >> 16),\n"
@@ -1032,6 +1036,7 @@ travail("AutoComplete.g.cs",
       ("    internal static int LimiteEffective", "    public static int LimiteEffective"),
       ("    internal static bool Correspond", "    public static bool Correspond"),
       ("    internal static bool EstProlongement", "    public static bool EstProlongement"),
+      ("BornesSecurite.", "BornesExtrait."),
       ("    internal static List<object?> MaterialiserSourceSure", "    public static List<object?> MaterialiserSourceSure"),
       # Enveloppe AccessCollection (verrou WPF) hors console.
       ("            System.Windows.Data.BindingOperations.AccessCollection(source, () =>\n"
@@ -1716,7 +1721,7 @@ travail("Langue.g.cs", ["System"], [
 # ==================================================================
 # 12. Common.cs — StringTable + BornesSecurite (v59, Lot 2A)
 # ==================================================================
-travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collections.Generic"], [
+travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collections.Generic", "System.Globalization"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class StringTableExtrait\n{\n"),
     ("extrait", "Langues.cs",
@@ -1799,6 +1804,10 @@ travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collec
      [("internal static bool CheminValide", "public static bool CheminValide")],
      None, "verbatim sauf visibilité.", 4),
     ("methode", "Securite.cs",
+     "internal static string NormaliserChiffresNatifs(string? texte, CultureInfo culture)",
+     [("internal static string NormaliserChiffresNatifs", "public static string NormaliserChiffresNatifs")],
+     None, "verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).", 4),
+    ("methode", "Securite.cs",
      "internal static string? FormatBorne(string? format, string defaut)",
      [("internal static string? FormatBorne", "public static string? FormatBorne")],
      None, "verbatim sauf visibilité.", 4),
@@ -1836,6 +1845,30 @@ travail("Lot2A.g.cs", ["System", "System.Collections.Concurrent", "System.Collec
      "internal static void PurgerSiPlein<TKey, TValue>(",
      [("internal static void PurgerSiPlein", "public static void PurgerSiPlein")],
      None, "verbatim sauf visibilité.", 4),
+    ("methode", "Securite.cs",
+     "internal static bool EgauxCulture(string? a, string? b, CultureInfo culture)",
+     [("internal static bool EgauxCulture", "public static bool EgauxCulture")],
+     None, "verbatim sauf visibilité (parité TextSearch, équipe 3).", 4),
+    ("methode", "Securite.cs",
+     "internal static bool ContientCulture(string texte, string filtre, CultureInfo culture)",
+     [("internal static bool ContientCulture", "public static bool ContientCulture")],
+     None, "verbatim sauf visibilité (parité TextSearch, équipe 3).", 4),
+    ("methode", "Securite.cs",
+     "internal static bool CommenceParCulture(string texte, string prefixe, CultureInfo culture)",
+     [("internal static bool CommenceParCulture", "public static bool CommenceParCulture")],
+     None, "verbatim sauf visibilité (parité TextSearch, équipe 3).", 4),
+    ("methode", "Securite.cs",
+     "internal static long DimensionsDibPx(byte[] octets)",
+     [("internal static long DimensionsDibPx", "public static long DimensionsDibPx")],
+     None, "verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).", 4),
+    ("expression", "Securite.cs",
+     "internal static double EcartDip(double ecartPx, double echelle)",
+     [("internal static double EcartDip", "public static double EcartDip")],
+     None, "verbatim sauf visibilité (écart popup DIP, équipe 3).", 4),
+    ("expression", "Securite.cs",
+     "internal static double AttenduPopupPx(double positionPx, double ecartDip, double echelle)",
+     [("internal static double AttenduPopupPx", "public static double AttenduPopupPx")],
+     None, "verbatim sauf visibilité (attendu popup DPI, équipe 3).", 4),
     ("texte", "}\n"),
 ])
 
@@ -1881,7 +1914,9 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
        "CultureInfo cultureActuelle, out DateTime date)"),
       ("string format = string.IsNullOrEmpty(DateFormat) ? \"dd/MM/yyyy\" : DateFormat;",
        "string format = string.IsNullOrEmpty(dateFormat) ? \"dd/MM/yyyy\" : dateFormat;"),
-      ("FormatAnalyse()", "cultureActuelle")],
+      ("FormatAnalyse()", "cultureActuelle"),
+      ("BornesSecurite.NormaliserChiffresNatifs(text, CultureAnalyse())",
+       "BornesExtrait.NormaliserChiffresNatifs(text, cultureActuelle)")],
      None,
      "DP DateFormat et culture d'analyse (FormatAnalyse, audit équipe 1 : Language héritée, grégorien forcé) -> paramètres ; le try/catch "
      "FormatException v57 (C4, format invalide -> analyse libre) est dans "
@@ -1949,7 +1984,9 @@ travail("DatesHeures.g.cs", ["System", "System.Globalization"], [
        "CultureInfo cultureActuelle, out TimeSpan time)"),
       ("string format = string.IsNullOrEmpty(TimeFormat) ? \"HH:mm\" : TimeFormat;",
        "string format = string.IsNullOrEmpty(timeFormat) ? \"HH:mm\" : timeFormat;"),
-      ("FormatAnalyse()", "cultureActuelle")],
+      ("FormatAnalyse()", "cultureActuelle"),
+      ("BornesSecurite.NormaliserChiffresNatifs(text, CultureAnalyse())",
+       "BornesExtrait.NormaliserChiffresNatifs(text, cultureActuelle)")],
      None,
      "DP TimeFormat et culture d'analyse (FormatAnalyse, audit équipe 1) -> paramètres ; la chaîne v57 "
      "(formats exacts protégés, heure française, TimeSpan.TryParse rejeté "
@@ -2548,6 +2585,11 @@ travail("MoletteBadge.g.cs", ["System"], [
      [("internal static int IndexCibleMolette", "public static int IndexCibleMolette")],
      None, "verbatim sauf visibilité (molette fermé + focusé, décision 17 : bas = suivant "
      "(sans sélection : premier), haut = précédent (sans sélection : rien), borné, Delta 0 = rien).", 4),
+    ("methode", "ComboBoxCustom.cs",
+     "internal static int IndexCibleMoletteSelectable(",
+     [("internal static int IndexCibleMoletteSelectable", "public static int IndexCibleMoletteSelectable")],
+     None, "verbatim sauf visibilité (saut des non-sélectionnables, parité SelectItemHelper : "
+     "marche bornée jusqu'au premier sélectionnable, re-vérification adverse 2026-12-06).", 4),
     ("texte", "}\n"),
 ])
 
@@ -2560,7 +2602,8 @@ travail("ListBoxBadge.g.cs",
               "public static class ListBoxBadgeExtrait\n{\n"),
     ("methode", "ListBoxCustom.cs",
      "internal static bool EssayerResoudreValeurBadge(object? source, string? chemin, out object? valeur)",
-     [("internal static bool EssayerResoudreValeurBadge", "public static bool EssayerResoudreValeurBadge")],
+     [("internal static bool EssayerResoudreValeurBadge", "public static bool EssayerResoudreValeurBadge"),
+      ("BornesSecurite", "BornesExtrait")],
      None, "verbatim sauf visibilité (résolution de chemin sur l'item : "
      "pointés, indexeurs, getters gardés, v58).", 4),
     ("methode", "ListBoxCustom.cs",
@@ -2663,6 +2706,173 @@ travail("LargeurFixe.g.cs", ["System"], [
      "bordure de piste comprise, v58).", 4),
     ("texte", "}\n"),
 ])
+
+# ==================================================================
+# 27. ThemeManager — registre, bascules, événement (re-vérification
+# adverse HORM-08 + thèmes, 2026-12-06). La logique registre /
+# événement / réentrance est pure hors Application : extraction
+# verbatim des méthodes Core + Apply, pinceaux remplacés par des
+# chaînes (immuables, comme des pinceaux gelés). L'indépendance
+# des pinceaux non gelés (Theme.Clone/CopierPinceau), le
+# dictionnaire fusionné et le transfert inter-thread restent
+# prouvés sous Windows (THM-01/HORM-08/THM-02).
+# ==================================================================
+travail("ThemeManager.g.cs", ["System", "System.Collections.Generic", "System.Diagnostics"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public class Theme\n"
+              "{\n"
+              "    public string Name { get; set; } = string.Empty;\n"
+              "    public string Background { get; set; } = \"White\";\n"
+              "    public string Surface { get; set; } = \"#FFF2F2F2\";\n"
+              "    public string Foreground { get; set; } = \"Black\";\n"
+              "    public string ForegroundSecondary { get; set; } = \"#FF666666\";\n"
+              "    public string Accent { get; set; } = \"#FF007A99\";\n"
+              "    public string AccentForeground { get; set; } = \"White\";\n"
+              "    public string Border { get; set; } = \"#FFCCCCCC\";\n"
+              "    public string Error { get; set; } = \"#FFE53935\";\n"
+              "    public string Success { get; set; } = \"#FF43A047\";\n"
+              "    public string Warning { get; set; } = \"#FFFB8C00\";\n"
+              "    public Theme Clone() => new Theme\n"
+              "    {\n"
+              "        Name = Name, Background = Background, Surface = Surface,\n"
+              "        Foreground = Foreground, ForegroundSecondary = ForegroundSecondary,\n"
+              "        Accent = Accent, AccentForeground = AccentForeground,\n"
+              "        Border = Border, Error = Error, Success = Success, Warning = Warning,\n"
+              "    };\n"
+              "}\n\n"),
+    ("methode", "ThemeManager.cs",
+     "public class ThemeChangedEventArgs : EventArgs",
+     None, None,
+     "verbatim (arguments de l'événement, aucun type WPF).", 0),
+    ("texte", "\npublic static class ThemeManagerExtrait\n{\n"
+              "    public static Theme Light { get; } = new Theme { Name = \"Light\" };\n"
+              "    public static Theme DefaultTheme => Light;\n"
+              "    public static Theme Dark { get; } = new Theme { Name = \"Dark\", Background = \"#FF212121\", Accent = \"#FF00D1FF\" };\n"
+              "    public static Theme Green { get; } = new Theme { Name = \"Green\", Background = \"#FFE3F2E3\", Accent = \"#FF42A227\" };\n"
+              "    public static Theme Sunset { get; } = new Theme { Name = \"Sunset\", Background = \"#FF2E1B12\", Accent = \"#FFFF8C42\" };\n"
+              "    public static void RegisterTheme(string name, Theme theme) => RegisterThemeCore(name, theme);\n"
+              "    public static bool UnregisterTheme(string name) => UnregisterThemeCore(name);\n"
+              "    public static Theme? CloneTheme(string name) => CloneThemeCore(name);\n"
+              "    public static bool ApplyTheme(string name) => ApplyThemeCore(name);\n"
+              "    public static void ApplyTheme(Theme theme) => ApplyThemeCore(theme);\n"
+              "    private static IReadOnlyDictionary<string, Theme> ThemesCore()\n"
+              "    {\n"
+              "        lock (_verrouThemes) return new Dictionary<string, Theme>(_themes, StringComparer.OrdinalIgnoreCase);\n"
+              "    }\n"),
+    ("expression", "ThemeManager.cs",
+     "private static readonly object _verrouThemes = new();",
+     None, None,
+     "verbatim (verrou du registre).", 4),
+    ("methode", "ThemeManager.cs",
+     "private static readonly Dictionary<string, Theme> _themes",
+     [("        [\"Sunset\"] = Sunset,\n    }", "        [\"Sunset\"] = Sunset,\n    };")],
+     None,
+     "verbatim ; point-virgule final rajouté (l'extraction s'arrête à "
+     "l'accolade fermante de l'initialiseur).", 4),
+    ("extrait", "ThemeManager.cs",
+     "public static IReadOnlyDictionary<string, Theme> Themes",
+     "\"ThemeManager.Themes\");",
+     [("=> RenvoiUI.Executer(Application.Current?.Dispatcher,\n"
+       "            () => { lock (_verrouThemes) return (IReadOnlyDictionary<string, Theme>)new Dictionary<string, Theme>(_themes, StringComparer.OrdinalIgnoreCase); },\n"
+       "            new Dictionary<string, Theme>(StringComparer.OrdinalIgnoreCase),\n"
+       "            \"ThemeManager.Themes\");",
+       "=> ThemesCore();")],
+     None,
+     "RenvoiUI retiré : la console n'a pas de Dispatcher, la librairie "
+     "exécute alors directement (branche Dispatcher null de RenvoiUI) ; "
+     "ThemesCore (bloc texte) reproduit le lambda renvoyé mot pour mot "
+     "(copie du registre sous verrou).", 4),
+    ("methode", "ThemeManager.cs",
+     "public static Theme? Current { get; private set; }",
+     None, None, "verbatim.", 4),
+    ("methode", "ThemeManager.cs",
+     "public static string? CurrentName { get; private set; }",
+     None, None, "verbatim.", 4),
+    ("expression", "ThemeManager.cs",
+     "public static event EventHandler<ThemeChangedEventArgs>? ThemeChanged;",
+     None, None, "verbatim.", 4),
+    ("methode", "ThemeManager.cs",
+     "private static void RegisterThemeCore(string name, Theme theme)",
+     None, None, "verbatim.", 4),
+    ("methode", "ThemeManager.cs",
+     "private static bool UnregisterThemeCore(string name)",
+     None, None, "verbatim.", 4),
+    ("methode", "ThemeManager.cs",
+     "private static Theme? CloneThemeCore(string name)",
+     None, None, "verbatim.", 4),
+    ("methode", "ThemeManager.cs",
+     "private static bool ApplyThemeCore(string name)",
+     None, None, "verbatim.", 4),
+    ("methode", "ThemeManager.cs",
+     "private static void ApplyThemeCore(Theme theme)",
+     None, None, "verbatim.", 4),
+    ("methode", "ThemeManager.cs",
+     "private static string NomCanonique(string name)",
+     None, None, "verbatim (casse canonique du registre).", 4),
+    ("expression", "ThemeManager.cs",
+     "private static readonly object _verrouApply = new();",
+     None, None, "verbatim (verrou de sérialisation des Apply).", 4),
+    ("expression", "ThemeManager.cs",
+     "private static bool _emissionEnCours;",
+     None, None, "verbatim.", 4),
+    ("expression", "ThemeManager.cs",
+     "private static readonly Queue<(Theme Theme, string? Nom)> _fileReentrance = new();",
+     None, None, "verbatim (file de réentrance).", 4),
+    ("expression", "ThemeManager.cs",
+     "private const int BorneReentrance = 100;",
+     None, None, "verbatim (borne anti ping-pong).", 4),
+    ("methode", "ThemeManager.cs",
+     "private static System.Runtime.ExceptionServices.ExceptionDispatchInfo? EmettreThemeChanged(Theme? ancien, Theme theme, string? name)",
+     None, None, "verbatim (émission isolée par handler).", 4),
+    ("methode", "ThemeManager.cs",
+     "private static void Apply(Theme theme, string? name)",
+     [("                    InstallerRessources(courant.Theme);\n", "")],
+     None,
+     "branche sans Application de la librairie : l'appel "
+     "d'installation du dictionnaire fusionné (WPF, "
+     "InstallerRessources/PlanifierReessaiInstallation) est "
+     "retiré, le reste (file de réentrance bornée, Current, "
+     "CurrentName, émission isolée) est verbatim.", 4),
+    ("texte", "}\n"),
+])
+
+
+# ==================================================================
+# 36. Fuzz (re-vérification adverse 2026-12-06, équipe 4) :
+# gardes géométriques pures ciblées par le fuzz de poses —
+# CoteSur (TextBoxCustom), RayonSur central + DimensionsDibPx
+# (Securite.cs). Les tests TestsFuzz prouvent l'invariant
+# « somme de deux côtés finie » (le débordement qui donnait
+# +Infini à Measure) et l'absence de throw sur en-tête DIB
+# hostile (hauteur int.MinValue).
+# ==================================================================
+travail("Fuzz.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class FuzzExtrait\n{\n"),
+    ("expression", "TextBoxCustom.cs",
+     "private static double CoteSur(double cote)",
+     [("private static double CoteSur(double cote)",
+       "public static double CoteSur(double cote)")],
+     None,
+     "côté de bordure sûr (fuzz équipe 4) : visibilité public ; "
+     "corps inchangé (non fini/négatif -> 0, fini borné).", 4),
+    ("expression", "Securite.cs",
+     "private static double RayonSur(double rayon)",
+     [("private static double RayonSur(double rayon)",
+       "public static double RayonSur(double rayon)"),
+      ("TailleLayoutMax", "BornesExtrait.TailleLayoutMax")],
+     None,
+     "rayon sûr central (fuzz équipe 4) : visibilité public ; "
+     "TailleLayoutMax -> BornesExtrait (Lot2A.g.cs). Les copies "
+     "locales des contrôles sont harmonisées sur ce plafond "
+     "(preuve par comptage + scénario FUZZ-02).", 4),
+    ("methode", "Securite.cs",
+     "internal static long DimensionsDibPx(byte[] octets)",
+     [("internal static long DimensionsDibPx", "public static long DimensionsDibPx")],
+     None, "verbatim sauf visibilité (pixels DIB, arithmétique long).", 4),
+    ("texte", "}\n"),
+])
+
 
 # ==================================================================
 # Génération

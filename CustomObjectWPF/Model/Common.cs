@@ -280,6 +280,72 @@ public static class WheelScrollHelper
     }
 
     /// <summary>
+    /// Déférence tunnel aux défilables imbriqués (re-vérification
+    /// adverse 2026-12-06) : vrai si la remontée de la source
+    /// vers limite rencontre, avant limite, un consommateur de
+    /// molette plus profond que le ScrollViewer propre de
+    /// l'appelant — l'appelant (ListBoxCustom, liste déroulée de
+    /// ComboBoxCustom, éditeur de RichTextBoxCustom) doit alors
+    /// laisser l'événement suivre son chemin au lieu de défiler
+    /// son propre viewer en tunnel. Sans cette déférence, le
+    /// tunnel de l'ancêtre volait la molette d'un viewer, d'une
+    /// liste, d'un NumericUpDown ou d'un ComboBox focusé hébergé
+    /// dans un item ou un bloc, là où le natif (bulle, du plus
+    /// profond au plus superficiel) donne la priorité au plus
+    /// profond capable. Branches, dans l'ordre de remontée :
+    /// frontière Popup (la molette d'une popup ne défile jamais
+    /// le contenu derrière) ; NumericUpDownCustom à molette
+    /// activée (sa valeur change en bulle) ; ComboBox fermé +
+    /// focusé, custom activé ou natif (sa sélection change en
+    /// bulle, décision 17) ; ScrollViewer imbriqué différent du
+    /// propre — un ScrollViewerCustom à WheelScrollEnabled =
+    /// false défère toujours (son natif consomme en bulle, bouts
+    /// compris), sinon déférence si PeutDefilerSens ; un
+    /// RichTextBoxCustom à WheelScrollEnabled = false défère
+    /// (son ScrollViewer interne natif consomme en bulle) — à
+    /// vrai, son ScrollViewer interne est déjà arbitré par la
+    /// branche ScrollViewer, et au bout l'appelant relaie.
+    /// Remontée bornée (10 000 pas) et protégée (non-Visual par
+    /// l'arbre logique), même patron que ScrollViewerCustom.
+    /// </summary>
+    internal static bool SourceDansDefilableInterne(
+        DependencyObject? source, DependencyObject limite,
+        ScrollViewer? propreScroll, MouseWheelEventArgs e)
+    {
+        int pasRemontee = 0;
+        while (source != null && source != limite && ++pasRemontee <= 10_000)
+        {
+            if (source is System.Windows.Controls.Primitives.Popup
+                || source.GetType().Name == "PopupRoot")
+                return true;
+            if (source is NumericUpDownCustom numeric)
+            {
+                if (numeric.IsMouseWheelEnabled) return true;
+            }
+            if (source is ComboBoxCustom combo)
+            {
+                if (combo.IsEnabled && combo.IsKeyboardFocusWithin) return true;
+            }
+            if (source is Controls.ComboBox comboNatif)
+            {
+                if (comboNatif.IsKeyboardFocusWithin) return true;
+            }
+            if (source is ScrollViewer scroll && scroll != propreScroll)
+            {
+                if (scroll is ScrollViewerCustom viewer && !viewer.WheelScrollEnabled)
+                    return true;
+                if (PeutDefilerSens(scroll, e)) return true;
+            }
+            if (source is RichTextBoxCustom rtb && !rtb.WheelScrollEnabled)
+                return true;
+            source = source is Visual || source is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
+        }
+        return false;
+    }
+
+    /// <summary>
     /// Accumulateur haute résolution (fonction pure, extraite
     /// pour les tests console — audit v59 équipe 3 C9) : les
     /// Delta sous le cran (trackpads, molettes fines) sont

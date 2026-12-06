@@ -438,6 +438,54 @@ public static class TestsMoletteBadge
         Cadre.VerifierEgal(0, MoletteBadgeExtrait.IndexCibleMolette(1, 2, int.MaxValue), "Delta int.MaxValue -> précédent");
     }
 
+    // Saut des non-sélectionnables (re-vérification adverse
+    // 2026-12-06) : parité SelectItemHelper du ComboBox WPF —
+    // la molette saute les lignes désactivées comme le clic ne
+    // peut pas les choisir. Ancien modèle : IndexCibleMolette
+    // choisissait la ligne désactivée.
+    public static void Test_Molette_IndexCibleSelectable()
+    {
+        static bool Tous(int i) => true;
+        static bool Sauf6(int i) => i != 6;
+        static bool Aucun(int i) => false;
+
+        Cadre.VerifierEgal(6, MoletteBadgeExtrait.IndexCibleMoletteSelectable(5, 30, -120, Tous),
+            "tous sélectionnables : bas 5 -> 6 (comme IndexCibleMolette)");
+        Cadre.VerifierEgal(7, MoletteBadgeExtrait.IndexCibleMoletteSelectable(5, 30, -120, Sauf6),
+            "6 désactivé : bas 5 -> 7 (saut)");
+        Cadre.VerifierEgal(5, MoletteBadgeExtrait.IndexCibleMoletteSelectable(7, 30, 120, Sauf6),
+            "6 désactivé : haut 7 -> 5 (saut)");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMoletteSelectable(5, 30, -120, Aucun),
+            "aucun sélectionnable : bas -> rien");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMoletteSelectable(5, 30, 120, Aucun),
+            "aucun sélectionnable : haut -> rien");
+        Cadre.VerifierEgal(1, MoletteBadgeExtrait.IndexCibleMoletteSelectable(-1, 30, -120, i => i != 0),
+            "sans sélection, 0 désactivé : bas -> 1 (premier sélectionnable)");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMoletteSelectable(-1, 30, 120, Tous),
+            "sans sélection : haut -> rien (asymétrie native conservée)");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMoletteSelectable(28, 30, -120, i => i != 29),
+            "dernier désactivé : bas 28 -> rien (pas de rebouclage)");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMoletteSelectable(1, 30, 120, i => i != 0),
+            "premier désactivé : haut 1 -> rien");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMoletteSelectable(5, 30, 0, Tous),
+            "Delta 0 -> rien");
+        Cadre.VerifierEgal(-1, MoletteBadgeExtrait.IndexCibleMoletteSelectable(5, 0, -120, Tous),
+            "source vide -> rien");
+        Cadre.VerifierEgal(6, MoletteBadgeExtrait.IndexCibleMolette(5, 30, -120),
+            "ancien modèle : bas 5 -> 6 même si 6 désactivé (le saut change le comportement)");
+        // Équivalence totale quand tout est sélectionnable.
+        var rnd = new Random(131);
+        for (int k = 0; k < 500; k++)
+        {
+            int idx = rnd.Next(-1, 40);
+            int delta = rnd.Next(-240, 241);
+            Cadre.VerifierEgal(
+                MoletteBadgeExtrait.IndexCibleMolette(idx, 30, delta),
+                MoletteBadgeExtrait.IndexCibleMoletteSelectable(idx, 30, delta, Tous),
+                $"équivalence tout-sélectionnable #{k} (index {idx}, delta {delta})");
+        }
+    }
+
     // Modèle « ancien » décision 17 : avant le correctif, la
     // molette fermé + focusé ne changeait jamais la sélection
     // (aucun handler sur la face) et la page défilait — le modèle

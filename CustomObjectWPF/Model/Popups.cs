@@ -79,11 +79,18 @@ internal sealed class PopupFollowHelper
     // Popup restait à l'ancienne hauteur, par-dessus le champ
     // grandi.
     private Size _derniereTaille;
-    // Écart écran (px physiques) entre le contenu du Popup et le
-    // propriétaire, capturé à l'ouverture : la position attendue
-    // du Popup = position du propriétaire + cet écart. La
-    // correction itérative (SuivreCible) ramène l'écart réel à
-    // l'écart capturé, quel que soit le comportement de
+    // Écart écran entre le contenu du Popup et le
+    // propriétaire, capturé à l'ouverture EN DIP (équipe 3,
+    // 2026-12-06) : la position attendue du Popup = position
+    // du propriétaire + cet écart converti à l'échelle
+    // courante. Capturé en pixels physiques, l'écart devenait
+    // faux après un déplacement de fenêtre vers un écran à
+    // DPI différent (popup ouverte) : la correction ramenait
+    // le popup à l'ancien écart physique, décalé de la
+    // différence d'échelle (ex. écart 34 px à 100 % relu
+    // comme 34 px à 200 % au lieu de 68). La correction
+    // itérative (SuivreCible) ramène l'écart réel à l'écart
+    // capturé, quel que soit le comportement de
     // repositionnement du Popup (le simple décalage +1/-1 ne
     // déplaçait que partiellement, L2A-05 : +30/+20 pour +60/+40).
     private Vector _ecartPopup;
@@ -196,9 +203,11 @@ internal sealed class PopupFollowHelper
         _suiviGele = false;
         Popup? popup = _getPopup?.Invoke();
         if (popup?.Child is FrameworkElement contenu
-            && PresentationSource.FromVisual(contenu) != null)
+            && PresentationSource.FromVisual(contenu) is PresentationSource sourcePopup)
         {
-            _ecartPopup = contenu.PointToScreen(new Point(0, 0)) - _dernierePosition;
+            _ecartPopup = EcartEnDip(
+                contenu.PointToScreen(new Point(0, 0)) - _dernierePosition,
+                sourcePopup);
             _ecartCapture = true;
         }
         if (!_suiviActif)
@@ -277,12 +286,31 @@ internal sealed class PopupFollowHelper
         return true;
     }
 
+    // Écart physique -> DIP à l'échelle de la source du
+    // popup (équipe 3) : même extraction d'échelle gardée
+    // que CorrigerPosition (CompositionTarget peut être
+    // null sur une source en déconnexion : repli 1).
+    private static Vector EcartEnDip(Vector ecartPx, PresentationSource source)
+    {
+        Matrix versAppareil = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
+        return new Vector(
+            BornesSecurite.EcartDip(ecartPx.X, versAppareil.M11),
+            BornesSecurite.EcartDip(ecartPx.Y, versAppareil.M22));
+    }
+
     private void CorrigerPosition(Popup popup, Point positionProprietaire)
     {
         if (_ecartCapture && popup.Child is FrameworkElement contenu
             && PresentationSource.FromVisual(contenu) is PresentationSource source)
         {
-            Point attendu = positionProprietaire + _ecartPopup;
+            // Attendu recalculé à l'échelle courante (équipe
+            // 3) : après un changement de DPI, l'écart DIP
+            // capturé donne le bon attendu physique, là où
+            // l'ancien écart physique décalait le popup.
+            Matrix versAppareilAttendu = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
+            Point attendu = new Point(
+                BornesSecurite.AttenduPopupPx(positionProprietaire.X, _ecartPopup.X, versAppareilAttendu.M11),
+                BornesSecurite.AttenduPopupPx(positionProprietaire.Y, _ecartPopup.Y, versAppareilAttendu.M22));
             Point reel = contenu.PointToScreen(new Point(0, 0));
             Vector erreur = attendu - reel;
             // Gardes finies (audit v59, équipe A) : une erreur
@@ -382,10 +410,12 @@ internal sealed class PopupFollowHelper
                         if (p3 == null || !p3.IsOpen || !_suiviActif) return;
                         if (PresentationSource.FromVisual(_owner) == null) return;
                         if (p3.Child is FrameworkElement contenu3
-                            && PresentationSource.FromVisual(contenu3) != null)
+                            && PresentationSource.FromVisual(contenu3) is PresentationSource source3)
                         {
-                            _ecartPopup = contenu3.PointToScreen(new Point(0, 0))
-                                - _owner.PointToScreen(new Point(0, 0));
+                            _ecartPopup = EcartEnDip(
+                                contenu3.PointToScreen(new Point(0, 0))
+                                - _owner.PointToScreen(new Point(0, 0)),
+                                source3);
                             _ecartCapture = true;
                         }
                         CorrigerPosition(p3, _owner.PointToScreen(new Point(0, 0)));

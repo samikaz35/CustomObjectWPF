@@ -2188,3 +2188,93 @@ Re-vérification générale (2026-12-06, demande Samuel, 5 familles) :
   613 cartes. Pré-NuGet local régénéré (MesFilms utilise
   PasteRefused, décision Samuel 2026-12-06) — purge du cache
   NuGet requise sur la machine de Samuel (même version).
+
+Re-vérification adverse équipe 1 — décisions 17-20 + PasteRefused
+(2026-12-06, sur e73f43b, aucun push) :
+- WheelScrollEnabled (18) : propagation aux 7 DP vérifiée
+  (TemplateBinding ListBox/TagBox, bindings code SearchBox/
+  AutoComplete/ComboBox, lectures directes RichTextBox) ; poses
+  dynamiques vivantes ; DP OneWay cohérent avec IsMouseWheelEnabled
+  de NumericUpDown (la librairie n'écrit jamais la DP). Trou W1 :
+  les chemins false ressuscitaient le cran haut natif sur
+  Delta = 0 (ScrollViewer.OnMouseWheel : Delta < 0 bas, sinon
+  haut), contraire à la doctrine VAL-34 — Delta 0 avalé avant le
+  test WheelScrollEnabled sur les 6 sites handler (ScrollViewer
+  tunnel + bulle, ListBox, liste ComboBox, éditeur et liste
+  RichTextBox) ; VAL-64 corrigé (l'attente « cran haut natif »
+  devient offset inchangé + Handled dans les deux états).
+- Molette ComboBox (17) : index suit la vue affichée (vue dédiée
+  jamais triée/groupée par l'hôte, filtre retiré à la fermeture) ;
+  Delta partiel = un cran (parité) ; focus PART_EditBox éditable =
+  parité prouvée par sources (IsKeyboardFocusWithin). Trous :
+  W2 ordre natif — liste ouverte avalée avant le test IsEnabled
+  (ComboBox.OnMouseWheel ne teste pas IsEnabled avant l'avalage) ;
+  W3 saut des non-sélectionnables (parité SelectItemHelper :
+  élément UIElement désactivé, conteneur réalisé désactivé) via
+  IndexCibleMoletteSelectable (fonction pure, extraction console +
+  équivalence fuzz quand tout est sélectionnable) ; W4 tunnels
+  ListBox / liste ComboBox / éditeur RichTextBox qui volaient la
+  molette des défilables imbriqués (viewer, liste, NumericUpDown,
+  ComboBox focusé dans un item ou un BlockUIContainer) —
+  déférence WheelScrollHelper.SourceDansDefilableInterne (branche
+  Popup, NumericUpDown activé, ComboBox focusé, ScrollViewer
+  imbriqué PeutDefilerSens ou false = déférence totale,
+  RichTextBox false = déférence). Filet VAL-65 (6 phases).
+  Résiduel documenté : frappe éditable divergente puis fermeture —
+  la molette repart de l'index préservé (conception v59), le natif
+  repartirait de -1.
+- Badge UIA ItemStatus (19) : 28 hôtes balayés par script (tous
+  GetItemStatusCore via UiaHelper.StatutBadge + événement au
+  callback BadgeText) ; plafond 256 partagé rendu/annonce
+  (BadgeHelper.TexteAfficheBadge, coupe sans casser les paires de
+  substitution) ; Badge_Dot présent dans les 4 tables ; ItemStatus
+  posé par l'app prioritaire, retrait = retour au badge (WPF ne
+  lève aucun événement sur pose/retrait d'ItemStatus — parité,
+  AutomationProperties.ItemStatusProperty sans callback) ; items
+  ListBox (peer d'item, conversion hostile gardée, balayage par
+  référence). Trou : en mode point, le mot annoncé dépend de la
+  langue mais aucun événement ItemStatus ne partait au changement
+  de langue — LeverChangementStatutBadgeLangue branché sur
+  UiLanguage (RichTextBox, ColorPicker, FilePicker) et sur la
+  Language héritée du RichTextBox (crochet existant) ; filet
+  UIA-19 (chemin client réel). Résiduel : 25 hôtes sans UiLanguage
+  suivent la Language héritée sans événement (parité WPF, lecture
+  au focus juste, UIA-12).
+- Teinte une passe (20) : aucun trou. Différentiel console déjà
+  complet contre l'ancien pipeline ; chemin réel relu (même
+  FormatConvertedBitmap Bgra32, backbuffer copié avec stride,
+  remplissage jamais touché, Unlock en finally, cache sources
+  gelées seulement). Cas limites ajoutés en console : tampon
+  exactement requis (dernière ligne sans remplissage), stride non
+  multiple de 4, remplissage hostile 0xEE ignoré par teinte et
+  verdict monochrome.
+- PasteRefused : famille balayée (TagBox = lot partiel, pas de
+  refus entier, par conception ; champs Numeric/Date/Time/Color/
+  File bornés par MaxLength de template — troncature native,
+  aucun refus de librairie). Non-trous prouvés par sources WPF :
+  RTF/image seuls inatteignables en Pasting plain
+  (TextEditorCopyPaste), composition IME vidée avant collage,
+  PreviewDrop refusé = Handled donc pas de Pasting, déplacement
+  interne (le natif efface la source avant _DoPaste). Trous :
+  P1 mesure différée RichTextBox — un Undo différé pouvait
+  défaire l'édition intercalée de l'utilisateur et accuser le
+  collage (ou accuser la sélection si un handler Pasting ultérieur
+  annulait) : désarmement si le nombre de TextChanged != 1 ou si
+  le Document a été remplacé ; P2 handler consommateur PasteRefused
+  qui lève propageait dans la pile du TextEditor : levées gardées
+  try/catch + TraceWarning (RichTextBox et champs plain), le refus
+  est déjà appliqué avant la levée sur tous les chemins ; P3
+  doubles levées : gardes e.CommandCancelled (InnerBox_Pasting,
+  EditeurBloc_Pasting, Champ_Pasting) et Garder idempotent
+  (retrait avant ajout). Filet SEC-40 (RTF 11M + édition
+  intercalée, contrôle Undo + 1 refus, handler hostile).
+- Compteurs (arbre partagé, 4 équipes en parallèle) : +3 scénarios
+  (VAL-65, UIA-19, SEC-40), VAL-64 attente Delta 0 corrigée,
+  +1 test console (Test_Molette_IndexCibleSelectable) et cas limites
+  teinte ; aucun nouveau DP/événement/propriété (772 DP, 777
+  propriétés, 50 événements, 626 cartes inchangés). Totaux arbre à
+  l'écriture : 299 scénarios, console 345/345. Rapport StressTest
+  régénéré (ATTENDUS ajoutés). Builds librairie (3 cibles) et
+  StressTest 0 erreur ; vérificateur VERT (16 avertissements =
+  précédents documentés). Aucun push — re-run Samuel requis
+  (VAL-64/65, UIA-19, SEC-40 en premier).

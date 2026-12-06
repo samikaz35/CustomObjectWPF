@@ -330,7 +330,7 @@ public class ExpanderCustom : ContentControl
     }
 
     private static double RayonSur(double rayon) =>
-        double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -416,7 +416,13 @@ public class ExpanderCustom : ContentControl
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ExpanderCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
 
     /// <summary>
@@ -1207,9 +1213,12 @@ public class ExpanderCustom : ContentControl
             // lieu des littéraux 12/4/8. Down : (L,0,R,B) —
             // le haut est l'espace d'entre-deux, porté par
             // ContentPadding. Up : (L,T,R,0).
+            // ComposanteSaine (fuzz équipe 4) : Padding fini énorme
+            // (1e308) donnait une marge dont la somme débordait
+            // Measure, comme ContentPadding déjà borné ci-dessous.
             _contentHost.Margin = up
-                ? new Thickness(Padding.Left, Padding.Top, Padding.Right, 0)
-                : new Thickness(Padding.Left, 0, Padding.Right, Padding.Bottom);
+                ? new Thickness(ComposanteSaine(Padding.Left), ComposanteSaine(Padding.Top), ComposanteSaine(Padding.Right), 0)
+                : new Thickness(ComposanteSaine(Padding.Left), 0, ComposanteSaine(Padding.Right), ComposanteSaine(Padding.Bottom));
         }
         if (_contentPresenter != null)
         {

@@ -614,7 +614,14 @@ public class TabControlCustom : Controls.TabControl
             nameof(TabPadding),
             typeof(Thickness),
             typeof(TabControlCustom),
-            new PropertyMetadata(new Thickness(12, 6, 12, 6)));
+            new PropertyMetadata(new Thickness(12, 6, 12, 6), null, CoerceTabPadding));
+    // Coercition TabPadding (fuzz équipe 4, 2026-12-06) :
+    // lié directement au Padding du Border d'onglet — un fini
+    // énorme (1e308) donnait un DesiredSize +Infini rejeté par
+    // Measure, NaN/négatif un rejet de validation en trace.
+    // Même politique que les épaisseurs de bordure.
+    private static object CoerceTabPadding(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
     /// <summary>
     /// Taille du texte des titres d'onglet. Défaut : 14.
@@ -1114,7 +1121,7 @@ public class TabControlCustom : Controls.TabControl
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     internal static CornerRadius RayonEffectif(object[] values)
@@ -1163,8 +1170,10 @@ public sealed class TabSpacingMarginConverter : IMultiValueConverter
         double d = values.Length > 0 && values[0] is double v ? v : 0;
         TabPosition pos = values.Length > 1 && values[1] is TabPosition tp ? tp : TabPosition.Top;
         // Garde (audit exhaustif 2026-12-05) : Thickness(NaN)
-        // fait échouer le binding de marge en silence.
-        double m = double.IsFinite(d) ? Math.Max(0, d) / 2 : 0;
+        // fait échouer le binding de marge en silence. Plafond
+        // MargeFinie (fuzz équipe 4) : 1e308/2 restait fini
+        // énorme et la marge des deux côtés débordait Measure.
+        double m = Math.Max(0, BornesSecurite.MargeFinie(d)) / 2;
         return pos is TabPosition.Left or TabPosition.Right
             ? new Thickness(0, m, 0, m)
             : new Thickness(m, 0, m, 0);

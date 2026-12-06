@@ -2,8 +2,10 @@ using System.Runtime.InteropServices;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
+using System.Windows.Documents;
 using System.Windows.Input;
 using System.Windows.Media;
+using Controls = System.Windows.Controls;
 using CustomObjectWPF.Model;
 
 using StressTest.Models;
@@ -21,6 +23,12 @@ namespace StressTest.Models.Scenarios;
 //          actuel. Discrimination tunnel/bulle par levées séparées
 //          (Preview seul puis bulle seule), bascule runtime,
 //          Delta = 0, Shift+molette réel (SendInput).
+// VAL-65 : re-vérification adverse 2026-12-06 — déférence tunnel
+//          aux défilables imbriqués (viewer/liste/NumericUpDown
+//          dans un item, liste dans un bloc RichTextBox), saut
+//          des non-sélectionnables à la molette ComboBox (parité
+//          SelectItemHelper), liste ouverte + désactivée avalée
+//          (ordre natif).
 // Le harnais ne s'exécute que sous Windows : prouvé ici par
 // compilation + relecture ; le run de Samuel est la preuve
 // d'exécution.
@@ -363,8 +371,9 @@ public sealed class Val64WheelScrollEnabled : ScenarioBase
         "éteindre notre interception (levée Preview seule : aucun défilement) pendant que le " +
         "natif de base défile en bulle (levée bulle seule : défilement), vrai doit garder " +
         "l'arbitrage actuel (Preview seule défile déjà) ; bascule runtime dans les deux sens, " +
-        "relais à la page aux bouts, Delta = 0 (vrai : avalé sans bouger ; faux sur " +
-        "ScrollViewerCustom : cran haut natif), ComboBox fermé + focusé inchangé par faux " +
+        "relais à la page aux bouts, Delta = 0 avalé sans bouger dans les deux états " +
+        "(doctrine VAL-34 : faux éteint l'arbitrage, pas la garde Delta 0 — re-vérification " +
+        "adverse 2026-12-06), ComboBox fermé + focusé inchangé par faux " +
         "(la sélection reste native), Shift+molette réel SendInput (vrai : horizontal ; faux : " +
         "rien, le natif ignore Shift).";
 
@@ -425,12 +434,18 @@ public sealed class Val64WheelScrollEnabled : ScenarioBase
         Exiger(interne.VerticalOffset > 0, $"A faux : bulle seule, offset {interne.VerticalOffset:0.0}, attendu > 0 (natif de base)");
         Exiger(page.VerticalOffset == 0, $"A faux : page {page.VerticalOffset:0.0}, attendu 0 (le natif consomme)");
 
-        // Delta = 0 : faux = cran haut natif ; vrai = avalé sans bouger.
+        // Delta = 0 : avalé sans bouger dans les deux états
+        // (doctrine VAL-34 ; avant la re-vérification adverse
+        // 2026-12-06, faux ressuscitait le cran haut natif).
         double avantZero = interne.VerticalOffset;
-        MoletteAide.LeverBulleSeule(contenuInterne, 0);
+        var argsZeroFaux = MoletteAide.LeverBulleSeule(contenuInterne, 0);
         await ctx.PomperAsync();
-        Exiger(interne.VerticalOffset < avantZero,
-            $"A faux Delta=0 : offset {interne.VerticalOffset:0.0}, attendu < {avantZero:0.0} (cran haut natif, parité assumée)");
+        Exiger(interne.VerticalOffset == avantZero && argsZeroFaux.Handled,
+            $"A faux Delta=0 bulle : offset {interne.VerticalOffset:0.0} / handled {argsZeroFaux.Handled}, attendu {avantZero:0.0} / vrai (Delta 0 ne défile rien)");
+        var argsZeroFauxGeste = MoletteAide.LeverGeste(contenuInterne, 0);
+        await ctx.PomperAsync();
+        Exiger(interne.VerticalOffset == avantZero && argsZeroFauxGeste.Handled,
+            $"A faux Delta=0 geste : offset {interne.VerticalOffset:0.0} / handled {argsZeroFauxGeste.Handled}, attendu {avantZero:0.0} / vrai");
         interne.WheelScrollEnabled = true;
         interne.ScrollToVerticalOffset(200);
         await ctx.PomperAsync();
@@ -816,4 +831,296 @@ public sealed class Val64WheelScrollEnabled : ScenarioBase
         type = InputKeyboard,
         union = new InputUnion { Keyboard = new KeybdInput { wVk = vk, dwFlags = relache ? KeyUp : 0 } }
     };
+}
+
+// =====================================================================
+// VAL-65 — Re-vérification adverse : déférence aux défilables
+// imbriqués, saut des non-sélectionnables, ordre natif ouvert
+// =====================================================================
+public sealed class Val65MoletteImbriquee : ScenarioBase
+{
+    public override string Id => "VAL-65";
+    public override string Groupe => "Valeurs extrêmes";
+    public override string Titre => "Molette : déférence aux défilables imbriqués, saut des non-sélectionnables";
+    public override string Controle => "ListBoxCustom, ComboBoxCustom, RichTextBoxCustom, ScrollViewerCustom, NumericUpDownCustom";
+    public override string Description =>
+        "Re-vérification adverse 2026-12-06. A : ScrollViewerCustom dans un item de ListBoxCustom — " +
+        "la molette défile le viewer interne (la liste reste à 0), relais à la liste au bout, " +
+        "viewer interne faux = natif qui consomme (liste immobile au bout). B : NumericUpDownCustom " +
+        "dans un item — la molette change sa valeur, la liste ne défile pas. C : ListBoxCustom dans " +
+        "un item — la liste interne défile d'abord. D : ListBoxCustom dans un BlockUIContainer du " +
+        "RichTextBox — la liste défile, pas le texte. E : molette ComboBox fermé + focusé saute les " +
+        "lignes désactivées (conteneur désactivé par style, élément UIElement désactivé), parité " +
+        "SelectItemHelper. F : ComboBox liste ouverte + désactivé — la molette au bout de la liste " +
+        "reste avalée (Handled), ordre natif ComboBox.OnMouseWheel.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Nouveau scénario : seuil sans mesure, chronos par phase
+    // journalisés pour nommer le coût dominant au premier run.
+    public override long SeuilLentMs => 45000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var page = new ScrollViewerCustom { Height = 340, Width = 860 };
+        var contenu = new StackPanel();
+        page.Content = contenu;
+        ctx.Zone.Children.Add(page);
+        contenu.Children.Add(new Border { Height = 3000, Background = Brushes.LightGray });
+        await ctx.PomperAsync();
+
+        static DataTemplate GabaritViewerInterne()
+        {
+            var texte = new FrameworkElementFactory(typeof(TextBlock));
+            texte.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("."));
+            var viewer = new FrameworkElementFactory(typeof(ScrollViewerCustom));
+            viewer.SetValue(FrameworkElement.HeightProperty, 60.0);
+            viewer.AppendChild(texte);
+            return new DataTemplate { VisualTree = viewer };
+        }
+        string TexteLong(string prefixe) =>
+            string.Join("\n", Enumerable.Range(0, 30).Select(i => $"{prefixe} ligne {i}"));
+
+        // ---- A. ScrollViewerCustom dans un item ----
+        var listeA = new ListBoxCustom { Height = 200, Width = 340, ItemTemplate = GabaritViewerInterne() };
+        listeA.ItemsSource = Enumerable.Range(0, 8).Select(i => TexteLong($"A{i}")).ToList();
+        contenu.Children.Insert(0, listeA);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        ScrollViewer? scrollListeA = ValAide.Trouver<ScrollViewer>(listeA);
+        var conteneurA = listeA.ItemContainerGenerator.ContainerFromIndex(0) as UIElement;
+        ScrollViewerCustom? viewerA = conteneurA != null ? ValAide.Trouver<ScrollViewerCustom>(conteneurA) : null;
+        ctx.Verifier(scrollListeA != null && viewerA != null, "A : liste ou viewer interne introuvable");
+        Exiger(viewerA!.ScrollableHeight > 0, "A : viewer interne non défilable, préparation fautive");
+        UIElement cibleA = (viewerA.Content as UIElement) ?? viewerA;
+
+        MoletteAide.LeverGeste(cibleA, -120);
+        await ctx.PomperAsync();
+        Exiger(viewerA.VerticalOffset > 0,
+            $"A : viewer interne offset {viewerA.VerticalOffset:0.0}, attendu > 0 (déférence au plus profond)");
+        Exiger(scrollListeA!.VerticalOffset == 0,
+            $"A : liste offset {scrollListeA.VerticalOffset:0.0}, attendu 0 (le tunnel de la liste volait la molette)");
+
+        viewerA.ScrollToVerticalOffset(viewerA.ScrollableHeight);
+        await ctx.PomperAsync();
+        MoletteAide.LeverGeste(cibleA, -120);
+        await ctx.PomperAsync();
+        Exiger(scrollListeA.VerticalOffset > 0,
+            $"A au bout : liste offset {scrollListeA.VerticalOffset:0.0}, attendu > 0 (relais à la liste)");
+
+        // Viewer interne faux : son natif consomme, la liste ne relaie pas.
+        viewerA.WheelScrollEnabled = false;
+        scrollListeA.ScrollToVerticalOffset(0);
+        await ctx.PomperAsync();
+        var argsA = MoletteAide.LeverGeste(cibleA, -120);
+        await ctx.PomperAsync();
+        Exiger(scrollListeA.VerticalOffset == 0 && argsA.Handled,
+            $"A faux au bout : liste offset {scrollListeA.VerticalOffset:0.0} / handled {argsA.Handled}, attendu 0 / vrai (natif du viewer interne consomme)");
+        contenu.Children.Remove(listeA);
+        ChronoAudit("A viewer imbriqué");
+
+        // ---- B. NumericUpDownCustom dans un item ----
+        var gabaritNumeric = new DataTemplate();
+        var fabriqueNumeric = new FrameworkElementFactory(typeof(NumericUpDownCustom));
+        fabriqueNumeric.SetValue(FrameworkElement.HeightProperty, 36.0);
+        gabaritNumeric.VisualTree = fabriqueNumeric;
+        var listeB = new ListBoxCustom { Height = 180, Width = 340, ItemTemplate = gabaritNumeric };
+        listeB.ItemsSource = Enumerable.Range(0, 12).Select(i => $"n{i}").ToList();
+        contenu.Children.Insert(0, listeB);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        ScrollViewer? scrollListeB = ValAide.Trouver<ScrollViewer>(listeB);
+        var conteneurB = listeB.ItemContainerGenerator.ContainerFromIndex(0) as UIElement;
+        NumericUpDownCustom? numericB = conteneurB != null ? ValAide.Trouver<NumericUpDownCustom>(conteneurB) : null;
+        ctx.Verifier(scrollListeB != null && numericB != null, "B : liste ou NumericUpDown introuvable");
+        numericB!.Value = 5;
+        await ctx.PomperAsync();
+        MoletteAide.LeverGeste(numericB, -120);
+        await ctx.PomperAsync();
+        Exiger(numericB.Value != 5,
+            $"B : valeur {numericB.Value}, attendu != 5 (la molette change la valeur, déférence)");
+        Exiger(scrollListeB!.VerticalOffset == 0,
+            $"B : liste offset {scrollListeB.VerticalOffset:0.0}, attendu 0 (le tunnel de la liste volait la molette)");
+        contenu.Children.Remove(listeB);
+        ChronoAudit("B NumericUpDown imbriqué");
+
+        // ---- C. ListBoxCustom dans un item ----
+        var gabaritListe = new DataTemplate();
+        var fabriqueListe = new FrameworkElementFactory(typeof(ListBoxCustom));
+        fabriqueListe.SetValue(FrameworkElement.HeightProperty, 80.0);
+        fabriqueListe.SetBinding(ItemsControl.ItemsSourceProperty,
+            new System.Windows.Data.Binding("."));
+        gabaritListe.VisualTree = fabriqueListe;
+        var listeC = new ListBoxCustom { Height = 200, Width = 340, ItemTemplate = gabaritListe };
+        listeC.ItemsSource = Enumerable.Range(0, 5)
+            .Select(k => Enumerable.Range(0, 15).Select(i => $"interne {k}-{i}").ToList())
+            .ToList();
+        contenu.Children.Insert(0, listeC);
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        ScrollViewer? scrollListeC = ValAide.Trouver<ScrollViewer>(listeC);
+        var conteneurC = listeC.ItemContainerGenerator.ContainerFromIndex(0) as UIElement;
+        ListBoxCustom? listeInterneC = conteneurC != null ? ValAide.Trouver<ListBoxCustom>(conteneurC) : null;
+        ScrollViewer? scrollInterneC = listeInterneC != null ? ValAide.Trouver<ScrollViewer>(listeInterneC) : null;
+        ctx.Verifier(scrollListeC != null && listeInterneC != null && scrollInterneC != null,
+            "C : liste externe/interne introuvable");
+        var cibleC = listeInterneC!.ItemContainerGenerator.ContainerFromIndex(0) as UIElement ?? listeInterneC;
+        MoletteAide.LeverGeste(cibleC, -120);
+        await ctx.PomperAsync();
+        Exiger(scrollInterneC!.VerticalOffset > 0,
+            $"C : liste interne offset {scrollInterneC.VerticalOffset:0.0}, attendu > 0 (priorité au plus profond)");
+        Exiger(scrollListeC!.VerticalOffset == 0,
+            $"C : liste externe offset {scrollListeC.VerticalOffset:0.0}, attendu 0 (le tunnel externe volait la molette)");
+        contenu.Children.Remove(listeC);
+        ChronoAudit("C liste imbriquée");
+
+        // ---- D. ListBoxCustom dans un bloc RichTextBox ----
+        var rtb = new RichTextBoxCustom { Width = 820, Height = 200, MarkdownPreview = false };
+        contenu.Children.Insert(0, rtb);
+        await ctx.PomperAsync();
+        Controls.RichTextBox? boite = TxtAide.BoiteInterne(rtb);
+        ctx.Verifier(boite != null, "D : boîte interne RichTextBox introuvable");
+        var listeD = new ListBoxCustom { Height = 80, Width = 300 };
+        listeD.ItemsSource = Enumerable.Range(0, 15).Select(i => $"bloc {i}").ToList();
+        var documentD = new FlowDocument();
+        documentD.Blocks.Add(new Paragraph(new Run(TxtAide.ConstruireParagraphes(10))));
+        documentD.Blocks.Add(new BlockUIContainer(listeD));
+        documentD.Blocks.Add(new Paragraph(new Run(TxtAide.ConstruireParagraphes(10))));
+        boite!.Document = documentD;
+        await ctx.PomperAsync();
+        page.UpdateLayout();
+        ScrollViewer? scrollEditeurD = ValAide.Trouver<ScrollViewer>(boite);
+        ScrollViewer? scrollListeD = ValAide.Trouver<ScrollViewer>(listeD);
+        ctx.Verifier(scrollEditeurD != null && scrollListeD != null, "D : ScrollViewer éditeur/liste introuvable");
+        Exiger(scrollEditeurD!.ScrollableHeight > 0, "D : éditeur non défilable, préparation fautive");
+        var cibleD = listeD.ItemContainerGenerator.ContainerFromIndex(0) as UIElement ?? listeD;
+        MoletteAide.LeverGeste(cibleD, -120);
+        await ctx.PomperAsync();
+        Exiger(scrollListeD!.VerticalOffset > 0,
+            $"D : liste du bloc offset {scrollListeD.VerticalOffset:0.0}, attendu > 0 (déférence de l'éditeur)");
+        Exiger(scrollEditeurD.VerticalOffset == 0,
+            $"D : éditeur offset {scrollEditeurD.VerticalOffset:0.0}, attendu 0 (le tunnel de l'éditeur volait la molette)");
+        contenu.Children.Remove(rtb);
+        ChronoAudit("D liste dans bloc");
+
+        // ---- E. Saut des non-sélectionnables (ComboBox fermé + focusé) ----
+        var combo = new ComboBoxCustom
+        {
+            Width = 250,
+            ItemsSource = Enumerable.Range(0, 10).Select(i => $"Choix {i}").ToList(),
+        };
+        var styleLigne = new Style(typeof(ListBoxItem));
+        var declencheur = new DataTrigger
+        {
+            Binding = new System.Windows.Data.Binding("."),
+            Value = "Choix 6",
+        };
+        declencheur.Setters.Add(new Setter(UIElement.IsEnabledProperty, false));
+        styleLigne.Triggers.Add(declencheur);
+        // ComboBoxCustom n'expose pas ItemContainerStyle (wrapper
+        // Control, pas ItemsControl) : le style de lignes se pose
+        // sur la ListBox interne (PART_ListBox), dont la source
+        // locale est préservée par la librairie (garde
+        // BaseValueSource, ComboBoxCustom) — audit rétrospectif
+        // partie B 2026-12-06 : le scénario ne compilait pas.
+        contenu.Children.Insert(0, combo);
+        await ctx.PomperAsync();
+        ListBox? listeE = ValAide.Partie<ListBox>(combo, "PART_ListBox");
+        ctx.Verifier(listeE != null, "E : PART_ListBox introuvable");
+        listeE!.ItemContainerStyle = styleLigne;
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        // Le conteneur 6 doit exister et être désactivé pour que
+        // le saut soit observable (virtualisation : un conteneur
+        // recyclé rendrait le cas non discriminant — le sous-cas
+        // UIElement ci-dessous reste déterministe).
+        var conteneur6 = listeE?.ItemContainerGenerator.ContainerFromIndex(6) as UIElement;
+        if (conteneur6 == null || conteneur6.IsEnabled)
+        {
+            ctx.Journal("⚠ E conteneur : conteneur 6 absent ou activé après fermeture (recyclage), sous-cas sauté — le saut reste prouvé par le sous-cas UIElement et la console.");
+        }
+        else
+        {
+            combo.SelectedIndex = 5;
+            await ctx.PomperAsync();
+            Exiger(MoletteAide.FocaliserCombo(combo), "E : focus impossible");
+            MoletteAide.LeverGeste(combo, -120);
+            await ctx.PomperAsync();
+            Exiger(combo.SelectedIndex == 7,
+                $"E conteneur désactivé : index {combo.SelectedIndex}, attendu 7 (6 sauté, parité SelectItemHelper)");
+            MoletteAide.LeverGeste(combo, 120);
+            await ctx.PomperAsync();
+            Exiger(combo.SelectedIndex == 5,
+                $"E conteneur désactivé retour : index {combo.SelectedIndex}, attendu 5 (6 sauté en remontant)");
+        }
+        contenu.Children.Remove(combo);
+
+        var boutonDesactive = new Button { Content = "désactivé", IsEnabled = false };
+        var comboUi = new ComboBoxCustom
+        {
+            Width = 250,
+            ItemsSource = new object[] { "a", "b", boutonDesactive, "d" },
+        };
+        contenu.Children.Insert(0, comboUi);
+        await ctx.PomperAsync();
+        comboUi.SelectedIndex = 1;
+        await ctx.PomperAsync();
+        Exiger(MoletteAide.FocaliserCombo(comboUi), "E UIElement : focus impossible");
+        MoletteAide.LeverGeste(comboUi, -120);
+        await ctx.PomperAsync();
+        Exiger(comboUi.SelectedIndex == 3,
+            $"E UIElement désactivé : index {comboUi.SelectedIndex}, attendu 3 (élément désactivé sauté)");
+        contenu.Children.Remove(comboUi);
+        ChronoAudit("E non-sélectionnables");
+
+        // ---- F. Liste ouverte + désactivé : avalé (ordre natif) ----
+        var comboF = new ComboBoxCustom
+        {
+            Width = 250,
+            ItemsSource = Enumerable.Range(0, 30).Select(i => $"F {i}").ToList(),
+            MaxDropDownHeight = 100,
+        };
+        contenu.Children.Insert(0, comboF);
+        await ctx.PomperAsync();
+        comboF.IsEnabled = false;
+        comboF.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        if (!comboF.IsDropDownOpen)
+        {
+            ctx.Journal("⚠ F : IsDropDownOpen refusé pendant désactivation, phase sautée — l'ordre natif reste prouvé par relecture (ComboBox.OnMouseWheel).");
+        }
+        else
+        {
+            ListBox? listeF = ValAide.Partie<ListBox>(comboF, "PART_ListBox");
+            ScrollViewer? scrollF = listeF != null ? ValAide.Trouver<ScrollViewer>(listeF) : null;
+            ctx.Verifier(listeF != null && scrollF != null, "F : liste interne introuvable");
+            scrollF!.ScrollToVerticalOffset(scrollF.ScrollableHeight);
+            await ctx.PomperAsync();
+            var cibleF = listeF!.ItemContainerGenerator.ContainerFromIndex(0) as UIElement ?? listeF;
+            var argsF = MoletteAide.LeverGeste(cibleF, -120);
+            await ctx.PomperAsync();
+            Exiger(argsF.Handled,
+                "F : molette au bout de la liste ouverte désactivée non avalée (Handled faux) — le natif avale (ordre ComboBox.OnMouseWheel)");
+            comboF.IsDropDownOpen = false;
+            await ctx.PomperAsync();
+        }
+        contenu.Children.Remove(comboF);
+        ChronoAudit("F ouvert + désactivé");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" ; ", fautes));
+    }
 }

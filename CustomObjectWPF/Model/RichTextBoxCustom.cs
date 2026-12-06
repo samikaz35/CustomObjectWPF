@@ -406,7 +406,17 @@ public class RichTextBoxCustom : Control
             nameof(Watermark),
             typeof(string),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(string.Empty));
+            new PropertyMetadata(string.Empty, null, CoerceWatermark));
+    // Coercition Watermark (fuzz équipe 4, 2026-12-06) :
+    // harmonisée avec PasswordBox/FilePicker/TagBox — un
+    // watermark géant (1M de caractères) partait en mesure de
+    // TextBlock à chaque layout. Troncature à 256 sans couper
+    // une paire de surrogates ; null préservé.
+    private static object CoerceWatermark(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string texte || texte.Length <= 256) return baseValue;
+        return texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+    }
 
     /// <summary>
     /// Couleur du texte d'aide. Défaut : gris #FF808080.
@@ -673,7 +683,13 @@ public class RichTextBoxCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
     // --- Barre d'outils : UNE seule série pour TOUS les boutons ---
     // (demande de Samuel : le même réglage pour chaque bouton, pour
@@ -1897,14 +1913,29 @@ public class RichTextBoxCustom : Control
     // points d'appel sont des gestes de collage/dépôt, plus la
     // mesure différée qui annule un collage hors plafond.
     private void LeverPasteRefused(RefusCollage refus, bool isDragDrop)
-        => RaiseEvent(new PasteRefusedEventArgs(
-            PasteRefusedEvent, refus.Reason, refus.AttemptedLength,
-            refus.Capacity, isDragDrop));
+        => LeverPasteRefused(refus.Reason, refus.AttemptedLength, refus.Capacity, isDragDrop);
 
     private void LeverPasteRefused(PasteRefusedReason reason,
         long attemptedLength, long capacity, bool isDragDrop)
-        => RaiseEvent(new PasteRefusedEventArgs(
-            PasteRefusedEvent, reason, attemptedLength, capacity, isDragDrop));
+    {
+        try
+        {
+            RaiseEvent(new PasteRefusedEventArgs(
+                PasteRefusedEvent, reason, attemptedLength, capacity, isDragDrop));
+        }
+        catch (Exception ex)
+        {
+            // Un handler consommateur qui lève ne doit pas casser
+            // le geste de collage en cours (re-vérification
+            // adverse 2026-12-06) : le refus est déjà appliqué
+            // (CancelCommand ou Undo posé avant la levée sur tous
+            // les chemins), l'exception du handler est tracée,
+            // pas propagée dans la pile du TextEditor.
+            System.Diagnostics.Trace.TraceWarning(
+                "RichTextBoxCustom : handler PasteRefused en exception ({0} : {1}) — refus déjà appliqué, geste terminé proprement.",
+                ex.GetType().Name, ex.Message);
+        }
+    }
 
     #endregion
 
@@ -2264,7 +2295,14 @@ public class RichTextBoxCustom : Control
 
     private static void OnUiLanguageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RichTextBoxCustom c) c.PlanifierRefreshLangueUi();
+        if (d is RichTextBoxCustom c)
+        {
+            c.PlanifierRefreshLangueUi();
+            // Mot du point badge dans la nouvelle langue
+            // (re-vérification adverse 2026-12-06).
+            UiaHelper.LeverChangementStatutBadgeLangue(
+                c, c.BadgeText, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     private static void OnNeonPropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -5703,7 +5741,17 @@ public class RichTextBoxCustom : Control
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
         base.OnPropertyChanged(e);
-        if (e.Property == LanguageProperty) PlanifierRefreshLangueUi();
+        if (e.Property == LanguageProperty)
+        {
+            PlanifierRefreshLangueUi();
+            // Mot du point badge dans la nouvelle Language
+            // héritée (re-vérification adverse 2026-12-06) :
+            // sans effet si UiLanguage décide déjà.
+            UiaHelper.LeverChangementStatutBadgeLangue(
+                this, BadgeText, UiLanguage, UiLanguage,
+                (e.OldValue as System.Windows.Markup.XmlLanguage)?.IetfLanguageTag,
+                (e.NewValue as System.Windows.Markup.XmlLanguage)?.IetfLanguageTag);
+        }
         // Largeurs de barre dépendantes de la police héritée
         // (libellé de la bascule) : cache vidé (gel L5F-04
         // round 2).
@@ -6975,6 +7023,14 @@ public class RichTextBoxCustom : Control
     // l'objet assaini contient le texte qu'il attend.
     private void InnerBox_Pasting(object sender, DataObjectPastingEventArgs e)
     {
+        // Déjà annulé en amont (garde du champ imbriqué, ex.
+        // TextBoxCustom hébergé dans un Document externe : son
+        // Champ_Pasting a annulé et levé SON PasteRefused) : ne
+        // pas re-refuser — un seul événement par tentative
+        // (re-vérification adverse 2026-12-06 ; sans cette
+        // garde, le chemin imbriqué levait un second PasteRefused
+        // sur le RichTextBoxCustom).
+        if (e.CommandCancelled) return;
         // Pasting bouillonne : un collage dans un TextBoxBase
         // imbriqué (contrôle d'un Document externe) traverse ce
         // handler. Un TextBox imbriqué ne lit que du texte :
@@ -7115,10 +7171,31 @@ public class RichTextBoxCustom : Control
     private void PlanifierMesureCollage(Controls.RichTextBox cible, int avant, int supprimes,
         bool isDragDrop)
     {
+        // Désarmement si une édition s'intercale (re-vérification
+        // adverse 2026-12-06) : la mesure différée Undo() la
+        // dernière unité d'annulation — si l'utilisateur a tapé
+        // (ou annulé, ou si l'hôte a remplacé le Document) entre
+        // le collage et ce rappel Background, Undo() déferait
+        // SON édition et PasteRefused accuserait le collage à
+        // tort. Le premier TextChanged après la planification
+        // est celui de l'insertion native elle-même (synchrone
+        // dans _DoPaste, avant ce rappel) ; tout TextChanged
+        // suivant, un Document remplacé, ou aucun TextChanged
+        // (collage annulé par un handler Pasting ultérieur :
+        // rien n'a été inséré, la formule de mesure accuserait
+        // la sélection capturée) désarment la mesure — le
+        // collage reste alors borné par les plafonds RTF/XAML.
+        FlowDocument documentCapture = cible.Document;
+        int changements = 0;
+        void SurChangement(object? s, TextChangedEventArgs e) => changements++;
+        cible.TextChanged += SurChangement;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
         {
+            cible.TextChanged -= SurChangement;
             try
             {
+                if (changements != 1) return;
+                if (!ReferenceEquals(cible.Document, documentCapture)) return;
                 int insere = LongueurTexteCible(cible) - avant + supprimes;
                 if (insere > PastePolicy.MaxTextChars
                     && insere <= PastePolicy.MaxRtfChars && cible.CanUndo)
@@ -7504,27 +7581,12 @@ public class RichTextBoxCustom : Control
         catch (Exception) { return -1; }
     }
 
-    // Dimensions d'un DIB depuis son en-tête (BITMAPINFOHEADER :
-    // largeur/hauteur int32 aux octets 4/8 ; BITMAPCOREHEADER :
-    // uint16 aux octets 4/6), sans décodage.
+    // Dimensions d'un DIB depuis son en-tête, sans décodage :
+    // logique pure partagée (BornesSecurite.DimensionsDibPx,
+    // équipe 3 — l'ancien Math.Abs(int) levait sur une
+    // hauteur int.MinValue hostile).
     private static long DimensionsDib(byte[] octets)
-    {
-        if (octets.Length < 12) return -1;
-        int tailleEntete = BitConverter.ToInt32(octets, 0);
-        if (tailleEntete >= 40)
-        {
-            int largeur = BitConverter.ToInt32(octets, 4);
-            int hauteur = Math.Abs(BitConverter.ToInt32(octets, 8));
-            return largeur > 0 && hauteur > 0 ? (long)largeur * hauteur : -1;
-        }
-        if (tailleEntete == 12)
-        {
-            int largeur = BitConverter.ToUInt16(octets, 4);
-            int hauteur = BitConverter.ToUInt16(octets, 6);
-            return largeur > 0 && hauteur > 0 ? (long)largeur * hauteur : -1;
-        }
-        return -1;
-    }
+        => BornesSecurite.DimensionsDibPx(octets);
 
     private static long DimensionsDibFlux(Stream flux)
     {
@@ -7592,6 +7654,10 @@ public class RichTextBoxCustom : Control
     // plafond de texte que l'éditeur principal.
     private void EditeurBloc_Pasting(object sender, DataObjectPastingEventArgs e)
     {
+        // Déjà annulé en amont : ne pas re-refuser (même garde
+        // que DescendantTexte_Pasting, re-vérification adverse
+        // 2026-12-06).
+        if (e.CommandCancelled) return;
         string? texte = LireTexteBrut(e.DataObject);
         RefusCollage refus;
         bool refuse = sender is Controls.TextBox champ
@@ -10189,6 +10255,12 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void Editeur_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé avant tout, même WheelScrollEnabled =
+        // false (doctrine VAL-34, re-vérification adverse
+        // 2026-12-06) : le OnMouseWheel natif du ScrollViewer
+        // interne ferait MouseWheelUp en bulle (Delta non < 0 =
+        // haut) — un Delta 0 ne défile rien, ni ici ni à la page.
+        if (e.Delta == 0) { e.Handled = true; return; }
         // WheelScrollEnabled = false (nouveau v59) : notre
         // interception tunnel ne fait rien — ni défilement
         // maison, ni relais à la page. Le ScrollViewer interne
@@ -10196,17 +10268,6 @@ public class RichTextBoxCustom : Control
         // ancêtre ScrollViewerCustom relaie encore aux bouts
         // par son propre arbitrage.
         if (!WheelScrollEnabled) return;
-        // ComboBox fermé + focusé hébergé dans un bloc
-        // (nouveau v59, décision 17) : sa molette change sa
-        // sélection en bulle (parité native) — défiler aussi
-        // le texte en tunnel doublerait l'effet. On défère à
-        // son handler bulle.
-        if (SourceDansComboFocalise(e.OriginalSource as DependencyObject)) return;
-        // Delta = 0 avalé (audit v59 équipe 3 C12) : le
-        // OnMouseWheel natif du ScrollViewer interne ferait
-        // MouseWheelUp en bulle (Delta non < 0 = haut) — un
-        // Delta 0 ne défile rien, ni ici ni à la page.
-        if (e.Delta == 0) { e.Handled = true; return; }
         if (sender is not Controls.RichTextBox boite) return;
         ScrollViewer? scroll;
         if (boite == _innerBox)
@@ -10222,6 +10283,16 @@ public class RichTextBoxCustom : Control
         // dans l'arbre) : on laisse la molette suivre son chemin
         // normal, aucun plantage.
         if (scroll == null) return;
+        // Déférence aux défilables imbriqués (re-vérification
+        // adverse 2026-12-06) : un ComboBox fermé + focusé
+        // (décision 17), une liste, un viewer ou un
+        // NumericUpDown hébergé dans un bloc (BlockUIContainer)
+        // consomme sa molette avant le texte — sans cette
+        // déférence, le tunnel de l'éditeur défilait le texte
+        // par-dessus (le natif, en bulle, donne la priorité au
+        // plus profond capable).
+        if (WheelScrollHelper.SourceDansDefilableInterne(
+                e.OriginalSource as DependencyObject, boite, scroll, e)) return;
         // Molette sur le champ d'edition d'un bloc (v54) : le
         // tunnel passe par previewBox avant d'atteindre le TextBox
         // du bloc, donc c'est l'apercu qui defile (et e.Handled
@@ -10297,29 +10368,6 @@ public class RichTextBoxCustom : Control
         return e.Handled;
     }
 
-    // Remontée bornée de la source jusqu'à ce contrôle : vrai
-    // si un ComboBox fermé + focusé (custom activé, ou natif
-    // WPF) est rencontré — sa molette lui appartient
-    // (changement de sélection en bulle, décision 17). Même
-    // remontée protégée que ScrollViewerCustom (non-Visual par
-    // l'arbre logique : un Run remonte au document puis au
-    // RichTextBox interne, plafond 10 000 pas).
-    private bool SourceDansComboFocalise(DependencyObject? source)
-    {
-        int pasRemontee = 0;
-        while (source != null && source != this && ++pasRemontee <= 10_000)
-        {
-            if (source is ComboBoxCustom combo)
-                return combo.IsEnabled && combo.IsKeyboardFocusWithin;
-            if (source is Controls.ComboBox comboNatif)
-                return comboNatif.IsKeyboardFocusWithin;
-            source = source is Visual || source is Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(source)
-                : LogicalTreeHelper.GetParent(source);
-        }
-        return false;
-    }
-
     // Cherche le ScrollViewer interne dans l'arbre visuel (il n'a pas
     // de nom : on descend depuis la racine). Même helper que dans
     // ComboBoxCustom / ListBoxCustom. Gardes Visual / Visual3D : un
@@ -10379,14 +10427,15 @@ public class RichTextBoxCustom : Control
 
     private void ListeDeroulante_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé avant tout, même WheelScrollEnabled =
+        // false (doctrine VAL-34, re-vérification adverse
+        // 2026-12-06) : le natif ferait MouseWheelUp en bulle.
+        if (e.Delta == 0) { e.Handled = true; return; }
         // WheelScrollEnabled = false (nouveau v59) : le
         // ScrollViewer de la liste défile en bulle comme un
         // ComboBox WPF plain (il consomme aux bouts, la page
         // derrière la Popup ne défile pas).
         if (!WheelScrollEnabled) return;
-        // Delta = 0 avalé (audit v59 équipe 3 C12) : le natif
-        // ferait MouseWheelUp en bulle.
-        if (e.Delta == 0) { e.Handled = true; return; }
         // Liste deroulante ouverte : pas de relais a la page (la
         // Popup est ouverte, la page derriere ne doit pas defiler).
         // Aux bouts, la molette est consommée explicitement ici

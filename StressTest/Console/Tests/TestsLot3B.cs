@@ -85,8 +85,10 @@ public static class TestsLot3B
         Cadre.VerifierEgal(10.0, NumericExtrait.AssainirEspacement(10), "10 inchangé (défaut CornerRadius)");
         Cadre.VerifierEgal(1000.0, NumericExtrait.AssainirEspacement(1000), "1000 inchangé (pilule légitime)");
         Cadre.VerifierEgal(0.5, NumericExtrait.AssainirEspacement(0.5), "Fraction inchangée");
-        Cadre.VerifierEgal(double.MaxValue, NumericExtrait.AssainirEspacement(double.MaxValue),
-            "MaxValue fini inchangé (aucun plafond supérieur : géométrie finie)");
+        Cadre.VerifierEgal(10000.0, NumericExtrait.AssainirEspacement(10000), "10000 inchangé (plafond géométrie)");
+        Cadre.VerifierEgal(10000.0, NumericExtrait.AssainirEspacement(10001), "10001 -> 10000 (plafond géométrie)");
+        Cadre.VerifierEgal(10000.0, NumericExtrait.AssainirEspacement(double.MaxValue),
+            "MaxValue fini -> 10000 (plafond géométrie fuzz : une composante 1e308 casse la mesure)");
     }
 
     // ----------------------------------------------------------

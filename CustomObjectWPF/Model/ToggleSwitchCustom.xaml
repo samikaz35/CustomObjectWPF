@@ -42,6 +42,7 @@
                                         HorizontalAlignment="Left" VerticalAlignment="Center" Margin="3,0,0,0"/>
                             </Border>
                             <ContentPresenter x:Name="PART_ContentPresenter" Margin="8,0,0,0" VerticalAlignment="Center"
+                                              RecognizesAccessKey="True"
                                               ContentTemplate="{TemplateBinding ContentTemplate}"
                                               ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
                                               ContentStringFormat="{TemplateBinding ContentStringFormat}"/>

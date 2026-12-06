@@ -430,7 +430,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     }
 
     private static double RayonSur(double rayon)
-        => double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     /// <summary>
     /// Gardes des deux propriétés numériques, par coercition (v54,
@@ -939,19 +939,22 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // si le viewer peut défiler dans ce sens).
     private void ScrollViewer_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
-        // WheelScrollEnabled = false (nouveau v59) : notre
-        // interception tunnel ne fait rien — ni arbitrage, ni
-        // avalage du Delta = 0. Le comportement natif de base
-        // s'applique en bulle (OnMouseWheel ci-dessous délègue
-        // alors à base, cran haut natif sur Delta = 0 inclus).
-        if (!WheelScrollEnabled) return;
         // Delta = 0 : avalé ici (Handled) pour que le OnMouseWheel
         // natif de ScrollViewer ne le voie jamais en bulle — le
         // natif fait MouseWheelUp quand Delta n'est pas < 0
         // (sources WPF, ScrollViewer.OnMouseWheel), donc un
         // Delta 0 défilait d'un cran vers le haut (VAL-34/VIE-06,
-        // round 2). Un Delta 0 ne doit rien défiler, nulle part.
+        // round 2). Un Delta 0 ne doit rien défiler, nulle part —
+        // y compris WheelScrollEnabled = false (re-vérification
+        // adverse 2026-12-06 : l'opt-out éteint l'arbitrage, il ne
+        // ressuscite pas le défaut natif sur événement
+        // synthétique ; VAL-64 corrigé en conséquence).
         if (e.Delta == 0) { e.Handled = true; return; }
+        // WheelScrollEnabled = false (nouveau v59) : notre
+        // interception tunnel ne fait rien. Le comportement
+        // natif de base s'applique en bulle (OnMouseWheel
+        // ci-dessous délègue alors à base).
+        if (!WheelScrollEnabled) return;
         // Shift n'est plus un laissez-passer (C5) : l'arbitrage
         // ci-dessous et ScrollInnerList lisent Shift via
         // PeutDefilerSens / la branche horizontale du helper.
@@ -1089,18 +1092,22 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// </summary>
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé avant tout, même WheelScrollEnabled =
+        // false (doctrine VAL-34, re-vérification adverse
+        // 2026-12-06) : le natif ferait MouseWheelUp. Couvre
+        // aussi un MouseWheel levé en bulle seule (sans tunnel).
+        if (e.Delta == 0) { e.Handled = true; return; }
         // WheelScrollEnabled = false (nouveau v59) : repli sur
         // le OnMouseWheel natif de ScrollViewer, tel quel —
         // défilement en bulle, Handled posé même aux bouts (pas
-        // de relais), Shift ignoré, cran haut sur Delta = 0.
-        // Un Handled déjà posé reste respecté (un viewer interne
-        // a déjà défilé pour cet événement).
+        // de relais), Shift ignoré. Un Handled déjà posé reste
+        // respecté (un viewer interne a déjà défilé pour cet
+        // événement).
         if (!WheelScrollEnabled)
         {
             if (!e.Handled) base.OnMouseWheel(e);
             return;
         }
-        if (e.Delta == 0) { e.Handled = true; return; }
         if (e.Handled) return;
         // Frontière Popup (VIE-15, round 5) : la bulle depuis
         // un contenu de popup traverse le Popup (route
@@ -1172,15 +1179,16 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // différée consommatrice qui lève à sa réalisation ne
         // doit pas remonter pendant OnApplyTemplate — null =
         // le Thumb garde son template de thème.
-        object? trouvee;
-        try
-        {
-            trouvee = barre.TryFindResource(cle) ?? TryFindResource(cle);
-        }
-        catch
-        {
-            return null;
-        }
+        // Marche Contains sans trace d'abord (audit partie B
+        // 2026-12-06, Warning 9) : les TryFindResource
+        // traçaient « Resource not found » avant les sondes
+        // Contains du template/style ci-dessous (clé string
+        // de thème invisible à TryFindResource, voir cause
+        // racine plus bas). Même priorité arbre/application ;
+        // le TryFindResource final (avant le retour) ne sert
+        // que les portées exotiques.
+        object? trouvee = RessourceTraceHelper.ChercherSansTrace(barre, cle)
+            ?? RessourceTraceHelper.ChercherSansTrace(this, cle);
         if (trouvee == null && Template?.Resources is ResourceDictionary ressources
             && ressources.Contains(cle))
         {
@@ -1227,6 +1235,15 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 }
                 style = style.BasedOn;
             }
+        }
+        // Portées exotiques restantes (audit partie B
+        // 2026-12-06) : TryFindResource en dernier recours —
+        // ne trace qu'en vrai échec (le Thumb garde alors
+        // son template de thème, comme avant).
+        if (trouvee == null)
+        {
+            try { trouvee = barre.TryFindResource(cle) ?? TryFindResource(cle); }
+            catch { return null; }
         }
         return trouvee;
     }

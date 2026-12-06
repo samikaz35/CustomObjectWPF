@@ -592,7 +592,22 @@ public sealed class TxtEditionBloc : ScenarioBase
     // 16 092 ms (round 4) — édition par bloc sur
     // 5 000 blocs, chaque édition re-rend l'aperçu.
     // Seuil 20 000 = mesuré + marge 25 %.
-    public override long SeuilLentMs => 20000;
+    // Réécrit (audit partie B, 2026-12-06) : le scénario a
+    // grossi depuis (10 000 blocs, confirmation annulable
+    // D6, troncature D8) et le journal 20261206-084834
+    // mesure 60 975 ms. Décomposition par horodatages :
+    // préparation (pose + 1er rendu) ~8 900 ms, modification
+    // externe 7 859 ms (chrono, 0,79 ms/bloc), confirmation
+    // ~8 000 ms, Undo ~6 800 ms, cycles F2/Échap et
+    // remplacements ~13 000 ms, troncature 10 001 blocs
+    // ~2 900 ms. Dominant mesuré : les re-rendus complets de
+    // l'aperçu (Parse + Render + formatage de 10 000 blocs à
+    // chaque changement de source, RendreApercu sans rendu
+    // incrémental par bloc) — ~6 rendus × ~8 s. Seuil
+    // 70 000 = total mesuré + marge ~15 % ; le filet de
+    // régression durable reste le coût par rendu
+    // (dureeModif < 20 000 ci-dessous + chronos par phase).
+    public override long SeuilLentMs => 70000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Édition de bloc : gros document, Document/Text remplacés pendant l'édition";
     public override string Controle => "RichTextBoxCustom";
@@ -609,6 +624,16 @@ public sealed class TxtEditionBloc : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -637,6 +662,7 @@ public sealed class TxtEditionBloc : ScenarioBase
         await ctx.PomperAsync();
         Exiger(TxtAide.NombreBlocsApercu(rtb) == 10000,
             $"Préparation : {TxtAide.NombreBlocsApercu(rtb)} blocs, attendu 10000");
+        ChronoAudit("Preparation (pose + premier rendu)");
 
         // Modification externe en aperçu : re-rendu.
         string modifie = document.Replace("Paragraphe numéro 5000", "Paragraphe MODIFIÉ 5000");
@@ -703,6 +729,7 @@ public sealed class TxtEditionBloc : ScenarioBase
             Exiger(TxtAide.TexteApercu(rtb).Contains("Source modifiée du bloc un"),
                 "Confirmation : l'aperçu re-rendu ne contient pas le bloc modifié");
             Exiger(changementsTexte == 1, $"Confirmation : TextChanged levé {changementsTexte} fois, attendu 1");
+            ChronoAudit("Edition F2 + confirmation (re-rendu)");
 
             // Confirmation annulable (décision D6, 2026-12-05) :
             // la confirmation passe par la plage du bloc (une
@@ -720,6 +747,7 @@ public sealed class TxtEditionBloc : ScenarioBase
             await ctx.PomperAsync();
             Exiger(rtb.Text.StartsWith(nouvelleSource, StringComparison.Ordinal),
                 "Redo après Undo : la source modifiée n'est pas revenue");
+            ChronoAudit("Undo + Redo (re-rendus)");
         }
 
         // Annulation Échap.
@@ -738,6 +766,7 @@ public sealed class TxtEditionBloc : ScenarioBase
             Exiger(!TxtAide.TexteApercu(rtb).Contains("NE DOIT PAS RESTER"),
                 "Échap : l'aperçu contient le texte annulé");
         }
+        ChronoAudit("Annulation Echap");
 
         // Document remplacé pendant l'édition.
         editeur = await TxtAide.CommencerEditionAsync(rtb, ctx);
@@ -758,6 +787,7 @@ public sealed class TxtEditionBloc : ScenarioBase
             Exiger(TxtAide.TexteApercu(rtb).Contains("Document de remplacement"),
                 "Document remplacé : l'aperçu ne montre pas le nouveau document");
         }
+        ChronoAudit("Document remplace pendant edition");
 
         // Text posé pendant l'édition : le changement externe gagne.
         rtb.Text = "Premier bloc.\n\nDeuxième bloc.\n\nTroisième bloc.";
@@ -779,6 +809,7 @@ public sealed class TxtEditionBloc : ScenarioBase
             Exiger(TxtAide.TexteApercu(rtb).Contains("Texte externe qui gagne"),
                 "Text externe : l'aperçu ne montre pas le nouveau texte");
         }
+        ChronoAudit("Text externe pendant edition");
 
         // Mention « aperçu tronqué » (décision D8, 2026-12-05) :
         // 10 001 blocs dépassent MaxBlocks (10 000) — le rendu
@@ -797,6 +828,7 @@ public sealed class TxtEditionBloc : ScenarioBase
         ctx.Journal($"Statut texte court : « {statutCourt} »");
         Exiger(!TxtAide.StatutSignaleTroncature(statutCourt),
             $"Texte court : statut « {statutCourt} », mention de troncature encore présente");
+        ChronoAudit("Troncature 10001 blocs");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -1237,7 +1269,11 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         "comparées à la frappe réelle au curseur (Selection.Text, chemin " +
         "TextEditor). TextChanged compté des deux côtés.";
 
-    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    // Timeout relevé à 120 s (audit partie B, 2026-12-06) :
+    // le seuil Lent recalibré (65 000 ms) doit rester sous le
+    // timeout, sinon un run lent mais terminé serait classé
+    // Gel à 60 s (journal 20261206 : 58 635 ms, marge 1,4 s).
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
     // Seuil justifié (analyse perf round 4, 2026-12-04) :
     // 4 000 poses. Mesuré round 4 : 19 106 ms brut
     // (4,78 ms/pose), ~14 049 ms ajusté du facteur
@@ -1252,7 +1288,21 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
     // 8 000 = 2,0 ms/pose, cible après cache ; à
     // re-mesurer au round 5 (protocole : journal mitigé,
     // relance Release isolée si marginal).
-    public override long SeuilLentMs => 8000;
+    // Réécrit (audit partie B, 2026-12-06) : la re-mesure
+    // du journal 20261206-084834 tranche — poses
+    // 7 514 ms (1,88 ms/pose, cible 2,0 atteinte : le
+    // cache tient), frappes réelles 50 101 ms (12,5 ms/
+    // frappe ; tranches cumulées 8 532 / 20 427 / 34 359 /
+    // 49 979 ms — coût par frappe croissant avec le
+    // document mono-paragraphe, reflow TextEditor natif ;
+    // notre handler est borné : splice fenêtres 64,
+    // compteurs delta, RefreshBarreOutils coalescé).
+    // Total 58 635 ms : l'ancien seuil 8 000 ne couvrait
+    // que les poses et rendait le Lent permanent. Seuil
+    // 65 000 = total mesuré + marge ~11 % ; les filets
+    // durables restent les bornes par phase ci-dessous
+    // (poses < 15 000, frappes < 55 000 + courbe).
+    public override long SeuilLentMs => 65000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

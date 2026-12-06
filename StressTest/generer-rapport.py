@@ -170,11 +170,12 @@ IDS_NOUVEAUX_V59 = IDS_NOUVEAUX_V58 | {
     "UIA-10", "UIA-11", "UIA-12", "UIA-13", "UIA-14"
     "TXT-21",
     "TXT-22",
-    "THM-01",
+    "THM-01", "THM-02",
     "HORM-01", "HORM-02", "HORM-03", "HORM-04", "HORM-05", "HORM-06",
     "HORM-07", "HORM-08", "HORM-09", "HORM-10", "HORM-11", "HORM-12",
     "HORM-13", "HORM-14", "HORM-15", "HORM-16", "HORM-17", "HORM-18",
     "HORM-19", "VAL-62", "SEC-38", "SEC-39", "VIE-17", "VAL-63", "VAL-64",
+    "VAL-65", "UIA-19", "SEC-40",
 }
 
 # Orange = à revoir en premier : confirmations W, retests C, VIE-02,
@@ -284,7 +285,7 @@ __all__ = ["extraire_scenarios", "ErreurParse"]
 # commentaire de ScenarioBase.Id : VAL-, TXT-, PERF-, VIE-, SEC-, PERSO-).
 # Sert uniquement au tri de la liste retournée ; les libellés de groupe
 # viennent toujours du code source.
-_RANG_PREFIXE = {"VAL": 0, "TXT": 1, "PERF": 2, "VIE": 3, "SEC": 4, "PERSO": 5}
+_RANG_PREFIXE = {"VAL": 0, "TXT": 1, "PERF": 2, "VIE": 3, "SEC": 4, "PERSO": 5, "FUZZ": 6}
 
 _PROPRIETES_TEXTE = ("Id", "Groupe", "Titre", "Controle", "Description")
 _PROPRIETES_REQUISES = ("Id", "Groupe", "Titre")
@@ -1299,6 +1300,16 @@ ATTENDUS.update({
     'HORM-18': "Tempête de 10 000 poses sur 8 contrôles : compteurs d'événements exacts par contrôle (tolérance 1 documentée pour les sélecteurs).",
     'HORM-19': "ColorPicker/TimePicker : 200 ouvertures en rafale ×2 — DP vrai, Popup connecté, capture tenue par le contrôle ou son sous-arbre après pompes, fermeture vérifiée (capture relâchée) ; capture Element dans le contenu recapturée, capture hors sous-arbre et MouseDown capturé sur le contrôle ferment. État complet journalisé à chaque échec.",
     'THM-01': 'Les 4 thèmes intégrés (Light, Dark, Green, Sunset) sont au registre sans RegisterTheme ; ApplyTheme par nom change CurrentName et la ressource ThemeBackground ; UnregisterTheme refuse les intégrés ; CloneTheme modifiable sans toucher l’original.',
+    'THM-02': 'HORM-08 adverse : rafale de 100 bascules sans fuite de dictionnaires (slot unique) ; casse canonique de CurrentName et refus propres ; slot réparé après retrait manuel du dictionnaire de thème ; clé étrangère à clé Type recopiée ; ApplyTheme pendant un BeginInit consommateur sans throw ; ApplyTheme depuis SizeChanged ; réentrance ThemeChanged en file bornée (même thème = no-op, ordre des événements prouvé) ; handler qui lève sans priver les suivants ; lecture unique type StaticResource figée contre DynamicResource ; mutation d’un thème enregistré sans effet avant réapplication ; clone actif non éjecté par UnregisterTheme.',
+    'DRG-01': 'Glisser-déposer hostile : un IDataObject dont GetDataPresent/GetData lève est refusé proprement au PreviewDrop sur tous les champs plain (Effects=None, Handled, PasteRefused/FormatRefused sur champs gardés) ; aucun crash de l’hôte ; dépôt de fichiers et dépôt valide refusés ou acceptés selon le champ, jamais d’exception.',
+    'CLV-01': 'ComboBox clavier parité native : fermé+focusé, Bas/Haut changent la sélection sans ouvrir, Début/Fin sautent aux bornes, F4 et Alt+flèches ouvrent/ferment, recherche par frappe culture-sensible ; Tab entre dans le champ éditable sans ouvrir automatiquement ; arrêt Tab unique.',
+    'CLV-02': 'DatePicker/TimePicker clavier : un seul arrêt Tab, focus direct dans le champ, frappe immédiate, F4 ouvre le calendrier/l’horloge, Échap ferme sans perdre la valeur committée.',
+    'CLV-03': 'ColorPicker clavier : un seul arrêt Tab, focus direct dans le champ hex, F4 ouvre le sélecteur, Échap annule le choix et restaure la couleur d’origine.',
+    'AK-01': 'Mnemonics : CheckBox/RadioButton/ToggleSwitch avec en-tête « _Fichier » répondent à Alt+F (RecognizesAccessKey), soulignement affiché quand Alt est pressé, aucun double déclenchement.',
+    'CUL-01': 'Chiffres natifs : sous cultures à chiffres non latins (ar-EG, fa-IR), la saisie de chiffres natifs est normalisée avant parse dans Numeric/Date/Time/Hex et UIA SetValue (١٢٣٤٫٥ → 1234.5) ; l’affichage reste en chiffres natifs.',
+    'CUL-02': 'Comparaisons culture-sensibles : filtre et recherche par frappe suivent CompareInfo de la culture courante (tr-TR : I trouve ıspanak) ; marques combinantes sans prolongement abusif ; th-TH reste grégorien (parité native).',
+    'DPI-01': 'Popup suivi multi-DPI : l’écart popup↔champ est capturé en DIP et recalculé à l’échelle courante ; après déplacement de la fenêtre vers un écran à DPI différent, le popup reste aligné sur le champ (aucun décalage d’échelle).',
+    'IMP-01': 'Impression : PrintVisual d’une fenêtre avec popup ouverte ne crashe pas, n’imprime pas le popup (parité native) et le referme proprement ; document de 5 000 paragraphes rendu sans crash.',
     'TXT-20': "Clic principal surligneur : fond jaune ; deuxième clic : fond retiré ; troisième : fond jaune. Zone chevron : la palette s'ouvre ; clic intérieur : reste ouverte ; clic extérieur : se ferme ; Échap annule le choix et ferme ; glisser-dehors désarme la zone. Bouton principal couleur de texte : dernière couleur appliquée sans palette.",
     'UIA-01': 'Le peer offre IRangeValueProvider (bornes, SetValue) et IValueProvider (texte invariant).',
     'UIA-02': 'Le peer offre IRangeValueProvider (0..Maximum) et IValueProvider ; SetValue pose la note.',
@@ -1367,7 +1378,10 @@ ATTENDUS.update({
     "SEC-39": "Collage plain borné : collage de 10 000 001 caractères refusé en entier (champ inchangé) sur TextBox, SearchBox, AutoCompleteBox et champ d'édition ComboBox ; collage légitime accepté ; matérialisation ComboBox d'une source énorme/infinie bornée à 100 000 items, sélection cohérente, durée bornée.",
     "VIE-17": "Minuteur ColorPicker : après retrait de l'arbre, aucun Tick ne repose le texte de copie hors arbre (le minuteur est arrêté au Unloaded) ; témoin dans l'arbre intact ; au retour (Loaded), le libellé « Copier » est restauré.",
     "VAL-63": "Molette ComboBox fermé + focusé : un ComboBoxCustom et un ComboBox WPF natif côte à côte dans une page défilante reçoivent les mêmes gestes molette synthétiques et produisent les mêmes effets (parité native, décision 17) : sélection/défilement identiques aux deux témoins.",
-    "VAL-64": "WheelScrollEnabled=false : l'interception molette en tunnel maison est éteinte sur les 7 contrôles concernés (ScrollViewer, ListBox, ComboBox, RichTextBox, SearchBox, AutoCompleteBox, TagBox) — levée Preview seule sans défilement maison, comportement natif de base en bulle conservé (décision 18).",
+    "VAL-64": "WheelScrollEnabled=false : l'interception molette en tunnel maison est éteinte sur les 7 contrôles concernés (ScrollViewer, ListBox, ComboBox, RichTextBox, SearchBox, AutoCompleteBox, TagBox) — levée Preview seule sans défilement maison, comportement natif de base en bulle conservé (décision 18) ; Delta = 0 avalé sans défilement dans les deux états (doctrine VAL-34).",
+    "VAL-65": "Molette imbriquée : ScrollViewerCustom, NumericUpDownCustom et ListBoxCustom hébergés dans un item de liste (et ListBoxCustom dans un bloc RichTextBox) reçoivent la molette en priorité (le tunnel de l'ancêtre défère), relais à l'ancêtre au bout ; molette ComboBox fermé + focusé saute les lignes désactivées ; ComboBox ouvert + désactivé avale la molette au bout de la liste.",
+    "UIA-19": "Badge point : changer UiLanguage (RichTextBox, ColorPicker, FilePicker) ou la Language héritée (RichTextBox) lève l'événement UIA ItemStatus chez le client attaché (mot « notification » -> « Benachrichtigung » / « notificación ») ; badge texte : aucun événement au changement de langue.",
+    "SEC-40": "PasteRefused robuste : RTF de 11M de caractères collé puis édition intercalée immédiate — l'édition survit, aucun refus (mesure différée désarmée) ; sans intercalation : Undo + un PasteRefused GlobalLimit ; handler PasteRefused qui lève : Paste() ne propage rien, contenu inchangé (TextBox et RichTextBox).",
     "VAL-53": "Slider : snap sur Ticks {0,25,50,75,100} (30->25, 37,5->50, TickFrequency ignoré), drag 30 % -> 25 ; IsDirectionReversed : marge pastille miroir (somme = travel) et drag inversé (+10 % -> 40, normal -> 60) ; bornes ±1e308 : marge et DesiredSize finis, pastille à 0 sur -1e308.",
     "VAL-54": "Pagination : focus sur le bouton 7 restauré (Tag 7) après changement de page ; TotalPages réduit à 3 -> focus replié sur le bouton de la page courante (3), jamais orphelin.",
     "VAL-55": "RadioButton : deux radios sous le même parent logique mais des hôtes visuels différents se décochent mutuellement, flèche droite déplace sélection et focus ; arbre de 1 200 Border imbriqués : flèche fonctionnelle sans débordement de pile.",
@@ -1377,6 +1391,14 @@ ATTENDUS.update({
     "VAL-59": "DatePicker : flèche droite laisse le calendrier ouvert, sélection synchronisée sans fermeture ; Click d'un jour ferme et confirme ; Échap ferme en restaurant la date d'ouverture.",
     "MD-06": "Markdown : *a* ×100 000 -> Truncated vrai, inlines ≤ 100 000 ; MaxInlines=10 tronque avec texte brut rendu ; Heading1FontSize=1e9 rendu à 100 000, NaN fini ; URL > 8 192 et mailto attach= sans LinkInline, URL courte et mailto subject= avec lien.",
     "SEC-36": "Mot de passe : pose 200 000 tronquée à 65 536 sans exception, IsValid faux (regex non lancé sur le préfixe) ; champ interne MaxLength 65 536 ; collage 100 000 tronqué à 65 536 ; reprise « aaa » valide ; PasswordReveal même plafond et même verdict.",
+})
+
+ATTENDUS.update({
+    "FUZZ-01": "Poses extrêmes seedées (graine 20261206 + index) sur toutes les DP librairie des 31 contrôles : aucun throw inattendu ni throw de layout (DesiredSize fini après chaque pose) ; seuls les refus de validateurs en parité native (ArgumentException/InvalidOperationException synchrones) sont journalisés comme refus documentés.",
+    "FUZZ-02": "Suspects statiques fermés : épaisseurs 1e308 relues ≤ 10000 (CoteSur), Spacing/TabPadding bornés sans throw de mesure, DropdownCornerRadius NaN assaini, BadgeBorderThickness coercé, Padding 1e308 sans DesiredSize infini (Expander/ComboBox/Button), Margin Toast bornée ±1e6 à l'ouverture, ProgressBar indéterminée + transform NaN sans ArgumentException au resize, TabSpacing 1e308 borné, ItemBadgeTextPath géant ignoré, Watermarks/Placeholder/HexWatermark tronqués à 256 sans surrogate orphelin, Pagination int.MaxValue stable.",
+    "FUZZ-03": "120 pas seedés sur listes hostiles : aucun throw, sélection ComboBox cohérente à chaque pas (index ≥ -1, item présent quand index ≥ 0), suppressions/Clear pendant dropdown absorbés, ComboBox libéré après nettoyage du cadre (pas de fuite de conteneur).",
+    "FUZZ-04": "80 pas texte seedés : insertions/suppressions/collages hostiles sans throw, Undo restaure le texte de départ, FindNext/FindPrevious bornés sur motifs pathologiques (vide, texte entier, chevauchements, géant, surrogates), WordCount égal au comptage indépendant à chaque contrôle.",
+    "FUZZ-05": "40 bascules de thème (dont thème au pinceau hostile, handler qui lève et handler qui re-bascule) sans propagation d'exception et thème initial restauré ; 30 pas DatePicker (Min/Max/null, calendrier ouvert/fermé) et 30 pas TimePicker (Min/Max/25 h/-5 h, pas extrêmes) sans throw.",
 })
 
 

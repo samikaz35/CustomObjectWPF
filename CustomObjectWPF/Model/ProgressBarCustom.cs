@@ -524,7 +524,13 @@ public class ProgressBarCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1190,6 +1196,11 @@ public class ProgressBarCustom : Control
         double coursePrecedente = _courseFin - _courseDebut;
         if (_animationIndeterminateActive && coursePrecedente > 0)
             fraction = Math.Max(0, Math.Min(1, (translate.X - _courseDebut) / coursePrecedente));
+        // Garde (fuzz équipe 4, 2026-12-06) : un TranslateTransform
+        // consommateur préservé avec X = NaN propage NaN dans
+        // Math.Min/Max, et TimeSpan.FromSeconds(NaN) lève
+        // ArgumentException (prouvé BCL) dans ce callback.
+        if (!double.IsFinite(fraction)) fraction = 0;
         _courseDebut = -blockWidth;
         _courseFin = width;
         var anim = new Media.Animation.DoubleAnimation(-blockWidth, width, TimeSpan.FromSeconds(1.2))

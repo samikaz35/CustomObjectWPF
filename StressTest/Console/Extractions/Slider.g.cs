@@ -2,7 +2,7 @@
 // Extrait de SliderCustom.cs:1146 le 2026-12-06 — adaptations : propriétés héritées de Slider/RangeBase (IsSnapToTickEnabled, TickFrequency, Minimum, Maximum) -> paramètres ; les gardes v57 (valeur NaN -> Minimum, fréquence non finie/nulle/négative -> valeur, snap NaN -> valeur, borne NaN -> valeur) sont dans le corps verbatim. Le bornage [Minimum, Maximum] vit depuis le 2026-12-05 dans CoerceValueSlider (reproduction de ConstrainToRange + réécriture TwoWay différée) : non extrait, prouvé par le harnais (VAL-44), la partie pure est le clamp ci-dessus.
 // Extrait de SliderCustom.cs:909 le 2026-12-06 — adaptations : callback DP -> fonction pure ; corps inchangé.
 // Extrait de SliderCustom.cs:915 le 2026-12-06 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de SliderCustom.cs:939 le 2026-12-06 — adaptations : garde géométrique des rayons (v58, W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius (Slider/TabControl/Divider) est de la colle WPF vérifiée par compilation.
+// Extrait de SliderCustom.cs:939 le 2026-12-06 — adaptations : garde géométrique des rayons (v58, W8) : visibilité public ; plafond central BornesExtrait.TailleLayoutMax (fuzz équipe 4). La reconstruction CornerRadius de CoerceCornerRadius (Slider/TabControl/Divider) est de la colle WPF vérifiée par compilation.
 
 #nullable enable
 
@@ -74,6 +74,6 @@ public static class SliderExtrait
     }
     public static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesExtrait.TailleLayoutMax) : 0.0;
     }
 }

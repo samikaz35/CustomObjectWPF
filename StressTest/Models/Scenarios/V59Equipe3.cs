@@ -1,0 +1,672 @@
+using System.Globalization;
+using System.Reflection;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using CustomObjectWPF.Model;
+
+using StressTest.Models;
+
+namespace StressTest.Models.Scenarios;
+
+// =====================================================================
+// Scénarios v59 — Équipe 3 (2026-12-06) : familles non balayées
+// (glisser-déposer hostile, clavier complet, access keys, culture,
+// DPI, impression). Chaque scénario échoue sur le code d'avant les
+// correctifs de l'équipe 3 et passe après.
+// =====================================================================
+
+internal static class Equipe3Aides
+{
+    public static void EnvoyerTouche(UIElement element, Key touche)
+    {
+        PresentationSource? source = PresentationSource.FromVisual(element);
+        if (source == null) return;
+        element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, touche)
+        {
+            RoutedEvent = Keyboard.KeyDownEvent
+        });
+        element.RaiseEvent(new KeyEventArgs(Keyboard.PrimaryDevice, source, 0, touche)
+        {
+            RoutedEvent = Keyboard.KeyUpEvent
+        });
+    }
+
+    public static void EnvoyerTexte(UIElement element, string texte)
+    {
+        var composition = new TextComposition(InputManager.Current, element, texte);
+        element.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition)
+        {
+            RoutedEvent = TextCompositionManager.TextInputEvent
+        });
+    }
+
+    public static T? Partie<T>(Control controle, string nom) where T : class
+    {
+        controle.ApplyTemplate();
+        return controle.Template?.FindName(nom, controle) as T;
+    }
+
+    public static IValueProvider? ValeurUIA(UIElement element)
+        => UIElementAutomationPeer.CreatePeerForElement(element) as IValueProvider;
+
+    /// <summary>IDataObject hostile : toutes les lectures lèvent.</summary>
+    public sealed class DonneesHostiles : IDataObject
+    {
+        public object GetData(string format, bool autoConvert)
+            => throw new InvalidOperationException("GetData hostile");
+        public object GetData(string format)
+            => throw new InvalidOperationException("GetData hostile");
+        public object GetData(Type format)
+            => throw new InvalidOperationException("GetData hostile");
+        public bool GetDataPresent(string format, bool autoConvert)
+            => throw new InvalidOperationException("GetDataPresent hostile");
+        public bool GetDataPresent(string format)
+            => throw new InvalidOperationException("GetDataPresent hostile");
+        public bool GetDataPresent(Type format)
+            => throw new InvalidOperationException("GetDataPresent hostile");
+        public string[] GetFormats(bool autoConvert)
+            => throw new InvalidOperationException("GetFormats hostile");
+        public string[] GetFormats()
+            => throw new InvalidOperationException("GetFormats hostile");
+        public void SetData(string format, object data, bool autoConvert) { }
+        public void SetData(string format, object data) { }
+        public void SetData(Type format, object data) { }
+        public void SetData(object data) { }
+    }
+
+    // DragEventArgs n'a aucun constructeur public (vérifié sur
+    // le pack de référence net10 : CS1729) : le harnais passe
+    // par le constructeur interne, comme les harnais WPF usuels.
+    private static readonly ConstructorInfo CtorDragEventArgs =
+        typeof(DragEventArgs).GetConstructor(
+            BindingFlags.NonPublic | BindingFlags.Instance, null,
+            new[]
+            {
+                typeof(IDataObject), typeof(DragDropKeyStates),
+                typeof(DragDropEffects), typeof(DependencyObject),
+                typeof(Point)
+            }, null)!;
+
+    public static DragEventArgs CreerDepot(
+        IDataObject donnees, DragDropEffects effets, UIElement cible)
+        => (DragEventArgs)CtorDragEventArgs.Invoke(new object[]
+        {
+            donnees, DragDropKeyStates.None, effets, cible, new Point(2, 2)
+        });
+
+    /// <summary>
+    /// Simule un dépôt : PreviewDrop d'abord ; si la sonde ne
+    /// refuse pas, le Drop natif suit (c'est lui qui plantait
+    /// sur données hostiles avant l'équipe 3).
+    /// </summary>
+    public static DragEventArgs Deposer(UIElement cible, IDataObject donnees)
+    {
+        var preview = CreerDepot(donnees,
+            DragDropEffects.Copy | DragDropEffects.Move, cible);
+        preview.RoutedEvent = DragDrop.PreviewDropEvent;
+        cible.RaiseEvent(preview);
+        if (!preview.Handled)
+        {
+            var drop = CreerDepot(donnees,
+                DragDropEffects.Copy | DragDropEffects.Move, cible);
+            drop.RoutedEvent = DragDrop.DropEvent;
+            cible.RaiseEvent(drop);
+            return drop;
+        }
+        return preview;
+    }
+}
+
+public sealed class Drg01DepotHostile : ScenarioBase
+{
+    public override string Id => "DRG-01";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "Équipe 3 : dépôt d'un IDataObject hostile sur les champs plain (refus propre, aucun crash)";
+    public override string Controle => "TextBox, SearchBox, ComboBox, NumericUpDown, DatePicker, TimePicker, TagBox, ColorPicker";
+    public override string Description =>
+        "Un IDataObject dont GetDataPresent/GetData lèvent est déposé sur chaque champ plain : " +
+        "avant l'équipe 3, le Drop natif (GetPasteApplyFormat sans garde, sources WPF) plantait " +
+        "l'hôte avant Pasting. Attendu : PreviewDrop refuse (Effects None, Handled), texte inchangé, " +
+        "PasteRefused levé une fois sur les champs gardés. Un dépôt FileDrop ne change rien et ne " +
+        "plante pas ; un dépôt texte légitime n'est pas refusé par la sonde.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+
+        var texte = new TextBoxCustom { Width = 280, Text = "avant" };
+        var recherche = new SearchBoxCustom { Width = 280, Text = "avant" };
+        var combo = new ComboBoxCustom { Width = 280, IsEditable = true };
+        combo.ItemsSource = new[] { "Pomme", "Banane" };
+        var numerique = new NumericUpDownCustom { Width = 280, Value = 7 };
+        var date = new DatePickerCustom { Width = 280 };
+        var heure = new TimePickerCustom { Width = 280 };
+        var tags = new TagBoxCustom { Width = 280 };
+        var couleur = new ColorPickerCustom { Width = 280 };
+        foreach (UIElement c in new UIElement[] { texte, recherche, combo, numerique, date, heure, tags, couleur })
+            panneau.Children.Add(c);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+
+        int refus = 0;
+        texte.PasteRefused += (s, e) => refus++;
+        recherche.PasteRefused += (s, e) => refus++;
+        combo.PasteRefused += (s, e) => refus++;
+
+        var cibles = new (string Nom, UIElement? Cible)[]
+        {
+            ("TextBoxCustom", texte),
+            ("SearchBoxCustom", recherche),
+            ("ComboBox PART_EditBox", Equipe3Aides.Partie<TextBox>(combo, "PART_EditBox")),
+            ("Numeric PART_ValueBox", Equipe3Aides.Partie<TextBox>(numerique, "PART_ValueBox")),
+            ("Date PART_DateTextBox", Equipe3Aides.Partie<TextBox>(date, "PART_DateTextBox")),
+            ("Time PART_TimeTextBox", Equipe3Aides.Partie<TextBox>(heure, "PART_TimeTextBox")),
+            ("TagBox PART_InputBox", Equipe3Aides.Partie<TextBox>(tags, "PART_InputBox")),
+            ("ColorPicker PART_HexBox", Equipe3Aides.Partie<TextBox>(couleur, "PART_HexBox")),
+        };
+
+        foreach ((string nom, UIElement? cible) in cibles)
+        {
+            ctx.Verifier(cible != null, $"DRG-01 {nom} : partie introuvable");
+            DragEventArgs resultat = Equipe3Aides.Deposer(cible!, new Equipe3Aides.DonneesHostiles());
+            ctx.Verifier(resultat.Handled && resultat.Effects == DragDropEffects.None,
+                $"DRG-01 {nom} : dépôt hostile non refusé (Handled={resultat.Handled}, Effects={resultat.Effects})");
+            ctx.Journal($"DRG-01 {nom} : dépôt hostile refusé proprement.");
+        }
+        ctx.Verifier(texte.Text == "avant" && recherche.Text == "avant",
+            "DRG-01 : le texte des champs a changé pendant un dépôt hostile");
+        ctx.Verifier(refus == 3,
+            $"DRG-01 : PasteRefused levé {refus} fois, attendu 3 (TextBox, SearchBox, ComboBox)");
+
+        // FileDrop : aucun crash, aucun changement.
+        var fichiers = new DataObject();
+        fichiers.SetData(DataFormats.FileDrop, new[] { "C:\\inexistant.txt" });
+        Equipe3Aides.Deposer(texte, fichiers);
+        ctx.Verifier(texte.Text == "avant", "DRG-01 : FileDrop a modifié le texte");
+
+        // Texte légitime : la sonde ne refuse pas.
+        var legitime = new DataObject();
+        legitime.SetData(DataFormats.UnicodeText, "bonjour");
+        var preview = Equipe3Aides.CreerDepot(legitime,
+            DragDropEffects.Copy, texte);
+        preview.RoutedEvent = DragDrop.PreviewDropEvent;
+        texte.RaiseEvent(preview);
+        ctx.Verifier(!preview.Handled,
+            "DRG-01 : la sonde a refusé un dépôt texte légitime");
+        ctx.Journal("DRG-01 : FileDrop sans effet, dépôt légitime laissé au natif.");
+    }
+}
+
+public sealed class Clv01ComboClavier : ScenarioBase
+{
+    public override string Id => "CLV-01";
+    public override string Groupe => "Clavier";
+    public override string Titre => "Équipe 3 : ComboBox — arrêt Tab unique, flèches liste fermée, F4 (parité native)";
+    public override string Controle => "ComboBoxCustom";
+    public override string Description =>
+        "Tab traverse le ComboBox en un seul arrêt (avant : contrôle + bouton + champ). Liste fermée : " +
+        "Bas/Haut changent la sélection sans ouvrir (avant : Bas ouvrait, Haut rien), Fin/Début aux " +
+        "extrémités, F4 bascule, Échap ferme. Mode éditable : Tab pose le focus dans le champ sans ouvrir.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+        var avant = new Button { Content = "avant" };
+        var combo = new ComboBoxCustom { Width = 280 };
+        combo.ItemsSource = new[] { "Pomme", "Banane", "Cerise" };
+        combo.SelectedIndex = 0;
+        var apres = new Button { Content = "après" };
+        panneau.Children.Add(avant);
+        panneau.Children.Add(combo);
+        panneau.Children.Add(apres);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+
+        avant.Focus();
+        await ctx.PomperAsync();
+        avant.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        await ctx.PomperAsync();
+        ctx.Verifier(combo.IsKeyboardFocusWithin,
+            $"CLV-01 : Tab n'a pas atteint le ComboBox (focus={Keyboard.FocusedElement})");
+        UIElement? focusCombo = Keyboard.FocusedElement as UIElement;
+        focusCombo?.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(Keyboard.FocusedElement, apres),
+            $"CLV-01 : arrêt Tab en trop dans le ComboBox (focus={Keyboard.FocusedElement}, attendu bouton après)");
+
+        combo.Focus();
+        await ctx.PomperAsync();
+        Equipe3Aides.EnvoyerTouche(combo, Key.Down);
+        ctx.Verifier(combo.SelectedIndex == 1 && !combo.IsDropDownOpen,
+            $"CLV-01 : Bas fermé -> index {combo.SelectedIndex}, ouvert={combo.IsDropDownOpen} (attendu 1, fermé)");
+        Equipe3Aides.EnvoyerTouche(combo, Key.Down);
+        Equipe3Aides.EnvoyerTouche(combo, Key.Up);
+        ctx.Verifier(combo.SelectedIndex == 1,
+            $"CLV-01 : Bas+Bas+Haut -> index {combo.SelectedIndex}, attendu 1");
+        Equipe3Aides.EnvoyerTouche(combo, Key.End);
+        ctx.Verifier(combo.SelectedIndex == 2, $"CLV-01 : Fin -> {combo.SelectedIndex}, attendu 2");
+        Equipe3Aides.EnvoyerTouche(combo, Key.Home);
+        ctx.Verifier(combo.SelectedIndex == 0, $"CLV-01 : Début -> {combo.SelectedIndex}, attendu 0");
+        Equipe3Aides.EnvoyerTouche(combo, Key.F4);
+        await ctx.PomperAsync();
+        ctx.Verifier(combo.IsDropDownOpen, "CLV-01 : F4 n'a pas ouvert la liste");
+        Equipe3Aides.EnvoyerTouche(combo, Key.Escape);
+        await ctx.PomperAsync();
+        ctx.Verifier(!combo.IsDropDownOpen, "CLV-01 : Échap n'a pas fermé la liste");
+
+        // Éditable : Tab pose le focus dans le champ, liste fermée.
+        combo.IsEditable = true;
+        await ctx.PomperAsync();
+        avant.Focus();
+        avant.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        await ctx.PomperAsync();
+        TextBox? champ = Equipe3Aides.Partie<TextBox>(combo, "PART_EditBox");
+        ctx.Verifier(champ != null && champ.IsKeyboardFocused,
+            "CLV-01 éditable : Tab n'a pas posé le focus dans le champ de frappe");
+        ctx.Verifier(!combo.IsDropDownOpen,
+            "CLV-01 éditable : Tab a ouvert la liste (parité native : fermée)");
+        ctx.Journal("CLV-01 : Tab unique, flèches/Début/Fin/F4/Échap conformes.");
+    }
+}
+
+public sealed class Clv02TabStopsChamps : ScenarioBase
+{
+    public override string Id => "CLV-02";
+    public override string Groupe => "Clavier";
+    public override string Titre => "Équipe 3 : Date/Time/ColorPicker — arrêt Tab unique et frappe immédiate";
+    public override string Controle => "DatePickerCustom, TimePickerCustom, ColorPickerCustom";
+    public override string Description =>
+        "Tab atteint chaque champ en un arrêt et le focus part dans le champ de frappe (avant : " +
+        "contrôle + champ + bouton, frappe morte au premier arrêt). F4 bascule calendrier/sélecteur/palette ; " +
+        "Échap referme le ColorPicker en annulant.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+        var avant = new Button { Content = "avant" };
+        var date = new DatePickerCustom { Width = 280 };
+        var heure = new TimePickerCustom { Width = 280 };
+        var couleur = new ColorPickerCustom { Width = 280 };
+        var apres = new Button { Content = "après" };
+        panneau.Children.Add(avant);
+        panneau.Children.Add(date);
+        panneau.Children.Add(heure);
+        panneau.Children.Add(couleur);
+        panneau.Children.Add(apres);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+
+        avant.Focus();
+        avant.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        await ctx.PomperAsync();
+        TextBox? champDate = Equipe3Aides.Partie<TextBox>(date, "PART_DateTextBox");
+        ctx.Verifier(champDate != null && champDate.IsKeyboardFocused,
+            $"CLV-02 : Tab n'a pas posé le focus dans le champ date (focus={Keyboard.FocusedElement})");
+        champDate!.Text = "15/06/2025";
+        Equipe3Aides.EnvoyerTouche(champDate, Key.Enter);
+        ctx.Verifier(date.SelectedDate == new DateTime(2025, 6, 15),
+            $"CLV-02 : date tapée non validée ({date.SelectedDate})");
+        Equipe3Aides.EnvoyerTouche(champDate, Key.F4);
+        await ctx.PomperAsync();
+        ctx.Verifier(date.IsDropDownOpen, "CLV-02 : F4 n'a pas ouvert le calendrier");
+        Equipe3Aides.EnvoyerTouche(champDate, Key.F4);
+        await ctx.PomperAsync();
+        ctx.Verifier(!date.IsDropDownOpen, "CLV-02 : F4 n'a pas refermé le calendrier");
+
+        champDate.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        await ctx.PomperAsync();
+        TextBox? champHeure = Equipe3Aides.Partie<TextBox>(heure, "PART_TimeTextBox");
+        ctx.Verifier(champHeure != null && champHeure.IsKeyboardFocused,
+            $"CLV-02 : Tab date->heure sans arrêt en trop (focus={Keyboard.FocusedElement})");
+        champHeure!.Text = "14:30";
+        Equipe3Aides.EnvoyerTouche(champHeure, Key.Enter);
+        ctx.Verifier(heure.SelectedTime == new TimeSpan(14, 30, 0),
+            $"CLV-02 : heure tapée non validée ({heure.SelectedTime})");
+
+        champHeure.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        await ctx.PomperAsync();
+        ctx.Verifier(couleur.IsKeyboardFocused,
+            $"CLV-02 : Tab heure->couleur (focus={Keyboard.FocusedElement})");
+        Equipe3Aides.EnvoyerTouche(couleur, Key.F4);
+        await ctx.PomperAsync();
+        ctx.Verifier(couleur.IsDropDownOpen, "CLV-02 : F4 n'a pas ouvert la palette");
+        Equipe3Aides.EnvoyerTouche(couleur, Key.Escape);
+        await ctx.PomperAsync();
+        ctx.Verifier(!couleur.IsDropDownOpen, "CLV-02 : Échap n'a pas fermé la palette");
+
+        couleur.MoveFocus(new TraversalRequest(FocusNavigationDirection.Next));
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(Keyboard.FocusedElement, apres),
+            $"CLV-02 : arrêt Tab en trop après le ColorPicker (focus={Keyboard.FocusedElement})");
+        ctx.Journal("CLV-02 : arrêts uniques, frappe immédiate, F4/Échap conformes.");
+    }
+}
+
+public sealed class Clv03RechercheFrappe : ScenarioBase
+{
+    public override string Id => "CLV-03";
+    public override string Groupe => "Clavier";
+    public override string Titre => "Équipe 3 : ComboBox — recherche par frappe (TextSearch) liste fermée";
+    public override string Controle => "ComboBoxCustom";
+    public override string Description =>
+        "Taper « b » sélectionne Banane sans ouvrir (avant : rien), « ba » reste sur Banane, " +
+        "après 1 s de pause « c » sélectionne Cerise, « b » répété cycle entre les B. " +
+        "Comparaison culture (voir CUL-02 pour tr-TR).";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+        var combo = new ComboBoxCustom { Width = 280 };
+        combo.ItemsSource = new[] { "Pomme", "Banane", "Cerise", "Blette" };
+        combo.SelectedIndex = 0;
+        panneau.Children.Add(combo);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        combo.Focus();
+        await ctx.PomperAsync();
+
+        Equipe3Aides.EnvoyerTexte(combo, "b");
+        ctx.Verifier(combo.SelectedIndex == 1 && !combo.IsDropDownOpen,
+            $"CLV-03 : « b » -> index {combo.SelectedIndex}, ouvert={combo.IsDropDownOpen} (attendu 1, fermé)");
+        Equipe3Aides.EnvoyerTexte(combo, "a");
+        ctx.Verifier(combo.SelectedIndex == 1,
+            $"CLV-03 : « ba » -> index {combo.SelectedIndex}, attendu 1 (Banane gardée)");
+        await ctx.AttendreAsync(1100);
+        Equipe3Aides.EnvoyerTexte(combo, "c");
+        ctx.Verifier(combo.SelectedIndex == 2,
+            $"CLV-03 : « c » après pause -> index {combo.SelectedIndex}, attendu 2 (Cerise)");
+        await ctx.AttendreAsync(1100);
+        Equipe3Aides.EnvoyerTexte(combo, "b");
+        ctx.Verifier(combo.SelectedIndex == 3,
+            $"CLV-03 : « b » -> index {combo.SelectedIndex}, attendu 3 (Blette, suivant)");
+        await ctx.AttendreAsync(1100);
+        Equipe3Aides.EnvoyerTexte(combo, "b");
+        ctx.Verifier(combo.SelectedIndex == 1,
+            $"CLV-03 : « b » répété -> index {combo.SelectedIndex}, attendu 1 (cycle Banane)");
+        ctx.Journal("CLV-03 : recherche par frappe conforme (préfixe, pause, cycle).");
+    }
+}
+
+public sealed class Ak01AccessKeys : ScenarioBase
+{
+    public override string Id => "AK-01";
+    public override string Groupe => "Clavier";
+    public override string Titre => "Équipe 3 : mnemonics (AccessKey) sur CheckBox/RadioButton/ToggleSwitch";
+    public override string Controle => "CheckBoxCustom, RadioButtonCustom, ToggleSwitchCustom";
+    public override string Description =>
+        "Content=\"_Fichier\" : avant l'équipe 3, le ContentPresenter sans RecognizesAccessKey " +
+        "affichait le souligné littéral et Alt+F ne faisait rien (les templates natifs CheckBox/" +
+        "RadioButton reconnaissent la touche d'accès). Attendu : un AccessText dans le template, " +
+        "texte affiché sans souligné, touche enregistrée.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+        var coche = new CheckBoxCustom { Content = "_Fichier" };
+        var radio = new RadioButtonCustom { Content = "_Oui", GroupName = "ak" };
+        var bascule = new ToggleSwitchCustom { Content = "_Actif" };
+        panneau.Children.Add(coche);
+        panneau.Children.Add(radio);
+        panneau.Children.Add(bascule);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+
+        foreach ((string nom, Control controle, string attendu) in new (string, Control, string)[]
+        {
+            ("CheckBox", coche, "Fichier"),
+            ("RadioButton", radio, "Oui"),
+            ("ToggleSwitch", bascule, "Actif"),
+        })
+        {
+            AccessText? texte = TrouverAccessText(controle);
+            ctx.Verifier(texte != null,
+                $"AK-01 {nom} : aucun AccessText (mnemonic non reconnu)");
+            ctx.Verifier(texte!.Text == attendu,
+                $"AK-01 {nom} : texte affiché [{texte.Text}], attendu [{attendu}] sans souligné");
+            ctx.Journal($"AK-01 {nom} : AccessText [{texte.Text}] présent.");
+        }
+    }
+
+    private static AccessText? TrouverAccessText(DependencyObject racine)
+    {
+        int enfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < enfants; i++)
+        {
+            DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+            if (enfant is AccessText texte) return texte;
+            AccessText? trouve = TrouverAccessText(enfant);
+            if (trouve != null) return trouve;
+        }
+        return null;
+    }
+}
+
+public sealed class Cul01ChiffresNatifs : ScenarioBase
+{
+    public override string Id => "CUL-01";
+    public override string Groupe => "Culture";
+    public override string Titre => "Équipe 3 : chiffres natifs ar-EG acceptés (Numeric, Date, Time, Hex)";
+    public override string Controle => "NumericUpDownCustom, DatePickerCustom, TimePickerCustom, ColorPickerCustom";
+    public override string Description =>
+        "Sous culture ar-EG, les valeurs posées en chiffres arabo-indiens (١٢٣٤٫٥, ١٥/٠٦/٢٠٢٥, ١٤:٣٠, " +
+        "#FF٠٠٠٠) sont acceptées via UIA SetValue / TryParseHex. Avant l'équipe 3, tous les " +
+        "parseurs .NET les rejetaient et le commit restaurait l'ancienne valeur.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        CultureInfo avant = Thread.CurrentThread.CurrentCulture;
+        try
+        {
+            Thread.CurrentThread.CurrentCulture = new CultureInfo("ar-EG");
+            var panneau = new StackPanel();
+            ctx.Zone.Children.Add(panneau);
+            var numerique = new NumericUpDownCustom { Width = 280 };
+            var date = new DatePickerCustom { Width = 280 };
+            var heure = new TimePickerCustom { Width = 280 };
+            panneau.Children.Add(numerique);
+            panneau.Children.Add(date);
+            panneau.Children.Add(heure);
+            await ctx.PomperAsync();
+            panneau.UpdateLayout();
+
+            IValueProvider? valeurNombre = Equipe3Aides.ValeurUIA(numerique);
+            ctx.Verifier(valeurNombre != null, "CUL-01 : peer Numeric sans IValueProvider");
+            valeurNombre!.SetValue("١٢٣٤٫٥");
+            ctx.Verifier(numerique.Value == 1234.5,
+                $"CUL-01 : nombre arabe -> {numerique.Value}, attendu 1234.5");
+
+            IValueProvider? valeurDate = Equipe3Aides.ValeurUIA(date);
+            ctx.Verifier(valeurDate != null, "CUL-01 : peer Date sans IValueProvider");
+            valeurDate!.SetValue("١٥/٠٦/٢٠٢٥");
+            ctx.Verifier(date.SelectedDate == new DateTime(2025, 6, 15),
+                $"CUL-01 : date arabe -> {date.SelectedDate}, attendu 2025-06-15");
+
+            IValueProvider? valeurHeure = Equipe3Aides.ValeurUIA(heure);
+            ctx.Verifier(valeurHeure != null, "CUL-01 : peer Time sans IValueProvider");
+            valeurHeure!.SetValue("١٤:٣٠");
+            ctx.Verifier(heure.SelectedTime == new TimeSpan(14, 30, 0),
+                $"CUL-01 : heure arabe -> {heure.SelectedTime}, attendu 14:30");
+
+            ctx.Verifier(ColorPickerCustom.TryParseHex("#FF٠٠٠٠", out Color couleur)
+                && couleur == Color.FromRgb(0xFF, 0x00, 0x00),
+                "CUL-01 : hex en chiffres arabes rejeté");
+            ctx.Journal("CUL-01 : chiffres natifs acceptés partout.");
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = avant;
+        }
+    }
+}
+
+public sealed class Cul02FiltreTurc : ScenarioBase
+{
+    public override string Id => "CUL-02";
+    public override string Groupe => "Culture";
+    public override string Titre => "Équipe 3 : filtre ComboBox sensible à la culture (tr-TR : I trouve ıspanak)";
+    public override string Controle => "ComboBoxCustom";
+    public override string Description =>
+        "Sous tr-TR, taper « I » dans le ComboBox éditable garde « ıspanak » visible (parité " +
+        "TextSearch, CompareInfo culture). Avant l'équipe 3, OrdinalIgnoreCase l'excluait. " +
+        "La recherche par frappe fermée suit la même comparaison.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        CultureInfo avant = Thread.CurrentThread.CurrentCulture;
+        try
+        {
+            Thread.CurrentThread.CurrentCulture = new CultureInfo("tr-TR");
+            var panneau = new StackPanel();
+            ctx.Zone.Children.Add(panneau);
+            var combo = new ComboBoxCustom { Width = 280, IsEditable = true };
+            combo.ItemsSource = new[] { "ıspanak", "pomme", "İstanbul" };
+            panneau.Children.Add(combo);
+            await ctx.PomperAsync();
+            panneau.UpdateLayout();
+
+            TextBox? champ = Equipe3Aides.Partie<TextBox>(combo, "PART_EditBox");
+            ListBox? liste = Equipe3Aides.Partie<ListBox>(combo, "PART_ListBox");
+            ctx.Verifier(champ != null && liste != null, "CUL-02 : parties introuvables");
+            champ!.Focus();
+            champ.Text = "I";
+            await ctx.PomperAsync();
+            panneau.UpdateLayout();
+            var visibles = liste!.Items.Cast<object?>().Select(i => i?.ToString()).ToList();
+            ctx.Verifier(visibles.Contains("ıspanak"),
+                $"CUL-02 : « I » a exclu ıspanak (visibles : {string.Join(", ", visibles)})");
+            ctx.Verifier(!visibles.Contains("pomme"),
+                "CUL-02 : « I » a gardé pomme à tort");
+
+            champ.Text = "i";
+            await ctx.PomperAsync();
+            visibles = liste.Items.Cast<object?>().Select(i => i?.ToString()).ToList();
+            ctx.Verifier(visibles.Contains("İstanbul"),
+                $"CUL-02 : « i » a exclu İstanbul (visibles : {string.Join(", ", visibles)})");
+            ctx.Journal("CUL-02 : filtre turc conforme (I/ı, i/İ).");
+        }
+        finally
+        {
+            Thread.CurrentThread.CurrentCulture = avant;
+        }
+    }
+}
+
+public sealed class Dpi01SuiviPopup : ScenarioBase
+{
+    public override string Id => "DPI-01";
+    public override string Groupe => "Affichage";
+    public override string Titre => "Équipe 3 : popup suit son champ après déplacement (écart DIP, régression DPI)";
+    public override string Controle => "ComboBoxCustom (PopupFollowHelper)";
+    public override string Description =>
+        "La liste ouverte suit le champ déplacé de (+150, +80) à 2 px près. L'écart popup est " +
+        "capturé en DIP depuis l'équipe 3 : après un déplacement vers un écran à DPI différent, " +
+        "l'attendu se recalcule à la nouvelle échelle (l'ancien écart en pixels physiques " +
+        "décalait le popup de la différence d'échelle). Le changement de DPI lui-même n'est pas " +
+        "simulable dans le harnais : la mathématique est prouvée en console " +
+        "(TestsEquipe3.Test_EcartPopupDpi), ce scénario prouve le suivi de bout en bout.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var toile = new Canvas();
+        ctx.Zone.Children.Add(toile);
+        var combo = new ComboBoxCustom { Width = 280 };
+        combo.ItemsSource = new[] { "Pomme", "Banane", "Cerise" };
+        Canvas.SetLeft(combo, 20);
+        Canvas.SetTop(combo, 20);
+        toile.Children.Add(combo);
+        await ctx.PomperAsync();
+        toile.UpdateLayout();
+
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(150);
+        var popup = Equipe3Aides.Partie<System.Windows.Controls.Primitives.Popup>(combo, "PART_Popup");
+        ctx.Verifier(popup?.Child is FrameworkElement, "DPI-01 : popup sans contenu");
+        var contenu = (FrameworkElement)popup!.Child!;
+        Point avantPopup = contenu.PointToScreen(new Point(0, 0));
+        Point avantChamp = combo.PointToScreen(new Point(0, 0));
+
+        Canvas.SetLeft(combo, 170);
+        Canvas.SetTop(combo, 100);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(200);
+        Point apresPopup = contenu.PointToScreen(new Point(0, 0));
+        Point apresChamp = combo.PointToScreen(new Point(0, 0));
+
+        double ecartAvantX = avantPopup.X - avantChamp.X;
+        double ecartApresX = apresPopup.X - apresChamp.X;
+        double ecartAvantY = avantPopup.Y - avantChamp.Y;
+        double ecartApresY = apresPopup.Y - apresChamp.Y;
+        ctx.Verifier(Math.Abs(ecartApresX - ecartAvantX) <= 2 && Math.Abs(ecartApresY - ecartAvantY) <= 2,
+            $"DPI-01 : écart popup/champ dérivé (avant {ecartAvantX:0.#},{ecartAvantY:0.#} ; après {ecartApresX:0.#},{ecartApresY:0.#})");
+        combo.IsDropDownOpen = false;
+        ctx.Journal("DPI-01 : popup suit le champ sans dérive.");
+    }
+}
+
+public sealed class Imp01RenduPopupOuverte : ScenarioBase
+{
+    public override string Id => "IMP-01";
+    public override string Groupe => "Affichage";
+    public override string Titre => "Équipe 3 : rendu/impression avec popup ouverte et gros document (aucun crash, aucun orphelin)";
+    public override string Controle => "ComboBoxCustom, RichTextBoxCustom";
+    public override string Description =>
+        "RenderTargetBitmap (le chemin de PrintVisual) sur un ComboBox liste ouverte et sur un " +
+        "RichTextBox chargé de 5 000 paragraphes : aucun crash, la popup reste fonctionnelle " +
+        "après le rendu et se ferme proprement. La popup est une fenêtre séparée : elle n'entre " +
+        "pas dans le rendu du propriétaire (parité native) et ne doit pas le casser.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+        ctx.Zone.Children.Add(panneau);
+        var combo = new ComboBoxCustom { Width = 280 };
+        combo.ItemsSource = new[] { "Pomme", "Banane", "Cerise" };
+        var editeur = new RichTextBoxCustom { Width = 400, Height = 200 };
+        panneau.Children.Add(combo);
+        panneau.Children.Add(editeur);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        var renduCombo = new RenderTargetBitmap(300, 60, 96, 96, PixelFormats.Pbgra32);
+        renduCombo.Render(combo);
+        ctx.Verifier(combo.IsDropDownOpen, "IMP-01 : le rendu a fermé la popup");
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(!combo.IsDropDownOpen, "IMP-01 : popup orpheline après rendu");
+
+        var texte = new System.Text.StringBuilder();
+        for (int i = 0; i < 5000; i++) texte.Append("Paragraphe ").Append(i).Append(" de remplissage.\n");
+        editeur.Text = texte.ToString();
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+        var renduEditeur = new RenderTargetBitmap(400, 200, 96, 96, PixelFormats.Pbgra32);
+        renduEditeur.Render(editeur);
+        ctx.Verifier(editeur.Text != null && editeur.Text.Contains("Paragraphe 4999"),
+            "IMP-01 : document altéré par le rendu");
+        ctx.Journal("IMP-01 : rendus propres, popup fonctionnelle après impression simulée.");
+    }
+}

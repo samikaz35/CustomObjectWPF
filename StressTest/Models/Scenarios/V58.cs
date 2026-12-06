@@ -858,8 +858,28 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
 
+    // Audit SeuilLentMs 2026-12-06 (partie B) : seuil par défaut
+    // conservé et explicité. Lent au journal 20261206-084834 :
+    // 2 431 ms. Horodatages : premier cycle (pose, aperçu,
+    // clic réel, ouverture) ~1 820 ms, clic false ~420 ms,
+    // passage à false ~310 ms, clic interligne ~310 ms.
+    // Dominant = premier layout de l'aperçu + premier clic
+    // (one-time) ; chronos par cycle ci-dessous pour le
+    // confirmer au prochain run.
+    public override long SeuilLentMs => 2000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -903,6 +923,7 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
             await ctx.PomperAsync();
             Exiger(rtb.Text == document, $"Échap après clic : Text relu « {rtb.Text} », attendu inchangé");
         }
+        ChronoAudit("Clic true (ouverture + Echap)");
 
         // false : clic sans effet.
         rtb.MarkdownBlockEditingEnabled = false;
@@ -913,6 +934,7 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
         Exiger(TxtAide.EditeurBloc(rtb) == null,
             "Clic souris (false) : l'éditeur s'est ouvert, attendu aucun effet");
         Exiger(rtb.Text == document, $"Clic false : Text relu « {rtb.Text} », attendu inchangé");
+        ChronoAudit("Clic false");
 
         // Passage à false pendant l'édition souris : confirmation.
         rtb.MarkdownBlockEditingEnabled = true;
@@ -949,6 +971,7 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
             Exiger(rtb.Text.Contains("Paragraphe confirmé au clic."),
                 $"Passage à false : Text relu « {rtb.Text} », attendu édition confirmée appliquée");
         }
+        ChronoAudit("Passage a false (confirmation)");
 
         // Clic dans l'interligne entre deux blocs (re-vérification
         // cce4f8a) : la position accrochée tombe sur une frontière
@@ -985,6 +1008,7 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
             }
         }
 
+        ChronoAudit("Clic interligne");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }

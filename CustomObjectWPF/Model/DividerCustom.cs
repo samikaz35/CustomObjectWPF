@@ -446,7 +446,7 @@ public class DividerCustom : Separator
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     private CornerRadius EffectiveTextCornerRadius() =>
@@ -532,7 +532,7 @@ public class DividerCustom : Separator
             nameof(Spacing),
             typeof(WPF.Thickness),
             typeof(DividerCustom),
-            new PropertyMetadata(new WPF.Thickness(8), OnVisualPropertyChanged));
+            new PropertyMetadata(new WPF.Thickness(8), OnVisualPropertyChanged, CoerceSpacing));
 
     /// <summary>La marge autour du séparateur (l'espace vide entre le trait et ce qui l'entoure).</summary>
     [Category("Disposition")]
@@ -928,9 +928,24 @@ public class DividerCustom : Separator
 
     // Composante de marge assainie (v58, W8) : non finie -> 8,
     // le défaut de Spacing. Une marge NaN / infinie casse la
-    // mesure WPF.
+    // mesure WPF. Fini borné à ±1 000 000 (fuzz équipe 4,
+    // 2026-12-06 : 1e308 des deux côtés donnait un DesiredSize
+    // +Infini rejeté par Measure — même politique que
+    // BornesSecurite.MargeFinie, repli 8 conservé).
     private static double ComposanteMarge(double valeur) =>
-        double.IsFinite(valeur) ? valeur : 8.0;
+        double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 8.0;
+
+    // Coercition Spacing (fuzz équipe 4) : la valeur EFFECTIVE
+    // est bornée par ComposanteMarge, comme la marge rendue —
+    // avant, Spacing relu valait 1e308 pendant que le rendu
+    // bornait en silence.
+    private static object CoerceSpacing(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not WPF.Thickness marge) return baseValue;
+        return new WPF.Thickness(
+            ComposanteMarge(marge.Left), ComposanteMarge(marge.Top),
+            ComposanteMarge(marge.Right), ComposanteMarge(marge.Bottom));
+    }
 
     // Marge intérieure effective de la pastille (v53, P4 :
     // TextPadding supprimé, la marge est maintenant toujours

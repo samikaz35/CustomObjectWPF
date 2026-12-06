@@ -336,7 +336,7 @@ public class NumericUpDownCustom : Control
     // Math.Max(0, NaN) vaut NaN.
     internal static double AssainirEspacement(double valeur)
     {
-        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : valeur;
+        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : Math.Min(valeur, 10000);
     }
 
     private static object CoerceCornerRadius(DependencyObject d, object baseValue)
@@ -501,7 +501,13 @@ public class NumericUpDownCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
     #endregion
 
@@ -1070,9 +1076,14 @@ public class NumericUpDownCustom : Control
         // parse réussi mais non fini (« 1e999 ») ne déclenche
         // pas le repli : non fini aussi en invariant, le garde
         // IsFinite le refuse.
-        bool analyse = double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed);
+        // Chiffres natifs (équipe 3, 2026-12-06) : un nombre
+        // tapé en chiffres arabo-indiens (ar-EG) ou persans
+        // (fa-IR) était rejeté par les deux parseurs.
+        string texteAnalyse = BornesSecurite.NormaliserChiffresNatifs(
+            _valueBox.Text, CultureInfo.CurrentCulture);
+        bool analyse = double.TryParse(texteAnalyse, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out double parsed);
         if (!analyse)
-            analyse = double.TryParse(_valueBox.Text, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out parsed);
+            analyse = double.TryParse(texteAnalyse, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out parsed);
         if (analyse && double.IsFinite(parsed))
         {
             // SetCurrentValue : la saisie met à jour la source d'un
@@ -1228,6 +1239,7 @@ public class NumericUpDownCustom : Control
         {
             _valueBox.LostFocus -= ValueBox_LostFocus;
             _valueBox.RemoveHandler(Keyboard.KeyDownEvent, new KeyEventHandler(ValueBox_KeyDown));
+            CollageTextePlain.Retirer(_valueBox);
         }
         if (_upButton != null) _upButton.Click -= UpButton_Click;
         if (_downButton != null) _downButton.Click -= DownButton_Click;
@@ -1255,6 +1267,9 @@ public class NumericUpDownCustom : Control
             // traités ; le déplacement de curseur d'un champ
             // monoligne est sans effet visible.
             _valueBox.AddHandler(Keyboard.KeyDownEvent, new KeyEventHandler(ValueBox_KeyDown), true);
+            // Dépôt hostile (équipe 3, 2026-12-06) : sonde
+            // PreviewDrop partagée (CollageTextePlain).
+            CollageTextePlain.ProtegerDepot(_valueBox);
             // Accessibilité (audit 2026-12-05) : le focus clavier
             // vit sur le champ interne, donc le lecteur d'écran
             // annonce SON peer — sans relais, le nom posé sur le
@@ -1751,6 +1766,9 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
         // doit marcher par UIA comme au clavier).
         // « NaN » / « Infinity » se parsent mais sont
         // refusés : non finis.
+        // Chiffres natifs (équipe 3) : même normalisation
+        // que la frappe (CommitText).
+        value = BornesSecurite.NormaliserChiffresNatifs(value, CultureInfo.CurrentCulture);
         if ((!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
              && !double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed))
             || !double.IsFinite(parsed))

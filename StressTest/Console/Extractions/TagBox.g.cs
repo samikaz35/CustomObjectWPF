@@ -15,7 +15,7 @@
 // Extrait de TagBoxCustom.cs:2232 le 2026-12-06 — adaptations : corps UI AddTagsFromTextCore (TPL-10, même principe que TryAddTag) : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages.
 // Extrait de TagBoxCustom.cs:2360 le 2026-12-06 — adaptations : corps UI RemoveTagCore (TPL-10, même principe que TryAddTag) + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
 // Extrait de TagBoxCustom.cs:394 le 2026-12-06 — adaptations : verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).
-// Extrait de TagBoxCustom.cs:3760 le 2026-12-06 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
+// Extrait de TagBoxCustom.cs:3774 le 2026-12-06 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
 // Extrait de TagBoxCustom.cs:277 le 2026-12-06 — adaptations : plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.
 // Extrait de TagBoxCustom.cs:283 le 2026-12-06 — adaptations : verbatim sauf visibilité (watermark plafonné, v59 lot 3B).
 

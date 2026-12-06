@@ -1,10 +1,10 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de HelpersInternes.cs:498 le 2026-12-06 — adaptations : plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.
-// Extrait de HelpersInternes.cs:532 le 2026-12-06 — adaptations : verbatim sauf visibilité (garde anti-bombe de décompression).
-// Extrait de HelpersInternes.cs:549 le 2026-12-06 — adaptations : verbatim sauf visibilité (teinte en place à stride, décision 20 : remplit le backbuffer sans copie intermédiaire).
-// Extrait de HelpersInternes.cs:576 le 2026-12-06 — adaptations : verbatim sauf visibilité (enveloppe serrée de TeinterLignes, même boucle que les anciens sites).
-// Extrait de HelpersInternes.cs:589 le 2026-12-06 — adaptations : verbatim sauf visibilité (scan monochrome à stride, décision 20).
-// Extrait de HelpersInternes.cs:621 le 2026-12-06 — adaptations : verbatim sauf visibilité (enveloppe serrée de EstMonochromeLignes, même verdict que l'ancien scan Button).
+// Extrait de HelpersInternes.cs:529 le 2026-12-06 — adaptations : plafond de pixels teintés (v59, lot 2C : 4 Mpx), verbatim sauf visibilité.
+// Extrait de HelpersInternes.cs:563 le 2026-12-06 — adaptations : verbatim sauf visibilité (garde anti-bombe de décompression).
+// Extrait de HelpersInternes.cs:580 le 2026-12-06 — adaptations : verbatim sauf visibilité (teinte en place à stride, décision 20 : remplit le backbuffer sans copie intermédiaire).
+// Extrait de HelpersInternes.cs:607 le 2026-12-06 — adaptations : verbatim sauf visibilité (enveloppe serrée de TeinterLignes, même boucle que les anciens sites).
+// Extrait de HelpersInternes.cs:620 le 2026-12-06 — adaptations : verbatim sauf visibilité (scan monochrome à stride, décision 20).
+// Extrait de HelpersInternes.cs:652 le 2026-12-06 — adaptations : verbatim sauf visibilité (enveloppe serrée de EstMonochromeLignes, même verdict que l'ancien scan Button).
 
 #nullable enable
 

@@ -167,7 +167,17 @@ public class DatePickerCustom : Control
             nameof(Watermark),
             typeof(string),
             typeof(DatePickerCustom),
-            new PropertyMetadata(string.Empty, OnWatermarkChanged));
+            new PropertyMetadata(string.Empty, OnWatermarkChanged, CoerceWatermark));
+    // Coercition Watermark (fuzz équipe 4, 2026-12-06) :
+    // harmonisée avec PasswordBox/FilePicker/TagBox — un
+    // watermark géant (1M de caractères) partait en mesure de
+    // TextBlock à chaque layout. Troncature à 256 sans couper
+    // une paire de surrogates ; null préservé.
+    private static object CoerceWatermark(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string texte || texte.Length <= 256) return baseValue;
+        return texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+    }
 
     /// <summary>
     /// Couleur du Watermark. Défaut : gris #FF808080.
@@ -366,7 +376,13 @@ public class DatePickerCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(DatePickerCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
 
     /// <summary>
@@ -1246,6 +1262,10 @@ public class DatePickerCustom : Control
             date = default;
             return false;
         }
+        // Chiffres natifs (équipe 3, 2026-12-06) : une date
+        // tapée en chiffres arabo-indiens (ar-EG) ou persans
+        // (fa-IR) était rejetée par tous les parseurs .NET.
+        text = BornesSecurite.NormaliserChiffresNatifs(text, CultureAnalyse());
         string format = string.IsNullOrEmpty(DateFormat) ? "dd/MM/yyyy" : DateFormat;
         try
         {
@@ -1478,6 +1498,7 @@ public class DatePickerCustom : Control
             _dateTextBox.LostFocus -= OnTextBoxLostFocus;
             _dateTextBox.KeyDown -= OnTextBoxKeyDown;
             _dateTextBox.TextChanged -= OnTextBoxTextChanged;
+            CollageTextePlain.Retirer(_dateTextBox);
         }
 
         // Parties du template XAML (v59, lot 5A) : contrat
@@ -1514,6 +1535,9 @@ public class DatePickerCustom : Control
             _dateTextBox.LostFocus += OnTextBoxLostFocus;
             _dateTextBox.KeyDown += OnTextBoxKeyDown;
             _dateTextBox.TextChanged += OnTextBoxTextChanged;
+            // Dépôt hostile (équipe 3, 2026-12-06) : sonde
+            // PreviewDrop partagée (CollageTextePlain).
+            CollageTextePlain.ProtegerDepot(_dateTextBox);
         }
         if (_calendarPopup != null) _calendarPopup.PlacementTarget = this;
         if (_dropBorder != null) _dropBorder.SizeChanged += DropBorder_SizeChanged;
@@ -1828,6 +1852,21 @@ public class DatePickerCustom : Control
         SyncText();
     }
 
+    // Arrêt Tab unique (équipe 3, 2026-12-06) : le contrôle
+    // est le seul arrêt (champ IsTabStop faux, bouton
+    // calendrier non focalisable dans le template) ; le
+    // focus est transféré au champ pour taper tout de suite
+    // (même patron que NumericUpDownCustom). Avant : trois
+    // arrêts et la frappe au premier ne faisait rien.
+    /// <summary>OnGotFocus(RoutedEventArgs).</summary>
+    protected override void OnGotFocus(RoutedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (e.OriginalSource == this
+            && _dateTextBox != null && !_dateTextBox.IsKeyboardFocused)
+            _dateTextBox.Focus();
+    }
+
     // Date tapée : validée quand on quitte le champ (voir CommitText).
     private void OnTextBoxLostFocus(object sender, RoutedEventArgs e)
     {
@@ -1851,6 +1890,17 @@ public class DatePickerCustom : Control
         if (e.Key == Key.Escape && IsDropDownOpen)
         {
             SetCurrentValue(IsDropDownOpenProperty, false);
+            e.Handled = true;
+            return;
+        }
+        // F4 : bascule le calendrier (équipe 3, 2026-12-06,
+        // parité de base) — le bouton calendrier n'est plus
+        // un arrêt Tab, F4 et Alt+Bas sont les ouvertures
+        // clavier.
+        if (e.Key == Key.F4
+            && (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
+        {
+            SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
             e.Handled = true;
             return;
         }

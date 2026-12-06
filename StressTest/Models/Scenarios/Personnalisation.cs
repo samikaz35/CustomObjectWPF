@@ -552,8 +552,28 @@ public sealed class Perso07FenetreMinuscule : ScenarioBase
         "Les 31 contrôles dans une fenêtre 200×150 défilante, puis redimensionnée à 120×90 : " +
         "tous chargés, aucun crash de layout.";
 
+    // Audit SeuilLentMs 2026-12-06 (partie B) : seuil par défaut
+    // conservé et explicité. Lent au journal 20261206-084834 :
+    // 2 362 ms. Horodatages du journal : Show + premier layout
+    // des 31 contrôles ~2 590 ms (création de la fenêtre neuve,
+    // instanciation des 31 templates — coût one-time), puis
+    // redimensionnement 120×90 ~130 ms. Dominant = premier
+    // layout ; chronos ci-dessous pour le confirmer au
+    // prochain run. Aucun recalage sans cette mesure.
+    public override long SeuilLentMs => 2000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         FrameworkElement[] controles =
         {
@@ -610,6 +630,7 @@ public sealed class Perso07FenetreMinuscule : ScenarioBase
             ctx.Journal($"Fenêtre 200×150 : {charges}/{controles.Length} contrôles chargés, fenêtre {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0}.");
             ctx.Verifier(charges == controles.Length,
                 $"Tous les contrôles doivent être chargés : {charges}/{controles.Length}.");
+            ChronoAudit("Show + layout 200x150 (31 controles)");
 
             fenetre.Width = 120;
             fenetre.Height = 90;
@@ -618,6 +639,7 @@ public sealed class Perso07FenetreMinuscule : ScenarioBase
             foreach (FrameworkElement c in controles)
                 ctx.Verifier(double.IsFinite(c.ActualWidth) && double.IsFinite(c.ActualHeight),
                     $"{c.GetType().Name} : dimensions incohérentes dans la fenêtre minuscule.");
+            ChronoAudit("Redimensionnement 120x90");
         }
         finally
         {
@@ -725,8 +747,28 @@ public sealed class Perso09FocusPopups : ScenarioBase
         "Popups ouverts : le focus entre proprement ; Échap (ou fermeture) rend le focus au contrôle d'origine ; " +
         "après confirmation d'un choix, le focus reste cohérent (Keyboard.FocusedElement vérifié).";
 
+    // Audit SeuilLentMs 2026-12-06 (partie B) : seuil par défaut
+    // conservé et explicité. Lent au journal 20261206-084834 :
+    // 2 203 ms. Horodatages : activation de la fenêtre du
+    // harnais ~1 070 ms (one-time), cycles ComboBox ~800 ms
+    // (3 ouvertures), DatePicker ~550 ms (premier Calendar),
+    // ColorPicker ~190 ms. Dominant = coûts one-time
+    // d'activation/premiers popups ; chronos par contrôle
+    // ci-dessous pour le confirmer au prochain run.
+    public override long SeuilLentMs => 2000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         var combo = new ComboBoxCustom { Width = 240, ItemsSource = new[] { "Un", "Deux", "Trois" }, SelectedIndex = 0 };
         var date = new DatePickerCustom { Width = 240, SelectedDate = new DateTime(2025, 3, 15) };
@@ -778,6 +820,8 @@ public sealed class Perso09FocusPopups : ScenarioBase
         ctx.Verifier(PersoAide.FocusActuel != null && PersoAide.EstAncetre(combo, PersoAide.FocusActuel),
             $"Fermeture avec focus orphelin : le focus devrait revenir dans le ComboBox, obtenu {PersoAide.DecrireFocus()}.");
 
+        ChronoAudit("ComboBox (Echap, confirmation, focus orphelin)");
+
         // --- DatePicker ---
         date.IsDropDownOpen = true;
         await ctx.PomperAsync();
@@ -795,6 +839,8 @@ public sealed class Perso09FocusPopups : ScenarioBase
         ctx.Verifier(date.SelectedDate == new DateTime(2025, 3, 15),
             "Échap ne doit pas changer la date sélectionnée.");
 
+        ChronoAudit("DatePicker");
+
         // --- ColorPicker ---
         couleur.IsDropDownOpen = true;
         await ctx.PomperAsync();
@@ -809,6 +855,7 @@ public sealed class Perso09FocusPopups : ScenarioBase
         ctx.Verifier(!couleur.IsDropDownOpen, "Le ColorPicker doit se refermer.");
         ctx.Verifier(PersoAide.FocusActuel != null && PersoAide.EstAncetre(couleur, PersoAide.FocusActuel),
             $"Après fermeture du ColorPicker, le focus devrait revenir dans le contrôle, obtenu {PersoAide.DecrireFocus()}.");
+        ChronoAudit("ColorPicker");
     }
 }
 
@@ -1318,6 +1365,245 @@ public sealed class ThmThemesFournis : ScenarioBase
         finally
         {
             ThemeManager.ThemeChanged -= Compter;
+            ThemeManager.ApplyTheme("Dark");
+        }
+    }
+}
+
+
+// =====================================================================
+// THM-02 — HORM-08 adverse (re-vérification 2026-12-06) : rafale de
+// bascules, casse canonique, réparation du slot après retrait
+// manuel, clé étrangère à clé Type, BeginInit consommateur,
+// ApplyTheme depuis SizeChanged, réentrance ThemeChanged, handler
+// fautif, StaticResource figée vs DynamicResource, mutation d'un
+// thème enregistré, clone actif retiré du registre.
+// =====================================================================
+public sealed class Thm02Horm08Adverse : ScenarioBase
+{
+    public override string Id => "THM-02";
+    public override string Groupe => "Personnalisation";
+    public override string Titre => "HORM-08 adverse : rafale, slot, réentrance, handlers fautifs";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "100 bascules alternées (slot unique, compte de fusionnés stable, sonde DynamicResource suit) ; " +
+        "casse canonique et refus propres (inconnu/null) ; retrait manuel du dictionnaire de thème puis " +
+        "réparation à la bascule suivante ; clé étrangère à clé Type recopiée ; ApplyTheme pendant un " +
+        "BeginInit consommateur (pas de throw, vague à son EndInit) ; ApplyTheme depuis SizeChanged ; " +
+        "réentrance ThemeChanged (même thème = no-op, autre thème = file, ordre observé) ; handler qui " +
+        "lève (les autres reçoivent, état cohérent) ; lecture unique type StaticResource figée contre " +
+        "sonde DynamicResource ; mutation d'un thème enregistré sans effet avant réapplication ; clone " +
+        "actif non éjecté par UnregisterTheme. Seuil Lent 30 s : les coûts dominants sont les pompes " +
+        "après chaque phase (invalidations de ressources sur la zone du harnais), pas les bascules " +
+        "elles-mêmes (remplacement en bloc O(1) vague) ; un dépassement franc signalerait des vagues " +
+        "multiples ou une boucle de réentrance non bornée.";
+
+    // Audit 2026-12-06 : le seuil (30 s, justifié dans la
+    // description par les pompes) égalait le Timeout par
+    // défaut (30 s) — le verdict Lent était inatteignable,
+    // tout dépassement devenait un Gel. Timeout porté à
+    // 90 s (seuil + marge de pompes).
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    public override long SeuilLentMs => 30000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var ressources = Application.Current.Resources;
+        var sonde = new Border { Width = 4, Height = 4 };
+        sonde.SetResourceReference(Border.BackgroundProperty, ThemeManager.AccentKey);
+        ctx.Zone.Children.Add(sonde);
+        var handlers = new List<EventHandler<ThemeChangedEventArgs>>();
+        void Abonner(EventHandler<ThemeChangedEventArgs> h)
+        {
+            handlers.Add(h);
+            ThemeManager.ThemeChanged += h;
+        }
+        Color AccentSonde() => (sonde.Background as SolidColorBrush)?.Color ?? Colors.Transparent;
+        Color AccentTheme(string nom) => ((SolidColorBrush)ThemeManager.Themes[nom].Accent).Color;
+        try
+        {
+            // ---- Rafale 100 + casse canonique + refus ----
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            int fusionnesAvant = ressources.MergedDictionaries.Count;
+            int evenements = 0;
+            Abonner((_, _) => evenements++);
+            for (int i = 0; i < 100; i++)
+                ThemeManager.ApplyTheme(i % 2 == 0 ? "Light" : "Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(100, evenements, "rafale 100 : ThemeChanged par bascule");
+            ctx.VerifierEgal(fusionnesAvant, ressources.MergedDictionaries.Count,
+                "rafale 100 : nombre de dictionnaires fusionnés stable (slot unique, aucune fuite)");
+            ctx.VerifierEgal("Dark", ThemeManager.CurrentName, "rafale 100 : thème final");
+            ctx.VerifierEgal(AccentTheme("Dark"), AccentSonde(), "rafale 100 : sonde DynamicResource suit");
+            ctx.Verifier(ThemeManager.ApplyTheme("dArK"), "ApplyTheme insensible à la casse");
+            ctx.VerifierEgal("Dark", ThemeManager.CurrentName, "CurrentName canonique (casse du registre)");
+            ctx.Verifier(!ThemeManager.ApplyTheme("Thm02Inexistant"), "thème inconnu : faux");
+            ctx.Verifier(!ThemeManager.ApplyTheme((string)null!), "nom null : faux sans exception");
+            ctx.VerifierEgal("Dark", ThemeManager.CurrentName, "refus propres : thème inchangé");
+            ctx.Journal("THM-02 : rafale 100, casse canonique, refus propres OK.");
+
+            // ---- Réparation du slot après retrait manuel ----
+            ResourceDictionary? dictTheme = ressources.MergedDictionaries
+                .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+            ctx.Verifier(dictTheme != null, "dictionnaire de thème introuvable avant retrait manuel");
+            ressources.MergedDictionaries.Remove(dictTheme!);
+            ctx.Verifier(Application.Current.TryFindResource(ThemeManager.BackgroundKey) == null,
+                "après retrait manuel : ThemeBackground ne se résout plus (slot cassé par le consommateur)");
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(fusionnesAvant, ressources.MergedDictionaries.Count,
+                "réparation du slot : dictionnaire reposé (compte restauré)");
+            ctx.Verifier(Application.Current.TryFindResource(ThemeManager.BackgroundKey) is Brush,
+                "réparation du slot : ThemeBackground se résout de nouveau");
+            ctx.VerifierEgal(AccentTheme("Dark"), AccentSonde(), "réparation du slot : sonde suit");
+            ctx.Journal("THM-02 : slot réparé après retrait manuel.");
+
+            // ---- Clé étrangère à clé Type dans le dictionnaire de thème ----
+            dictTheme = ressources.MergedDictionaries
+                .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+            // Valeur Brush sous clé Type (pas un Style : aucun
+            // style implicite parasite dans le harnais, la
+            // recopie tout-type-de-clé est prouvée pareil).
+            dictTheme![typeof(Border)] = Brushes.Magenta;
+            ThemeManager.ApplyTheme("Light");
+            ctx.Verifier(ReferenceEquals(Brushes.Magenta, Application.Current.TryFindResource(typeof(Border))),
+                "clé étrangère à clé Type perdue à la bascule (recopie tout type de clé)");
+            ThemeManager.ApplyTheme("Dark");
+            ctx.Journal("THM-02 : clé étrangère Type recopiée.");
+
+            // ---- BeginInit consommateur en cours ----
+            ressources.BeginInit();
+            try
+            {
+                ThemeManager.ApplyTheme("Green");
+                var fondPendant = Application.Current.TryFindResource(ThemeManager.BackgroundKey) as SolidColorBrush;
+                ctx.Verifier(fondPendant != null && fondPendant.Color == ((SolidColorBrush)ThemeManager.Green.Background).Color,
+                    "BeginInit consommateur : la valeur est posée pendant la transaction");
+            }
+            finally
+            {
+                ressources.EndInit();
+            }
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(AccentTheme("Green"), AccentSonde(),
+                "BeginInit consommateur : la vague part à son EndInit, sonde à jour");
+            ctx.Journal("THM-02 : ApplyTheme pendant BeginInit consommateur sans throw.");
+
+            // ---- ApplyTheme depuis SizeChanged ----
+            var temoinLayout = new Border { Width = 10, Height = 10 };
+            bool basculeFaite = false;
+            SizeChangedEventHandler surTaille = null!;
+            surTaille = (_, _) =>
+            {
+                if (basculeFaite) return;
+                basculeFaite = true;
+                temoinLayout.SizeChanged -= surTaille;
+                ThemeManager.ApplyTheme("Sunset");
+            };
+            temoinLayout.SizeChanged += surTaille;
+            ctx.Zone.Children.Add(temoinLayout);
+            await ctx.PomperAsync();
+            temoinLayout.Width = 40;
+            await ctx.PomperAsync();
+            ctx.Verifier(basculeFaite, "SizeChanged : le handler n'a pas tourné");
+            ctx.VerifierEgal("Sunset", ThemeManager.CurrentName, "ApplyTheme depuis SizeChanged appliqué");
+            ctx.VerifierEgal(AccentTheme("Sunset"), AccentSonde(), "SizeChanged : sonde suit, layout stable");
+            ctx.Zone.Children.Remove(temoinLayout);
+            ctx.Journal("THM-02 : ApplyTheme depuis SizeChanged sans crash ni boucle.");
+
+            // ---- Réentrance ThemeChanged ----
+            int evenementsReentrants = 0;
+            Abonner((_, e) =>
+            {
+                evenementsReentrants++;
+                ThemeManager.ApplyTheme(e.Name ?? "Dark");
+            });
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(1, evenementsReentrants,
+                "réentrance même thème : un seul événement (no-op, pas de récursion)");
+            var journalOrdre = new List<string>();
+            bool rebascule = false;
+            Abonner((_, e) =>
+            {
+                if (!rebascule && e.Name == "Dark")
+                {
+                    rebascule = true;
+                    ThemeManager.ApplyTheme("Green");
+                }
+            });
+            Abonner((_, e) => journalOrdre.Add($"{e.Name}:Current={ThemeManager.CurrentName}"));
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("Green", ThemeManager.CurrentName, "réentrance autre thème : Green finit appliqué");
+            ctx.VerifierEgal("Dark:Current=Dark", journalOrdre[0],
+                "réentrance : l'observateur voit Dark avant l'application de Green (file)");
+            ctx.VerifierEgal("Green:Current=Green", journalOrdre[1],
+                "réentrance : Green annoncé après Dark");
+            ctx.Journal("THM-02 : réentrance en file, ordre prouvé.");
+
+            // ---- Handler qui lève ----
+            foreach (var h in handlers) ThemeManager.ThemeChanged -= h;
+            handlers.Clear();
+            int secondRecu = 0;
+            Abonner((_, _) => throw new InvalidOperationException("handler fautif THM-02"));
+            Abonner((_, _) => secondRecu++);
+            bool leve = false;
+            try { ThemeManager.ApplyTheme("Light"); }
+            catch (InvalidOperationException) { leve = true; }
+            await ctx.PomperAsync();
+            ctx.Verifier(leve, "handler fautif : l'exception remonte à l'appelant");
+            ctx.VerifierEgal(1, secondRecu, "handler fautif : le second handler reçoit quand même");
+            ctx.VerifierEgal("Light", ThemeManager.CurrentName, "handler fautif : état cohérent");
+            ctx.VerifierEgal(AccentTheme("Light"), AccentSonde(), "handler fautif : ressources installées");
+            foreach (var h in handlers) ThemeManager.ThemeChanged -= h;
+            handlers.Clear();
+            ctx.Journal("THM-02 : handler fautif isolé, état cohérent.");
+
+            // ---- Lecture unique (StaticResource) figée vs DynamicResource ----
+            var figee = new Border { Width = 4, Height = 4 };
+            figee.Background = (Brush)Application.Current.FindResource(ThemeManager.AccentKey);
+            ctx.Zone.Children.Add(figee);
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(AccentTheme("Light"), (figee.Background as SolidColorBrush)?.Color ?? Colors.Transparent,
+                "lecture unique type StaticResource : valeur figée à la résolution");
+            ctx.VerifierEgal(AccentTheme("Dark"), AccentSonde(), "DynamicResource : suit la bascule");
+            ctx.Zone.Children.Remove(figee);
+            ctx.Journal("THM-02 : StaticResource figée, DynamicResource suit (contrat documenté).");
+
+            // ---- Mutation d'un thème enregistré + clone actif ----
+            Theme tMut = ThemeManager.CloneTheme("Dark")!;
+            tMut.Accent = Brushes.Magenta;
+            ThemeManager.RegisterTheme("Thm02Mut", tMut);
+            ThemeManager.ApplyTheme("Thm02Mut");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Colors.Magenta, AccentSonde(), "thème muté : accent Magenta appliqué");
+            tMut.Accent = Brushes.Orange;
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Colors.Magenta, AccentSonde(),
+                "muter le thème enregistré en place ne met pas les ressources à jour avant réapplication");
+            ThemeManager.ApplyTheme("Thm02Mut");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Colors.Orange, AccentSonde(), "réapplication : la mutation prend effet");
+            Theme cloneActif = ThemeManager.CloneTheme("Thm02Mut")!;
+            ThemeManager.ApplyTheme(cloneActif);
+            await ctx.PomperAsync();
+            ctx.Verifier(ThemeManager.UnregisterTheme("Thm02Mut"), "retrait du nom enregistré");
+            ctx.Verifier(ReferenceEquals(cloneActif, ThemeManager.Current),
+                "clone actif non éjecté par le retrait du nom (instance différente du registre)");
+            ctx.VerifierEgal(Colors.Orange, AccentSonde(), "clone actif : ressources toujours en place");
+            ctx.Journal("THM-02 : mutation + clone actif OK.");
+        }
+        finally
+        {
+            foreach (var h in handlers) ThemeManager.ThemeChanged -= h;
+            ctx.Zone.Children.Remove(sonde);
+            ResourceDictionary? dictFinal = ressources.MergedDictionaries
+                .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+            dictFinal?.Remove(typeof(Border));
+            ThemeManager.UnregisterTheme("Thm02Mut");
             ThemeManager.ApplyTheme("Dark");
         }
     }

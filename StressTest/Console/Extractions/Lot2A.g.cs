@@ -15,21 +15,29 @@
 // Extrait de Securite.cs:68 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:77 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:90 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:157 le 2026-12-06 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
 // Extrait de Securite.cs:109 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:123 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:143 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:159 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:176 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
-// Extrait de Securite.cs:184 le 2026-12-06 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
-// Extrait de Securite.cs:196 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
-// Extrait de Securite.cs:240 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:259 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:299 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:315 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:332 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
+// Extrait de Securite.cs:340 le 2026-12-06 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
+// Extrait de Securite.cs:352 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
+// Extrait de Securite.cs:396 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:415 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:210 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:222 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:233 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:252 le 2026-12-06 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
+// Extrait de Securite.cs:287 le 2026-12-06 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
+// Extrait de Securite.cs:296 le 2026-12-06 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
 
 #nullable enable
 
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Globalization;
 
 namespace StressConsole.Extractions;
 
@@ -382,6 +390,49 @@ public static class BornesExtrait
         }
         return segments <= MaxSegmentsChemin;
     }
+    public static string NormaliserChiffresNatifs(string? texte, CultureInfo culture)
+    {
+        if (string.IsNullOrEmpty(texte)) return texte ?? string.Empty;
+        string[] natifs = culture.NumberFormat.NativeDigits;
+        bool aNatif = false;
+        foreach (char c in texte)
+        {
+            if ((c >= '\u0660' && c <= '\u0669') || (c >= '\u06F0' && c <= '\u06F9'))
+            {
+                aNatif = true;
+                break;
+            }
+            for (int d = 0; d < natifs.Length; d++)
+            {
+                if (natifs[d].Length == 1 && c == natifs[d][0] && c != (char)('0' + d))
+                {
+                    aNatif = true;
+                    break;
+                }
+            }
+            if (aNatif) break;
+        }
+        if (!aNatif) return texte;
+        char[] copie = texte.ToCharArray();
+        for (int i = 0; i < copie.Length; i++)
+        {
+            char c = copie[i];
+            if (c >= '\u0660' && c <= '\u0669') copie[i] = (char)('0' + (c - '\u0660'));
+            else if (c >= '\u06F0' && c <= '\u06F9') copie[i] = (char)('0' + (c - '\u06F0'));
+            else
+            {
+                for (int d = 0; d < natifs.Length; d++)
+                {
+                    if (natifs[d].Length == 1 && c == natifs[d][0])
+                    {
+                        copie[i] = (char)('0' + d);
+                        break;
+                    }
+                }
+            }
+        }
+        return new string(copie);
+    }
     public static string? FormatBorne(string? format, string defaut)
     {
         return format != null && format.Length > MaxLongueurFormat ? defaut : format;
@@ -431,4 +482,48 @@ public static class BornesExtrait
     {
         if (cache.Count >= seuil) cache.Clear();
     }
+    public static bool EgauxCulture(string? a, string? b, CultureInfo culture)
+    {
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        if (a == null || b == null) return false;
+        return culture.CompareInfo.Compare(a, b, CompareOptions.IgnoreCase) == 0;
+    }
+    public static bool ContientCulture(string texte, string filtre, CultureInfo culture)
+    {
+        if (filtre.Length == 0) return true;
+        if (texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        return culture.CompareInfo.IndexOf(texte, filtre, CompareOptions.IgnoreCase) >= 0;
+    }
+    public static bool CommenceParCulture(string texte, string prefixe, CultureInfo culture)
+    {
+        if (prefixe.Length == 0) return true;
+        if (texte.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase)) return true;
+        return culture.CompareInfo.IsPrefix(texte, prefixe, CompareOptions.IgnoreCase);
+    }
+    public static long DimensionsDibPx(byte[] octets)
+    {
+        if (octets.Length < 12) return -1;
+        long tailleEntete = (long)octets[0] | ((long)octets[1] << 8)
+            | ((long)octets[2] << 16) | ((long)octets[3] << 24);
+        long largeur, hauteur;
+        if (tailleEntete >= 40)
+        {
+            largeur = (int)((long)octets[4] | ((long)octets[5] << 8)
+                | ((long)octets[6] << 16) | ((long)octets[7] << 24));
+            hauteur = (int)((long)octets[8] | ((long)octets[9] << 8)
+                | ((long)octets[10] << 16) | ((long)octets[11] << 24));
+            if (hauteur < 0) hauteur = -hauteur;
+        }
+        else if (tailleEntete == 12)
+        {
+            largeur = octets[4] | (octets[5] << 8);
+            hauteur = octets[6] | (octets[7] << 8);
+        }
+        else return -1;
+        return largeur > 0 && hauteur > 0 ? largeur * hauteur : -1;
+    }
+    public static double EcartDip(double ecartPx, double echelle)
+        => ecartPx / (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
+    public static double AttenduPopupPx(double positionPx, double ecartDip, double echelle)
+        => positionPx + ecartDip * (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
 }

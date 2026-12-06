@@ -565,7 +565,7 @@ public class ListBoxCustom : Controls.ListBox
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     /// <summary>
@@ -1202,8 +1202,16 @@ public class ListBoxCustom : Controls.ListBox
     // vide ou fait d'espaces (un champ vidé dans le générateur
     // pose "" — avant la v58, "" créait un Binding sur l'item
     // entier et chaque pastille montrait le ToString de l'item).
-    private string? CheminBadgeNormalise() =>
-        string.IsNullOrWhiteSpace(ItemBadgeTextPath) ? null : ItemBadgeTextPath.Trim();
+    private string? CheminBadgeNormalise()
+    {
+        if (string.IsNullOrWhiteSpace(ItemBadgeTextPath)) return null;
+        string chemin = ItemBadgeTextPath.Trim();
+        // CheminValide (fuzz équipe 4) : un chemin géant (1M de
+        // caractères, 64 segments) était parsé en PropertyPath
+        // par conteneur et résolu en O(segments) — même borne
+        // que les chemins d'affichage des contrôles frères.
+        return BornesSecurite.CheminValide(chemin) ? chemin : null;
+    }
 
     // Résolution directe d'un chemin sur un item (v58) : sert de
     // filet quand le Binding n'a pas encore produit de valeur
@@ -1220,6 +1228,7 @@ public class ListBoxCustom : Controls.ListBox
         if (source == null) return false;
         if (string.IsNullOrWhiteSpace(chemin)) return false;
         string p = chemin.Trim();
+        if (!BornesSecurite.CheminValide(p)) return false;
         if (p == ".")
         {
             valeur = source;
@@ -1845,48 +1854,36 @@ public class ListBoxCustom : Controls.ListBox
     // scrollbar, pas le reste.
     private void ListBox_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé avant tout, même WheelScrollEnabled =
+        // false (doctrine VAL-34, re-vérification adverse
+        // 2026-12-06) : le OnMouseWheel natif du ScrollViewer
+        // interne ferait MouseWheelUp en bulle (Delta non < 0 =
+        // haut, sources WPF) — un Delta 0 ne défile rien,
+        // nulle part. Un ComboBox focusé dans une ligne garde
+        // son handler bulle (handledEventsToo) : Delta 0 n'y
+        // change rien non plus.
+        if (e.Delta == 0) { e.Handled = true; return; }
         // WheelScrollEnabled = false (nouveau v59) : notre
         // interception tunnel ne fait rien, le ScrollViewer
         // interne (PART_Scroll, même valeur transmise) défile en
-        // bulle comme une ListBox WPF plain.
+        // bulle comme une ListBox WPF plain — la bulle donne
+        // alors naturellement la priorité aux défilables
+        // imbriqués, aucune déférence tunnel à faire.
         if (!WheelScrollEnabled) return;
-        // ComboBox fermé + focusé dans une ligne (nouveau v59,
-        // décision 17) : sa molette change sa sélection en bulle
-        // (parité native) — défiler aussi la liste en tunnel
-        // doublerait l'effet. On défère à son handler bulle,
-        // comme ScrollViewerCustom le fait pour la page. Même
-        // déférence pour un ComboBox WPF natif focusé.
-        if (SourceDansComboFocalise(e.OriginalSource as DependencyObject)) return;
-        // Delta = 0 avalé : le OnMouseWheel natif du ScrollViewer
-        // interne ferait MouseWheelUp en bulle (Delta non < 0 =
-        // haut, sources WPF) — un Delta 0 ne défile rien
-        // (VAL-34/VIE-06, round 2).
-        if (e.Delta == 0) { e.Handled = true; return; }
         ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(this);
         if (scroll == null) return;
+        // Déférence aux défilables imbriqués (re-vérification
+        // adverse 2026-12-06) : un viewer, une liste, un
+        // RichTextBox, un NumericUpDown à molette activée ou un
+        // ComboBox fermé + focusé (décision 17) hébergé dans une
+        // ligne consomme sa molette avant la liste — sans cette
+        // déférence, le tunnel de la liste défilait la liste
+        // par-dessus (le natif, en bulle, donne la priorité au
+        // plus profond capable ; ScrollViewerCustom arbitre
+        // déjà ainsi pour la page).
+        if (WheelScrollHelper.SourceDansDefilableInterne(
+                e.OriginalSource as DependencyObject, this, scroll, e)) return;
         WheelScrollHelper.ScrollInnerList(scroll, e);
-    }
-
-    // Remontée bornée de la source jusqu'à cette liste : vrai si
-    // un ComboBox fermé + focusé (custom activé, ou natif WPF)
-    // est rencontré avant la liste — sa molette lui appartient
-    // (changement de sélection en bulle, décision 17). Même
-    // remontée protégée que ScrollViewerCustom (non-Visual par
-    // l'arbre logique, plafond 10 000 pas).
-    private bool SourceDansComboFocalise(DependencyObject? source)
-    {
-        int pasRemontee = 0;
-        while (source != null && source != this && ++pasRemontee <= 10_000)
-        {
-            if (source is ComboBoxCustom combo)
-                return combo.IsEnabled && combo.IsKeyboardFocusWithin;
-            if (source is Controls.ComboBox comboNatif)
-                return comboNatif.IsKeyboardFocusWithin;
-            source = source is Visual || source is Media.Media3D.Visual3D
-                ? VisualTreeHelper.GetParent(source)
-                : LogicalTreeHelper.GetParent(source);
-        }
-        return false;
     }
 
     #endregion

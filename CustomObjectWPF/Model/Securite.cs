@@ -140,6 +140,162 @@ internal static class BornesSecurite
     /// plafond (0 expulsion) — les appelants passent un plafond
     /// positif ; la fonction reste honnête sur ses entrées.
     /// </summary>
+    /// <summary>
+    /// Normalise les chiffres natifs d'une culture en chiffres
+    /// ASCII 0-9 (équipe 3, 2026-12-06) : les parseurs .NET
+    /// refusent les chiffres arabo-indiens (٠-٩, ar-EG) et
+    /// étendus (۰-۹, fa-IR) alors que l'utilisateur les tape
+    /// avec son clavier — le champ affichait le nombre dans sa
+    /// culture mais rejetait sa propre frappe au commit
+    /// (prouvé en console : double.TryParse("١٢٣٤٫٥", ar-EG)
+    /// échoue, idem DateTime/int/TimeSpan). On mappe les
+    /// NativeDigits de la culture et les deux blocs arabes
+    /// avant analyse ; tout autre caractère passe inchangé.
+    /// Chaîne sans chiffre natif : rendue telle quelle (aucune
+    /// allocation). Logique pure, extraite en console.
+    /// </summary>
+    internal static string NormaliserChiffresNatifs(string? texte, CultureInfo culture)
+    {
+        if (string.IsNullOrEmpty(texte)) return texte ?? string.Empty;
+        string[] natifs = culture.NumberFormat.NativeDigits;
+        bool aNatif = false;
+        foreach (char c in texte)
+        {
+            if ((c >= '\u0660' && c <= '\u0669') || (c >= '\u06F0' && c <= '\u06F9'))
+            {
+                aNatif = true;
+                break;
+            }
+            for (int d = 0; d < natifs.Length; d++)
+            {
+                if (natifs[d].Length == 1 && c == natifs[d][0] && c != (char)('0' + d))
+                {
+                    aNatif = true;
+                    break;
+                }
+            }
+            if (aNatif) break;
+        }
+        if (!aNatif) return texte;
+        char[] copie = texte.ToCharArray();
+        for (int i = 0; i < copie.Length; i++)
+        {
+            char c = copie[i];
+            if (c >= '\u0660' && c <= '\u0669') copie[i] = (char)('0' + (c - '\u0660'));
+            else if (c >= '\u06F0' && c <= '\u06F9') copie[i] = (char)('0' + (c - '\u06F0'));
+            else
+            {
+                for (int d = 0; d < natifs.Length; d++)
+                {
+                    if (natifs[d].Length == 1 && c == natifs[d][0])
+                    {
+                        copie[i] = (char)('0' + d);
+                        break;
+                    }
+                }
+            }
+        }
+        return new string(copie);
+    }
+
+    /// <summary>
+    /// Égalité insensible à la casse selon la culture (équipe 3,
+    /// 2026-12-06) : parité TextSearch de WPF (CompareInfo de
+    /// CurrentCulture, sources WPF TextSearch.cs:311) —
+    /// OrdinalIgnoreCase refusait « I » pour « ıspanak » en
+    /// tr-TR (prouvé en console). Repli ordinal d'abord
+    /// (rapide, cas courant), comparaison culture ensuite.
+    /// Logique pure, extraite en console.
+    /// </summary>
+    internal static bool EgauxCulture(string? a, string? b, CultureInfo culture)
+    {
+        if (string.Equals(a, b, StringComparison.OrdinalIgnoreCase)) return true;
+        if (a == null || b == null) return false;
+        return culture.CompareInfo.Compare(a, b, CompareOptions.IgnoreCase) == 0;
+    }
+
+    /// <summary>
+    /// Contient insensible à la casse selon la culture (même
+    /// parité TextSearch que EgauxCulture) : ordinal d'abord,
+    /// CompareInfo.IndexOf ensuite. Logique pure, extraite.
+    /// </summary>
+    internal static bool ContientCulture(string texte, string filtre, CultureInfo culture)
+    {
+        if (filtre.Length == 0) return true;
+        if (texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0) return true;
+        return culture.CompareInfo.IndexOf(texte, filtre, CompareOptions.IgnoreCase) >= 0;
+    }
+
+    /// <summary>
+    /// Commence-par insensible à la casse selon la culture
+    /// (même parité TextSearch). Logique pure, extraite.
+    /// </summary>
+    internal static bool CommenceParCulture(string texte, string prefixe, CultureInfo culture)
+    {
+        if (prefixe.Length == 0) return true;
+        if (texte.StartsWith(prefixe, StringComparison.OrdinalIgnoreCase)) return true;
+        return culture.CompareInfo.IsPrefix(texte, prefixe, CompareOptions.IgnoreCase);
+    }
+
+    /// <summary>
+    /// Pixels d'un DIB depuis son en-tête (équipe 3,
+    /// 2026-12-06) : BITMAPINFOHEADER (largeur/hauteur int32
+    /// aux octets 4/8, hauteur négative = top-down) ou
+    /// BITMAPCOREHEADER (uint16 aux octets 4/6), sans
+    /// décodage. Arithmétique long : l'ancien Math.Abs(int)
+    /// levait OverflowException sur une hauteur int.MinValue
+    /// hostile (absorbée par les catch des appelants, mais
+    /// une sonde ne doit pas dépendre de son appelant pour
+    /// ne pas lever). -1 = en-tête illisible ou dégénéré.
+    /// Logique pure, extraite en console.
+    /// </summary>
+    internal static long DimensionsDibPx(byte[] octets)
+    {
+        if (octets.Length < 12) return -1;
+        long tailleEntete = (long)octets[0] | ((long)octets[1] << 8)
+            | ((long)octets[2] << 16) | ((long)octets[3] << 24);
+        long largeur, hauteur;
+        if (tailleEntete >= 40)
+        {
+            largeur = (int)((long)octets[4] | ((long)octets[5] << 8)
+                | ((long)octets[6] << 16) | ((long)octets[7] << 24));
+            hauteur = (int)((long)octets[8] | ((long)octets[9] << 8)
+                | ((long)octets[10] << 16) | ((long)octets[11] << 24));
+            if (hauteur < 0) hauteur = -hauteur;
+        }
+        else if (tailleEntete == 12)
+        {
+            largeur = octets[4] | (octets[5] << 8);
+            hauteur = octets[6] | (octets[7] << 8);
+        }
+        else return -1;
+        return largeur > 0 && hauteur > 0 ? largeur * hauteur : -1;
+    }
+
+    /// <summary>
+    /// Écart popup capturé en DIP depuis un écart en pixels
+    /// physiques (équipe 3, 2026-12-06) : l'écart capturé en
+    /// pixels physiques devenait faux après un changement
+    /// d'échelle DPI (fenêtre déplacée vers un écran à DPI
+    /// différent, popup ouverte) — la correction ramenait le
+    /// popup à l'ancien écart physique, décalé de la
+    /// différence d'échelle. En DIP, l'attendu se recalcule
+    /// à l'échelle courante. Échelle non finie ou &lt;= 0 :
+    /// repli 1 (même garde que CorrigerPosition). Logique
+    /// pure, extraite en console.
+    /// </summary>
+    internal static double EcartDip(double ecartPx, double echelle)
+        => ecartPx / (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
+
+    /// <summary>
+    /// Coordonnée attendue (pixels physiques) d'un popup :
+    /// position du propriétaire + écart DIP converti à
+    /// l'échelle courante (voir EcartDip). Logique pure,
+    /// extraite en console.
+    /// </summary>
+    internal static double AttenduPopupPx(double positionPx, double ecartDip, double echelle)
+        => positionPx + ecartDip * (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
+
     internal static int NombreAExpulser(int compte, int plafond)
     {
         if (plafond < 0) return 0;
@@ -414,15 +570,40 @@ internal static class CollageTextePlain
     /// </summary>
     internal static void Garder(Controls.TextBox champ, UIElement proprietaire, RoutedEvent evenementRefus)
     {
+        // Retrait avant ajout (re-vérification adverse
+        // 2026-12-06) : Garder deux fois le même champ (template
+        // réappliqué sur la même instance) empilait le handler —
+        // Champ_Pasting tournait deux fois et PasteRefused
+        // partait en double pour une seule tentative.
+        DataObject.RemovePastingHandler(champ, Champ_Pasting);
         DataObject.AddPastingHandler(champ, Champ_Pasting);
+        ProtegerDepot(champ);
         CiblesRefus.Remove(champ);
         CiblesRefus.Add(champ, new CibleRefus(proprietaire, evenementRefus));
+    }
+
+    /// <summary>
+    /// Branche la seule garde de dépôt hostile sur un champ
+    /// (équipe 3, 2026-12-06) : les champs sans événement
+    /// PasteRefused (Numeric, Date, Time, FilePicker,
+    /// ColorPicker, TagBox) reçoivent la sonde PreviewDrop
+    /// sans la garde de collage. Idempotent par champ :
+    /// RemoveHandler avant AddHandler (RA6.3).
+    /// </summary>
+    internal static void ProtegerDepot(Controls.TextBox champ)
+    {
+        champ.RemoveHandler(DragDrop.PreviewDropEvent,
+            new DragEventHandler(Champ_PreviewDrop));
+        champ.AddHandler(DragDrop.PreviewDropEvent,
+            new DragEventHandler(Champ_PreviewDrop));
     }
 
     /// <summary>Retire la garde (détachement d'une partie de template, RA6.3).</summary>
     internal static void Retirer(Controls.TextBox champ)
     {
         DataObject.RemovePastingHandler(champ, Champ_Pasting);
+        champ.RemoveHandler(DragDrop.PreviewDropEvent,
+            new DragEventHandler(Champ_PreviewDrop));
         CiblesRefus.Remove(champ);
     }
 
@@ -433,13 +614,34 @@ internal static class CollageTextePlain
     /// </summary>
     internal static void LeverRefus(Controls.TextBox champ, RefusCollage refus, bool isDragDrop)
     {
-        if (CiblesRefus.TryGetValue(champ, out CibleRefus? cible))
+        if (!CiblesRefus.TryGetValue(champ, out CibleRefus? cible)) return;
+        try
+        {
             cible.Proprietaire.RaiseEvent(new PasteRefusedEventArgs(
                 cible.Evenement, refus.Reason, refus.AttemptedLength, refus.Capacity, isDragDrop));
+        }
+        catch (Exception ex)
+        {
+            // Un handler consommateur qui lève ne doit pas casser
+            // le geste de collage en cours (re-vérification
+            // adverse 2026-12-06) : le refus est déjà appliqué
+            // (CancelCommand posé avant la levée sur tous les
+            // chemins), l'exception du handler est tracée, pas
+            // propagée dans la pile du TextEditor.
+            Trace.TraceWarning(
+                "CollageTextePlain : handler PasteRefused en exception ({0} : {1}) — refus déjà appliqué, geste terminé proprement.",
+                ex.GetType().Name, ex.Message);
+        }
     }
 
     private static void Champ_Pasting(object sender, DataObjectPastingEventArgs e)
     {
+        // Déjà annulé en amont (handler de classe consommateur,
+        // ou garde d'un ancêtre) : ne pas re-refuser —
+        // PasteRefused doit partir exactement une fois par
+        // tentative (re-vérification adverse 2026-12-06, même
+        // garde que DescendantTexte_Pasting du RichTextBox).
+        if (e.CommandCancelled) return;
         string? texte = LireTexteBrut(e.DataObject);
         if (texte == null || texte.Length > BornesSecurite.MaxCaracteresCollage)
         {
@@ -455,6 +657,45 @@ internal static class CollageTextePlain
                         : new RefusCollage(PasteRefusedReason.GlobalLimit, texte.Length, BornesSecurite.MaxCaracteresCollage),
                     e.IsDragDrop);
             }
+        }
+    }
+
+    // Sonde de dépôt hostile (équipe 3, 2026-12-06) : le
+    // Drop natif du TextEditor appelle GetPasteApplyFormat,
+    // qui lit GetDataPresent SANS garde avant de lever
+    // Pasting (sources WPF TextEditorCopyPaste.cs:185/232) —
+    // un IDataObject hostile (source de glisser du
+    // consommateur dont GetDataPresent/GetData lève)
+    // plantait l'hôte avant que notre garde Pasting puisse
+    // refuser. PreviewDrop (tunnel) passe avant le Drop
+    // natif : on sonde les lectures que le natif fera ;
+    // si elles lèvent, dépôt refusé proprement (curseur
+    // interdit, PasteRefused si le champ est gardé). Si la
+    // sonde passe, on ne touche à rien : le dépôt natif et
+    // la garde Pasting appliquent leurs plafonds comme
+    // avant. Le DragOver natif, lui, ne lit aucune donnée
+    // (TextEditorDragDrop.AllowDragDrop, sources WPF) : pas
+    // de sonde au survol.
+    private static void Champ_PreviewDrop(object sender, DragEventArgs e)
+    {
+        if (e.Data == null) return;
+        try
+        {
+            bool unicode = e.Data.GetDataPresent(DataFormats.UnicodeText);
+            bool texte = e.Data.GetDataPresent(DataFormats.Text);
+            if (unicode) _ = e.Data.GetData(DataFormats.UnicodeText);
+            else if (texte) _ = e.Data.GetData(DataFormats.Text);
+        }
+        catch (Exception)
+        {
+            Trace.TraceWarning(
+                "CollageTextePlain : dépôt refusé, l'objet de données a levé pendant la sonde.");
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            if (sender is Controls.TextBox champ)
+                LeverRefus(champ,
+                    new RefusCollage(PasteRefusedReason.FormatRefused, -1, -1),
+                    isDragDrop: true);
         }
     }
 

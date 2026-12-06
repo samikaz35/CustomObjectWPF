@@ -217,7 +217,17 @@ public class TimePickerCustom : Control
             nameof(Watermark),
             typeof(string),
             typeof(TimePickerCustom),
-            new PropertyMetadata(string.Empty, OnWatermarkChanged));
+            new PropertyMetadata(string.Empty, OnWatermarkChanged, CoerceWatermark));
+    // Coercition Watermark (fuzz équipe 4, 2026-12-06) :
+    // harmonisée avec PasswordBox/FilePicker/TagBox — un
+    // watermark géant (1M de caractères) partait en mesure de
+    // TextBlock à chaque layout. Troncature à 256 sans couper
+    // une paire de surrogates ; null préservé.
+    private static object CoerceWatermark(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string texte || texte.Length <= 256) return baseValue;
+        return texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+    }
 
     /// <summary>
     /// Couleur du Watermark. Défaut : gris #FF808080.
@@ -461,7 +471,13 @@ public class TimePickerCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(TimePickerCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
@@ -1170,6 +1186,10 @@ public class TimePickerCustom : Control
             time = TimeSpan.Zero;
             return false;
         }
+        // Chiffres natifs (équipe 3, 2026-12-06) : une heure
+        // tapée en chiffres arabo-indiens (ar-EG) ou persans
+        // (fa-IR) était rejetée par tous les parseurs .NET.
+        text = BornesSecurite.NormaliserChiffresNatifs(text, CultureAnalyse());
         string format = string.IsNullOrEmpty(TimeFormat) ? "HH:mm" : TimeFormat;
         string[] formats = { format, "HH:mm", "H:mm", "HH:mm:ss", "H:mm:ss", "HH:mm:ss.fff", "H:mm:ss.fff" };
         foreach (string f in formats)
@@ -1543,6 +1563,7 @@ public class TimePickerCustom : Control
             _timeTextBox.RemoveHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown));
             _timeTextBox.RemoveHandler(Keyboard.KeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown));
             _timeTextBox.TextChanged -= OnTextBoxTextChanged;
+            CollageTextePlain.Retirer(_timeTextBox);
         }
 
         // Parties du template XAML (v59, lot 5A) : contrat
@@ -1593,6 +1614,9 @@ public class TimePickerCustom : Control
             _timeTextBox.AddHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown), true);
             _timeTextBox.AddHandler(Keyboard.KeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown), true);
             _timeTextBox.TextChanged += OnTextBoxTextChanged;
+            // Dépôt hostile (équipe 3, 2026-12-06) : sonde
+            // PreviewDrop partagée (CollageTextePlain).
+            CollageTextePlain.ProtegerDepot(_timeTextBox);
         }
         if (_timePopup != null)
         {
@@ -2236,6 +2260,20 @@ public class TimePickerCustom : Control
     // Up/Down pour le curseur et marque l'événement traité avant
     // les handlers d'instance (VAL-12) ; le curseur d'un champ
     // monoligne ne bouge pas visiblement (pas de double pas, RA4.3).
+    // Arrêt Tab unique (équipe 3, 2026-12-06) : le contrôle
+    // est le seul arrêt (champ IsTabStop faux, bouton
+    // horloge non focalisable dans le template) ; le focus
+    // est transféré au champ (même patron que
+    // NumericUpDownCustom). Avant : trois arrêts.
+    /// <summary>OnGotFocus(RoutedEventArgs).</summary>
+    protected override void OnGotFocus(RoutedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (e.OriginalSource == this
+            && _timeTextBox != null && !_timeTextBox.IsKeyboardFocused)
+            _timeTextBox.Focus();
+    }
+
     private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
     {
         if (_timeTextBox == null) return;
@@ -2258,6 +2296,15 @@ public class TimePickerCustom : Control
         // en Key.System / SystemKey=Down.
         if (e.Key == Key.System && e.SystemKey == Key.Down
             && (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt)
+        {
+            SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
+            e.Handled = true;
+        }
+        // F4 : bascule le sélecteur (équipe 3, 2026-12-06,
+        // parité de base) — le bouton horloge n'est plus un
+        // arrêt Tab.
+        else if (e.Key == Key.F4
+            && (Keyboard.Modifiers & ModifierKeys.Alt) == 0)
         {
             SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
             e.Handled = true;

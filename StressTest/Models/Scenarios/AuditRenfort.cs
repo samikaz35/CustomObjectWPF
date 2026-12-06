@@ -819,7 +819,12 @@ public sealed class ValTracesDataPropres : ScenarioBase
         "dynamique honoré par le contenu sélectionné sans changement de sélection, TabControl " +
         "ItemsSource de TabItems (zéro Error 26), Expander HeaderTemplate/ContentTemplate " +
         "dynamiques (zéro trace), TabItem explicite HeaderTemplate dynamique pose/retrait " +
-        "(zéro trace, gardé retiré avant le template puis reposé).";
+        "(zéro trace, gardé retiré avant le template puis reposé). " +
+        "Bloc 16 (audit partie B, 2026-12-06) : Warning 9 ResourceDictionary — zéro " +
+        "TagPillStyle/TagRemoveButtonTemplate (pastilles TagBox) et zéro " +
+        "ScrollBarThumbTemplate/ScrollBarPageButtonStyle (filet barre ScrollViewer, " +
+        "template consommateur sans pastille) ; DataTemplateKey borné en parité native " +
+        "(ListBox natif témoin) et template implicite d'interface toujours honoré.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -839,6 +844,38 @@ public sealed class ValTracesDataPropres : ScenarioBase
         public override void WriteLine(string? message) { }
     }
 
+    // Écouteur ResourceDictionary (audit partie B, 2026-12-06) :
+    // Warning 9 « Resource not found » — la sortie VS du run
+    // 0f2d321 en comptait 3 178 (DataTemplateKey x3 164,
+    // TagPillStyle/TagRemoveButtonTemplate x5,
+    // ScrollBarThumbTemplate/ScrollBarPageButtonStyle x2),
+    // famille sans filet : VAL-62 n'écoutait que DataBinding.
+    private sealed class EcouteurRessourcesAudit : System.Diagnostics.TraceListener
+    {
+        public List<string> Messages { get; } = new();
+
+        public override void TraceEvent(
+            System.Diagnostics.TraceEventCache? eventCache, string source,
+            System.Diagnostics.TraceEventType eventType, int id, string? message)
+        {
+            if (id == 9 && message != null)
+                Messages.Add(message);
+        }
+
+        public override void Write(string? message) { }
+        public override void WriteLine(string? message) { }
+    }
+
+    // Item porteur d'interface pour le template implicite
+    // d'interface du bloc 16 (la marche d'interfaces du
+    // sélecteur gardé doit continuer de le trouver).
+    private interface IMarqueAudit { string Nom { get; } }
+
+    private sealed class MarqueAudit : IMarqueAudit
+    {
+        public string Nom { get; init; } = "";
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var ecouteur = new EcouteurTraceAudit();
@@ -846,6 +883,11 @@ public sealed class ValTracesDataPropres : ScenarioBase
         System.Diagnostics.SourceLevels niveauAvant = source.Switch.Level;
         source.Listeners.Add(ecouteur);
         source.Switch.Level = System.Diagnostics.SourceLevels.All;
+        var ecouteurRessources = new EcouteurRessourcesAudit();
+        var sourceRessources = System.Diagnostics.PresentationTraceSources.ResourceDictionarySource;
+        System.Diagnostics.SourceLevels niveauRessourcesAvant = sourceRessources.Switch.Level;
+        sourceRessources.Listeners.Add(ecouteurRessources);
+        sourceRessources.Switch.Level = System.Diagnostics.SourceLevels.All;
         int repere = 0;
         void VerifierSansTrace(string bloc)
         {
@@ -853,6 +895,17 @@ public sealed class ValTracesDataPropres : ScenarioBase
             repere = ecouteur.Erreurs.Count;
             ctx.Verifier(nouvelles.Count == 0,
                 $"Traces Data ({bloc}) : [{string.Join(" | ", nouvelles.Take(3))}]");
+        }
+        int repereRessources = 0;
+        void VerifierSansWarning9(string bloc, params string[] cles)
+        {
+            List<string> fautives = ecouteurRessources.Messages
+                .Skip(repereRessources)
+                .Where(m => cles.Any(c => m.Contains(c)))
+                .ToList();
+            repereRessources = ecouteurRessources.Messages.Count;
+            ctx.Verifier(fautives.Count == 0,
+                $"Warning 9 ({bloc}) : [{string.Join(" | ", fautives.Take(2))}]");
         }
 
         try
@@ -1341,11 +1394,153 @@ public sealed class ValTracesDataPropres : ScenarioBase
             ctx.Verifier(textesStyle.Contains("SEL:un") && textesStyle.Contains("SEL:deux"),
                 $"ListBox sélecteur de Style après chargement : rendu gardé au lieu du style, textes [{string.Join(" | ", textesStyle)}]");
             VerifierSansTrace("ListBox sélecteur de Style");
+
+            // 16) Warning 9 ResourceDictionary (audit partie B,
+            // 2026-12-06) : les résolutions multi-sources par
+            // clé string (TagBox, ScrollViewer) sondaient
+            // TryFindResource avant leurs sondes Contains —
+            // un Warning 9 par instance, clé de thème
+            // invisible à TryFindResource. Marche Contains
+            // sans trace (RessourceTraceHelper) : zéro
+            // Warning 9 sur les chemins librairie. Les
+            // DataTemplateKey, eux, sont la parité native
+            // (le présentateur natif fait la même marche
+            // implicite) : bornés par comparaison au ListBox
+            // natif témoin, pas à zéro.
+            repereRessources = ecouteurRessources.Messages.Count;
+
+            // 16a) TagBox : pastilles -> TagPillStyle +
+            // TagRemoveButtonTemplate résolus sans trace.
+            var tagsAudit = new TagBoxCustom { Width = 300 };
+            ctx.Zone.Children.Add(tagsAudit);
+            await ctx.PomperAsync();
+            ctx.Verifier(tagsAudit.TryAddTag("un") && tagsAudit.TryAddTag("deux"),
+                "TagBox bloc 16 : TryAddTag refusé");
+            await ctx.PomperAsync();
+            tagsAudit.UpdateLayout();
+            await ctx.PomperAsync();
+            ctx.Verifier(tagsAudit.Tags!.Count == 2,
+                $"TagBox bloc 16 : {tagsAudit.Tags.Count} pastille(s), attendu 2");
+            VerifierSansWarning9("TagBox pastilles", "TagPillStyle", "TagRemoveButtonTemplate");
+            VerifierSansTrace("TagBox pastilles");
+
+            // 16b) ScrollViewer, template consommateur avec
+            // PART_Track sans pastille : le filet pose Thumb
+            // + boutons de page depuis les ressources XAML
+            // partagées, sans Warning 9.
+            var pisteVide = new FrameworkElementFactory(typeof(Track));
+            pisteVide.Name = "PART_Track";
+            var grilleBarre = new FrameworkElementFactory(typeof(Grid));
+            grilleBarre.AppendChild(pisteVide);
+            var modeleBarre = new ControlTemplate(typeof(ScrollBar)) { VisualTree = grilleBarre };
+            var presentateurContenu = new FrameworkElementFactory(typeof(ScrollContentPresenter));
+            presentateurContenu.Name = "PART_ScrollContentPresenter";
+            var barreAudit = new FrameworkElementFactory(typeof(ScrollBar));
+            barreAudit.Name = "PART_VerticalScrollBar";
+            barreAudit.SetValue(Control.TemplateProperty, modeleBarre);
+            barreAudit.SetValue(ScrollBar.OrientationProperty, Orientation.Vertical);
+            var grilleViewer = new FrameworkElementFactory(typeof(Grid));
+            grilleViewer.AppendChild(presentateurContenu);
+            grilleViewer.AppendChild(barreAudit);
+            var modeleViewer = new ControlTemplate(typeof(ScrollViewerCustom)) { VisualTree = grilleViewer };
+            var viewerAudit = new ScrollViewerCustom
+            {
+                Width = 300,
+                Height = 120,
+                Content = new Border { Height = 1000, Background = Brushes.LightGray },
+            };
+            var styleViewer = new Style(typeof(ScrollViewerCustom), viewerAudit.Style);
+            styleViewer.Setters.Add(new Setter(Control.TemplateProperty, modeleViewer));
+            viewerAudit.Style = styleViewer;
+            ctx.Zone.Children.Add(viewerAudit);
+            await ctx.PomperAsync();
+            viewerAudit.UpdateLayout();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(50);
+            await ctx.PomperAsync();
+            ScrollBar? barreTrouvee = ValAide.Partie<ScrollBar>(viewerAudit, "PART_VerticalScrollBar");
+            Track? pisteTrouvee = barreTrouvee?.Template?.FindName("PART_Track", barreTrouvee) as Track;
+            ctx.Verifier(pisteTrouvee?.Thumb?.Template != null,
+                "ScrollViewer bloc 16 : pastille du filet sans template (résolution ScrollBarThumbTemplate échouée)");
+            ctx.Verifier(pisteTrouvee?.DecreaseRepeatButton?.Style != null
+                && pisteTrouvee?.IncreaseRepeatButton?.Style != null,
+                "ScrollViewer bloc 16 : boutons de page du filet sans style (résolution ScrollBarPageButtonStyle échouée)");
+            VerifierSansWarning9("ScrollViewer filet barre", "ScrollBarThumbTemplate", "ScrollBarPageButtonStyle");
+            VerifierSansTrace("ScrollViewer filet barre");
+
+            // 16c) DataTemplateKey : parité native bornée.
+            // Le sélecteur gardé marche types de base +
+            // interfaces (comme la recherche implicite
+            // native) : chaque échec trace un Warning 9 par
+            // conteneur réalisé. Filet : le gardé ne dépasse
+            // pas le natif de plus d'une marche par conteneur
+            // (12 clés max pour string : 1 base + 9
+            // interfaces + marge), et le template implicite
+            // d'interface reste honoré.
+            int CompterW9Cles() => ecouteurRessources.Messages.Count(m => m.Contains("DataTemplateKey"));
+            int w9AvantNatif = CompterW9Cles();
+            var listeNative = new ListBox
+            {
+                Width = 300,
+                Height = 120,
+                ItemsSource = Enumerable.Range(0, 20).Select(i => $"natif {i}").ToList(),
+            };
+            ctx.Zone.Children.Add(listeNative);
+            await ctx.PomperAsync();
+            listeNative.Measure(new Size(300, 120));
+            listeNative.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            int w9Natif = CompterW9Cles() - w9AvantNatif;
+            int w9AvantGarde = CompterW9Cles();
+            var listeGardee = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                ItemsSource = Enumerable.Range(0, 20).Select(i => $"garde {i}").ToList(),
+            };
+            ctx.Zone.Children.Add(listeGardee);
+            await ctx.PomperAsync();
+            listeGardee.Measure(new Size(300, 120));
+            listeGardee.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            int w9Garde = CompterW9Cles() - w9AvantGarde;
+            int conteneursGardes = ValAide.TrouverTous<ListBoxItem>(listeGardee).Count;
+            ctx.Journal($"DataTemplateKey Warning 9 : natif {w9Natif}, gardé {w9Garde} pour {conteneursGardes} conteneur(s) réalisé(s)");
+            ctx.Verifier(conteneursGardes > 0, "DataTemplateKey bloc 16 : aucun conteneur gardé réalisé");
+            ctx.Verifier(w9Garde <= w9Natif + 12 * conteneursGardes,
+                $"DataTemplateKey : gardé {w9Garde} Warning 9 contre natif {w9Natif} (+12 x {conteneursGardes} conteneurs) — marche implicite répétée par item ?");
+            VerifierSansTrace("DataTemplateKey parité");
+
+            // Template implicite d'interface honoré (la
+            // marche d'interfaces du sélecteur gardé).
+            var texteMarque = new FrameworkElementFactory(typeof(TextBlock));
+            texteMarque.SetBinding(TextBlock.TextProperty,
+                new System.Windows.Data.Binding("Nom") { StringFormat = "I:{0}" });
+            var modeleMarque = new DataTemplate(typeof(IMarqueAudit)) { VisualTree = texteMarque };
+            modeleMarque.Seal();
+            ctx.Zone.Resources[new DataTemplateKey(typeof(IMarqueAudit))] = modeleMarque;
+            var listeMarque = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                ItemsSource = new List<object> { new MarqueAudit { Nom = "iface" } },
+            };
+            ctx.Zone.Children.Add(listeMarque);
+            await ctx.PomperAsync();
+            listeMarque.Measure(new Size(300, 120));
+            listeMarque.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            List<string> textesMarque = ValAide.TrouverTous<TextBlock>(listeMarque).Select(x => x.Text).ToList();
+            ctx.Verifier(textesMarque.Contains("I:iface"),
+                $"Template implicite d'interface : textes [{string.Join(" | ", textesMarque)}], attendu I:iface (marche d'interfaces cassée ?)");
+            VerifierSansTrace("Template implicite interface");
         }
         finally
         {
             source.Listeners.Remove(ecouteur);
             source.Switch.Level = niveauAvant;
+            sourceRessources.Listeners.Remove(ecouteurRessources);
+            sourceRessources.Switch.Level = niveauRessourcesAvant;
         }
     }
 }

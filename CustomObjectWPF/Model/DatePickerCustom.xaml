@@ -168,6 +168,7 @@
                             <TextBox x:Name="PART_DateTextBox" Grid.Column="0"
                                      Background="Transparent" BorderThickness="0" Padding="0"
                                      MaxLength="64" FocusVisualStyle="{x:Null}"
+                                     KeyboardNavigation.IsTabStop="False"
                                      VerticalAlignment="Center" VerticalContentAlignment="Center"
                                      Foreground="{TemplateBinding Foreground}"
                                      FontSize="{TemplateBinding FontSize}"/>
@@ -176,7 +177,7 @@
                                  champ. Couleur de l'icône :
                                  CalendarIconColor, sinon Foreground. -->
                             <Button x:Name="PART_CalendarButton" Grid.Column="1"
-                                    Width="28" Height="28"
+                                    Width="28" Height="28" Focusable="False"
                                     HorizontalAlignment="Right" VerticalAlignment="Center"
                                     Margin="0,0,4,0"
                                     Template="{StaticResource DatePickerCalendarButtonTemplate}">

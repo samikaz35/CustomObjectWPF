@@ -129,7 +129,7 @@ public class SearchBoxCustom : Controls.TextBox
     }
 
     private static double RayonSur(double rayon)
-        => double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     private static object CoerceEpaisseurBordure(DependencyObject d, object baseValue)
     {
@@ -139,7 +139,7 @@ public class SearchBoxCustom : Controls.TextBox
     }
 
     private static double CoteSur(double cote)
-        => double.IsFinite(cote) ? Math.Max(0, cote) : 0;
+        => double.IsFinite(cote) ? Math.Clamp(cote, 0.0, 10000.0) : 0.0;
 
     // Mêmes règles que ScrollViewerCustom.CoerceScrollBarWidth.
     private static object CoerceScrollBarWidth(DependencyObject d, object baseValue)
@@ -310,7 +310,17 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(Watermark),
             typeof(string),
             typeof(SearchBoxCustom),
-            new PropertyMetadata("Rechercher..."));
+            new PropertyMetadata("Rechercher...", null, CoerceWatermark));
+    // Coercition Watermark (fuzz équipe 4, 2026-12-06) :
+    // harmonisée avec PasswordBox/FilePicker/TagBox — un
+    // watermark géant (1M de caractères) partait en mesure de
+    // TextBlock à chaque layout. Troncature à 256 sans couper
+    // une paire de surrogates ; null préservé.
+    private static object CoerceWatermark(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string texte || texte.Length <= 256) return baseValue;
+        return texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+    }
 
     /// <summary>
     /// Couleur du texte d'aide. Défaut : gris #FF808080.

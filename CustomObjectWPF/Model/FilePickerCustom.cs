@@ -1020,7 +1020,14 @@ public class FilePickerCustom : Control
 
     private static void OnUiLanguageChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is FilePickerCustom picker) picker.RefreshLangueUi();
+        if (d is FilePickerCustom picker)
+        {
+            picker.RefreshLangueUi();
+            // Mot du point badge dans la nouvelle langue
+            // (re-vérification adverse 2026-12-06).
+            UiaHelper.LeverChangementStatutBadgeLangue(
+                picker, picker.BadgeText, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     // Étiquette de langue saine (audit v59) : null -> ""
@@ -1353,6 +1360,10 @@ public class FilePickerCustom : Control
 
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _pathTextBox = GetTemplateChild("PART_PathTextBox") as Controls.TextBox;
+        // Dépôt hostile (équipe 3, 2026-12-06) : sonde
+        // PreviewDrop partagée (CollageTextePlain) ;
+        // ProtegerDepot est idempotent (RA6.3).
+        if (_pathTextBox != null) CollageTextePlain.ProtegerDepot(_pathTextBox);
         // Nom UIA du composite transmis au champ focalisé
         // (audit UIA 2026-12-05, équipe D).
         UiaHelper.TransmettreNomUia(_pathTextBox);

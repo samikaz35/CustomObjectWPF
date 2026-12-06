@@ -2559,6 +2559,12 @@ public class TagBoxCustom : Control
             // que le TextBox mono-ligne ne détruise les retours de
             // ligne et les tabulations du texte collé.
             DataObject.AddPastingHandler(_inputBox, InputBox_Pasting);
+            // Dépôt hostile (équipe 3, 2026-12-06) : la sonde
+            // PreviewDrop partagée refuse avant le Drop natif
+            // (GetPasteApplyFormat lit GetDataPresent sans
+            // garde, sources WPF) ; le dépôt légitime suit
+            // son chemin Pasting inchangé.
+            CollageTextePlain.ProtegerDepot(_inputBox);
         }
 
         // Si Tags a été remplie en XAML avant que le template existe,
@@ -3094,21 +3100,29 @@ public class TagBoxCustom : Control
     // pendant OnApplyTemplate/RebuildTags.
     private object? ResoudreRessourcePastille(string cle)
     {
-        object? trouvee;
-        try
-        {
-            trouvee = TryFindResource(cle) ?? _tagsPanel?.TryFindResource(cle);
-        }
-        catch
-        {
-            trouvee = null;
-        }
+        // Marche Contains sans trace d'abord (audit partie B
+        // 2026-12-06, Warning 9) : TryFindResource traçait
+        // « Resource not found » à chaque instance (clé
+        // string de thème invisible à TryFindResource) avant
+        // les sondes Contains ci-dessous. La marche garde la
+        // priorité arbre/application du consommateur ; le
+        // TryFindResource final ne sert que les portées
+        // exotiques et ne trace qu'en vrai échec (repli code).
+        object? trouvee = RessourceTraceHelper.ChercherSansTrace(this, cle)
+            ?? (_tagsPanel != null
+                ? RessourceTraceHelper.ChercherSansTrace(_tagsPanel, cle)
+                : null);
         if (trouvee == null && Template?.Resources is ResourceDictionary ressources
             && ressources.Contains(cle))
         {
             trouvee = ressources[cle];
         }
         trouvee ??= RessourceStyleTheme(cle);
+        if (trouvee == null)
+        {
+            try { trouvee = TryFindResource(cle); }
+            catch { trouvee = null; }
+        }
         return trouvee;
     }
 

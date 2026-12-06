@@ -80,7 +80,7 @@ public class PasswordBoxCustom : Control
     // géométrie NaN à PART_GlowBorder.
     internal static double AssainirEspacement(double valeur)
     {
-        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : valeur;
+        return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : Math.Min(valeur, 10000);
     }
 
     private static object CoerceCornerRadius(DependencyObject d, object baseValue)
@@ -275,7 +275,13 @@ public class PasswordBoxCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
     #endregion
 

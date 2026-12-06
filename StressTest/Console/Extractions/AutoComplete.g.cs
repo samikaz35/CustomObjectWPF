@@ -1,9 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de AutoCompleteBoxCustom.cs:29 le 2026-12-06 — adaptations : verbatim (énumération du mode de filtrage).
-// Extrait de AutoCompleteBoxCustom.cs:1373 le 2026-12-06 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
-// Extrait de AutoCompleteBoxCustom.cs:1393 le 2026-12-06 — adaptations : verbatim.
-// Extrait de AutoCompleteBoxCustom.cs:1410 le 2026-12-06 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
-// Extrait de AutoCompleteBoxCustom.cs:1472 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1383 le 2026-12-06 — adaptations : verbatim sauf visibilité (même résolution que ComboBoxCustom).
+// Extrait de AutoCompleteBoxCustom.cs:1403 le 2026-12-06 — adaptations : verbatim.
+// Extrait de AutoCompleteBoxCustom.cs:1420 le 2026-12-06 — adaptations : verbatim (getter gardé par try/catch dans l'original ; recherche PropertyInfo cachée par (type, nom), v58 W7).
+// Extrait de AutoCompleteBoxCustom.cs:1482 le 2026-12-06 — adaptations : verbatim (indexeurs cachés par type, v58 W7).
 // Extrait de HelpersInternes.cs:85 le 2026-12-06 — adaptations : SuggestionFilterHelper (v59, Lot 4C) verbatim sauf visibilité (internal -> public) ; caches de matérialisation/textes, filtrage incrémental, plafond effectif 1000. Remplace les anciennes extractions MatchesFilter/Filtrer/MaterialiserSourceSure d'AutoCompleteBoxCustom.cs (déplacées dans le helper partagé).
 
 #nullable enable
@@ -478,16 +478,22 @@ public sealed class SuggestionFilterHelper
 
     /// <summary>
     /// Le texte correspond-il au filtre ? (Contains/StartsWith,
-    /// OrdinalIgnoreCase ; filtre vide = tout passe.) Même
-    /// comparaison que les anciens MatchesFilter /
+    /// insensible à la casse selon la culture ; filtre vide =
+    /// tout passe.) Parité TextSearch de WPF (CompareInfo de
+    /// CurrentCulture, sources WPF TextSearch.cs:311) depuis
+    /// l'équipe 3 (2026-12-06) : OrdinalIgnoreCase refusait
+    /// « I » pour « ıspanak » en tr-TR. Repli ordinal d'abord
+    /// (rapide), comparaison culture ensuite
+    /// (BornesExtrait.ContientCulture / CommenceParCulture).
+    /// Même comparaison que les anciens MatchesFilter /
     /// MatchesSuggestionFilter des deux contrôles, factorisée ici.
     /// </summary>
     public static bool Correspond(string texte, string filtre, AutoCompleteFilterMode mode)
     {
         if (string.IsNullOrEmpty(filtre)) return true;
         return mode == AutoCompleteFilterMode.StartsWith
-            ? texte.StartsWith(filtre, StringComparison.OrdinalIgnoreCase)
-            : texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0;
+            ? BornesExtrait.CommenceParCulture(texte, filtre, System.Globalization.CultureInfo.CurrentCulture)
+            : BornesExtrait.ContientCulture(texte, filtre, System.Globalization.CultureInfo.CurrentCulture);
     }
 
     /// <summary>
@@ -495,9 +501,34 @@ public sealed class SuggestionFilterHelper
     /// insensible à la casse : « po » prolonge « P » — les
     /// correspondances restent un sous-ensemble, la comparaison
     /// des textes étant elle aussi insensible à la casse.)
+    /// Garde équipe 3 (2026-12-06) : un filtre contenant une
+    /// marque combinante (ex. « e » + U+0301) n'est jamais un
+    /// prolongement — la comparaison culture reconnaît
+    /// l'équivalence canonique (« é » précomposé correspond à
+    /// « e » + marque) alors que le filtre précédent « e » ne
+    /// la reconnaissait pas : réutiliser le sous-ensemble
+    /// précédent perdrait ces correspondances. Repli : filtrage
+    /// complet, toujours correct.
     /// </summary>
     public static bool EstProlongement(string nouveau, string? ancien)
-        => ancien != null && nouveau.StartsWith(ancien, StringComparison.OrdinalIgnoreCase);
+        => ancien != null
+            && nouveau.StartsWith(ancien, StringComparison.OrdinalIgnoreCase)
+            && !ContientMarqueCombinante(nouveau)
+            && !ContientMarqueCombinante(ancien);
+
+    private static bool ContientMarqueCombinante(string texte)
+    {
+        foreach (char c in texte)
+        {
+            System.Globalization.UnicodeCategory categorie =
+                System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c);
+            if (categorie == System.Globalization.UnicodeCategory.NonSpacingMark
+                || categorie == System.Globalization.UnicodeCategory.SpacingCombiningMark
+                || categorie == System.Globalization.UnicodeCategory.EnclosingMark)
+                return true;
+        }
+        return false;
+    }
 
     // Matérialise la source sans planter (v58, W6/RA5.8 ; déplacé
     // des deux contrôles vers ce helper au Lot 4C) : un

@@ -9,7 +9,7 @@
 // Extrait de RangeSliderCustom.cs:1241 le 2026-12-06 — adaptations : callback DP -> fonction pure ; corps inchangé.
 // Extrait de RangeSliderCustom.cs:1247 le 2026-12-06 — adaptations : callback DP -> fonction pure ; corps inchangé.
 // Extrait de RangeSliderCustom.cs:1208 le 2026-12-06 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1230 le 2026-12-06 — adaptations : garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; corps inchangé (non fini ou négatif -> 0). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.
+// Extrait de RangeSliderCustom.cs:1230 le 2026-12-06 — adaptations : garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; plafond central BornesExtrait.TailleLayoutMax (fuzz équipe 4). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.
 // Extrait de RangeSliderCustom.cs:1823 le 2026-12-06 — adaptations : delta de glissement (v59, lot 5B) : visibilité public ; corps inchangé (delta NaN -> null, delta infini conservé pour bornage par coercition).
 
 #nullable enable
@@ -100,7 +100,7 @@ public static class RangeSliderExtrait
     }
     public static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesExtrait.TailleLayoutMax) : 0.0;
     }
     public static double? DeltaGlissement(double changement, double course, double plage, bool vertical)
     {

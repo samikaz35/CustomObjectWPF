@@ -1805,6 +1805,64 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             "Suggestions hostiles : GetChildren doit exposer Beta sans lever");
         expansionHostile.Collapse();
         ctx.Zone.Children.Remove(rechercheHostile);
+
+        // --- Groupement + item hostile (audit rétrospectif
+        // 0f2d321) : EnfantsItemsGardes rend null sous
+        // GroupDescriptions et GetChildrenCore retombe sur la
+        // base sous try/catch. Le chemin groupé de base crée
+        // les peers d'items par FindOrCreateItemAutomationPeer
+        // (neutralisé) et les peers de groupe par conteneur
+        // (aucun hachage d'item) : le filet prouve par le
+        // chemin client que les groupes et l'item hostile
+        // restent exposés sans exception — un repli vide
+        // (catch) échouerait ici.
+        var sourceGroupee = new List<object>
+        {
+            new ObjetNomme { Nom = "Alpha" },
+            new ObjetNomme { Nom = "Beta" },
+            new ObjetHashHostile()
+        };
+        ICollectionView vueGroupee = CollectionViewSource.GetDefaultView(sourceGroupee);
+        vueGroupee.GroupDescriptions.Add(new PropertyGroupDescription("Nom"));
+        var listeGroupee = new ListBoxCustom
+        {
+            Width = 260, Height = 160, ItemsSource = vueGroupee, DisplayMemberPath = "Nom"
+        };
+        listeGroupee.GroupStyle.Add(new GroupStyle());
+        ctx.Zone.Children.Add(listeGroupee);
+        await ctx.PomperAsync();
+        ctx.Verifier(listeGroupee.Items.GroupDescriptions.Count > 0,
+            "ListBox groupée hostile : GroupDescriptions absent (filet groupement invalide)");
+        AutomationPeer peerGroupe = UiaAide.PeerDe(listeGroupee);
+        List<AutomationPeer> enfantsGroupes = peerGroupe.GetChildren();
+        ctx.Verifier(enfantsGroupes.Count >= 2,
+            $"ListBox groupée hostile : GetChildren rend {enfantsGroupes.Count} enfant(s), attendu les peers de groupe (repli vide = trou)");
+        AutomationPeer? peerBetaGroupe = null;
+        AutomationPeer? peerHostileGroupe = null;
+        foreach (AutomationPeer groupe in enfantsGroupes)
+        {
+            foreach (AutomationPeer enfant in groupe.GetChildren())
+            {
+                if (enfant.GetName() == "Beta") peerBetaGroupe = enfant;
+                if (enfant.GetName() == string.Empty) peerHostileGroupe = enfant;
+            }
+        }
+        ctx.Verifier(peerBetaGroupe != null,
+            "ListBox groupée hostile : peer Beta absent des enfants de groupe");
+        ctx.Verifier(peerHostileGroupe != null,
+            "ListBox groupée hostile : peer hostile (nom gardé vide) absent des enfants de groupe");
+        var conteneurGroupe = UiaAide.MotifClient<IItemContainerProvider>(
+            peerGroupe, PatternInterface.ItemContainer, "ListBox groupée hostile");
+        IRawElementProviderSimple? hostileGroupeTrouve = conteneurGroupe.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, string.Empty);
+        ctx.Verifier(hostileGroupeTrouve != null,
+            "ListBox groupée hostile : FindItemByProperty(nom vide) doit trouver l'item hostile sans lever");
+        IRawElementProviderSimple? betaGroupeTrouve = conteneurGroupe.FindItemByProperty(
+            null, AutomationElementIdentifiers.NameProperty.Id, "Beta");
+        ctx.Verifier(betaGroupeTrouve != null,
+            "ListBox groupée hostile : FindItemByProperty(Beta) sans résultat");
+        ctx.Zone.Children.Remove(listeGroupee);
+
         ctx.Journal("ListBox/TabControl : Selection, ItemContainer, positions, DisplayMemberPath, hostile OK");
     }
 
@@ -3187,3 +3245,176 @@ public sealed class UiaNomsBoutonsInternes : ScenarioBase
     }
 }
 
+// =====================================================================
+// UIA-19 — Badge point : événement ItemStatus au changement de langue
+// (re-vérification adverse 2026-12-06)
+// =====================================================================
+public sealed class UiaBadgeLangue : ScenarioBase
+{
+    public override string Id => "UIA-19";
+    public override string Groupe => "Accessibilité";
+    public override string Titre => "Badge point : événement ItemStatus quand la langue change";
+    public override string Controle => "RichTextBoxCustom, ColorPickerCustom, FilePickerCustom";
+    public override string Description =>
+        "Re-vérification adverse 2026-12-06 (décision 19). Le mot annoncé du badge point dépend de la " +
+        "langue (Badge_Dot) : changer UiLanguage (RichTextBox, ColorPicker, FilePicker) ou la Language " +
+        "héritée (RichTextBox) doit lever l'événement UIA ItemStatus chez le client attaché, sinon un " +
+        "lecteur d'écran garde l'ancien mot en cache. Badge texte (non point) : aucun événement au " +
+        "changement de langue (le mot annoncé ne change pas). Chemin client réel (AutomationElement + " +
+        "AddAutomationPropertyChangedEventHandler).";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Nouveau scénario : seuil sans mesure, chronos journalisés.
+    public override long SeuilLentMs => 30000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        async Task<AutomationElement?> ElementAsync(string automationId)
+        {
+            await ctx.PomperAsync();
+            return AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, automationId));
+        }
+        static string StatutActuel(AutomationElement element)
+            => element.GetCurrentPropertyValue(AutomationElement.ItemStatusProperty) as string ?? "";
+
+        // --- RichTextBox : UiLanguage fr -> de, badge point.
+        var rtb = new RichTextBoxCustom { Width = 420, Height = 140, UiLanguage = "fr", BadgeText = "" };
+        AutomationProperties.SetAutomationId(rtb, "UIA19-RTB");
+        ctx.Zone.Children.Add(rtb);
+        AutomationElement? elementRtb = await ElementAsync("UIA19-RTB");
+        ctx.Verifier(elementRtb != null, "RichTextBox : AutomationElement introuvable");
+        Exiger(StatutActuel(elementRtb!) == "notification",
+            $"RichTextBox fr : ItemStatus « {StatutActuel(elementRtb!)} », attendu « notification »");
+        int evRtb = 0;
+        AutomationPropertyChangedEventHandler gestionnaireRtb = (s, e) =>
+        {
+            if (e.Property == AutomationElement.ItemStatusProperty) evRtb++;
+        };
+        Automation.AddAutomationPropertyChangedEventHandler(elementRtb!, TreeScope.Element,
+            gestionnaireRtb, AutomationElement.ItemStatusProperty);
+        try
+        {
+            rtb.UiLanguage = "de";
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            Exiger(evRtb >= 1,
+                $"RichTextBox fr->de : {evRtb} événement(s) ItemStatus, attendu >= 1 (client attaché garde l'ancien mot)");
+            Exiger(StatutActuel(elementRtb!) == "Benachrichtigung",
+                $"RichTextBox de : ItemStatus « {StatutActuel(elementRtb!)} », attendu « Benachrichtigung »");
+
+            // Badge texte : la langue ne change pas le mot annoncé.
+            rtb.BadgeText = "3";
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            int avantTexte = evRtb;
+            rtb.UiLanguage = "fr";
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            Exiger(evRtb == avantTexte,
+                $"RichTextBox badge texte de->fr : {evRtb - avantTexte} événement(s) ItemStatus, attendu 0 (le mot « 3 » ne dépend pas de la langue)");
+
+            // Language héritée (UiLanguage vide = suit Language).
+            rtb.BadgeText = "";
+            rtb.UiLanguage = "";
+            rtb.Language = System.Windows.Markup.XmlLanguage.GetLanguage("fr");
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            int avantLangue = evRtb;
+            rtb.Language = System.Windows.Markup.XmlLanguage.GetLanguage("es");
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            Exiger(evRtb > avantLangue,
+                $"RichTextBox Language fr->es : {evRtb - avantLangue} événement(s) ItemStatus, attendu >= 1");
+            Exiger(StatutActuel(elementRtb!) == "notificación",
+                $"RichTextBox es : ItemStatus « {StatutActuel(elementRtb!)} », attendu « notificación »");
+        }
+        finally
+        {
+            Automation.RemoveAutomationPropertyChangedEventHandler(elementRtb!, gestionnaireRtb);
+        }
+        ctx.Zone.Children.Remove(rtb);
+        ChronoAudit("RichTextBox langue badge");
+
+        // --- ColorPicker : UiLanguage fr -> de, badge point.
+        var couleur = new ColorPickerCustom { UiLanguage = "fr", BadgeText = "" };
+        AutomationProperties.SetAutomationId(couleur, "UIA19-COULEUR");
+        ctx.Zone.Children.Add(couleur);
+        AutomationElement? elementCouleur = await ElementAsync("UIA19-COULEUR");
+        ctx.Verifier(elementCouleur != null, "ColorPicker : AutomationElement introuvable");
+        int evCouleur = 0;
+        AutomationPropertyChangedEventHandler gestionnaireCouleur = (s, e) =>
+        {
+            if (e.Property == AutomationElement.ItemStatusProperty) evCouleur++;
+        };
+        Automation.AddAutomationPropertyChangedEventHandler(elementCouleur!, TreeScope.Element,
+            gestionnaireCouleur, AutomationElement.ItemStatusProperty);
+        try
+        {
+            couleur.UiLanguage = "de";
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            Exiger(evCouleur >= 1,
+                $"ColorPicker fr->de : {evCouleur} événement(s) ItemStatus, attendu >= 1");
+            Exiger(StatutActuel(elementCouleur!) == "Benachrichtigung",
+                $"ColorPicker de : ItemStatus « {StatutActuel(elementCouleur!)} », attendu « Benachrichtigung »");
+        }
+        finally
+        {
+            Automation.RemoveAutomationPropertyChangedEventHandler(elementCouleur!, gestionnaireCouleur);
+        }
+        ctx.Zone.Children.Remove(couleur);
+        ChronoAudit("ColorPicker langue badge");
+
+        // --- FilePicker : UiLanguage fr -> de, badge point.
+        var fichier = new FilePickerCustom { UiLanguage = "fr", BadgeText = "" };
+        AutomationProperties.SetAutomationId(fichier, "UIA19-FICHIER");
+        ctx.Zone.Children.Add(fichier);
+        AutomationElement? elementFichier = await ElementAsync("UIA19-FICHIER");
+        ctx.Verifier(elementFichier != null, "FilePicker : AutomationElement introuvable");
+        int evFichier = 0;
+        AutomationPropertyChangedEventHandler gestionnaireFichier = (s, e) =>
+        {
+            if (e.Property == AutomationElement.ItemStatusProperty) evFichier++;
+        };
+        Automation.AddAutomationPropertyChangedEventHandler(elementFichier!, TreeScope.Element,
+            gestionnaireFichier, AutomationElement.ItemStatusProperty);
+        try
+        {
+            fichier.UiLanguage = "de";
+            await ctx.PomperAsync();
+            await System.Threading.Tasks.Task.Delay(250);
+            await ctx.PomperAsync();
+            Exiger(evFichier >= 1,
+                $"FilePicker fr->de : {evFichier} événement(s) ItemStatus, attendu >= 1");
+            Exiger(StatutActuel(elementFichier!) == "Benachrichtigung",
+                $"FilePicker de : ItemStatus « {StatutActuel(elementFichier!)} », attendu « Benachrichtigung »");
+        }
+        finally
+        {
+            Automation.RemoveAutomationPropertyChangedEventHandler(elementFichier!, gestionnaireFichier);
+        }
+        ctx.Zone.Children.Remove(fichier);
+        ChronoAudit("FilePicker langue badge");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" ; ", fautes));
+    }
+}

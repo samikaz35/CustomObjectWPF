@@ -182,21 +182,39 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
 
     // BitmapSource factice : dimensions extrêmes, lecture interdite.
     // Si la garde de dimensions ne court-circuite pas avant
-    // CopyPixels, le scénario crashe — c'est la preuve cherchée.
+    // CopyPixels, le compteur le prouve (le catch-all de Teinter
+    // rendrait la source telle quelle même sans garde : seul le
+    // compteur discrimine garde et repli). Le faux n'est jamais
+    // rendu : un BitmapSource custom sans dos WIC lève
+    // NotImplementedException dans BitmapSource.UpdateCachedSettings
+    // au rendu (run 0f2d321, exception Dispatcher pendant SEC-19) —
+    // parité Image natif, un vrai bitmap géant WIC se rend sans
+    // cette exception. Les poses du faux se vérifient donc sur
+    // des instances non rendues (ApplyTemplate + callbacks).
     private sealed class FauxBitmapGeant : BitmapSource
     {
+        public int AppelsCopyPixels;
         public override int PixelWidth => 100000;
         public override int PixelHeight => 100000;
         public override double DpiX => 96;
         public override double DpiY => 96;
         public override PixelFormat Format => PixelFormats.Bgra32;
         public override BitmapPalette? Palette => null;
-        public override void CopyPixels(Array pixels, int stride, int offset) =>
+        public override void CopyPixels(Array pixels, int stride, int offset)
+        {
+            AppelsCopyPixels++;
             throw new InvalidOperationException("CopyPixels appelé sur le faux bitmap géant : la garde n'a pas court-circuité.");
-        public override void CopyPixels(Int32Rect sourceRect, Array pixels, int stride, int offset) =>
+        }
+        public override void CopyPixels(Int32Rect sourceRect, Array pixels, int stride, int offset)
+        {
+            AppelsCopyPixels++;
             throw new InvalidOperationException("CopyPixels appelé sur le faux bitmap géant : la garde n'a pas court-circuité.");
-        public override void CopyPixels(Int32Rect sourceRect, IntPtr buffer, int bufferSize, int stride) =>
+        }
+        public override void CopyPixels(Int32Rect sourceRect, IntPtr buffer, int bufferSize, int stride)
+        {
+            AppelsCopyPixels++;
             throw new InvalidOperationException("CopyPixels appelé sur le faux bitmap géant : la garde n'a pas court-circuité.");
+        }
         protected override Freezable CreateInstanceCore() => new FauxBitmapGeant();
     }
 
@@ -267,19 +285,28 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         var faux = new FauxBitmapGeant();
         faux.Freeze();
 
-        // Bouton : icône géante + couleur -> affichée telle quelle.
-        var bouton = new ButtonCustom { Width = 160, Height = 40, Content = "Test", Icon = faux, IconColor = Brushes.Red };
-        ctx.Zone.Children.Add(bouton);
-        await ctx.PomperAsync();
-        bouton.UpdateLayout();
-        Image? imgBouton = ValAide.Trouver<Image>(bouton);
-        Exiger(imgBouton != null && ReferenceEquals(imgBouton.Source, faux),
+        // Bouton : icône géante + couleur -> posée telle quelle,
+        // CopyPixels jamais appelé (instance non rendue, voir
+        // FauxBitmapGeant). ApplyTemplate + re-pose de la couleur
+        // exercent OnApplyTemplate et le callback de teinte.
+        var boutonFaux = new ButtonCustom { Width = 160, Height = 40, Content = "Test", Icon = faux, IconColor = Brushes.Red };
+        boutonFaux.ApplyTemplate();
+        boutonFaux.IconColor = Brushes.Blue;
+        boutonFaux.IconColor = Brushes.Red;
+        Image? imgBoutonFaux = ValAide.Trouver<Image>(boutonFaux);
+        Exiger(imgBoutonFaux != null && ReferenceEquals(imgBoutonFaux.Source, faux),
             "Bouton icône géante : source teintée ou absente, attendu le faux bitmap tel quel");
-        ctx.Journal("Bouton : icône 100000x100000 affichée non teintée, aucun crash");
+        Exiger(faux.AppelsCopyPixels == 0,
+            $"Bouton icône géante : CopyPixels appelé {faux.AppelsCopyPixels} fois, attendu 0 (garde de dimensions avant lecture)");
+        ctx.Journal("Bouton : icône 100000x100000 posée non teintée, CopyPixels jamais appelé");
 
         // Bouton : petite icône monochrome teintée comme avant + cache.
+        var bouton = new ButtonCustom { Width = 160, Height = 40, Content = "Test", IconColor = Brushes.Red };
+        ctx.Zone.Children.Add(bouton);
         BitmapSource petit = PetitBitmap();
         bouton.Icon = petit;
+        await ctx.PomperAsync();
+        Image? imgBouton = ValAide.Trouver<Image>(bouton);
         await ctx.PomperAsync();
         ImageSource? teinte1 = imgBouton?.Source;
         Exiger(teinte1 is BitmapSource, "Bouton petite icône : pas de bitmap teinté");
@@ -312,25 +339,38 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         Exiger(ReferenceEquals(imgBouton?.Source, auDela),
             "Bouton 2001x2000 (> 4 Mpx) : teinté, attendu tel quel (plafond)");
 
-        // TextBox : X géant + couleur -> tel quel ; petit X teinté.
-        var tb = new TextBoxCustom { Width = 220, Text = "abc", ClearIcon = faux, ClearIconColor = Brushes.Red };
+        // TextBox : X géant + couleur -> tel quel, CopyPixels
+        // jamais appelé (instance non rendue) ; petit X teinté.
+        var tbFaux = new TextBoxCustom { Width = 220, Text = "abc", ClearIcon = faux, ClearIconColor = Brushes.Red };
+        tbFaux.ApplyTemplate();
+        tbFaux.ClearIconColor = Brushes.Blue;
+        tbFaux.ClearIconColor = Brushes.Red;
+        Image? imgXFaux = ValAide.Partie<Image>(tbFaux, "PART_ClearImage");
+        Exiger(imgXFaux != null && ReferenceEquals(imgXFaux.Source, faux),
+            "TextBox X géant : source teintée ou absente, attendu le faux bitmap tel quel");
+        Exiger(faux.AppelsCopyPixels == 0,
+            $"TextBox X géant : CopyPixels appelé {faux.AppelsCopyPixels} fois, attendu 0 (garde de dimensions avant lecture)");
+        var tb = new TextBoxCustom { Width = 220, Text = "abc", ClearIconColor = Brushes.Red };
         ctx.Zone.Children.Add(tb);
+        tb.ClearIcon = PetitBitmap();
         await ctx.PomperAsync();
         Image? imgX = ValAide.Partie<Image>(tb, "PART_ClearImage");
-        Exiger(imgX != null && ReferenceEquals(imgX.Source, faux),
-            "TextBox X géant : source teintée ou absente, attendu le faux bitmap tel quel");
-        tb.ClearIcon = PetitBitmap();
         await ctx.PomperAsync();
         Exiger(imgX?.Source is BitmapSource sx && LirePixels(sx).SequenceEqual(new byte[] { 0, 0, 255, 255, 10, 20, 30, 0 }),
             "TextBox X petit : pixels teintés différents de l'attendu");
 
-        // PasswordReveal : œil géant + couleur -> tel quel.
-        var reveal = new PasswordRevealCustom { Width = 220, Password = "secret", HideImage = faux, EyeColor = Brushes.Blue };
-        ctx.Zone.Children.Add(reveal);
-        await ctx.PomperAsync();
-        reveal.UpdateLayout();
-        bool oeilTelQuel = ValAide.TrouverTous<Image>(reveal).Any(i => ReferenceEquals(i.Source, faux));
+        // PasswordReveal : œil géant + couleur -> tel quel,
+        // CopyPixels jamais appelé (instance non rendue).
+        var revealFaux = new PasswordRevealCustom { Width = 220, Password = "secret", HideImage = faux, EyeColor = Brushes.Blue };
+        revealFaux.ApplyTemplate();
+        revealFaux.EyeColor = Brushes.Red;
+        revealFaux.EyeColor = Brushes.Blue;
+        bool oeilTelQuel = ValAide.TrouverTous<Image>(revealFaux).Any(i => ReferenceEquals(i.Source, faux));
         Exiger(oeilTelQuel, "PasswordReveal œil géant : aucune image ne montre le faux bitmap tel quel");
+        Exiger(faux.AppelsCopyPixels == 0,
+            $"PasswordReveal œil géant : CopyPixels appelé {faux.AppelsCopyPixels} fois, attendu 0 (garde de dimensions avant lecture)");
+        var reveal = new PasswordRevealCustom { Width = 220, Password = "secret", EyeColor = Brushes.Blue };
+        ctx.Zone.Children.Add(reveal);
         reveal.HideImage = PetitBitmap();
         await ctx.PomperAsync();
         bool oeilTeinte = ValAide.TrouverTous<Image>(reveal)

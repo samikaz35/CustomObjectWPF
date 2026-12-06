@@ -265,6 +265,32 @@ public static class TestsTeinteIcones
         Cadre.Verifier(TeinteIconesExtrait.EstMonochromeLignes(ReadOnlySpan<byte>.Empty, 0, 0, 0),
             "Dimensions nulles : verdict monochrome faux, attendu vrai (tampon vide)");
 
+        // Cas limites de stride (re-vérification adverse
+        // 2026-12-06) : tampon exactement requis (dernière ligne
+        // sans remplissage), remplissage non multiple de 4, et
+        // remplissage « hostile » (octets qui ressemblent à un
+        // pixel opaque d'une autre couleur : ignorés par la
+        // teinte et par le scan monochrome).
+        {
+            int largeur = 3, hauteur = 2, stride = largeur * 4 + 6;
+            int requis = (hauteur - 1) * stride + largeur * 4;
+            byte[] exact = new byte[requis];
+            new Random(103).NextBytes(exact);
+            // Remplissage hostile entre les lignes.
+            for (int k = largeur * 4; k < stride; k++) exact[k] = 0xEE;
+            byte[] attenduExact = AncienPipeline(LireSerre(exact, stride, largeur, hauteur), 40, 50, 60);
+            byte[] copieExact = (byte[])exact.Clone();
+            TeinteIconesExtrait.TeinterLignes(copieExact, stride, largeur, hauteur, 40, 50, 60);
+            Cadre.Verifier(LireSerre(copieExact, stride, largeur, hauteur).SequenceEqual(attenduExact),
+                "Tampon exact (stride +6, dernière ligne sans remplissage) : pixels différents");
+            for (int k = largeur * 4; k < stride; k++)
+                Cadre.VerifierEgal((byte)0xEE, copieExact[k], $"Remplissage hostile octet {k} modifié");
+            Cadre.VerifierEgal(
+                TeinteIconesExtrait.EstMonochromePixels(LireSerre(exact, stride, largeur, hauteur)),
+                TeinteIconesExtrait.EstMonochromeLignes(exact, stride, largeur, hauteur),
+                "Remplissage hostile : verdict monochrome différent du serré (remplissage lu ?)");
+        }
+
         // Fuzz différentiel à stride aléatoire.
         var rnd = new Random(97);
         for (int i = 0; i < 500; i++)

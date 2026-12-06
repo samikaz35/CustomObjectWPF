@@ -1229,7 +1229,7 @@ public class RangeSliderCustom : Control
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     // Pas du clavier (nouveau v54, lot H) : NaN / infini -> défaut

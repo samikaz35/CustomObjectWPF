@@ -1292,8 +1292,29 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
 
+    // Audit SeuilLentMs 2026-12-06 (partie B) : seuil par défaut
+    // conservé et explicité. Lent au journal 20261206-084834 :
+    // 2 347 ms, sans décomposition journalisée (une seule ligne
+    // de fin). Phases par construction : application du
+    // template + construction de la barre en code, frappe +
+    // compteurs, rendu aperçu Markdown, triggers, Néon,
+    // restylage BasedOn, template sans parties. Chronos par
+    // phase ci-dessous pour nommer le dominant au prochain
+    // run ; aucun recalage sans cette mesure.
+    public override long SeuilLentMs => 2000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         ctx.Zone.Children.Add(panneau);
 
@@ -1327,6 +1348,7 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
             "RichTextBox : une partie PART_ est introuvable");
         ctx.Verifier(panneauBarre!.Children.Count > 0,
             "RichTextBox : la barre d'outils n'a pas été construite dans PART_ToolbarPanel");
+        ChronoAudit("Template + parties + barre");
         ctx.VerifierEgal(3, Grid.GetRowSpan(lueur!), "RichTextBox : PART_GlowBorder couvre les 3 lignes");
         ctx.Verifier(interne!.Visibility == Visibility.Visible && apercu!.Visibility == Visibility.Collapsed,
             "RichTextBox : mode source initial (éditeur visible, aperçu masqué)");
@@ -1338,6 +1360,7 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal("bonjour monde", rtb.Text, "RichTextBox : la frappe remonte dans Text");
         ctx.Verifier(statut!.Text.Contains("2"), "RichTextBox : le statut compte les mots (2 attendus)");
+        ChronoAudit("Frappe + compteurs");
 
         // Aperçu Markdown : bascule des visibilités + rendu public.
         rtb.Text = "# Titre\n\nPara **gras** et [lien](https://exemple.fr)";
@@ -1357,6 +1380,7 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
                         && h.NavigateUri.AbsoluteUri.StartsWith("https://exemple.fr")) lienTrouve = true;
         }
         ctx.Verifier(lienTrouve, "RichTextBox : le lien https est rendu cliquable dans l'aperçu");
+        ChronoAudit("Apercu Markdown");
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
 
@@ -1401,6 +1425,7 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
         interne2.CaretPosition.InsertTextInRun("perso");
         await ctx.PomperAsync();
         ctx.VerifierEgal("perso", rtb2.Text, "RichTextBox restylé : la frappe remonte toujours");
+        ChronoAudit("Triggers, Neon, restylage BasedOn");
 
         // Template sans parties : aucun crash (gardes null).
         var rtb3 = new RichTextBoxCustom { Width = 300, Height = 120 };
@@ -1415,6 +1440,7 @@ public sealed class Tpl03PariteTemplateRichTextBox : ScenarioBase
         rtb3.Neon = true;
         await ctx.PomperAsync();
         ctx.VerifierEgal("sans parties", rtb3.Text, "RichTextBox sans parties : Text posé sans crash");
+        ChronoAudit("Template sans parties");
         ctx.Journal("RichTextBox : parité template XAML OK (parties, triggers, aperçu public, restylage, sans-parties).");
     }
 

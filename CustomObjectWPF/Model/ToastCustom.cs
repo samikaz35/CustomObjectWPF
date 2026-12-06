@@ -616,7 +616,13 @@ public class ToastCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ToastCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgeChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgeChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -1708,9 +1714,14 @@ public class ToastCustom : Control
         if (_positionPosee && Margin != _margePosee)
             _margeBase = Margin;
 
+        // MargeFinie (fuzz équipe 4) : _margeBase reste la marge
+        // consommateur brute adoptée, mais la marge COMPOSÉE
+        // posée est bornée — 1e308 des deux côtés débordait
+        // Measure à l'ouverture. Le décalage s'ajoute après le
+        // bornage (jamais 1e308 + décalage = +Infini).
         Thickness marge = Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
-            ? new Thickness(_margeBase.Left, _margeBase.Top, _margeBase.Right, _margeBase.Bottom + decalage)
-            : new Thickness(_margeBase.Left, _margeBase.Top + decalage, _margeBase.Right, _margeBase.Bottom);
+            ? new Thickness(BornesSecurite.MargeFinie(_margeBase.Left), BornesSecurite.MargeFinie(_margeBase.Top), BornesSecurite.MargeFinie(_margeBase.Right), BornesSecurite.MargeFinie(_margeBase.Bottom) + decalage)
+            : new Thickness(BornesSecurite.MargeFinie(_margeBase.Left), BornesSecurite.MargeFinie(_margeBase.Top) + decalage, BornesSecurite.MargeFinie(_margeBase.Right), BornesSecurite.MargeFinie(_margeBase.Bottom));
 
         // Fermé = aucune place, marges comprises (VIE-14,
         // triage round 5 : « Toast fermé réserve 32x32 »).
@@ -1761,22 +1772,22 @@ public class ToastCustom : Control
         {
             if (alignementH == HorizontalAlignment.Left)
             {
-                Canvas.SetLeft(this, _margeBase.Left);
+                Canvas.SetLeft(this, BornesSecurite.MargeFinie(_margeBase.Left));
                 Canvas.SetRight(this, double.NaN);
             }
             else
             {
-                Canvas.SetRight(this, _margeBase.Right);
+                Canvas.SetRight(this, BornesSecurite.MargeFinie(_margeBase.Right));
                 Canvas.SetLeft(this, double.NaN);
             }
             if (alignementV == VerticalAlignment.Top)
             {
-                Canvas.SetTop(this, _margeBase.Top + decalage);
+                Canvas.SetTop(this, BornesSecurite.MargeFinie(_margeBase.Top) + decalage);
                 Canvas.SetBottom(this, double.NaN);
             }
             else
             {
-                Canvas.SetBottom(this, _margeBase.Bottom + decalage);
+                Canvas.SetBottom(this, BornesSecurite.MargeFinie(_margeBase.Bottom) + decalage);
                 Canvas.SetTop(this, double.NaN);
             }
         }

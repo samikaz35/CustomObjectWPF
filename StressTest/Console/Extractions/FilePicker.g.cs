@@ -1,5 +1,5 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de FilePickerCustom.cs:1652 le 2026-12-06 — adaptations : verbatim sauf visibilité (filtre/titre/extension/nom/dossiers bornés avant pose sur le dialogue, v59 Lot 3C).
+// Extrait de FilePickerCustom.cs:1663 le 2026-12-06 — adaptations : verbatim sauf visibilité (filtre/titre/extension/nom/dossiers bornés avant pose sur le dialogue, v59 Lot 3C).
 
 #nullable enable
 

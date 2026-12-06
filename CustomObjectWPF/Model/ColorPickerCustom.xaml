@@ -258,9 +258,11 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}"/>
                         <!-- Bouton du champ : transparent, il couvre tout le champ.
-                             Le focus reste sur lui (arrêt Tab du contrôle).
+                             Non focalisable (équipe 3) : le contrôle est le
+                             seul arrêt Tab (Entrée/Espace/Bas/F4 ouvrent).
                              Contenu : [aperçu | code hex | flèche], marge = Padding. -->
                         <Button x:Name="PART_FieldButton" Background="Transparent" BorderThickness="0"
+                                Focusable="False"
                                 Template="{StaticResource ColorPickerFieldButtonTemplate}">
                             <Grid Margin="{TemplateBinding Padding}">
                                 <Grid.ColumnDefinitions>

@@ -73,7 +73,7 @@ public class CardCustom : ContentControl
     }
 
     private static double RayonSur(double rayon) =>
-        double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
     /// <summary>
     /// Lueur autour de la carte. Défaut : false (pas de lueur).
@@ -177,7 +177,13 @@ public class CardCustom : ContentControl
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(CardCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
     /// <summary>Neon.</summary>
     [Category("Néon")]

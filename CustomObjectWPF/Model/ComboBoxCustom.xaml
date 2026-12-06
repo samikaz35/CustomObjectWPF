@@ -139,9 +139,12 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}"/>
                         <!-- Bouton du champ : transparent, il couvre tout le champ.
-                             Le focus reste sur lui (arrêt Tab du contrôle).
+                             Non focalisable (équipe 3) : le contrôle est le
+                             seul arrêt Tab, le focus y est transféré au
+                             champ éditable en mode éditable.
                              Contenu : [texte choisi | flèche], marge = Padding. -->
                         <Button x:Name="PART_FieldButton" Background="Transparent" BorderThickness="0"
+                                Focusable="False"
                                 Template="{StaticResource ComboBoxFieldButtonTemplate}">
                             <Grid Margin="{TemplateBinding Padding}">
                                 <Grid.ColumnDefinitions>
@@ -172,6 +175,7 @@
                              défile horizontalement sans barre visible. -->
                         <TextBox x:Name="PART_EditBox" Background="Transparent" BorderThickness="0" Padding="0"
                                  TextWrapping="NoWrap" HorizontalScrollBarVisibility="Hidden"
+                                 KeyboardNavigation.IsTabStop="False"
                                  FocusVisualStyle="{x:Null}" VerticalAlignment="Center"
                                  HorizontalAlignment="Stretch" VerticalContentAlignment="Center"
                                  Visibility="Collapsed"

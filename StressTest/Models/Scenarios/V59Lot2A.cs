@@ -103,6 +103,18 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
+    // Audit SeuilLentMs 2026-12-06 (partie B) : seuil par défaut
+    // conservé et explicité. Lent au journal 20261206-084834 :
+    // 2 419 ms. Décomposition par horodatages du journal : phase
+    // ComboBox ~1 400 ms (création, sélections hostiles, chemins
+    // géants, ouverture chronométrée 208 ms), AutoComplete
+    // ~510 ms, SearchBox ~165 ms — le coût est la machinerie
+    // popup/layout des trois contrôles, pas la résolution gardée
+    // (bornes 512/32, aucun coût par élément). Chronos par phase
+    // ci-dessous pour confirmer au prochain run ; aucun
+    // recalage sans cette mesure de section.
+    public override long SeuilLentMs => 2000;
+
     /// <summary>IDictionary hostile : Contains et l'indexeur lèvent toujours.</summary>
     private sealed class DictionnaireHostile : IDictionary
     {
@@ -129,6 +141,16 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var hostile = new DictionnaireHostile();
         var normal = new Dictionary<string, object?> { ["Nom"] = "Normal", ["Id"] = 7 };
         string cheminLong = new string('a', 600);
@@ -209,6 +231,7 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
         }
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
+        ChronoAudit("ComboBox hostile");
 
         // --- AutoCompleteBox ---
         // Items objets porteurs de Nom : avec DisplayMemberPath="Nom",
@@ -263,6 +286,8 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
                 $"AutoComplete : textes attendus [vide, Élément 1, ...], obtenus [{string.Join(" | ", textesAuto)}]");
         }
 
+        ChronoAudit("AutoComplete hostile");
+
         // --- SearchBox ---
         var recherche = new SearchBoxCustom
         {
@@ -307,6 +332,7 @@ public sealed class L2A02CheminsHostiles : ScenarioBase
             ctx.Verifier(textesRecherche.Count == 3 && textesRecherche[0] == "" && textesRecherche[1] == "Élément 1",
                 $"SearchBox : textes attendus [vide, Élément 1, ...], obtenus [{string.Join(" | ", textesRecherche)}]");
         }
+        ChronoAudit("SearchBox hostile");
     }
 }
 

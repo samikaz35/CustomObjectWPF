@@ -360,7 +360,15 @@ public class ComboBoxCustom : Control
             nameof(Placeholder),
             typeof(string),
             typeof(ComboBoxCustom),
-            new PropertyMetadata("Choisir..."));
+            new PropertyMetadata("Choisir...", null, CoercePlaceholder));
+    // Coercition Placeholder (fuzz équipe 4, 2026-12-06) :
+    // même plafond 256 que les watermarks frères (mesure du
+    // texte d'aide bornée) ; null préservé.
+    private static object CoercePlaceholder(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string texte || texte.Length <= 256) return baseValue;
+        return texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+    }
 
     /// <summary>
     /// Couleur du Placeholder. Défaut : gris #FF808080.
@@ -730,7 +738,13 @@ public class ComboBoxCustom : Control
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgeBorderThicknessChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgeBorderThicknessChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
     private static void OnBadgeBorderBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -3601,7 +3615,7 @@ public class ComboBoxCustom : Control
 
         for (int i = 0; i < _itemsCache.Count; i++)
         {
-            if (string.Equals(GetDisplayText(_itemsCache[i]), nouveauTexte, StringComparison.OrdinalIgnoreCase))
+            if (BornesSecurite.EgauxCulture(GetDisplayText(_itemsCache[i]), nouveauTexte, CultureInfo.CurrentCulture))
             {
                 RequestIndex(i);
                 return;
@@ -3745,9 +3759,15 @@ public class ComboBoxCustom : Control
     private void RefreshEditable()
     {
         if (_editBox == null || _displayText == null) return;
-        _editBox.Margin = new Thickness(Padding.Left, Padding.Top, Padding.Right + 22, Padding.Bottom);
+        // MargeFinie (fuzz équipe 4) : Padding fini énorme
+        // (1e308) débordait Measure via ces marges dérivées.
+        _editBox.Margin = new Thickness(
+            BornesSecurite.MargeFinie(Padding.Left), BornesSecurite.MargeFinie(Padding.Top),
+            BornesSecurite.MargeFinie(Padding.Right) + 22, BornesSecurite.MargeFinie(Padding.Bottom));
         if (_editWatermark != null)
-            _editWatermark.Margin = new Thickness(Padding.Left, Padding.Top, Padding.Right + 22, Padding.Bottom);
+            _editWatermark.Margin = new Thickness(
+                BornesSecurite.MargeFinie(Padding.Left), BornesSecurite.MargeFinie(Padding.Top),
+                BornesSecurite.MargeFinie(Padding.Right) + 22, BornesSecurite.MargeFinie(Padding.Bottom));
         if (IsEditable)
         {
             _displayText.Visibility = Visibility.Collapsed;
@@ -3836,6 +3856,16 @@ public class ComboBoxCustom : Control
             _listBox?.Focus();
             e.Handled = true;
         }
+        else if (e.Key == Key.Down && !IsDropDownOpen)
+        {
+            // Bas liste fermée (équipe 3, 2026-12-06) : ouvre
+            // la liste (le champ de frappe garde le focus,
+            // Popup_Opened ne le déplace pas en éditable) —
+            // avant, Bas ne faisait rien liste fermée et seul
+            // le clic ou la frappe ouvrait.
+            SetCurrentValue(IsDropDownOpenProperty, true);
+            e.Handled = true;
+        }
     }
 
     // Premier élément visible (après filtre, dans la vue
@@ -3857,7 +3887,12 @@ public class ComboBoxCustom : Control
     {
         string texte = _editBox?.Text ?? string.Empty;
         if (string.IsNullOrEmpty(texte)) return true;
-        return GetDisplayText(item).IndexOf(texte, StringComparison.OrdinalIgnoreCase) >= 0;
+        // Culture (équipe 3, 2026-12-06) : même comparaison
+        // que les suggestions (SuggestionFilterHelper.
+        // Correspond, parité TextSearch) — OrdinalIgnoreCase
+        // refusait « I » pour « ıspanak » en tr-TR.
+        return SuggestionFilterHelper.Correspond(
+            GetDisplayText(item), texte, AutoCompleteFilterMode.Contains);
     }
 
     // Filtre la vue dédiée sur le texte tapé (v59, lot 4B :
@@ -3979,18 +4014,26 @@ public class ComboBoxCustom : Control
     // la molette, la page défile normalement.
     private void DropDownList_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
+        // Delta = 0 avalé avant tout, même WheelScrollEnabled =
+        // false (doctrine VAL-34, re-vérification adverse
+        // 2026-12-06) : le OnMouseWheel natif du ScrollViewer de
+        // la liste ferait MouseWheelUp en bulle.
+        if (e.Delta == 0) { e.Handled = true; return; }
         // WheelScrollEnabled = false (nouveau v59) : notre
         // interception tunnel ne fait rien, le ScrollViewer de la
         // liste défile en bulle comme un ComboBox WPF plain
-        // (son OnMouseWheel natif consomme aux bouts ; Delta = 0
-        // retrouve le cran haut natif, parité assumée).
+        // (son OnMouseWheel natif consomme aux bouts).
         if (!WheelScrollEnabled) return;
-        // Delta = 0 avalé : le OnMouseWheel natif du ScrollViewer
-        // de la liste ferait MouseWheelUp en bulle (VAL-34/VIE-06).
-        if (e.Delta == 0) { e.Handled = true; return; }
         if (_listBox == null) return;
         ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(_listBox);
         if (scroll == null) return;
+        // Déférence aux défilables imbriqués (re-vérification
+        // adverse 2026-12-06) : un contenu de ligne défilable ou
+        // un ComboBox focusé dans la liste consomme sa molette
+        // avant la liste déroulée (même arbitrage que
+        // ListBoxCustom).
+        if (WheelScrollHelper.SourceDansDefilableInterne(
+                e.OriginalSource as DependencyObject, _listBox, scroll, e)) return;
         WheelScrollHelper.ScrollInnerList(scroll, e);
     }
 
@@ -4018,19 +4061,58 @@ public class ComboBoxCustom : Control
     // et la doctrine de la librairie (VAL-34) veut qu'un Delta 0
     // ne change rien, nulle part. L'événement reste marqué
     // traité quand le focus est dans le contrôle, comme le
-    // natif. Sélection par index seulement (IndexCibleMolette +
-    // SelectedIndex) : aucun Equals/GetHashCode d'élément n'est
-    // appelé par ce chemin, les éléments hostiles sont sûrs.
+    // natif. Sélection par index seulement
+    // (IndexCibleMoletteSelectable + SelectedIndex, saut des
+    // non-sélectionnables comme SelectItemHelper) : aucun
+    // Equals/GetHashCode d'élément n'est appelé par ce chemin,
+    // les éléments hostiles sont sûrs.
     // WheelScrollEnabled ne gate pas ce handler : c'est le
     // comportement bulle natif, pas notre arbitrage tunnel.
     private void ComboBox_MouseWheel(object sender, MouseWheelEventArgs e)
     {
-        if (!IsEnabled) return;
+        // Ordre natif (sources dotnet/wpf, ComboBox.OnMouseWheel,
+        // re-vérification adverse 2026-12-06) : liste ouverte =
+        // événement avalé dans tous les cas, focus ou non — le
+        // natif ne teste pas IsEnabled avant ce point. Avant, un
+        // ComboBox désactivé liste ouverte (IsEnabled posé à faux
+        // par l'hôte pendant l'ouverture) laissait la molette
+        // remonter aux ancêtres au lieu de l'avaler.
         if (IsDropDownOpen) { e.Handled = true; return; }
+        if (!IsEnabled) return;
         if (!IsKeyboardFocusWithin) return;
-        int cible = IndexCibleMolette(SelectedIndex, _itemsCache.Count, e.Delta);
+        int cible = IndexCibleMoletteSelectable(
+            SelectedIndex, _itemsCache.Count, e.Delta, EstSelectionnableMolette);
         if (cible >= 0) SetCurrentValue(SelectedIndexProperty, cible);
         e.Handled = true;
+    }
+
+    // Sélectionnable au sens de SelectItemHelper du ComboBox WPF
+    // (sources dotnet/wpf, re-vérification adverse 2026-12-06) :
+    // le natif saute les éléments non sélectionnables — élément
+    // UIElement désactivé, ou conteneur réalisé désactivé (ligne
+    // grisée par ItemContainerStyle : le clic ne peut pas la
+    // choisir, la molette ne doit pas la choisir non plus).
+    // Conteneur non généré (virtualisation, liste jamais
+    // ouverte) : sélectionnable, comme le natif. Lecture par
+    // index seulement (ContainerFromIndex ne compare pas les
+    // items) ; tout échec = sélectionnable (comportement
+    // d'avant, jamais de levée dans un handler d'entrée).
+    private bool EstSelectionnableMolette(int index)
+    {
+        try
+        {
+            if (index < 0 || index >= _itemsCache.Count) return false;
+            if (_itemsCache[index] is UIElement element && !element.IsEnabled)
+                return false;
+            if (_listBox?.ItemContainerGenerator.ContainerFromIndex(index) is UIElement conteneur
+                && !conteneur.IsEnabled)
+                return false;
+            return true;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     // Index cible d'un cran de molette fermé + focusé (parité
@@ -4044,6 +4126,28 @@ public class ComboBoxCustom : Control
         if (nombre <= 0 || delta == 0) return -1;
         if (delta < 0) return indexActuel < nombre - 1 ? indexActuel + 1 : -1;
         return indexActuel > 0 ? indexActuel - 1 : -1;
+    }
+
+    // Index cible d'un cran de molette en sautant les éléments
+    // non sélectionnables (parité SelectItemHelper du ComboBox
+    // WPF, sources dotnet/wpf : marche depuis l'index voisin
+    // dans le sens du cran jusqu'au premier sélectionnable,
+    // bornée sans rebouclage). Fonction pure, extraite en
+    // console. Retourne -1 = aucun changement (borne atteinte,
+    // aucun sélectionnable dans le sens, source vide, Delta 0).
+    internal static int IndexCibleMoletteSelectable(
+        int indexActuel, int nombre, int delta, Func<int, bool> selectable)
+    {
+        if (nombre <= 0 || delta == 0 || selectable == null) return -1;
+        if (delta < 0)
+        {
+            for (int i = indexActuel + 1; i < nombre; i++)
+                if (selectable(i)) return i;
+            return -1;
+        }
+        for (int i = indexActuel - 1; i >= 0; i--)
+            if (selectable(i)) return i;
+        return -1;
     }
 
     #endregion
@@ -4115,11 +4219,14 @@ public class ComboBoxCustom : Control
         // affiché égale la valeur demandée.
         foreach (object? item in _itemsCache)
         {
-            // OrdinalIgnoreCase (audit 2026-12-05) : le filtre
-            // de frappe compare sans casse ; l'égalité
-            // ordinale refusait en UIA un texte que le champ
-            // accepte (« pomme » pour « Pomme »).
-            if (item != null && string.Equals(GetDisplayText(item), texte, StringComparison.OrdinalIgnoreCase))
+            // Insensible à la casse selon la culture (audit
+            // 2026-12-05, culture équipe 3) : le filtre de
+            // frappe compare sans casse ; l'égalité ordinale
+            // refusait en UIA un texte que le champ accepte
+            // (« pomme » pour « Pomme », « I » pour « ı » en
+            // tr-TR).
+            if (item != null && BornesSecurite.EgauxCulture(
+                    GetDisplayText(item), texte, CultureInfo.CurrentCulture))
             {
                 // SetCurrentValue (audit exhaustif 2026-12-05) :
                 // les wrappers CLR posent en SetValue, ce qui
@@ -5169,20 +5276,214 @@ public class ComboBoxCustom : Control
         }
     }
 
+    // Arrêt Tab unique (équipe 3, 2026-12-06) : le contrôle
+    // est le seul arrêt (bouton de champ et champ éditable
+    // IsTabStop faux dans le template) ; en éditable, le
+    // focus est transféré au champ de frappe sans rouvrir
+    // la liste (RestaurerFocusSansRouvrir) — Tab traverse
+    // le champ sans ouvrir, comme le ComboBox de base.
+    // Avant : trois arrêts (contrôle, bouton, champ) et la
+    // frappe au premier arrêt ne faisait rien. Un clic
+    // direct dans le champ garde son ouverture
+    // (EditBox_GotFocus, OriginalSource différent).
+    /// <summary>OnGotFocus(RoutedEventArgs).</summary>
+    protected override void OnGotFocus(RoutedEventArgs e)
+    {
+        base.OnGotFocus(e);
+        if (e.OriginalSource == this && IsEditable
+            && _editBox != null && !_editBox.IsKeyboardFocused)
+            RestaurerFocusSansRouvrir(_editBox);
+    }
+
+    // Clavier parité ComboBox de base (équipe 3, 2026-12-06,
+    // sources WPF ComboBox.cs KeyDownHandler) : liste fermée,
+    // Bas/Haut/Droite/Gauche changent la sélection (avant :
+    // Bas ouvrait, Haut ne faisait rien), Début/Fin vont aux
+    // extrémités, Alt+Haut/Bas et F4 basculent la liste.
+    // Entrée/Espace ouvrent (comportement établi du bouton
+    // de champ, conservé). En éditable, les flèches du champ
+    // de frappe restent au TextBox (il les marque traitées,
+    // elles n'arrivent pas ici) ; Bas liste fermée y est
+    // géré par EditBox_KeyDown.
     /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
+        if (!IsEnabled) return;
 
-        if (!IsDropDownOpen && (e.Key == Key.Down || e.Key == Key.Enter || e.Key == Key.Space))
+        Key touche = e.Key == Key.System ? e.SystemKey : e.Key;
+        bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
+
+        if (alt && (touche == Key.Down || touche == Key.Up))
         {
-            SetCurrentValue(IsDropDownOpenProperty, true);
+            SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
             e.Handled = true;
+            return;
         }
-        else if (IsDropDownOpen && e.Key == Key.Escape)
+        if (touche == Key.F4 && !alt)
+        {
+            SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
+            e.Handled = true;
+            return;
+        }
+        if (IsDropDownOpen && touche == Key.Escape)
         {
             SetCurrentValue(IsDropDownOpenProperty, false);
             e.Handled = true;
+            return;
+        }
+        if (!IsDropDownOpen && (touche == Key.Enter || touche == Key.Space))
+        {
+            SetCurrentValue(IsDropDownOpenProperty, true);
+            e.Handled = true;
+            return;
+        }
+        if (IsEditable) return;
+
+        bool rtl = FlowDirection == FlowDirection.RightToLeft;
+        switch (touche)
+        {
+            case Key.Down:
+                DeplacerSelectionClavier(1);
+                e.Handled = true;
+                break;
+            case Key.Up:
+                DeplacerSelectionClavier(-1);
+                e.Handled = true;
+                break;
+            case Key.Right:
+                DeplacerSelectionClavier(rtl ? -1 : 1);
+                e.Handled = true;
+                break;
+            case Key.Left:
+                DeplacerSelectionClavier(rtl ? 1 : -1);
+                e.Handled = true;
+                break;
+            case Key.Home:
+                DeplacerSelectionClavier(int.MinValue);
+                e.Handled = true;
+                break;
+            case Key.End:
+                DeplacerSelectionClavier(int.MaxValue);
+                e.Handled = true;
+                break;
+        }
+    }
+
+    // Déplacement de sélection au clavier (équipe 3) : liste
+    // fermée, SelectedIndex bouge (synchro centrale) ; liste
+    // ouverte avec le focus resté sur le contrôle (focus
+    // différé refusé), la sélection de la liste bouge et se
+    // synchronise comme un clic. int.MinValue/MaxValue =
+    // Début/Fin. Borné aux éléments du cache.
+    private void DeplacerSelectionClavier(int delta)
+    {
+        if (_itemsCache.Count == 0) return;
+        int courant = SelectedIndex;
+        int cible = delta == int.MinValue ? 0
+            : delta == int.MaxValue ? _itemsCache.Count - 1
+            : courant < 0 ? (delta > 0 ? 0 : _itemsCache.Count - 1)
+            : Math.Clamp(courant + delta, 0, _itemsCache.Count - 1);
+        if (IsDropDownOpen && _listBox != null)
+        {
+            int vue = IndexVueDepuisCache(cible);
+            if (vue >= 0)
+            {
+                _listBox.SelectedIndex = vue;
+                _listBox.ScrollIntoView(_listBox.Items[vue]);
+            }
+        }
+        else if (cible != courant)
+        {
+            SetCurrentValue(SelectedIndexProperty, cible);
+        }
+    }
+
+    // Index dans la vue de la liste pour un index du cache :
+    // la vue contient les mêmes références que le cache, la
+    // recherche par référence distingue les doublons égaux.
+    private int IndexVueDepuisCache(int indexCache)
+    {
+        if (_listBox == null || indexCache < 0 || indexCache >= _itemsCache.Count)
+            return -1;
+        object? cible = _itemsCache[indexCache];
+        for (int i = 0; i < _listBox.Items.Count; i++)
+        {
+            if (ReferenceEquals(_listBox.Items[i], cible)) return i;
+        }
+        return -1;
+    }
+
+    // Recherche par frappe (équipe 3, 2026-12-06) : parité
+    // TextSearch du ComboBox de base (IsTextSearchEnabled
+    // vrai par défaut, sources WPF ComboBox.cs:45) — avant,
+    // taper une lettre liste fermée ne faisait rien. Préfixe
+    // accumulé (réinitialisé après 1 s sans frappe, comme
+    // TextSearch), comparaison culture (CommenceParCulture),
+    // recherche depuis l'élément suivant avec retour au
+    // début ; un préfixe de plus d'un caractère qui
+    // correspond déjà à l'élément courant le garde. Liste
+    // fermée : la sélection change sans ouvrir. Liste
+    // ouverte : le surlignage bouge (la synchro suit, comme
+    // les flèches de la liste). Mode éditable : la frappe
+    // va au champ (filtre), pas ici.
+    private string _prefixeRecherche = string.Empty;
+    private long _derniereFrappeRechercheMs;
+
+    /// <summary>OnTextInput(TextCompositionEventArgs).</summary>
+    protected override void OnTextInput(TextCompositionEventArgs e)
+    {
+        base.OnTextInput(e);
+        if (IsEditable || !IsEnabled || _itemsCache.Count == 0) return;
+        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return;
+        string texte = e.Text ?? string.Empty;
+        if (texte.Length == 0) return;
+        foreach (char c in texte)
+        {
+            if (char.IsControl(c)) return;
+        }
+
+        long maintenant = Environment.TickCount64;
+        if (maintenant - _derniereFrappeRechercheMs > 1000)
+            _prefixeRecherche = string.Empty;
+        _derniereFrappeRechercheMs = maintenant;
+        _prefixeRecherche += texte;
+
+        int courant = SelectedIndex;
+        // Préfixe multi-caractères déjà satisfait par
+        // l'élément courant : on y reste (parité TextSearch).
+        if (_prefixeRecherche.Length > 1 && courant >= 0
+            && BornesSecurite.CommenceParCulture(
+                GetDisplayText(_itemsCache[courant]), _prefixeRecherche,
+                CultureInfo.CurrentCulture))
+        {
+            e.Handled = true;
+            return;
+        }
+        for (int pas = 1; pas <= _itemsCache.Count; pas++)
+        {
+            int i = (courant + pas) % _itemsCache.Count;
+            if (i < 0) i += _itemsCache.Count;
+            if (BornesSecurite.CommenceParCulture(
+                    GetDisplayText(_itemsCache[i]), _prefixeRecherche,
+                    CultureInfo.CurrentCulture))
+            {
+                if (IsDropDownOpen && _listBox != null)
+                {
+                    int vue = IndexVueDepuisCache(i);
+                    if (vue >= 0)
+                    {
+                        _listBox.SelectedIndex = vue;
+                        _listBox.ScrollIntoView(_listBox.Items[vue]);
+                    }
+                }
+                else
+                {
+                    SetCurrentValue(SelectedIndexProperty, i);
+                }
+                e.Handled = true;
+                break;
+            }
         }
     }
 

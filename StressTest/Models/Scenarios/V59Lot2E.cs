@@ -264,6 +264,15 @@ public sealed class Sec22CollageXamlRefuse : ScenarioBase
     // 6 cycles collage/pompe + aperçu Markdown + éditeur de
     // bloc, sur machine lente. Les refus eux-mêmes sont
     // bornés par les plafonds PastePolicy (aucun parse XAML).
+    // Audit partie B 2026-12-06 : Lent au journal
+    // 20261206-084834 = 4 510 ms ; décomposition par
+    // horodatages : création + 1er collage ~1 460 ms,
+    // collages/Undo/Redo ~570 ms, aperçu + ouverture de
+    // l'éditeur de bloc ~1 380 ms, collage mixte éditeur
+    // ~640 ms, géant refusé + Échap ~660 ms. Chronos par
+    // phase ci-dessous ; seuil 4 000 conservé comme porte
+    // (le total mesuré le dépasse de 13 % sur machine lente,
+    // les refus restent bornés par PastePolicy).
     public override long SeuilLentMs => 4000;
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
@@ -273,6 +282,16 @@ public sealed class Sec22CollageXamlRefuse : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var sauvegarde = SecEAide.SauvegarderPressePapiers();
         try
         {
@@ -291,6 +310,7 @@ public sealed class Sec22CollageXamlRefuse : ScenarioBase
             ctx.VerifierEgal(avant, SecEAide.TexteNormalise(rtb), "XAML seul : document inchangé");
             ctx.Verifier(!SecEAide.ContientBoutonPwn(ctx),
                 "XAML seul : un Button pwn a été instancié (XAML parsé !)");
+            ChronoAudit("Creation + XAML seul refuse");
 
             // 2. XAML + texte sûr : seul le texte colle.
             var mixte = new DataObject();
@@ -328,6 +348,7 @@ public sealed class Sec22CollageXamlRefuse : ScenarioBase
             ctx.Verifier(apresRedo.Contains("texte-sûr") && !SecEAide.ContientBoutonPwn(ctx)
                 && !apresRedo.Contains("XAML-SECRET"),
                 "Rétablir : seul le texte revient, aucun XAML re-désérialisé.");
+            ChronoAudit("XAML+texte, paquet, Undo/Redo");
 
             // 5. Aperçu Markdown : aucun collage possible.
             rtb.Text = "Paragraphe source";
@@ -344,6 +365,7 @@ public sealed class Sec22CollageXamlRefuse : ScenarioBase
             ctx.VerifierEgal(apercuAvant, TxtAide.TexteDocument(apercu.Document),
                 "Aperçu : le collage ne doit rien changer");
             ctx.Verifier(!SecEAide.ContientBoutonPwn(ctx), "Aperçu : Button pwn instancié !");
+            ChronoAudit("Apercu Markdown refuse");
 
             // 6. Éditeur de bloc : XAML+texte -> texte seul ; géant refusé.
             Controls.TextBox? editeur = await TxtAide.CommencerEditionAsync(rtb, ctx);
@@ -367,6 +389,7 @@ public sealed class Sec22CollageXamlRefuse : ScenarioBase
                 "Éditeur de bloc : collage géant (> 10M) refusé, texte inchangé");
             TxtAide.LeverTouche(editeur, Key.Escape, preview: true);
             await ctx.PomperAsync();
+            ChronoAudit("Editeur de bloc (mixte + geant refuse)");
         }
         finally
         {
@@ -1107,5 +1130,152 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
             SecEAide.RestaurerPressePapiers(sauvegarde);
         }
         ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
+    }
+}
+
+// =====================================================================
+// SEC-40 — PasteRefused : mesure différée désarmée par édition
+// intercalée, handler consommateur qui lève (re-vérification
+// adverse 2026-12-06)
+// =====================================================================
+public sealed class Sec40PasteRefusedRobuste : ScenarioBase
+{
+    public override string Id => "SEC-40";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "PasteRefused : édition intercalée survit, handler qui lève ne casse rien";
+    public override string Controle => "RichTextBoxCustom, TextBoxCustom";
+    public override string Description =>
+        "Re-vérification adverse 2026-12-06. A : RTF insérant 11 000 000 caractères de texte (sous le " +
+        "plafond RTF 20M, au-dessus du plafond texte 10M) collé par le chemin natif reconstruit, puis " +
+        "édition intercalée immédiate (« X » inséré avant le rappel Background de la mesure différée) : " +
+        "le X survit, aucun PasteRefused (la mesure ne doit pas Undo() l'édition de l'utilisateur ni " +
+        "accuser le collage). B : même RTF sans édition intercalée — Undo + exactement un PasteRefused " +
+        "GlobalLimit (le mécanisme tient toujours). C : handler PasteRefused qui lève " +
+        "InvalidOperationException (TextBoxCustom sur-capacité, RichTextBox RTF \\object seul) : " +
+        "aucune exception ne sort de Paste(), contenu inchangé, handler appelé.";
+
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
+    // Nouveau scénario : coût dominant = parse RTF de 11M de
+    // caractères (deux collages), nommé par les chronos.
+    public override long SeuilLentMs => 120000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var sauvegarde = SecEAide.SauvegarderPressePapiers();
+        try
+        {
+            string rtf11M = "{\\rtf1\\ansi\\deff0 " + new string('a', 11_000_000) + "}";
+
+            // ---- A. Édition intercalée : le X survit, aucun refus.
+            var (rtbA, interneA) = await SecEAide.CreerAsync(ctx, "");
+            int refusA = 0;
+            rtbA.PasteRefused += (_, _) => refusA++;
+            var donneesA = new DataObject();
+            donneesA.SetData(DataFormats.Rtf, rtf11M);
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesA);
+            interneA.Paste();
+            // Édition intercalée synchrone, avant le rappel
+            // Background de la mesure différée.
+            TxtAide.InsererFin(interneA, "X");
+            await ctx.PomperAsync();
+            await ctx.PomperAsync();
+            string texteA = new TextRange(interneA.Document.ContentStart, interneA.Document.ContentEnd).Text;
+            Exiger(texteA.TrimEnd('\r', '\n').EndsWith("X", StringComparison.Ordinal),
+                "A : le X intercalé a disparu (la mesure différée a Undo() l'édition de l'utilisateur)");
+            Exiger(texteA.Length >= 11_000_000,
+                $"A : longueur {texteA.Length}, attendu >= 11 000 000 (collage conservé)");
+            Exiger(refusA == 0,
+                $"A : {refusA} PasteRefused, attendu 0 (mesure désarmée par l'édition intercalée)");
+            ctx.Zone.Children.Remove(rtbA);
+            ChronoAudit("A édition intercalée");
+
+            // ---- B. Contrôle : sans intercalation, Undo + 1 refus.
+            var (rtbB, interneB) = await SecEAide.CreerAsync(ctx, "");
+            int refusB = 0;
+            PasteRefusedReason raisonB = default;
+            rtbB.PasteRefused += (_, e) => { refusB++; raisonB = e.Reason; };
+            var donneesB = new DataObject();
+            donneesB.SetData(DataFormats.Rtf, rtf11M);
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesB);
+            interneB.Paste();
+            await ctx.PomperAsync();
+            await ctx.PomperAsync();
+            string texteB = new TextRange(interneB.Document.ContentStart, interneB.Document.ContentEnd).Text;
+            Exiger(refusB == 1 && raisonB == PasteRefusedReason.GlobalLimit,
+                $"B : refus {refusB} raison {raisonB}, attendu 1 GlobalLimit (le mécanisme tient)");
+            Exiger(texteB.Length < 1000,
+                $"B : longueur {texteB.Length}, attendu document vidé par Undo");
+            ctx.Zone.Children.Remove(rtbB);
+            ChronoAudit("B contrôle mesure différée");
+
+            // ---- C. Handler qui lève : Paste() ne propage rien.
+            var champ = new TextBoxCustom { Width = 260, MaxLength = 5, Text = "abc" };
+            ctx.Zone.Children.Add(champ);
+            await ctx.PomperAsync();
+            int appelsChamp = 0;
+            champ.PasteRefused += (_, _) =>
+            {
+                appelsChamp++;
+                throw new InvalidOperationException("handler consommateur hostile");
+            };
+            var donneesC = new DataObject();
+            donneesC.SetData(DataFormats.UnicodeText, new string('z', 20));
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesC);
+            champ.Focus();
+            champ.CaretIndex = champ.Text.Length;
+            Exception? exceptionChamp = null;
+            try { champ.Paste(); }
+            catch (Exception ex) { exceptionChamp = ex; }
+            await ctx.PomperAsync();
+            Exiger(exceptionChamp == null,
+                $"C TextBox : exception sortie de Paste() ({exceptionChamp?.GetType().Name}) — un handler PasteRefused qui lève ne doit pas casser le geste");
+            Exiger(appelsChamp == 1,
+                $"C TextBox : handler appelé {appelsChamp} fois, attendu 1 (refus sur-capacité)");
+            Exiger(champ.Text == "abc",
+                $"C TextBox : texte « {champ.Text} », attendu « abc » inchangé");
+            ctx.Zone.Children.Remove(champ);
+
+            var (rtbC, interneC) = await SecEAide.CreerAsync(ctx, "initial");
+            int appelsRtb = 0;
+            rtbC.PasteRefused += (_, _) =>
+            {
+                appelsRtb++;
+                throw new InvalidOperationException("handler consommateur hostile");
+            };
+            var donneesObjet = new DataObject();
+            donneesObjet.SetData(DataFormats.Rtf,
+                "{\\rtf1\\ansi {\\object\\objemb\\objclass Excel.Sheet.12 " +
+                "{\\*\\objdata 0105000002000000}} objet-interdit}");
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesObjet);
+            Exception? exceptionRtb = null;
+            try { interneC.Paste(); }
+            catch (Exception ex) { exceptionRtb = ex; }
+            await ctx.PomperAsync();
+            Exiger(exceptionRtb == null,
+                $"C RichTextBox : exception sortie de Paste() ({exceptionRtb?.GetType().Name}) — un handler PasteRefused qui lève ne doit pas casser le geste");
+            Exiger(appelsRtb >= 1,
+                $"C RichTextBox : handler appelé {appelsRtb} fois, attendu >= 1 (RTF \\object refusé)");
+            Exiger(SecEAide.TexteNormalise(rtbC) == "initial",
+                $"C RichTextBox : texte « {SecEAide.TexteNormalise(rtbC)} », attendu « initial » inchangé");
+            ctx.Zone.Children.Remove(rtbC);
+            ChronoAudit("C handler qui lève");
+        }
+        finally
+        {
+            SecEAide.RestaurerPressePapiers(sauvegarde);
+        }
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" ; ", fautes));
     }
 }

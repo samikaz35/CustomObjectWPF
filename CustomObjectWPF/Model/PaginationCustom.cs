@@ -817,7 +817,7 @@ public class PaginationCustom : Control
 
     private static double RayonSur(double rayon)
     {
-        return double.IsFinite(rayon) ? Math.Max(0, rayon) : 0;
+        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
     private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)

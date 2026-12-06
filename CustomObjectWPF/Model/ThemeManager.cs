@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Windows;
 using System.Windows.Media;
 
@@ -151,7 +152,9 @@ public class ThemeChangedEventArgs : EventArgs
 /// ThemeForeground, ThemeForegroundSecondary, ThemeAccent,
 /// ThemeAccentForeground, ThemeBorder, ThemeError, ThemeSuccess,
 /// ThemeWarning) : tout ce qui les utilise en DynamicResource
-/// suit le changement. Les 10 clés appartiennent à
+/// suit le changement (en StaticResource, la valeur est figée
+/// à la résolution unique du chargement XAML — elle ne suit
+/// pas les bascules). Les 10 clés appartiennent à
 /// ThemeManager : une entrée Theme* posée directement dans
 /// Application.Current.Resources est écrasée à la bascule
 /// suivante (personnaliser = CloneTheme + RegisterTheme). Ex. :
@@ -171,7 +174,27 @@ public class ThemeChangedEventArgs : EventArgs
 /// de l'application et les retours sont ceux du vrai
 /// travail ; sans Application (test console), l'exécution
 /// est directe. Dispatcher en arrêt : repli (faux / null /
-/// aucun effet) + TraceWarning. Renvoi synchrone : ne
+/// aucun effet) + TraceWarning. RÉENTRANCE
+/// (re-vérification adverse 2026-12-06) : ApplyTheme appelé
+/// depuis un handler ThemeChanged ne part plus en récursion —
+/// redemander le thème en cours d'annonce est un no-op,
+/// demander un autre thème le met en file (appliqué après
+/// l'émission, annoncé à son tour) ; la file est bornée à
+/// 100 bascules par appel externe (un handler ping-pong est
+/// coupé avec TraceWarning au lieu de geler le processus).
+/// Un handler ThemeChanged qui lève n'empêche plus les
+/// autres handlers de recevoir l'événement : la première
+/// exception est relancée à l'appelant après l'émission,
+/// l'état étant déjà cohérent. CurrentName rend la casse du
+/// registre (ApplyTheme("dark") -> "Dark"). ApplyTheme
+/// depuis un handler de layout (SizeChanged) est sûr :
+/// l'invalidation des ressources met le layout en file sans
+/// le forcer, et la repose du même thème ne produit aucune
+/// vague — ne pas basculer en boucle depuis Measure/Arrange.
+/// ApplyTheme avant la création de l'Application pose
+/// Current et planifie un réessai d'installation unique
+/// (priorité Background) : les ressources suivent dès que
+/// l'Application pompe. Renvoi synchrone : ne
 /// jamais attendre ce travail en blocage synchrone
 /// (Wait/Result) depuis le thread d'interface —
 /// deadlock ; attendre en await. Les lectures Themes /
@@ -298,10 +321,10 @@ public static class ThemeManager
     /// <summary>Thème actif (null tant qu'aucun thème n'a été appliqué).</summary>
     public static Theme? Current { get; private set; }
 
-    /// <summary>Nom du thème actif (null si le thème appliqué n'est pas dans le registre).</summary>
+    /// <summary>Nom du thème actif : casse du registre si le thème y est enregistré, sinon le Name du thème appliqué.</summary>
     public static string? CurrentName { get; private set; }
 
-    /// <summary>Déclenché après chaque changement de thème.</summary>
+    /// <summary>Déclenché après chaque changement de thème (aussi à la repose du même thème). Réentrance : ApplyTheme depuis un handler est mis en file, pas récursif (voir ThemeManager). Un handler qui lève n'empêche pas les suivants ; sa première exception remonte à l'appelant après l'émission.</summary>
     public static event EventHandler<ThemeChangedEventArgs>? ThemeChanged;
 
     /// <summary>
@@ -333,7 +356,7 @@ public static class ThemeManager
                 && string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
             _themes[name] = theme;
         }
-        if (remplaceActif) Apply(theme, name);
+        if (remplaceActif) Apply(theme, NomCanonique(name));
     }
 
     /// <summary>
@@ -359,7 +382,13 @@ public static class ThemeManager
     private static bool UnregisterThemeCore(string name)
     {
         if (string.IsNullOrWhiteSpace(name)) return false;
-        if (!_themes.TryGetValue(name, out Theme? theme)) return false;
+        // Lecture sous verrou (re-vérification adverse
+        // 2026-12-06) : sans Application, l'exécution est
+        // directe multi-thread — le TryGetValue hors verrou
+        // courait contre un RegisterTheme concurrent.
+        Theme? theme;
+        lock (_verrouThemes) { _themes.TryGetValue(name, out theme); }
+        if (theme == null) return false;
         if (ReferenceEquals(theme, Light) || ReferenceEquals(theme, Dark)
             || ReferenceEquals(theme, Green) || ReferenceEquals(theme, Sunset)) return false;
         // Audit profond 2026-12-05 : la protection par référence
@@ -373,8 +402,14 @@ public static class ThemeManager
             || string.Equals(name, "Dark", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "Green", StringComparison.OrdinalIgnoreCase)
             || string.Equals(name, "Sunset", StringComparison.OrdinalIgnoreCase)) return false;
-        bool etaitActif = ReferenceEquals(Current, theme)
-            || string.Equals(CurrentName, name, StringComparison.OrdinalIgnoreCase);
+        // etaitActif par référence seulement (re-vérification
+        // adverse 2026-12-06) : l'ancien test incluait
+        // CurrentName == name — retirer un nom éjectait un
+        // clone actif portant ce Name mais absent du registre
+        // (ApplyTheme(CloneTheme(...)) puis UnregisterTheme
+        // retombait sur Light en perdant le thème appliqué,
+        // alors que ses ressources sont installées et valides).
+        bool etaitActif = ReferenceEquals(Current, theme);
         string? autreNom = null;
         lock (_verrouThemes)
         {
@@ -446,8 +481,26 @@ public static class ThemeManager
         Theme? theme;
         lock (_verrouThemes) { _themes.TryGetValue(name, out theme); }
         if (theme == null) return false;
-        Apply(theme, name);
+        Apply(theme, NomCanonique(name));
         return true;
+    }
+
+    // Nom canonique (re-vérification adverse 2026-12-06) :
+    // CurrentName gardait la casse de l'appelant
+    // (ApplyTheme("dArK") -> CurrentName "dArK"), donc une
+    // comparaison == "Dark" côté consommateur échouait.
+    // CurrentName rend la casse de la clé du registre.
+    private static string NomCanonique(string name)
+    {
+        lock (_verrouThemes)
+        {
+            foreach (string cle in _themes.Keys)
+            {
+                if (string.Equals(cle, name, StringComparison.OrdinalIgnoreCase))
+                    return cle;
+            }
+        }
+        return name;
     }
 
     /// <summary>
@@ -495,20 +548,161 @@ public static class ThemeManager
     // appliqué avec une Application.
     private static ResourceDictionary? _dictionnaireTheme;
 
-    // Pose le thème : Current / CurrentName, le dictionnaire
-    // fusionné du thème dans les ressources de l'appli (rien si
-    // pas d'Application, ex. en test), puis l'événement. Les
-    // contrôles qui utilisent les clés en DynamicResource suivent
-    // le changement tout seuls.
+    // Réentrance de ThemeChanged (re-vérification adverse
+    // 2026-12-06) : un handler qui rebascule partait en
+    // récursion — le handler idempotent « s'assurer que Dark
+    // est actif » relançait ThemeChanged à l'infini (la repose
+    // V15 coupe la vague de ressources, pas l'événement)
+    // jusqu'au StackOverflow, crash non rattrapable prouvé en
+    // console. Pendant l'émission, une demande imbriquée du
+    // thème en cours d'annonce (même instance, même nom) est
+    // un no-op ; une autre demande est mise en file et
+    // appliquée après l'émission complète, puis annoncée à
+    // son tour — tous les handlers voient l'événement courant
+    // avant la bascule suivante. La file est bornée à
+    // BorneReentrance bascules par appel externe : un handler
+    // ping-pong Dark<->Light est coupé avec TraceWarning au
+    // lieu de geler le processus (zéro gel). _verrouApply
+    // sérialise aussi les Apply concurrents sans Application
+    // (exécution directe multi-thread : Current/CurrentName
+    // déchirés entre deux bascules).
+    private static readonly object _verrouApply = new();
+    private static bool _emissionEnCours;
+    private static readonly Queue<(Theme Theme, string? Nom)> _fileReentrance = new();
+    private const int BorneReentrance = 100;
+
+    // Pose le thème : dictionnaire fusionné d'abord (si
+    // l'installation levait, Current resterait l'ancien thème,
+    // cohérent avec les ressources), puis Current /
+    // CurrentName, puis l'événement isolé. Les contrôles qui
+    // utilisent les clés en DynamicResource suivent le
+    // changement tout seuls.
     private static void Apply(Theme theme, string? name)
     {
-        Theme? ancien = Current;
-        Current = theme;
-        CurrentName = name;
+        lock (_verrouApply)
+        {
+            if (_emissionEnCours)
+            {
+                if (ReferenceEquals(Current, theme)
+                    && string.Equals(name, CurrentName, StringComparison.OrdinalIgnoreCase))
+                    return;
+                _fileReentrance.Enqueue((theme, name));
+                return;
+            }
+            _emissionEnCours = true;
+        }
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreurHandler = null;
+        try
+        {
+            (Theme Theme, string? Nom) courant = (theme, name);
+            int bascules = 0;
+            while (true)
+            {
+                Theme? ancien;
+                lock (_verrouApply)
+                {
+                    ancien = Current;
+                    InstallerRessources(courant.Theme);
+                    Current = courant.Theme;
+                    CurrentName = courant.Nom;
+                }
+                erreurHandler ??= EmettreThemeChanged(ancien, courant.Theme, courant.Nom);
+                bascules++;
+                lock (_verrouApply)
+                {
+                    bool suivant = false;
+                    while (_fileReentrance.Count > 0)
+                    {
+                        (Theme Theme, string? Nom) prochain = _fileReentrance.Dequeue();
+                        if (ReferenceEquals(prochain.Theme, Current)
+                            && string.Equals(prochain.Nom, CurrentName, StringComparison.OrdinalIgnoreCase))
+                            continue;
+                        courant = prochain;
+                        suivant = true;
+                        break;
+                    }
+                    if (!suivant) break;
+                    if (bascules >= BorneReentrance)
+                    {
+                        Trace.TraceWarning("ThemeManager : boucle de réentrance ThemeChanged coupée après {0} bascules (handler qui rebascule en boucle ?).", BorneReentrance);
+                        break;
+                    }
+                }
+            }
+        }
+        finally
+        {
+            lock (_verrouApply)
+            {
+                _emissionEnCours = false;
+                _fileReentrance.Clear();
+            }
+        }
+        erreurHandler?.Throw();
+    }
+
+    // Émission isolée (re-vérification adverse 2026-12-06) :
+    // ThemeChanged?.Invoke (multicast) laissait un handler qui
+    // lève priver les handlers suivants de l'événement (prouvé
+    // en console : second handler jamais appelé). Chaque
+    // handler est maintenant appelé ; la première exception
+    // est relancée à l'appelant après l'émission complète et
+    // le drainage de la file — l'état est déjà cohérent et le
+    // bug du handler reste visible au lieu d'être avalé.
+    private static System.Runtime.ExceptionServices.ExceptionDispatchInfo? EmettreThemeChanged(Theme? ancien, Theme theme, string? name)
+    {
+        EventHandler<ThemeChangedEventArgs>? handlers = ThemeChanged;
+        if (handlers == null) return null;
+        var args = new ThemeChangedEventArgs(ancien, theme, name);
+        System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreur = null;
+        foreach (Delegate handler in handlers.GetInvocationList())
+        {
+            try { ((EventHandler<ThemeChangedEventArgs>)handler)(null, args); }
+            catch (Exception ex) { erreur ??= System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(ex); }
+        }
+        return erreur;
+    }
+
+    private static void InstallerRessources(Theme theme)
+    {
         Application? app = Application.Current;
         if (app != null)
+        {
             InstallerDictionnaireTheme(app.Resources, theme);
-        ThemeChanged?.Invoke(null, new ThemeChangedEventArgs(ancien, theme, name));
+            return;
+        }
+        PlanifierReessaiInstallation();
+    }
+
+    // ApplyTheme avant la création de l'Application (appel
+    // depuis Main avant new App(), constructeur statique) :
+    // Current était posé mais aucune ressource n'existait —
+    // les clés Theme* restaient absentes jusqu'au prochain
+    // ApplyTheme. Réessai unique en priorité Background :
+    // quand le Dispatcher pompe (App.Run), si l'Application
+    // existe et qu'aucun dictionnaire n'est installé, le
+    // thème courant est installé sans relancer ThemeChanged
+    // (déjà émis). Sans Application du tout (console), le
+    // réessai ne fait rien et le prochain Apply le replanifie.
+    private static bool _reessaiPlanifie;
+
+    private static void PlanifierReessaiInstallation()
+    {
+        lock (_verrouApply)
+        {
+            if (_reessaiPlanifie) return;
+            _reessaiPlanifie = true;
+        }
+        System.Windows.Threading.Dispatcher.CurrentDispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            new Action(() =>
+            {
+                lock (_verrouApply) { _reessaiPlanifie = false; }
+                Application? app = Application.Current;
+                Theme? courant = Current;
+                if (app != null && courant != null && _dictionnaireTheme == null)
+                    InstallerDictionnaireTheme(app.Resources, courant);
+            }));
     }
 
     // Construit le dictionnaire du thème hors arbre : poser ses
@@ -587,19 +781,40 @@ public static class ThemeManager
         if (enPlace && !ombre && DictionnairesEquivalents(_dictionnaireTheme!, candidat))
             return;
 
-        ressources.BeginInit();
+        // BeginInit imbriqué (re-vérification adverse
+        // 2026-12-06) : le consommateur peut déjà être dans
+        // une transaction de ressources (chargement XAML de
+        // App.xaml, édition groupée) — ResourceDictionary.
+        // BeginInit lève alors InvalidOperationException
+        // (source WPF : NestedBeginInitNotSupported). On
+        // s'insère dans sa transaction : ses notifications
+        // sont déjà différées et son EndInit tirera la vague
+        // collective (NotifyOwners à EndInit, source WPF).
+        bool initPropre = false;
+        try { ressources.BeginInit(); initPropre = true; }
+        catch (InvalidOperationException) { /* transaction du consommateur en cours */ }
         try
         {
             // Clés étrangères de l'ancien dictionnaire de thème :
-            // recopiées (le consommateur ne perd que les Theme*).
+            // recopiées, tout type de clé (re-vérification
+            // adverse 2026-12-06 : l'ancien filtre « is string »
+            // perdait en silence les entrées à clé Type —
+            // styles implicites — mises dans le dictionnaire).
+            // Le consommateur ne perd que les 10 clés Theme*.
             if (_dictionnaireTheme != null)
             {
                 foreach (System.Collections.DictionaryEntry entree in _dictionnaireTheme)
                 {
-                    if (entree.Key is string cleEtrangere && !ClesThemeEnsemble.Contains(cleEtrangere))
-                        candidat[cleEtrangere] = entree.Value;
+                    if (entree.Key is string cle && ClesThemeEnsemble.Contains(cle)) continue;
+                    candidat[entree.Key] = entree.Value;
                 }
             }
+            // Pointer sur le candidat avant de muter les
+            // fusionnés : si une mutation levait, le prochain
+            // Apply répare (IndexOf = -1, reposé en dernier)
+            // au lieu de recopier les clés étrangères d'un
+            // dictionnaire périmé.
+            _dictionnaireTheme = candidat;
             if (enPlace)
                 fusionnes[index] = candidat;
             else
@@ -612,11 +827,10 @@ public static class ThemeManager
             // App.xaml du designer : migration en une fois.
             foreach (string cle in ClesTheme)
                 ressources.Remove(cle);
-            _dictionnaireTheme = candidat;
         }
         finally
         {
-            ressources.EndInit();
+            if (initPropre) ressources.EndInit();
         }
     }
 
