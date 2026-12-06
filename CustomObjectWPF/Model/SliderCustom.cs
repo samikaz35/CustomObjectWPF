@@ -779,19 +779,25 @@ public class SliderCustom : Slider
     private void AppliquerDimensionsPiste()
     {
         if (_track == null || _grid == null) return;
+        // SetCurrentValue (TPL-02, triage round 5) : les
+        // setters CLR posaient en SetValue et détruisaient un
+        // Binding consommateur sur Width/Height de PART_Track
+        // (template restylé) dès OnApplyTemplate. La valeur
+        // courante suffit : TrackHeight/ThumbSize/Orientation
+        // re-déclenchent cette méthode à chaque changement.
         if (Orientation == Orientation.Vertical)
         {
-            _track.Width = TrackHeight;
-            _track.Height = double.NaN;
-            _grid.MinWidth = ThumbSize;
-            _grid.MinHeight = 0;
+            _track.SetCurrentValue(WidthProperty, TrackHeight);
+            _track.SetCurrentValue(HeightProperty, double.NaN);
+            _grid.SetCurrentValue(MinWidthProperty, ThumbSize);
+            _grid.SetCurrentValue(MinHeightProperty, 0.0);
         }
         else
         {
-            _track.Width = double.NaN;
-            _track.Height = TrackHeight;
-            _grid.MinWidth = 0;
-            _grid.MinHeight = ThumbSize;
+            _track.SetCurrentValue(WidthProperty, double.NaN);
+            _track.SetCurrentValue(HeightProperty, TrackHeight);
+            _grid.SetCurrentValue(MinWidthProperty, 0.0);
+            _grid.SetCurrentValue(MinHeightProperty, ThumbSize);
         }
     }
 

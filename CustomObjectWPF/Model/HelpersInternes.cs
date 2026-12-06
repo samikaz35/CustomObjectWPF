@@ -108,6 +108,17 @@ internal sealed class SuggestionFilterHelper
 
     private System.Collections.IEnumerable? _source;
     private System.Collections.Specialized.INotifyCollectionChanged? _observable;
+    // Abonnement INCC lié à l'arbre (2026-12-05, fuite
+    // prouvée) : l'abonnement direct à la collection
+    // consommateur n'existe que pendant que le contrôle hôte
+    // est chargé (Activer/Desactiver, branchés sur
+    // Loaded/Unloaded par SearchBox/AutoCompleteBox). Hors
+    // arbre, aucun délégué fort collection → helper →
+    // contrôle ne retient le contrôle retiré ; les caches
+    // sont invalidés à la réactivation (la source a pu
+    // changer hors arbre, re-matérialisation paresseuse).
+    private bool _actif;
+    private bool _abonne;
     // Matérialisation cachée (null = à (re)faire).
     private List<object?>? _items;
     // Textes affichés cachés, par référence d'élément (null =
@@ -145,19 +156,51 @@ internal sealed class SuggestionFilterHelper
         // lève retombe sur une source non observable
         // (matérialisée une fois par pose, comme les sources
         // non observables).
-        if (_observable != null)
-        {
-            try { _observable.CollectionChanged -= Source_CollectionChanged; }
-            catch { /* désabonnement hostile ignoré, voir ci-dessus */ }
-        }
+        Desabonner();
         _source = source;
         _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
-        if (_observable != null)
-        {
-            try { _observable.CollectionChanged += Source_CollectionChanged; }
-            catch { _observable = null; }
-        }
+        if (_actif) Abonner();
         InvaliderTout();
+    }
+
+    /// <summary>
+    /// Le contrôle hôte entre dans l'arbre (Loaded) : abonne
+    /// la source observable et invalide les caches (la source
+    /// a pu changer hors arbre ; re-matérialisation
+    /// paresseuse au prochain filtrage).
+    /// </summary>
+    internal void Activer()
+    {
+        _actif = true;
+        Abonner();
+        InvaliderTout();
+    }
+
+    /// <summary>
+    /// Le contrôle hôte sort de l'arbre (Unloaded) :
+    /// désabonne la source observable — aucun délégué fort
+    /// ne retient le contrôle retiré depuis une collection
+    /// partagée/longue-vie.
+    /// </summary>
+    internal void Desactiver()
+    {
+        _actif = false;
+        Desabonner();
+    }
+
+    private void Abonner()
+    {
+        if (_observable == null || _abonne) return;
+        try { _observable.CollectionChanged += Source_CollectionChanged; _abonne = true; }
+        catch { _observable = null; }
+    }
+
+    private void Desabonner()
+    {
+        if (_observable == null || !_abonne) return;
+        try { _observable.CollectionChanged -= Source_CollectionChanged; }
+        catch { /* désabonnement hostile ignoré, voir DefinirSource */ }
+        _abonne = false;
     }
 
     private void Source_CollectionChanged(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)

@@ -1237,6 +1237,14 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // caches, on refiltre (v59, Lot 4C).
         _filtre.SourceChangee += () => RefreshSuggestions(preserverSurlignage: true);
 
+        // Abonnement INCC lié à l'arbre (2026-12-05, fuite
+        // prouvée) : le helper s'abonne directement à la
+        // collection consommateur — désabonnement au Unloaded
+        // (une collection partagée ne retient plus le contrôle
+        // retiré), réabonnement + invalidation au Loaded.
+        Loaded += (_, _) => _filtre.Activer();
+        Unloaded += (_, _) => _filtre.Desactiver();
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 

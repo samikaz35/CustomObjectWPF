@@ -874,6 +874,16 @@ public class SegmentedControlCustom : Control
         Items = new ObservableCollection<object>();
         Items.CollectionChanged += OnItemsCollectionChanged;
 
+        // Abonnement INCC lié à l'arbre (2026-12-05, fuite
+        // prouvée) : l'abonnement direct à ItemsSource
+        // observable n'était retiré qu'au changement de source
+        // — une collection partagée retenait le contrôle
+        // retiré. Désabonnement au Unloaded, réabonnement +
+        // reconstruction au Loaded. (Items ci-dessus est notre
+        // propre collection : abonnement interne, sans fuite.)
+        Loaded += OnLoadedReabonnerSource;
+        Unloaded += OnUnloadedDesabonnerSource;
+
         // SelectedIndex effectif à -1 tant qu'il n'y a aucun item
         // (la base 0 est retenue : dès que les items arrivent,
         // RebuildItems re-coerce et le premier segment s'active, v56).
@@ -907,12 +917,47 @@ public class SegmentedControlCustom : Control
         if (ItemsSource == null) RebuildItems();
     }
 
+    // Abonnement INCC lié à l'arbre (2026-12-05) : la
+    // référence suit toujours ItemsSource, l'abonnement
+    // direct (délégué fort collection → contrôle) n'existe
+    // que pendant que le contrôle est dans l'arbre.
+    private INotifyCollectionChanged? _sourceObservable;
+    private bool _sourceAbonnee;
+
+    private void AbonnerSource()
+    {
+        if (_sourceObservable != null && !_sourceAbonnee)
+        {
+            _sourceObservable.CollectionChanged += OnItemsSourceCollectionChanged;
+            _sourceAbonnee = true;
+        }
+    }
+
+    private void DesabonnerSource()
+    {
+        if (_sourceObservable != null && _sourceAbonnee)
+        {
+            _sourceObservable.CollectionChanged -= OnItemsSourceCollectionChanged;
+            _sourceAbonnee = false;
+        }
+    }
+
+    private void OnUnloadedDesabonnerSource(object sender, RoutedEventArgs e)
+        => DesabonnerSource();
+
+    private void OnLoadedReabonnerSource(object sender, RoutedEventArgs e)
+    {
+        if (_sourceObservable == null || _sourceAbonnee) return;
+        AbonnerSource();
+        // La source a pu changer hors arbre : reconstruction.
+        RebuildItems();
+    }
+
     private void OnItemsSourceChangedInternal(IEnumerable? oldSource, IEnumerable? newSource)
     {
-        if (oldSource is INotifyCollectionChanged oldObservable)
-            oldObservable.CollectionChanged -= OnItemsSourceCollectionChanged;
-        if (newSource is INotifyCollectionChanged newObservable)
-            newObservable.CollectionChanged += OnItemsSourceCollectionChanged;
+        DesabonnerSource();
+        _sourceObservable = newSource as INotifyCollectionChanged;
+        if (IsLoaded) AbonnerSource();
         RebuildItems();
     }
 

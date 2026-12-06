@@ -1189,6 +1189,7 @@ public class ComboBoxCustom : Control
     private bool _vueSale;
 
     private INotifyCollectionChanged? _observedCollection;
+    private bool _collectionAbonnee;
 
     private enum SelectionRequestKind { None, Item, Index, Value }
     // Matérialisation de la source échouée (énumérateur qui
@@ -1256,6 +1257,18 @@ public class ComboBoxCustom : Control
         // OnApplyTemplate (le template XAML ne lie plus
         // ItemsSource directement à la source hôte).
         _vueDediee = new ListCollectionView(_itemsCache);
+
+        // Abonnement INCC lié à l'arbre (2026-12-05, fuite
+        // prouvée) : l'abonnement direct à la collection
+        // consommateur (OnItemsSourceChangedInternal) n'était
+        // retiré qu'au changement d'ItemsSource — une
+        // ObservableCollection partagée/longue-vie retenait le
+        // ComboBox retiré indéfiniment (délégué fort
+        // collection → contrôle). Désabonnement au Unloaded,
+        // réabonnement + resynchronisation du cache au Loaded
+        // (la collection a pu changer hors arbre).
+        Loaded += OnLoadedReabonnerCollection;
+        Unloaded += OnUnloadedDesabonnerCollection;
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -1602,19 +1615,52 @@ public class ComboBoxCustom : Control
             NommerBoutonChampUIA();
     }
 
+    // Abonnement INCC lié à l'arbre (2026-12-05) : la
+    // référence à la collection (_observedCollection) suit
+    // toujours ItemsSource, mais l'abonnement direct — le
+    // délégué fort qui retient le contrôle depuis une
+    // collection partagée — n'existe que pendant que le
+    // contrôle est dans l'arbre. Hors arbre, le cache est
+    // resynchronisé au Loaded (OnLoadedReabonnerCollection).
+    private void AbonnerCollection()
+    {
+        if (_observedCollection != null && !_collectionAbonnee)
+        {
+            _observedCollection.CollectionChanged += OnItemsCollectionChanged;
+            _collectionAbonnee = true;
+        }
+    }
+
+    private void DesabonnerCollection()
+    {
+        if (_observedCollection != null && _collectionAbonnee)
+        {
+            _observedCollection.CollectionChanged -= OnItemsCollectionChanged;
+            _collectionAbonnee = false;
+        }
+    }
+
+    private void OnUnloadedDesabonnerCollection(object sender, RoutedEventArgs e)
+        => DesabonnerCollection();
+
+    private void OnLoadedReabonnerCollection(object sender, RoutedEventArgs e)
+    {
+        if (_observedCollection == null || _collectionAbonnee) return;
+        AbonnerCollection();
+        // Resynchronisation : la collection a pu changer hors
+        // arbre. Reset = re-matérialisation complète +
+        // revalidation de la sélection (même chemin qu'un
+        // Reset reçu en direct).
+        OnItemsCollectionChanged(_observedCollection,
+            new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
+    }
+
     private void OnItemsSourceChangedInternal(
         System.Collections.IEnumerable? oldSource, System.Collections.IEnumerable? newSource)
     {
-        if (_observedCollection != null)
-        {
-            _observedCollection.CollectionChanged -= OnItemsCollectionChanged;
-            _observedCollection = null;
-        }
-        if (newSource is INotifyCollectionChanged observable)
-        {
-            _observedCollection = observable;
-            observable.CollectionChanged += OnItemsCollectionChanged;
-        }
+        DesabonnerCollection();
+        _observedCollection = newSource as INotifyCollectionChanged;
+        if (IsLoaded) AbonnerCollection();
 
         bool wasReady = _itemsCache.Count > 0;
         // Reconstruction EN PLACE du cache stable (v59, lot 4B) :

@@ -1865,3 +1865,108 @@ public sealed class VieScrollViewerTailleEtPopup : ScenarioBase
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
+
+// =====================================================================
+// VIE-16 — Collection partagée longue-vie : aucun contrôle retenu
+// après retrait (fuite INCC directe, 2026-12-05)
+// =====================================================================
+public sealed class VieCollectionPartagee : ScenarioBase
+{
+    public override string Id => "VIE-16";
+    public override string Groupe => "Cycle de vie";
+    public override string Titre => "ObservableCollection partagée : contrôles retirés collectables, resynchronisation au retour";
+    public override string Controle => "ComboBoxCustom, SegmentedControlCustom, SearchBoxCustom, AutoCompleteBoxCustom, TagBoxCustom, ListBoxCustom (témoin)";
+    public override string Description =>
+        "Fuite prouvée 2026-12-05 : ComboBoxCustom (et la famille Segmented/Search/AutoComplete/TagBox) s'abonnait " +
+        "directement à la collection INCC du consommateur sans désabonnement au Unloaded — une ObservableCollection " +
+        "partagée/longue-vie (VM) retenait le contrôle retiré indéfiniment. Filet : contrôles liés à une collection " +
+        "partagée gardée vivante par le scénario, affichés, retirés, GC forcé → 0 vivant. Resynchronisation vérifiée " +
+        "avant le comptage : mutation de la collection pendant le détachement, ré-ajout, la sélection/le miroir " +
+        "reflètent le nouvel état (ComboBox, Segmented, TagBox). ListBoxCustom en témoin (chemin natif faible).";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+    public override long SeuilLentMs => 15000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // Collections partagées : gardées vivantes par le
+        // scénario pendant tout le comptage — c'est le
+        // détenteur allégué de la fuite.
+        var partagee = new System.Collections.ObjectModel.ObservableCollection<string> { "Alpha", "Bêta" };
+        var partageeTags = new System.Collections.ObjectModel.ObservableCollection<string> { "un" };
+
+        var panneau = new StackPanel();
+        var combo = new ComboBoxCustom { Width = 200, ItemsSource = partagee, SelectedIndex = 0 };
+        var segmented = new SegmentedControlCustom { Width = 240, ItemsSource = partagee, SelectedIndex = 0 };
+        var recherche = new SearchBoxCustom { Width = 200, ItemsSource = partagee };
+        var autoComplete = new AutoCompleteBoxCustom { Width = 200, ItemsSource = partagee };
+        var tagBox = new TagBoxCustom { Width = 240, Tags = partageeTags };
+        var listeTemoin = new ListBoxCustom { Width = 200, Height = 80, ItemsSource = partagee };
+        panneau.Children.Add(combo);
+        panneau.Children.Add(segmented);
+        panneau.Children.Add(recherche);
+        panneau.Children.Add(autoComplete);
+        panneau.Children.Add(tagBox);
+        panneau.Children.Add(listeTemoin);
+
+        var references = new List<WeakReference<FrameworkElement>>
+        {
+            new(combo), new(segmented), new(recherche),
+            new(autoComplete), new(tagBox), new(listeTemoin), new(panneau)
+        };
+
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        panneau.UpdateLayout();
+
+        // --- Resynchronisation après détachement ---
+        // ComboBox : ajout hors arbre, retour, sélection du nouvel item.
+        panneau.Children.Remove(combo);
+        await ctx.PomperAsync();
+        partagee.Add("Gamma");
+        panneau.Children.Add(combo);
+        await ctx.PomperAsync();
+        combo.SelectedIndex = 2;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<object?>("Gamma", combo.SelectedItem,
+            "ComboBox : cache resynchronisé au Loaded (item ajouté hors arbre sélectionnable)");
+
+        // Segmented : même preuve sur les segments reconstruits.
+        panneau.Children.Remove(segmented);
+        await ctx.PomperAsync();
+        partagee.Add("Delta");
+        panneau.Children.Add(segmented);
+        await ctx.PomperAsync();
+        segmented.SelectedIndex = 3;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal<object?>("Delta", segmented.SelectedItem,
+            "Segmented : segments resynchronisés au Loaded (item ajouté hors arbre sélectionnable)");
+
+        // TagBox : retrait hors arbre, retour, ré-ajout du même
+        // tag accepté (miroir resynchronisé, sinon doublon refusé).
+        panneau.Children.Remove(tagBox);
+        await ctx.PomperAsync();
+        partageeTags.Remove("un");
+        panneau.Children.Add(tagBox);
+        await ctx.PomperAsync();
+        ctx.Verifier(tagBox.TryAddTag("un"),
+            "TagBox : miroir resynchronisé au Loaded (tag retiré hors arbre ré-ajoutable)");
+
+        // --- Fuite : retrait définitif, collections toujours vivantes ---
+        ctx.Zone.Children.Remove(panneau);
+        panneau.Children.Clear();
+        combo = null!;
+        segmented = null!;
+        recherche = null!;
+        autoComplete = null!;
+        tagBox = null!;
+        listeTemoin = null!;
+        panneau = null!;
+        await ctx.PomperAsync();
+        await ctx.ForcerNettoyageCadreAsync();
+        ctx.MemoireApresCollecte();
+        int vivantes = FabriqueStress.CompterVivantes(references);
+        ctx.Journal($"VIE-16 : {vivantes} / {references.Count} vivante(s), collections partagées toujours vivantes ({partagee.Count} items, {partageeTags.Count} tags)");
+        ctx.Verifier(vivantes == 0,
+            $"{vivantes} contrôle(s) retenu(s) par une collection partagée après retrait + GC (abonnement INCC direct sans désabonnement Unloaded)");
+    }
+}

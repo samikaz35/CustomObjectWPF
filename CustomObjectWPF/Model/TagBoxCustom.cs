@@ -1124,6 +1124,15 @@ public class TagBoxCustom : Control
         // pour le redonner aussitôt au champ interne (voir
         // OnGotKeyboardFocus). Assignation directe : c'est un
         // comportement, aucun Style n'est censé le définir (RA5.5).
+        // Abonnement INCC lié à l'arbre (2026-12-05, fuite
+        // prouvée) : l'abonnement direct à la collection Tags
+        // consommateur n'était retiré qu'au remplacement de la
+        // collection — une ObservableCollection partagée (VM)
+        // retenait le TagBox retiré. Désabonnement au
+        // Unloaded, réabonnement + resynchronisation au Loaded.
+        Loaded += OnLoadedReabonnerTags;
+        Unloaded += OnUnloadedDesabonnerTags;
+
         Focusable = true;
         // Mais il n'est pas un arrêt Tab (audit v59) : avec
         // IsTabStop vrai, Shift+Tab depuis le champ interne
@@ -1479,14 +1488,70 @@ public class TagBoxCustom : Control
         return tronque ? affiche + "…" : affiche;
     }
 
+    // Abonnement INCC lié à l'arbre (2026-12-05) : la
+    // référence suit toujours Tags, l'abonnement direct
+    // (délégué fort collection → contrôle) n'existe que
+    // pendant que le contrôle est dans l'arbre.
+    private ObservableCollection<string>? _collectionTags;
+    private bool _tagsAbonnee;
+
+    private void AbonnerTags()
+    {
+        if (_collectionTags != null && !_tagsAbonnee)
+        {
+            _collectionTags.CollectionChanged += Tags_CollectionChanged;
+            _tagsAbonnee = true;
+        }
+    }
+
+    private void DesabonnerTags()
+    {
+        if (_collectionTags != null && _tagsAbonnee)
+        {
+            _collectionTags.CollectionChanged -= Tags_CollectionChanged;
+            _tagsAbonnee = false;
+        }
+    }
+
+    private void OnUnloadedDesabonnerTags(object sender, RoutedEventArgs e)
+        => DesabonnerTags();
+
+    private void OnLoadedReabonnerTags(object sender, RoutedEventArgs e)
+    {
+        if (_collectionTags == null || _tagsAbonnee) return;
+        AbonnerTags();
+        // Resynchronisation : la collection a pu changer hors
+        // arbre (ajouts/retraits directs, TryAddTag détaché).
+        // Mêmes gestes que le remplacement : miroir, pastilles,
+        // watermark, et TagsChanged Reset si le contenu a
+        // bougé depuis la photo _contenuPrecedent.
+        ReconstruireMiroir();
+        RebuildTags();
+        RefreshWatermark();
+        List<string> apres = new(_collectionTags);
+        if (!SilentUpdate.IsSilent && !_contenuPrecedent.SequenceEqual(apres))
+        {
+            List<string> avant = _contenuPrecedent;
+            _contenuPrecedent = apres;
+            RaiseEvent(new TagsChangedEventArgs(
+                TagsChangedEvent,
+                NotifyCollectionChangedAction.Reset,
+                apres,
+                avant));
+        }
+        else
+        {
+            _contenuPrecedent = apres;
+        }
+    }
+
     private void OnTagsChangedInternal(
         ObservableCollection<string>? ancienne,
         ObservableCollection<string>? nouvelle)
     {
-        if (ancienne != null)
-            ancienne.CollectionChanged -= Tags_CollectionChanged;
-        if (nouvelle != null)
-            nouvelle.CollectionChanged += Tags_CollectionChanged;
+        DesabonnerTags();
+        _collectionTags = nouvelle;
+        if (IsLoaded) AbonnerTags();
         ReconstruireMiroir();
         RebuildTags();
         RefreshWatermark();
