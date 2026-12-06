@@ -1,4 +1,5 @@
 using System.Collections.ObjectModel;
+using System.Reflection;
 using System.ComponentModel;
 using System.Runtime.CompilerServices;
 using System.Windows;
@@ -278,5 +279,114 @@ public sealed class DemarrageChaineExceptions : ScenarioBase
             "La chaîne d'un AggregateException ne contient pas son exception interne");
 
         return Task.CompletedTask;
+    }
+}
+
+// ---------------------------------------------------------------------
+// DEM-03 — Registre : un type cassé ne tue plus le démarrage
+// ---------------------------------------------------------------------
+public sealed class DemarrageRegistreResilient : ScenarioBase
+{
+    public override string Id => "DEM-03";
+    public override string Groupe => "Démarrage";
+    public override string Titre => "Registre résilient : type refusé par le chargeur, constructeur et clé de tri cassés absorbés";
+    public override string Controle => "RegistreScenarios (harnais)";
+    public override string Description =>
+        "Simule le crash de démarrage du 2026-12-06 (ReflectionTypeLoadException dans " +
+        "Assembly.GetTypes() sur un type refusé par le chargeur CLR) : ExtraireTypes rend les " +
+        "types chargeables et les LoaderExceptions ; ChargerDepuisTypes charge les scénarios " +
+        "valides, rejette le type illisible, le constructeur qui lève et la clé de tri qui " +
+        "lève en scénarios REG-xx classés Anomalie, et saute ScenarioTypeCasse lui-même. " +
+        "Le registre réel doit afficher zéro rejet.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(30);
+    public override long SeuilLentMs => 5000;
+
+    // Types cassés imbriqués : Assembly.GetTypes() ne rend que
+    // les types de premier niveau, donc le registre réel ne les
+    // découvre jamais — seul DEM-03 les passe explicitement à
+    // ChargerDepuisTypes. Id via champ : le compteur de
+    // scénarios du vérificateur (regex sur l'Id littéral) ne
+    // doit pas les compter.
+    private sealed class ScenarioConstructeurCasse : ScenarioBase
+    {
+        private const string IdInterne = "DEM-CASSE-CTOR";
+        public ScenarioConstructeurCasse() => throw new InvalidOperationException("boom stress : constructeur cassé DEM-03");
+        public override string Id => IdInterne;
+        public override string Groupe => "Démarrage";
+        public override string Titre => "Constructeur cassé (simulation DEM-03)";
+        public override string Controle => "RegistreScenarios (harnais)";
+        public override Task ExecuterAsync(ContexteScenario ctx) => Task.CompletedTask;
+    }
+
+    private sealed class ScenarioCleTriCasse : ScenarioBase
+    {
+        private const string IdInterne = "DEM-CASSE-TRI";
+        public override string Id => IdInterne;
+        public override string Groupe => throw new InvalidOperationException("boom stress : clé de tri cassée DEM-03");
+        public override string Titre => "Clé de tri cassée (simulation DEM-03)";
+        public override string Controle => "RegistreScenarios (harnais)";
+        public override Task ExecuterAsync(ContexteScenario ctx) => Task.CompletedTask;
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // 1. Extraction d'une ReflectionTypeLoadException simulée
+        //    (même forme que celle du journal du 2026-12-06).
+        var simulee = new ReflectionTypeLoadException(
+            new Type?[] { typeof(DemarrageChaineExceptions), null, typeof(string) },
+            new Exception?[] { new TypeLoadException("type refusé simulé DEM-03") });
+        (Type?[] typesExtraits, List<string> erreurs) = RegistreScenarios.ExtraireTypes(simulee);
+        ctx.VerifierEgal(3, typesExtraits.Length, "ExtraireTypes : nombre de types rendus");
+        ctx.Verifier(typesExtraits[1] == null, "ExtraireTypes : l'entrée illisible doit rester null");
+        ctx.Verifier(erreurs.Any(e => e.Contains("type refusé simulé DEM-03")),
+            "ExtraireTypes : la LoaderException simulée est absente des erreurs");
+
+        // 2. Chargement résilient : valides + cassés mélangés.
+        var types = new List<Type?>(typesExtraits)
+        {
+            typeof(ScenarioConstructeurCasse),
+            typeof(ScenarioCleTriCasse),
+            typeof(ScenarioTypeCasse),
+            typeof(DemarrageFenetreReplica),
+        };
+        var rejets = new List<string>();
+        IReadOnlyList<ScenarioBase> charges = RegistreScenarios.ChargerDepuisTypes(types, erreurs, rejets);
+
+        ctx.Verifier(charges.Any(s => s.Id == "DEM-02"), "DEM-02 (valide) absent du chargement résilient");
+        ctx.Verifier(charges.Any(s => s.Id == "DEM-01"), "DEM-01 (valide) absent du chargement résilient");
+        ctx.Verifier(!charges.Any(s => s.Id == "DEM-CASSE-CTOR"), "Le constructeur cassé a été chargé comme scénario");
+        ctx.Verifier(!charges.Any(s => s.Id == "DEM-CASSE-TRI"), "La clé de tri cassée a été chargée comme scénario");
+
+        var casses = charges.Where(s => s is ScenarioTypeCasse).ToList();
+        ctx.VerifierEgal(3, casses.Count, "Scénarios REG-xx matérialisés (illisible + constructeur + clé de tri)");
+        ctx.VerifierEgal(3, rejets.Count, "Rejets consignés");
+        ctx.Verifier(rejets.Any(r => r.Contains("type refusé simulé DEM-03")),
+            "Le rejet du type illisible ne cite pas la LoaderException");
+        ctx.Verifier(rejets.Any(r => r.Contains("constructeur cassé DEM-03")),
+            "Le rejet du constructeur ne cite pas sa cause");
+        ctx.Verifier(rejets.Any(r => r.Contains("clé de tri cassée DEM-03")),
+            "Le rejet de la clé de tri ne cite pas sa cause");
+        ctx.Verifier(casses.All(s => s.Id.StartsWith("REG-", StringComparison.Ordinal)),
+            "Un scénario cassé n'a pas un Id REG-xx");
+
+        // Tri Groupe puis Id respecté malgré les rejets.
+        var cles = charges.Select(s => (s.Groupe, s.Id)).ToList();
+        var triees = cles.OrderBy(c => c.Groupe, StringComparer.Ordinal)
+                         .ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
+        ctx.Verifier(cles.SequenceEqual(triees), "Le chargement résilient n'est pas trié Groupe/Id");
+
+        // 3. Un scénario cassé se classe Anomalie (pas Crash).
+        bool anomalieLevee = false;
+        try { await casses[0].ExecuterAsync(ctx); }
+        catch (AnomalieException) { anomalieLevee = true; }
+        ctx.Verifier(anomalieLevee, "Le scénario REG-xx n'a pas levé AnomalieException");
+
+        // 4. Le registre réel de ce démarrage : zéro rejet.
+        ctx.VerifierEgal(0, RegistreScenarios.RejetsChargement.Count,
+            "Rejets du registre réel (un type cassé rôde encore dans l'assembly)");
+        ctx.Verifier(RegistreScenarios.Tous.Any(s => s.Id == "DEM-03"),
+            "DEM-03 absent du registre réel");
+
+        ctx.Journal("DEM-03 : registre résilient prouvé (3 rejets absorbés, valides chargés, REG-xx en Anomalie).");
     }
 }

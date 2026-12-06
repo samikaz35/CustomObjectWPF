@@ -1886,6 +1886,227 @@ def etape9_console(ctx, res):
 # Programme principal
 # --------------------------------------------------------------------------
 
+# Bases framework « fermées DUCE » : types abstraits de
+# PresentationCore déclarant des membres abstraits INTERNES
+# (AddRefOnChannelCore, ReleaseOnChannelCore, GetHandleCore,
+# GetChannelCountCore, GetChannelCore — types DUCE internes).
+# Le pack de référence les omet (membres internes retirés) :
+# un type concret dérivant d'elles compile à 0 erreur mais le
+# chargeur CLR du runtime le refuse (TypeLoadException dans
+# Assembly.GetTypes() — crash de démarrage du 2026-12-06,
+# PinceauHostile : Brush). Preuve : sources dotnet/wpf
+# Generated/Brush.cs:246-303 (idem Geometry, Transform,
+# Drawing, ImageSource, Effect, CacheMode, bases 3D) et
+# inspection des métadonnées du pack de référence (aucun de
+# ces membres). Les bases qui implémentent les membres
+# (BitmapSource, ShaderEffect, PathGeometry...) sont hors
+# liste : dériver d'elles charge.
+BASES_FERMEES_DUCE = {
+    "System.Windows.Media.Brush",
+    "System.Windows.Media.GradientBrush",
+    "System.Windows.Media.TileBrush",
+    "System.Windows.Media.ImageSource",
+    "System.Windows.Media.Geometry",
+    "System.Windows.Media.Transform",
+    "System.Windows.Media.Drawing",
+    "System.Windows.Media.CacheMode",
+    "System.Windows.Media.Effects.Effect",
+    "System.Windows.Media3D.Geometry3D",
+    "System.Windows.Media3D.Transform3D",
+    "System.Windows.Media3D.Material",
+    "System.Windows.Media3D.Camera",
+    "System.Windows.Media3D.Model3D",
+    "System.Windows.Media3D.Rotation3D",
+    "System.Windows.Media3D.Light",
+}
+
+_TYPECHECK_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+</Project>
+"""
+
+_TYPECHECK_PROGRAM = """using System.Reflection.Metadata;
+using System.Reflection.PortableExecutable;
+// Usage: TypeCheck <dll> [<dll>...]
+// Sortie par type: TYPE <plein nom> BASE <plein nom base ou -> ABSTRACT <0|1>
+foreach (string path in args)
+{
+    using var fs = File.OpenRead(path);
+    using var pe = new PEReader(fs);
+    var md = pe.GetMetadataReader();
+    string NomType(EntityHandle h)
+    {
+        if (h.IsNil) return "-";
+        if (h.Kind == HandleKind.TypeDefinition)
+        {
+            var t = md.GetTypeDefinition((TypeDefinitionHandle)h);
+            string ns = md.GetString(t.Namespace);
+            return (ns.Length > 0 ? ns + "." : "") + md.GetString(t.Name);
+        }
+        if (h.Kind == HandleKind.TypeReference)
+        {
+            var t = md.GetTypeReference((TypeReferenceHandle)h);
+            string ns = md.GetString(t.Namespace);
+            return (ns.Length > 0 ? ns + "." : "") + md.GetString(t.Name);
+        }
+        return "?";
+    }
+    foreach (var th in md.TypeDefinitions)
+    {
+        var t = md.GetTypeDefinition(th);
+        string ns = md.GetString(t.Namespace);
+        string name = md.GetString(t.Name);
+        string plein = (ns.Length > 0 ? ns + "." : "") + name;
+        int abstrait = (t.Attributes & System.Reflection.TypeAttributes.Abstract) != 0 ? 1 : 0;
+        Console.WriteLine($"TYPE {plein} BASE {NomType(t.BaseType)} ABSTRACT {abstrait}");
+    }
+}
+"""
+
+_SYNTHETIQUE_CSPROJ = """<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+  </PropertyGroup>
+  <ItemGroup>
+    <FrameworkReference Include="Microsoft.WindowsDesktop.App" />
+  </ItemGroup>
+</Project>
+"""
+
+_SYNTHETIQUE_CODE = """using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows;
+// Auto-test de la règle : MauvaisPinceau doit être signalé,
+// BonBitmap ne doit pas l'être.
+internal sealed class MauvaisPinceau : Brush
+{
+    protected override Freezable CreateInstanceCore() => new MauvaisPinceau();
+}
+internal sealed class BonBitmap : BitmapSource
+{
+    public override int PixelWidth => 1;
+    public override int PixelHeight => 1;
+    public override double DpiX => 96;
+    public override double DpiY => 96;
+    public override PixelFormat Format => PixelFormats.Bgra32;
+    public override BitmapPalette? Palette => null;
+    public override void CopyPixels(Array pixels, int stride, int offset) { }
+    public override void CopyPixels(Int32Rect sourceRect, Array pixels, int stride, int offset) { }
+    public override void CopyPixels(Int32Rect sourceRect, IntPtr buffer, int bufferSize, int stride) { }
+    protected override Freezable CreateInstanceCore() => new BonBitmap();
+}
+"""
+
+
+def _scanner_types(ctx, res, dlls):
+    """Retourne {plein_nom: (base, abstrait)} ou None en cas d'échec."""
+    dossier = ctx.verif / "typecheck"
+    dossier.mkdir(parents=True, exist_ok=True)
+    (dossier / "TypeCheck.csproj").write_text(_TYPECHECK_CSPROJ, encoding="utf-8")
+    (dossier / "Program.cs").write_text(_TYPECHECK_PROGRAM, encoding="utf-8")
+    code, sortie = run_cmd([ctx.dotnet, "build", str(dossier / "TypeCheck.csproj"),
+                            "--artifacts-path", str(ctx.artifacts), "--nologo", "-v:q"],
+                           ctx.root, BUILD_TIMEOUT)
+    (ctx.logs / "10-typecheck-build.log").write_text(sortie, encoding="utf-8")
+    if code != 0:
+        res.echec("typecheck : build de l'aide métadonnées en échec — journal : .verif/logs/10-typecheck-build.log")
+        return None
+    aide = sorted((ctx.artifacts / "bin" / "TypeCheck").rglob("TypeCheck.dll"),
+                  key=lambda p: p.stat().st_mtime)[-1]
+    code, sortie = run_cmd([ctx.dotnet, str(aide)] + [str(d) for d in dlls], ctx.root, BUILD_TIMEOUT)
+    (ctx.logs / "10-typecheck.log").write_text(sortie, encoding="utf-8")
+    if code != 0:
+        res.echec("typecheck : scan métadonnées en échec (code %s) — journal : .verif/logs/10-typecheck.log" % code)
+        return None
+    types = {}
+    for ligne in sortie.splitlines():
+        m = re.match(r"TYPE (\S+) BASE (\S+) ABSTRACT ([01])", ligne.strip())
+        if m:
+            types[m.group(1)] = (m.group(2), m.group(3) == "1")
+    return types
+
+
+def _types_refuses(types):
+    """Types concrets dont la chaîne de bases atteint une base fermée DUCE."""
+    refuses = []
+    for nom, (base, abstrait) in sorted(types.items()):
+        if abstrait:
+            continue
+        courant = base
+        vus = set()
+        while courant and courant != "-" and courant not in vus:
+            if courant in BASES_FERMEES_DUCE:
+                refuses.append((nom, courant))
+                break
+            vus.add(courant)
+            courant = types.get(courant, (None, False))[0]
+    return refuses
+
+
+def etape10_types_chargeables(ctx, res):
+    if not ctx.build_ok:
+        res.statut = "SAUTEE"
+        out("  build non effectué ou en échec : types non vérifiables sur des artefacts frais")
+        return
+    ctx.logs.mkdir(parents=True, exist_ok=True)
+    dlls = []
+    for projet, nom_dll in (("StressTest", "StressTest.dll"), ("CustomObjectWPF", "CustomObjectWPF.dll")):
+        bin_dir = ctx.artifacts / "bin" / projet
+        trouvees = sorted(bin_dir.rglob(nom_dll), key=lambda p: p.stat().st_mtime) if bin_dir.is_dir() else []
+        if not trouvees:
+            res.echec("%s : DLL absente des artefacts" % projet)
+            return
+        # Préférer le TFM net10.0-windows quand le chemin le nomme
+        # (librairie multi-cible) ; StressTest (TFM unique) sort
+        # sous bin/StressTest/debug/ sans nom de TFM.
+        preferees = [d for d in trouvees if "net10.0-windows" in str(d).replace("\\", "/")]
+        dlls.append(preferees[-1] if preferees else trouvees[-1])
+    types = _scanner_types(ctx, res, dlls)
+    if types is None:
+        return
+    refuses = _types_refuses(types)
+    for nom, base in refuses:
+        res.echec("%s dérive de %s (base fermée DUCE : membres abstraits internes non "
+                  "implémentables hors PresentationCore — le chargeur CLR refusera ce type "
+                  "au runtime malgré une compilation verte)" % (nom, base))
+    out("  %d type(s) scannés (StressTest + librairie), %d refusé(s) par la règle DUCE"
+        % (len(types), len(refuses)))
+
+    # Auto-test discriminant : un mauvais type synthétique doit
+    # être signalé, un bon (BitmapSource) ne doit pas l'être.
+    dossier = ctx.verif / "typecheck-synthetique"
+    dossier.mkdir(parents=True, exist_ok=True)
+    (dossier / "Synthetique.csproj").write_text(_SYNTHETIQUE_CSPROJ, encoding="utf-8")
+    (dossier / "Synthetique.cs").write_text(_SYNTHETIQUE_CODE, encoding="utf-8")
+    code, sortie = run_cmd([ctx.dotnet, "build", str(dossier / "Synthetique.csproj"),
+                            "-p:EnableWindowsTargeting=true",
+                            "--artifacts-path", str(ctx.artifacts), "--nologo", "-v:q"],
+                           ctx.root, BUILD_TIMEOUT)
+    (ctx.logs / "10-synthetique-build.log").write_text(sortie, encoding="utf-8")
+    if code != 0:
+        res.echec("auto-test DUCE : build synthétique en échec — journal : .verif/logs/10-synthetique-build.log")
+        return
+    dll_synth = sorted((ctx.artifacts / "bin" / "Synthetique").rglob("Synthetique.dll"),
+                       key=lambda p: p.stat().st_mtime)[-1]
+    types_synth = _scanner_types(ctx, res, [dll_synth])
+    if types_synth is None:
+        return
+    refuses_synth = {nom for nom, _b in _types_refuses(types_synth)}
+    if "MauvaisPinceau" not in refuses_synth:
+        res.echec("auto-test DUCE : MauvaisPinceau (Brush direct) non signalé — la règle ne discrimine plus")
+    if "BonBitmap" in refuses_synth:
+        res.echec("auto-test DUCE : BonBitmap (BitmapSource) signalé à tort — la règle sur-signale")
+    if "MauvaisPinceau" in refuses_synth and "BonBitmap" not in refuses_synth:
+        out("  auto-test DUCE : MauvaisPinceau signalé, BonBitmap épargné (règle discriminante)")
+
+
 ETAPES = [
     (1, "Compilation (librairie 3 cibles + solution)", etape1_build),
     (2, "Parse XAML", etape2_parse),
@@ -1896,6 +2117,7 @@ ETAPES = [
     (7, "BAML dans les DLL", etape7_baml),
     (8, "Encodages", etape8_encodages),
     (9, "Console StressTest", etape9_console),
+    (10, "Types chargeables (bases fermées DUCE)", etape10_types_chargeables),
 ]
 
 
@@ -1931,7 +2153,7 @@ def main(argv=None):
     if args.rapide:
         actives = {1, 2, 3, 4, 5}
     if args.sans_build:
-        actives -= {1, 7, 9}
+        actives -= {1, 7, 9, 10}
     if args.sans_console:
         actives -= {9}
 
@@ -1942,10 +2164,10 @@ def main(argv=None):
     for numero, titre, fonction in ETAPES:
         res = Resultat(numero, titre)
         out("")
-        out("=== Étape %d/9 — %s ===" % (numero, titre))
+        out("=== Étape %d/10 — %s ===" % (numero, titre))
         if numero not in actives:
             res.statut = "SAUTEE"
-            raison = "--rapide" if args.rapide else ("--sans-build" if args.sans_build and numero in (1, 7, 9) else "--sans-console")
+            raison = "--rapide" if args.rapide else ("--sans-build" if args.sans_build and numero in (1, 7, 9, 10) else "--sans-console")
             out("  sautée (%s)" % raison)
             resultats.append(res)
             continue

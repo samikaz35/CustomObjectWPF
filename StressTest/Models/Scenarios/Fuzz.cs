@@ -126,14 +126,41 @@ internal static class FuzzAide
     }
 }
 
-/// <summary>Pinceau hostile : CloneCore lève (parité Freezable.Clone documentée).</summary>
-internal sealed class PinceauHostile : Brush
+/// <summary>
+/// Pinceau hostile : un SolidColorBrush créé sur un thread
+/// d'arrière-plan, jamais gelé — toute pose sur le thread UI
+/// lève InvalidOperationException (affinité de thread Freezable),
+/// et le transfert (PinceauHelper.Transfere) doit l'absorber.
+///
+/// Pourquoi pas une classe « : Brush » avec CloneCore qui lève
+/// (crash de démarrage du 2026-12-06, journal 18:24) : Brush
+/// déclare cinq membres abstraits INTERNES DUCE
+/// (AddRefOnChannelCore, ReleaseOnChannelCore, GetHandleCore,
+/// GetChannelCountCore, GetChannelCore — sources dotnet/wpf
+/// Generated/Brush.cs) dont les types (DUCE.Channel,
+/// DUCE.ResourceHandle) sont internes à PresentationCore : un
+/// type hors PresentationCore ne peut pas les implémenter. Le
+/// pack de référence les omet (membres internes retirés), donc
+/// la compilation passe à 0 erreur, mais le chargeur CLR du
+/// runtime refuse le type non abstrait sans implémentation
+/// (TypeLoadException dans Assembly.GetTypes()). Aucune base
+/// Brush non scellée n'implémente ces membres (GradientBrush et
+/// TileBrush non plus ; seuls les pinceaux concrets scellés le
+/// font) : un pinceau custom est impossible hors
+/// PresentationCore, par conception DUCE. L'hostilité passe
+/// donc par l'affinité de thread, le vecteur hostile réel que
+/// la librairie doit survivre (filet THM-01).
+/// </summary>
+internal static class PinceauHostile
 {
-    // Freezable.Clone() n'est pas virtuel : le clonage hostile
-    // passe par CloneCore (Clone() l'appelle) — CS0506 sinon.
-    protected override void CloneCore(Freezable sourceFreezable) => throw new InvalidOperationException("boom stress : Clone hostile");
-    protected override void CloneCurrentValueCore(Freezable sourceFreezable) => throw new InvalidOperationException("boom stress : Clone hostile");
-    protected override Freezable CreateInstanceCore() => new PinceauHostile();
+    public static Brush Creer()
+    {
+        Brush? pinceau = null;
+        var thread = new Thread(() => pinceau = new SolidColorBrush(Colors.Magenta));
+        thread.Start();
+        thread.Join();
+        return pinceau!;
+    }
 }
 
 /// <summary>Objet hostile : ToString/Equals/GetHashCode lèvent.</summary>
@@ -238,7 +265,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             var gele = new SolidColorBrush(Colors.Blue); gele.Freeze();
             yield return gele;
             yield return new LinearGradientBrush(Colors.Red, Colors.Blue, 45);
-            yield return new PinceauHostile();
+            yield return PinceauHostile.Creer();
         }
         else if (t == typeof(Color))
         {
@@ -1000,7 +1027,7 @@ public sealed class FuzzThemesDates : ScenarioBase
         ThemeManager.ThemeChanged += handlerReBascule;
         try
         {
-            var hostile = new Theme { Name = "FuzzHostile", Background = new PinceauHostile() };
+            var hostile = new Theme { Name = "FuzzHostile", Background = PinceauHostile.Creer() };
             Op("RegisterTheme hostile", () =>
             {
                 if (!ThemeManager.Themes.ContainsKey("FuzzHostile"))

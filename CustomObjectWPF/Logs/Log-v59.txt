@@ -2309,3 +2309,48 @@ Samuel du 2026-12-05 réaffirmée le 2026-12-06) :
   MesFilms qu'au package final, pas dans la même version. La
   vitrine et StressTest (ProjectReference) couvrent ces ajouts
   dès maintenant.
+
+Addendum — Crash de démarrage StressTest : PinceauHostile et
+registre résilient (2026-12-06, journaux 17:55 et 18:24) :
+- Cause racine prouvée : PinceauHostile (Fuzz.cs) dérivait de
+  Brush. Brush déclare cinq membres abstraits INTERNES DUCE
+  (AddRefOnChannelCore, ReleaseOnChannelCore, GetHandleCore,
+  GetChannelCountCore, GetChannelCore ; sources dotnet/wpf
+  Generated/Brush.cs, idem release/10.0) dont les types sont
+  internes à PresentationCore : aucun type hors
+  PresentationCore ne peut les implémenter, et aucune base
+  Brush non scellée ne les implémente (GradientBrush/TileBrush
+  non plus ; seuls les pinceaux concrets scellés le font). Le
+  pack de référence omet ces membres (inspection métadonnées
+  du pack 10.0.14 : aucun membre ChannelCore sur Brush), donc
+  la compilation passe à 0 erreur, mais le chargeur CLR du
+  runtime refuse le type (TypeLoadException dans
+  Assembly.GetTypes(), ReflectionTypeLoadException au
+  registre). Le type était mort-né deux fois : même chargé, le
+  rendu aurait exigé AddRefOnChannelCore.
+- Correctif : PinceauHostile devient une fabrique rendant un
+  SolidColorBrush créé sur un thread d'arrière-plan jamais
+  gelé — l'hostilité réelle que la librairie doit survivre
+  (affinité de thread Freezable, transfert PinceauHelper,
+  filet THM-01). Balayage famille : FauxBitmapGeant
+  (BitmapSource implémente les membres, BitmapSource.cs:884+)
+  et les hôtes FrameworkElement sont sains.
+- Registre durci : RegistreScenarios.Charger ne meurt plus
+  sur un type cassé — ReflectionTypeLoadException absorbée
+  (types valides chargés, LoaderExceptions consignées),
+  constructeur et clé de tri gardés par type, chaque rejet
+  matérialisé en scénario REG-xx classé Anomalie et
+  journalisé au démarrage (compteur visible). Filet DEM-03
+  (types cassés simulés imbriqués : illisible, constructeur,
+  clé de tri ; registre réel à zéro rejet).
+- Vérificateur, étape 10 « Types chargeables » : scan
+  métadonnées des DLL StressTest + librairie, chaîne de bases
+  résolue contre les bases fermées DUCE (Brush, GradientBrush,
+  TileBrush, ImageSource, Geometry, Transform, Drawing,
+  Effect, CacheMode, bases 3D) ; auto-test synthétique
+  discriminant (MauvaisPinceau signalé, BonBitmap épargné).
+  Discrimination prouvée avant correctif sur la DLL fautive.
+- Compteurs : 302 scénarios (+DEM-03), console 345/345
+  inchangée, aucun nouveau DP/événement/propriété (772 DP,
+  777 propriétés, 50 événements, 626 cartes). Rapport
+  StressTest régénéré (ATTENDUS DEM-01..03).

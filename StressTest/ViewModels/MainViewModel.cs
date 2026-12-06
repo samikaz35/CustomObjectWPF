@@ -95,6 +95,14 @@ public sealed class MainViewModel : ViewModelBase
         JournalFichierDisponible = _journal.Chemin != null;
 
         _journal.Journaliser($"StressTest prêt : {RegistreScenarios.Tous.Count} scénario(s) au registre.");
+        // Rejets du registre (type refusé par le chargeur,
+        // constructeur cassé) : journalisés et comptés ici, et
+        // matérialisés en scénarios REG-xx classés Anomalie au
+        // run — le harnais démarre malgré le trou (2026-12-06).
+        foreach (string rejet in RegistreScenarios.RejetsChargement)
+            _journal.Journaliser($"⚠ Registre : {rejet}");
+        if (RegistreScenarios.RejetsChargement.Count > 0)
+            _journal.Journaliser($"⚠ Registre : {RegistreScenarios.RejetsChargement.Count} type(s) rejeté(s) au chargement — voir les scénarios REG-xx (Anomalie au run).");
         _journal.Journaliser(_journal.Chemin != null
             ? $"Journal fichier : {_journal.Chemin} — écrit ligne par ligne, il survit aux plantages."
             : "Journal fichier indisponible : seul le journal à l'écran est conservé.");

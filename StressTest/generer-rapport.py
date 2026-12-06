@@ -626,15 +626,34 @@ def _extraire_fichier(chemin: Path) -> list[dict]:
     texte = chemin.read_text(encoding="utf-8-sig")
     masque = _masquer(texte)
     scenarios: list[dict] = []
-    for m in _MOTIF_CLASSE.finditer(masque):
+    # Classes imbriquées : Assembly.GetTypes() ne rend que les
+    # types de premier niveau, donc le registre ne les découvre
+    # jamais (types cassés simulés de DEM-03). L'extraction les
+    # saute, et leurs corps sont blanchis avant le balayage des
+    # propriétés de la classe englobante (leurs overrides ne
+    # doivent pas écraser ceux du scénario réel).
+    correspondances = list(_MOTIF_CLASSE.finditer(masque))
+    spans: list[tuple[int, int, int]] = []  # (début match, début corps, fin corps)
+    for m in correspondances:
+        d, f = _corps_classe(masque, m.end(), f"{chemin.name}::{m.group(1)}")
+        spans.append((m.start(), d, f))
+    for m, (debut_match, debut_corps, fin_corps) in zip(correspondances, spans):
         nom_classe = m.group(1)
         contexte = f"{chemin.name}::{nom_classe}"
+        if any(d <= debut_match < f for (_dm, d, f) in spans if d != debut_corps or f != fin_corps):
+            continue  # classe imbriquée dans une autre classe de scénario
         # Classe abstraite (base intermédiaire) : pas un scénario exécutable.
         avant = masque[max(0, m.start() - 200):m.start()]
         segment = avant[avant.rfind("}") + 1:]
         if re.search(r"\babstract\b", segment):
             continue
-        debut_corps, fin_corps = _corps_classe(masque, m.end(), contexte)
+        masque_local = list(masque)
+        for (dm, d, f) in spans:
+            if debut_corps <= dm < fin_corps:
+                for i in range(dm, f):
+                    if masque_local[i] != "\n":
+                        masque_local[i] = " "
+        masque = "".join(masque_local)
         corps_masque = masque[debut_corps:fin_corps]
         valeurs: dict[str, str] = {}
         dangereux = False
@@ -1391,6 +1410,12 @@ ATTENDUS.update({
     "VAL-59": "DatePicker : flèche droite laisse le calendrier ouvert, sélection synchronisée sans fermeture ; Click d'un jour ferme et confirme ; Échap ferme en restaurant la date d'ouverture.",
     "MD-06": "Markdown : *a* ×100 000 -> Truncated vrai, inlines ≤ 100 000 ; MaxInlines=10 tronque avec texte brut rendu ; Heading1FontSize=1e9 rendu à 100 000, NaN fini ; URL > 8 192 et mailto attach= sans LinkInline, URL courte et mailto subject= avec lien.",
     "SEC-36": "Mot de passe : pose 200 000 tronquée à 65 536 sans exception, IsValid faux (regex non lancé sur le préfixe) ; champ interne MaxLength 65 536 ; collage 100 000 tronqué à 65 536 ; reprise « aaa » valide ; PasswordReveal même plafond et même verdict.",
+})
+
+ATTENDUS.update({
+    "DEM-01": "Réplique du démarrage sans exception : fenêtre jumelle de MainWindow chargée (XAML + bindings groupés + Show), templates des 6 contrôles appliqués, sélection/filtre/journal/progression relus conformes, fermeture propre.",
+    "DEM-02": "La chaîne formatée d'une XamlParseException enveloppée contient les trois types, les deux messages internes et ligne/position XAML ; ExceptionLaPlusInterne rend la racine, y compris sous AggregateException.",
+    "DEM-03": "Registre résilient : la ReflectionTypeLoadException simulée rend types chargeables + LoaderExceptions ; le type illisible, le constructeur qui lève et la clé de tri qui lève deviennent 3 scénarios REG-xx classés Anomalie, les valides chargent triés Groupe/Id, le registre réel affiche zéro rejet.",
 })
 
 ATTENDUS.update({
