@@ -1,10 +1,13 @@
+using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Windows;
 using System.Windows.Controls;
+using System.Windows.Data;
 using System.Windows.Documents;
+using System.Windows.Threading;
 using System.Windows.Input;
 using System.Windows.Media;
 using System.Windows.Navigation;
@@ -1762,5 +1765,441 @@ public sealed class Sec35NonBacktrackingEtRepli : ScenarioBase
         ctx.Journal($"ReDoS D15 : TextBox {msTb} ms, PasswordBox {msPwd} ms, PasswordReveal {msReveal} ms");
         ctx.Verifier(pire <= 1000,
             $"Gel regex D15 : pire évaluation {pire} ms (> 1000 ms) — attendu NonBacktracking linéaire (net8/10) ou timeout 100 ms (net6), sans gel.");
+    }
+}
+
+
+// ---------------------------------------------------------------------
+// SEC-37 — DataHelper hostile poussé à bout (demande Samuel, 2026-12-05)
+// ---------------------------------------------------------------------
+public sealed class Sec37DataHelperHostile : ScenarioBase
+{
+    public override string Id => "SEC-37";
+    public override string Groupe => "Sécurité";
+    public override string Titre => "DataHelper hostile poussé à bout : masse, JSON forgé, unicode, injection, usage réel, perf";
+    public override string Controle => "DataHelper (31 types)";
+    public override string Description =>
+        "Pousse DataHelper au-delà de SEC-04/05/06/17 : (a) masse aux bornes exactes (chaîne de 1 000 000 " +
+        "caractères relue, 1 000 001 rejetée avec TraceWarning, valeur JSON de 999 900 exacte, valeur de " +
+        "1 000 000 écrite mais relue vide — nuance documentée —, clé de 10 000 caractères, 100 000 paires " +
+        "sous la borne) ; (b) JSON hostile (profondeur 10 000, tronqué, virgule traînante, commentaire, " +
+        "valeurs nombre/null/tableau/objet rejetées en bloc sans résultat partiel, clés dupliquées exactes/" +
+        "échappées rejetées, doublons de casse/rognage dernier-gagne, clés vides ignorées, format forgé v2/" +
+        "casse/espaces dans le marqueur rejetés proprement — routage tolérant + acceptation compacte SEC-37 —, " +
+        "BOM/préfixe rejetés, legacy mélangé au JSON sans injection) ; (c) unicode (RTL arabe/hébreu, emoji " +
+        "ZWJ, graphèmes combinants, C0/C1 et NUL exacts, surrogates orphelins normalisés U+FFFD à l'écriture " +
+        "JSON mais gardés en legacy) ; (d) injection par SetDataValue (valeurs et clés contenant ; = \\; \\=, " +
+        "guillemets, accolades, JSON forgé complet, </script>, retours de ligne : aucune paire fantôme) ; " +
+        "(e) usage réel (Data sur les 31 types + FindByData, Binding TwoWay en churn ×1 000, poses Dispatcher " +
+        "entrelacées sans lecture déchirée, ClearData, contrôle détaché/réattaché, FindByData valeur null = " +
+        "aucun match) ; (f) perf (SetData/GetAllData 100 000 paires, GetDataValue ×10 000 sur grosse Data — " +
+        "cache de parse SEC-37 : le re-parse par Get rendait le total quadratique —, boucle SetDataValue " +
+        "×2 000 chronométrée, FindByData sur 31 contrôles à grosse Data). Seuil Lent 20 s : masse + layout " +
+        "31 contrôles + churn ; les mesures exactes sont journalisées.";
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    public override long SeuilLentMs => 20000;
+
+    private sealed class EcouteurTrace : TraceListener
+    {
+        public List<string> Messages { get; } = new();
+        public override void Write(string? message) { if (message != null) Messages.Add(message); }
+        public override void WriteLine(string? message) { if (message != null) Messages.Add(message); }
+        public bool Contient(string fragment) => Messages.Any(m => m.Contains(fragment, StringComparison.Ordinal));
+    }
+
+    private sealed class VmData : INotifyPropertyChanged
+    {
+        private string? _dataTexte;
+        public string? DataTexte
+        {
+            get => _dataTexte;
+            set
+            {
+                if (_dataTexte != value)
+                {
+                    _dataTexte = value;
+                    PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(DataTexte)));
+                }
+            }
+        }
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private const string Marqueur = "{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{";
+    private const string FinJson = "}}";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var ecouteur = new EcouteurTrace();
+        Trace.Listeners.Add(ecouteur);
+        try
+        {
+            var bouton = new ButtonCustom { Content = "Cible SEC-37" };
+            ctx.Zone.Children.Add(bouton);
+            await ctx.PomperAsync();
+
+            // ---------- (a) Masse aux bornes ----------
+            ctx.Progression("SEC-37 : masse aux bornes");
+            string exacte = "k=" + new string('x', 999_998);
+            ctx.VerifierEgal(1_000_000, exacte.Length, "Chaîne legacy exactement à la borne");
+            DataHelper.SetData(bouton, exacte);
+            string? reluExact = DataHelper.GetDataValue(bouton, "k");
+            ctx.Verifier(reluExact != null && reluExact.Length == 999_998 && reluExact.All(c => c == 'x'),
+                $"Borne exacte 1 000 000 : valeur relue longueur {reluExact?.Length}, attendu 999 998 caractères « x »");
+
+            ecouteur.Messages.Clear();
+            DataHelper.SetData(bouton, "k=" + new string('x', 999_999));
+            ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, "Borne + 1 : relecture vide (échec propre)");
+            ctx.Verifier(ecouteur.Contient("rejetée"), "Borne + 1 : TraceWarning de rejet attendu au journal Trace");
+
+            string valeur999900 = new string('y', 999_900);
+            DataHelper.SetDataValue(bouton, "k", valeur999900);
+            string? reluJson = DataHelper.GetDataValue(bouton, "k");
+            ctx.Verifier(reluJson != null && reluJson.Length == 999_900 && reluJson.All(c => c == 'y'),
+                $"Valeur JSON 999 900 (total sous la borne) : relu longueur {reluJson?.Length}, attendu 999 900 exacts");
+
+            ecouteur.Messages.Clear();
+            DataHelper.SetDataValue(bouton, "k", new string('z', 1_000_000));
+            string? brut = DataHelper.GetData(bouton);
+            ctx.Journal($"Valeur 1 000 000 : Data brut {brut?.Length} caractères, relu {DataHelper.GetAllData(bouton).Count} paire(s)");
+            ctx.Verifier(brut != null && brut.Length > 1_000_000, "Valeur 1 000 000 : la chaîne doit être écrite (au-delà de la borne)");
+            ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, "Valeur 1 000 000 : relue vide (nuance documentée)");
+            ctx.Verifier(ecouteur.Contient("au-delà de la borne"), "Valeur 1 000 000 : TraceWarning d'écriture au-delà de la borne attendu");
+
+            ecouteur.Messages.Clear();
+            DataHelper.SetDataValue(bouton, "neuve", "1");
+            ctx.Verifier(ecouteur.Contient("seront écrasées"), "SetDataValue sur Data illisible : TraceWarning d'écrasement attendu");
+            ctx.VerifierEgal("1", DataHelper.GetDataValue(bouton, "neuve"), "SetDataValue sur Data illisible : nouvelle paire posée");
+            ctx.VerifierEgal(1, DataHelper.GetAllData(bouton).Count, "SetDataValue sur Data illisible : anciennes paires écrasées (documenté)");
+
+            string cleLongue = new string('c', 10_000);
+            DataHelper.SetDataValue(bouton, cleLongue, "longue");
+            ctx.VerifierEgal("longue", DataHelper.GetDataValue(bouton, cleLongue), "Clé JSON de 10 000 caractères");
+            DataHelper.SetData(bouton, cleLongue + "=legacy");
+            ctx.VerifierEgal("legacy", DataHelper.GetDataValue(bouton, cleLongue), "Clé legacy de 10 000 caractères");
+
+            var sb100k = new StringBuilder();
+            for (int i = 0; i < 100_000; i++)
+            {
+                if (i > 0) sb100k.Append(';');
+                sb100k.Append('k').Append(i).Append('=');
+            }
+            string legacy100k = sb100k.ToString();
+            ctx.Journal($"100 000 paires legacy (valeurs vides) : {legacy100k.Length} caractères");
+            ctx.Verifier(legacy100k.Length < 1_000_000, "100 000 paires legacy doivent tenir sous la borne");
+            long msSet100k = ctx.Chronometrer("SetData 100 000 paires", () => DataHelper.SetData(bouton, legacy100k));
+            IReadOnlyDictionary<string, string> tout100k = null!;
+            long msGet100k = ctx.Chronometrer("GetAllData 100 000 paires", () => tout100k = DataHelper.GetAllData(bouton));
+            ctx.VerifierEgal(100_000, tout100k.Count, "100 000 paires relues");
+            ctx.VerifierEgal("", DataHelper.GetDataValue(bouton, "k99999"), "100 000 paires : dernière clé");
+            ctx.Verifier(msSet100k < 5000, $"SetData 100 000 paires : {msSet100k} ms (> 5000) — parse quadratique suspect");
+            ctx.Verifier(msGet100k < 5000, $"GetAllData 100 000 paires : {msGet100k} ms (> 5000)");
+
+            // ---------- (b) JSON hostile ----------
+            ctx.Progression("SEC-37 : JSON hostile");
+            void Rejete(string json, string cas)
+            {
+                DataHelper.SetData(bouton, json);
+                ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, $"JSON hostile rejeté en bloc : {cas}");
+            }
+
+            string Profondeur(int n) => Marqueur + "\"a\":" + new string('[', n) + new string(']', n) + FinJson;
+            ecouteur.Messages.Clear();
+            Rejete(Profondeur(10_000), "profondeur 10 000");
+            Rejete(Profondeur(7), "profondeur 7 (MaxDepth 8 dépassé)");
+            Rejete(Profondeur(6), "profondeur 6 (valeur tableau non chaîne)");
+            Rejete(Profondeur(1), "valeur tableau");
+            ctx.Journal($"Profondeurs : avertissements Trace = {ecouteur.Messages.Count}");
+
+            Rejete(Marqueur + "\"a\":\"b\"", "tronqué (accolades non fermées)");
+            Rejete(Marqueur + "\"a\":\"b\",}}", "virgule traînante");
+            Rejete(Marqueur + "\"a\":\"b}}", "guillemet non fermé");
+            Rejete("{\"format\":\"CustomObjectWPF.Data;v1\"/*x*/,\"data\":{\"a\":\"b\"}}", "commentaire");
+            Rejete(Marqueur + "\"ok\":\"1\",\"n\":42}}", "valeur nombre (rejet en bloc, pas de partiel)");
+            Rejete(Marqueur + "\"n\":null}}", "valeur null");
+            Rejete(Marqueur + "\"n\":true}}", "valeur booléen");
+            Rejete(Marqueur + "\"n\":1e999}}", "valeur nombre 1e999");
+            Rejete(Marqueur + "\"n\":{\"x\":\"y\"}}}", "valeur objet");
+            Rejete(Marqueur + "\"a\":\"1\",\"a\":\"2\"}}", "clé exacte en double");
+            Rejete(Marqueur + "\"a\":\"1\",\"\\u0061\":\"2\"}}", "clé dupliquée par échappement \\u0061");
+            Rejete(Marqueur + "\"a\":\"\\uD800\"}}", "surrogate orphelin échappé");
+            Rejete("{\"format\":\"CustomObjectWPF.Data;v2\",\"data\":{\"a\":\"b\"}}", "version v2 forgée");
+            Rejete("{\"format\":\"CustomObjectWPF.Data;v1 \",\"data\":{\"a\":\"b\"}}", "version avec espace final");
+            Rejete("{\"format\":1,\"data\":{\"a\":\"b\"}}", "format non chaîne");
+            Rejete("{\"data\":{\"a\":\"b\"}}", "format manquant (routé legacy, a illisible)");
+            Rejete("{\"format\":\"CustomObjectWPF.Data;v1\"}", "data manquant");
+            Rejete("{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"},\"extra\":1}", "propriété racine en trop");
+            Rejete("{\"format\":\"CustomObjectWPF.Data;v1\",\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}", "format en double");
+            Rejete("{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":[\"a\"]}", "data tableau");
+            Rejete("{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":\"a=b\"}", "data chaîne");
+            Rejete("{\"format\": \"CustomObjectWPF.Data;v1\", \"data\": {\"a\": \"b\"}}", "espaces dans le marqueur (rejet propre SEC-37)");
+            Rejete("{\"FORMAT\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}", "casse FORMAT");
+            Rejete("{\"format\":\"customobjectwpf.data;v1\",\"data\":{\"a\":\"b\"}}", "casse de la version");
+            Rejete(" " + Marqueur + "\"a\":\"b\"}}", "espace avant le marqueur");
+            Rejete("\uFEFF" + Marqueur + "\"a\":\"b\"}}", "BOM avant le marqueur");
+
+            DataHelper.SetData(bouton, Marqueur + "\"a\":\"1\",\" a \":\"2\"}}");
+            ctx.VerifierEgal("2", DataHelper.GetDataValue(bouton, "a"), "Doublon de rognage : dernier gagne");
+            ctx.VerifierEgal(1, DataHelper.GetAllData(bouton).Count, "Doublon de rognage : une seule paire");
+            DataHelper.SetData(bouton, Marqueur + "\"A\":\"1\",\"a\":\"2\"}}");
+            ctx.VerifierEgal("2", DataHelper.GetDataValue(bouton, "a"), "Doublon de casse : dernier gagne");
+            DataHelper.SetData(bouton, Marqueur + "\"\":\"x\",\"   \":\"y\",\"b\":\"2\"}}");
+            ctx.VerifierEgal(1, DataHelper.GetAllData(bouton).Count, "Clés vides ignorées, b survit");
+            ctx.VerifierEgal("2", DataHelper.GetDataValue(bouton, "b"), "Clés vides ignorées : b relue");
+            DataHelper.SetData(bouton, Marqueur + "\"emoji\":\"\\uD83D\\uDE00\"}}");
+            ctx.VerifierEgal("😀", DataHelper.GetDataValue(bouton, "emoji"), "Emoji échappé en paire de surrogates");
+            DataHelper.SetData(bouton, Marqueur + "\"a\\u0001b\":\"ctrl\"}}");
+            ctx.VerifierEgal("ctrl", DataHelper.GetDataValue(bouton, "a\u0001b"), "Clé JSON avec \\u0001");
+
+            DataHelper.SetData(bouton, "a=1;" + Marqueur + "\"x\":\"y\"}}");
+            ctx.VerifierEgal("1", DataHelper.GetDataValue(bouton, "a"), "Legacy mélangé au JSON : a relue");
+            ctx.Verifier(DataHelper.GetDataValue(bouton, "x") == null, "Legacy mélangé au JSON : x du JSON forgé ne doit pas être injectée");
+
+            DataHelper.SetDataValue(bouton, "k", "v");
+            string forge = DataHelper.GetData(bouton)!.Replace(";v1\"", ";v2\"");
+            DataHelper.SetData(bouton, forge);
+            ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, "JSON maison falsifié v1→v2 : rejeté");
+
+            // ---------- (c) Unicode ----------
+            ctx.Progression("SEC-37 : unicode");
+            void AllerRetour(string cle, string valeur, string cas)
+            {
+                DataHelper.ClearDataValues(bouton);
+                DataHelper.SetDataValue(bouton, cle, valeur);
+                ctx.VerifierEgal(valeur, DataHelper.GetDataValue(bouton, cle), $"Unicode aller-retour exact : {cas}");
+                ctx.VerifierEgal(1, DataHelper.GetAllData(bouton).Count, $"Unicode sans paire fantôme : {cas}");
+            }
+
+            AllerRetour("مفتاح", "قيمة", "arabe RTL");
+            AllerRetour("מפתח", "ערך", "hébreu RTL");
+            AllerRetour("mixte", "abc אבג 123 مرحبا", "bidi mixte");
+            AllerRetour("famille", "👨‍👩‍👧‍👦", "emoji ZWJ famille");
+            AllerRetour("🏳️‍🌈", "drapeau", "clé emoji ZWJ");
+            AllerRetour("main", "👋🏽", "emoji ton de peau");
+            AllerRetour("touche", "1️⃣", "keycap");
+            AllerRetour("e\u0301", string.Concat(Enumerable.Repeat("e\u0301", 500)), "graphèmes combinants ×500");
+            AllerRetour("ctrl", "a\u0000b\u0001c\u001Fd\u0085e", "C0/C1 et NUL dans la valeur");
+            AllerRetour("k\u0001x", "v", "C0 dans la clé");
+            AllerRetour("\u0301\u0302", "combining seul", "clé de marques combinantes seules");
+            AllerRetour("graphème", string.Concat(Enumerable.Repeat("👨‍👩‍👧‍👦", 200)), "long graphème ZWJ ×200");
+            AllerRetour("nbsp", "\u00A0bord\u00A0", "NBSP aux bords de la valeur (JSON exact)");
+
+            DataHelper.ClearDataValues(bouton);
+            DataHelper.SetDataValue(bouton, "k", "a\uD800b\uDC00c");
+            ctx.VerifierEgal("a\uFFFDb\uFFFDc", DataHelper.GetDataValue(bouton, "k"),
+                "Surrogates orphelins en valeur : normalisés U+FFFD (documenté)");
+            DataHelper.SetDataValue(bouton, "\uD800", "v");
+            ctx.VerifierEgal("v", DataHelper.GetDataValue(bouton, "\uFFFD"), "Surrogate orphelin en clé : relu par la clé normalisée");
+            ctx.Verifier(DataHelper.GetDataValue(bouton, "\uD800") == null, "Surrogate orphelin en clé : la clé brute ne matche plus");
+
+            DataHelper.SetData(bouton, "k=\uD800");
+            ctx.VerifierEgal("\uD800", DataHelper.GetDataValue(bouton, "k"), "Legacy : surrogate orphelin gardé en mémoire");
+            DataHelper.SetData(bouton, "k=\\uD800");
+            ctx.VerifierEgal("\uD800", DataHelper.GetDataValue(bouton, "k"), "Legacy : échappement \\uD800 décodé");
+            DataHelper.SetData(bouton, "k=a\0b");
+            ctx.VerifierEgal("a\0b", DataHelper.GetDataValue(bouton, "k"), "Legacy : NUL gardé");
+            DataHelper.SetData(bouton, "\u00A0k\u00A0=v");
+            ctx.VerifierEgal("v", DataHelper.GetDataValue(bouton, "k"), "Legacy : NBSP rognés sur la clé (Trim)");
+
+            // ---------- (d) Injection ----------
+            ctx.Progression("SEC-37 : injection");
+            void InjectionValeur(string valeur, string cas)
+            {
+                DataHelper.ClearDataValues(bouton);
+                DataHelper.SetDataValue(bouton, "k", valeur);
+                ctx.VerifierEgal(valeur, DataHelper.GetDataValue(bouton, "k"), $"Injection valeur exacte : {cas}");
+                ctx.VerifierEgal(1, DataHelper.GetAllData(bouton).Count, $"Injection sans paire fantôme : {cas}");
+                ctx.Verifier(DataHelper.GetDataValue(bouton, "admin") == null, $"Injection : admin absent ({cas})");
+            }
+
+            InjectionValeur("x;admin=1", ";admin=1");
+            InjectionValeur("\",\"admin\":\"1", "fermeture JSON forgée");
+            InjectionValeur("{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"admin\":\"1\"}}", "JSON complet forgé en valeur");
+            InjectionValeur("</script><script>alert(1)</script>", "</script>");
+            InjectionValeur("a\r\nb\nc\td", "retours de ligne et tabulation");
+            InjectionValeur("\\;\\=\\\\", "échappements legacy littéraux");
+            InjectionValeur("{\"a\":[1,2]}", "accolades JSON");
+            InjectionValeur("'; DROP TABLE utilisateurs; --", "SQL-like");
+
+            void InjectionCle(string cle, string cas)
+            {
+                DataHelper.ClearDataValues(bouton);
+                DataHelper.SetDataValue(bouton, cle, "v");
+                ctx.VerifierEgal("v", DataHelper.GetDataValue(bouton, cle), $"Injection clé exacte : {cas}");
+                ctx.VerifierEgal(1, DataHelper.GetAllData(bouton).Count, $"Injection clé sans fantôme : {cas}");
+            }
+
+            InjectionCle("a;b=c", "clé a;b=c");
+            InjectionCle("{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}", "clé = JSON complet forgé");
+            ctx.Verifier(DataHelper.GetDataValue(bouton, "a") == null, "Injection clé JSON : a du JSON forgé absent");
+            InjectionCle("a\nb", "clé avec retour de ligne");
+            InjectionCle("=\";\"", "clé guillemets et séparateurs");
+
+            DataHelper.SetData(bouton, "k=x;admin=1");
+            ctx.Journal("Format legacy brut « k=x;admin=1 » : admin relue (c'est le format ; SetDataValue est l'API sûre)");
+            ctx.VerifierEgal("1", DataHelper.GetDataValue(bouton, "admin"), "Legacy brut : paires du format (documenté)");
+            DataHelper.SetData(bouton, "k=a\\;b\\=c");
+            ctx.VerifierEgal("a;b=c", DataHelper.GetDataValue(bouton, "k"), "Legacy échappé \\; \\=");
+            DataHelper.SetData(bouton, "k=abc\\");
+            ctx.VerifierEgal("abc\\", DataHelper.GetDataValue(bouton, "k"), "Legacy : antislash final littéral");
+            DataHelper.SetData(bouton, "k=\\u00ZZ");
+            ctx.VerifierEgal("\\u00ZZ", DataHelper.GetDataValue(bouton, "k"), "Legacy : \\u non hexadécimal littéral");
+            DataHelper.SetData(bouton, "k=\\u12");
+            ctx.VerifierEgal("\\u12", DataHelper.GetDataValue(bouton, "k"), "Legacy : \\u tronqué littéral");
+            DataHelper.SetData(bouton, "a=1;A=2");
+            ctx.VerifierEgal("2", DataHelper.GetDataValue(bouton, "a"), "Legacy : doublon de casse, dernier gagne");
+            DataHelper.SetData(bouton, "solo");
+            ctx.VerifierEgal("", DataHelper.GetDataValue(bouton, "solo"), "Legacy : morceau sans « = » = valeur vide");
+            ctx.VerifierEgal("", DataHelper.GetDataValue(bouton, " SOLO "), "Lecture : nom rogné et insensible à la casse");
+
+            // ---------- (e) Usage réel ----------
+            ctx.Progression("SEC-37 : usage réel (31 types, binding, dispatcher)");
+            var panneau = new StackPanel();
+            var controles = new List<FrameworkElement>();
+            for (int i = 0; i < 31; i++)
+            {
+                FrameworkElement c = MaxAide.Creer31(i);
+                controles.Add(c);
+                panneau.Children.Add(c);
+                DataHelper.SetDataValue(c, "groupe", "sec37");
+                DataHelper.SetDataValue(c, "idx", i.ToString(CultureInfo.InvariantCulture));
+            }
+            ctx.Zone.Children.Add(panneau);
+            await ctx.PomperAsync();
+            for (int i = 0; i < 31; i++)
+            {
+                ctx.VerifierEgal("sec37", DataHelper.GetDataValue(controles[i], "groupe"), $"31 types : groupe du contrôle {i} ({controles[i].GetType().Name})");
+                ctx.VerifierEgal(i.ToString(CultureInfo.InvariantCulture), DataHelper.GetDataValue(controles[i], "idx"), $"31 types : idx du contrôle {i}");
+                ctx.VerifierEgal(2, DataHelper.GetAllData(controles[i]).Count, $"31 types : 2 paires sur le contrôle {i}");
+            }
+            ctx.VerifierEgal(31, DataHelper.FindByData(panneau, "groupe", "sec37").Count, "FindByData groupe=sec37 : 31 contrôles");
+            ctx.VerifierEgal(1, DataHelper.FindByData(panneau, "idx", "17").Count, "FindByData idx=17 : 1 contrôle");
+            ctx.VerifierEgal(0, DataHelper.FindByData(panneau, "groupe", "SEC37").Count, "FindByData : valeur sensible à la casse");
+            ctx.VerifierEgal(0, DataHelper.FindByData(panneau, "absent", null!).Count, "FindByData valeur null : aucun match (SEC-37)");
+            ctx.VerifierEgal(31, DataHelper.FindByDataName(panneau, "groupe").Count, "FindByDataName groupe : 31 contrôles");
+
+            var vm = new VmData();
+            BindingOperations.SetBinding(bouton, DataHelper.DataProperty,
+                new Binding(nameof(VmData.DataTexte)) { Source = vm, Mode = BindingMode.TwoWay });
+            for (int i = 0; i < 1000; i++)
+            {
+                if (i % 2 == 0)
+                {
+                    vm.DataTexte = $"tour={i};double={i * 2}";
+                }
+                else
+                {
+                    DataHelper.SetDataValue(bouton, "tour", i.ToString(CultureInfo.InvariantCulture));
+                    DataHelper.SetDataValue(bouton, "double", (i * 2).ToString(CultureInfo.InvariantCulture));
+                }
+                if (i % 100 == 99) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(vm.DataTexte, DataHelper.GetData(bouton), "Binding TwoWay ×1000 : VM et contrôle cohérents");
+            string? tourFinal = DataHelper.GetDataValue(bouton, "tour");
+            string? doubleFinal = DataHelper.GetDataValue(bouton, "double");
+            ctx.Verifier(tourFinal != null && doubleFinal != null
+                    && int.Parse(doubleFinal, CultureInfo.InvariantCulture) == 2 * int.Parse(tourFinal, CultureInfo.InvariantCulture),
+                $"Binding TwoWay ×1000 : paire cohérente tour={tourFinal}, double={doubleFinal}");
+            BindingOperations.ClearBinding(bouton, DataHelper.DataProperty);
+
+            for (int i = 0; i < 200; i++)
+            {
+                int tour = i;
+                var priorite = i % 3 == 0 ? DispatcherPriority.Background : DispatcherPriority.Normal;
+                _ = ctx.Zone.Dispatcher.BeginInvoke(priorite, () => DataHelper.SetData(bouton, $"tour={tour};double={tour * 2}"));
+                if (i % 20 == 19)
+                {
+                    await ctx.PomperAsync();
+                    string? t = DataHelper.GetDataValue(bouton, "tour");
+                    string? d = DataHelper.GetDataValue(bouton, "double");
+                    ctx.Verifier(t != null && d != null
+                            && int.Parse(d, CultureInfo.InvariantCulture) == 2 * int.Parse(t, CultureInfo.InvariantCulture),
+                        $"Poses Dispatcher entrelacées : lecture déchirée tour={t}, double={d}");
+                }
+            }
+            await ctx.PomperAsync();
+            string? tourD = DataHelper.GetDataValue(bouton, "tour");
+            string? doubleD = DataHelper.GetDataValue(bouton, "double");
+            ctx.Journal($"Poses Dispatcher : état final tour={tourD}, double={doubleD}");
+            ctx.Verifier(tourD != null && doubleD != null
+                    && int.Parse(doubleD, CultureInfo.InvariantCulture) == 2 * int.Parse(tourD, CultureInfo.InvariantCulture),
+                "Poses Dispatcher : état final cohérent");
+
+            DataHelper.ClearDataValues(bouton);
+            ctx.VerifierEgal(0, DataHelper.GetAllData(bouton).Count, "ClearData : relecture vide");
+            ctx.Verifier(DataHelper.GetData(bouton) == null, "ClearData : propriété effacée");
+            DataHelper.SetDataValue(bouton, "apres", "clear");
+            ctx.VerifierEgal("clear", DataHelper.GetDataValue(bouton, "apres"), "ClearData : re-pose fonctionnelle");
+
+            var detache = new ButtonCustom { Content = "Détaché" };
+            DataHelper.SetDataValue(detache, "etat", "hors-arbre");
+            ctx.VerifierEgal("hors-arbre", DataHelper.GetDataValue(detache, "etat"), "Contrôle détaché : Data fonctionnelle");
+            var racineDetachee = new StackPanel();
+            racineDetachee.Children.Add(detache);
+            ctx.VerifierEgal(1, DataHelper.FindByData(racineDetachee, "etat", "hors-arbre").Count, "FindByData sur racine détachée");
+            ctx.Zone.Children.Add(racineDetachee);
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("hors-arbre", DataHelper.GetDataValue(detache, "etat"), "Réattaché : Data intacte");
+            ctx.Zone.Children.Remove(racineDetachee);
+            DataHelper.SetDataValue(detache, "etat", "modifie-hors-arbre");
+            ctx.Zone.Children.Add(racineDetachee);
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("modifie-hors-arbre", DataHelper.GetDataValue(detache, "etat"), "Détaché modifié puis réattaché : nouvelle valeur");
+
+            // ---------- (f) Performance ----------
+            ctx.Progression("SEC-37 : performance");
+            DataHelper.SetData(bouton, legacy100k);
+            string? dernierLu = null;
+            long ms10k = ctx.Chronometrer("GetDataValue ×10 000 sur 100 000 paires", () =>
+            {
+                for (int i = 0; i < 10_000; i++)
+                    dernierLu = DataHelper.GetDataValue(bouton, "k" + (i % 100_000));
+            });
+            ctx.Journal($"GetDataValue ×10 000 : {ms10k} ms ({ms10k * 1000.0 / 10_000:F1} µs/Get) ; " +
+                        $"sans cache, le parse froid (~{msSet100k} ms) ×10 000 aurait coûté ~{msSet100k * 10_000 / 1000} s (quadratique, corrigé SEC-37)");
+            ctx.VerifierEgal("", dernierLu, "GetDataValue ×10 000 : dernière lecture exacte");
+            ctx.Verifier(ms10k < 2000, $"GetDataValue ×10 000 : {ms10k} ms (> 2000) — cache de parse inefficace");
+
+            DataHelper.ClearDataValues(bouton);
+            long msBoucle = ctx.Chronometrer("SetDataValue ×2 000 (dict croissant)", () =>
+            {
+                for (int i = 0; i < 2000; i++)
+                    DataHelper.SetDataValue(bouton, "p" + i, "v" + i);
+            });
+            ctx.VerifierEgal(2000, DataHelper.GetAllData(bouton).Count, "SetDataValue ×2 000 : toutes les paires présentes");
+            ctx.Journal($"SetDataValue ×2 000 : {msBoucle} ms — chaque appel re-sérialise le dictionnaire complet (O(n) par appel, " +
+                        "inhérent au stockage en chaîne ; constat chiffré, pas un gel)");
+            ctx.Verifier(msBoucle < 15000, $"SetDataValue ×2 000 : {msBoucle} ms (> 15000)");
+
+            var sbJson = new StringBuilder(Marqueur);
+            for (int i = 0; i < 40_000; i++)
+            {
+                if (i > 0) sbJson.Append(',');
+                sbJson.Append("\"k").Append(i).Append("\":\"v").Append(i).Append('"');
+            }
+            sbJson.Append(FinJson);
+            string json40k = sbJson.ToString();
+            ctx.Journal($"JSON 40 000 paires : {json40k.Length} caractères");
+            ctx.Verifier(json40k.Length < 1_000_000, "JSON 40 000 paires sous la borne");
+            DataHelper.SetData(bouton, json40k);
+            IReadOnlyDictionary<string, string> toutJson = null!;
+            long msJson = ctx.Chronometrer("GetAllData JSON 40 000 paires", () => toutJson = DataHelper.GetAllData(bouton));
+            ctx.VerifierEgal(40_000, toutJson.Count, "JSON 40 000 paires relues");
+            ctx.VerifierEgal("v39999", DataHelper.GetDataValue(bouton, "k39999"), "JSON 40 000 : dernière paire");
+            ctx.Verifier(msJson < 5000, $"GetAllData JSON 40 000 : {msJson} ms (> 5000)");
+
+            foreach (FrameworkElement c in controles)
+                DataHelper.SetData(c, legacy100k);
+            IReadOnlyList<DependencyObject> trouves = null!;
+            long msFind = ctx.Chronometrer("FindByData sur 31 contrôles à 100 000 paires", () =>
+                trouves = DataHelper.FindByData(panneau, "k99999", ""));
+            ctx.VerifierEgal(31, trouves.Count, "FindByData grosse Data : 31 contrôles trouvés");
+            ctx.Verifier(msFind < 2000, $"FindByData grosse Data : {msFind} ms (> 2000) — parse par élément non caché");
+        }
+        finally
+        {
+            Trace.Listeners.Remove(ecouteur);
+        }
     }
 }

@@ -314,13 +314,28 @@ public static class TestsDataHelperJson
             "JSON main : data vide = dictionnaire vide (valide)");
         var d4 = DataHelperExtrait.ParseData(Marqueur + ",\"data\":{\"a\":\"\\u00e9\"}}");
         Cadre.VerifierEgal("é", d4["a"], "JSON main : échappement \\u décodé par le parseur JSON");
-        // Marqueur avec espaces : non reconnu, relu par l'ancien
-        // parseur (nuance documentée du JSON écrit à la main).
+        // Marqueur avec espaces : routé vers le lecteur JSON par
+        // la détection tolérante (SEC-37), puis rejeté proprement
+        // (acceptation compacte stricte) — avant, il tombait dans
+        // l'ancien parseur et rendait des clés fantômes.
         string espace = "{\"format\" : \"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}";
-        Cadre.Verifier(!DataHelperExtrait.CommenceParMarqueurJson(espace),
-            "Marqueur espacé : pas de routage JSON (marqueur compact exigé)");
-        VerifierDicosEgaux(DataHelperExtrait.ParseDataLegacy(espace),
-            DataHelperExtrait.ParseData(espace), "Marqueur espacé : relu en ancien format");
+        Cadre.Verifier(DataHelperExtrait.CommenceParMarqueurJson(espace),
+            "Marqueur espacé : routé JSON (détection tolérante SEC-37)");
+        Cadre.VerifierEgal(0, DataHelperExtrait.ParseData(espace).Count,
+            "Marqueur espacé : rejet propre (vide), aucune clé fantôme legacy");
+        // Cache de parse par instance (SEC-37) : même instance de
+        // chaîne = même dictionnaire mémoïsé ; SetDataValue copie
+        // avant de muter, le cache de l'ancienne chaîne reste pur.
+        string chaineCache = new string("a=1;b=2".ToCharArray());
+        var cache1 = DataHelperExtrait.ParseData(chaineCache);
+        var cache2 = DataHelperExtrait.ParseData(chaineCache);
+        Cadre.Verifier(ReferenceEquals(cache1, cache2),
+            "Cache de parse : même instance de chaîne = dictionnaire mémoïsé");
+        string? apresSet = DataHelperExtrait.SetDataValue(chaineCache, "c", "3");
+        Cadre.VerifierEgal(2, DataHelperExtrait.ParseData(chaineCache).Count,
+            "Cache de parse : SetDataValue ne pollue pas le cache de l'ancienne chaîne");
+        Cadre.VerifierEgal("3", DataHelperExtrait.GetDataValue(apresSet, "c"),
+            "Cache de parse : nouvelle chaîne relue correctement");
         // Guillemets simples : ce n'est pas du JSON et le marqueur
         // (guillemets doubles) ne correspond pas — relu en ancien
         // format, même nuance documentée.
@@ -374,6 +389,12 @@ public static class TestsDataHelperJson
             Marqueur + ",\"data\":{\"a\":\"1\",\"a\":\"2\"}}",
             Marqueur + ",\"data\":{\"a\":\"1\",\"\\u0061\":\"2\"}}",
             Marqueur + ",\"data\":{\"a\":\"b\"},\"data\":{}}",
+            // SEC-37 : profondeur extrême et variantes du marqueur
+            // (routées JSON par la détection tolérante, rejetées
+            // proprement — jamais de clés fantômes legacy).
+            Marqueur + ",\"data\":{\"a\":" + new string('[', 10_000) + new string(']', 10_000) + "}}",
+            "{ \"format\"\t:\n\"CustomObjectWPF.Data;v1\",\"data\":{\"a\":\"b\"}}",
+            "{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"ok\":\"1\",\"n\":42}}",
         };
         foreach (string h in hostiles)
         {

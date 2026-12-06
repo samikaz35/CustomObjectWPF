@@ -1,25 +1,26 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DataHelper.cs:171 le 2026-12-06 — adaptations : borne de lecture v59 (1 000 000 caractères, les deux formats), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:176 le 2026-12-06 — adaptations : préfixe de routage JSON v59, verbatim sauf visibilité.
-// Extrait de DataHelper.cs:179 le 2026-12-06 — adaptations : version de format JSON v59, verbatim sauf visibilité.
-// Extrait de DataHelper.cs:186 le 2026-12-06 — adaptations : encodeur JSON v59 (UnicodeRanges.All), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:379 le 2026-12-06 — adaptations : dispatch v59 : borne de longueur, routage JSON/ancien format ; verbatim sauf visibilité.
-// Extrait de DataHelper.cs:399 le 2026-12-06 — adaptations : routage JSON v59 (préfixe après espaces/BOM, casse ignorée), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:407 le 2026-12-06 — adaptations : verbatim sauf visibilité (espaces Unicode + BOM U+FEFF).
-// Extrait de DataHelper.cs:418 le 2026-12-06 — adaptations : échec propre v59 (vide + TraceWarning), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:429 le 2026-12-06 — adaptations : lecteur JSON strict v59 (System.Text.Json, MaxDepth 8), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:509 le 2026-12-06 — adaptations : ancien parseur v46-v58 renommé ParseDataLegacy en v59 : corps bit-à-bit identique à l'ancien ParseData ; SplitUnescaped/IndexOfUnescaped/UnescapeData sont extraits ci-dessous (v57).
-// Extrait de DataHelper.cs:541 le 2026-12-06 — adaptations : verbatim sauf visibilité (échappement v57, C7/C16).
-// Extrait de DataHelper.cs:566 le 2026-12-06 — adaptations : verbatim sauf visibilité (échappement v57).
-// Extrait de DataHelper.cs:587 le 2026-12-06 — adaptations : verbatim sauf visibilité (séquences reconnues \ \; \= \n \r \t \s \uXXXX).
-// Extrait de DataHelper.cs:609 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de DataHelper.cs:617 le 2026-12-06 — adaptations : verbatim sauf visibilité (décodage v57 : un antislash non reconnu reste littéral, rétrocompatibilité).
-// Extrait de DataHelper.cs:658 le 2026-12-06 — adaptations : écrivain JSON v59 (Utf8JsonWriter manuel), verbatim sauf visibilité.
-// Extrait de DataHelper.cs:224 le 2026-12-06 — adaptations : corps de GetDataValue : la chaîne attachée (GetData(element)) devient le paramètre data ; le garde élément null est retiré (pas d'élément ici).
-// Extrait de DataHelper.cs:235 le 2026-12-06 — adaptations : corps de SetDataValue : SetData(element, ...) -> retour de la nouvelle chaîne ; nom vide -> retourne data inchangée (l'original ne touche à rien).
-// Extrait de DataHelper.cs:248 le 2026-12-06 — adaptations : corps de RemoveDataValue : SetData(element, ...) -> paramètre out nouveauData (inchangé quand le retour est faux, comme l'original).
-// Extrait de DataHelper.cs:267 le 2026-12-06 — adaptations : corps de HasDataValue : GetData(element) -> paramètre data.
-// Extrait de DataHelper.cs:192 le 2026-12-06 — adaptations : corps de OnDataChanged tronqué après le calcul de 'changees' : le déclenchement de l'événement DataChanged (qui suit dans l'original) est remplacé par le retour de la liste des clés changées (0 = pas d'événement, 1 = événement précis, >1 = événement global).
+// Extrait de DataHelper.cs:189 le 2026-12-06 — adaptations : borne de lecture v59 (1 000 000 caractères, les deux formats), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:194 le 2026-12-06 — adaptations : préfixe de routage JSON v59, verbatim sauf visibilité.
+// Extrait de DataHelper.cs:197 le 2026-12-06 — adaptations : version de format JSON v59, verbatim sauf visibilité.
+// Extrait de DataHelper.cs:204 le 2026-12-06 — adaptations : encodeur JSON v59 (UnicodeRanges.All), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:218 le 2026-12-06 — adaptations : cache de parse par instance de chaîne (SEC-37), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:429 le 2026-12-06 — adaptations : dispatch v59 : borne de longueur, routage JSON/ancien format, résultat mémoïsé par instance (SEC-37) ; verbatim sauf visibilité.
+// Extrait de DataHelper.cs:455 le 2026-12-06 — adaptations : routage JSON v59 (préfixe après espaces/BOM, casse ignorée), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:472 le 2026-12-06 — adaptations : verbatim sauf visibilité (espaces Unicode + BOM U+FEFF).
+// Extrait de DataHelper.cs:483 le 2026-12-06 — adaptations : échec propre v59 (vide + TraceWarning), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:494 le 2026-12-06 — adaptations : lecteur JSON strict v59 (System.Text.Json, MaxDepth 8), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:581 le 2026-12-06 — adaptations : ancien parseur v46-v58 renommé ParseDataLegacy en v59 : corps bit-à-bit identique à l'ancien ParseData ; SplitUnescaped/IndexOfUnescaped/UnescapeData sont extraits ci-dessous (v57).
+// Extrait de DataHelper.cs:613 le 2026-12-06 — adaptations : verbatim sauf visibilité (échappement v57, C7/C16).
+// Extrait de DataHelper.cs:638 le 2026-12-06 — adaptations : verbatim sauf visibilité (échappement v57).
+// Extrait de DataHelper.cs:659 le 2026-12-06 — adaptations : verbatim sauf visibilité (séquences reconnues \ \; \= \n \r \t \s \uXXXX).
+// Extrait de DataHelper.cs:681 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de DataHelper.cs:689 le 2026-12-06 — adaptations : verbatim sauf visibilité (décodage v57 : un antislash non reconnu reste littéral, rétrocompatibilité).
+// Extrait de DataHelper.cs:730 le 2026-12-06 — adaptations : écrivain JSON v59 (Utf8JsonWriter manuel), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:256 le 2026-12-06 — adaptations : corps de GetDataValue : la chaîne attachée (GetData(element)) devient le paramètre data ; le garde élément null est retiré (pas d'élément ici).
+// Extrait de DataHelper.cs:267 le 2026-12-06 — adaptations : corps de SetDataValue : SetData(element, ...) -> retour de la nouvelle chaîne ; nom vide -> retourne data inchangée (l'original ne touche à rien).
+// Extrait de DataHelper.cs:280 le 2026-12-06 — adaptations : corps de RemoveDataValue : SetData(element, ...) -> paramètre out nouveauData (inchangé quand le retour est faux, comme l'original).
+// Extrait de DataHelper.cs:299 le 2026-12-06 — adaptations : corps de HasDataValue : GetData(element) -> paramètre data.
+// Extrait de DataHelper.cs:224 le 2026-12-06 — adaptations : corps de OnDataChanged tronqué après le calcul de 'changees' : le déclenchement de l'événement DataChanged (qui suit dans l'original) est remplacé par le retour de la liste des clés changées (0 = pas d'événement, 1 = événement précis, >1 = événement global).
 
 #nullable enable
 
@@ -28,6 +29,7 @@ using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -41,6 +43,7 @@ public static class DataHelperExtrait
     public const string PrefixeDetectionJson = "{\"format\":\"CustomObjectWPF.Data;v";
     public const string FormatJsonV1 = "CustomObjectWPF.Data;v1";
     public static readonly JavaScriptEncoder EncodeurJson = JavaScriptEncoder.Create(UnicodeRanges.All);
+    public static readonly ConditionalWeakTable<string, Dictionary<string, string>> CacheParse = new();
     public static Dictionary<string, string> ParseData(string? data)
     {
         if (data == null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -50,13 +53,21 @@ public static class DataHelperExtrait
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
         if (string.IsNullOrWhiteSpace(data)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (CommenceParMarqueurJson(data)) return ParseDataJson(data);
-        return ParseDataLegacy(data);
+        return CacheParse.GetValue(data, static d => CommenceParMarqueurJson(d) ? ParseDataJson(d) : ParseDataLegacy(d));
     }
     public static bool CommenceParMarqueurJson(string data)
     {
-        int debut = DebutApresPrefixes(data);
-        return data.AsSpan(debut).StartsWith(PrefixeDetectionJson, StringComparison.OrdinalIgnoreCase);
+        int i = DebutApresPrefixes(data);
+        if (i >= data.Length || data[i] != '{') return false;
+        i++;
+        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
+        if (!data.AsSpan(i).StartsWith("\"format\"", StringComparison.OrdinalIgnoreCase)) return false;
+        i += "\"format\"".Length;
+        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
+        if (i >= data.Length || data[i] != ':') return false;
+        i++;
+        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
+        return data.AsSpan(i).StartsWith("\"CustomObjectWPF.Data;v", StringComparison.OrdinalIgnoreCase);
     }
     public static int DebutApresPrefixes(string data)
     {
@@ -72,6 +83,13 @@ public static class DataHelperExtrait
     public static Dictionary<string, string> ParseDataJson(string data)
     {
         if (DebutApresPrefixes(data) != 0) return EchecJson("préfixe avant le marqueur JSON");
+        // Acceptation stricte (SEC-37) : le routage tolère casse
+        // et espaces pour REJETER proprement les variantes ;
+        // seul le marqueur compact exact de notre écrivain est
+        // accepté. Une variante (espace après le « : », casse,
+        // autre version) échoue ici, jamais relue de travers.
+        if (!data.StartsWith(PrefixeDetectionJson + "1\"", StringComparison.Ordinal))
+            return EchecJson("marqueur JSON non compact ou version inconnue");
         JsonDocument document;
         try
         {
@@ -332,7 +350,7 @@ public static class DataHelperExtrait
     public static string? SetDataValue(string? data, string name, string? value)
     {
                 if (string.IsNullOrWhiteSpace(name)) return data;
-                Dictionary<string, string> paires = ParseData(data);
+                Dictionary<string, string> paires = new(ParseData(data), StringComparer.OrdinalIgnoreCase);
         paires[name.Trim()] = value ?? string.Empty;
         return SerializeData(paires);
         }
@@ -340,7 +358,7 @@ public static class DataHelperExtrait
     {
         nouveauData = data;
         if (string.IsNullOrWhiteSpace(name)) return false;
-                Dictionary<string, string> paires = ParseData(data);
+                Dictionary<string, string> paires = new(ParseData(data), StringComparer.OrdinalIgnoreCase);
         if (!paires.Remove(name.Trim())) return false;
         nouveauData = SerializeData(paires);
         return true;

@@ -713,7 +713,7 @@ travail("PasswordBox.g.cs", ["System"], [
 # 5. DataHelper — ParseData (dispatch JSON/ancien) / SerializeData JSON
 #    (v59 lot 4A : l'ancien écrivain v57 est une référence figée)
 # ==================================================================
-travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Generic", "System.Diagnostics", "System.Globalization", "System.Text", "System.Text.Encodings.Web", "System.Text.Json", "System.Text.Unicode"], [
+travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Generic", "System.Diagnostics", "System.Globalization", "System.Runtime.CompilerServices", "System.Text", "System.Text.Encodings.Web", "System.Text.Json", "System.Text.Unicode"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class DataHelperExtrait\n{\n"),
     ("extrait", "DataHelper.cs",
@@ -736,12 +736,17 @@ travail("DataHelper.g.cs", ["System", "System.Buffers", "System.Collections.Gene
      "private static readonly JavaScriptEncoder EncodeurJson",
      [("private static readonly", "public static readonly")], None,
      "encodeur JSON v59 (UnicodeRanges.All), verbatim sauf visibilité.", 4),
+    ("extrait", "DataHelper.cs",
+     "private static readonly ConditionalWeakTable<string, Dictionary<string, string>> CacheParse",
+     "private static readonly ConditionalWeakTable<string, Dictionary<string, string>> CacheParse",
+     [("private static readonly", "public static readonly")], None,
+     "cache de parse par instance de chaîne (SEC-37), verbatim sauf visibilité.", 4),
     ("methode", "DataHelper.cs",
      "private static Dictionary<string, string> ParseData(string? data)",
      [("private static Dictionary<string, string> ParseData(string? data)",
        "public static Dictionary<string, string> ParseData(string? data)")],
      None,
-     "dispatch v59 : borne de longueur, routage JSON/ancien format ; verbatim sauf visibilité.", 4),
+     "dispatch v59 : borne de longueur, routage JSON/ancien format, résultat mémoïsé par instance (SEC-37) ; verbatim sauf visibilité.", 4),
     ("methode", "DataHelper.cs",
      "private static bool CommenceParMarqueurJson(string data)",
      [("private static bool CommenceParMarqueurJson", "public static bool CommenceParMarqueurJson")],

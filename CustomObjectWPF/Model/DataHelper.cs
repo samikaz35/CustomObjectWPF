@@ -4,6 +4,7 @@ using System;
 using System.Buffers;
 using System.Collections.Generic;
 using System.Diagnostics;
+using System.Runtime.CompilerServices;
 using System.Text;
 using System.Text.Encodings.Web;
 using System.Text.Json;
@@ -62,8 +63,14 @@ public class DataChangedEventArgs : EventArgs
 /// qu'on écrit en XAML (voir l'exemple ci-dessus). Détection :
 /// après avoir sauté les espaces et BOM de tête, une chaîne qui
 /// commence par le marqueur {"format":"CustomObjectWPF.Data;v
-/// (casse ignorée pour le routage) part dans le lecteur JSON
+/// (casse ignorée et espaces JSON tolérés entre les jetons du
+/// marqueur pour le routage — SEC-37) part dans le lecteur JSON
 /// strict ; tout le reste part dans l'ancien parseur, inchangé.
+/// Le routage tolérant ne peut pas avaler une sortie de
+/// l'ancien écrivain : il exige un « ; » non échappé avant tout
+/// « = », or l'ancien écrivain échappe les « ; » des noms et
+/// valeurs (\;) — aucune ancienne sortie ne contient le
+/// marqueur brut.
 /// Le marqueur ne peut pas être confondu avec une sortie de
 /// l'ancien écrivain : il contient un « ; » avant tout « = », or
 /// l'ancien écrivain n'émet un « ; » non échappé qu'en séparateur
@@ -82,11 +89,12 @@ public class DataChangedEventArgs : EventArgs
 /// dictionnaire insensible à la casse (collision de casse ou de
 /// rognage : le dernier gagne) ; valeurs exactes, jamais
 /// rognées — le JSON préserve les espaces de bord. JSON écrit à
-/// la main : le marqueur doit être compact et exact
-/// ({"format":"CustomObjectWPF.Data;v1",...} sans espaces) pour
-/// être reconnu ; une variante (casse, autre version, espaces
-/// dans le marqueur) échoue proprement au lieu d'être relue de
-/// travers par l'ancien parseur.
+/// la main : l'acceptation exige le marqueur compact et exact
+/// ({"format":"CustomObjectWPF.Data;v1",...} sans espaces) ;
+/// une variante (casse, autre version, espaces dans le
+/// marqueur) est routée vers le lecteur JSON par la détection
+/// tolérante puis rejetée proprement (dictionnaire vide) au
+/// lieu d'être relue de travers par l'ancien parseur.
 ///
 /// BORNES ET ÉCHEC PROPRE : une chaîne Data de plus de
 /// 1 000 000 caractères (les deux formats), un JSON invalide ou
@@ -121,6 +129,16 @@ public class DataChangedEventArgs : EventArgs
 /// ancienne valeur contenant littéralement une séquence reconnue,
 /// ex. "C:\temp" où \t devient tabulation — la réécrire une
 /// fois avec SetDataValue la remet en forme JSON).
+///
+/// PERFORMANCE : le parse est mémoïsé par instance de chaîne
+/// (ConditionalWeakTable, SEC-37) — les chaînes sont
+/// immuables, donc le dictionnaire parsé d'une instance ne
+/// peut pas changer ; GetDataValue / HasDataValue / FindByData
+/// répétés sur le même Data ne re-parsent plus (avant : parse
+/// complet à chaque Get, quadratique sur 10 000 Gets d'un
+/// Data de 100 000 paires). Le dictionnaire caché est traité
+/// en lecture seule : GetAllData en rend une copie,
+/// SetDataValue / RemoveDataValue copient avant de muter.
 ///
 /// La recherche parcourt l'arbre logique à partir de la racine
 /// (les objets déclarés en XAML, même cachés ; les éléments
@@ -185,6 +203,20 @@ public static class DataHelper
     // U+FFFD par l'écrivain (jamais d'exception).
     private static readonly JavaScriptEncoder EncodeurJson = JavaScriptEncoder.Create(UnicodeRanges.All);
 
+    // Cache de parse par instance de chaîne (SEC-37) : ParseData
+    // était appelé à chaque GetDataValue / HasDataValue /
+    // FindByData (par élément) — 10 000 Gets sur un Data de
+    // 100 000 paires re-parsaient 10 000 fois la même chaîne
+    // (quadratique en appels × taille). Les chaînes sont
+    // immuables : le dictionnaire d'une instance ne peut pas
+    // changer, la mémoïsation est donc exacte. Clé faible :
+    // l'entrée meurt avec la chaîne (le Data d'un élément
+    // détruit ne retient rien). Le dictionnaire caché est en
+    // lecture seule pour tous les appelants : GetAllData en
+    // rend une copie, SetDataValue / RemoveDataValue copient
+    // avant de muter — jamais de mutation du cache.
+    private static readonly ConditionalWeakTable<string, Dictionary<string, string>> CacheParse = new();
+
     // Le data a changé : on compare l'ancien et le nouveau pour dire
     // quelle clé a changé (une seule = événement précis, plusieurs =
     // Name null). Rien ne change dans le dictionnaire = pas d'événement
@@ -237,7 +269,7 @@ public static class DataHelper
         ArgumentNullException.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return;
         AvertirSiDataIllisible(element);
-        Dictionary<string, string> paires = ParseData(GetData(element));
+        Dictionary<string, string> paires = new(ParseData(GetData(element)), StringComparer.OrdinalIgnoreCase);
         paires[name.Trim()] = value ?? string.Empty;
         SetData(element, SerializeData(paires));
     }
@@ -250,7 +282,7 @@ public static class DataHelper
         ArgumentNullException.ThrowIfNull(element);
         if (string.IsNullOrWhiteSpace(name)) return false;
         AvertirSiDataIllisible(element);
-        Dictionary<string, string> paires = ParseData(GetData(element));
+        Dictionary<string, string> paires = new(ParseData(GetData(element)), StringComparer.OrdinalIgnoreCase);
         if (!paires.Remove(name.Trim())) return false;
         SetData(element, SerializeData(paires));
         return true;
@@ -275,12 +307,18 @@ public static class DataHelper
     public static IReadOnlyDictionary<string, string> GetAllData(DependencyObject element)
     {
         ArgumentNullException.ThrowIfNull(element);
-        return ParseData(GetData(element));
+        // Copie : ParseData rend le dictionnaire caché partagé
+        // (lecture seule interne) ; l'appelant reçoit son
+        // propre dictionnaire, comme avant le cache.
+        return new Dictionary<string, string>(ParseData(GetData(element)), StringComparer.OrdinalIgnoreCase);
     }
 
     /// <summary>
     /// Tous les objets sous la racine (racine incluse) dont la donnée
     /// « name » vaut « value ». La valeur est sensible à la casse.
+    /// La clé doit exister : une valeur null ne matche rien (une
+    /// clé absente ne « vaut » rien ; voir FindByDataName pour la
+    /// présence).
     /// </summary>
     public static IReadOnlyList<DependencyObject> FindByData(DependencyObject root, string name, string value)
     {
@@ -333,12 +371,20 @@ public static class DataHelper
                 return;
             }
             DependencyObject courant = pile.Pop();
+            // Un seul parse par élément (SEC-37). Comparaison de
+            // valeur : la clé doit EXISTER — avant, valeur null
+            // matchait tout élément SANS la clé (GetDataValue
+            // rend null pour une clé absente, Equals(null, null)
+            // vrai) : FindByData(racine, nom, null) rendait tout
+            // l'arbre. Une clé absente ne « vaut » rien ; la
+            // présence se cherche par FindByDataName.
+            Dictionary<string, string> paires = ParseData(GetData(courant));
             if (comparerValeur)
             {
-                if (string.Equals(GetDataValue(courant, nom), valeur, StringComparison.Ordinal))
+                if (paires.TryGetValue(nom, out string? v) && string.Equals(v, valeur, StringComparison.Ordinal))
                     trouves.Add(courant);
             }
-            else if (HasDataValue(courant, nom))
+            else if (paires.ContainsKey(nom))
             {
                 trouves.Add(courant);
             }
@@ -375,7 +421,11 @@ public static class DataHelper
     // Chaîne Data -> dictionnaire : borne de longueur, puis
     // routage JSON / ancien format (voir le commentaire de
     // classe). Null / blanc = vide. Au-delà de la borne : échec
-    // propre (vide + TraceWarning), les deux formats.
+    // propre (vide + TraceWarning), les deux formats. Le
+    // résultat est mémoïsé par instance de chaîne (CacheParse,
+    // SEC-37) et traité en LECTURE SEULE par les appelants :
+    // GetAllData rend une copie, SetDataValue /
+    // RemoveDataValue copient avant de muter.
     private static Dictionary<string, string> ParseData(string? data)
     {
         if (data == null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
@@ -385,21 +435,36 @@ public static class DataHelper
             return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         }
         if (string.IsNullOrWhiteSpace(data)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-        if (CommenceParMarqueurJson(data)) return ParseDataJson(data);
-        return ParseDataLegacy(data);
+        return CacheParse.GetValue(data, static d => CommenceParMarqueurJson(d) ? ParseDataJson(d) : ParseDataLegacy(d));
     }
 
     // Routage : on saute les espaces et BOM de tête, puis on
-    // compare le préfixe marqueur sans tenir compte de la casse —
-    // une variante de casse doit échouer proprement dans le
-    // lecteur JSON, pas être relue de travers par l'ancien
-    // parseur. L'acceptation, elle, est stricte et sensible à la
-    // casse (ParseDataJson). Preuve qu'aucune sortie de l'ancien
-    // écrivain ne passe ici : voir le commentaire de classe.
+    // reconnaît le marqueur sans tenir compte de la casse et en
+    // tolérant les espaces JSON entre ses jetons (« {"format" :
+    // "CustomObjectWPF.Data;v... ») — une variante doit échouer
+    // proprement dans le lecteur JSON, pas être relue de
+    // travers par l'ancien parseur (SEC-37 : avant, un espace
+    // après le « : » contournait la détection et l'ancien
+    // parseur rendait des clés fantômes). L'acceptation, elle,
+    // reste stricte : marqueur compact exact exigé dans
+    // ParseDataJson. Preuve qu'aucune sortie de l'ancien
+    // écrivain ne passe ici : le marqueur exige un « ; » brut
+    // avant tout « = », or l'ancien écrivain échappe les « ; »
+    // des noms et valeurs (\;) — le « ; » du marqueur serait
+    // échappé dans toute ancienne sortie.
     private static bool CommenceParMarqueurJson(string data)
     {
-        int debut = DebutApresPrefixes(data);
-        return data.AsSpan(debut).StartsWith(PrefixeDetectionJson, StringComparison.OrdinalIgnoreCase);
+        int i = DebutApresPrefixes(data);
+        if (i >= data.Length || data[i] != '{') return false;
+        i++;
+        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
+        if (!data.AsSpan(i).StartsWith("\"format\"", StringComparison.OrdinalIgnoreCase)) return false;
+        i += "\"format\"".Length;
+        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
+        if (i >= data.Length || data[i] != ':') return false;
+        i++;
+        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
+        return data.AsSpan(i).StartsWith("\"CustomObjectWPF.Data;v", StringComparison.OrdinalIgnoreCase);
     }
 
     // Position du premier caractère qui n'est ni un espace Unicode
@@ -429,6 +494,13 @@ public static class DataHelper
     private static Dictionary<string, string> ParseDataJson(string data)
     {
         if (DebutApresPrefixes(data) != 0) return EchecJson("préfixe avant le marqueur JSON");
+        // Acceptation stricte (SEC-37) : le routage tolère casse
+        // et espaces pour REJETER proprement les variantes ;
+        // seul le marqueur compact exact de notre écrivain est
+        // accepté. Une variante (espace après le « : », casse,
+        // autre version) échoue ici, jamais relue de travers.
+        if (!data.StartsWith(PrefixeDetectionJson + "1\"", StringComparison.Ordinal))
+            return EchecJson("marqueur JSON non compact ou version inconnue");
         JsonDocument document;
         try
         {

@@ -1331,3 +1331,74 @@ compteurs 273 scénarios, 299 console, 770 propriétés,
 765 DP, 45 événements, 261 TemplatePart, 593 cartes.
 Pré-NuGet NON régénéré (décision Samuel : génération
 unique après validations).
+
+=====================================================================
+Addendum — SEC-37 DataHelper hostile poussé à bout (2026-12-05,
+demande Samuel pendant son re-run de 507d5b1)
+=====================================================================
+
+Nouveau scénario SEC-37 (274 scénarios, 29 dangereux) :
+masse aux bornes exactes, JSON hostile (profondeur 10 000,
+tronqué, types non-chaîne rejetés en bloc, doublons,
+format forgé, marqueur espacé), unicode (RTL, ZWJ, C0/C1,
+surrogates), injection par SetDataValue, usage réel
+(31 types, Binding TwoWay ×1 000, poses Dispatcher
+entrelacées, détaché/réattaché), perf (100 000 paires,
+GetDataValue ×10 000, SetDataValue ×2 000, FindByData
+grosse Data). TraceWarnings vérifiés par écouteur Trace.
+
+Trois trous DataHelper prouvés et corrigés à la racine :
+
+1. Re-parse à chaque Get (lenteur quadratique) : ParseData
+   re-parsait la chaîne complète à chaque GetDataValue /
+   HasDataValue / FindByData (par élément). 10 000 Gets sur
+   un Data de 100 000 paires = 10 000 parses. Correctif :
+   mémoïsation par instance de chaîne
+   (ConditionalWeakTable — les chaînes sont immuables, le
+   dictionnaire d'une instance ne peut pas changer).
+   Dictionnaire caché en lecture seule : GetAllData rend
+   une copie, SetDataValue / RemoveDataValue copient avant
+   de muter. Filets : SEC-37 (10 000 Gets < 2 000 ms,
+   FindByData 31 contrôles à grosse Data < 2 000 ms) +
+   assertions console (même instance mémoïsée, cache non
+   pollué par SetDataValue).
+
+2. FindByData valeur null : matchait tout élément SANS la
+   clé (GetDataValue rend null pour une clé absente,
+   Equals(null, null) vrai) — FindByData(racine, nom, null)
+   rendait tout l'arbre. Correctif : la clé doit exister
+   (TryGetValue) ; un seul parse par élément au lieu de
+   GetDataValue/HasDataValue séparés. Changement de
+   comportement à valider : valeur null = aucun match
+   (la présence se cherche par FindByDataName).
+
+3. Marqueur JSON espacé relu de travers : la détection
+   exigeait le préfixe compact exact ; « {"format" :
+   "CustomObjectWPF.Data;v1",...} » (espace après le « : »)
+   tombait dans l'ancien parseur et rendait des clés
+   fantômes (« {"format" : "CustomObjectWPF.Data »),
+   contre le contrat documenté (« échoue proprement »).
+   Correctif : détection tolérante (casse + espaces JSON
+   entre jetons) pour le ROUTAGE, acceptation toujours
+   stricte (marqueur compact exact exigé dans
+   ParseDataJson) — la variante est rejetée proprement
+   (vide). Preuve de non-collision avec l'ancien écrivain
+   conservée : le marqueur exige un « ; » brut avant tout
+   « = », l'ancien écrivain échappe les « ; » (\;).
+   Test console réaligné (l'ancien test attendait la
+   relecture legacy du marqueur espacé).
+
+Constats chiffrés journalisés par SEC-37 (pas des gels) :
+boucle SetDataValue ×2 000 = re-sérialisation O(n) par
+appel, inhérente au stockage en chaîne ; valeur de
+1 000 000 caractères écrite mais relue vide (nuance
+documentée, TraceWarning vérifié) ; SetDataValue sur
+Data illisible écrase avec TraceWarning (documenté).
+
+Preuves : build StressTest 0 erreur, console 299/299
+(extraire.py : champ CacheParse + using
+Runtime.CompilerServices ; assertions console cache +
+profondeur 10 000 + marqueur espacé), rapport StressTest
+régénéré (274 scénarios), README compteur 274. Aucun
+changement de surface publique (0 DP/propriété/événement
+ajouté). Pré-NuGet NON régénéré (décision Samuel).
