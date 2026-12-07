@@ -49,6 +49,7 @@ public partial class App : Application
 
     private const int MaxExceptionsNonGerees = 5;
     private int _exceptionsNonGerees;
+    private readonly Dictionary<string, int> _exceptionsParScenario = new();
     private bool _arretDemande;
     private string? _signatureDerniereException;
     private int _repetitionsDerniereException;
@@ -244,6 +245,29 @@ public partial class App : Application
 
     private void DemanderArretSiTropDeCrashs(StressTest.ViewModels.MainViewModel? vm)
     {
+        // Phase 1 complétion (mission Samuel 2026-12-07
+        // 10:32) : en mode auto, plus d'arrêt global
+        // après 5 exceptions — le run 10 est mort à
+        // FUZZ-01 (scénario ~50) par cette sortie, bilan
+        // jamais atteint. Le compteur devient par
+        // scénario (le verdict Crash du scénario porte
+        // le constat, le filet hostile du runner exige
+        // 0) et le run continue jusqu'au bilan ; la
+        // sortie dure n'intervient qu'après le bilan
+        // (MainViewModel). La coalescence des
+        // répétitions borne déjà le coût des tempêtes.
+        // En interactif, l'arrêt après 5 reste (protéger
+        // la machine de Samuel d'une tempête).
+        if (ModeAuto)
+        {
+            string scenario = Journal.ScenarioEnCours ?? "(aucun scénario en cours)";
+            _exceptionsParScenario.TryGetValue(scenario, out int compte);
+            compte++;
+            _exceptionsParScenario[scenario] = compte;
+            if (compte == MaxExceptionsNonGerees + 1)
+                Journal.Journaliser($"⚠ {scenario} : {compte} exceptions Dispatcher (compteur par scénario, Phase 1 : le run continue jusqu'au bilan).");
+            return;
+        }
         if (_exceptionsNonGerees > MaxExceptionsNonGerees && !_arretDemande)
         {
             _arretDemande = true;

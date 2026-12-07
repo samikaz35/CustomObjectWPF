@@ -100,7 +100,7 @@ public sealed class ScenarioRunner
                     _journal.Journaliser("⏹ Exécution arrêtée par l'utilisateur.");
                     break;
                 }
-                ScenarioDemarre?.Invoke(s);
+                try { ScenarioDemarre?.Invoke(s); } catch { }
                 try
                 {
                     await ExecuterUnAsync(s, _cts.Token);
@@ -128,7 +128,7 @@ public sealed class ScenarioRunner
                     _journal.ScenarioEnCours = null;
                 }
                 faits++;
-                Progression?.Invoke(faits, liste.Count, s);
+                try { Progression?.Invoke(faits, liste.Count, s); } catch { }
             }
         }
         finally
@@ -138,12 +138,25 @@ public sealed class ScenarioRunner
             _cts = null;
         }
 
-        var bilan = liste.GroupBy(s => s.Statut)
-            .OrderBy(g => g.Key)
-            .Select(g => $"{g.Key} : {g.Count()}");
-        string bilanTexte = string.Join(" · ", bilan);
-        _journal.Journaliser($"=== Bilan ({liste.Count} scénario(s)) : {bilanTexte} ===");
-        ExecutionTerminee?.Invoke(bilanTexte);
+        // Bilan garanti (Phase 1, bloqueur B4) : écrit
+        // même si un événement de vue a levé pendant la
+        // boucle — l'écriture du bilan est gardée et
+        // l'événement de fin ne peut pas la précéder.
+        string bilanTexte;
+        try
+        {
+            var bilan = liste.GroupBy(s => s.Statut)
+                .OrderBy(g => g.Key)
+                .Select(g => $"{g.Key} : {g.Count()}");
+            bilanTexte = string.Join(" · ", bilan);
+            _journal.Journaliser($"=== Bilan ({liste.Count} scénario(s)) : {bilanTexte} ===");
+        }
+        catch (Exception ex)
+        {
+            bilanTexte = $"bilan illisible ({ex.GetType().Name})";
+            try { _journal.Journaliser($"=== Bilan ({liste.Count} scénario(s)) : {bilanTexte} ==="); } catch { }
+        }
+        try { ExecutionTerminee?.Invoke(bilanTexte); } catch { }
     }
 
     private async Task ExecuterUnAsync(ScenarioBase s, CancellationToken annulationGlobale)
@@ -174,7 +187,11 @@ public sealed class ScenarioRunner
         // la fenêtre est déjà active.
         if (Window.GetWindow(zone) is Window fenetre && !fenetre.IsActive)
             fenetre.Activate();
-        await PomperAsync();
+        // Pré-pompe bornée (Phase 1, bloqueur B2) : la
+        // pompe Background avant scénario pouvait
+        // affamer sans borne ni journal.
+        if (!await PomperBorneeAsync(10000))
+            _journal.Journaliser($"    Pré-pompe {s.Id} : BORNÉE DÉPASSÉE (10 s) — scénario lancé sans attendre la famine");
 
         using var cts = CancellationTokenSource.CreateLinkedTokenSource(annulationGlobale);
         var ctx = new ContexteScenario(zone, _journal.Journaliser, cts.Token,

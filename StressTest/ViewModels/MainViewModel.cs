@@ -445,7 +445,14 @@ public sealed class MainViewModel : ViewModelBase
             catch { /* rien de plus à faire : le journal écran part avec le processus */ }
         }
 
-        Application.Current.Shutdown(echecHarnais || constats > 0 ? 1 : 0);
+        // Sortie dure après bilan (Phase 1) : Shutdown
+        // peut ne pas terminer le processus quand un
+        // scénario a laissé un thread STA foreground
+        // vivant (leçon Push A) — le bilan est écrit et
+        // le journal flushé ligne par ligne, la sortie
+        // dure garantit que le processus sort seul.
+        _journal.Flush();
+        Environment.Exit(echecHarnais || constats > 0 ? 1 : 0);
     }
 
     // ----- Filets globaux (appelés par App) -----
