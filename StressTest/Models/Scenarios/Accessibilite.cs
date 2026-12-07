@@ -1704,6 +1704,24 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             "ListBox stockage hostile : FindOrCreateItemAutomationPeer introuvable (filet cores wrapper)");
         var peerApresHostile = (AutomationPeer)methodePeerItem!.Invoke(
             UiaAide.PeerDe(listeStockage), new object[] { sourceLongue[36] })!;
+        // Parité native (UIA-11, run 87032df) : l'item 36
+        // est virtualisé (hors viewport) — les lectures
+        // wrapper rendent ElementNotAvailable tant que le
+        // conteneur n'est pas réalisé
+        // (ItemAutomationPeer.ThrowElementNotAvailable-
+        // Exception, IsItemInAutomationTree faux hors
+        // enfants, sources WPF). L'ancien filet lisait ces
+        // propriétés directement et crashait. Après
+        // Realize gardé par index, les cinq lectures
+        // répondent sans exécuter l'Equals hostile voisin.
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => peerApresHostile.GetItemStatus(),
+            "ListBox stockage hostile : ItemStatus virtualisé doit rendre ElementNotAvailable");
+        var realiseApres = (IVirtualizedItemProvider?)peerApresHostile.GetPattern(
+            PatternInterface.VirtualizedItem);
+        ctx.Verifier(realiseApres != null,
+            "ListBox stockage hostile : motif VirtualizedItem absent (item après l'hostile)");
+        realiseApres!.Realize();
+        await ctx.PomperAsync();
         ctx.VerifierEgal(string.Empty, peerApresHostile.GetItemStatus(),
             "ListBox stockage hostile : ItemStatus de l'item après l'hostile");
         ctx.Verifier(!peerApresHostile.IsRequiredForForm(),
@@ -1714,6 +1732,32 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             "ListBox stockage hostile : IsContentElement de l'item après l'hostile");
         ctx.Verifier(peerApresHostile.IsControlElement(),
             "ListBox stockage hostile : IsControlElement de l'item après l'hostile");
+        // Témoin natif (parité AncestorsInvalid) : le
+        // chemin cadre GetWrapper -> ContainerFromItem
+        // exécute l'Equals consommateur sur un item
+        // hostile RÉALISÉ, ListBox natif compris
+        // (DoLinearSearch : EqualsEx(itemRéalisé, cherché),
+        // sources WPF). GetWrapperPeer est internal
+        // virtual : aucun code librairie ne peut
+        // l'intercepter — l'exception Dispatcher Equals
+        // sur item hostile réalisé est une parité cadre
+        // documentée, prouvée ici sans Dispatcher.
+        var listeNative = new System.Windows.Controls.ListBox { Width = 260, Height = 120 };
+        var hostileNatif = new ObjetHostile();
+        listeNative.Items.Add("Beta");
+        listeNative.Items.Add(hostileNatif);
+        ctx.Zone.Children.Add(listeNative);
+        await ctx.PomperAsync();
+        var generateurNatif = listeNative.ItemContainerGenerator;
+        ctx.Verifier(generateurNatif.ContainerFromItem(hostileNatif) != null,
+            "Témoin natif : conteneur de l'hostile introuvable (le filet ne prouve rien)");
+        bool equalsNatifLeve = false;
+        try { generateurNatif.ContainerFromItem("Beta"); }
+        catch (InvalidOperationException) { equalsNatifLeve = true; }
+        ctx.Verifier(equalsNatifLeve,
+            "Témoin natif : ContainerFromItem natif n'exécute pas l'Equals hostile (parité à revoir)");
+        ctx.Zone.Children.Remove(listeNative);
+        await ctx.PomperAsync();
         listeStockage.SelectedIndex = 35;
         await ctx.PomperAsync();
         var selectionStockage = UiaAide.MotifClient<ISelectionProvider>(
@@ -2898,6 +2942,17 @@ public sealed class UiaPeersHostilesCousins : ScenarioBase
             "ListBox hostile : pagination après l'hostile");
         ctx.Verifier(apresBis == null,
             "ListBox hostile : pagination après l'hostile doit rendre null");
+        // Parité native (UIA-11/15, run 87032df) : un item
+        // virtualisé n'entre pas dans GetChildren tant que
+        // son conteneur n'est pas réalisé
+        // (ItemsControlAutomationPeer.GetChildrenCore itère
+        // les conteneurs réalisés, sources WPF) — l'ancien
+        // filet exigeait l'inclusion dès la création du
+        // peer, qui rendait IsItemInAutomationTree faux
+        // (cache calculé avant création) et faisait marcher
+        // UpdateSubtree sur le peer hostile (Equals vers le
+        // Dispatcher). La voie UIA d'un item virtualisé :
+        // FindItemByProperty (ci-dessus), puis Realize.
         AutomationPeer? peerHostile = null;
         foreach (AutomationPeer enfant in peerListe.GetChildren())
         {
@@ -2906,7 +2961,26 @@ public sealed class UiaPeersHostilesCousins : ScenarioBase
                 && enfant.GetPositionInSet() == 2)
                 peerHostile = enfant;
         }
-        ctx.Verifier(peerHostile != null, "ListBox hostile : peer de l'item hostile absent des enfants");
+        ctx.Verifier(peerHostile == null,
+            "ListBox hostile : peer virtualisé présent dans les enfants (parité native violée)");
+        // Réalisation gardée par index : aucun Equals/
+        // GetHashCode consommateur, l'item hostile se
+        // réalise comme un item sain (le natif lève ici :
+        // Realize de base passe par ContainerFromItem).
+        var virtualise = (IVirtualizedItemProvider?)fournisseurHostile!.GetPatternProvider(
+            VirtualizedItemPatternIdentifiers.Pattern.Id);
+        ctx.Verifier(virtualise != null, "Item hostile : motif VirtualizedItem absent du fournisseur");
+        LireSansHostile(() => { virtualise!.Realize(); return null; },
+            "Item hostile : Realize gardé par index");
+        await ctx.PomperAsync();
+        foreach (AutomationPeer enfant in peerListe.GetChildren())
+        {
+            if (enfant.GetPattern(PatternInterface.SelectionItem) != null
+                && enfant.GetPositionInSet() == 2)
+                peerHostile = enfant;
+        }
+        ctx.Verifier(peerHostile != null,
+            "ListBox hostile : peer de l'item hostile absent des enfants après Realize");
         LireSansHostile(() => peerHostile!.GetBoundingRectangle(), "Item hostile : GetBoundingRectangle");
         LireSansHostile(() => peerHostile!.GetClickablePoint(), "Item hostile : GetClickablePoint");
         LireSansHostile(() => peerHostile!.IsOffscreen(), "Item hostile : IsOffscreen");
@@ -2919,18 +2993,17 @@ public sealed class UiaPeersHostilesCousins : ScenarioBase
             "Item hostile : GetPattern(SynchronizedInput)");
         var defilement = UiaAide.MotifClient<IScrollItemProvider>(
             peerHostile!, PatternInterface.ScrollItem, "Item hostile ScrollItem");
-        UiaAide.ExigerLeve<ElementNotAvailableException>(() => defilement.ScrollIntoView(),
-            "Item hostile : ScrollIntoView doit rendre ElementNotAvailable, pas l'exception hostile");
-        var virtualise = UiaAide.MotifClient<IVirtualizedItemProvider>(
-            peerHostile!, PatternInterface.VirtualizedItem, "Item hostile VirtualizedItem");
-        UiaAide.ExigerLeve<ElementNotAvailableException>(() => virtualise.Realize(),
-            "Item hostile : Realize doit rendre ElementNotAvailable, pas l'exception hostile");
+        LireSansHostile(() => { defilement.ScrollIntoView(); return null; },
+            "Item hostile : ScrollIntoView gardé par index");
         try { peerHostile!.SetFocus(); }
-        catch (ElementNotAvailableException) { /* légitime : item non réalisable */ }
         catch (InvalidOperationException) { /* légitime : SetFocus failed */ }
         catch (NotSupportedException)
         {
             throw new AnomalieException("Item hostile : SetFocus laisse passer l'exception hostile");
+        }
+        catch (ElementNotAvailableException)
+        {
+            throw new AnomalieException("Item hostile : SetFocus ElementNotAvailable après Realize");
         }
         ctx.Zone.Children.Remove(liste);
         await ctx.PomperAsync();

@@ -1780,9 +1780,26 @@ public class ComboBoxCustom : Control
         _isSyncingSelection = true;
         try
         {
-            SetCurrentValue(SelectedItemProperty, newItem);
-            SetCurrentValue(SelectedIndexProperty, newIndex);
-            SetCurrentValue(SelectedValueProperty, newValue);
+            // Poses individuelles gardées (FUZZ-03, run
+            // 87032df) : une pose qui lève (binding
+            // consommateur, callback) ne doit pas empêcher
+            // les autres — l'état index posé / item null
+            // observé au pas 119 venait d'une synchro
+            // interrompue entre les poses.
+            try { SetCurrentValue(SelectedItemProperty, newItem); } catch { /* réparation ci-dessous */ }
+            try { SetCurrentValue(SelectedIndexProperty, newIndex); } catch { /* réparation ci-dessous */ }
+            try { SetCurrentValue(SelectedValueProperty, newValue); } catch { /* valeur dérivée, jamais bloquante */ }
+            // Réparation de cohérence : l'index et l'item
+            // effectifs doivent refléter la résolution,
+            // même si une pose a levé en chemin.
+            try
+            {
+                if (SelectedIndex != newIndex) SetCurrentValue(SelectedIndexProperty, newIndex);
+                if (!ReferenceEquals(SelectedItem, newItem)
+                    && !(SelectedItem == null && newItem == null))
+                    SetCurrentValue(SelectedItemProperty, newItem);
+            }
+            catch { /* état au mieux : la prochaine synchro répare */ }
         }
         finally
         {
@@ -2049,6 +2066,7 @@ public class ComboBoxCustom : Control
         _itemsCache.Clear();
         _itemsCache.AddRange(materiel);
         RafraichirVueDediee(forcer: true);
+        StabiliserOffsetApresChangement();
 
         if (_itemsCache.Count > 0)
         {
@@ -2170,6 +2188,7 @@ public class ComboBoxCustom : Control
         // forcé (vue cohérente) ; incrémental liste fermée :
         // différé (voir RafraichirVueDediee).
         RafraichirVueDediee(forcer: !applique);
+        StabiliserOffsetApresChangement();
 
         if (_itemsCache.Count == 0)
         {
@@ -3647,10 +3666,12 @@ public class ComboBoxCustom : Control
     // Surlignage de la liste sur la BONNE occurrence de
     // l'élément choisi (v58, item 5) : la liste lue est la vue
     // dédiée (_listBox.Items, v59 lot 4B) — le comptage
-    // d'occurrences est inchangé. Le Binding OneWay
-    // SelectedItem de la ListBox interne choisit le premier
-    // élément égal (doublons ["a", "a", "b"] : choisir l'index
-    // 1 surlignait la ligne 0). Ici, on pose l'index de la vue
+    // d'occurrences est inchangé. Sans Binding SelectedItem
+    // (retiré, FUZZ-03 run 87032df : il faisait lever le
+    // Selector natif sur item hostile et choisissait le
+    // premier élément égal — doublons ["a", "a", "b"] :
+    // choisir l'index 1 surlignait la ligne 0), on pose
+    // ici l'index de la vue
     // qui correspond à SelectedIndex (même occurrence comptée
     // dans la vue filtrée), sous garde _isSyncingSelection pour
     // ne pas relancer SelectionChanged : la sélection ne change
@@ -3731,6 +3752,19 @@ public class ComboBoxCustom : Control
             {
                 _listBox.SelectedIndex = positionVue;
             }
+            catch
+            {
+                // Surlignage au mieux (FUZZ-03, run 87032df) :
+                // le Selector natif compare les items
+                // (ItemInfo.Refresh -> IndexOf/Equals,
+                // hachage ItemInfo) — un item hostile levait
+                // hors de SyncSelection et laissait la
+                // sélection incohérente (index posé, item
+                // null). Le surlignage est cosmétique : la
+                // sélection du ComboBox est déjà posée par
+                // SyncSelection, l'échec du surlignage ne
+                // doit ni lever ni la défaire.
+            }
             finally
             {
                 _isSyncingSelection = etaitEnSynchro;
@@ -3802,6 +3836,47 @@ public class ComboBoxCustom : Control
         double max = scroll.ScrollableHeight;
         if (double.IsFinite(max) && scroll.VerticalOffset > max)
             scroll.ScrollToVerticalOffset(max);
+    }
+
+    // Stabilisation d'offset après changement de
+    // collection, liste ouverte (VIE-15, run 87032df) :
+    // le Refresh Reset de la vue désynchronise le
+    // générateur et la liste réalisée du VSP quand
+    // l'offset logique pointe au-delà de la nouvelle
+    // étendue (retrait en fin pendant qu'on est au
+    // bout) — la passe de mesure suivante (pompe ou
+    // callback measureCaches Background
+    // d'InitializeViewport) calcule un childIndex hors
+    // bornes et _realizedChildren.Insert lève
+    // ArgumentOutOfRange (sources VSP : le garde
+    // ItemsChangedDuringMeasure ne couvre que les
+    // changements PENDANT la mesure). BornerOffset sur
+    // ScrollChanged arrive après cette mesure. Ici :
+    // borner par le compte d'items AVANT la mesure
+    // (offset logique = items, CanContentScroll), puis
+    // layout synchrone pour resynchroniser
+    // générateur/enfants dans notre pile d'appel.
+    private void StabiliserOffsetApresChangement()
+    {
+        if (!IsDropDownOpen || _listBox == null) return;
+        try
+        {
+            ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(_listBox);
+            if (scroll == null) return;
+            int compte;
+            try { compte = _listBox.Items.Count; }
+            catch { return; }
+            double maxLogique = Math.Max(0, compte - 1);
+            if (scroll.VerticalOffset > maxLogique)
+                scroll.ScrollToVerticalOffset(maxLogique);
+            _listBox.UpdateLayout();
+            BornerOffsetListe();
+        }
+        catch
+        {
+            // Stabilisation au mieux : le bornage
+            // ScrollChanged reste le filet suivant.
+        }
     }
 
     // Bascule affichage / frappe selon IsEditable. La marge du champ
@@ -4816,8 +4891,7 @@ public class ComboBoxCustom : Control
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
         {
             if (!IsDropDownOpen || _listBox == null) return;
-            _listBox.UpdateLayout();
-            BornerOffsetListe();
+            StabiliserOffsetApresChangement();
             SyncListBoxHighlight(defiler: true);
         }));
 

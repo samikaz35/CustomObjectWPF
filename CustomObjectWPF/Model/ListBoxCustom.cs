@@ -2443,8 +2443,7 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         // déclenchait jamais.
         List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
             Controle,
-            item => FindOrCreateItemAutomationPeer(item),
-            item => PeerParReference(item) != null);
+            item => FindOrCreateItemAutomationPeer(item));
         if (enfants != null) return enfants;
         // Groupement : la marche de base crée les peers de
         // groupe natifs, dont le GetChildrenCore hache les
@@ -2790,7 +2789,8 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
         new(this,
             () => Item,
             () => UiaHelper.EstSelectionneConteneur(_liste, Item),
-            () => ProviderFromPeer(ItemsControlAutomationPeer));
+            () => ProviderFromPeer(ItemsControlAutomationPeer),
+            () => UiaHelper.RealiserItemParIndex(_liste, Item));
 
     // Même garde AccessKey que les peers de contrôle
     // (AccessKeyPressed lève le handler du consommateur

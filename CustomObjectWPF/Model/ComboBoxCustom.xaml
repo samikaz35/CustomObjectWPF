@@ -53,8 +53,9 @@
               la source de l'hôte — sa vue par défaut partagée
               ne doit pas porter le filtre du mode éditable
               (corruption d'état hôte corrigée au lot 4B).
-              DisplayMemberPath, SelectedItem (OneWay) et
-              MaxHeight restent liés ici comme avant.
+              DisplayMemberPath et MaxHeight restent liés ici
+              comme avant ; SelectedItem n'est plus lié (le
+              surlignage descend en code, gardé — FUZZ-03).
            2. Le template de PART_ListBox (scrollbar custom,
               BuildDropDownListTemplate) et son
               ItemContainerStyle (BuildDropDownItemStyle)
@@ -197,11 +198,14 @@
                                     CornerRadius="{TemplateBinding CornerRadius}">
                                 <!-- ItemsSource, Template et ItemContainerStyle :
                                      posés en code (vue dédiée + sous-templates,
-                                     voir l'en-tête). SelectedItem OneWay : la
-                                     sélection vit dans le ComboBox (synchro
-                                     centrale) et descend pour le surlignage ;
-                                     les clics remontent par l'événement de la
-                                     ListBox, pas par le Binding. Virtualisation
+                                     voir l'en-tête). Aucun Binding SelectedItem :
+                                     la sélection vit dans le ComboBox (synchro
+                                     centrale) et le surlignage descend en code
+                                     (SyncListBoxHighlight, gardé — le Binding
+                                     OneWay faisait lever le Selector natif sur
+                                     item hostile, FUZZ-03 run 87032df) ; les
+                                     clics remontent par l'événement de la
+                                     ListBox. Virtualisation
                                      explicite (v59) : posée ici, pas héritée du
                                      style ListBox de l'hôte. -->
                                 <!-- ListeSuggestions (audit UIA 2026-12-05, équipe D) :
@@ -211,7 +215,6 @@
                                 <local:ListeSuggestions x:Name="PART_ListBox" Background="Transparent" BorderThickness="0"
                                          Foreground="{TemplateBinding Foreground}"
                                          ItemTemplate="{StaticResource ComboBoxItemTextTemplate}"
-                                         SelectedItem="{Binding SelectedItem, RelativeSource={RelativeSource TemplatedParent}, Mode=OneWay}"
                                          MaxHeight="{TemplateBinding MaxDropDownHeight}"
                                          VirtualizingStackPanel.IsVirtualizing="True"
                                          VirtualizingStackPanel.VirtualizationMode="Recycling"/>

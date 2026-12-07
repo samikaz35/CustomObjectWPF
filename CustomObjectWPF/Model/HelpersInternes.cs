@@ -954,17 +954,20 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     private readonly Func<object?> _item;
     private readonly Func<bool> _estSelectionneSecours;
     private readonly Func<IRawElementProviderSimple> _conteneur;
+    private readonly Func<bool>? _realiserParIndex;
 
     internal FournisseurSelectionItemGarde(
         SelectorItemAutomationPeer peer,
         Func<object?> item,
         Func<bool> estSelectionneSecours,
-        Func<IRawElementProviderSimple> conteneur)
+        Func<IRawElementProviderSimple> conteneur,
+        Func<bool>? realiserParIndex = null)
     {
         _peer = peer;
         _item = item;
         _estSelectionneSecours = estSelectionneSecours;
         _conteneur = conteneur;
+        _realiserParIndex = realiserParIndex;
     }
 
     private ISelectionItemProvider Base => _peer;
@@ -1037,8 +1040,24 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
         }
     }
 
+    // Réalisation par index d'abord (UIA-11/15, run
+    // 87032df) : aucun code consommateur exécuté, l'item
+    // hostile se réalise comme un item sain. Repli base
+    // gardée (groupement, panneau introuvable) :
+    // l'exception hostile y devient ElementNotAvailable.
     /// <inheritdoc/>
-    public void Realize() => ExecuterGarde(() => ((IVirtualizedItemProvider)_peer).Realize());
+    public void Realize()
+    {
+        if (_realiserParIndex != null)
+        {
+            bool realise;
+            try { realise = _realiserParIndex(); }
+            catch { realise = false; }
+            if (realise) return;
+            throw new ElementNotAvailableException();
+        }
+        ExecuterGarde(() => ((IVirtualizedItemProvider)_peer).Realize());
+    }
 
     // ScrollIntoView de base (ListBoxItemAutomationPeer /
     // TabItemAutomationPeer) appelle parent.ScrollIntoView
@@ -1052,6 +1071,19 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     /// <inheritdoc/>
     public void ScrollIntoView()
     {
+        // Défilement par index (UIA-11/15, run 87032df) :
+        // BringIndexIntoView réalise et défile sans
+        // comparer les items — la sonde hostile n'est plus
+        // nécessaire sur ce chemin. Repli base gardée
+        // quand la réalisation par index ne s'applique pas.
+        if (_realiserParIndex != null)
+        {
+            bool realise;
+            try { realise = _realiserParIndex(); }
+            catch { realise = false; }
+            if (!realise) throw new ElementNotAvailableException();
+            return;
+        }
         SondeItem();
         if (_peer is IScrollItemProvider defilement)
             ExecuterGarde(() => defilement.ScrollIntoView());
@@ -1530,8 +1562,7 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         // item hostile (même trou que ListBox, UIA-11/15).
         List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
             Liste,
-            item => FindOrCreateItemAutomationPeer(item),
-            item => PeerParReference(item) != null);
+            item => FindOrCreateItemAutomationPeer(item));
         if (enfants != null) return enfants;
         // Groupement : la marche de base crée les peers de
         // groupe natifs, dont le GetChildrenCore hache les
@@ -1847,7 +1878,8 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         new(this,
             () => Item,
             () => UiaHelper.EstSelectionneConteneur(_liste, Item),
-            () => ProviderFromPeer(ItemsControlAutomationPeer));
+            () => ProviderFromPeer(ItemsControlAutomationPeer),
+            () => UiaHelper.RealiserItemParIndex(_liste, Item));
 
     // Même garde AccessKey que les peers de contrôle
     // (AccessKeyPressed lève le handler du consommateur
@@ -2170,6 +2202,60 @@ internal static class UiaHelper
         if (index < 0) return null;
         try { return controle.ItemContainerGenerator.ContainerFromIndex(index); }
         catch { return null; }
+    }
+
+    // Réalisation d'un item virtualisé par index
+    // (UIA-11/15, run 87032df) : VirtualizedItem.Realize
+    // de base passe par OnBringItemIntoView ->
+    // ContainerFromItem (Equals linéaire des items
+    // réalisés, sources WPF) — un Equals hostile levait
+    // vers le client, et l'ancien repli rendait
+    // ElementNotAvailable pour un item pourtant présent.
+    // Ici : index par référence, BringIndexIntoView du
+    // panneau virtualisant (protected internal :
+    // réflexion gardée), layout synchrone, conteneur
+    // vérifié par index. Aucun code consommateur
+    // (Equals/GetHashCode/ToString) n'est exécuté.
+    // Groupement : faux (le panneau d'items est par
+    // groupe ; l'appelant retombe sur la réalisation de
+    // base gardée).
+    private static readonly System.Reflection.MethodInfo? MethodeBringIndexIntoView =
+        typeof(VirtualizingPanel).GetMethod("BringIndexIntoView",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance,
+            null, new[] { typeof(int) }, null);
+
+    internal static bool RealiserItemParIndex(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (item == null) return false;
+            int index = IndexReferenceItem(controle, item);
+            if (index < 0) return false;
+            if (controle.ItemContainerGenerator.ContainerFromIndex(index) != null) return true;
+            if (controle.Items.GroupDescriptions.Count > 0) return false;
+            VirtualizingPanel? panneau = PanneauVirtualisant(controle);
+            if (panneau == null || MethodeBringIndexIntoView == null) return false;
+            MethodeBringIndexIntoView.Invoke(panneau, new object[] { index });
+            controle.UpdateLayout();
+            return controle.ItemContainerGenerator.ContainerFromIndex(index) != null;
+        }
+        catch { return false; }
+    }
+
+    private static VirtualizingPanel? PanneauVirtualisant(DependencyObject racine)
+    {
+        try
+        {
+            int enfants = VisualTreeHelper.GetChildrenCount(racine);
+            for (int i = 0; i < enfants; i++)
+            {
+                DependencyObject enfant = VisualTreeHelper.GetChild(racine, i);
+                if (enfant is VirtualizingPanel panneau) return panneau;
+                if (PanneauVirtualisant(enfant) is VirtualizingPanel trouve) return trouve;
+            }
+        }
+        catch { /* Arbre illisible : pas de panneau. */ }
+        return null;
     }
 
     /// <summary>
@@ -2606,10 +2692,29 @@ internal static class UiaHelper
     /// tous les items. Le groupement garde le chemin de
     /// base (rend null ici, l'appelant retombe dessus).
     /// </summary>
+    // Enfants d'un ItemsControl virtualisé (UIA-11/15,
+    // run 87032df) : parité native — seuls les items dont
+    // le conteneur est réalisé entrent dans les enfants
+    // (ItemsControlAutomationPeer.GetChildrenCore itère
+    // itemHost.Children, sources WPF). L'ancienne
+    // inclusion des peers virtualisés déjà créés
+    // (FindItemByProperty) divergeait deux fois : le cache
+    // d'enfants calculé avant la création du peer le
+    // rendait absent (UIA-15) et IsItemInAutomationTree
+    // faux faisait lever ElementNotAvailable sur les
+    // lectures wrapper (UIA-11) ; et UpdateSubtree
+    // marchait sur le peer hostile virtualisé —
+    // AncestorsInvalid=false -> GetWrapperPeer ->
+    // ContainerFromItem -> Equals consommateur (exception
+    // Dispatcher, FUZZ-03). Un item virtualisé reste
+    // atteignable par ItemContainer.FindItemByProperty et
+    // VirtualizedItem.Realize (réalisation gardée par
+    // index, RealiserItemParIndex) ; réalisé, son peer
+    // rejoint les enfants au prochain GetChildrenCore,
+    // comme le natif.
     internal static List<AutomationPeer>? EnfantsItemsGardes(
         ItemsControl controle,
-        Func<object, AutomationPeer?> trouverPeer,
-        Func<object, bool> peerDejaCree)
+        Func<object, AutomationPeer?> trouverPeer)
     {
         try
         {
@@ -2631,8 +2736,7 @@ internal static class UiaHelper
             try
             {
                 if (virtualise
-                    && controle.ItemContainerGenerator.ContainerFromIndex(i) == null
-                    && !peerDejaCree(item))
+                    && controle.ItemContainerGenerator.ContainerFromIndex(i) == null)
                     continue;
                 AutomationPeer? peer = trouverPeer(item);
                 if (peer != null && vus.Add(peer)) enfants.Add(peer);
