@@ -1658,6 +1658,45 @@ public sealed class ValComboItemsSource : ScenarioBase
         return panneau == null ? 0 : VisualTreeHelper.GetChildrenCount(panneau);
     }
 
+    // Pièges VAL-08 (mandat maximal 2026-12-06, équipe T1) :
+    // état discriminant journalisé avant/après chaque pompe.
+    // Template appliqué + panneau présent + mesures valides
+    // disent si le layout a pu mesurer la liste fermée (a) ;
+    // peer présent + auditeurs UIA disent si UpdateSubtree a
+    // pu tourner (e) ; statut du générateur + conteneurs
+    // échantillonnés disent si une génération a eu lieu (a/d).
+    private static VirtualizingStackPanel? TrouverPanneau(ListBox? liste)
+    {
+        if (liste == null) return null;
+        VirtualizingStackPanel? panneau = null;
+        void Visiter(DependencyObject noeud)
+        {
+            if (panneau != null) return;
+            if (noeud is VirtualizingStackPanel vsp) { panneau = vsp; return; }
+            int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+            for (int i = 0; i < enfants; i++) Visiter(VisualTreeHelper.GetChild(noeud, i));
+        }
+        Visiter(liste);
+        return panneau;
+    }
+
+    private static void JournaliserEtatListe(ContexteScenario ctx, ComboBoxCustom combo, string etiquette)
+    {
+        ListBox? liste = ValAide.Partie<ListBox>(combo, "PART_ListBox");
+        VirtualizingStackPanel? panneau = TrouverPanneau(liste);
+        int compte = liste?.Items.Count ?? -1;
+        string echantillon = "n/a";
+        if (liste != null && compte > 0)
+        {
+            var gen = liste.ItemContainerGenerator;
+            echantillon = $"[0]={(gen.ContainerFromIndex(0) != null)}, [{compte / 2}]={(gen.ContainerFromIndex(compte / 2) != null)}, [{compte - 1}]={(gen.ContainerFromIndex(compte - 1) != null)}";
+        }
+        bool peerPresent = FrameworkElementAutomationPeer.FromElement(combo) != null;
+        bool auditeurStructure = AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged);
+        bool auditeurPropriete = AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged);
+        ctx.Journal($"État liste ({etiquette}) : liste={(liste == null ? "absente" : compte + " items")}, templateApplique={(liste != null && VisualTreeHelper.GetChildrenCount(liste) > 0)}, panneau={(panneau == null ? "absent" : VisualTreeHelper.GetChildrenCount(panneau) + " enfants")}, generateur={liste?.ItemContainerGenerator.Status}, conteneursEchantillon={echantillon}, listeMesureValide={liste?.IsMeasureValid}, listeArrangeValide={liste?.IsArrangeValid}, listeDesired={liste?.DesiredSize}, panneauMesureValide={panneau?.IsMeasureValid}, listeChargee={liste?.IsLoaded}, sourcePresentation={(liste != null && PresentationSource.FromVisual(liste) != null)}, peerCombo={peerPresent}, auditeurStructure={auditeurStructure}, auditeurPropriete={auditeurPropriete}, comboMesureValide={combo.IsMeasureValid}");
+    }
+
     private static IEnumerable<object> EnumerateurQuiLeve()
     {
         yield return "premier";
@@ -1709,6 +1748,26 @@ public sealed class ValComboItemsSource : ScenarioBase
         // 50 000 items.
         var gros = new List<string>(50000);
         for (int i = 0; i < 50000; i++) gros.Add($"Item {i}");
+        // Pièges VAL-08 (mandat T1) : compteurs de passes de
+        // layout pendant les pompes — une boucle de layout
+        // (b) donne des dizaines de LayoutUpdated, une mesure
+        // unique (a) ou un travail DataBind/UIA (c/e) en
+        // donne quelques-uns. État journalisé avant la pose
+        // pour savoir ce qui existait déjà (panneau, peer).
+        int layoutsCombo = 0, layoutsFenetre = 0, taillesCombo = 0;
+        EventHandler surLayoutCombo = (_, _) => layoutsCombo++;
+        EventHandler surLayoutFenetre = (_, _) => layoutsFenetre++;
+        SizeChangedEventHandler surTailleCombo = (_, _) => taillesCombo++;
+        combo.LayoutUpdated += surLayoutCombo;
+        combo.SizeChanged += surTailleCombo;
+        Window? fenetreHarnais = Window.GetWindow(combo);
+        if (fenetreHarnais != null) fenetreHarnais.LayoutUpdated += surLayoutFenetre;
+        void JournaliserCompteurs(string etape)
+        {
+            ctx.Journal($"Compteurs layout ({etape}) : LayoutUpdated combo={layoutsCombo}, fenêtre={layoutsFenetre}, SizeChanged combo={taillesCombo}");
+            layoutsCombo = 0; layoutsFenetre = 0; taillesCombo = 0;
+        }
+        JournaliserEtatListe(ctx, combo, "avant pose 50000");
         // Pose décomposée (2026-12-05, VAL-08 récidive) : la
         // pose synchrone (matérialisation + résolution) et la
         // pompe sont chronométrées séparément — au run
@@ -1735,16 +1794,42 @@ public sealed class ValComboItemsSource : ScenarioBase
         // chaque étape pour nommer le coût au prochain run.
         ListBox? listeFermee = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ctx.Journal($"Après pose sync : ouvert={combo.IsDropDownOpen}, liste interne={(listeFermee == null ? -1 : listeFermee.Items.Count)} items, conteneurs={CompterConteneursGeneres(combo)}");
+        JournaliserEtatListe(ctx, combo, "après pose sync, avant pompes");
+        // Pompe décomposée en trois priorités (pièges T1) :
+        // DataBind isole le travail de liaison/vue (c),
+        // Render isole layout + fireAutomationEvents (a/b/e),
+        // Background isole le travail différé (d : InvalidatePeer,
+        // measureCaches/cleanup du panneau). La pompe Render
+        // bis distingue un travail unique (bis ≈ 0) d'un
+        // travail qui se reposte (bis élevé).
+        long dureePompeDataBind = await ctx.ChronometrerAsync("Pompe DataBind après pose 50000 items", async () =>
+        {
+            await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.DataBind);
+        });
+        JournaliserCompteurs("après pompe DataBind");
+        JournaliserEtatListe(ctx, combo, "après pompe DataBind");
         long dureePompeRender = await ctx.ChronometrerAsync("Pompe Render après pose 50000 items", async () =>
         {
             await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
         });
         ctx.Journal($"Après pompe Render : conteneurs={CompterConteneursGeneres(combo)}");
+        JournaliserCompteurs("après pompe Render");
+        JournaliserEtatListe(ctx, combo, "après pompe Render");
+        long dureePompeRenderBis = await ctx.ChronometrerAsync("Pompe Render bis après pose 50000 items", async () =>
+        {
+            await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+        });
+        JournaliserCompteurs("après pompe Render bis");
         long dureePompeBackground = await ctx.ChronometrerAsync("Pompe Background après pose 50000 items", async () =>
         {
             await ctx.PomperAsync();
         });
-        long dureePosePompe = dureePompeRender + dureePompeBackground;
+        JournaliserCompteurs("après pompe Background");
+        JournaliserEtatListe(ctx, combo, "après pompe Background");
+        combo.LayoutUpdated -= surLayoutCombo;
+        combo.SizeChanged -= surTailleCombo;
+        if (fenetreHarnais != null) fenetreHarnais.LayoutUpdated -= surLayoutFenetre;
+        long dureePosePompe = dureePompeDataBind + dureePompeRender + dureePompeRenderBis + dureePompeBackground;
         long dureePose = dureePoseSync + dureePosePompe;
         int conteneursGeneres = CompterConteneursGeneres(combo);
         ctx.Journal($"Conteneurs générés liste fermée après pose : {conteneursGeneres}");
@@ -1773,6 +1858,61 @@ public sealed class ValComboItemsSource : ScenarioBase
         Exiger(dureePose < 5000, $"Pose 50000 items : {dureePose} ms, attendu < 5000 ms");
         Exiger(dureeOuverture < 5000, $"Ouverture dropdown 50000 : {dureeOuverture} ms, attendu < 5000 ms");
         ctx.Journal($"Durées 50000 : pose {dureePose} ms, ouverture {dureeOuverture} ms, scroll {dureeScroll} ms");
+
+        // Pièges mesures directes (VAL-08, mandat T1) : le
+        // coût de génération se mesure ici, hors pompe. Si
+        // la mesure du panneau à hauteur infinie coûte le
+        // prix de la pompe Render et génère les 50 000
+        // conteneurs, le coût est la génération (a) et seul
+        // le déclencheur reste à nommer (états journalisés
+        // avant pompes) ; si elle est rapide, (a) est mort.
+        // La mesure liste 250xinfini passe par le plafond
+        // MaxHeight (200) : elle borne le viewport, comme
+        // toute mesure top-down. GetChildren du peer
+        // chronométré isole le coût UIA (e) sans client.
+        JournaliserEtatListe(ctx, combo, "avant mesures directes");
+        ctx.Chronometrer("Mesure directe combo 250x100 (piège)", () => combo.Measure(new Size(250, 100)));
+        ListBox? listeMesure = ValAide.Partie<ListBox>(combo, "PART_ListBox");
+        if (listeMesure != null)
+        {
+            ctx.Chronometrer("Mesure directe liste 250x200 (piège)", () => listeMesure.Measure(new Size(250, 200)));
+            ctx.Journal($"Après mesure liste 250x200 : conteneurs={CompterConteneursGeneres(combo)}");
+            VirtualizingStackPanel? panneauMesure = TrouverPanneau(listeMesure);
+            if (panneauMesure != null)
+            {
+                ctx.Chronometrer("Mesure directe panneau 250xinfini (piège)", () => panneauMesure.Measure(new Size(250, double.PositiveInfinity)));
+                ctx.Journal($"Après mesure panneau 250xinfini : conteneurs={CompterConteneursGeneres(combo)}");
+            }
+            else
+            {
+                ctx.Journal("Mesure panneau infini : panneau absent, mesure impossible (template de liste non appliqué)");
+            }
+            ctx.Chronometrer("Mesure directe liste 250xinfini (piège)", () => listeMesure.Measure(new Size(250, double.PositiveInfinity)));
+            ctx.Journal($"Après mesure liste 250xinfini : conteneurs={CompterConteneursGeneres(combo)}");
+        }
+        AutomationPeer? peerCombo = FrameworkElementAutomationPeer.FromElement(combo);
+        if (peerCombo != null)
+        {
+            ctx.Chronometrer("Peer combo GetChildren (piège UIA)", () =>
+            {
+                var enfants = peerCombo.GetChildren();
+                ctx.Journal($"Peer combo : {enfants.Count} enfants");
+            });
+        }
+        else
+        {
+            ctx.Journal("Peer combo absent : GetChildren non mesurable (aucun client n'a créé le peer)");
+        }
+        // Pose répétée (piège) : une génération unique (a)
+        // rend la seconde pompe rapide ; un recalcul par
+        // pose (diff, reconstruction) la rend aussi lente
+        // que la première.
+        ctx.Chronometrer("Pose répétée 50000 items (piège)", () => { combo.ItemsSource = gros; });
+        await ctx.ChronometrerAsync("Pompe Render après pose répétée (piège)", async () =>
+        {
+            await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+        });
+        JournaliserEtatListe(ctx, combo, "après pose répétée + pompe Render");
 
         // Remplacement pendant dropdown ouvert.
         combo.ItemsSource = new List<string> { "x", "y", "z" };
@@ -1928,11 +2068,25 @@ public sealed class ValListBoxGros : ScenarioBase
 
         var gros = new List<string>(50000);
         for (int i = 0; i < 50000; i++) gros.Add($"Ligne {i}");
-        long dureePose = await ctx.ChronometrerAsync("ItemsSource 50000 items", async () =>
+        // Comparateur VAL-08 (mandat T1) : mêmes pompes
+        // décomposées que le ComboBox fermé — si le coût
+        // DataBind/Render est spécifique au ComboBox, ces
+        // chronos restent faibles ici (ListBox visible,
+        // virtualisée, mesurée en hauteur finie).
+        long dureePoseSync = ctx.Chronometrer("Pose synchrone 50000 items (ListBox)", () => { lb.ItemsSource = gros; });
+        long dureePompeDataBind = await ctx.ChronometrerAsync("Pompe DataBind après pose (ListBox)", async () =>
         {
-            lb.ItemsSource = gros;
+            await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.DataBind);
+        });
+        long dureePompeRender = await ctx.ChronometrerAsync("Pompe Render après pose (ListBox)", async () =>
+        {
+            await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+        });
+        long dureePompeBackground = await ctx.ChronometrerAsync("Pompe Background après pose (ListBox)", async () =>
+        {
             await ctx.PomperAsync();
         });
+        long dureePose = dureePoseSync + dureePompeDataBind + dureePompeRender + dureePompeBackground;
         lb.SelectedIndex = 49999;
         await ctx.PomperAsync();
         Exiger(lb.SelectedIndex == 49999 && Equals(lb.SelectedItem, "Ligne 49999"),

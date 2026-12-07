@@ -398,6 +398,37 @@ public sealed class PerfComboBox50000 : ScenarioBase
             ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
             dernierChronoAudit = t;
         }
+        // État discriminant de la liste interne (pièges T1,
+        // même lecture que VAL-08) : template/panneau/mesures
+        // pour (a), peer/auditeurs pour (e), générateur et
+        // conteneurs échantillonnés pour (a/d).
+        void JournaliserEtatListePerf(ContexteScenario ctx2, ComboBoxCustom combo2, string etiquette)
+        {
+            ListBox? liste = combo2.Template?.FindName("PART_ListBox", combo2) as ListBox;
+            VirtualizingStackPanel? panneau = null;
+            if (liste != null)
+            {
+                void Visiter(DependencyObject noeud)
+                {
+                    if (panneau != null) return;
+                    if (noeud is VirtualizingStackPanel vsp) { panneau = vsp; return; }
+                    int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+                    for (int i = 0; i < enfants; i++) Visiter(VisualTreeHelper.GetChild(noeud, i));
+                }
+                Visiter(liste);
+            }
+            int compte = liste?.Items.Count ?? -1;
+            string echantillon = "n/a";
+            if (liste != null && compte > 0)
+            {
+                var gen = liste.ItemContainerGenerator;
+                echantillon = $"[0]={(gen.ContainerFromIndex(0) != null)}, [{compte / 2}]={(gen.ContainerFromIndex(compte / 2) != null)}, [{compte - 1}]={(gen.ContainerFromIndex(compte - 1) != null)}";
+            }
+            bool peerPresent = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(combo2) != null;
+            bool auditeurStructure = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged);
+            bool auditeurPropriete = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged);
+            ctx2.Journal($"État liste ({etiquette}) : liste={(liste == null ? "absente" : compte + " items")}, templateApplique={(liste != null && VisualTreeHelper.GetChildrenCount(liste) > 0)}, panneau={(panneau == null ? "absent" : VisualTreeHelper.GetChildrenCount(panneau) + " enfants")}, generateur={liste?.ItemContainerGenerator.Status}, conteneursEchantillon={echantillon}, listeMesureValide={liste?.IsMeasureValid}, listeDesired={liste?.DesiredSize}, panneauMesureValide={panneau?.IsMeasureValid}, listeChargee={liste?.IsLoaded}, sourcePresentation={(liste != null && PresentationSource.FromVisual(liste) != null)}, peerCombo={peerPresent}, auditeurStructure={auditeurStructure}, auditeurPropriete={auditeurPropriete}, comboMesureValide={combo2.IsMeasureValid}");
+        }
         var elements = Enumerable.Range(0, 50000).Select(i => $"Produit {i:00000}").ToList();
         var combo = new ComboBoxCustom { Width = 380, IsEditable = true, MaxDropDownHeight = 320 };
         ctx.Zone.Children.Add(combo);
@@ -408,13 +439,46 @@ public sealed class PerfComboBox50000 : ScenarioBase
         combo.DropDownClosed += (_, _) => fermetures++;
         combo.SelectionChanged += (_, _) => changements++;
 
+        // Pièges PERF-02 (mandat maximal 2026-12-06, équipe
+        // T1, famille VAL-08) : le chargement est décomposé
+        // en pose synchrone + pompes DataBind / Render /
+        // Background + UpdateLayout, avec état de la liste
+        // interne journalisé à chaque étape. DataBind isole
+        // le travail de liaison/vue (c), Render le layout et
+        // fireAutomationEvents (a/b/e), Background le travail
+        // différé (d). Le compteur LayoutUpdated distingue
+        // une boucle de layout (b) d'une mesure unique (a).
+        int layoutsCombo = 0;
+        EventHandler surLayoutCombo = (_, _) => layoutsCombo++;
+        combo.LayoutUpdated += surLayoutCombo;
+        JournaliserEtatListePerf(ctx, combo, "avant chargement");
         ctx.Etape("Chargement ItemsSource (50 000)");
         await ctx.ChronometrerAsync("Chargement ItemsSource (50 000)", async () =>
         {
-            combo.ItemsSource = elements;
+            ctx.Chronometrer("Pose synchrone 50000 (PERF-02)", () => { combo.ItemsSource = elements; });
+            JournaliserEtatListePerf(ctx, combo, "après pose sync, avant pompes");
+            await ctx.ChronometrerAsync("Pompe DataBind chargement (PERF-02)", async () =>
+            {
+                await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.DataBind);
+            });
+            ctx.Journal($"Compteurs layout (après DataBind) : LayoutUpdated combo={layoutsCombo}");
+            layoutsCombo = 0;
+            JournaliserEtatListePerf(ctx, combo, "après pompe DataBind");
+            await ctx.ChronometrerAsync("Pompe Render chargement (PERF-02)", async () =>
+            {
+                await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
+            });
+            ctx.Journal($"Compteurs layout (après Render) : LayoutUpdated combo={layoutsCombo}");
+            layoutsCombo = 0;
+            JournaliserEtatListePerf(ctx, combo, "après pompe Render");
             await ctx.PomperSurveilleAsync("Pompe après chargement 50 000");
-            combo.UpdateLayout();
+            ctx.Journal($"Compteurs layout (après Background) : LayoutUpdated combo={layoutsCombo}");
+            layoutsCombo = 0;
+            JournaliserEtatListePerf(ctx, combo, "après pompe Background");
+            ctx.Chronometrer("UpdateLayout chargement (PERF-02)", () => combo.UpdateLayout());
+            JournaliserEtatListePerf(ctx, combo, "après UpdateLayout");
         });
+        combo.LayoutUpdated -= surLayoutCombo;
 
         ctx.Etape("Ouverture du dropdown");
         await ctx.ChronometrerAsync("Ouverture du dropdown", async () =>

@@ -2504,6 +2504,38 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
         }
     }
 
+    // État discriminant de la liste interne (pièges T1,
+    // même lecture que VAL-08) : template/panneau/mesures
+    // pour (a), peer/auditeurs pour (e), générateur et
+    // conteneurs échantillonnés pour (a/d).
+    private static void JournaliserEtatListeSec(ContexteScenario ctx, ComboBoxCustom combo, string etiquette)
+    {
+        Controls.ListBox? liste = combo.Template?.FindName("PART_ListBox", combo) as Controls.ListBox;
+        VirtualizingStackPanel? panneau = null;
+        if (liste != null)
+        {
+            void Visiter(DependencyObject noeud)
+            {
+                if (panneau != null) return;
+                if (noeud is VirtualizingStackPanel vsp) { panneau = vsp; return; }
+                int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+                for (int i = 0; i < enfants; i++) Visiter(VisualTreeHelper.GetChild(noeud, i));
+            }
+            Visiter(liste);
+        }
+        int compte = liste?.Items.Count ?? -1;
+        string echantillon = "n/a";
+        if (liste != null && compte > 0)
+        {
+            var gen = liste.ItemContainerGenerator;
+            echantillon = $"[0]={(gen.ContainerFromIndex(0) != null)}, [{compte / 2}]={(gen.ContainerFromIndex(compte / 2) != null)}, [{compte - 1}]={(gen.ContainerFromIndex(compte - 1) != null)}";
+        }
+        bool peerPresent = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(combo) != null;
+        bool auditeurStructure = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged);
+        bool auditeurPropriete = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged);
+        ctx.Journal($"État liste ({etiquette}) : liste={(liste == null ? "absente" : compte + " items")}, templateApplique={(liste != null && VisualTreeHelper.GetChildrenCount(liste) > 0)}, panneau={(panneau == null ? "absent" : VisualTreeHelper.GetChildrenCount(panneau) + " enfants")}, generateur={liste?.ItemContainerGenerator.Status}, conteneursEchantillon={echantillon}, listeMesureValide={liste?.IsMeasureValid}, listeDesired={liste?.DesiredSize}, panneauMesureValide={panneau?.IsMeasureValid}, listeChargee={liste?.IsLoaded}, sourcePresentation={(liste != null && PresentationSource.FromVisual(liste) != null)}, peerCombo={peerPresent}, auditeurStructure={auditeurStructure}, auditeurPropriete={auditeurPropriete}, comboMesureValide={combo.IsMeasureValid}");
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var sauvegarde = SecEAide.SauvegarderPressePapiers();
@@ -2563,10 +2595,27 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
             // (b) Sources hostiles : matérialisation bornée, pas de gel.
             ctx.Etape("Source IList Count=int.MaxValue");
             ctx.Journal($"SEC-39 : IsDropDownOpen={combo.IsDropDownOpen} avant pose source énorme (focus champ d'édition).");
+            JournaliserEtatListeSec(ctx, combo, "avant pose source énorme");
             long msEnorme = ctx.Chronometrer("ComboBox source IList Count=int.MaxValue",
                 () => combo.ItemsSource = new ListeEnorme());
             ctx.Journal($"SEC-39 : pose source énorme terminée, IsDropDownOpen={combo.IsDropDownOpen}.");
+            // Pièges SEC-39 (mandat maximal 2026-12-06, équipe
+            // T1, famille VAL-08) : pompe décomposée DataBind /
+            // Render / Background + état de la liste interne —
+            // même discrimination que VAL-08 (c / a-b-e / d).
+            JournaliserEtatListeSec(ctx, combo, "après pose source énorme, avant pompes");
+            await ctx.ChronometrerAsync("Pompe DataBind source énorme (SEC-39)", async () =>
+            {
+                await ctx.Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.DataBind);
+            });
+            JournaliserEtatListeSec(ctx, combo, "après pompe DataBind");
+            await ctx.ChronometrerAsync("Pompe Render source énorme (SEC-39)", async () =>
+            {
+                await ctx.Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+            });
+            JournaliserEtatListeSec(ctx, combo, "après pompe Render");
             await ctx.PomperSurveilleAsync("Pompe après source énorme");
+            JournaliserEtatListeSec(ctx, combo, "après pompe Background");
             ctx.Verifier(msEnorme < 10000, $"Source énorme : matérialisation trop lente ({msEnorme} ms), plafond absent ?");
             ctx.Etape("SelectedIndex = 99999 (dernier borné)");
             combo.SelectedIndex = 99999;
