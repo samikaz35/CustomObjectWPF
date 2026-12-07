@@ -1304,6 +1304,21 @@ public class ColorPickerCustom : Control
         }
         else
         {
+            // Focus orphelin (PERSO-09, harmonisation
+            // ComboBox/DatePicker) : à Popup_Closed, le
+            // focus clavier est encore dans le contenu
+            // (hex/curseurs) — le test « focus null » seul
+            // ratait la restauration et le focus retombait
+            // sur la fenêtre après destruction du HWND.
+            // Drapeau posé ici (focus dans la Popup ou
+            // déjà orphelin), restauration immédiate avant
+            // que la liaison ferme la Popup, filet à
+            // Popup_Closed.
+            picker._rendreFocusALaFermeture =
+                (picker._popup?.Child is UIElement contenu && contenu.IsKeyboardFocusWithin)
+                || Keyboard.FocusedElement == null;
+            if (picker._rendreFocusALaFermeture && picker.IsEnabled)
+                picker.FocaliserChamp();
             // Relâche de capture à la fermeture : toute
             // capture de notre sous-arbre (contrôle ou
             // drag en cours dans la palette), pas
@@ -2258,13 +2273,16 @@ public class ColorPickerCustom : Control
     {
         if (_resyncPopupEnCours) return;
         _suiviPopup.ArreterSuivi();
-        // Focus orphelin (audit 2026-12-05, famille VAL-25) : le
-        // champ hex et les curseurs vivent dans la Popup ; si le
-        // focus clavier y était à la fermeture, il retombe à
-        // null et l'utilisateur ne peut plus taper sans cliquer.
-        // On rend le focus au contrôle dans ce seul cas.
-        if (Keyboard.FocusedElement == null && IsEnabled)
+        // Focus orphelin (audit 2026-12-05, famille VAL-25 ;
+        // drapeau PERSO-09) : le champ hex et les curseurs
+        // vivent dans la Popup ; si le focus clavier y était
+        // à la fermeture, il retombe à null et l'utilisateur
+        // ne peut plus taper sans cliquer. Le drapeau posé à
+        // la fermeture DP couvre le cas où le focus n'est pas
+        // encore orphelin à cet instant.
+        if ((_rendreFocusALaFermeture || Keyboard.FocusedElement == null) && IsEnabled)
             FocaliserChamp();
+        _rendreFocusALaFermeture = false;
         // La Popup se referme : une frappe hex non validée est
         // annulée, le champ reprend la couleur courante.
         _hexModifie = false;
@@ -2284,6 +2302,7 @@ public class ColorPickerCustom : Control
     // pas appliquer leurs effets de fermeture/ouverture
     // (focus, hex) pendant la bascule technique.
     private bool _resyncPopupEnCours;
+    private bool _rendreFocusALaFermeture;
 
     private void ResynchroniserPopup()
     {
