@@ -782,6 +782,19 @@ internal static class IconTintHelper
             // échec quelconque retombe sur la source non teintée).
             if (!DimensionsAcceptables(bitmap.PixelWidth, bitmap.PixelHeight)) return source;
 
+            // Monochrome seulement (SEC-19, harmonisation
+            // RA5.8 avec ButtonCustom.RefreshIconColor) : la
+            // teinte recolore tous les pixels opaques — sur
+            // une image consommateur en couleurs (photo,
+            // logo, faux bitmap du scénario), elle la
+            // détruit en aplat. TextBox (X) et PasswordReveal
+            // (œil) teintaient sans cette garde ; le point
+            // partagé la porte maintenant pour tous les
+            // sites. Verdict en cache pour les sources
+            // gelées ; bornes incohérentes = non monochrome
+            // = source telle quelle, le côté sûr.
+            if (!EstMonochrome(bitmap)) return source;
+
             bool cacheable = bitmap.IsFrozen;
             if (cacheable)
             {
