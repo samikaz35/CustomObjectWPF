@@ -1,23 +1,23 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ThemeManager.cs:126 le 2026-12-06 — adaptations : verbatim (arguments de l'événement, aucun type WPF).
-// Extrait de ThemeManager.cs:294 le 2026-12-06 — adaptations : verbatim (verrou du registre).
-// Extrait de ThemeManager.cs:296 le 2026-12-06 — adaptations : verbatim ; point-virgule final rajouté (l'extraction s'arrête à l'accolade fermante de l'initialiseur).
-// Extrait de ThemeManager.cs:315 le 2026-12-06 — adaptations : RenvoiUI retiré : la console n'a pas de Dispatcher, la librairie exécute alors directement (branche Dispatcher null de RenvoiUI) ; ThemesCore (bloc texte) reproduit le lambda renvoyé mot pour mot (copie du registre sous verrou).
-// Extrait de ThemeManager.cs:322 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:325 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:328 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:343 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:382 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:459 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:478 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:517 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:493 le 2026-12-06 — adaptations : verbatim (casse canonique du registre).
-// Extrait de ThemeManager.cs:569 le 2026-12-06 — adaptations : verbatim (verrou de sérialisation des Apply).
-// Extrait de ThemeManager.cs:570 le 2026-12-06 — adaptations : verbatim.
-// Extrait de ThemeManager.cs:571 le 2026-12-06 — adaptations : verbatim (file de réentrance).
-// Extrait de ThemeManager.cs:572 le 2026-12-06 — adaptations : verbatim (borne anti ping-pong).
-// Extrait de ThemeManager.cs:652 le 2026-12-06 — adaptations : verbatim (émission isolée par handler).
-// Extrait de ThemeManager.cs:580 le 2026-12-06 — adaptations : branche sans Application de la librairie : l'appel d'installation du dictionnaire fusionné (WPF, InstallerRessources/PlanifierReessaiInstallation) est retiré, le reste (file de réentrance bornée, Current, CurrentName, émission isolée) est verbatim.
+// Extrait de ThemeManager.cs:126 le 2026-12-07 — adaptations : verbatim (arguments de l'événement, aucun type WPF).
+// Extrait de ThemeManager.cs:294 le 2026-12-07 — adaptations : verbatim (verrou du registre).
+// Extrait de ThemeManager.cs:296 le 2026-12-07 — adaptations : verbatim ; point-virgule final rajouté (l'extraction s'arrête à l'accolade fermante de l'initialiseur).
+// Extrait de ThemeManager.cs:354 le 2026-12-07 — adaptations : RenvoiUI retiré : la console n'a pas de Dispatcher, la librairie exécute alors directement (branche Dispatcher null de RenvoiUI) ; ThemesCore (bloc texte) reproduit le lambda renvoyé mot pour mot (copie du registre sous verrou).
+// Extrait de ThemeManager.cs:361 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:364 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:367 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:382 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:421 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:498 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:517 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:556 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:532 le 2026-12-07 — adaptations : verbatim (casse canonique du registre).
+// Extrait de ThemeManager.cs:608 le 2026-12-07 — adaptations : verbatim (verrou de sérialisation des Apply).
+// Extrait de ThemeManager.cs:609 le 2026-12-07 — adaptations : verbatim.
+// Extrait de ThemeManager.cs:610 le 2026-12-07 — adaptations : verbatim (file de réentrance).
+// Extrait de ThemeManager.cs:611 le 2026-12-07 — adaptations : verbatim (borne anti ping-pong).
+// Extrait de ThemeManager.cs:691 le 2026-12-07 — adaptations : verbatim (émission isolée par handler).
+// Extrait de ThemeManager.cs:619 le 2026-12-07 — adaptations : branche sans Application de la librairie : l'appel d'installation du dictionnaire fusionné (WPF, InstallerRessources/PlanifierReessaiInstallation) est retiré, le reste (file de réentrance bornée, Current, CurrentName, émission isolée) est verbatim.
 
 #nullable enable
 

@@ -1151,13 +1151,16 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
     public override string Titre => "PasteRefused : édition intercalée survit, handler qui lève ne casse rien";
     public override string Controle => "RichTextBoxCustom, TextBoxCustom";
     public override string Description =>
-        "Re-vérification adverse 2026-12-06. A : RTF insérant 11 000 000 caractères de texte (sous le " +
-        "plafond RTF 20M, au-dessus du plafond texte 10M) collé par le chemin natif reconstruit, puis " +
-        "édition intercalée immédiate (« X » inséré avant le rappel Background de la mesure différée) : " +
-        "le X survit, aucun PasteRefused (la mesure ne doit pas Undo() l'édition de l'utilisateur ni " +
-        "accuser le collage). B : même RTF sans édition intercalée — Undo + exactement un PasteRefused " +
-        "GlobalLimit (le mécanisme tient toujours). C : handler PasteRefused qui lève " +
-        "InvalidOperationException (TextBoxCustom sur-capacité, RichTextBox RTF \\object seul) : " +
+        "Re-vérification adverse 2026-12-06 + pré-refus borne inférieure (SEC-40, évidence terrain " +
+        "Samuel : gel après InnerBox_SelectionChanged — le formatage natif du document géant gelait " +
+        "l'application avant la mesure différée). A1 : RTF de 11 000 000 de 'a' (borne inférieure 11M > " +
+        "plafond texte 10M) pré-refusé avant insertion — un PasteRefused GlobalLimit, le X intercalé " +
+        "survit dans le document vide, compteurs SelectionChanged/TextChanged bornés, durée bornée. " +
+        "A2 : RTF \\par-lourd (borne 9,5M sous le plafond, texte réel ~10,5M au-dessus car TextRange.Text " +
+        "compte \\r\\n par paragraphe) + édition intercalée — mesure désarmée, collage conservé, aucun " +
+        "refus. B : même RTF \\par-lourd sans intercalation — Undo + exactement un PasteRefused " +
+        "GlobalLimit (la mesure différée attrape ce que la borne laisse passer). C : handler PasteRefused " +
+        "qui lève InvalidOperationException (TextBoxCustom sur-capacité, RichTextBox RTF \\object seul) : " +
         "aucune exception ne sort de Paste(), contenu inchangé, handler appelé.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
@@ -1182,58 +1185,124 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
         try
         {
             string rtf11M = "{\\rtf1\\ansi\\deff0 " + new string('a', 11_000_000) + "}";
+            // RTF \par-lourd : borne inférieure 9,5M (seuls les
+            // 'a' comptent, \par vaut 0 dans la borne) sous le
+            // plafond, texte réel ~10,5M (TextRange.Text compte
+            // \r\n par fin de paragraphe) au-dessus : passe le
+            // pré-refus, la mesure différée tranche.
+            string rtfPar = "{\\rtf1\\ansi\\deff0 "
+                + string.Concat(Enumerable.Repeat(
+                    new string('a', 19) + "\\par ", 500_000)) + "}";
 
-            // ---- A. Édition intercalée : le X survit, aucun refus.
+            // ---- A1. Pré-refus : borne 11M > plafond, refusé
+            // avant insertion (aucun formatage natif payé).
+            var (rtbA1, interneA1) = await SecEAide.CreerAsync(ctx, "");
+            int refusA1 = 0;
+            PasteRefusedReason raisonA1 = default;
+            int selectionsA1 = 0, textesA1 = 0;
+            rtbA1.PasteRefused += (_, e) => { refusA1++; raisonA1 = e.Reason; };
+            interneA1.SelectionChanged += (_, _) => selectionsA1++;
+            interneA1.TextChanged += (_, _) => textesA1++;
+            var donneesA1 = new DataObject();
+            donneesA1.SetData(DataFormats.Rtf, rtf11M);
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesA1);
+            ctx.Etape("SEC-40 A1 : collage RTF 11M pré-refusé + édition intercalée");
+            long debutA1 = chronoAudit.ElapsedMilliseconds;
+            interneA1.Paste();
+            // Édition intercalée synchrone : elle survit dans le
+            // document vide (le collage n'a jamais été inséré).
+            TxtAide.InsererFin(interneA1, "X");
+            await ctx.PomperSurveilleAsync("SEC-40 A1 : pompe");
+            await ctx.PomperAsync();
+            long dureeA1 = chronoAudit.ElapsedMilliseconds - debutA1;
+            string texteA1 = new TextRange(interneA1.Document.ContentStart, interneA1.Document.ContentEnd).Text;
+            ctx.Journal($"SEC-40 A1 : refus {refusA1} ({raisonA1}), SelectionChanged {selectionsA1}, TextChanged {textesA1}, durée {dureeA1} ms");
+            Exiger(refusA1 == 1 && raisonA1 == PasteRefusedReason.GlobalLimit,
+                $"A1 : refus {refusA1} raison {raisonA1}, attendu 1 GlobalLimit (pré-refus borne inférieure)");
+            Exiger(texteA1.TrimEnd('\r', '\n').EndsWith("X", StringComparison.Ordinal),
+                "A1 : le X intercalé a disparu");
+            Exiger(texteA1.Length < 1000,
+                $"A1 : longueur {texteA1.Length}, attendu document vide (rien inséré)");
+            Exiger(selectionsA1 <= 20 && textesA1 <= 20,
+                $"A1 : compteurs SelectionChanged {selectionsA1} / TextChanged {textesA1}, attendus bornés (<= 20, pas proportionnels au collage)");
+            Exiger(dureeA1 < 120_000,
+                $"A1 : durée {dureeA1} ms, attendu < 120 s (pré-refus sans formatage natif)");
+            ctx.Zone.Children.Remove(rtbA1);
+            ChronoAudit("A1 pré-refus borne inférieure");
+
+            // ---- A2. Désarmement : borne sous le plafond, réel
+            // au-dessus, édition intercalée -> mesure désarmée,
+            // collage conservé, aucun refus.
             var (rtbA, interneA) = await SecEAide.CreerAsync(ctx, "");
             int refusA = 0;
+            int selectionsA = 0, textesA = 0;
             rtbA.PasteRefused += (_, _) => refusA++;
+            interneA.SelectionChanged += (_, _) => selectionsA++;
+            interneA.TextChanged += (_, _) => textesA++;
             var donneesA = new DataObject();
-            donneesA.SetData(DataFormats.Rtf, rtf11M);
+            donneesA.SetData(DataFormats.Rtf, rtfPar);
             await SecEAide.PoserPressePapiersAsync(ctx, donneesA);
-            ctx.Etape("SEC-40 A : collage RTF 11M + édition intercalée");
+            ctx.Etape("SEC-40 A2 : collage RTF \\par-lourd + édition intercalée");
+            long debutA2 = chronoAudit.ElapsedMilliseconds;
             interneA.Paste();
             // Édition intercalée synchrone, avant le rappel
             // de la mesure différée.
             TxtAide.InsererFin(interneA, "X");
             // Replié avant les pompes : SEC-40 prouve la
             // mesure, pas le formatage natif d'un document
-            // de 11M de caractères (~165 s machine en forme,
+            // de 10M de caractères (~165 s machine en forme,
             // échelle MAX-04 — le coût de layout est le
             // sujet de MAX-04, parité native). Replié, aucun
             // formatage n'est payé ; la mesure (priorité
             // Normal) et la lecture TextRange n'en ont pas
             // besoin.
             rtbA.Visibility = Visibility.Collapsed;
-            await ctx.PomperSurveilleAsync("SEC-40 A : pompe mesure");
+            await ctx.PomperSurveilleAsync("SEC-40 A2 : pompe mesure");
             await ctx.PomperAsync();
+            long dureeA2 = chronoAudit.ElapsedMilliseconds - debutA2;
             string texteA = new TextRange(interneA.Document.ContentStart, interneA.Document.ContentEnd).Text;
+            ctx.Journal($"SEC-40 A2 : refus {refusA}, SelectionChanged {selectionsA}, TextChanged {textesA}, durée {dureeA2} ms");
             Exiger(texteA.TrimEnd('\r', '\n').EndsWith("X", StringComparison.Ordinal),
-                "A : le X intercalé a disparu (la mesure différée a Undo() l'édition de l'utilisateur)");
-            Exiger(texteA.Length >= 11_000_000,
-                $"A : longueur {texteA.Length}, attendu >= 11 000 000 (collage conservé)");
+                "A2 : le X intercalé a disparu (la mesure différée a Undo() l'édition de l'utilisateur)");
+            Exiger(texteA.Length >= 10_000_000,
+                $"A2 : longueur {texteA.Length}, attendu >= 10 000 000 (collage conservé, réel au-dessus du plafond)");
             Exiger(refusA == 0,
-                $"A : {refusA} PasteRefused, attendu 0 (mesure désarmée par l'édition intercalée)");
+                $"A2 : {refusA} PasteRefused, attendu 0 (mesure désarmée par l'édition intercalée)");
+            Exiger(selectionsA <= 20 && textesA <= 20,
+                $"A2 : compteurs SelectionChanged {selectionsA} / TextChanged {textesA}, attendus bornés (<= 20, pas proportionnels aux 500 000 paragraphes)");
+            Exiger(dureeA2 < 120_000,
+                $"A2 : durée {dureeA2} ms, attendu < 120 s");
             ctx.Zone.Children.Remove(rtbA);
-            ChronoAudit("A édition intercalée");
+            ChronoAudit("A2 édition intercalée");
 
             // ---- B. Contrôle : sans intercalation, Undo + 1 refus.
             var (rtbB, interneB) = await SecEAide.CreerAsync(ctx, "");
             int refusB = 0;
             PasteRefusedReason raisonB = default;
+            int selectionsB = 0, textesB = 0;
             rtbB.PasteRefused += (_, e) => { refusB++; raisonB = e.Reason; };
+            interneB.SelectionChanged += (_, _) => selectionsB++;
+            interneB.TextChanged += (_, _) => textesB++;
             var donneesB = new DataObject();
-            donneesB.SetData(DataFormats.Rtf, rtf11M);
+            donneesB.SetData(DataFormats.Rtf, rtfPar);
             await SecEAide.PoserPressePapiersAsync(ctx, donneesB);
-            ctx.Etape("SEC-40 B : collage RTF 11M sans intercalation");
+            ctx.Etape("SEC-40 B : collage RTF \\par-lourd sans intercalation");
+            long debutB = chronoAudit.ElapsedMilliseconds;
             interneB.Paste();
             rtbB.Visibility = Visibility.Collapsed;
             await ctx.PomperSurveilleAsync("SEC-40 B : pompe mesure");
             await ctx.PomperAsync();
+            long dureeB = chronoAudit.ElapsedMilliseconds - debutB;
             string texteB = new TextRange(interneB.Document.ContentStart, interneB.Document.ContentEnd).Text;
+            ctx.Journal($"SEC-40 B : refus {refusB} ({raisonB}), SelectionChanged {selectionsB}, TextChanged {textesB}, durée {dureeB} ms");
             Exiger(refusB == 1 && raisonB == PasteRefusedReason.GlobalLimit,
                 $"B : refus {refusB} raison {raisonB}, attendu 1 GlobalLimit (le mécanisme tient)");
             Exiger(texteB.Length < 1000,
                 $"B : longueur {texteB.Length}, attendu document vidé par Undo");
+            Exiger(selectionsB <= 20 && textesB <= 20,
+                $"B : compteurs SelectionChanged {selectionsB} / TextChanged {textesB}, attendus bornés (<= 20)");
+            Exiger(dureeB < 120_000,
+                $"B : durée {dureeB} ms, attendu < 120 s (mesure Normal avant formatage)");
             ctx.Zone.Children.Remove(rtbB);
             ChronoAudit("B contrôle mesure différée");
 

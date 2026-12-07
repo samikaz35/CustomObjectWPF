@@ -7001,6 +7001,279 @@ public class RichTextBoxCustom : Control
             if (decision.KeepUnicodeText) return "UnicodeText";
             return "Text";
         }
+
+        /// <summary>
+        /// Borne inférieure du texte qu'un RTF insérera
+        /// (SEC-40, 2026-12-06) : compte seulement les
+        /// caractères qui produisent à coup sûr du texte
+        /// document (littéraux hors destinations non-texte,
+        /// \'xx, \uN sans leurs caractères de repli,
+        /// symboles \~ \_ \\ \{ \}). Les sauts (\par, \line,
+        /// \tab...) valent 0 : le texte réel mesuré par
+        /// TextRange.Text (qui compte \r\n par fin de
+        /// paragraphe) est donc toujours >= la borne. Un
+        /// collage dont la borne dépasse MaxTextChars est
+        /// refusé AVANT insertion : insérer d'abord un
+        /// document de plus de 10M de caractères gelait
+        /// l'application des minutes dans le formatage
+        /// natif PTS (déclenché par la machinerie du curseur
+        /// et les passes de mise en page) avant que la
+        /// mesure différée puisse annuler. Sortie anticipée
+        /// dès que le plafond est dépassé. Fonction pure,
+        /// testée en console.
+        /// </summary>
+        internal static long EstimerTexteRtfBorneInferieure(string rtf, long plafond)
+        {
+            long compte = 0;
+            var pile = new System.Collections.Generic.List<GroupeEstimation>
+            {
+                new GroupeEstimation()
+            };
+            int i = 0;
+            while (i < rtf.Length)
+            {
+                char c = rtf[i];
+                GroupeEstimation courant = pile[pile.Count - 1];
+                if (c == '{')
+                {
+                    pile.Add(new GroupeEstimation
+                    {
+                        Ignore = courant.Ignore,
+                        Uc = courant.Uc
+                    });
+                    i++;
+                    continue;
+                }
+                if (c == '}')
+                {
+                    if (pile.Count > 1) pile.RemoveAt(pile.Count - 1);
+                    i++;
+                    continue;
+                }
+                if (c == '\\')
+                {
+                    if (i + 3 < rtf.Length && rtf[i + 1] == '\''
+                        && EstHex(rtf[i + 2]) && EstHex(rtf[i + 3]))
+                    {
+                        if (!courant.Ignore)
+                        {
+                            compte++;
+                            if (compte > plafond) return compte;
+                        }
+                        courant.PremierJetonVu = true;
+                        i += 4;
+                        continue;
+                    }
+                    if (i + 1 >= rtf.Length) break;
+                    char suivant = rtf[i + 1];
+                    if (!EstLettre(suivant))
+                    {
+                        if (!courant.PremierJetonVu && suivant == '*')
+                        {
+                            // Destination ignorable : le lecteur
+                            // RTF de WPF la saute entièrement.
+                            courant.Ignore = true;
+                        }
+                        else if (!courant.Ignore
+                            && (suivant == '~' || suivant == '_'
+                                || suivant == '\\' || suivant == '{'
+                                || suivant == '}'))
+                        {
+                            compte++;
+                            if (compte > plafond) return compte;
+                        }
+                        courant.PremierJetonVu = true;
+                        i += 2;
+                        continue;
+                    }
+                    int debutMot = i + 1;
+                    int j = debutMot;
+                    while (j < rtf.Length && EstLettre(rtf[j])) j++;
+                    string mot = rtf.Substring(debutMot, j - debutMot);
+                    int k = j;
+                    bool negatif = false;
+                    if (k < rtf.Length && rtf[k] == '-')
+                    {
+                        negatif = true;
+                        k++;
+                    }
+                    long parametre = 0;
+                    bool aParametre = false;
+                    while (k < rtf.Length && rtf[k] >= '0' && rtf[k] <= '9')
+                    {
+                        parametre = parametre * 10 + (rtf[k] - '0');
+                        if (parametre > 1_000_000_000) parametre = 1_000_000_001;
+                        aParametre = true;
+                        k++;
+                    }
+                    if (negatif) parametre = -parametre;
+                    if (k < rtf.Length && rtf[k] == ' ') k++;
+                    i = k;
+                    if (!courant.PremierJetonVu)
+                    {
+                        courant.PremierJetonVu = true;
+                        if (EstDestinationNonTexte(mot)) courant.Ignore = true;
+                    }
+                    if (mot == "bin" && aParametre)
+                    {
+                        // Données binaires : peuvent contenir des
+                        // accolades, à sauter même en groupe ignoré.
+                        long restant = parametre;
+                        while (restant > 0 && i < rtf.Length)
+                        {
+                            i++;
+                            restant--;
+                        }
+                        continue;
+                    }
+                    if (courant.Ignore) continue;
+                    if (mot == "uc" && aParametre)
+                    {
+                        courant.Uc = (int)Math.Min(Math.Max(parametre, 0), 10);
+                    }
+                    else if (mot == "u" && aParametre)
+                    {
+                        compte++;
+                        if (compte > plafond) return compte;
+                        int sauts = courant.Uc;
+                        while (sauts > 0 && i < rtf.Length)
+                        {
+                            if (rtf[i] == '\\' && i + 3 < rtf.Length
+                                && rtf[i + 1] == '\'' && EstHex(rtf[i + 2])
+                                && EstHex(rtf[i + 3]))
+                            {
+                                i += 4;
+                                sauts--;
+                            }
+                            else if (rtf[i] != '\\' && rtf[i] != '{'
+                                && rtf[i] != '}')
+                            {
+                                i++;
+                                sauts--;
+                            }
+                            else
+                            {
+                                break;
+                            }
+                        }
+                    }
+                    continue;
+                }
+                // Caractère littéral : texte, sauf les retours de
+                // ligne de la source RTF (ignorés par le format).
+                courant.PremierJetonVu = true;
+                if (!courant.Ignore && c != '\r' && c != '\n')
+                {
+                    compte++;
+                    if (compte > plafond) return compte;
+                }
+                i++;
+            }
+            return compte;
+        }
+
+        private sealed class GroupeEstimation
+        {
+            public bool Ignore;
+            public int Uc = 1;
+            public bool PremierJetonVu;
+        }
+
+        // Destinations RTF dont le contenu ne produit aucun
+        // texte document chez le lecteur RTF de WPF (tables,
+        // images, objets, en-têtes, champs d'instruction...).
+        // Un groupe dont le premier mot de contrôle est une de
+        // ces destinations est sauté en entier par
+        // l'estimateur ; sauter une destination qui produirait
+        // du texte ne fait que baisser la borne (sûr : la
+        // mesure différée tranche les cas restants).
+        private static bool EstDestinationNonTexte(string mot) => mot switch
+        {
+            "fonttbl" or "colortbl" or "stylesheet" or "info"
+            or "pict" or "object" or "objdata" or "objclass"
+            or "header" or "headerl" or "headerr" or "headerf"
+            or "footer" or "footerl" or "footerr" or "footerf"
+            or "footnote" or "annotation" or "atnauthor"
+            or "themedata" or "colorschememapping" or "latentstyles"
+            or "listtable" or "listoverridetable" or "rsidtbl"
+            or "generator" or "filetbl" or "revtbl" or "datastore"
+            or "xmlnstbl" or "fldinst" or "datafield" or "formfield"
+            or "shpinst" or "shptxt" or "shppict" or "nonshppict"
+            or "do" or "background" or "mmathPr" or "pgptbl"
+            or "protusertbl" or "wgrffmtfilter" or "blipuid"
+            or "picprop" or "bkmkstart" or "bkmkend" or "xe"
+            or "tc" or "rx" or "keywords" or "subject" or "title"
+            or "author" or "operator" or "company" or "category"
+            or "comment" or "doccomm" or "hlinkbase" => true,
+            _ => false
+        };
+
+        /// <summary>
+        /// Borne inférieure du texte qu'un XAML FlowDocument
+        /// insérera (SEC-40, 2026-12-06) : somme des
+        /// longueurs des Run (attribut Text et contenu
+        /// texte). Les blancs entre éléments, les sauts de
+        /// paragraphe et les éléments non-Run valent 0 : le
+        /// texte réel mesuré par TextRange.Text est toujours
+        /// >= la borne. XAML illisible : borne 0 (pas de
+        /// pré-refus, la mesure différée tranche). Sortie
+        /// anticipée dès que le plafond est dépassé.
+        /// Fonction pure, testée en console.
+        /// </summary>
+        internal static long EstimerTexteXamlBorneInferieure(string xaml, long plafond)
+        {
+            long compte = 0;
+            try
+            {
+                var reglages = new System.Xml.XmlReaderSettings
+                {
+                    DtdProcessing = System.Xml.DtdProcessing.Prohibit,
+                    XmlResolver = null,
+                    IgnoreWhitespace = false,
+                    IgnoreComments = true,
+                    IgnoreProcessingInstructions = true
+                };
+                using var lecteur = System.Xml.XmlReader.Create(
+                    new System.IO.StringReader(xaml), reglages);
+                var pile = new System.Collections.Generic.List<string>();
+                while (lecteur.Read())
+                {
+                    switch (lecteur.NodeType)
+                    {
+                        case System.Xml.XmlNodeType.Element:
+                            string nom = lecteur.LocalName;
+                            if (nom == "Run")
+                            {
+                                string? texte = lecteur.GetAttribute("Text");
+                                if (texte != null)
+                                {
+                                    compte += texte.Length;
+                                    if (compte > plafond) return compte;
+                                }
+                            }
+                            if (!lecteur.IsEmptyElement) pile.Add(nom);
+                            break;
+                        case System.Xml.XmlNodeType.EndElement:
+                            if (pile.Count > 0)
+                                pile.RemoveAt(pile.Count - 1);
+                            break;
+                        case System.Xml.XmlNodeType.Text:
+                        case System.Xml.XmlNodeType.CDATA:
+                            if (pile.Count > 0 && pile[pile.Count - 1] == "Run")
+                            {
+                                compte += lecteur.Value.Length;
+                                if (compte > plafond) return compte;
+                            }
+                            break;
+                    }
+                }
+            }
+            catch (System.Xml.XmlException)
+            {
+                return 0;
+            }
+            return compte;
+        }
     }
 
     // Contenu lu d'un objet de collage/dépôt : les valeurs sont
@@ -7084,6 +7357,38 @@ public class RichTextBoxCustom : Control
                 return;
             }
             string formatPrefere = PastePolicy.PreferredFormat(decision);
+            // Pré-refus sur borne inférieure (SEC-40,
+            // 2026-12-06) : un format riche dont le texte
+            // prouvé dépasse MaxTextChars est refusé avant
+            // toute insertion. Insérer d'abord (chemin natif
+            // ou manuel) puis annuler après mesure gelait
+            // l'application des minutes : la machinerie du
+            // curseur et les passes de mise en page formatent
+            // le document géant (PTS, ~15 µs/caractère à
+            // l'échelle MAX-04) avant que la mesure différée
+            // puisse trancher. La borne est inférieure (le
+            // texte réel est toujours >=) : aucun refus à
+            // tort ; les cas où la borne passe mais le réel
+            // dépasse (sauts \par comptés 0) restent tranchés
+            // par la mesure différée.
+            long borneTexte =
+                formatPrefere == DataFormats.Rtf && payload.Rtf != null
+                    ? PastePolicy.EstimerTexteRtfBorneInferieure(
+                        payload.Rtf, PastePolicy.MaxTextChars)
+                : formatPrefere == DataFormats.Xaml && payload.Xaml != null
+                    ? PastePolicy.EstimerTexteXamlBorneInferieure(
+                        payload.Xaml, PastePolicy.MaxTextChars)
+                : formatPrefere == DataFormats.XamlPackage
+                        && payload.XamlPackage != null
+                    ? EstimerTextePaquetBorneInferieure(payload.XamlPackage)
+                : 0;
+            if (borneTexte > PastePolicy.MaxTextChars)
+            {
+                e.CancelCommand();
+                LeverPasteRefused(PasteRefusedReason.GlobalLimit,
+                    borneTexte, PastePolicy.MaxTextChars, e.IsDragDrop);
+                return;
+            }
             if (decision.KeepBitmap && payload.Bitmap != null
                 && formatPrefere == DataFormats.Bitmap)
             {
@@ -7163,6 +7468,34 @@ public class RichTextBoxCustom : Control
 
     private static int LongueurTexteCible(Controls.RichTextBox cible)
         => new TextRange(cible.Document.ContentStart, cible.Document.ContentEnd).Text.Length;
+
+    // Borne inférieure du texte d'un XamlPackage (SEC-40,
+    // 2026-12-06) : lit la partie /Xaml/Document.xaml du
+    // paquet déjà borné en décompression par LireCollage et
+    // applique l'estimateur XAML. Paquet illisible : borne 0
+    // (pas de pré-refus, la mesure différée tranche).
+    private static long EstimerTextePaquetBorneInferieure(byte[] paquet)
+    {
+        try
+        {
+            using var flux = new System.IO.MemoryStream(paquet);
+            using System.IO.Packaging.Package package =
+                System.IO.Packaging.Package.Open(
+                    flux, System.IO.FileMode.Open, System.IO.FileAccess.Read);
+            var uri = new Uri("/Xaml/Document.xaml", UriKind.Relative);
+            if (!package.PartExists(uri)) return 0;
+            using System.IO.Stream partie = package.GetPart(uri).GetStream();
+            using var lecteur = new System.IO.StreamReader(
+                partie, System.Text.Encoding.UTF8);
+            string xaml = lecteur.ReadToEnd();
+            return PastePolicy.EstimerTexteXamlBorneInferieure(
+                xaml, PastePolicy.MaxTextChars);
+        }
+        catch (Exception)
+        {
+            return 0;
+        }
+    }
 
     // Mesure différée du texte inséré par le collage natif
     // reconstruit (audit 2026-12-05, équipe 3) : un RTF/XAML

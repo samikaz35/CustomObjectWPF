@@ -1639,7 +1639,7 @@ travail("Compteurs.g.cs", ["System", "System.Text"], [
 # dans RichTextBoxCustom mais sans aucun type WPF (formats et
 # tailles en primitives) : extraction verbatim sauf visibilité.
 # ==================================================================
-travail("PastePolicy.g.cs", ["System"], [
+travail("PastePolicy.g.cs", ["System", "System.Collections.Generic", "System.IO", "System.Xml"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("extrait_equilibre", "Securite.cs", "public enum PasteRefusedReason",
      [],
@@ -1658,7 +1658,9 @@ travail("PastePolicy.g.cs", ["System"], [
       ("internal const", "public const"),
       ("internal static PasteDecision Decide", "public static PasteDecision Decide"),
       ("internal static string PreferredFormat", "public static string PreferredFormat"),
-      ("internal static PasteRefusedReason RaisonRefus", "public static PasteRefusedReason RaisonRefus")],
+      ("internal static PasteRefusedReason RaisonRefus", "public static PasteRefusedReason RaisonRefus"),
+      ("internal static long EstimerTexteRtfBorneInferieure", "public static long EstimerTexteRtfBorneInferieure"),
+      ("internal static long EstimerTexteXamlBorneInferieure", "public static long EstimerTexteXamlBorneInferieure")],
      None,
      "verbatim sauf visibilité (XAML refusé par défaut, plafonds "
      "texte/RTF/image/XAML, repli RTF géant -> texte brut).", 0),
@@ -2107,6 +2109,10 @@ travail("ComboBox.g.cs",
               "    public string? DisplayMemberPath { get; set; }\n"
               "    public IReadOnlyList<object?> ItemsCache => _itemsCache;\n"
               "    public int NombreEvenementsSelection { get; private set; }\n"
+              "    // Stabilisation d'offset VSP (VIE-15) : chemin layout WPF\n"
+              "    // (ScrollViewer/UpdateLayout), hors simulateur — couvert\n"
+              "    // par le scénario VIE-15 du harnais.\n"
+              "    private void StabiliserOffsetApresChangement() { }\n"
               "    public string TypeDemandeEnAttente => _pendingKind.ToString();\n\n"
               "    // Simule le callback DP de SelectedValuePath (la valeur est\n"
               "    // déjà posée quand le callback roule).\n"

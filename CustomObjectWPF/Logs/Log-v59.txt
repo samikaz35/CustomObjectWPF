@@ -2419,3 +2419,35 @@ Triage run 97c6278 (journal 2026-12-06 18:37, 3 equipes) :
   arabes, marques bidi, minus final, persan).
 - Compteurs : 302 scenarios, console 348/348, verificateur
   VERT 11 etapes. Aucune API publique ajoutee.
+
+- SEC-40 (evidence terrain Samuel 2026-12-06 22:11,
+  debogueur : execution arretee apres
+  InnerBox_SelectionChanged) : mecanisme prouve par les
+  sources WPF. Ni boucle de reentrance (RefreshBarreOutils
+  coalesce au Render, handlers boutons/combos gardes par
+  _majBarre), ni cout O(n) par SelectionChanged (l'evenement
+  part O(1) fois par collage, lectures de selection sur
+  curseur replie). Le gel = formatage natif PTS du
+  paragraphe de 11M caracteres (FlowDocumentView.
+  MeasureOverride -> FormatBottomless -> PTS, ~15 us/car a
+  l'echelle MAX-04) declenche par la machinerie du curseur
+  et les passes de mise en page apres l'insertion : la
+  mesure differee, meme a priorite Normal, ne peut pas
+  preempter le formatage d'un document deja insere dans un
+  controle visible. Conclusion precedente (formatage au
+  Render paye deux fois) incomplete. Correctif racine :
+  pre-refus sur borne inferieure du texte insere
+  (PastePolicy.EstimerTexteRtfBorneInferieure /
+  EstimerTexteXamlBorneInferieure, sortie anticipee au
+  plafond) avant toute insertion, chemins natif et manuel ;
+  borne inferieure prouvee (destinations non-texte sautees,
+  \par comptes 0) donc aucun refus a tort, la mesure
+  differee reste le filet des cas borne <= plafond < reel.
+  SEC-40 reecrit : A1 pre-refus (11M 'a'), A2 desarmement
+  (RTF \par-lourd borne 9,5M reel ~10,5M), B controle
+  mesure, compteurs SelectionChanged/TextChanged bornes et
+  durees par phase journalises. Derive extraire.py reparee
+  (talon StabiliserOffsetApresChangement du simulateur
+  ComboBox, chemin layout VIE-15). Compteurs : console
+  353/353 (+5 tests estimateurs), verificateur VERT 11
+  etapes. Aucune API publique ajoutee.

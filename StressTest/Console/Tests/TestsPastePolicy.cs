@@ -574,4 +574,140 @@ public static class TestsPastePolicy
         Cadre.VerifierEgal(PasteRefusedReason.GlobalLimit, raison,
             "Texte géant + XAML : le texte explique le refus");
     }
+    // -----------------------------------------------------------------
+    // Estimateurs borne inférieure (SEC-40, 2026-12-06) : le texte
+    // réel inséré est toujours >= la borne ; un collage riche dont
+    // la borne dépasse MaxTextChars est refusé avant insertion
+    // (sinon le formatage natif du document géant gèle
+    // l'application avant la mesure différée).
+    // -----------------------------------------------------------------
+
+    public static void Test_EstimationRtf_TexteSimple()
+    {
+        Cadre.VerifierEgal(3L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1\\ansi abc}", PastePolicy.MaxTextChars),
+            "RTF simple : 3 caractères");
+        Cadre.VerifierEgal(4L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1\\ansi\\deff0 aaaa}", PastePolicy.MaxTextChars),
+            "RTF en-tête + texte : 4 caractères");
+        Cadre.VerifierEgal(8L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1 {\\b gras} fin}", PastePolicy.MaxTextChars),
+            "RTF groupe de formatage : texte compté (gras + fin)");
+    }
+
+    public static void Test_EstimationRtf_DestinationsIgnorees()
+    {
+        Cadre.VerifierEgal(3L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1{\\fonttbl{\\f0 Arial;}}abc}", PastePolicy.MaxTextChars),
+            "RTF fonttbl : contenu non compté");
+        Cadre.VerifierEgal(3L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1{\\*\\bkmkstart xyz}abc}", PastePolicy.MaxTextChars),
+            "RTF destination \\* : contenu non compté");
+        Cadre.VerifierEgal(2L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1{\\pict\\pngblip 89504e47}ab}", PastePolicy.MaxTextChars),
+            "RTF pict : hexadécimal non compté");
+        Cadre.VerifierEgal(2L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1{\\colortbl;\\red255\\green0\\blue0;}ab}",
+                PastePolicy.MaxTextChars),
+            "RTF colortbl : contenu non compté");
+        Cadre.VerifierEgal(5L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1{\\field{\\*\\fldinst HYPERLINK \"x\"}{\\fldrslt lien}}z}",
+                PastePolicy.MaxTextChars),
+            "RTF champ : instruction ignorée, résultat compté (lien + z)");
+    }
+
+    public static void Test_EstimationRtf_EchappementsEtSauts()
+    {
+        Cadre.VerifierEgal(3L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1 a\\'e9b}", PastePolicy.MaxTextChars),
+            "RTF \\'xx : un caractère");
+        Cadre.VerifierEgal(3L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1\\uc1 a\\u233?b}", PastePolicy.MaxTextChars),
+            "RTF \\uN : repli \\uc sauté");
+        Cadre.VerifierEgal(2L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1\\uc2 \\u233??x}", PastePolicy.MaxTextChars),
+            "RTF \\uN \\uc2 : deux replis sautés (é + x)");
+        Cadre.VerifierEgal(2L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1 a\\par b}", PastePolicy.MaxTextChars),
+            "RTF \\par : borne 0 (le réel compte \\r\\n)");
+        Cadre.VerifierEgal(4L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1 a\\~b\\-c}", PastePolicy.MaxTextChars),
+            "RTF \\~ compte 1, \\- compte 0 (a + nbsp + b + c)");
+        Cadre.VerifierEgal(6L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1 a\\\\b\\{c\\}}", PastePolicy.MaxTextChars),
+            "RTF symboles échappés : un caractère chacun");
+        Cadre.VerifierEgal(2L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                "{\\rtf1{\\pict\\bin4 ab}cd}xy}", PastePolicy.MaxTextChars),
+            "RTF \\bin : octets sautés, accolade binaire ignorée");
+    }
+
+    public static void Test_EstimationRtf_PlafondEtBorne()
+    {
+        // Sortie anticipée : plafond 5, texte de 10 -> borne > 5.
+        long borne = PastePolicy.EstimerTexteRtfBorneInferieure(
+            "{\\rtf1 aaaaaaaaaa}", 5);
+        Cadre.Verifier(borne > 5, "RTF plafond : sortie anticipée au-delà");
+
+        // Le cas SEC-40 : 11M de 'a' -> borne 11M > MaxTextChars.
+        string rtf11M = "{\\rtf1\\ansi\\deff0 " + new string('a', 11_000_000) + "}";
+        Cadre.Verifier(
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                rtf11M, PastePolicy.MaxTextChars) > PastePolicy.MaxTextChars,
+            "RTF SEC-40 : borne 11M au-delà du plafond (pré-refus)");
+
+        // Le cas désarmement : \par comptés 0 -> borne sous le
+        // plafond alors que le réel (\\r\\n par paragraphe) le
+        // dépasse ; la mesure différée tranche.
+        string rtfPar = "{\\rtf1\\ansi\\deff0 "
+            + string.Concat(System.Linq.Enumerable.Repeat(
+                new string('a', 19) + "\\par ", 500_000)) + "}";
+        Cadre.VerifierEgal(9_500_000L,
+            PastePolicy.EstimerTexteRtfBorneInferieure(
+                rtfPar, PastePolicy.MaxTextChars),
+            "RTF \\par-lourd : borne = seuls les 'a' (9,5M <= plafond)");
+    }
+
+    public static void Test_EstimationXaml_Runs()
+    {
+        const string ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"";
+        Cadre.VerifierEgal(3L,
+            PastePolicy.EstimerTexteXamlBorneInferieure(
+                $"<Section {ns}><Paragraph><Run Text=\"abc\"/></Paragraph></Section>",
+                PastePolicy.MaxTextChars),
+            "XAML Run Text : longueur comptée");
+        Cadre.VerifierEgal(4L,
+            PastePolicy.EstimerTexteXamlBorneInferieure(
+                $"<Section {ns}><Paragraph><Run>abcd</Run></Paragraph></Section>",
+                PastePolicy.MaxTextChars),
+            "XAML Run contenu : longueur comptée");
+        Cadre.VerifierEgal(5L,
+            PastePolicy.EstimerTexteXamlBorneInferieure(
+                $"<Section {ns}><Paragraph> <Run Text=\"ab\"/> <Run>cd</Run> </Paragraph><Paragraph><Run Text=\"e\"/></Paragraph></Section>",
+                PastePolicy.MaxTextChars),
+            "XAML : blancs inter-éléments et sauts de paragraphe non comptés");
+        Cadre.VerifierEgal(0L,
+            PastePolicy.EstimerTexteXamlBorneInferieure(
+                "<Section><Paragraph>", PastePolicy.MaxTextChars),
+            "XAML illisible : borne 0 (pas de pré-refus)");
+        Cadre.VerifierEgal(0L,
+            PastePolicy.EstimerTexteXamlBorneInferieure(
+                $"<Section {ns}><Paragraph><LineBreak/></Paragraph></Section>",
+                PastePolicy.MaxTextChars),
+            "XAML sans Run : borne 0");
+    }
 }
