@@ -3038,16 +3038,17 @@ public class RichTextBoxCustom : Control
     // du document texte brut quand le nouveau Text prolonge
     // l'ancien. Conditions strictes : document posé par
     // SyncTextToInner et intact (_documentTexteBrut), forme
-    // 1 paragraphe / 1 Run, aucun historique Undo/Redo
-    // (sinon le contrat « pose externe différente = Undo
-    // perdu » passe par le remplacement complet). L'ajout
-    // se fait IsUndoEnabled=false : il ne crée pas d'unité
-    // Undo, l'historique reste vide comme après un
-    // remplacement de document.
+    // 1 paragraphe / 1 Run. L'insertion est une vraie
+    // édition (FUZZ-04, run 87032df : IsUndoEnabled=false
+    // rendait la pose externe non annulable — Undo après
+    // Text = départ + « AJOUT » ne restaurait rien) : elle
+    // crée une unité Undo, l'historique est préservé, et
+    // les ajouts suivants restent incrémentaux (le
+    // journal de 200 Ko du round 3 ne repaie pas un
+    // remplacement complet à chaque ligne).
     private bool EssayerAjoutIncremental(string texte)
     {
         if (_innerBox == null || !_documentTexteBrut) return false;
-        if (_innerBox.CanUndo || _innerBox.CanRedo) return false;
         FlowDocument doc = _innerBox.Document;
         if (doc.Blocks.Count != 1) return false;
         if (doc.Blocks.FirstBlock is not Paragraph paragraphe) return false;
@@ -3064,10 +3065,8 @@ public class RichTextBoxCustom : Control
         // l'aperçu re-rendu lèverait la sienne).
         DebutRemplacementPilote(_innerBox);
         _isSyncing = true;
-        bool undoActif = _innerBox.IsUndoEnabled;
         try
         {
-            _innerBox.IsUndoEnabled = false;
             // InsertTextInRun plutot que run.Text += (audit C,
             // 2026-12-05) : aucun aller-retour par la chaine
             // complete (run.Text allouait O(n) par pose), et
@@ -3078,7 +3077,6 @@ public class RichTextBoxCustom : Control
         }
         finally
         {
-            _innerBox.IsUndoEnabled = undoActif;
             _isSyncing = false;
             FinRemplacementPilote(_innerBox);
         }
@@ -7193,7 +7191,17 @@ public class RichTextBoxCustom : Control
         int changements = 0;
         void SurChangement(object? s, TextChangedEventArgs e) => changements++;
         cible.TextChanged += SurChangement;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+        // Priorité Normal, pas Background (SEC-40, preuve
+        // terrain 2026-12-06 : 10 min sans finir) : à
+        // Background, le formatage Render du document géant
+        // (11M de caractères ≈ 165 s machine en forme à
+        // l'échelle MAX-04, ~500 s machine lente) passait
+        // AVANT la mesure — le Undo arrivait après le
+        // formatage complet du document condamné. À Normal,
+        // la mesure tranche avant la première passe de
+        // layout : insertion native synchrone déjà terminée
+        // (changements comptés), Undo avant formatage.
+        Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(() =>
         {
             cible.TextChanged -= SurChangement;
             try
