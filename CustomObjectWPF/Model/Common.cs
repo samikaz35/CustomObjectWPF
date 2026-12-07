@@ -1349,6 +1349,27 @@ internal static class FreezableHelper
     {
         transferee = valeur;
         modifiee = false;
+        // DynamicResource en valeur de setter (même
+        // mécanisme que le run CI 24) : à l'application
+        // du Style, l'évaluation native lèverait
+        // VerifyAccess (ListenForFreezableChanges) sur
+        // une ressource Freezable étrangère — refus du
+        // Style si la ressource résolue est étrangère
+        // ou incohérente.
+        if (valeur is DynamicResourceExtension ressourceDynamique)
+        {
+            object? resolue = null;
+            try
+            {
+                if (d is FrameworkElement element)
+                    resolue = element.TryFindResource(ressourceDynamique.ResourceKey);
+                else if (d is FrameworkContentElement elementContenu)
+                    resolue = elementContenu.TryFindResource(ressourceDynamique.ResourceKey);
+            }
+            catch { return false; }
+            return resolue is not Freezable freezableResolu
+                || (!EstEtranger(freezableResolu) && Coherent(freezableResolu));
+        }
         if (valeur is not Freezable freezable) return true;
         if (!EstEtranger(freezable) && Coherent(freezable)) return true;
         object? resultat = Coercer(d, freezable);

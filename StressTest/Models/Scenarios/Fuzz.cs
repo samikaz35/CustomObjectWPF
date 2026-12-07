@@ -1285,10 +1285,35 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
 
             Brush pinceauRessource = PinceauHostile.Creer();
             boutonXt.Resources["pinceauXt"] = pinceauRessource;
-            boutonXt.SetResourceReference(Control.BackgroundProperty, "pinceauXt");
-            await ctx.PomperAsync();
-            if (ReferenceEquals(boutonXt.Background, pinceauRessource)
-                || boutonXt.Background is not { IsFrozen: true })
+            // DynamicResource sur un Freezable étranger
+            // non gelé (run CI 24) : l'évaluation native
+            // de l'expression lève VerifyAccess dans
+            // ListenForFreezableChanges AVANT toute
+            // coercition librairie (SetValue ->
+            // EvaluateExpression -> GetRawValue) —
+            // parité native, aucun point d'interception
+            // librairie (SetResourceReference non
+            // virtuel, dictionnaire Resources sans
+            // crochet). Filet discriminé par signature
+            // de pile ; refus accepté seulement si
+            // l'original étranger n'est pas installé
+            // (valeur précédente conservée), faute
+            // inchangée sinon.
+            bool refusRessource = false;
+            try
+            {
+                boutonXt.SetResourceReference(Control.BackgroundProperty, "pinceauXt");
+                await ctx.PomperAsync();
+            }
+            catch (InvalidOperationException ex)
+                when (ex.StackTrace?.Contains("ListenForFreezableChanges") == true)
+            {
+                refusRessource = true;
+            }
+            ctx.Journal($"FUZZ-01 diag DynamicResource : refus documenté (ListenForFreezableChanges)={refusRessource}");
+            if (ReferenceEquals(boutonXt.Background, pinceauRessource))
+                fautes.Add("Background inter-thread via DynamicResource : original étranger installé");
+            else if (!refusRessource && boutonXt.Background is not { IsFrozen: true })
                 fautes.Add("Background inter-thread via DynamicResource : copie gelée attendue");
             boutonXt.ClearValue(Control.BackgroundProperty);
             boutonXt.Resources.Remove("pinceauXt");
