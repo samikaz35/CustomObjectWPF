@@ -200,6 +200,9 @@ public sealed class ContexteScenario
         // d'opérations à priorité Input/DataBind (compteurs
         // bas). Journal direct, sans heartbeat.
         long layouts = 0, rendus = 0;
+        bool compteursArmes = false;
+        var compteursElements = new Dictionary<FrameworkElement, long>();
+        var abonnements = new List<(FrameworkElement Element, EventHandler Handler)>();
         EventHandler surLayout = (_, _) => layouts++;
         EventHandler surRendu = (_, _) => rendus++;
         Window? fenetre = Window.GetWindow(Zone);
@@ -224,6 +227,29 @@ public sealed class ContexteScenario
                 bool dataBindOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.DataBind);
                 bool inputOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Input);
                 _journal($"⏳ pompe Background en attente >5 s (étape « {DerniereEtape} ») : sonde Render={(renderOk ? "terminée" : "en attente")}, Normal={(normalOk ? "terminée" : "en attente")}, DataBind={(dataBindOk ? "terminée" : "en attente")}, Input={(inputOk ? "terminée" : "en attente")} ; LayoutUpdated +{layouts - layoutsDebut}, Rendering +{rendus - rendusDebut} sur la fenêtre ; {SnapshotFocusCapture()}");
+                // Discriminant v2 (run 18) : compteurs élevés
+                // partout (LayoutUpdated +4k..+105k/5 s,
+                // Rendering ~moitié) = cycle layout/rendu
+                // prouvé, mais l'élément qui invalide reste
+                // inconnu. À la première fenêtre de famine,
+                // compteurs LayoutUpdated par élément sur
+                // tout l'arbre visuel de la fenêtre (popups
+                // inclus) ; chaque fenêtre suivante nomme
+                // les 5 éléments les plus actifs avec leur
+                // taille — l'élément en cycle domine.
+                if (!compteursArmes)
+                {
+                    compteursArmes = true;
+                    ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, abonnements);
+                    _journal($"    🔎 compteurs LayoutUpdated armés sur {abonnements.Count} élément(s) ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0}, enfants zone : {string.Join(", ", Zone.Children.OfType<FrameworkElement>().Select(e => e.GetType().Name))}");
+                }
+                else
+                {
+                    var top = compteursElements.OrderByDescending(kv => kv.Value).Take(5)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} +{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}]");
+                    _journal($"    🔎 LayoutUpdated par élément (top 5) : {string.Join(" ; ", top)} ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0}");
+                    foreach (var cle in compteursElements.Keys.ToList()) compteursElements[cle] = 0;
+                }
             }
         }
         finally
@@ -231,8 +257,41 @@ public sealed class ContexteScenario
             Zone.LayoutUpdated -= surLayout;
             if (fenetre != null) fenetre.LayoutUpdated -= surLayout;
             System.Windows.Media.CompositionTarget.Rendering -= surRendu;
+            foreach (var (element, handler) in abonnements) element.LayoutUpdated -= handler;
         }
         await Task.Yield();
+    }
+
+    // Arme un compteur LayoutUpdated par élément sur
+    // l'arbre visuel (plafond 600 éléments, enfants de
+    // Popup inclus : le Popup vit dans l'arbre du
+    // propriétaire, son Child dans un arbre séparé).
+    private static void ArmerCompteursElements(DependencyObject racine,
+        Dictionary<FrameworkElement, long> compteurs,
+        List<(FrameworkElement Element, EventHandler Handler)> abonnements)
+    {
+        try
+        {
+            var pile = new Stack<DependencyObject>();
+            pile.Push(racine);
+            while (pile.Count > 0 && abonnements.Count < 600)
+            {
+                DependencyObject courant = pile.Pop();
+                if (courant is FrameworkElement fe && !compteurs.ContainsKey(fe))
+                {
+                    compteurs[fe] = 0;
+                    EventHandler handler = (_, _) => compteurs[fe]++;
+                    fe.LayoutUpdated += handler;
+                    abonnements.Add((fe, handler));
+                }
+                if (courant is System.Windows.Controls.Primitives.Popup popup && popup.Child != null)
+                    pile.Push(popup.Child);
+                int enfants = System.Windows.Media.VisualTreeHelper.GetChildrenCount(courant);
+                for (int i = 0; i < enfants; i++)
+                    pile.Push(System.Windows.Media.VisualTreeHelper.GetChild(courant, i));
+            }
+        }
+        catch { /* Piège au mieux : les compteurs globaux restent. */ }
     }
 
     private static async Task<bool> SondePrioriteAsync(Dispatcher dispatcher, DispatcherPriority priorite)
