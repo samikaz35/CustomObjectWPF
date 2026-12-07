@@ -170,7 +170,7 @@ namespace Vitrine
             Ajouter("RangeSliderCustom", "DragCompleted", "Minimum", "Maximum", "LowerValue", "UpperValue", "FillBrush", "TrackBrush", "ThumbBrush", "ThumbSize", "Orientation", "CornerRadius", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ValueTooltip", "ValueTooltipFormat", "ValueTooltipBackground", "ValueTooltipForeground", "ValueTooltipCombined", "ShowValuesLabel", "SmallChange", "LargeChange", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("PaginationCustom", "CurrentPage", "TotalPages", "ShowFirstLastButtons", "ShowPreviousNextButtons", "MaxVisiblePages", "SelectedBackground", "SelectedForeground", "CornerRadius", "ButtonSpacing", "Neon", "PageChanged", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "PageButtonWidth", "PageButtonHeight", "PageButtonBackground", "PageButtonForeground", "PageButtonBorderBrush", "NeonColor", "NeonRadius", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("DividerCustom", "CornerRadius", "Thickness", "LineBrush", "LineStyle", "LinePattern", "Text", "TextForeground", "Spacing", "Orientation", "TextSpacing", "TextCornerRadius", "TextBackground", "TextLineGap");
-            Ajouter("RichTextBoxCustom", "PasteRefused", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush", "AllowXamlPaste", "Selection", "CaretPosition", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness");
+            Ajouter("RichTextBoxCustom", "PasteRefused", "SilentUpdate", "Text", "Document", "ShowToolbar", "MarkdownPreview", "MarkdownBlockEditingEnabled", "Zoom", "SearchText", "WordCount", "CharacterCount", "IsReadOnly", "SpellCheckEnabled", "UiLanguage", "CornerRadius", "FocusedBorderBrush", "Watermark", "WatermarkColor", "Neon", "NeonColor", "NeonRadius", "BadgeText", "BadgePosition", "BadgeBackground", "BadgeForeground", "ToolbarBackground", "ToolbarButtonBackground", "ToolbarButtonHoverBackground", "ToolbarButtonPressedBackground", "ToolbarButtonActiveBackground", "ToolbarButtonForeground", "ToolbarButtonCornerRadius", "ShowStatusBar", "ToolbarDropDownBackground", "ToolbarDropDownForeground", "ToolbarDropDownBorderBrush", "AllowXamlPaste", "MaxPasteTextChars", "Selection", "CaretPosition", "ScrollBarThumbBrush", "ScrollBarTrackBrush", "ScrollBarHoverBrush", "ScrollBarPressedBrush", "ScrollBarWidth", "ScrollBarCornerRadius", "ScrollBarOpacity", "ShowArrowButtons", "ScrollBarTrackCornerRadius", "ScrollBarArrowBackground", "ScrollBarArrowHoverBackground", "ScrollBarArrowForeground", "WheelScrollEnabled", "BadgeBorderBrush", "BadgeBorderThickness");
             Ajouter("Themes", "Theme", "ThemeManager", "ApplyTheme", "RegisterTheme", "CloneTheme", "ThemeChanged");
             Ajouter("Data", "Data", "GetDataValue", "SetDataValue", "FindByData", "DataChanged", "FindByDataName", "GetAllData", "HasDataValue", "RemoveDataValue", "ClearDataValues");
             Ajouter("Neon", "Neon", "NeonColor", "NeonRadius", "NeonHelper");
@@ -666,7 +666,7 @@ separateur.Thickness = 1;
 separateur.CornerRadius = new CornerRadius(14); // pastille de texte (v58) ; null = TextCornerRadius";
                     break;
                 case "RichTextBoxCustom":
-                    code_RichTextBoxCustom.Text = @"<RichTextBoxCustom AllowXamlPaste=""False"" Text=""{Binding Critique}"" Watermark=""Write your note here...""
+                    code_RichTextBoxCustom.Text = @"<RichTextBoxCustom AllowXamlPaste=""False"" MaxPasteTextChars=""100000"" Text=""{Binding Critique}"" Watermark=""Write your note here...""
                       CornerRadius=""10"" FocusedBorderBrush=""DarkBlue"" ShowToolbar=""True""
                       MarkdownPreview=""True"" MarkdownBlockEditingEnabled=""False"" Zoom=""1"" SearchText="""" IsReadOnly=""False""
                       SpellCheckEnabled=""False"" UiLanguage=""fr-FR"" Neon=""False"" NeonColor=""Cyan"" NeonRadius=""20""
@@ -682,6 +682,7 @@ separateur.CornerRadius = new CornerRadius(14); // pastille de texte (v58) ; nul
                       ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8"" WheelScrollEnabled=""True"" PasteRefused=""MonTexte_PasteRefused"" />";
                     codeCS_RichTextBoxCustom.Text = @"var monTexte = new RichTextBoxCustom();
 monTexte.Text = ""Hello world"";
+monTexte.MaxPasteTextChars = 100000; // plafond du texte collé (défaut 10 000 000, jamais relevable)
 monTexte.ShowToolbar = true;
 monTexte.MarkdownPreview = true;
 monTexte.MarkdownBlockEditingEnabled = false; // aperçu en lecture : les blocs ne passent pas en édition (v57)
@@ -3791,6 +3792,23 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
         private void AutoRefusDemo_PasteRefused(object sender, PasteRefusedEventArgs e)
         {
             if (txtRefusAuto != null) txtRefusAuto.Text = TexteRefus(e);
+        }
+
+        private void BtnPlafond100_Click(object sender, RoutedEventArgs e)
+        {
+            rtbPlafondDemo.MaxPasteTextChars = 100;
+            txtPlafondValeur.Text = "Plafond actuel : 100";
+        }
+
+        private void BtnPlafondDefaut_Click(object sender, RoutedEventArgs e)
+        {
+            rtbPlafondDemo.MaxPasteTextChars = 10_000_000;
+            txtPlafondValeur.Text = "Plafond actuel : 10 000 000";
+        }
+
+        private void RtbPlafondDemo_PasteRefused(object sender, PasteRefusedEventArgs e)
+        {
+            txtPlafondResultat.Text = TexteRefus(e);
         }
 
         private void RichRefusDemo_PasteRefused(object sender, PasteRefusedEventArgs e)

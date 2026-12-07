@@ -5606,6 +5606,19 @@
                     </Border>
                     <Border Style="{StaticResource CarteExemple}">
                         <StackPanel>
+                            <TextBlock Text="MaxPasteTextChars (nouveau v59)" Style="{StaticResource TitrePropriete}" />
+                            <TextBlock Text="Plafond du texte inséré par un collage ou un dépôt, en caractères (retours de paragraphe inclus). Défaut 10 000 000, le plafond de sécurité de la librairie : la valeur est coercée dans [0, 10 000 000], on peut resserrer, jamais relever (insérer plus de 10M de caractères formate des minutes). Au-delà du plafond, le collage est refusé en entier avant insertion (PasteRefused GlobalLimit) : borne inférieure prouvée, mesure du contenu dans un document détaché sans formatage, puis mesure différée en dernier filet — une édition tapée juste après le collage n'est jamais annulée à la place du collage. 0 refuse tout collage insérant du texte. Ne concerne ni la frappe ni Document. Essaie : « Plafond 100 », copie un texte de plus de 100 caractères, colle-le (Ctrl+V) dans le champ — refusé, le journal montre le plafond ; « Plafond 10 000 000 » restaure le défaut." Style="{StaticResource Description}" />
+                            <StackPanel Orientation="Horizontal">
+                                <Button Content="Plafond 100" Width="150" Height="32" Margin="0,0,8,0" Click="BtnPlafond100_Click" />
+                                <Button Content="Plafond 10 000 000" Width="190" Height="32" Click="BtnPlafondDefaut_Click" />
+                            </StackPanel>
+                            <TextBlock x:Name="txtPlafondValeur" Text="Plafond actuel : 10 000 000" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                            <RichTextBoxCustom x:Name="rtbPlafondDemo" ShowToolbar="True" Text="Colle ici (Ctrl+V) un texte de plus de 100 caractères avec le plafond 100." Height="120" Margin="0,10,0,0" PasteRefused="RtbPlafondDemo_PasteRefused" />
+                            <TextBlock x:Name="txtPlafondResultat" Text="" FontSize="12" Foreground="{DynamicResource ThemeForegroundSecondary}" Margin="0,8,0,0" />
+                        </StackPanel>
+                    </Border>
+                    <Border Style="{StaticResource CarteExemple}">
+                        <StackPanel>
                             <TextBlock Text="PasteRefused (nouveau v59)" Style="{StaticResource TitrePropriete}" />
                             <TextBlock Text="Un collage refusé EN ENTIER par un plafond lève PasteRefused, exactement une fois par tentative : capacité d'un champ plain dépassée (FieldCapacity : colle 11 caractères ou plus dans la combo taille de la barre d'outils, MaxLength 10), plafond dépassé (GlobalLimit : collage géant dans l'éditeur), format bloqué ou illisible (FormatRefused : XAML seul avec AllowXamlPaste décoché, carte précédente). Un collage assaini qui insère un repli (texte brut à la place d'un RTF refusé) ne lève rien : seul le refus entier le lève. Essaie : « Préparer un collage géant », clique dans l'éditeur, Ctrl+V — le journal montre la raison, la taille tentée et le plafond." Style="{StaticResource Description}" />
                             <RichTextBoxCustom x:Name="richRefusDemo" ShowToolbar="True" Text="Colle ici (Ctrl+V), ou 11 caractères et plus dans la combo taille de la barre d'outils." Height="120" Margin="0,8,0,0" PasteRefused="RichRefusDemo_PasteRefused" />

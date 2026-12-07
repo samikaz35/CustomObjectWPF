@@ -641,7 +641,7 @@ public static class TestsPastePolicy
         Cadre.VerifierEgal(2L,
             PastePolicy.EstimerTexteRtfBorneInferieure(
                 "{\\rtf1 a\\par b}", PastePolicy.MaxTextChars),
-            "RTF \\par : borne 0 (le réel compte \\r\\n)");
+            "RTF \\par unique : contribution 0 (2k-2, k=1 ; le réel compte \\r\\n)");
         Cadre.VerifierEgal(4L,
             PastePolicy.EstimerTexteRtfBorneInferieure(
                 "{\\rtf1 a\\~b\\-c}", PastePolicy.MaxTextChars),
@@ -670,16 +670,22 @@ public static class TestsPastePolicy
                 rtf11M, PastePolicy.MaxTextChars) > PastePolicy.MaxTextChars,
             "RTF SEC-40 : borne 11M au-delà du plafond (pré-refus)");
 
-        // Le cas désarmement : \par comptés 0 -> borne sous le
-        // plafond alors que le réel (\\r\\n par paragraphe) le
-        // dépasse ; la mesure différée tranche.
+        // Le cas \par-lourd de SEC-40 A2 (resserrement
+        // 2026-12-06) : \par comptés 2k-2 -> borne
+        // 9 500 000 + 999 998 = 10 499 998, au-delà du
+        // plafond : pré-refusé avant insertion (avant le
+        // resserrement, borne 9,5M et gel de l'insertion
+        // native de 10,5M de caractères).
         string rtfPar = "{\\rtf1\\ansi\\deff0 "
             + string.Concat(System.Linq.Enumerable.Repeat(
                 new string('a', 19) + "\\par ", 500_000)) + "}";
-        Cadre.VerifierEgal(9_500_000L,
+        Cadre.VerifierEgal(10_499_998L,
+            PastePolicy.EstimerTexteRtfBornes(rtfPar, long.MaxValue).Borne,
+            "RTF \\par-lourd : borne resserrée exacte 10 499 998");
+        Cadre.Verifier(
             PastePolicy.EstimerTexteRtfBorneInferieure(
-                rtfPar, PastePolicy.MaxTextChars),
-            "RTF \\par-lourd : borne = seuls les 'a' (9,5M <= plafond)");
+                rtfPar, PastePolicy.MaxTextChars) > PastePolicy.MaxTextChars,
+            "RTF \\par-lourd : borne > plafond (pré-refus, sortie anticipée)");
     }
 
     public static void Test_EstimationXaml_Runs()
@@ -695,19 +701,319 @@ public static class TestsPastePolicy
                 $"<Section {ns}><Paragraph><Run>abcd</Run></Paragraph></Section>",
                 PastePolicy.MaxTextChars),
             "XAML Run contenu : longueur comptée");
-        Cadre.VerifierEgal(5L,
+        Cadre.VerifierEgal(7L,
             PastePolicy.EstimerTexteXamlBorneInferieure(
                 $"<Section {ns}><Paragraph> <Run Text=\"ab\"/> <Run>cd</Run> </Paragraph><Paragraph><Run Text=\"e\"/></Paragraph></Section>",
                 PastePolicy.MaxTextChars),
-            "XAML : blancs inter-éléments et sauts de paragraphe non comptés");
+            "XAML : Run 5 + paragraphes 2k-2 (k=2) ; blancs inter-éléments non comptés");
         Cadre.VerifierEgal(0L,
             PastePolicy.EstimerTexteXamlBorneInferieure(
                 "<Section><Paragraph>", PastePolicy.MaxTextChars),
             "XAML illisible : borne 0 (pas de pré-refus)");
-        Cadre.VerifierEgal(0L,
+        Cadre.VerifierEgal(2L,
             PastePolicy.EstimerTexteXamlBorneInferieure(
                 $"<Section {ns}><Paragraph><LineBreak/></Paragraph></Section>",
                 PastePolicy.MaxTextChars),
-            "XAML sans Run : borne 0");
+            "XAML sans Run : LineBreak compté 2, paragraphe unique 0");
+    }
+
+    // -----------------------------------------------------------------
+    // Bornes resserrées SEC-40 A2/B (2026-12-06) : \par = 2k-2,
+    // \line/LineBreak = 2, plafond d'estimation pour les
+    // producteurs non comptés (déclenche la mesure détachée).
+    // -----------------------------------------------------------------
+
+    public static void Test_EstimationRtf_ParEtLine()
+    {
+        long B(string rtf) => PastePolicy.EstimerTexteRtfBorneInferieure(
+            rtf, PastePolicy.MaxTextChars);
+        Cadre.VerifierEgal(1L, B("{\\rtf1 a\\par}"),
+            "\\par final unique : littéral seul (k=1, contribution 0)");
+        Cadre.VerifierEgal(3L, B("{\\rtf1 a\\par\\par}"),
+            "\\par final doublé : 1 + 2 (k=2)");
+        Cadre.VerifierEgal(6L, B("{\\rtf1 a\\par\\par\\par b}"),
+            "Paragraphes vides consécutifs : 2 littéraux + 4 (k=3)");
+        Cadre.VerifierEgal(5L, B("{\\rtf1 a\\par b\\par c}"),
+            "Deux \\par : 3 littéraux + 2 (k=2)");
+        Cadre.VerifierEgal(2L, B("{\\rtf1\\pard a\\pard b}"),
+            "\\pard ne compte pas (réinitialisation, pas de saut)");
+        Cadre.VerifierEgal(2L, B("{\\rtf1{\\fonttbl\\par\\par}ab}"),
+            "\\par en destination fonttbl : exclus");
+        Cadre.VerifierEgal(2L, B("{\\rtf1{\\*\\bkmkstart \\par\\par}ab}"),
+            "\\par en destination \\* : exclus");
+        Cadre.VerifierEgal(2L, B("{\\rtf1{\\pict\\pngblip 8950\\par}ab}"),
+            "\\par en destination pict : exclus");
+        Cadre.VerifierEgal(6L, B("{\\rtf1{\\b a\\par b}c\\par d}"),
+            "\\par en groupes imbriqués de formatage : comptés (4 + 2)");
+        Cadre.VerifierEgal(4L, B("{\\rtf1 a\\line b}"),
+            "\\line : 2 littéraux + 2");
+        Cadre.VerifierEgal(6L, B("{\\rtf1\\line\\line ab}"),
+            "\\line doublé : 2 littéraux + 4");
+        Cadre.VerifierEgal(2L, B("{\\rtf1{\\fonttbl\\line}ab}"),
+            "\\line en destination : exclu");
+        Cadre.VerifierEgal(3L, B("{\\rtf1{\\listtext\\pard 1.\\tab}abc}"),
+            "\\listtext : marqueur hors borne (abc seul)");
+        Cadre.VerifierEgal(3L, B("{\\rtf1{\\listtext\\par\\par\\par}abc}"),
+            "\\par en \\listtext : aucun paragraphe créé");
+    }
+
+    public static void Test_EstimationRtf_Plafonds()
+    {
+        (long Borne, long Plafond) Bp(string rtf)
+            => PastePolicy.EstimerTexteRtfBornes(rtf, PastePolicy.MaxTextChars);
+        Cadre.VerifierEgal((2L, 4L), Bp("{\\rtf1 a\\par b}"),
+            "Plafond : borne + 2 (le -2 des \\par)");
+        Cadre.VerifierEgal((2L, 3L), Bp("{\\rtf1 a\\tab b}"),
+            "Plafond : \\tab compte 1 au plafond, 0 à la borne");
+        Cadre.VerifierEgal((2L, 3L), Bp("{\\rtf1 a\\-b}"),
+            "Plafond : \\- compte 1 au plafond, 0 à la borne");
+        Cadre.VerifierEgal((2L, 4L), Bp("{\\rtf1 a\\cell b}"),
+            "Plafond : \\cell compte 2 au plafond");
+        Cadre.VerifierEgal((2L, 4L), Bp("{\\rtf1 a\\sect b}"),
+            "Plafond : \\sect compte 2 au plafond");
+        Cadre.VerifierEgal((4L, 4L), Bp("{\\rtf1 a\\line b}"),
+            "Plafond : \\line déjà compté à la borne, aucun résidu");
+        // Marqueurs de liste : 3 items \ls -> 16x3 + 9/2000 = 48.
+        Cadre.VerifierEgal((5L, 55L),
+            Bp("{\\rtf1\\ls1 a\\par\\ls1 b\\par\\ls1 c}"),
+            "Plafond : marqueurs de liste 16 par item + 2 (\\par)");
+        // \pntextb répété : texte 2 caractères x 2 items = 4,
+        // compté une fois à la borne (2) + items (2 littéraux).
+        Cadre.VerifierEgal((4L, 40L),
+            Bp("{\\rtf1{\\pntextb 1.}\\ls1 a\\ls1 b}"),
+            "Plafond : \\pntextb répété par item (2x2) + marqueurs (16x2)");
+        // Sortie anticipée : plafond d'estimation = borne.
+        (long bDep, long uDep) = PastePolicy.EstimerTexteRtfBornes(
+            "{\\rtf1 aaaaaaaaaa}", 5);
+        Cadre.Verifier(bDep > 5 && uDep == bDep,
+            "Plafond : sortie anticipée, plafond = borne au-delà");
+    }
+
+    public static void Test_EstimationXaml_ParagraphesEtPlafonds()
+    {
+        const string ns = "xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\"";
+        (long Borne, long Plafond) Bp(string xaml)
+            => PastePolicy.EstimerTexteXamlBornes(xaml, PastePolicy.MaxTextChars);
+        Cadre.VerifierEgal((3L, 5L),
+            Bp($"<Section {ns}><Paragraph><Run Text=\"abc\"/></Paragraph></Section>"),
+            "XAML plafond : borne + 2 (le -2 des paragraphes)");
+        Cadre.VerifierEgal((0L, 18L),
+            Bp($"<Section {ns}><List><ListItem><Paragraph/></ListItem></List></Section>"),
+            "XAML plafond : marqueur ListItem 16 + 2 (paragraphe), borne 0");
+        Cadre.VerifierEgal((1L, 5L),
+            Bp($"<Section {ns}><Table><TableRowGroup><TableRow><TableCell><Paragraph><Run Text=\"x\"/></Paragraph></TableCell></TableRow></TableRowGroup></Table></Section>"),
+            "XAML plafond : cellule compte 2 au plafond");
+        Cadre.VerifierEgal((0L, 2L),
+            Bp($"<Section {ns}><BlockUIContainer/></Section>"),
+            "XAML plafond : BlockUIContainer compte 2 au plafond");
+        string xamlEmbarque = $"<Section {ns}><Paragraph><Run Text=\"abc\"/>"
+            + "<InlineUIContainer><TextBlock><Run Text=\"" + new string('x', 100)
+            + "\"/></TextBlock></InlineUIContainer></Paragraph></Section>";
+        Cadre.VerifierEgal((3L, 106L), Bp(xamlEmbarque),
+            "XAML embarqué : Run du TextBlock hors borne, au plafond (100 + espace + 2)");
+        (long bIll, long uIll) = Bp("<Section><Paragraph>");
+        Cadre.Verifier(bIll == 0 && uIll == long.MaxValue,
+            "XAML illisible : borne 0, plafond infini (mesure détachée déclenchée)");
+        // Paragraphes nombreux : borne 2k-2 au-delà du plafond réduit.
+        string xamlParas = $"<Section {ns}>" + string.Concat(
+            System.Linq.Enumerable.Repeat(
+                "<Paragraph><Run Text=\"aaaaaaaaaaaaaaaaaaa\"/></Paragraph>", 100))
+            + "</Section>";
+        Cadre.VerifierEgal(100L * 21 - 2,
+            PastePolicy.EstimerTexteXamlBorneInferieure(xamlParas, PastePolicy.MaxTextChars),
+            "XAML paragraphes : borne = Run + 2k-2");
+    }
+
+    public static void Test_PlafondTexteBorne()
+    {
+        Cadre.VerifierEgal(10_000_000, PastePolicy.PlafondTexteBorne(10_000_000),
+            "Plafond borne : défaut inchangé");
+        Cadre.VerifierEgal(10_000_000, PastePolicy.PlafondTexteBorne(50_000_000),
+            "Plafond borne : jamais relevé au-delà de 10M");
+        Cadre.VerifierEgal(0, PastePolicy.PlafondTexteBorne(-5),
+            "Plafond borne : négatif coercé à 0");
+        Cadre.VerifierEgal(100_000, PastePolicy.PlafondTexteBorne(100_000),
+            "Plafond borne : resserrement conservé");
+    }
+
+    // Parseur de référence indépendant (SEC-40 A2/B) : compte
+    // segments et producteurs par une marche réécrite ici, puis
+    // exige borne == réel minimal (modèle sélection couvrant
+    // une fin de paragraphe : littéraux + 2x\\line + 2k-2) et
+    // plafond == réel maximal (2k, résidus et marqueurs à leur
+    // maximum). Toute divergence de tokenisation (destinations,
+    // \\uN, \\bin, groupes) fait échouer le test.
+    private static (long Lit, long Par, long Line, long Residus, long Ls, long Pn)
+        ReferenceRtf(string rtf)
+    {
+        long lit = 0, par = 0, line = 0, residus = 0, ls = 0, pn = 0;
+        var pile = new System.Collections.Generic.List<(bool Ignore, int Uc, bool Vu, bool Pn, bool Lt)>
+            { (false, 1, false, false, false) };
+        string[] destinations =
+        {
+            "fonttbl", "colortbl", "stylesheet", "info", "pict", "object",
+            "objdata", "objclass", "header", "headerl", "headerr", "headerf",
+            "footer", "footerl", "footerr", "footerf", "footnote",
+            "annotation", "atnauthor", "themedata", "colorschememapping",
+            "latentstyles", "listtable", "listoverridetable", "rsidtbl",
+            "generator", "filetbl", "revtbl", "datastore", "xmlnstbl",
+            "fldinst", "datafield", "formfield", "shpinst", "shptxt",
+            "shppict", "nonshppict", "do", "background", "mmathPr",
+            "pgptbl", "protusertbl", "wgrffmtfilter", "blipuid", "picprop",
+            "bkmkstart", "bkmkend", "xe", "tc", "rx", "keywords", "subject",
+            "title", "author", "operator", "company", "category", "comment",
+            "doccomm", "hlinkbase"
+        };
+        bool EstHexRef(char ch) => ch is >= '0' and <= '9' or >= 'a' and <= 'f' or >= 'A' and <= 'F';
+        int i = 0;
+        while (i < rtf.Length)
+        {
+            var (ignore, uc, vu, pnGroupe, ltGroupe) = pile[pile.Count - 1];
+            char c = rtf[i];
+            if (c == '{') { pile.Add((ignore, uc, false, pnGroupe, ltGroupe)); i++; continue; }
+            if (c == '}')
+            {
+                if (pile.Count > 1) pile.RemoveAt(pile.Count - 1);
+                i++; continue;
+            }
+            if (c != '\\')
+            {
+                pile[pile.Count - 1] = (ignore, uc, true, pnGroupe, ltGroupe);
+                if (!ignore && c != '\r' && c != '\n')
+                {
+                    if (ltGroupe) residus++;
+                    else { lit++; if (pnGroupe) pn++; }
+                }
+                i++; continue;
+            }
+            if (i + 3 < rtf.Length && rtf[i + 1] == '\''
+                && EstHexRef(rtf[i + 2]) && EstHexRef(rtf[i + 3]))
+            {
+                pile[pile.Count - 1] = (ignore, uc, true, pnGroupe, ltGroupe);
+                if (!ignore)
+                {
+                    if (ltGroupe) residus++;
+                    else { lit++; if (pnGroupe) pn++; }
+                }
+                i += 4; continue;
+            }
+            if (i + 1 >= rtf.Length) break;
+            char suiv = rtf[i + 1];
+            if (!char.IsLetter(suiv))
+            {
+                if (!vu && suiv == '*') ignore = true;
+                else if (!ignore && suiv is '~' or '_' or '\\' or '{' or '}')
+                {
+                    if (ltGroupe) residus++;
+                    else { lit++; if (pnGroupe) pn++; }
+                }
+                else if (!ignore && suiv == '-') residus++;
+                pile[pile.Count - 1] = (ignore, uc, true, pnGroupe, ltGroupe);
+                i += 2; continue;
+            }
+            int j = i + 1;
+            while (j < rtf.Length && char.IsLetter(rtf[j])) j++;
+            string mot = rtf.Substring(i + 1, j - i - 1);
+            int k = j;
+            bool negatif = k < rtf.Length && rtf[k] == '-';
+            if (negatif) k++;
+            long param = 0;
+            bool aParam = false;
+            while (k < rtf.Length && char.IsDigit(rtf[k]))
+            {
+                param = param * 10 + (rtf[k] - '0');
+                aParam = true;
+                k++;
+            }
+            if (negatif) param = -param;
+            if (k < rtf.Length && rtf[k] == ' ') k++;
+            i = k;
+            if (!vu)
+            {
+                vu = true;
+                if (System.Array.IndexOf(destinations, mot) >= 0) ignore = true;
+                else if (mot is "pntextb" or "pntexta") pnGroupe = true;
+                else if (mot == "listtext") ltGroupe = true;
+            }
+            pile[pile.Count - 1] = (ignore, uc, vu, pnGroupe, ltGroupe);
+            if (mot == "bin" && aParam)
+            {
+                long reste = param;
+                while (reste > 0 && i < rtf.Length) { i++; reste--; }
+                continue;
+            }
+            if (ignore) continue;
+            if (ltGroupe)
+            {
+                if (mot == "tab") residus++;
+                if (mot != "u" && mot != "uc") continue;
+            }
+            switch (mot)
+            {
+                case "par": par++; break;
+                case "line": line++; break;
+                case "tab": residus += 1; break;
+                case "cell": case "row": case "sect":
+                case "page": case "column": residus += 2; break;
+                case "ls": ls++; break;
+                case "uc" when aParam:
+                    pile[pile.Count - 1] = (ignore,
+                        (int)System.Math.Min(System.Math.Max(param, 0), 10), vu, pnGroupe, ltGroupe);
+                    break;
+                case "u" when aParam:
+                    if (ltGroupe) residus++;
+                    else { lit++; if (pnGroupe) pn++; }
+                    int sauts = pile[pile.Count - 1].Uc;
+                    while (sauts > 0 && i < rtf.Length)
+                    {
+                        if (rtf[i] == '\\' && i + 3 < rtf.Length && rtf[i + 1] == '\''
+                            && EstHexRef(rtf[i + 2]) && EstHexRef(rtf[i + 3]))
+                        { i += 4; sauts--; }
+                        else if (rtf[i] != '\\' && rtf[i] != '{' && rtf[i] != '}')
+                        { i++; sauts--; }
+                        else break;
+                    }
+                    break;
+            }
+        }
+        return (lit, par, line, residus, ls, pn);
+    }
+
+    public static void Test_EstimationBornes_ParseurReference()
+    {
+        string[] fragments =
+        {
+            "abc", "\\par ", "\\line ", "\\'e9", "\\u233?", "{\\b gras}",
+            "{\\fonttbl{\\f0 Arial;}}", "{\\*\\bkmkstart x}",
+            "{\\pict\\pngblip 89504e47}", "\\tab ", "\\- ",
+            "{\\field{\\*\\fldinst HYPERLINK \"x\"}{\\fldrslt lien}}",
+            "\\ls1 ", "{\\pntextb 1.}", "\\pard ", "\\cell ",
+            "{\\listtext\\pard 1.\\tab}", "{\\listtext\\par\\par x}",
+            "{\\b\\i a\\par b}", "\\~", "\\u8364?", "{\\pict\\bin4 ab}cd}",
+            "\\sect ", "\\row ", "x", "\\par\\par", "{\\*\\generator Test;}"
+        };
+        var rnd = new System.Random(20261206);
+        for (int cas = 0; cas < 300; cas++)
+        {
+            var sb = new System.Text.StringBuilder("{\\rtf1\\ansi\\deff0 ");
+            int nb = rnd.Next(1, 25);
+            for (int f = 0; f < nb; f++)
+                sb.Append(fragments[rnd.Next(fragments.Length)]);
+            sb.Append('}');
+            string rtf = sb.ToString();
+            (long lit, long par, long line, long residus, long ls, long pn)
+                = ReferenceRtf(rtf);
+            long reelMin = lit + 2 * line + (par <= 1 ? 0 : 2 * par - 2);
+            long reelMax = lit + 2 * line + 2 * par + residus
+                + ls * ls / 2000 + 16 * ls + pn * ls;
+            (long borne, long plafondU) = PastePolicy.EstimerTexteRtfBornes(
+                rtf, PastePolicy.MaxTextChars);
+            Cadre.VerifierEgal(reelMin, borne,
+                $"Référence cas {cas} : borne == réel minimal [{rtf}]");
+            Cadre.VerifierEgal(reelMax, plafondU,
+                $"Référence cas {cas} : plafond == réel maximal [{rtf}]");
+            Cadre.Verifier(borne <= reelMin && reelMax <= plafondU,
+                $"Référence cas {cas} : bornes encadrent le réel");
+        }
     }
 }

@@ -353,6 +353,41 @@ public class RichTextBoxCustom : Control
             new PropertyMetadata(false));
 
     /// <summary>
+    /// Plafond du texte inséré par un collage/dépôt dans
+    /// l'éditeur (caractères du texte résultant mesuré par
+    /// TextRange.Text, retours de paragraphe \r\n inclus) :
+    /// au-delà, le collage est refusé en entier
+    /// (PasteRefused GlobalLimit) — avant insertion quand la
+    /// borne inférieure le prouve, sinon après mesure du
+    /// contenu dans un document détaché, sinon (dernier
+    /// filet) annulé après insertion par la mesure différée.
+    /// Défaut : 10 000 000, le plafond de sécurité de la
+    /// librairie ; la valeur est coercée dans
+    /// [0, 10 000 000] : on peut resserrer le plafond, jamais
+    /// relever le plafond de sécurité (insérer plus de 10M de
+    /// caractères formate des minutes dans le PTS natif,
+    /// SEC-40). 0 refuse tout collage insérant du texte. Ne
+    /// concerne ni la frappe ni la propriété Document
+    /// (contenu de confiance construit par l'hôte), ni les
+    /// champs plain imbriqués dans un Document externe (leur
+    /// MaxLength et le plafond global les gouvernent).
+    /// </summary>
+    public static readonly DependencyProperty MaxPasteTextCharsProperty =
+        DependencyProperty.Register(
+            nameof(MaxPasteTextChars),
+            typeof(int),
+            typeof(RichTextBoxCustom),
+            new FrameworkPropertyMetadata(
+                PastePolicy.MaxTextChars,
+                FrameworkPropertyMetadataOptions.None,
+                null,
+                CoerceMaxPasteTextChars));
+
+    private static object CoerceMaxPasteTextChars(
+        DependencyObject d, object baseValue)
+        => PastePolicy.PlafondTexteBorne((int)baseValue);
+
+    /// <summary>
     /// Langue des textes du contrôle (infobulles de la barre
     /// d'outils, barre de statut, correcteur orthographique) :
     /// une étiquette BCP 47 ("fr-FR", "en-US", "de-DE",
@@ -941,6 +976,15 @@ public class RichTextBoxCustom : Control
     {
         get => (bool)GetValue(AllowXamlPasteProperty);
         set => SetValue(AllowXamlPasteProperty, value);
+    }
+
+    /// <summary>Plafond du texte inséré par un collage/dépôt, en caractères (voir MaxPasteTextCharsProperty).</summary>
+    [Category("Comportement")]
+    [Description("Plafond du texte inséré par un collage ou un dépôt, en caractères mesurés par TextRange.Text (défaut 10 000 000, coercé dans [0, 10 000 000] : resserrable, jamais relevable). Au-delà, le collage est refusé en entier (PasteRefused GlobalLimit).")]
+    public int MaxPasteTextChars
+    {
+        get => (int)GetValue(MaxPasteTextCharsProperty);
+        set => SetValue(MaxPasteTextCharsProperty, value);
     }
 
     /// <summary>Langue des textes du contrôle (infobulles de la barre d'outils, barre de statut, correcteur orthographique) : une étiquette BCP 47 ("fr-FR", "en-US", "de-DE", "es-ES"...).</summary>
@@ -2816,26 +2860,54 @@ public class RichTextBoxCustom : Control
     private void MettreAJourCarteBords(
         TextChange changement, List<(int Symbole, int Delta)> bordsAjoutes)
     {
-        List<(int Symbole, int Delta)> bords = _carteBords!;
         int i0 = PremierBordDepuis(changement.Offset);
         int i1 = PremierBordDepuis(changement.Offset + changement.RemovedLength);
-        int decalage = changement.AddedLength - changement.RemovedLength;
+        _totalSymbolesCache = FusionnerBordsCarte(
+            _carteBords!, _carteBordsPrefixe, i0, i1,
+            changement.Offset, changement.RemovedLength,
+            changement.AddedLength, bordsAjoutes, _totalSymbolesCache);
+    }
+
+    // Fusion pure des bords d'un splice vérifié (SEC-40
+    // A2/B, 2026-12-06) : retire les bords [i0, i1), décale
+    // les suivants, insère les bords ajoutés en UN
+    // InsertRange par liste, recalcule les sommes préfixes
+    // depuis i0. Rend le nouveau total de symboles. L'ancien
+    // code insérait les bords ajoutés un par un à i0 :
+    // chaque Insert déplace toute la queue déjà insérée,
+    // soit O(N²/2) déplacements pour N bords ajoutés —
+    // 2 000 000 de bords (500 000 paragraphes collés, le
+    // RTF \par-lourd de SEC-40 A2) = ~2×10^12 déplacements
+    // par liste, des minutes de gel dans notre propre
+    // TextChanged avant même le formatage natif. Ici :
+    // O(N + queue), un seul déplacement de queue par liste.
+    // Fonction pure (listes et entiers), testée en console
+    // à 2 000 000 de bords.
+    internal static int FusionnerBordsCarte(
+        List<(int Symbole, int Delta)> bords, List<int> prefixe,
+        int i0, int i1, int offset, int supprimes, int ajoutes,
+        List<(int Symbole, int Delta)> bordsAjoutes, int totalSymboles)
+    {
+        int decalage = ajoutes - supprimes;
         bords.RemoveRange(i0, i1 - i0);
-        _carteBordsPrefixe.RemoveRange(i0, i1 - i0);
+        prefixe.RemoveRange(i0, i1 - i0);
         for (int i = i0; i < bords.Count; i++)
             bords[i] = (bords[i].Symbole + decalage, bords[i].Delta);
-        for (int k = bordsAjoutes.Count - 1; k >= 0; k--)
+        if (bordsAjoutes.Count > 0)
         {
-            bords.Insert(i0, (changement.Offset + bordsAjoutes[k].Symbole, bordsAjoutes[k].Delta));
-            _carteBordsPrefixe.Insert(i0, 0);
+            var transformes = new List<(int Symbole, int Delta)>(bordsAjoutes.Count);
+            foreach ((int symbole, int delta) in bordsAjoutes)
+                transformes.Add((offset + symbole, delta));
+            bords.InsertRange(i0, transformes);
+            prefixe.InsertRange(i0, new int[bordsAjoutes.Count]);
         }
-        int somme = i0 > 0 ? _carteBordsPrefixe[i0 - 1] : 0;
+        int somme = i0 > 0 ? prefixe[i0 - 1] : 0;
         for (int i = i0; i < bords.Count; i++)
         {
             somme += bords[i].Delta;
-            _carteBordsPrefixe[i] = somme;
+            prefixe[i] = somme;
         }
-        _totalSymbolesCache += decalage;
+        return totalSymboles + decalage;
     }
 
     // Caractères d'un contexte non-texte en marche avant :
@@ -6438,6 +6510,16 @@ public class RichTextBoxCustom : Control
     {
         internal const int MaxTextChars = 10_000_000;
         internal const int MaxRtfChars = 20_000_000;
+
+        /// <summary>
+        /// Plafond de texte d'instance borné (MaxPasteTextChars,
+        /// SEC-40 2026-12-06) : coercé dans [0, MaxTextChars].
+        /// Le plafond de sécurité de la librairie ne se relève
+        /// pas ; un hôte peut seulement resserrer. Fonction
+        /// pure, testée en console.
+        /// </summary>
+        internal static int PlafondTexteBorne(int valeur)
+            => valeur < 0 ? 0 : valeur > MaxTextChars ? MaxTextChars : valeur;
         internal const long MaxImagePixels = 16_000_000;
         internal const int MaxXamlChars = 20_000_000;
 
@@ -7102,28 +7184,80 @@ public class RichTextBoxCustom : Control
         }
 
         /// <summary>
-        /// Borne inférieure du texte qu'un RTF insérera
-        /// (SEC-40, 2026-12-06) : compte seulement les
-        /// caractères qui produisent à coup sûr du texte
-        /// document (littéraux hors destinations non-texte,
-        /// \'xx, \uN sans leurs caractères de repli,
-        /// symboles \~ \_ \\ \{ \}). Les sauts (\par, \line,
-        /// \tab...) valent 0 : le texte réel mesuré par
-        /// TextRange.Text (qui compte \r\n par fin de
-        /// paragraphe) est donc toujours >= la borne. Un
-        /// collage dont la borne dépasse MaxTextChars est
+        /// Bornes du texte qu'un RTF insérera (SEC-40,
+        /// 2026-12-06 ; resserrement \par/\line et plafond
+        /// d'estimation le même jour, phases A2/B). La
+        /// quantité mesurée par la mesure différée est
+        /// TextRange.Text.Length du document entier
+        /// (LongueurTexteCible, sans le retrait du \r\n
+        /// final que LireTexteDocument applique à la
+        /// propriété Text) : chaque fin de paragraphe y
+        /// vaut \r\n (2 caractères, modèle du splice
+        /// CharsContexteAvant, prouvé TXT-08) et chaque
+        /// LineBreak aussi.
+        ///
+        /// Borne (inférieure, le réel est toujours >=) :
+        /// littéraux hors destinations non-texte, \'xx,
+        /// \uN sans leurs caractères de repli, symboles
+        /// \~ \_ \\ \{ \}, plus les sauts prouvés :
+        /// \line = 2 (un LineBreak inline ne fusionne
+        /// jamais à l'insertion) et \par = 2k-2 pour k
+        /// \par hors destinations ignorées. Preuve \par :
+        /// le fragment compte k+1 segments ; inséré au
+        /// curseur, le premier segment fusionne avec le
+        /// paragraphe du curseur et le dernier avec la
+        /// suite, donc les fins de paragraphe du document
+        /// augmentent d'exactement k (2k caractères), sauf
+        /// au plus une fin perdue si le convertisseur
+        /// abandonne le segment final vide ou si la
+        /// sélection remplacée couvrait une fin de
+        /// paragraphe (2k-2) ; les \par consécutifs
+        /// (paragraphes vides) comptent chacun, le \par
+        /// final est couvert par le -2, \pard ne compte
+        /// pas (pas de saut), et les \par des destinations
+        /// sautées par le convertisseur (\* et la liste
+        /// EstDestinationNonTexte, héritées par les groupes
+        /// imbriqués) sont exclus comme les littéraux.
+        /// Un collage dont la borne dépasse le plafond est
         /// refusé AVANT insertion : insérer d'abord un
         /// document de plus de 10M de caractères gelait
         /// l'application des minutes dans le formatage
-        /// natif PTS (déclenché par la machinerie du curseur
-        /// et les passes de mise en page) avant que la
-        /// mesure différée puisse annuler. Sortie anticipée
-        /// dès que le plafond est dépassé. Fonction pure,
-        /// testée en console.
+        /// natif PTS (la machinerie du curseur formate
+        /// jusqu'au curseur) avant que la mesure différée
+        /// puisse annuler.
+        ///
+        /// Plafond (supérieure, le réel est toujours ≤,
+        /// producteurs énumérés) : borne + 2 (le -2 des
+        /// \par) + les producteurs non comptés dans la
+        /// borne à leur maximum : \- (trait d'union
+        /// optionnel, 1), \tab (1), \cell/\row/\sect/
+        /// \page/\column (2 chacun : séparateur et fin
+        /// de paragraphe possibles), marqueurs de liste
+        /// (par paragraphe \ls : numéro généré ≤ 16
+        /// caractères, plus le terme quadratique des
+        /// numérotations romaines N²/2000 pour N items —
+        /// le M romain répété est le format le plus long)
+        /// et texte \pntextb/\pntexta répété par item.
+        /// Quand le plafond dépasse le plafond de texte,
+        /// le réel peut le dépasser : l'appelant mesure
+        /// alors le contenu dans un document détaché
+        /// (aucun formatage) avant toute insertion.
+        /// Sortie anticipée dès que la borne dépasse le
+        /// plafond (le plafond d'estimation vaut alors la
+        /// borne). Fonction pure, testée en console
+        /// (bornes contre un parseur de référence).
         /// </summary>
-        internal static long EstimerTexteRtfBorneInferieure(string rtf, long plafond)
+        internal static (long Borne, long Plafond) EstimerTexteRtfBornes(
+            string rtf, long plafond)
         {
             long compte = 0;
+            long nbPar = 0;
+            long nbLine = 0;
+            long residus = 0;
+            long nbLs = 0;
+            long pnTexteChars = 0;
+            long BorneCourante() => compte + 2 * nbLine
+                + (nbPar <= 1 ? 0 : 2 * nbPar - 2);
             var pile = new System.Collections.Generic.List<GroupeEstimation>
             {
                 new GroupeEstimation()
@@ -7138,7 +7272,9 @@ public class RichTextBoxCustom : Control
                     pile.Add(new GroupeEstimation
                     {
                         Ignore = courant.Ignore,
-                        Uc = courant.Uc
+                        Uc = courant.Uc,
+                        PnTexte = courant.PnTexte,
+                        ListeTexte = courant.ListeTexte
                     });
                     i++;
                     continue;
@@ -7156,8 +7292,14 @@ public class RichTextBoxCustom : Control
                     {
                         if (!courant.Ignore)
                         {
-                            compte++;
-                            if (compte > plafond) return compte;
+                            if (courant.ListeTexte) residus++;
+                            else
+                            {
+                                compte++;
+                                if (courant.PnTexte) pnTexteChars++;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
                         }
                         courant.PremierJetonVu = true;
                         i += 4;
@@ -7178,8 +7320,21 @@ public class RichTextBoxCustom : Control
                                 || suivant == '\\' || suivant == '{'
                                 || suivant == '}'))
                         {
-                            compte++;
-                            if (compte > plafond) return compte;
+                            if (courant.ListeTexte) residus++;
+                            else
+                            {
+                                compte++;
+                                if (courant.PnTexte) pnTexteChars++;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
+                        }
+                        else if (!courant.Ignore && suivant == '-')
+                        {
+                            // \- : trait d'union optionnel —
+                            // au plus un caractère (U+00AD),
+                            // compté au plafond seulement.
+                            residus++;
                         }
                         courant.PremierJetonVu = true;
                         i += 2;
@@ -7212,6 +7367,10 @@ public class RichTextBoxCustom : Control
                     {
                         courant.PremierJetonVu = true;
                         if (EstDestinationNonTexte(mot)) courant.Ignore = true;
+                        else if (mot == "pntextb" || mot == "pntexta")
+                            courant.PnTexte = true;
+                        else if (mot == "listtext")
+                            courant.ListeTexte = true;
                     }
                     if (mot == "bin" && aParametre)
                     {
@@ -7226,14 +7385,44 @@ public class RichTextBoxCustom : Control
                         continue;
                     }
                     if (courant.Ignore) continue;
-                    if (mot == "uc" && aParametre)
+                    if (courant.ListeTexte)
+                    {
+                        // Marqueur : seule la tabulation du
+                        // marqueur produit un caractère réel.
+                        if (mot == "tab") residus++;
+                        if (mot != "u" && mot != "uc") continue;
+                    }
+                    if (mot == "par")
+                    {
+                        nbPar++;
+                        long b = BorneCourante();
+                        if (b > plafond) return (b, b);
+                    }
+                    else if (mot == "line")
+                    {
+                        nbLine++;
+                        long b = BorneCourante();
+                        if (b > plafond) return (b, b);
+                    }
+                    else if (mot == "tab") residus += 1;
+                    else if (mot == "cell" || mot == "row"
+                        || mot == "sect" || mot == "page"
+                        || mot == "column") residus += 2;
+                    else if (mot == "ls") nbLs++;
+                    else if (mot == "uc" && aParametre)
                     {
                         courant.Uc = (int)Math.Min(Math.Max(parametre, 0), 10);
                     }
                     else if (mot == "u" && aParametre)
                     {
-                        compte++;
-                        if (compte > plafond) return compte;
+                        if (courant.ListeTexte) residus++;
+                        else
+                        {
+                            compte++;
+                            if (courant.PnTexte) pnTexteChars++;
+                            long b = BorneCourante();
+                            if (b > plafond) return (b, b);
+                        }
                         int sauts = courant.Uc;
                         while (sauts > 0 && i < rtf.Length)
                         {
@@ -7263,19 +7452,45 @@ public class RichTextBoxCustom : Control
                 courant.PremierJetonVu = true;
                 if (!courant.Ignore && c != '\r' && c != '\n')
                 {
-                    compte++;
-                    if (compte > plafond) return compte;
+                    if (courant.ListeTexte) residus++;
+                    else
+                    {
+                        compte++;
+                        if (courant.PnTexte) pnTexteChars++;
+                        long b = BorneCourante();
+                        if (b > plafond) return (b, b);
+                    }
                 }
                 i++;
             }
-            return compte;
+            long borne = BorneCourante();
+            long plafondU = borne + (nbPar > 0 ? 2 : 0) + residus
+                + nbLs * nbLs / 2000 + 16 * nbLs
+                + pnTexteChars * nbLs;
+            return (borne, plafondU);
         }
+
+        /// <summary>
+        /// Borne inférieure seule (voir EstimerTexteRtfBornes).
+        /// </summary>
+        internal static long EstimerTexteRtfBorneInferieure(string rtf, long plafond)
+            => EstimerTexteRtfBornes(rtf, plafond).Borne;
 
         private sealed class GroupeEstimation
         {
             public bool Ignore;
             public int Uc = 1;
             public bool PremierJetonVu;
+            // Groupe \pntextb/\pntexta : son texte est répété
+            // dans le marqueur de chaque item de liste (compté
+            // une fois dans la borne, répété au plafond).
+            public bool PnTexte;
+            // Groupe \listtext : texte du marqueur de
+            // l'item courant. Ses caractères comptent au
+            // plafond seulement (le marqueur réel les
+            // reprend, la source les répète par item) et
+            // \par/\line dedans ne créent aucun paragraphe.
+            public bool ListeTexte;
         }
 
         // Destinations RTF dont le contenu ne produit aucun
@@ -7308,20 +7523,54 @@ public class RichTextBoxCustom : Control
         };
 
         /// <summary>
-        /// Borne inférieure du texte qu'un XAML FlowDocument
-        /// insérera (SEC-40, 2026-12-06) : somme des
-        /// longueurs des Run (attribut Text et contenu
-        /// texte). Les blancs entre éléments, les sauts de
-        /// paragraphe et les éléments non-Run valent 0 : le
-        /// texte réel mesuré par TextRange.Text est toujours
-        /// >= la borne. XAML illisible : borne 0 (pas de
-        /// pré-refus, la mesure différée tranche). Sortie
-        /// anticipée dès que le plafond est dépassé.
+        /// Bornes du texte qu'un XAML FlowDocument insérera
+        /// (SEC-40, 2026-12-06 ; resserrement paragraphes et
+        /// plafond d'estimation le même jour). Même quantité
+        /// mesurée que le RTF : TextRange.Text.Length, fin
+        /// de paragraphe et LineBreak = 2 caractères.
+        ///
+        /// Borne : longueurs des Run (attribut Text et
+        /// contenu texte, entités décodées par le lecteur
+        /// XML comme par le lecteur XAML), plus les sauts
+        /// prouvés : LineBreak = 2 chacun (élément inline,
+        /// jamais fusionné) et Paragraph = 2k-2 pour k
+        /// éléments Paragraph (même preuve que \par : le
+        /// premier paragraphe du fragment fusionne avec
+        /// celui du curseur et le dernier avec la suite,
+        /// au plus une fin de paragraphe perdue dans les
+        /// fusions ou une sélection couvrant une fin).
+        /// Les blancs entre éléments et le texte hors Run
+        /// valent 0 dans la borne (le lecteur XAML peut
+        /// les écarter : jamais de refus à tort).
+        ///
+        /// Plafond : borne + 2 (le -2 des paragraphes) +
+        /// les producteurs non comptés à leur maximum :
+        /// marqueurs de liste (par ListItem : numéro généré
+        /// ≤ 16, plus le terme romain N²/2000), séparateurs
+        /// de cellule (2 par TableCell), \r\n des
+        /// BlockUIContainer/Figure/Floater (2), espace des
+        /// InlineUIContainer (1), marqueur AccessText (1)
+        /// et texte hors Run (longueur lue, au cas où le
+        /// lecteur XAML le conserve). XAML illisible par le
+        /// lecteur XML : borne 0 et plafond infini — pas
+        /// de pré-refus sur la borne, mais la mesure
+        /// détachée est déclenchée (le lecteur XAML peut
+        /// lire ce que le lecteur XML refuse). Sortie
+        /// anticipée dès que la borne dépasse le plafond.
         /// Fonction pure, testée en console.
         /// </summary>
-        internal static long EstimerTexteXamlBorneInferieure(string xaml, long plafond)
+        internal static (long Borne, long Plafond) EstimerTexteXamlBornes(
+            string xaml, long plafond)
         {
             long compte = 0;
+            long nbPara = 0;
+            long nbLineBreak = 0;
+            long nbItems = 0;
+            long nbCellules = 0;
+            long residus = 0;
+            long texteHorsRun = 0;
+            long BorneCourante() => compte + 2 * nbLineBreak
+                + (nbPara <= 1 ? 0 : 2 * nbPara - 2);
             try
             {
                 var reglages = new System.Xml.XmlReaderSettings
@@ -7341,15 +7590,52 @@ public class RichTextBoxCustom : Control
                     {
                         case System.Xml.XmlNodeType.Element:
                             string nom = lecteur.LocalName;
+                            // Contenu embarqué : le texte réel
+                            // d'un InlineUIContainer vaut un
+                            // espace et celui d'un
+                            // BlockUIContainer \r\n — les Run
+                            // et Paragraph qu'ils contiennent
+                            // (texte d'un Button...) ne font
+                            // pas partie du texte du document.
+                            bool embarque = pile.Contains("InlineUIContainer")
+                                || pile.Contains("BlockUIContainer");
                             if (nom == "Run")
                             {
                                 string? texte = lecteur.GetAttribute("Text");
                                 if (texte != null)
                                 {
-                                    compte += texte.Length;
-                                    if (compte > plafond) return compte;
+                                    if (embarque)
+                                    {
+                                        texteHorsRun += texte.Length;
+                                    }
+                                    else
+                                    {
+                                        compte += texte.Length;
+                                        long b = BorneCourante();
+                                        if (b > plafond) return (b, b);
+                                    }
                                 }
                             }
+                            else if (nom == "Paragraph" && !embarque)
+                            {
+                                nbPara++;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
+                            else if (nom == "LineBreak" && !embarque)
+                            {
+                                nbLineBreak++;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
+                            else if (nom == "ListItem") nbItems++;
+                            else if (nom == "TableCell") nbCellules++;
+                            else if (nom == "BlockUIContainer"
+                                || nom == "Figure" || nom == "Floater")
+                                residus += 2;
+                            else if (nom == "InlineUIContainer"
+                                || nom == "AccessText")
+                                residus += 1;
                             if (!lecteur.IsEmptyElement) pile.Add(nom);
                             break;
                         case System.Xml.XmlNodeType.EndElement:
@@ -7358,10 +7644,17 @@ public class RichTextBoxCustom : Control
                             break;
                         case System.Xml.XmlNodeType.Text:
                         case System.Xml.XmlNodeType.CDATA:
-                            if (pile.Count > 0 && pile[pile.Count - 1] == "Run")
+                            if (pile.Count > 0 && pile[pile.Count - 1] == "Run"
+                                && !pile.Contains("InlineUIContainer")
+                                && !pile.Contains("BlockUIContainer"))
                             {
                                 compte += lecteur.Value.Length;
-                                if (compte > plafond) return compte;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
+                            else
+                            {
+                                texteHorsRun += lecteur.Value.Length;
                             }
                             break;
                     }
@@ -7369,10 +7662,20 @@ public class RichTextBoxCustom : Control
             }
             catch (System.Xml.XmlException)
             {
-                return 0;
+                return (0, long.MaxValue);
             }
-            return compte;
+            long borne = BorneCourante();
+            long plafondU = borne + (nbPara > 0 ? 2 : 0)
+                + nbItems * nbItems / 2000 + 16 * nbItems
+                + 2 * nbCellules + residus + texteHorsRun;
+            return (borne, plafondU);
         }
+
+        /// <summary>
+        /// Borne inférieure seule (voir EstimerTexteXamlBornes).
+        /// </summary>
+        internal static long EstimerTexteXamlBorneInferieure(string xaml, long plafond)
+            => EstimerTexteXamlBornes(xaml, plafond).Borne;
     }
 
     // Contenu lu d'un objet de collage/dépôt : les valeurs sont
@@ -7456,36 +7759,29 @@ public class RichTextBoxCustom : Control
                 return;
             }
             string formatPrefere = PastePolicy.PreferredFormat(decision);
-            // Pré-refus sur borne inférieure (SEC-40,
-            // 2026-12-06) : un format riche dont le texte
-            // prouvé dépasse MaxTextChars est refusé avant
-            // toute insertion. Insérer d'abord (chemin natif
-            // ou manuel) puis annuler après mesure gelait
-            // l'application des minutes : la machinerie du
-            // curseur et les passes de mise en page formatent
-            // le document géant (PTS, ~15 µs/caractère à
-            // l'échelle MAX-04) avant que la mesure différée
-            // puisse trancher. La borne est inférieure (le
-            // texte réel est toujours >=) : aucun refus à
-            // tort ; les cas où la borne passe mais le réel
-            // dépasse (sauts \par comptés 0) restent tranchés
-            // par la mesure différée.
-            long borneTexte =
-                formatPrefere == DataFormats.Rtf && payload.Rtf != null
-                    ? PastePolicy.EstimerTexteRtfBorneInferieure(
-                        payload.Rtf, PastePolicy.MaxTextChars)
-                : formatPrefere == DataFormats.Xaml && payload.Xaml != null
-                    ? PastePolicy.EstimerTexteXamlBorneInferieure(
-                        payload.Xaml, PastePolicy.MaxTextChars)
-                : formatPrefere == DataFormats.XamlPackage
-                        && payload.XamlPackage != null
-                    ? EstimerTextePaquetBorneInferieure(payload.XamlPackage)
-                : 0;
-            if (borneTexte > PastePolicy.MaxTextChars)
+            // Plafond de texte d'instance avant insertion
+            // (SEC-40, 2026-12-06 ; mesure détachée phases
+            // A2/B le même jour) : borne inférieure prouvée,
+            // longueur exacte des formats texte, puis mesure
+            // dans un document détaché quand le plafond
+            // d'estimation laisse le réel possiblement
+            // au-dessus. Insérer d'abord puis annuler après
+            // mesure gelait l'application des minutes : la
+            // machinerie du curseur formate le document
+            // géant (PTS, ~15 µs/caractère à l'échelle
+            // MAX-04, coût par paragraphe dominant sur les
+            // paragraphes courts) avant que la mesure
+            // différée puisse trancher. Aucun refus à tort :
+            // borne inférieure, longueur exacte, et mesure
+            // détachée refusée seulement quand même
+            // l'insertion minimale estimée dépasse le
+            // plafond ; la mesure différée reste le filet
+            // des cas restants (édition intercalée comprise).
+            if (RefusPlafondInstance(payload, formatPrefere, out long tenteInstance))
             {
                 e.CancelCommand();
                 LeverPasteRefused(PasteRefusedReason.GlobalLimit,
-                    borneTexte, PastePolicy.MaxTextChars, e.IsDragDrop);
+                    tenteInstance, MaxPasteTextChars, e.IsDragDrop);
                 return;
             }
             if (decision.KeepBitmap && payload.Bitmap != null
@@ -7512,20 +7808,61 @@ public class RichTextBoxCustom : Control
                 // repli (XamlPackage, Xaml, RTF, texte, image)
                 // mais sans jamais relire la source.
                 e.CancelCommand();
-                // Plafond de texte (audit 2026-12-05, équipe 3) :
-                // un RTF/XAML gardé peut insérer plus de texte
-                // que le plafond de texte (20M source vs 10M
-                // texte) — mesurer et annuler si dépassé.
+                // Plafond de texte d'instance avant insertion
+                // manuelle (SEC-40 A2/B, 2026-12-06) : chaque
+                // format riche gardé est borné puis, au besoin,
+                // mesuré en détaché ; un format refusé est
+                // sauté dans la chaîne de repli, le texte
+                // (longueur exacte) reste le dernier recours.
+                // Si rien ne peut passer, refus entier avant
+                // insertion. La mesure après insertion reste
+                // le filet (audit 2026-12-05, équipe 3).
+                var formatsRefuses = new System.Collections.Generic.HashSet<string>();
+                long tenteRefus = -1;
+                foreach (string format in new[]
+                {
+                    DataFormats.XamlPackage, DataFormats.Xaml, DataFormats.Rtf
+                })
+                {
+                    bool garde = format == DataFormats.XamlPackage
+                        ? decision.KeepXamlPackage && payload.XamlPackage != null
+                        : format == DataFormats.Xaml
+                        ? decision.KeepXaml && payload.Xaml != null
+                        : decision.KeepRtf && payload.Rtf != null;
+                    if (garde && RefusPlafondInstance(payload, format, out long tenteFormat))
+                    {
+                        formatsRefuses.Add(format);
+                        if (tenteRefus < 0) tenteRefus = tenteFormat;
+                    }
+                }
+                bool richeGarde = (decision.KeepXamlPackage && payload.XamlPackage != null
+                        && !formatsRefuses.Contains(DataFormats.XamlPackage))
+                    || (decision.KeepXaml && payload.Xaml != null
+                        && !formatsRefuses.Contains(DataFormats.Xaml))
+                    || (decision.KeepRtf && payload.Rtf != null
+                        && !formatsRefuses.Contains(DataFormats.Rtf));
+                bool texteGarde = (decision.KeepUnicodeText && payload.UnicodeText != null
+                        && payload.UnicodeText.Length <= MaxPasteTextChars)
+                    || (decision.KeepText && payload.Text != null
+                        && payload.Text.Length <= MaxPasteTextChars);
+                bool imageGardee = decision.KeepBitmap && payload.Bitmap != null;
+                if (!richeGarde && !texteGarde && !imageGardee)
+                {
+                    LeverPasteRefused(PasteRefusedReason.GlobalLimit,
+                        tenteRefus, MaxPasteTextChars, e.IsDragDrop);
+                    return;
+                }
                 int avantManuel = LongueurTexteCible(cible);
                 int supprimesManuel = cible.Selection.Text.Length;
-                InsererColleAssaini(cible, payload, decision);
+                InsererColleAssaini(cible, payload, decision,
+                    formatsRefuses, MaxPasteTextChars);
                 int insereManuel = LongueurTexteCible(cible)
                     - avantManuel + supprimesManuel;
-                if (insereManuel > PastePolicy.MaxTextChars && cible.CanUndo)
+                if (insereManuel > MaxPasteTextChars && cible.CanUndo)
                 {
                     cible.Undo();
                     LeverPasteRefused(PasteRefusedReason.GlobalLimit,
-                        insereManuel, PastePolicy.MaxTextChars, e.IsDragDrop);
+                        insereManuel, MaxPasteTextChars, e.IsDragDrop);
                 }
                 return;
             }
@@ -7553,7 +7890,8 @@ public class RichTextBoxCustom : Control
             if (debut != null && fin != null)
             {
                 PlanifierClampImages(cible, debut, fin);
-                PlanifierMesureCollage(cible, avantNatif, supprimesNatif, e.IsDragDrop);
+                PlanifierMesureCollage(cible, avantNatif, supprimesNatif, e.IsDragDrop,
+                    MaxPasteTextChars);
             }
         }
         catch (Exception)
@@ -7568,12 +7906,14 @@ public class RichTextBoxCustom : Control
     private static int LongueurTexteCible(Controls.RichTextBox cible)
         => new TextRange(cible.Document.ContentStart, cible.Document.ContentEnd).Text.Length;
 
-    // Borne inférieure du texte d'un XamlPackage (SEC-40,
-    // 2026-12-06) : lit la partie /Xaml/Document.xaml du
-    // paquet déjà borné en décompression par LireCollage et
-    // applique l'estimateur XAML. Paquet illisible : borne 0
-    // (pas de pré-refus, la mesure différée tranche).
-    private static long EstimerTextePaquetBorneInferieure(byte[] paquet)
+    // Bornes du texte d'un XamlPackage (SEC-40, 2026-12-06) :
+    // lit la partie /Xaml/Document.xaml du paquet déjà borné
+    // en décompression par LireCollage et applique
+    // l'estimateur XAML. Paquet illisible : borne 0 et
+    // plafond infini (pas de pré-refus sur la borne, mais la
+    // mesure détachée est déclenchée).
+    private static (long Borne, long Plafond) EstimerTextePaquetBornes(
+        byte[] paquet, long plafond)
     {
         try
         {
@@ -7582,17 +7922,127 @@ public class RichTextBoxCustom : Control
                 System.IO.Packaging.Package.Open(
                     flux, System.IO.FileMode.Open, System.IO.FileAccess.Read);
             var uri = new Uri("/Xaml/Document.xaml", UriKind.Relative);
-            if (!package.PartExists(uri)) return 0;
+            if (!package.PartExists(uri)) return (0, long.MaxValue);
             using System.IO.Stream partie = package.GetPart(uri).GetStream();
             using var lecteur = new System.IO.StreamReader(
                 partie, System.Text.Encoding.UTF8);
             string xaml = lecteur.ReadToEnd();
-            return PastePolicy.EstimerTexteXamlBorneInferieure(
-                xaml, PastePolicy.MaxTextChars);
+            return PastePolicy.EstimerTexteXamlBornes(xaml, plafond);
         }
         catch (Exception)
         {
-            return 0;
+            return (0, long.MaxValue);
+        }
+    }
+
+    // Bornes d'un format riche de la charge assainie.
+    private static (long Borne, long Plafond) BornesFormat(
+        PastePayload payload, string format, int plafond)
+        => format == DataFormats.Rtf && payload.Rtf != null
+            ? PastePolicy.EstimerTexteRtfBornes(payload.Rtf, plafond)
+            : format == DataFormats.Xaml && payload.Xaml != null
+            ? PastePolicy.EstimerTexteXamlBornes(payload.Xaml, plafond)
+            : format == DataFormats.XamlPackage && payload.XamlPackage != null
+            ? EstimerTextePaquetBornes(payload.XamlPackage, plafond)
+            : (0, 0);
+
+    // Refus au plafond d'instance MaxPasteTextChars pour un
+    // format (SEC-40 A2/B, 2026-12-06) : longueur exacte des
+    // formats texte, borne inférieure prouvée des formats
+    // riches, puis mesure détachée quand le plafond
+    // d'estimation laisse le réel possiblement au-dessus du
+    // plafond. Vrai + taille tentée = refus entier avant
+    // insertion. Jamais de refus à tort : la mesure
+    // détachée ne refuse que si même l'insertion minimale
+    // estimée (estimation - 2) dépasse le plafond.
+    private bool RefusPlafondInstance(PastePayload payload, string format,
+        out long tente)
+    {
+        tente = -1;
+        int plafond = MaxPasteTextChars;
+        if (format == DataFormats.UnicodeText && payload.UnicodeText != null)
+        {
+            if (payload.UnicodeText.Length <= plafond) return false;
+            tente = payload.UnicodeText.Length;
+            return true;
+        }
+        if (format == DataFormats.Text && payload.Text != null)
+        {
+            if (payload.Text.Length <= plafond) return false;
+            tente = payload.Text.Length;
+            return true;
+        }
+        (long borne, long plafondU) = BornesFormat(payload, format, plafond);
+        if (borne > plafond)
+        {
+            tente = borne;
+            return true;
+        }
+        if (plafondU > plafond
+            && MesurerTexteDetache(payload, format, out long insereDetache)
+            && insereDetache - 2 > plafond)
+        {
+            tente = insereDetache;
+            return true;
+        }
+        return false;
+    }
+
+    // Mesure du texte inséré par un format riche, dans un
+    // FlowDocument détaché (SEC-40 A2/B, 2026-12-06) : le
+    // même Load que le collage natif (convertisseur RTF,
+    // lecteur XAML restrictif via paquet), mais sans
+    // TextView — le document détaché n'est jamais disposé,
+    // aucun formatage PTS n'est payé (seuls le parse et la
+    // construction du document coûtent, quelques secondes
+    // au pire sur les sources plafonnées à 20M). Rend
+    // l'insertion estimée au curseur : longueur
+    // TextRange.Text du document détaché moins 2 (le
+    // document détaché vide compte son \r\n final ;
+    // l'insertion réelle vaut cette estimation, ou 2 de
+    // moins quand la sélection remplacée couvrait une fin
+    // de paragraphe — l'appelant refuse seulement si
+    // estimation - 2 dépasse le plafond). Échec de
+    // lecture : faux (pas de pré-refus ; le chemin natif
+    // échouera ou la mesure différée tranchera).
+    private static bool MesurerTexteDetache(
+        PastePayload payload, string format, out long insereEstime)
+    {
+        insereEstime = -1;
+        try
+        {
+            var document = new FlowDocument();
+            var plage = new TextRange(
+                document.ContentStart, document.ContentEnd);
+            if (format == DataFormats.Rtf && payload.Rtf != null)
+            {
+                using var flux = new System.IO.MemoryStream(
+                    Encoding.UTF8.GetBytes(payload.Rtf));
+                plage.Load(flux, DataFormats.Rtf);
+            }
+            else if (format == DataFormats.XamlPackage
+                && payload.XamlPackage != null)
+            {
+                using var flux = new System.IO.MemoryStream(payload.XamlPackage);
+                plage.Load(flux, DataFormats.XamlPackage);
+            }
+            else if (format == DataFormats.Xaml && payload.Xaml != null)
+            {
+                System.IO.MemoryStream? paquet = CreerPaquetDepuisXaml(payload.Xaml);
+                if (paquet == null) return false;
+                using (paquet) plage.Load(paquet, DataFormats.XamlPackage);
+            }
+            else
+            {
+                return false;
+            }
+            insereEstime = new TextRange(
+                document.ContentStart, document.ContentEnd).Text.Length - 2;
+            return true;
+        }
+        catch (Exception)
+        {
+            return false;
         }
     }
 
@@ -7603,7 +8053,7 @@ public class RichTextBoxCustom : Control
     // qu'aucune frappe intercalée n'a pu créer une autre unité
     // (le dépassement reste borné par les plafonds RTF/XAML).
     private void PlanifierMesureCollage(Controls.RichTextBox cible, int avant, int supprimes,
-        bool isDragDrop)
+        bool isDragDrop, int plafondTexte)
     {
         // Désarmement si une édition s'intercale (re-vérification
         // adverse 2026-12-06) : la mesure différée Undo() la
@@ -7641,12 +8091,12 @@ public class RichTextBoxCustom : Control
                 if (changements != 1) return;
                 if (!ReferenceEquals(cible.Document, documentCapture)) return;
                 int insere = LongueurTexteCible(cible) - avant + supprimes;
-                if (insere > PastePolicy.MaxTextChars
+                if (insere > plafondTexte
                     && insere <= PastePolicy.MaxRtfChars && cible.CanUndo)
                 {
                     cible.Undo();
                     LeverPasteRefused(PasteRefusedReason.GlobalLimit,
-                        insere, PastePolicy.MaxTextChars, isDragDrop);
+                        insere, plafondTexte, isDragDrop);
                 }
             }
             catch (Exception)
@@ -7666,16 +8116,19 @@ public class RichTextBoxCustom : Control
     // dépôt) groupe l'annulation ; le curseur finit après le
     // contenu inséré, comme le collage natif.
     private static void InsererColleAssaini(
-        Controls.RichTextBox cible, PastePayload payload, PasteDecision decision)
+        Controls.RichTextBox cible, PastePayload payload, PasteDecision decision,
+        System.Collections.Generic.HashSet<string> formatsRefuses, int plafondTexte)
     {
         bool insere = false;
-        if (decision.KeepXamlPackage && payload.XamlPackage != null)
+        if (decision.KeepXamlPackage && payload.XamlPackage != null
+            && !formatsRefuses.Contains(DataFormats.XamlPackage))
         {
             insere = EssayerCharger(cible,
                 new System.IO.MemoryStream(payload.XamlPackage),
                 DataFormats.XamlPackage);
         }
-        if (!insere && decision.KeepXaml && payload.Xaml != null)
+        if (!insere && decision.KeepXaml && payload.Xaml != null
+            && !formatsRefuses.Contains(DataFormats.Xaml))
         {
             // Jamais Selection.Load(Xaml) : TextRange.Xml charge
             // avec le lecteur XAML NON restrictif
@@ -7690,7 +8143,8 @@ public class RichTextBoxCustom : Control
                 insere = EssayerCharger(cible, paquet, DataFormats.XamlPackage);
             }
         }
-        if (!insere && decision.KeepRtf && payload.Rtf != null)
+        if (!insere && decision.KeepRtf && payload.Rtf != null
+            && !formatsRefuses.Contains(DataFormats.Rtf))
         {
             // UTF-8 : StreamReader de TextRange.Load décode en
             // UTF-8, l'aller-retour rend la chaîne RTF exacte
@@ -7699,12 +8153,14 @@ public class RichTextBoxCustom : Control
                 new System.IO.MemoryStream(Encoding.UTF8.GetBytes(payload.Rtf)),
                 DataFormats.Rtf);
         }
-        if (!insere && decision.KeepUnicodeText && payload.UnicodeText != null)
+        if (!insere && decision.KeepUnicodeText && payload.UnicodeText != null
+            && payload.UnicodeText.Length <= plafondTexte)
         {
             cible.Selection.Text = payload.UnicodeText;
             insere = true;
         }
-        else if (!insere && decision.KeepText && payload.Text != null)
+        else if (!insere && decision.KeepText && payload.Text != null
+            && payload.Text.Length <= plafondTexte)
         {
             cible.Selection.Text = payload.Text;
             insere = true;
@@ -7864,7 +8320,28 @@ public class RichTextBoxCustom : Control
         if (_innerBox == null || sender != _innerBox) return;
         TextBoxBase? imbriquee = BoiteImbriquee(e.OriginalSource, _innerBox);
         if (imbriquee != null && imbriquee is not Controls.RichTextBox) return;
-        PasteDecision decision = DecisionDepot(e.Data, complet: true, out PasteInput input);
+        PasteDecision decision = DecisionDepot(e.Data, complet: true,
+            out PasteInput input, out PastePayload? payloadDepot);
+        // Plafond d'instance au dépôt (SEC-40 A2/B,
+        // 2026-12-06) : même refus avant le Drop que le
+        // Pasting appliquerait — sans lui, un déplacement
+        // interne refusé au Pasting perdrait le texte
+        // déplacé (le TextEditor efface la sélection source
+        // avant _DoPaste).
+        long tenteDepot = -1;
+        bool refusInstanceDepot = !_innerBox.IsReadOnly
+            && decision.Action != PasteAction.Reject
+            && payloadDepot != null
+            && RefusPlafondInstance(payloadDepot,
+                PastePolicy.PreferredFormat(decision), out tenteDepot);
+        if (refusInstanceDepot)
+        {
+            e.Effects = DragDropEffects.None;
+            e.Handled = true;
+            LeverPasteRefused(PasteRefusedReason.GlobalLimit,
+                tenteDepot, MaxPasteTextChars, isDragDrop: true);
+            return;
+        }
         if (_innerBox.IsReadOnly || decision.Action == PasteAction.Reject)
         {
             // Refus avant le Drop du TextEditor : il efface la
@@ -7899,27 +8376,35 @@ public class RichTextBoxCustom : Control
     // fraîche : c'est elle qui protège la sélection source
     // d'un déplacement interne refusé, sans cache périmé.
     private PasteDecision DecisionDepot(IDataObject? donnees, bool complet)
-        => DecisionDepot(donnees, complet, out _);
+        => DecisionDepot(donnees, complet, out _, out _);
 
     private PasteDecision DecisionDepot(IDataObject? donnees, bool complet,
-        out PasteInput input)
+        out PasteInput input, out PastePayload? payload)
     {
         input = default;
+        payload = null;
         if (donnees == null)
         {
             return PastePolicy.Decide(default, AllowXamlPaste);
         }
         try
         {
-            input = complet
-                ? LireCollage(donnees, AllowXamlPaste, out _)
-                : LirePresence(donnees, AllowXamlPaste);
+            if (complet)
+            {
+                input = LireCollage(donnees, AllowXamlPaste, out PastePayload charge);
+                payload = charge;
+            }
+            else
+            {
+                input = LirePresence(donnees, AllowXamlPaste);
+            }
             return PastePolicy.Decide(input, AllowXamlPaste);
         }
         catch (Exception)
         {
             // Échec fermé : dépôt refusé (curseur « interdit »).
             input = default;
+            payload = null;
             return PastePolicy.Decide(default, AllowXamlPaste);
         }
     }

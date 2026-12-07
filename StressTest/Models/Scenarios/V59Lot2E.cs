@@ -12,6 +12,7 @@ using CustomObjectWPF.Model;
 using Controls = System.Windows.Controls;
 
 using StressTest.Models;
+using StressTest.Services;
 
 namespace StressTest.Models.Scenarios;
 
@@ -1151,22 +1152,30 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
     public override string Titre => "PasteRefused : édition intercalée survit, handler qui lève ne casse rien";
     public override string Controle => "RichTextBoxCustom, TextBoxCustom";
     public override string Description =>
-        "Re-vérification adverse 2026-12-06 + pré-refus borne inférieure (SEC-40, évidence terrain " +
-        "Samuel : gel après InnerBox_SelectionChanged — le formatage natif du document géant gelait " +
-        "l'application avant la mesure différée). A1 : RTF de 11 000 000 de 'a' (borne inférieure 11M > " +
-        "plafond texte 10M) pré-refusé avant insertion — un PasteRefused GlobalLimit, le X intercalé " +
-        "survit dans le document vide, compteurs SelectionChanged/TextChanged bornés, durée bornée. " +
-        "A2 : RTF \\par-lourd (borne 9,5M sous le plafond, texte réel ~10,5M au-dessus car TextRange.Text " +
-        "compte \\r\\n par paragraphe) + édition intercalée — mesure désarmée, collage conservé, aucun " +
-        "refus. B : même RTF \\par-lourd sans intercalation — Undo + exactement un PasteRefused " +
-        "GlobalLimit (la mesure différée attrape ce que la borne laisse passer). C : handler PasteRefused " +
-        "qui lève InvalidOperationException (TextBoxCustom sur-capacité, RichTextBox RTF \\object seul) : " +
-        "aucune exception ne sort de Paste(), contenu inchangé, handler appelé.";
+        "Re-vérification adverse 2026-12-06 + pré-refus borne inférieure + phases A2/B redimensionnées " +
+        "(SEC-40, évidences terrain Samuel : gel après InnerBox_SelectionChanged sur 11M, puis journal " +
+        "arrêté au démarrage de A2 — l'insertion de 10,5M de caractères / 500 000 paragraphes gelait " +
+        "l'application : fusion quadratique de notre carte des bords dans TextChanged, puis formatage " +
+        "PTS natif du curseur). A1 : RTF de 11 000 000 de 'a' (borne 11M > plafond 10M) pré-refusé avant " +
+        "insertion — un PasteRefused GlobalLimit, le X intercalé survit, compteurs bornés, durée bornée. " +
+        "A2/B à plafond réduit (MaxPasteTextChars = 100 000) : RTF \\par-lourd de 4 762 paragraphes " +
+        "(borne 100 000 = plafond, réel inséré 100 002 : la fenêtre borne <= plafond < réel ne vaut plus " +
+        "que 2 caractères après le resserrement \\par = 2k-2, la mesure détachée laisse passer et la " +
+        "mesure différée tranche). A2 + édition intercalée : mesure désarmée, collage conservé, aucun " +
+        "refus. B sans intercalation : Undo + exactement un PasteRefused GlobalLimit. A3 : RTF " +
+        "\\tab-lourd (borne 0, réel 110 000 tabulations) refusé par la mesure détachée avant insertion " +
+        "— aucun formatage payé. A4 : 33 000 paragraphes sous le plafond conservés, fusion de carte " +
+        "linéaire (chrono borné). C : handler PasteRefused qui lève InvalidOperationException " +
+        "(TextBoxCustom sur-capacité, RichTextBox RTF \\object seul) : aucune exception ne sort de " +
+        "Paste(), contenu inchangé, handler appelé.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(300);
-    // Nouveau scénario : coût dominant = parse RTF de 11M de
-    // caractères (deux collages), nommé par les chronos.
-    public override long SeuilLentMs => 120000;
+    // Coût dominant : formatage PTS natif des phases à
+    // plafond réduit (~100 000 caractères, ~1,5-3 s machine
+    // en forme à l'échelle MAX-04) + parse RTF de A1 (scan
+    // de borne seulement, 232 ms mesurés). Seuils par phase
+    // échelonnés par EtalonnageMachine.Facteur.
+    public override long SeuilLentMs => 90000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1185,14 +1194,35 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
         try
         {
             string rtf11M = "{\\rtf1\\ansi\\deff0 " + new string('a', 11_000_000) + "}";
-            // RTF \par-lourd : borne inférieure 9,5M (seuls les
-            // 'a' comptent, \par vaut 0 dans la borne) sous le
-            // plafond, texte réel ~10,5M (TextRange.Text compte
-            // \r\n par fin de paragraphe) au-dessus : passe le
-            // pré-refus, la mesure différée tranche.
-            string rtfPar = "{\\rtf1\\ansi\\deff0 "
+            // RTF \par-lourd à plafond réduit (A2/B, plafond
+            // d'instance 100 000) : 4 762 \par, 90 478
+            // littéraux. Borne resserrée = 90 478 + 2x4762-2
+            // = 100 000 = plafond (passe le pré-refus) ;
+            // réel inséré = 90 478 + 2x4762 = 100 002 (la
+            // fenêtre borne <= plafond < réel vaut 2
+            // caractères, le -2 des fusions de paragraphes).
+            // Le plafond d'estimation (100 002) déclenche la
+            // mesure détachée, qui laisse passer (insertion
+            // minimale estimée 100 000 <= plafond) ; la
+            // mesure différée tranche. Segment final "c" non
+            // vide : le compte ne dépend pas du sort du
+            // segment vide final du convertisseur.
+            string rtfParReduit = "{\\rtf1\\ansi\\deff0 "
                 + string.Concat(Enumerable.Repeat(
-                    new string('a', 19) + "\\par ", 500_000)) + "}";
+                    new string('a', 19) + "\\par ", 4761))
+                + new string('a', 18) + "\\par c}";
+            // RTF \tab-lourd (A3) : borne 0 (\tab compté au
+            // plafond d'estimation seulement), réel 110 000
+            // tabulations : la mesure détachée refuse avant
+            // insertion.
+            string rtfTab = "{\\rtf1\\ansi\\deff0 "
+                + string.Concat(Enumerable.Repeat("\\tab ", 110_000)) + "}";
+            // RTF carte (A4) : 33 000 paragraphes d'un 'a',
+            // réel inséré 99 000 <= plafond : conservé,
+            // ~132 000 bords de carte fusionnés en linéaire.
+            string rtfCarte = "{\\rtf1\\ansi\\deff0 "
+                + string.Concat(Enumerable.Repeat("a\\par ", 33_000)) + "}";
+            double seuilPhase = 30000 * EtalonnageMachine.Facteur;
 
             // ---- A1. Pré-refus : borne 11M > plafond, refusé
             // avant insertion (aucun formatage natif payé).
@@ -1230,33 +1260,37 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             ctx.Zone.Children.Remove(rtbA1);
             ChronoAudit("A1 pré-refus borne inférieure");
 
-            // ---- A2. Désarmement : borne sous le plafond, réel
-            // au-dessus, édition intercalée -> mesure désarmée,
-            // collage conservé, aucun refus.
+            // ---- A2. Désarmement à plafond réduit : borne
+            // = plafond, réel au-dessus de 2, mesure
+            // détachée laisse passer, édition intercalée ->
+            // mesure différée désarmée, collage conservé,
+            // aucun refus.
             var (rtbA, interneA) = await SecEAide.CreerAsync(ctx, "");
+            rtbA.MaxPasteTextChars = 100_000;
             int refusA = 0;
             int selectionsA = 0, textesA = 0;
             rtbA.PasteRefused += (_, _) => refusA++;
             interneA.SelectionChanged += (_, _) => selectionsA++;
             interneA.TextChanged += (_, _) => textesA++;
             var donneesA = new DataObject();
-            donneesA.SetData(DataFormats.Rtf, rtfPar);
+            donneesA.SetData(DataFormats.Rtf, rtfParReduit);
             await SecEAide.PoserPressePapiersAsync(ctx, donneesA);
-            ctx.Etape("SEC-40 A2 : collage RTF \\par-lourd + édition intercalée");
+            ctx.Etape("SEC-40 A2 : avant collage (plafond 100 000, RTF 4 762 paragraphes)");
             long debutA2 = chronoAudit.ElapsedMilliseconds;
             interneA.Paste();
+            ctx.Journal($"SEC-40 A2 : après collage {chronoAudit.ElapsedMilliseconds - debutA2} ms (parse + insertion + formatage curseur)");
+            ctx.Etape("SEC-40 A2 : édition intercalée");
             // Édition intercalée synchrone, avant le rappel
             // de la mesure différée.
             TxtAide.InsererFin(interneA, "X");
+            ctx.Journal($"SEC-40 A2 : après édition {chronoAudit.ElapsedMilliseconds - debutA2} ms");
             // Replié avant les pompes : SEC-40 prouve la
-            // mesure, pas le formatage natif d'un document
-            // de 10M de caractères (~165 s machine en forme,
-            // échelle MAX-04 — le coût de layout est le
-            // sujet de MAX-04, parité native). Replié, aucun
-            // formatage n'est payé ; la mesure (priorité
-            // Normal) et la lecture TextRange n'en ont pas
-            // besoin.
+            // mesure, pas le formatage de layout complet
+            // (le formatage curseur du Paste est déjà payé
+            // et journalisé ci-dessus ; à 100 000 caractères
+            // il vaut ~1,5-3 s machine en forme).
             rtbA.Visibility = Visibility.Collapsed;
+            ctx.Etape("SEC-40 A2 : mesure différée (pompes)");
             await ctx.PomperSurveilleAsync("SEC-40 A2 : pompe mesure");
             await ctx.PomperAsync();
             long dureeA2 = chronoAudit.ElapsedMilliseconds - debutA2;
@@ -1264,19 +1298,20 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             ctx.Journal($"SEC-40 A2 : refus {refusA}, SelectionChanged {selectionsA}, TextChanged {textesA}, durée {dureeA2} ms");
             Exiger(texteA.TrimEnd('\r', '\n').EndsWith("X", StringComparison.Ordinal),
                 "A2 : le X intercalé a disparu (la mesure différée a Undo() l'édition de l'utilisateur)");
-            Exiger(texteA.Length >= 10_000_000,
-                $"A2 : longueur {texteA.Length}, attendu >= 10 000 000 (collage conservé, réel au-dessus du plafond)");
+            Exiger(texteA.Length >= 100_000,
+                $"A2 : longueur {texteA.Length}, attendu >= 100 000 (collage conservé, réel 100 002 au-dessus du plafond)");
             Exiger(refusA == 0,
                 $"A2 : {refusA} PasteRefused, attendu 0 (mesure désarmée par l'édition intercalée)");
             Exiger(selectionsA <= 20 && textesA <= 20,
-                $"A2 : compteurs SelectionChanged {selectionsA} / TextChanged {textesA}, attendus bornés (<= 20, pas proportionnels aux 500 000 paragraphes)");
-            Exiger(dureeA2 < 120_000,
-                $"A2 : durée {dureeA2} ms, attendu < 120 s");
+                $"A2 : compteurs SelectionChanged {selectionsA} / TextChanged {textesA}, attendus bornés (<= 20, pas proportionnels aux 4 762 paragraphes)");
+            Exiger(dureeA2 < seuilPhase,
+                $"A2 : durée {dureeA2} ms, attendu < {seuilPhase:F0} (30000 x facteur {EtalonnageMachine.Facteur:F2} ; coût dominant : formatage PTS de 100 000 caractères)");
             ctx.Zone.Children.Remove(rtbA);
             ChronoAudit("A2 édition intercalée");
 
             // ---- B. Contrôle : sans intercalation, Undo + 1 refus.
             var (rtbB, interneB) = await SecEAide.CreerAsync(ctx, "");
+            rtbB.MaxPasteTextChars = 100_000;
             int refusB = 0;
             PasteRefusedReason raisonB = default;
             int selectionsB = 0, textesB = 0;
@@ -1284,12 +1319,14 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             interneB.SelectionChanged += (_, _) => selectionsB++;
             interneB.TextChanged += (_, _) => textesB++;
             var donneesB = new DataObject();
-            donneesB.SetData(DataFormats.Rtf, rtfPar);
+            donneesB.SetData(DataFormats.Rtf, rtfParReduit);
             await SecEAide.PoserPressePapiersAsync(ctx, donneesB);
-            ctx.Etape("SEC-40 B : collage RTF \\par-lourd sans intercalation");
+            ctx.Etape("SEC-40 B : avant collage (plafond 100 000, sans intercalation)");
             long debutB = chronoAudit.ElapsedMilliseconds;
             interneB.Paste();
+            ctx.Journal($"SEC-40 B : après collage {chronoAudit.ElapsedMilliseconds - debutB} ms");
             rtbB.Visibility = Visibility.Collapsed;
+            ctx.Etape("SEC-40 B : mesure différée (pompes)");
             await ctx.PomperSurveilleAsync("SEC-40 B : pompe mesure");
             await ctx.PomperAsync();
             long dureeB = chronoAudit.ElapsedMilliseconds - debutB;
@@ -1301,10 +1338,82 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
                 $"B : longueur {texteB.Length}, attendu document vidé par Undo");
             Exiger(selectionsB <= 20 && textesB <= 20,
                 $"B : compteurs SelectionChanged {selectionsB} / TextChanged {textesB}, attendus bornés (<= 20)");
-            Exiger(dureeB < 120_000,
-                $"B : durée {dureeB} ms, attendu < 120 s (mesure Normal avant formatage)");
+            Exiger(dureeB < seuilPhase,
+                $"B : durée {dureeB} ms, attendu < {seuilPhase:F0} (mesure Normal avant formatage de layout)");
             ctx.Zone.Children.Remove(rtbB);
             ChronoAudit("B contrôle mesure différée");
+
+            // ---- A3. Mesure détachée : borne 0 mais réel
+            // 110 000 tabulations — refusé avant insertion,
+            // aucun formatage payé (le Paste ne formate pas
+            // 110 000 caractères : durée bornée par le parse
+            // détaché).
+            var (rtbA3, interneA3) = await SecEAide.CreerAsync(ctx, "");
+            rtbA3.MaxPasteTextChars = 100_000;
+            int refusA3 = 0;
+            PasteRefusedReason raisonA3 = default;
+            int selectionsA3 = 0, textesA3 = 0;
+            rtbA3.PasteRefused += (_, e) => { refusA3++; raisonA3 = e.Reason; };
+            interneA3.SelectionChanged += (_, _) => selectionsA3++;
+            interneA3.TextChanged += (_, _) => textesA3++;
+            var donneesA3 = new DataObject();
+            donneesA3.SetData(DataFormats.Rtf, rtfTab);
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesA3);
+            ctx.Etape("SEC-40 A3 : avant collage (RTF tab-lourd, mesure détachée attendue)");
+            long debutA3 = chronoAudit.ElapsedMilliseconds;
+            interneA3.Paste();
+            ctx.Journal($"SEC-40 A3 : après collage {chronoAudit.ElapsedMilliseconds - debutA3} ms (refus détaché : parse sans formatage)");
+            await ctx.PomperSurveilleAsync("SEC-40 A3 : pompe");
+            await ctx.PomperAsync();
+            long dureeA3 = chronoAudit.ElapsedMilliseconds - debutA3;
+            string texteA3 = new TextRange(interneA3.Document.ContentStart, interneA3.Document.ContentEnd).Text;
+            ctx.Journal($"SEC-40 A3 : refus {refusA3} ({raisonA3}), SelectionChanged {selectionsA3}, TextChanged {textesA3}, longueur {texteA3.Length}, durée {dureeA3} ms");
+            Exiger(refusA3 == 1 && raisonA3 == PasteRefusedReason.GlobalLimit,
+                $"A3 : refus {refusA3} raison {raisonA3}, attendu 1 GlobalLimit (mesure détachée : \\tab -> tabulation, réel 110 000 > plafond)");
+            Exiger(texteA3.Length < 1000,
+                $"A3 : longueur {texteA3.Length}, attendu document vide (rien inséré)");
+            Exiger(selectionsA3 <= 20 && textesA3 <= 20,
+                $"A3 : compteurs SelectionChanged {selectionsA3} / TextChanged {textesA3}, attendus bornés (<= 20)");
+            Exiger(dureeA3 < seuilPhase,
+                $"A3 : durée {dureeA3} ms, attendu < {seuilPhase:F0} (parse détaché seul, aucun formatage)");
+            ctx.Zone.Children.Remove(rtbA3);
+            ChronoAudit("A3 mesure détachée");
+
+            // ---- A4. Carte linéaire : 33 000 paragraphes
+            // sous le plafond, conservés ; la fusion des
+            // ~132 000 bords du splice est linéaire (filet
+            // principal en console à 2 000 000 de bords).
+            var (rtbA4, interneA4) = await SecEAide.CreerAsync(ctx, "");
+            rtbA4.MaxPasteTextChars = 100_000;
+            int refusA4 = 0;
+            int selectionsA4 = 0, textesA4 = 0;
+            rtbA4.PasteRefused += (_, _) => refusA4++;
+            interneA4.SelectionChanged += (_, _) => selectionsA4++;
+            interneA4.TextChanged += (_, _) => textesA4++;
+            var donneesA4 = new DataObject();
+            donneesA4.SetData(DataFormats.Rtf, rtfCarte);
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesA4);
+            ctx.Etape("SEC-40 A4 : avant collage (33 000 paragraphes sous le plafond)");
+            long debutA4 = chronoAudit.ElapsedMilliseconds;
+            interneA4.Paste();
+            ctx.Journal($"SEC-40 A4 : après collage {chronoAudit.ElapsedMilliseconds - debutA4} ms (insertion + splice + formatage curseur)");
+            rtbA4.Visibility = Visibility.Collapsed;
+            ctx.Etape("SEC-40 A4 : pompes");
+            await ctx.PomperSurveilleAsync("SEC-40 A4 : pompe");
+            await ctx.PomperAsync();
+            long dureeA4 = chronoAudit.ElapsedMilliseconds - debutA4;
+            string texteA4 = new TextRange(interneA4.Document.ContentStart, interneA4.Document.ContentEnd).Text;
+            ctx.Journal($"SEC-40 A4 : refus {refusA4}, SelectionChanged {selectionsA4}, TextChanged {textesA4}, longueur {texteA4.Length}, durée {dureeA4} ms");
+            Exiger(refusA4 == 0,
+                $"A4 : {refusA4} PasteRefused, attendu 0 (réel 99 000 <= plafond)");
+            Exiger(texteA4.Length >= 99_000,
+                $"A4 : longueur {texteA4.Length}, attendu >= 99 000 (collage conservé)");
+            Exiger(selectionsA4 <= 20 && textesA4 <= 20,
+                $"A4 : compteurs SelectionChanged {selectionsA4} / TextChanged {textesA4}, attendus bornés (<= 20)");
+            Exiger(dureeA4 < seuilPhase,
+                $"A4 : durée {dureeA4} ms, attendu < {seuilPhase:F0} (coût dominant : formatage PTS de 99 000 caractères ; fusion de carte linéaire prouvée en console)");
+            ctx.Zone.Children.Remove(rtbA4);
+            ChronoAudit("A4 carte linéaire");
 
             // ---- C. Handler qui lève : Paste() ne propage rien.
             var champ = new TextBoxCustom { Width = 260, MaxLength = 5, Text = "abc" };

@@ -1,9 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de Securite.cs:480 le 2026-12-07 — adaptations : verbatim (raison publique du refus, événement PasteRefused v59).
-// Extrait de RichTextBoxCustom.cs:6324 le 2026-12-07 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
-// Extrait de RichTextBoxCustom.cs:6341 le 2026-12-07 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
-// Extrait de RichTextBoxCustom.cs:6385 le 2026-12-07 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
-// Extrait de RichTextBoxCustom.cs:6437 le 2026-12-07 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
+// Extrait de RichTextBoxCustom.cs:6396 le 2026-12-07 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
+// Extrait de RichTextBoxCustom.cs:6413 le 2026-12-07 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
+// Extrait de RichTextBoxCustom.cs:6457 le 2026-12-07 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
+// Extrait de RichTextBoxCustom.cs:6509 le 2026-12-07 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
 
 #nullable enable
 
@@ -134,6 +134,16 @@ public static class PastePolicy
     {
         public const int MaxTextChars = 10_000_000;
         public const int MaxRtfChars = 20_000_000;
+
+        /// <summary>
+        /// Plafond de texte d'instance borné (MaxPasteTextChars,
+        /// SEC-40 2026-12-06) : coercé dans [0, MaxTextChars].
+        /// Le plafond de sécurité de la librairie ne se relève
+        /// pas ; un hôte peut seulement resserrer. Fonction
+        /// pure, testée en console.
+        /// </summary>
+        public static int PlafondTexteBorne(int valeur)
+            => valeur < 0 ? 0 : valeur > MaxTextChars ? MaxTextChars : valeur;
         public const long MaxImagePixels = 16_000_000;
         public const int MaxXamlChars = 20_000_000;
 
@@ -798,28 +808,80 @@ public static class PastePolicy
         }
 
         /// <summary>
-        /// Borne inférieure du texte qu'un RTF insérera
-        /// (SEC-40, 2026-12-06) : compte seulement les
-        /// caractères qui produisent à coup sûr du texte
-        /// document (littéraux hors destinations non-texte,
-        /// \'xx, \uN sans leurs caractères de repli,
-        /// symboles \~ \_ \\ \{ \}). Les sauts (\par, \line,
-        /// \tab...) valent 0 : le texte réel mesuré par
-        /// TextRange.Text (qui compte \r\n par fin de
-        /// paragraphe) est donc toujours >= la borne. Un
-        /// collage dont la borne dépasse MaxTextChars est
+        /// Bornes du texte qu'un RTF insérera (SEC-40,
+        /// 2026-12-06 ; resserrement \par/\line et plafond
+        /// d'estimation le même jour, phases A2/B). La
+        /// quantité mesurée par la mesure différée est
+        /// TextRange.Text.Length du document entier
+        /// (LongueurTexteCible, sans le retrait du \r\n
+        /// final que LireTexteDocument applique à la
+        /// propriété Text) : chaque fin de paragraphe y
+        /// vaut \r\n (2 caractères, modèle du splice
+        /// CharsContexteAvant, prouvé TXT-08) et chaque
+        /// LineBreak aussi.
+        ///
+        /// Borne (inférieure, le réel est toujours >=) :
+        /// littéraux hors destinations non-texte, \'xx,
+        /// \uN sans leurs caractères de repli, symboles
+        /// \~ \_ \\ \{ \}, plus les sauts prouvés :
+        /// \line = 2 (un LineBreak inline ne fusionne
+        /// jamais à l'insertion) et \par = 2k-2 pour k
+        /// \par hors destinations ignorées. Preuve \par :
+        /// le fragment compte k+1 segments ; inséré au
+        /// curseur, le premier segment fusionne avec le
+        /// paragraphe du curseur et le dernier avec la
+        /// suite, donc les fins de paragraphe du document
+        /// augmentent d'exactement k (2k caractères), sauf
+        /// au plus une fin perdue si le convertisseur
+        /// abandonne le segment final vide ou si la
+        /// sélection remplacée couvrait une fin de
+        /// paragraphe (2k-2) ; les \par consécutifs
+        /// (paragraphes vides) comptent chacun, le \par
+        /// final est couvert par le -2, \pard ne compte
+        /// pas (pas de saut), et les \par des destinations
+        /// sautées par le convertisseur (\* et la liste
+        /// EstDestinationNonTexte, héritées par les groupes
+        /// imbriqués) sont exclus comme les littéraux.
+        /// Un collage dont la borne dépasse le plafond est
         /// refusé AVANT insertion : insérer d'abord un
         /// document de plus de 10M de caractères gelait
         /// l'application des minutes dans le formatage
-        /// natif PTS (déclenché par la machinerie du curseur
-        /// et les passes de mise en page) avant que la
-        /// mesure différée puisse annuler. Sortie anticipée
-        /// dès que le plafond est dépassé. Fonction pure,
-        /// testée en console.
+        /// natif PTS (la machinerie du curseur formate
+        /// jusqu'au curseur) avant que la mesure différée
+        /// puisse annuler.
+        ///
+        /// Plafond (supérieure, le réel est toujours ≤,
+        /// producteurs énumérés) : borne + 2 (le -2 des
+        /// \par) + les producteurs non comptés dans la
+        /// borne à leur maximum : \- (trait d'union
+        /// optionnel, 1), \tab (1), \cell/\row/\sect/
+        /// \page/\column (2 chacun : séparateur et fin
+        /// de paragraphe possibles), marqueurs de liste
+        /// (par paragraphe \ls : numéro généré ≤ 16
+        /// caractères, plus le terme quadratique des
+        /// numérotations romaines N²/2000 pour N items —
+        /// le M romain répété est le format le plus long)
+        /// et texte \pntextb/\pntexta répété par item.
+        /// Quand le plafond dépasse le plafond de texte,
+        /// le réel peut le dépasser : l'appelant mesure
+        /// alors le contenu dans un document détaché
+        /// (aucun formatage) avant toute insertion.
+        /// Sortie anticipée dès que la borne dépasse le
+        /// plafond (le plafond d'estimation vaut alors la
+        /// borne). Fonction pure, testée en console
+        /// (bornes contre un parseur de référence).
         /// </summary>
-        public static long EstimerTexteRtfBorneInferieure(string rtf, long plafond)
+        public static (long Borne, long Plafond) EstimerTexteRtfBornes(
+            string rtf, long plafond)
         {
             long compte = 0;
+            long nbPar = 0;
+            long nbLine = 0;
+            long residus = 0;
+            long nbLs = 0;
+            long pnTexteChars = 0;
+            long BorneCourante() => compte + 2 * nbLine
+                + (nbPar <= 1 ? 0 : 2 * nbPar - 2);
             var pile = new System.Collections.Generic.List<GroupeEstimation>
             {
                 new GroupeEstimation()
@@ -834,7 +896,9 @@ public static class PastePolicy
                     pile.Add(new GroupeEstimation
                     {
                         Ignore = courant.Ignore,
-                        Uc = courant.Uc
+                        Uc = courant.Uc,
+                        PnTexte = courant.PnTexte,
+                        ListeTexte = courant.ListeTexte
                     });
                     i++;
                     continue;
@@ -852,8 +916,14 @@ public static class PastePolicy
                     {
                         if (!courant.Ignore)
                         {
-                            compte++;
-                            if (compte > plafond) return compte;
+                            if (courant.ListeTexte) residus++;
+                            else
+                            {
+                                compte++;
+                                if (courant.PnTexte) pnTexteChars++;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
                         }
                         courant.PremierJetonVu = true;
                         i += 4;
@@ -874,8 +944,21 @@ public static class PastePolicy
                                 || suivant == '\\' || suivant == '{'
                                 || suivant == '}'))
                         {
-                            compte++;
-                            if (compte > plafond) return compte;
+                            if (courant.ListeTexte) residus++;
+                            else
+                            {
+                                compte++;
+                                if (courant.PnTexte) pnTexteChars++;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
+                        }
+                        else if (!courant.Ignore && suivant == '-')
+                        {
+                            // \- : trait d'union optionnel —
+                            // au plus un caractère (U+00AD),
+                            // compté au plafond seulement.
+                            residus++;
                         }
                         courant.PremierJetonVu = true;
                         i += 2;
@@ -908,6 +991,10 @@ public static class PastePolicy
                     {
                         courant.PremierJetonVu = true;
                         if (EstDestinationNonTexte(mot)) courant.Ignore = true;
+                        else if (mot == "pntextb" || mot == "pntexta")
+                            courant.PnTexte = true;
+                        else if (mot == "listtext")
+                            courant.ListeTexte = true;
                     }
                     if (mot == "bin" && aParametre)
                     {
@@ -922,14 +1009,44 @@ public static class PastePolicy
                         continue;
                     }
                     if (courant.Ignore) continue;
-                    if (mot == "uc" && aParametre)
+                    if (courant.ListeTexte)
+                    {
+                        // Marqueur : seule la tabulation du
+                        // marqueur produit un caractère réel.
+                        if (mot == "tab") residus++;
+                        if (mot != "u" && mot != "uc") continue;
+                    }
+                    if (mot == "par")
+                    {
+                        nbPar++;
+                        long b = BorneCourante();
+                        if (b > plafond) return (b, b);
+                    }
+                    else if (mot == "line")
+                    {
+                        nbLine++;
+                        long b = BorneCourante();
+                        if (b > plafond) return (b, b);
+                    }
+                    else if (mot == "tab") residus += 1;
+                    else if (mot == "cell" || mot == "row"
+                        || mot == "sect" || mot == "page"
+                        || mot == "column") residus += 2;
+                    else if (mot == "ls") nbLs++;
+                    else if (mot == "uc" && aParametre)
                     {
                         courant.Uc = (int)Math.Min(Math.Max(parametre, 0), 10);
                     }
                     else if (mot == "u" && aParametre)
                     {
-                        compte++;
-                        if (compte > plafond) return compte;
+                        if (courant.ListeTexte) residus++;
+                        else
+                        {
+                            compte++;
+                            if (courant.PnTexte) pnTexteChars++;
+                            long b = BorneCourante();
+                            if (b > plafond) return (b, b);
+                        }
                         int sauts = courant.Uc;
                         while (sauts > 0 && i < rtf.Length)
                         {
@@ -959,19 +1076,45 @@ public static class PastePolicy
                 courant.PremierJetonVu = true;
                 if (!courant.Ignore && c != '\r' && c != '\n')
                 {
-                    compte++;
-                    if (compte > plafond) return compte;
+                    if (courant.ListeTexte) residus++;
+                    else
+                    {
+                        compte++;
+                        if (courant.PnTexte) pnTexteChars++;
+                        long b = BorneCourante();
+                        if (b > plafond) return (b, b);
+                    }
                 }
                 i++;
             }
-            return compte;
+            long borne = BorneCourante();
+            long plafondU = borne + (nbPar > 0 ? 2 : 0) + residus
+                + nbLs * nbLs / 2000 + 16 * nbLs
+                + pnTexteChars * nbLs;
+            return (borne, plafondU);
         }
+
+        /// <summary>
+        /// Borne inférieure seule (voir EstimerTexteRtfBornes).
+        /// </summary>
+        public static long EstimerTexteRtfBorneInferieure(string rtf, long plafond)
+            => EstimerTexteRtfBornes(rtf, plafond).Borne;
 
         private sealed class GroupeEstimation
         {
             public bool Ignore;
             public int Uc = 1;
             public bool PremierJetonVu;
+            // Groupe \pntextb/\pntexta : son texte est répété
+            // dans le marqueur de chaque item de liste (compté
+            // une fois dans la borne, répété au plafond).
+            public bool PnTexte;
+            // Groupe \listtext : texte du marqueur de
+            // l'item courant. Ses caractères comptent au
+            // plafond seulement (le marqueur réel les
+            // reprend, la source les répète par item) et
+            // \par/\line dedans ne créent aucun paragraphe.
+            public bool ListeTexte;
         }
 
         // Destinations RTF dont le contenu ne produit aucun
@@ -1004,20 +1147,54 @@ public static class PastePolicy
         };
 
         /// <summary>
-        /// Borne inférieure du texte qu'un XAML FlowDocument
-        /// insérera (SEC-40, 2026-12-06) : somme des
-        /// longueurs des Run (attribut Text et contenu
-        /// texte). Les blancs entre éléments, les sauts de
-        /// paragraphe et les éléments non-Run valent 0 : le
-        /// texte réel mesuré par TextRange.Text est toujours
-        /// >= la borne. XAML illisible : borne 0 (pas de
-        /// pré-refus, la mesure différée tranche). Sortie
-        /// anticipée dès que le plafond est dépassé.
+        /// Bornes du texte qu'un XAML FlowDocument insérera
+        /// (SEC-40, 2026-12-06 ; resserrement paragraphes et
+        /// plafond d'estimation le même jour). Même quantité
+        /// mesurée que le RTF : TextRange.Text.Length, fin
+        /// de paragraphe et LineBreak = 2 caractères.
+        ///
+        /// Borne : longueurs des Run (attribut Text et
+        /// contenu texte, entités décodées par le lecteur
+        /// XML comme par le lecteur XAML), plus les sauts
+        /// prouvés : LineBreak = 2 chacun (élément inline,
+        /// jamais fusionné) et Paragraph = 2k-2 pour k
+        /// éléments Paragraph (même preuve que \par : le
+        /// premier paragraphe du fragment fusionne avec
+        /// celui du curseur et le dernier avec la suite,
+        /// au plus une fin de paragraphe perdue dans les
+        /// fusions ou une sélection couvrant une fin).
+        /// Les blancs entre éléments et le texte hors Run
+        /// valent 0 dans la borne (le lecteur XAML peut
+        /// les écarter : jamais de refus à tort).
+        ///
+        /// Plafond : borne + 2 (le -2 des paragraphes) +
+        /// les producteurs non comptés à leur maximum :
+        /// marqueurs de liste (par ListItem : numéro généré
+        /// ≤ 16, plus le terme romain N²/2000), séparateurs
+        /// de cellule (2 par TableCell), \r\n des
+        /// BlockUIContainer/Figure/Floater (2), espace des
+        /// InlineUIContainer (1), marqueur AccessText (1)
+        /// et texte hors Run (longueur lue, au cas où le
+        /// lecteur XAML le conserve). XAML illisible par le
+        /// lecteur XML : borne 0 et plafond infini — pas
+        /// de pré-refus sur la borne, mais la mesure
+        /// détachée est déclenchée (le lecteur XAML peut
+        /// lire ce que le lecteur XML refuse). Sortie
+        /// anticipée dès que la borne dépasse le plafond.
         /// Fonction pure, testée en console.
         /// </summary>
-        public static long EstimerTexteXamlBorneInferieure(string xaml, long plafond)
+        public static (long Borne, long Plafond) EstimerTexteXamlBornes(
+            string xaml, long plafond)
         {
             long compte = 0;
+            long nbPara = 0;
+            long nbLineBreak = 0;
+            long nbItems = 0;
+            long nbCellules = 0;
+            long residus = 0;
+            long texteHorsRun = 0;
+            long BorneCourante() => compte + 2 * nbLineBreak
+                + (nbPara <= 1 ? 0 : 2 * nbPara - 2);
             try
             {
                 var reglages = new System.Xml.XmlReaderSettings
@@ -1037,15 +1214,52 @@ public static class PastePolicy
                     {
                         case System.Xml.XmlNodeType.Element:
                             string nom = lecteur.LocalName;
+                            // Contenu embarqué : le texte réel
+                            // d'un InlineUIContainer vaut un
+                            // espace et celui d'un
+                            // BlockUIContainer \r\n — les Run
+                            // et Paragraph qu'ils contiennent
+                            // (texte d'un Button...) ne font
+                            // pas partie du texte du document.
+                            bool embarque = pile.Contains("InlineUIContainer")
+                                || pile.Contains("BlockUIContainer");
                             if (nom == "Run")
                             {
                                 string? texte = lecteur.GetAttribute("Text");
                                 if (texte != null)
                                 {
-                                    compte += texte.Length;
-                                    if (compte > plafond) return compte;
+                                    if (embarque)
+                                    {
+                                        texteHorsRun += texte.Length;
+                                    }
+                                    else
+                                    {
+                                        compte += texte.Length;
+                                        long b = BorneCourante();
+                                        if (b > plafond) return (b, b);
+                                    }
                                 }
                             }
+                            else if (nom == "Paragraph" && !embarque)
+                            {
+                                nbPara++;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
+                            else if (nom == "LineBreak" && !embarque)
+                            {
+                                nbLineBreak++;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
+                            else if (nom == "ListItem") nbItems++;
+                            else if (nom == "TableCell") nbCellules++;
+                            else if (nom == "BlockUIContainer"
+                                || nom == "Figure" || nom == "Floater")
+                                residus += 2;
+                            else if (nom == "InlineUIContainer"
+                                || nom == "AccessText")
+                                residus += 1;
                             if (!lecteur.IsEmptyElement) pile.Add(nom);
                             break;
                         case System.Xml.XmlNodeType.EndElement:
@@ -1054,10 +1268,17 @@ public static class PastePolicy
                             break;
                         case System.Xml.XmlNodeType.Text:
                         case System.Xml.XmlNodeType.CDATA:
-                            if (pile.Count > 0 && pile[pile.Count - 1] == "Run")
+                            if (pile.Count > 0 && pile[pile.Count - 1] == "Run"
+                                && !pile.Contains("InlineUIContainer")
+                                && !pile.Contains("BlockUIContainer"))
                             {
                                 compte += lecteur.Value.Length;
-                                if (compte > plafond) return compte;
+                                long b = BorneCourante();
+                                if (b > plafond) return (b, b);
+                            }
+                            else
+                            {
+                                texteHorsRun += lecteur.Value.Length;
                             }
                             break;
                     }
@@ -1065,8 +1286,18 @@ public static class PastePolicy
             }
             catch (System.Xml.XmlException)
             {
-                return 0;
+                return (0, long.MaxValue);
             }
-            return compte;
+            long borne = BorneCourante();
+            long plafondU = borne + (nbPara > 0 ? 2 : 0)
+                + nbItems * nbItems / 2000 + 16 * nbItems
+                + 2 * nbCellules + residus + texteHorsRun;
+            return (borne, plafondU);
         }
+
+        /// <summary>
+        /// Borne inférieure seule (voir EstimerTexteXamlBornes).
+        /// </summary>
+        public static long EstimerTexteXamlBorneInferieure(string xaml, long plafond)
+            => EstimerTexteXamlBornes(xaml, plafond).Borne;
     }

@@ -1663,10 +1663,29 @@ travail("PastePolicy.g.cs", ["System", "System.Collections.Generic", "System.IO"
       ("internal static string PreferredFormat", "public static string PreferredFormat"),
       ("internal static PasteRefusedReason RaisonRefus", "public static PasteRefusedReason RaisonRefus"),
       ("internal static long EstimerTexteRtfBorneInferieure", "public static long EstimerTexteRtfBorneInferieure"),
-      ("internal static long EstimerTexteXamlBorneInferieure", "public static long EstimerTexteXamlBorneInferieure")],
+      ("internal static long EstimerTexteXamlBorneInferieure", "public static long EstimerTexteXamlBorneInferieure"),
+      ("internal static (long Borne, long Plafond) EstimerTexteRtfBornes", "public static (long Borne, long Plafond) EstimerTexteRtfBornes"),
+      ("internal static (long Borne, long Plafond) EstimerTexteXamlBornes", "public static (long Borne, long Plafond) EstimerTexteXamlBornes"),
+      ("internal static int PlafondTexteBorne", "public static int PlafondTexteBorne")],
      None,
      "verbatim sauf visibilité (XAML refusé par défaut, plafonds "
      "texte/RTF/image/XAML, repli RTF géant -> texte brut).", 0),
+])
+
+# ==================================================================
+# 10e. RichTextBoxCustom — fusion pure de la carte des bords du
+# splice (SEC-40 A2/B, 2026-12-06 : l'insertion un-par-un était
+# quadratique sur les collages à paragraphes nombreux).
+# ==================================================================
+travail("CarteBords.g.cs", ["System", "System.Collections.Generic"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class CarteBordsExtrait\n{\n"),
+    ("methode", "RichTextBoxCustom.cs",
+     "internal static int FusionnerBordsCarte(",
+     [("internal static int FusionnerBordsCarte", "public static int FusionnerBordsCarte")],
+     None,
+     "verbatim sauf visibilité (fusion linéaire des bords du splice, SEC-40 A2/B).", 4),
+    ("texte", "}\n"),
 ])
 
 # ==================================================================
