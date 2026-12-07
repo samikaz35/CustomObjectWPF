@@ -122,14 +122,18 @@
                              dictionnaire hostile crashe l'ouverture
                              (L2A-02). -->
                         <DataTemplate x:Key="ComboBoxItemTextTemplate">
-                            <TextBlock>
-                                <TextBlock.Text>
+                            <!-- AccessText (AK-01) : mnemonic de
+                                 l'item actif liste ouverte et
+                                 affichage sans souligné, comme le
+                                 présentateur natif RecognizesAccessKey. -->
+                            <AccessText>
+                                <AccessText.Text>
                                     <MultiBinding Converter="{StaticResource ComboBoxDisplayText}">
                                         <Binding />
                                         <Binding Path="DisplayMemberPath" RelativeSource="{RelativeSource AncestorType={x:Type local:ComboBoxCustom}}"/>
                                     </MultiBinding>
-                                </TextBlock.Text>
-                            </TextBlock>
+                                </AccessText.Text>
+                            </AccessText>
                         </DataTemplate>
                     </ControlTemplate.Resources>
                     <Grid x:Name="PART_FieldGrid">

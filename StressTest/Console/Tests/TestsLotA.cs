@@ -124,6 +124,82 @@ public static class TestsLotA
         Cadre.VerifierEgal("x", normale[0], "AutoComplete : ordre préservé");
     }
 
+    // IList à Count croissant (VAL-57 famille, T5) :
+    // l'énumérateur est sans fin, seul le premier Count
+    // borne la matérialisation.
+    private sealed class ListeCountCroissantLotA : System.Collections.IList
+    {
+        public int Lectures;
+        public int Count => 3 + Lectures++;
+        public object? this[int index] { get => "item-" + index; set => throw new NotSupportedException(); }
+        public bool IsFixedSize => true;
+        public bool IsReadOnly => true;
+        public bool IsSynchronized => false;
+        public object SyncRoot => this;
+        public int Add(object? value) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Contains(object? value) => false;
+        public void CopyTo(Array array, int index) => throw new NotSupportedException();
+        public System.Collections.IEnumerator GetEnumerator()
+        {
+            int i = 0;
+            while (true) yield return "item-" + i++;
+        }
+        public int IndexOf(object? value) => -1;
+        public void Insert(int index, object? value) => throw new NotSupportedException();
+        public void Remove(object? value) => throw new NotSupportedException();
+        public void RemoveAt(int index) => throw new NotSupportedException();
+    }
+
+    // IList dont l'énumérateur refuse avant tout item mais
+    // dont l'indexeur est honnête : repli indexeur borné
+    // par le premier Count.
+    private sealed class ListeEnumerateurRefuse : System.Collections.IList
+    {
+        public int Count => 3;
+        public object? this[int index]
+        {
+            get => index is >= 0 and < 3 ? "item-" + index : throw new ArgumentOutOfRangeException(nameof(index));
+            set => throw new NotSupportedException();
+        }
+        public bool IsFixedSize => true;
+        public bool IsReadOnly => true;
+        public bool IsSynchronized => false;
+        public object SyncRoot => this;
+        public int Add(object? value) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Contains(object? value) => false;
+        public void CopyTo(Array array, int index) => throw new NotSupportedException();
+        public System.Collections.IEnumerator GetEnumerator() => throw new InvalidOperationException("énumérateur refusé (Lot A)");
+        public int IndexOf(object? value) => -1;
+        public void Insert(int index, object? value) => throw new NotSupportedException();
+        public void Remove(object? value) => throw new NotSupportedException();
+        public void RemoveAt(int index) => throw new NotSupportedException();
+    }
+
+    // VAL-57 famille (T5) : MaterialiserSourceSure lit
+    // Count une seule fois et borne l'énumération par ce
+    // premier compte ; énumérateur refusé avant tout item
+    // = repli indexeur ; échec partiel = source vide (W6).
+    public static void Test_LotA_VAL57_MaterialiserCountHostile()
+    {
+        var croissante = new ListeCountCroissantLotA();
+        var borne = AutoCompleteExtrait.MaterialiserSourceSure(croissante);
+        Cadre.VerifierEgal(3, borne.Count,
+            "VAL-57 : énumérateur sans fin borné par le premier Count (3)");
+        Cadre.VerifierEgal(1, croissante.Lectures,
+            "VAL-57 : Count lu une seule fois par matérialisation");
+        Cadre.VerifierEgal("item-2", borne[2], "VAL-57 : dernier item = premier Count - 1");
+
+        var repli = AutoCompleteExtrait.MaterialiserSourceSure(new ListeEnumerateurRefuse());
+        Cadre.VerifierEgal(3, repli.Count,
+            "VAL-57 : énumérateur refusé avant tout item -> repli indexeur (3 items)");
+        Cadre.VerifierEgal("item-1", repli[1], "VAL-57 : repli indexeur, ordre préservé");
+
+        Cadre.VerifierEgal(0, AutoCompleteExtrait.MaterialiserSourceSure(new ListeQuiLeve()).Count,
+            "VAL-57 : repli indexeur partiel (lève au 2e) -> source vide (W6, pas de partiel)");
+    }
+
     public static void Test_LotA_W7_CheminImbriqueNomLength()
     {
         var film = new FilmLotA { Nom = "Rocky", Genre = new GenreLotA { Nom = "Action" } };

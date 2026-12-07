@@ -2883,33 +2883,43 @@ public class ColorPickerCustom : Control
         // peut lever si une ressource différée consommatrice lève
         // à sa réalisation — le repli code ci-dessous doit
         // gagner, jamais une exception pendant OnApplyTemplate.
-        object? trouvee;
-        try
-        {
-            trouvee = TryFindResource("ColorPickerPresetButtonTemplate")
-                ?? _presetGrid?.TryFindResource("ColorPickerPresetButtonTemplate");
-        }
-        catch
-        {
-            trouvee = null;
-        }
+        // Sondes Contains sans trace d'abord (TPL-10,
+        // famille TagBox/ScrollViewer) : TryFindResource en
+        // premier traçait un Warning 9 à chaque instance —
+        // la clé string du dictionnaire de thème lui est
+        // invisible (SystemResources ne sert que les clés
+        // Type/ResourceKey, cause prouvée TPL-13). Ordre :
+        // marche Contains (contrôle, puis grille des
+        // pastilles dans le template), ressources du
+        // template, style de thème par clé Type, et
+        // TryFindResource gardé en dernier recours pour les
+        // portées exotiques — il ne trace alors qu'en vrai
+        // échec (repli code). Garde (balayage démarrage
+        // 2026-12-06) : une ressource différée consommatrice
+        // qui lève à sa réalisation ne doit jamais planter
+        // OnApplyTemplate.
+        object? trouvee = RessourceTraceHelper.ChercherSansTrace(this, "ColorPickerPresetButtonTemplate")
+            ?? (_presetGrid != null
+                ? RessourceTraceHelper.ChercherSansTrace(_presetGrid, "ColorPickerPresetButtonTemplate")
+                : null);
         if (trouvee == null && Template?.Resources is ResourceDictionary ressourcesTemplate
             && ressourcesTemplate.Contains("ColorPickerPresetButtonTemplate"))
         {
             trouvee = ressourcesTemplate["ColorPickerPresetButtonTemplate"];
         }
-        // Cause racine prouvée (2026-12-04, TPL-13 persistant) :
-        // SystemResources ne sert que les clés Type/ResourceKey —
-        // une clé string d'un dictionnaire de thème (Generic.xaml)
-        // est INVISIBLE à TryFindResource (source WPF
-        // SystemResources.FindResourceInternal : les clés string
-        // retournent null). La résolution multi-source ci-dessus
-        // échouait donc partout hors arbre logique, et le repli
-        // code était pris en silence. Le style de thème, lui, se
-        // résout par clé Type ; le template vit maintenant dans
-        // ses ControlTemplate.Resources, retrouvées ici — y
-        // compris avec un template consommateur.
         trouvee ??= RessourceStyleTheme("ColorPickerPresetButtonTemplate");
+        if (trouvee == null)
+        {
+            try
+            {
+                trouvee = TryFindResource("ColorPickerPresetButtonTemplate")
+                    ?? _presetGrid?.TryFindResource("ColorPickerPresetButtonTemplate");
+            }
+            catch
+            {
+                trouvee = null;
+            }
+        }
         if (trouvee is Controls.ControlTemplate ressource)
         {
             _presetButtonTemplate = ressource;

@@ -1399,6 +1399,29 @@ public class RichTextBoxCustom : Control
     // (2026-12-04, round 3). Retombé à toute édition
     // interne et à toute pose de Document étranger.
     private bool _documentTexteBrut;
+    // Le document interne appartient au contrôle (créé par
+    // SyncTextToInner, par le champ natif, ou clone d'un
+    // document hébergé ailleurs) plutôt qu'au consommateur
+    // (instance posée via Document). TXT-07 (2026-12-06) :
+    // une pose de texte différent remplace le CONTENU en
+    // place sous BeginChange/EndChange (une unité Undo,
+    // historique préservé, parité TextRange.Text natif) quand
+    // le document est le nôtre ; un document consommateur
+    // n'est jamais muté — l'instance est remplacée comme
+    // avant (parité RichTextBox.Document = : historique
+    // perdu). Vrai par défaut : avant toute pose, le document
+    // du champ interne est celui du RichTextBox natif.
+    private bool _documentInterne = true;
+    // Première synchronisation du template faite (TXT-07) :
+    // le texte posé en XAML/code avant l'application du
+    // template (« début ») est la base initiale, pas une
+    // édition — son remplacement en place ne doit pas
+    // créer d'unité Undo (1000 Undo après frappe doivent
+    // s'arrêter à « début », pas rendre « »). Toute pose
+    // différente ultérieure est une unité Undo (contrat
+    // TXT-07). Posé à la fin du premier OnApplyTemplate et
+    // à toute édition interne non synchronisée.
+    private bool _premiereSynchronisationFaite;
 
     // Cache du texte brut du champ interne (2026-12-04,
     // round 4, TXT-08/TXT-07) : LireTexteInner relisait tout
@@ -2083,6 +2106,13 @@ public class RichTextBoxCustom : Control
             _editeurBloc = null;
         }
         _positionRecherche = -1;
+        // Document étranger : plus le nôtre (TXT-07). Le clone
+        // d'un document hébergé ailleurs redevient le nôtre.
+        // Document null : aucun document consommateur, celui du
+        // champ reste le nôtre (la pose null→vide efface en
+        // place, une unité Undo).
+        bool proprieteAvant = _documentInterne;
+        _documentInterne = doc == null;
         // Le document interne change d'instance : la carte de
         // recherche pointe dans l'ancien document (audit C,
         // 2026-12-05). A invalider meme si le texte est le
@@ -2139,6 +2169,7 @@ public class RichTextBoxCustom : Control
                         try
                         {
                             _innerBox.Document = clone;
+                            _documentInterne = true;
                             documentRemplace = true;
                             SetCurrentValue(DocumentProperty, clone);
                             clonePose = true;
@@ -2150,6 +2181,9 @@ public class RichTextBoxCustom : Control
                     }
                     if (!clonePose)
                     {
+                        // Le document affiché reste l'ancien :
+                        // sa propriété ne change pas.
+                        _documentInterne = proprieteAvant;
                         SetCurrentValue(DocumentProperty, _innerBox.Document);
                         nouveauTexte = LireTexteDocument(_innerBox.Document);
                     }
@@ -2914,11 +2948,13 @@ public class RichTextBoxCustom : Control
     /// <summary>
     /// Copie Text dans le champ interne (si différent). Appelé quand
     /// Text change en code et au chargement du template. Remplace le
-    /// document : la mise en forme est perdue (c'est le contrat de
+    /// contenu : la mise en forme est perdue (c'est le contrat de
     /// Text, comme sur un TextBox) — mais seulement si le texte
     /// diffère vraiment (v57, W10) : poser le même texte, à
     /// retours de ligne près, conserve le document et son
-    /// historique Undo/Redo.
+    /// historique Undo/Redo. Une pose différente est une unité
+    /// Undo (TXT-07) : l'historique survit quand le document
+    /// appartient au contrôle.
     /// </summary>
     // Rend vrai si les compteurs ont deja ete recalcules sur
     // ce chemin (audit C, 2026-12-05 : OnTextChanged
@@ -3001,7 +3037,49 @@ public class RichTextBoxCustom : Control
             DebutRemplacementPilote(_innerBox);
             try
             {
-                _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
+                // Remplacement de CONTENU en place (TXT-07,
+                // 2026-12-06) : poser un texte différent est
+                // UNE unité Undo et l'historique survit —
+                // parité TextRange.Text natif (l'UndoManager
+                // vit sur le conteneur de texte, pas sur
+                // l'instance FlowDocument). Remplacer
+                // l'instance perdait tout l'historique (Undo
+                // après A/AB/ABC rendait « AB » au lieu de
+                // revenir dans l'historique). Document
+                // consommateur : jamais muté, l'instance est
+                // remplacée comme avant (parité
+                // RichTextBox.Document =).
+                if (_documentInterne)
+                {
+                    FlowDocument document = _innerBox.Document;
+                    // Pose initiale (TXT-07) : la première
+                    // synchronisation établit la base — elle
+                    // n'est pas enregistrée dans l'historique
+                    // (IsUndoEnabled basculé le temps du
+                    // remplacement, valeur précédente
+                    // restaurée). Les poses différentes
+                    // ultérieures restent une unité Undo
+                    // chacune, historique préservé.
+                    bool poseInitiale = !_premiereSynchronisationFaite;
+                    bool undoAvant = _innerBox.IsUndoEnabled;
+                    if (poseInitiale) _innerBox.IsUndoEnabled = false;
+                    _innerBox.BeginChange();
+                    try
+                    {
+                        document.Blocks.Clear();
+                        document.Blocks.Add(new Paragraph(new Run(texte)));
+                    }
+                    finally
+                    {
+                        _innerBox.EndChange();
+                        if (poseInitiale) _innerBox.IsUndoEnabled = undoAvant;
+                    }
+                }
+                else
+                {
+                    _innerBox.Document = new FlowDocument(new Paragraph(new Run(texte)));
+                    _documentInterne = true;
+                }
             }
             finally
             {
@@ -3151,6 +3229,10 @@ public class RichTextBoxCustom : Control
         // Édition ou mise en forme par l'utilisateur : le
         // document n'est plus le texte brut intact (2026-12-04).
         _documentTexteBrut = false;
+        // Une édition réelle établit aussi la base (TXT-07) :
+        // aucune pose externe ultérieure ne sera traitée
+        // comme pose initiale non enregistrée.
+        _premiereSynchronisationFaite = true;
 
         // Changement de mise en forme seulement (gras, couleur...) :
         // aucun caractère ajouté ni retiré, le texte est identique.
@@ -3170,6 +3252,10 @@ public class RichTextBoxCustom : Control
         if (e.Changes.Count == 0 && e.UndoAction == UndoAction.Clear)
         {
             _documentTexteBrut = false;
+            // Document posé directement sur la boîte interne
+            // par un template consommateur : instance
+            // étrangère, jamais mutée en place (TXT-07).
+            _documentInterne = false;
             _texteCache = null;
             string relu = LireTexteInner();
             _isSyncing = true;
@@ -6022,6 +6108,7 @@ public class RichTextBoxCustom : Control
             {
                 // SetCurrentValue (v56) : adopter le document du
                 // champ interne sans détruire un Binding.
+                _documentInterne = true;
                 SetCurrentValue(DocumentProperty, _innerBox.Document);
             }
             else if (!ReferenceEquals(_innerBox.Document, Document))
@@ -6044,6 +6131,7 @@ public class RichTextBoxCustom : Control
                     // préparer ; préparer ici, avant la pose.
                     if (DocumentEstGros(Document)) PreparerBarrePourGrosDocument(_innerBox, Document);
                     _innerBox.Document = Document;
+                    _documentInterne = false;
                 }
                 catch (ArgumentException)
                 {
@@ -6060,6 +6148,7 @@ public class RichTextBoxCustom : Control
                         try
                         {
                             _innerBox.Document = clone;
+                            _documentInterne = true;
                             SetCurrentValue(DocumentProperty, clone);
                             clonePose = true;
                         }
@@ -6069,7 +6158,14 @@ public class RichTextBoxCustom : Control
                         }
                     }
                     if (!clonePose)
+                    {
+                        // Clonage échoué : le document affiché
+                        // reste celui du champ interne — le
+                        // nôtre (TXT-07), ses poses de texte
+                        // remplacent le contenu en place.
+                        _documentInterne = true;
                         SetCurrentValue(DocumentProperty, _innerBox.Document);
+                    }
                 }
                 finally
                 {
@@ -6078,6 +6174,9 @@ public class RichTextBoxCustom : Control
             }
         }
         SyncTextToInner();
+        // La base initiale est établie (TXT-07) : les poses
+        // différentes suivantes sont des unités Undo.
+        _premiereSynchronisationFaite = true;
         // Restauration de la sélection sauvegardée (audit
         // 2026-12-05, équipe 3), seulement si le même document
         // est toujours affiché (SyncTextToInner a pu le
@@ -10637,7 +10736,11 @@ public class RichTextBoxCustom : Control
         // par-dessus (le natif, en bulle, donne la priorité au
         // plus profond capable).
         if (WheelScrollHelper.SourceDansDefilableInterne(
-                e.OriginalSource as DependencyObject, boite, scroll, e)) return;
+                e.OriginalSource as DependencyObject, boite, scroll, e, out bool avale))
+        {
+            if (avale) e.Handled = true;
+            return;
+        }
         // Molette sur le champ d'edition d'un bloc (v54) : le
         // tunnel passe par previewBox avant d'atteindre le TextBox
         // du bloc, donc c'est l'apercu qui defile (et e.Handled

@@ -852,6 +852,31 @@ public static class TestsComboBox
         public void RemoveAt(int index) => throw new NotSupportedException();
     }
 
+    // IList hostile VAL-57 : Count croît à chaque lecture
+    // (3, 4, 5…), énumérateur honnête (3 items), indexeur
+    // généreux. La matérialisation doit rendre 3 à chaque
+    // appel (cohérence sur le premier Count lu).
+    private sealed class ListeCountCroissant : System.Collections.IList
+    {
+        private int _lectures;
+        public int Count => 3 + _lectures++;
+        public object? this[int index] { get => "item-" + index; set => throw new NotSupportedException(); }
+        public bool IsFixedSize => true;
+        public bool IsReadOnly => true;
+        public bool IsSynchronized => false;
+        public object SyncRoot => this;
+        public int Add(object? value) => throw new NotSupportedException();
+        public void Clear() => throw new NotSupportedException();
+        public bool Contains(object? value) => false;
+        public void CopyTo(Array array, int index) => throw new NotSupportedException();
+        public System.Collections.IEnumerator GetEnumerator()
+            => new List<object?> { "item-0", "item-1", "item-2" }.GetEnumerator();
+        public int IndexOf(object? value) => -1;
+        public void Insert(int index, object? value) => throw new NotSupportedException();
+        public void Remove(object? value) => throw new NotSupportedException();
+        public void RemoveAt(int index) => throw new NotSupportedException();
+    }
+
     private sealed class SourceInfinie : System.Collections.IEnumerable
     {
         public System.Collections.IEnumerator GetEnumerator()
@@ -894,5 +919,24 @@ public static class TestsComboBox
         simInfinie.OnSelectedIndexChangedInternal(0);
         Cadre.VerifierEgal("infini-0", simInfinie.SelectedItem,
             "Source infinie : premier item sélectionnable après bornage");
+    }
+
+    // VAL-57 (2026-12-06) : trois matérialisations de la même
+    // source à Count croissant rendent toutes 3 items — avant,
+    // l'indexeur suivait le Count du moment (3, 4, 5).
+    public static void Test_Combo_MaterialisationCountHostile()
+    {
+        var source = new ListeCountCroissant();
+        for (int appel = 1; appel <= 3; appel++)
+        {
+            var sim = new ComboSyncSim();
+            sim.ChangerCollection(source);
+            sim.OnSelectedIndexChangedInternal(2);
+            Cadre.VerifierEgal("item-2", sim.SelectedItem,
+                $"Count hostile appel {appel} : 3 items matérialisés (dernier sélectionnable)");
+            sim.OnSelectedIndexChangedInternal(3);
+            Cadre.VerifierEgal(-1, sim.SelectedIndex,
+                $"Count hostile appel {appel} : index 3 absent (pas de 4e item inventé)");
+        }
     }
 }

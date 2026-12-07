@@ -3120,12 +3120,92 @@ public sealed class VieCollectionPartagee : ScenarioBase
             await ctx.PomperAsync();
             comboP3.IsDropDownOpen = true;
             await ctx.PomperAsync();
-            var listeP3 = ValAide.TrouverTous<Controls.ListBox>(comboP3).FirstOrDefault();
+            // Partie de template comme P1 (VIE-16 P3,
+            // 2026-12-06) : TrouverTous ne descend pas dans le
+            // PopupRoot — listeP3 null donnait un compte vide
+            // au journal, fausse anomalie ; la resync Loaded
+            // (SequenceCacheCoherente) re-matérialise bien la
+            // List non-INCC mutée hors arbre.
+            var listeP3 = comboP3.Template?.FindName("PART_ListBox", comboP3) as Controls.ListBox;
             ctx.Verifier(listeP3 != null && listeP3.Items.Count == 2,
                 $"P3 List mutée hors arbre : liste interne {listeP3?.Items.Count} item(s), attendu 2");
             comboP3.IsDropDownOpen = false;
             ctx.Zone.Children.Remove(comboP3);
             await ctx.PomperAsync();
+        }
+        // P3 famille (2026-12-06) : List non-INCC mutée hors
+        // arbre — resync au retour prouvée pour Segmented,
+        // SearchBox et AutoComplete (même patron que P3).
+        {
+            var sourceSeg = new List<string> { "a" };
+            var segP3 = new SegmentedControlCustom { Width = 220, ItemsSource = sourceSeg };
+            ctx.Zone.Children.Add(segP3);
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(segP3);
+            await ctx.PomperAsync();
+            sourceSeg.Add("b");
+            ctx.Zone.Children.Add(segP3);
+            await ctx.PomperAsync();
+            segP3.SelectedIndex = 1;
+            await ctx.PomperAsync();
+            ctx.Verifier(Equals(segP3.SelectedItem, "b"),
+                $"P3 Segmented List mutée hors arbre : SelectedItem [{segP3.SelectedItem}], attendu b");
+            ctx.Zone.Children.Remove(segP3);
+            await ctx.PomperAsync();
+        }
+        {
+            var sourceRech = new List<string> { "a" };
+            var rechP3 = new SearchBoxCustom { Width = 220, ItemsSource = sourceRech };
+            ctx.Zone.Children.Add(rechP3);
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(rechP3);
+            await ctx.PomperAsync();
+            sourceRech.Add("b");
+            ctx.Zone.Children.Add(rechP3);
+            await ctx.PomperAsync();
+            rechP3.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            var suggRech = rechP3.Template?.FindName("PART_SuggestionListBox", rechP3) as ListBox;
+            ctx.Verifier(suggRech != null && suggRech.Items.Count == 2,
+                $"P3 SearchBox List mutée hors arbre : {suggRech?.Items.Count} suggestions, attendu 2");
+            rechP3.IsDropDownOpen = false;
+            ctx.Zone.Children.Remove(rechP3);
+            await ctx.PomperAsync();
+        }
+        {
+            var sourceAuto = new List<string> { "a" };
+            var autoP3 = new AutoCompleteBoxCustom { Width = 220, ItemsSource = sourceAuto };
+            ctx.Zone.Children.Add(autoP3);
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(autoP3);
+            await ctx.PomperAsync();
+            sourceAuto.Add("b");
+            ctx.Zone.Children.Add(autoP3);
+            await ctx.PomperAsync();
+            autoP3.IsDropDownOpen = true;
+            await ctx.PomperAsync();
+            var suggAuto = autoP3.Template?.FindName("PART_SuggestionListBox", autoP3) as ListBox;
+            ctx.Verifier(suggAuto != null && suggAuto.Items.Count == 2,
+                $"P3 AutoComplete List mutée hors arbre : {suggAuto?.Items.Count} suggestions, attendu 2");
+            autoP3.IsDropDownOpen = false;
+            ctx.Zone.Children.Remove(autoP3);
+            await ctx.PomperAsync();
+        }
+        // P3 jamais chargé (famille TPL-10, 2026-12-06) :
+        // l'abonnement dès la pose suit les mutations d'un
+        // contrôle qui n'a jamais vu l'arbre.
+        {
+            var sourceJamais = new System.Collections.ObjectModel.ObservableCollection<string> { "a" };
+            var comboJamais = new ComboBoxCustom { Width = 220, ItemsSource = sourceJamais };
+            sourceJamais.Add("b");
+            comboJamais.SelectedIndex = 1;
+            ctx.Verifier(Equals(comboJamais.SelectedItem, "b"),
+                $"P3 ComboBox jamais chargé : SelectedItem [{comboJamais.SelectedItem}], attendu b (mutation détachée suivie)");
+            var segJamais = new SegmentedControlCustom { Width = 220, ItemsSource = sourceJamais };
+            sourceJamais.Add("c");
+            segJamais.SelectedIndex = 2;
+            ctx.Verifier(Equals(segJamais.SelectedItem, "c"),
+                $"P3 Segmented jamais chargé : SelectedItem [{segJamais.SelectedItem}], attendu c (mutation détachée suivie)");
         }
         {
             var itemA = new ItemEgalVie16 { Id = 1, Nom = "A" };

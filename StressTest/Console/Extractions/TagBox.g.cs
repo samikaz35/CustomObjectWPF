@@ -11,11 +11,11 @@
 // Extrait de TagBoxCustom.cs:1545 le 2026-12-07 — adaptations : verbatim sauf visibilité (texte de pastille plafonné).
 // Extrait de TagBoxCustom.cs:1442 le 2026-12-07 — adaptations : verbatim sauf visibilité (séparateur du candidat de collage virtuel, v59 lot 3B).
 // Extrait de TagBoxCustom.cs:1466 le 2026-12-07 — adaptations : verbatim sauf visibilité (morceaux du collage bornés avant allocation, v59 lot 3B : candidat jamais matérialisé).
-// Extrait de TagBoxCustom.cs:2096 le 2026-12-07 — adaptations : corps UI TryAddTagCore (TPL-10 : le TryAddTag public renvoie en synchrone sur le Dispatcher ; le simulateur n'a pas de Dispatcher, il extrait le corps UI) + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58). Le renvoi inter-thread est prouvé par le scénario harnais TPL-10.
-// Extrait de TagBoxCustom.cs:2236 le 2026-12-07 — adaptations : corps UI AddTagsFromTextCore (TPL-10, même principe que TryAddTag) : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages.
-// Extrait de TagBoxCustom.cs:2364 le 2026-12-07 — adaptations : corps UI RemoveTagCore (TPL-10, même principe que TryAddTag) + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
+// Extrait de TagBoxCustom.cs:2125 le 2026-12-07 — adaptations : corps UI TryAddTagCore (TPL-10 : le TryAddTag public renvoie en synchrone sur le Dispatcher ; le simulateur n'a pas de Dispatcher, il extrait le corps UI) + MiroirAjouter(tag) et RebuildTags() après l'ajout : simule le CollectionChanged réel (Tags_CollectionChanged met le miroir à jour puis RebuildTags, suspendu pendant un lot v58). Le renvoi inter-thread est prouvé par le scénario harnais TPL-10.
+// Extrait de TagBoxCustom.cs:2265 le 2026-12-07 — adaptations : corps UI AddTagsFromTextCore (TPL-10, même principe que TryAddTag) : séparateurs , ; tabulation et retours, rebuild regroupé en lot ; v59 lot 2C : plafonds par lot ; lot 3B : plages bornées avant allocation via DecouperEnPlages.
+// Extrait de TagBoxCustom.cs:2393 le 2026-12-07 — adaptations : corps UI RemoveTagCore (TPL-10, même principe que TryAddTag) + MiroirRetirer(tag) quand le retrait réussit : simule le CollectionChanged réel (v59, lot 2C).
 // Extrait de TagBoxCustom.cs:398 le 2026-12-07 — adaptations : verbatim sauf visibilité (NaN/infini/négatif -> 0, v58).
-// Extrait de TagBoxCustom.cs:3778 le 2026-12-07 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
+// Extrait de TagBoxCustom.cs:3807 le 2026-12-07 — adaptations : verbatim sauf visibilité (largeur cible stable : reste - 1 px de jeu, v58 anti-oscillation).
 // Extrait de TagBoxCustom.cs:281 le 2026-12-07 — adaptations : plafond du texte d'aide (v59, lot 3B : 256 caractères), verbatim sauf visibilité.
 // Extrait de TagBoxCustom.cs:287 le 2026-12-07 — adaptations : verbatim sauf visibilité (watermark plafonné, v59 lot 3B).
 

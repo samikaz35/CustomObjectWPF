@@ -503,6 +503,51 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         ctx.Verifier(textesImplicite.Contains("Film:Implicite"),
             $"ListBox template implicite DataType : « Film:Implicite » absent, textes [{string.Join(" | ", textesImplicite)}]");
 
+        // Portées du template implicite (VAL-60, 2026-12-06) :
+        // la sonde silencieuse doit suivre la portée native
+        // (élément → ancêtres → fenêtre → Application) — le
+        // panneau généré par ItemsPresenter n'a pas de parent
+        // logique, la remontée visuelle fait le pont.
+        async Task VerifierPorteeImplicite(string portee, ListBoxCustom listePortee, string nom)
+        {
+            await ctx.PomperAsync();
+            listePortee.Measure(new Size(300, 100));
+            listePortee.Arrange(new Rect(0, 0, 300, 100));
+            await ctx.PomperAsync();
+            List<string> textes = ValAide.TrouverTous<TextBlock>(listePortee).Select(x => x.Text).ToList();
+            ctx.Verifier(textes.Contains($"Film:{nom}"),
+                $"ListBox template implicite portée {portee} : « Film:{nom} » absent, textes [{string.Join(" | ", textes)}]");
+        }
+        var panneauImplicite = new StackPanel();
+        panneauImplicite.Resources[new DataTemplateKey(typeof(ValCategorie))] = modeleImplicite;
+        var listeAncetre = new ListBoxCustom
+        {
+            Width = 300, Height = 100,
+            ItemsSource = new List<object> { new ValCategorie { Id = 31, Nom = "Ancetre" } },
+        };
+        panneauImplicite.Children.Add(listeAncetre);
+        ctx.Zone.Children.Add(panneauImplicite);
+        await VerifierPorteeImplicite("ancêtre", listeAncetre, "Ancetre");
+        Window? fenetreImplicite = Window.GetWindow(ctx.Zone);
+        fenetreImplicite!.Resources[new DataTemplateKey(typeof(ValCategorie))] = modeleImplicite;
+        var listeFenetre = new ListBoxCustom
+        {
+            Width = 300, Height = 100,
+            ItemsSource = new List<object> { new ValCategorie { Id = 32, Nom = "Fenetre" } },
+        };
+        ctx.Zone.Children.Add(listeFenetre);
+        await VerifierPorteeImplicite("fenêtre", listeFenetre, "Fenetre");
+        fenetreImplicite.Resources.Remove(new DataTemplateKey(typeof(ValCategorie)));
+        Application.Current.Resources[new DataTemplateKey(typeof(ValCategorie))] = modeleImplicite;
+        var listeApplication = new ListBoxCustom
+        {
+            Width = 300, Height = 100,
+            ItemsSource = new List<object> { new ValCategorie { Id = 33, Nom = "Application" } },
+        };
+        ctx.Zone.Children.Add(listeApplication);
+        await VerifierPorteeImplicite("Application", listeApplication, "Application");
+        Application.Current.Resources.Remove(new DataTemplateKey(typeof(ValCategorie)));
+
         // Binding sur ItemTemplateSelector (re-vérification
         // 2026-12-06) : poser le gardé par le wrapper CLR
         // détruisait le Binding (Sel=null au départ) — le
@@ -2129,6 +2174,89 @@ public sealed class ValComboCountHostileUia : ScenarioBase
         ctx.VerifierEgal(3, liste.Items.Count, "ComboBox Count hostile : items matérialisés (premier Count)");
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
+
+        // Famille VAL-57 (T5) : la même source hostile sur
+        // Segmented et SearchBox — une seule lecture de Count
+        // borne la matérialisation (avant : Segmented suivait
+        // le Count croissant par l'indexeur, SearchBox
+        // énumérait sans borne de Count).
+        var segHostile = new SegmentedControlCustom { Width = 300, ItemsSource = new ListeCountCroissant() };
+        ctx.Zone.Children.Add(segHostile);
+        await ctx.PomperAsync();
+        var enfantsSeg = UIElementAutomationPeer.CreatePeerForElement(segHostile)?.GetChildren();
+        ctx.VerifierEgal(3, enfantsSeg?.Count ?? -1,
+            "Segmented Count hostile : segments matérialisés (premier Count)");
+        segHostile.SelectedIndex = 2;
+        await ctx.PomperAsync();
+        ctx.Verifier(Equals(segHostile.SelectedItem, "Gamma"),
+            $"Segmented Count hostile : SelectedItem [{segHostile.SelectedItem}], attendu Gamma");
+        var rechHostile = new SearchBoxCustom { Width = 300, ItemsSource = new ListeCountCroissant(), Text = "Extra" };
+        ctx.Zone.Children.Add(rechHostile);
+        await ctx.PomperAsync();
+        rechHostile.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        var suggHostile = rechHostile.Template?.FindName("PART_SuggestionListBox", rechHostile) as ListBox;
+        ctx.Verifier(suggHostile != null && suggHostile.Items.Count == 0,
+            $"SearchBox Count hostile : {suggHostile?.Items.Count} suggestions pour « Extra », attendu 0 (aucun item inventé au-delà du premier Count)");
+        rechHostile.IsDropDownOpen = false;
+
+        // Grosses collections hors ComboBox (balayage T5,
+        // 2026-12-06) : pose 50 000 + pompe bornée sur
+        // Segmented, SearchBox, AutoComplete et TagBox —
+        // matérialisation et rendu bornés, sélection
+        // fonctionnelle après.
+        var grosse = Enumerable.Range(0, 50000).Select(i => $"Item {i}").ToList();
+        var segGros = new SegmentedControlCustom { Width = 300, ItemsSource = grosse };
+        ctx.Zone.Children.Add(segGros);
+        long dureeSeg = ctx.Chronometrer("Segmented pose 50k", () => segGros.UpdateLayout());
+        await ctx.PomperAsync();
+        segGros.SelectedIndex = 2;
+        await ctx.PomperAsync();
+        ctx.Verifier(Equals(segGros.SelectedItem, "Item 2"),
+            $"Segmented 50k : SelectedItem [{segGros.SelectedItem}], attendu Item 2 (pose {dureeSeg} ms)");
+        var rechGrosse = new SearchBoxCustom { Width = 300, ItemsSource = grosse, Text = "Item 49999" };
+        ctx.Zone.Children.Add(rechGrosse);
+        await ctx.PomperAsync();
+        rechGrosse.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        var suggGrosse = rechGrosse.Template?.FindName("PART_SuggestionListBox", rechGrosse) as ListBox;
+        ctx.Verifier(suggGrosse != null && suggGrosse.Items.Count >= 1,
+            $"SearchBox 50k : {suggGrosse?.Items.Count} suggestions pour « Item 49999 », attendu >= 1");
+        rechGrosse.IsDropDownOpen = false;
+        var autoGrosse = new AutoCompleteBoxCustom { Width = 300, ItemsSource = grosse, Text = "Item 49999" };
+        ctx.Zone.Children.Add(autoGrosse);
+        await ctx.PomperAsync();
+        autoGrosse.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        var suggAutoGrosse = autoGrosse.Template?.FindName("PART_SuggestionListBox", autoGrosse) as ListBox;
+        ctx.Verifier(suggAutoGrosse != null && suggAutoGrosse.Items.Count >= 1,
+            $"AutoComplete 50k : {suggAutoGrosse?.Items.Count} suggestions pour « Item 49999 », attendu >= 1");
+        autoGrosse.IsDropDownOpen = false;
+        var tagsGros = new TagBoxCustom
+        {
+            Width = 300,
+            Tags = new System.Collections.ObjectModel.ObservableCollection<string>(grosse.Take(6000)),
+        };
+        ctx.Zone.Children.Add(tagsGros);
+        long dureeTags = ctx.Chronometrer("TagBox pose 6000 tags", () => tagsGros.UpdateLayout());
+        await ctx.PomperAsync();
+        WrapPanel? panneauGros = ValAide.Partie<WrapPanel>(tagsGros, "PART_TagsPanel");
+        int pastilles = panneauGros?.Children.OfType<Border>().Count() ?? -1;
+        ctx.Verifier(pastilles >= 1 && pastilles <= 5000,
+            $"TagBox 6000 tags : {pastilles} pastilles rendues, attendu borné <= 5000 (pose {dureeTags} ms)");
+        ctx.Journal($"Grosses collections : Segmented 50k {dureeSeg} ms, TagBox 6000 {dureeTags} ms, pastilles {pastilles}.");
+        // Ajouts directs au-delà du plafond de rendu (T5) :
+        // chaque Add ne reconstruit plus les 5 000 pastilles
+        // (avant : O(n × plafond), gel sur pose directe).
+        long dureeAjouts = ctx.Chronometrer("TagBox 2000 ajouts directs au-delà du plafond", () =>
+        {
+            for (int i = 0; i < 2000; i++) tagsGros.Tags!.Add($"Direct {i}");
+        });
+        await ctx.PomperAsync();
+        int pastillesApres = panneauGros?.Children.OfType<Border>().Count() ?? -1;
+        ctx.Verifier(pastillesApres == 5000 && tagsGros.Tags!.Count == 8000,
+            $"TagBox ajouts directs : {pastillesApres} pastilles / {tagsGros.Tags!.Count} tags, attendu 5000 / 8000 (ajouts {dureeAjouts} ms)");
+        ctx.Journal($"TagBox ajouts directs au-delà du plafond : {dureeAjouts} ms pour 2000 ajouts.");
 
         // --- UIA SetValue : le Binding TwoWay survit ---
         var source = new SourceCombo();

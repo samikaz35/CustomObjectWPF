@@ -280,6 +280,25 @@ public static class WheelScrollHelper
     }
 
     /// <summary>
+    /// Le OnMouseWheel natif de ce viewer consommerait-il en
+    /// bulle pour cet événement ? (VAL-65 A) Sources WPF
+    /// (ScrollViewer.OnMouseWheel) : dès que
+    /// HandlesMouseWheelScrolling est vrai (défaut), le natif
+    /// marque l'événement traité sans condition d'étendue —
+    /// bouts atteints et contenu tenant entièrement dans le
+    /// viewport compris. Un viewer « faux-natif » avale donc
+    /// tout Delta non nul ; seul un viewer vrai
+    /// (WheelScrollEnabled) relaie aux bouts (VAL-64).
+    /// Delta = 0 : faux (les appelants avalent déjà Delta = 0
+    /// avant l'arbitrage). scroll ou e null : faux.
+    /// </summary>
+    internal static bool PeutConsommerSens(ScrollViewer scroll, MouseWheelEventArgs e)
+    {
+        if (scroll == null || e == null) return false;
+        return e.Delta != 0;
+    }
+
+    /// <summary>
     /// Déférence tunnel aux défilables imbriqués (re-vérification
     /// adverse 2026-12-06) : vrai si la remontée de la source
     /// vers limite rencontre, avant limite, un consommateur de
@@ -308,10 +327,22 @@ public static class WheelScrollHelper
     /// Remontée bornée (10 000 pas) et protégée (non-Visual par
     /// l'arbre logique), même patron que ScrollViewerCustom.
     /// </summary>
+    // avale (VAL-65 A, 2026-12-06) : vrai quand la déférence
+    // vient d'un consommateur « faux-natif » (ScrollViewer natif
+    // ou ScrollViewerCustom à WheelScrollEnabled = false) qui
+    // ne peut plus défiler dans ce sens mais dont le
+    // OnMouseWheel natif consommerait en bulle (contenu plus
+    // grand que le viewport) : l'appelant doit alors marquer
+    // l'événement traité, sinon son propre viewer (PART_Scroll
+    // d'une liste) arbitre ensuite en tunnel et défile à la
+    // place du consommateur profond — le natif, en bulle,
+    // n'aurait jamais laissé la liste défiler. Un viewer vrai
+    // au bout relaie (doctrine VAL-64) : avale reste faux.
     internal static bool SourceDansDefilableInterne(
         DependencyObject? source, DependencyObject limite,
-        ScrollViewer? propreScroll, MouseWheelEventArgs e)
+        ScrollViewer? propreScroll, MouseWheelEventArgs e, out bool avale)
     {
+        avale = false;
         int pasRemontee = 0;
         while (source != null && source != limite && ++pasRemontee <= 10_000)
         {
@@ -332,9 +363,18 @@ public static class WheelScrollHelper
             }
             if (source is ScrollViewer scroll && scroll != propreScroll)
             {
-                if (scroll is ScrollViewerCustom viewer && !viewer.WheelScrollEnabled)
-                    return true;
+                bool fauxNatif = scroll is not ScrollViewerCustom viewer || !viewer.WheelScrollEnabled;
                 if (PeutDefilerSens(scroll, e)) return true;
+                if (fauxNatif && PeutConsommerSens(scroll, e))
+                {
+                    // Au bout mais contenu défilable : le natif
+                    // consommerait en bulle — avaler pour que le
+                    // viewer propre de l'appelant ne relaie pas.
+                    avale = true;
+                    return true;
+                }
+                if (scroll is ScrollViewerCustom viewerFaux && !viewerFaux.WheelScrollEnabled)
+                    return true;
             }
             if (source is RichTextBoxCustom rtb && !rtb.WheelScrollEnabled)
                 return true;

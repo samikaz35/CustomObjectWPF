@@ -1039,6 +1039,16 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // tirer la barre).
                 ScrollViewer? interieur = WheelScrollHelper.FindInnerScrollViewer(liste);
                 if (interieur != null && WheelScrollHelper.PeutDefilerSens(interieur, e)) return;
+                // Liste fausse au bout (VAL-65 A) : son viewer
+                // interne natif consommerait en bulle — avaler
+                // au lieu de défiler la page (une liste vraie
+                // au bout relaie, doctrine VAL-64).
+                if (!liste.WheelScrollEnabled && interieur != null
+                    && WheelScrollHelper.PeutConsommerSens(interieur, e))
+                {
+                    e.Handled = true;
+                    return;
+                }
             }
             // RichTextBoxCustom : aucune branche spéciale (C6,
             // voir le commentaire de région) — l'éditeur et
@@ -1052,6 +1062,17 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // (Shift compris), on le laisse faire (son
                 // handler / le natif).
                 if (WheelScrollHelper.PeutDefilerSens(scroll, e)) return;
+                // Faux-natif au bout (VAL-65 A) : un viewer natif
+                // ou faux (WheelScrollEnabled = false) dont le
+                // contenu dépasse le viewport consommerait en
+                // bulle — avaler au lieu de défiler ce viewer.
+                // Un viewer vrai au bout relaie (VAL-64).
+                if ((scroll is not ScrollViewerCustom imbrique || !imbrique.WheelScrollEnabled)
+                    && WheelScrollHelper.PeutConsommerSens(scroll, e))
+                {
+                    e.Handled = true;
+                    return;
+                }
                 // Déjà au bout dans ce sens : on remonte vers ce viewer.
             }
             // Remontée protégée : la source peut être un élément de

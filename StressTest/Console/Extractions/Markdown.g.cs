@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:3626 le 2026-12-07 — adaptations : verbatim sauf visibilité (séparateurs v57 W11 : espace, tabulation, retours, U+00A0, U+202F).
-// Extrait de RichTextBoxCustom.cs:2368 le 2026-12-07 — adaptations : verbatim sauf visibilité (comparaison à retours près de la pose externe identique, v57 W10).
+// Extrait de RichTextBoxCustom.cs:3712 le 2026-12-07 — adaptations : verbatim sauf visibilité (séparateurs v57 W11 : espace, tabulation, retours, U+00A0, U+202F).
+// Extrait de RichTextBoxCustom.cs:2402 le 2026-12-07 — adaptations : verbatim sauf visibilité (comparaison à retours près de la pose externe identique, v57 W10).
 
 #nullable enable
 

@@ -966,8 +966,13 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             $"FindNext arrière-plan : retour {trouveArrierePlan}, sélection « {TxtAide.TexteSelection(rtb)} », attendu « deux »");
         await Task.Run(() => rtb.SelectAll());
         await ctx.PomperAsync();
-        Exiger(TxtAide.TexteSelection(rtb) == "un deux un",
-            $"SelectAll arrière-plan : sélection « {TxtAide.TexteSelection(rtb)} », attendu tout le texte");
+        // Parité native (TXT-05, 2026-12-06) : TextRange.Text
+        // inclut le ParagraphBreak final — un SelectAll natif
+        // rend « un deux un\r\n », sur le thread UI comme en
+        // arrière-plan. L'attente sans le saut final était
+        // fausse, pas le marshalling.
+        Exiger(TxtAide.TexteSelection(rtb) == "un deux un\r\n",
+            $"SelectAll arrière-plan : sélection « {TxtAide.TexteSelection(rtb)} », attendu tout le texte + saut de paragraphe final (parité native)");
         await Task.Run(() => rtb.ClearFormatting());
         await Task.Run(() => rtb.Undo());
         await Task.Run(() => rtb.Redo());
@@ -977,7 +982,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         // texte entier de façon déterministe.
         rtb.SelectAll();
         await ctx.PomperAsync();
-        Exiger(TxtAide.TexteSelection(rtb) == "un deux un",
+        Exiger(TxtAide.TexteSelection(rtb) == "un deux un\r\n",
             $"ClearFormatting/Undo/Redo arrière-plan : texte relu « {TxtAide.TexteSelection(rtb)} », texte altéré");
         ctx.Journal("RichTextBox : arrière-plan (FindNext/SelectAll/ClearFormatting/Undo/Redo) sans crash, retours et effets prouvés");
         rtb.Text = texte;
@@ -1186,21 +1191,34 @@ public sealed class TxtUndoRedo : ScenarioBase
         await ctx.PomperAsync();
         Exiger(rtb.Text == "début", $"1000 Undo (pile épuisée) : Text relu « {rtb.Text} », attendu « début » sans crash");
 
-        // Poses externes différentes : chaque pose remplace le
-        // document, l'historique de l'ancien part avec lui.
+        // Poses externes différentes (TXT-07, 2026-12-06) :
+        // chaque pose différente est UNE unité Undo et
+        // l'historique survit (remplacement de contenu en
+        // place, parité TextRange.Text natif ; cohérent avec
+        // FUZZ-04). Départ « début » : A (remplacement), AB et
+        // ABC (ajouts incrémentaux) = trois unités.
         rtb.Text = "A";
         rtb.Text = "AB";
         rtb.Text = "ABC";
         await ctx.PomperAsync();
         ctx.Journal($"Poses A/AB/ABC : CanUndo {interne.CanUndo}");
+        Exiger(interne.CanUndo, "Poses A/AB/ABC : CanUndo faux, attendu vrai (historique préservé)");
         rtb.Undo();
         await ctx.PomperAsync();
         ctx.Journal($"Poses A/AB/ABC puis Undo → « {rtb.Text} »");
-        Exiger(rtb.Text == "ABC",
-            $"Undo après poses différentes : Text relu « {rtb.Text} », attendu « ABC » (document remplacé, ancien Undo perdu — documenté ; la pose identique préserve, TXT-13)");
+        Exiger(rtb.Text == "AB",
+            $"Undo après poses différentes : Text relu « {rtb.Text} », attendu « AB » (une unité par pose)");
         rtb.Redo();
         await ctx.PomperAsync();
-        Exiger(rtb.Text == "ABC", $"Redo après poses différentes : Text relu « {rtb.Text} », attendu « ABC » sans effet");
+        Exiger(rtb.Text == "ABC", $"Redo après poses différentes : Text relu « {rtb.Text} », attendu « ABC »");
+        rtb.Undo(); rtb.Undo(); rtb.Undo();
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "début",
+            $"Undo x3 après poses différentes : Text relu « {rtb.Text} », attendu « début » (historique traversé)");
+        rtb.Redo(); rtb.Redo(); rtb.Redo();
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "ABC",
+            $"Redo x3 après poses différentes : Text relu « {rtb.Text} », attendu « ABC »");
 
         // Undo pendant l'aperçu : l'aperçu doit suivre.
         rtb.Text = "un deux trois";
@@ -2009,7 +2027,7 @@ public sealed class TxtUndoPreserveDocumentTwoWay : ScenarioBase
     public override string Description =>
         "Frappe réelle puis pose externe du même texte (retours CRLF au lieu de LF) : le " +
         "document n'est pas remplacé, Undo annule encore la frappe (W10). Pose différente : " +
-        "document remplacé, Undo de l'ancien perdu (documenté). Document lié sans Mode : le " +
+        "contenu remplacé en place, une unité Undo, historique préservé (TXT-07). Document lié sans Mode : le " +
         "texte tapé remonte au modèle et un Document posé par le modèle s'affiche (TwoWay v57).";
 
     private sealed class VmDocument : INotifyPropertyChanged
@@ -2057,13 +2075,21 @@ public sealed class TxtUndoPreserveDocumentTwoWay : ScenarioBase
         Exiger(!rtb.Text.Contains("!") && rtb.Text.Contains("monde"),
             $"Undo après pose identique : Text relu « {rtb.Text} », attendu la frappe annulée (sans « ! »)");
 
-        // Pose différente : document remplacé, Undo de l'ancien perdu.
+        // Pose différente (TXT-07) : contenu remplacé en place,
+        // une unité Undo, historique préservé.
         rtb.Text = "autre texte";
         await ctx.PomperAsync();
         ctx.Journal($"Pose différente : CanUndo {interne.CanUndo}, Text « {rtb.Text} »");
-        Exiger(!interne.CanUndo,
-            $"Pose différente : CanUndo relu {interne.CanUndo}, attendu False (document remplacé, documenté)");
+        Exiger(interne.CanUndo,
+            $"Pose différente : CanUndo relu {interne.CanUndo}, attendu True (une unité Undo, historique préservé)");
         Exiger(rtb.Text == "autre texte", $"Pose différente : Text relu « {rtb.Text} », attendu « autre texte »");
+        rtb.Undo();
+        await ctx.PomperAsync();
+        Exiger(!rtb.Text.Contains("!") && rtb.Text.Contains("monde"),
+            $"Undo après pose différente : Text relu « {rtb.Text} », attendu le texte d'avant la pose (sans « ! »)");
+        rtb.Redo();
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "autre texte", $"Redo après pose différente : Text relu « {rtb.Text} », attendu « autre texte »");
 
         // Document TwoWay par défaut (liaison sans Mode).
         var vm = new VmDocument();
@@ -2087,11 +2113,19 @@ public sealed class TxtUndoPreserveDocumentTwoWay : ScenarioBase
         Exiger(rtb2.Text == "xyz",
             $"Document TwoWay (modèle→contrôle) : Text relu « {rtb2.Text} », attendu « xyz »");
 
+        // TXT-07 : le Document consommateur (instance xyz) ne
+        // doit pas être muté par la pose de texte — l'instance
+        // est remplacée, l'objet du modèle garde « xyz ».
+        FlowDocument? docConsommateur = vm.Doc;
         rtb2.Text = "def";
         await ctx.PomperAsync();
         texteModele = vm.Doc == null ? "(null)" : new TextRange(vm.Doc.ContentStart, vm.Doc.ContentEnd).Text;
         Exiger(texteModele.Contains("def"),
             $"Document TwoWay 2e aller-retour : modèle relu « {texteModele.Trim()} », attendu « def »");
+        string texteConsommateur = docConsommateur == null ? "(null)"
+            : new TextRange(docConsommateur.ContentStart, docConsommateur.ContentEnd).Text;
+        Exiger(texteConsommateur.Contains("xyz") && !texteConsommateur.Contains("def"),
+            $"Document consommateur muté par la pose Text : instance modèle relue « {texteConsommateur.Trim()} », attendu « xyz » intact");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

@@ -324,7 +324,13 @@ public sealed class SuggestionFilterHelper
             _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
         }
         _source = source;
-        if (_actif) Abonner();
+        // Abonnement dès la pose (famille TPL-10, 2026-12-06) :
+        // un SearchBox/AutoComplete jamais chargé gardait des
+        // caches périmés après mutation détachée (le handler
+        // invalide déjà hors arbre, le refiltrage visible
+        // attend le Loaded). Desactiver désabonne toujours à
+        // l'Unloaded : VIE-16 inchangé.
+        Abonner();
         InvaliderTout();
     }
 
@@ -543,13 +549,49 @@ public sealed class SuggestionFilterHelper
         {
             // Verrou de synchronisation honoré (voir
             // ComboBoxCustom.MaterializeItems).
-                foreach (object? item in source)
+                if (source is System.Collections.IList liste)
                 {
-                    // Plafond de matérialisation (audit v59, équipe
-                    // A) : un énumérateur infini termine ici au lieu
-                    // de geler le thread UI pour toujours.
-                    if (items.Count >= MaxItemsMaterialises) break;
-                    items.Add(item);
+                    // Cohérence sur UNE lecture de Count (VAL-57,
+                    // famille SearchBox/AutoComplete) : le premier
+                    // Count borne l'énumération — un Count hostile
+                    // croissant (3, 4, 5…) ne matérialise plus un
+                    // nombre différent à chaque filtrage. Repli
+                    // indexeur (même borne) seulement si
+                    // l'énumérateur refuse avant tout item ; un
+                    // énumérateur qui lève après des items partiels
+                    // reste une source échouée (W6 : aucun partiel).
+                    int compte = liste.Count;
+                    if (compte < 0) compte = 0;
+                    int borne = Math.Min(compte, MaxItemsMaterialises);
+                    bool enumerationReussie = false;
+                    try
+                    {
+                        foreach (object? item in liste)
+                        {
+                            if (items.Count >= borne) break;
+                            items.Add(item);
+                        }
+                        enumerationReussie = true;
+                    }
+                    catch
+                    {
+                        if (items.Count > 0) throw;
+                    }
+                    if (!enumerationReussie)
+                    {
+                        for (int i = 0; i < borne; i++) items.Add(liste[i]);
+                    }
+                }
+                else
+                {
+                    foreach (object? item in source)
+                    {
+                        // Plafond de matérialisation (audit v59, équipe
+                        // A) : un énumérateur infini termine ici au lieu
+                        // de geler le thread UI pour toujours.
+                        if (items.Count >= MaxItemsMaterialises) break;
+                        items.Add(item);
+                    }
                 }
         }
         catch

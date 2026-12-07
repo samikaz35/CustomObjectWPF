@@ -407,6 +407,69 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             ctx.Journal("FUZZ-01 : filet inter-thread exercé (CardCustom HeaderBackground + Background héritée).");
         }
 
+        // Filet inter-thread DO non-Freezable (balayage T5,
+        // 2026-12-06) : Style, DataTemplate et FrameworkElement
+        // créés en arrière-plan puis posés sur le thread UI.
+        // Parité native attendue : application propre ou refus
+        // propre (InvalidOperationException VerifyAccess),
+        // jamais un crash au layout/rendu, et le contrôle reste
+        // utilisable après. Les DPs Freezable typées (pinceaux)
+        // sont transférées par coercition (bloc ci-dessus) ;
+        // Style/DataTemplate/Content sont des DPs natives.
+        {
+            ctx.Etape("FUZZ-01 : DO non-Freezable inter-thread");
+            var boutonXt = new ButtonCustom { Content = "XT", Width = 200, Height = 40 };
+            ctx.Zone.Children.Add(boutonXt);
+            await ctx.PomperAsync();
+            Style styleBg = await Task.Run(() =>
+            {
+                var s = new Style(typeof(ButtonCustom));
+                s.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+                return s;
+            });
+            try { boutonXt.Style = styleBg; }
+            catch (InvalidOperationException) { /* refus propre, parité native */ }
+            catch (Exception ex) { fautes.Add($"Style inter-thread : {ex.GetType().Name} au lieu d'un refus propre"); }
+            string? fls = FuzzAide.Layout(boutonXt, "ButtonCustom layout après Style inter-thread");
+            if (fls != null) fautes.Add(fls);
+            await ctx.PomperAsync();
+            boutonXt.Style = null;
+            await ctx.PomperAsync();
+
+            var listeXt = new ListBoxCustom { Width = 200, Height = 80, ItemsSource = new List<string> { "x" } };
+            ctx.Zone.Children.Add(listeXt);
+            await ctx.PomperAsync();
+            DataTemplate modeleBg = await Task.Run(() =>
+            {
+                var fabrique = new FrameworkElementFactory(typeof(TextBlock));
+                fabrique.SetBinding(TextBlock.TextProperty, new System.Windows.Data.Binding("."));
+                return new DataTemplate { VisualTree = fabrique };
+            });
+            try { listeXt.ItemTemplate = modeleBg; }
+            catch (InvalidOperationException) { /* refus propre, parité native */ }
+            catch (Exception ex) { fautes.Add($"DataTemplate inter-thread : {ex.GetType().Name} au lieu d'un refus propre"); }
+            string? flm = FuzzAide.Layout(listeXt, "ListBoxCustom layout après DataTemplate inter-thread");
+            if (flm != null) fautes.Add(flm);
+            await ctx.PomperAsync();
+            listeXt.ItemTemplate = null;
+
+            TextBlock contenuBg = await Task.Run(() => new TextBlock { Text = "fond" });
+            try { boutonXt.Content = contenuBg; }
+            catch (InvalidOperationException) { /* refus propre, parité native */ }
+            catch (Exception ex) { fautes.Add($"Content FrameworkElement inter-thread : {ex.GetType().Name} au lieu d'un refus propre"); }
+            string? flc = FuzzAide.Layout(boutonXt, "ButtonCustom layout après Content inter-thread");
+            if (flc != null) fautes.Add(flc);
+            await ctx.PomperAsync();
+            boutonXt.Content = "XT";
+            await ctx.PomperAsync();
+            if (!Equals(boutonXt.Content, "XT"))
+                fautes.Add("ButtonCustom inutilisable après poses inter-thread refusées");
+            ctx.Zone.Children.Remove(boutonXt);
+            ctx.Zone.Children.Remove(listeXt);
+            await ctx.PomperAsync();
+            ctx.Journal("FUZZ-01 : filet DO non-Freezable inter-thread exercé (Style/DataTemplate/Content : refus propre ou application, aucun crash).");
+        }
+
         for (int ci = 0; ci < Fabriques.Length; ci++)
         {
             ctx.Annulation.ThrowIfCancellationRequested();

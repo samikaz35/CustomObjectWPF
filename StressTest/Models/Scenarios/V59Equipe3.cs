@@ -407,7 +407,7 @@ public sealed class Ak01AccessKeys : ScenarioBase
     public override string Id => "AK-01";
     public override string Groupe => "Clavier";
     public override string Titre => "Équipe 3 : mnemonics (AccessKey) sur CheckBox/RadioButton/ToggleSwitch";
-    public override string Controle => "CheckBoxCustom, RadioButtonCustom, ToggleSwitchCustom, ButtonCustom, ExpanderCustom, TabControlCustom";
+    public override string Controle => "CheckBoxCustom, RadioButtonCustom, ToggleSwitchCustom, ButtonCustom, ExpanderCustom, TabControlCustom, ComboBoxCustom, SegmentedControlCustom";
     public override string Description =>
         "Content=\"_Fichier\" : le ContentPresenter RecognizesAccessKey crée un AccessText, " +
         "la touche est parsée (AccessKey) et enregistrée, l'affichage retire le souligné " +
@@ -431,12 +431,38 @@ public sealed class Ak01AccessKeys : ScenarioBase
         var onglets = new TabControlCustom { Width = 400, Height = 150 };
         onglets.Items.Add(new TabItem { Header = "Premier", Content = new TextBlock { Text = "un" } });
         onglets.Items.Add(new TabItem { Header = "_Page", Content = new TextBlock { Text = "deux" } });
+        // Témoin natif (AK-01, 2026-12-06) : ProcessKey avec
+        // isAlt=false hors mode menu ne consomme rien, même
+        // pour un CheckBox WPF — le scénario simulait Alt+touche
+        // avec isAlt=false. Le témoin prouve la parité avant
+        // les activations custom (isAlt=true).
+        var temoinNatif = new System.Windows.Controls.CheckBox { Content = "_Test" };
+        var liste = new ListBoxCustom { Width = 300, Height = 100 };
+        liste.ItemsSource = new List<string> { "_Alpha", "_Beta" };
+        // Champ ComboBox fermé (AK-01, T5) : le mnemonic de
+        // l'élément choisi focalise le champ sans ouvrir la
+        // liste ni changer la sélection (parité ComboBox
+        // natif) ; le peer d'item expose la touche et un nom
+        // sans marqueur.
+        var combo = new ComboBoxCustom { Width = 300 };
+        combo.ItemsSource = new List<string> { "_Gamma", "_Delta" };
+        combo.SelectedIndex = 1;
+        // Segmented (AK-01, T5) : la sonde AccessKeyPressed
+        // ne doit rien activer (une lecture UIA de la touche
+        // ne change pas la sélection) ; Alt+touche active.
+        var segmente = new SegmentedControlCustom { Width = 300 };
+        segmente.ItemsSource = new List<string> { "_Nord", "S_ud" };
+        segmente.SelectedIndex = 0;
+        panneau.Children.Add(temoinNatif);
         panneau.Children.Add(coche);
         panneau.Children.Add(radio);
         panneau.Children.Add(bascule);
         panneau.Children.Add(bouton);
         panneau.Children.Add(expanseur);
         panneau.Children.Add(onglets);
+        panneau.Children.Add(liste);
+        panneau.Children.Add(combo);
+        panneau.Children.Add(segmente);
         await ctx.PomperAsync();
         panneau.UpdateLayout();
 
@@ -483,20 +509,69 @@ public sealed class Ak01AccessKeys : ScenarioBase
         // d'AccessKeyManager, pas un appel direct au contrôle).
         Window? fenetre = Window.GetWindow(ctx.Zone);
         ctx.Verifier(fenetre != null, "AK-01 : fenêtre introuvable pour ProcessKey");
-        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "F", false),
-            "AK-01 : ProcessKey F non consommée");
+        ctx.Verifier(!AccessKeyManager.ProcessKey(fenetre, "T", false) && temoinNatif.IsChecked != true,
+            "AK-01 témoin natif : ProcessKey sans Alt a consommé ou coché (attendu : ni l'un ni l'autre)");
+        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "T", true) && temoinNatif.IsChecked == true,
+            $"AK-01 témoin natif : Alt+T n'a pas coché le CheckBox WPF (IsChecked={temoinNatif.IsChecked})");
+        // ProcessKey rend vrai seulement en cibles multiples
+        // (MoreMatches, sources AccessKeyManager) : en cible
+        // unique il active puis rend faux (LastMatch) — le
+        // retour n'est pas le verdict. On exige la touche
+        // enregistrée dans la portée, puis l'effet.
+        void Activer(string touche)
+        {
+            ctx.Verifier(AccessKeyManager.IsKeyRegistered(fenetre, touche),
+                $"AK-01 : touche {touche} non enregistrée dans la portée fenêtre");
+            AccessKeyManager.ProcessKey(fenetre, touche, true);
+        }
+        Activer("F");
         ctx.Verifier(coche.IsChecked == true,
             $"AK-01 : Alt+F n'a pas coché le CheckBox (IsChecked={coche.IsChecked})");
-        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "O", false) && radio.IsChecked == true,
+        Activer("O");
+        ctx.Verifier(radio.IsChecked == true,
             $"AK-01 : Alt+O n'a pas coché le RadioButton (IsChecked={radio.IsChecked})");
-        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "A", false) && bascule.IsChecked == true,
+        Activer("A");
+        ctx.Verifier(bascule.IsChecked == true,
             $"AK-01 : Alt+A n'a pas basculé le ToggleSwitch (IsChecked={bascule.IsChecked})");
-        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "V", false) && clics == 1,
+        Activer("V");
+        ctx.Verifier(clics == 1,
             $"AK-01 : Alt+V n'a pas cliqué le Button (clics={clics})");
-        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "R", false) && expanseur.IsExpanded,
+        Activer("R");
+        ctx.Verifier(expanseur.IsExpanded,
             $"AK-01 : Alt+R n'a pas déplié l'Expander (IsExpanded={expanseur.IsExpanded})");
-        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "P", false) && onglets.SelectedIndex == 1,
+        Activer("P");
+        ctx.Verifier(onglets.SelectedIndex == 1,
             $"AK-01 : Alt+P n'a pas sélectionné l'onglet (SelectedIndex={onglets.SelectedIndex})");
+        // Item de liste : le mnemonic du texte d'item focalise
+        // le conteneur, la sélection suit (parité ListBox natif).
+        Activer("B");
+        ctx.Verifier(liste.SelectedIndex == 1,
+            $"AK-01 : Alt+B n'a pas sélectionné l'item Beta (SelectedIndex={liste.SelectedIndex})");
+        // Champ ComboBox fermé : Alt+D (élément choisi
+        // « _Delta ») focalise le champ, liste toujours
+        // fermée, sélection inchangée.
+        Activer("D");
+        ctx.Verifier(combo.IsKeyboardFocused && !combo.IsDropDownOpen && combo.SelectedIndex == 1,
+            $"AK-01 ComboBox : Alt+D focus={combo.IsKeyboardFocused}, ouverte={combo.IsDropDownOpen}, index={combo.SelectedIndex} (attendu focus vrai, fermée, 1)");
+        // Peer d'item : touche exposée, nom sans marqueur.
+        AutomationPeer? pairCombo = UIElementAutomationPeer.CreatePeerForElement(combo);
+        var enfantsCombo = pairCombo?.GetChildren();
+        string toucheItem = enfantsCombo is { Count: > 0 } ? enfantsCombo[0].GetAccessKey() : "(aucun enfant)";
+        string nomItem = enfantsCombo is { Count: > 0 } ? enfantsCombo[0].GetName() : "(aucun enfant)";
+        ctx.Verifier(enfantsCombo != null && enfantsCombo.Count == 2
+            && toucheItem == "G" && nomItem == "Gamma",
+            $"AK-01 ComboBox : peer item touche [{toucheItem}], nom [{nomItem}] (attendu G / Gamma)");
+        // Segmented : lire la touche du 2e segment par UIA
+        // (sonde AccessKeyPressed) ne doit pas le sélectionner.
+        AutomationPeer? pairSegmente = UIElementAutomationPeer.CreatePeerForElement(segmente);
+        var enfantsSegmente = pairSegmente?.GetChildren();
+        string toucheSegment = enfantsSegmente is { Count: > 1 } ? enfantsSegmente[1].GetAccessKey() : "(aucun enfant)";
+        ctx.Verifier(enfantsSegmente != null && enfantsSegmente.Count == 2
+            && toucheSegment == "U" && segmente.SelectedIndex == 0,
+            $"AK-01 Segmented : touche [{toucheSegment}], index après sonde={segmente.SelectedIndex} (attendu U / 0, sonde sans effet)");
+        Activer("U");
+        ctx.Verifier(segmente.SelectedIndex == 1,
+            $"AK-01 Segmented : Alt+U n'a pas sélectionné le 2e segment (index={segmente.SelectedIndex})");
         ctx.Journal("AK-01 : mnemonics parsés, affichés sans souligné, activés, noms UIA propres.");
     }
 

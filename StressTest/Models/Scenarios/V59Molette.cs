@@ -552,11 +552,16 @@ public sealed class Val64WheelScrollEnabled : ScenarioBase
         page.UpdateLayout();
         RichTextBox? boite = TxtAide.BoiteInterne(rtb);
         ctx.Verifier(boite != null, "D : boîte interne RichTextBox introuvable");
-        ScrollViewer? scrollEditeur = ValAide.Trouver<ScrollViewer>(boite!);
-        ctx.Verifier(scrollEditeur != null, "D : ScrollViewer de l'éditeur introuvable");
-        // Vue Source pour exercer l'éditeur (l'aperçu est la vue de départ).
+        // Vue Source AVANT la recherche (VAL-64 D, 2026-12-06) :
+        // en aperçu, l'éditeur est Collapsed — jamais mesuré,
+        // son template n'est pas appliqué et aucun ScrollViewer
+        // n'existe encore dans son arbre (parité native : un
+        // RichTextBox collapsed n'a pas son template appliqué).
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
+        page.UpdateLayout();
+        ScrollViewer? scrollEditeur = ValAide.Trouver<ScrollViewer>(boite!);
+        ctx.Verifier(scrollEditeur != null, "D : ScrollViewer de l'éditeur introuvable");
         MoletteAide.LeverPreviewSeul(boite!, -120);
         await ctx.PomperAsync();
         Exiger(scrollEditeur!.VerticalOffset > 0, $"D vrai éditeur : Preview seul, offset {scrollEditeur.VerticalOffset:0.0}, attendu > 0");
@@ -1043,16 +1048,13 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
         await ctx.AttendreAsync(80);
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
-        // Le conteneur 6 doit exister et être désactivé pour que
-        // le saut soit observable (virtualisation : un conteneur
-        // recyclé rendrait le cas non discriminant — le sous-cas
-        // UIElement ci-dessous reste déterministe).
+        // Le saut doit tenir que le conteneur 6 soit réalisé ou
+        // recyclé (VAL-65 E, 2026-12-06) : ContainerFromIndex
+        // rendait null après fermeture et la molette choisissait
+        // l'index désactivé — la réalisation bornée par le
+        // générateur (parité SelectItemHelper natif) décide.
         var conteneur6 = listeE?.ItemContainerGenerator.ContainerFromIndex(6) as UIElement;
-        if (conteneur6 == null || conteneur6.IsEnabled)
-        {
-            ctx.Journal("⚠ E conteneur : conteneur 6 absent ou activé après fermeture (recyclage), sous-cas sauté — le saut reste prouvé par le sous-cas UIElement et la console.");
-        }
-        else
+        ctx.Journal($"E conteneur 6 après fermeture : {(conteneur6 == null ? "non réalisé (réalisation bornée attendue)" : "réalisé, IsEnabled=" + conteneur6.IsEnabled)}");
         {
             combo.SelectedIndex = 5;
             await ctx.PomperAsync();
@@ -1065,6 +1067,42 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
             await ctx.PomperAsync();
             Exiger(combo.SelectedIndex == 5,
                 $"E conteneur désactivé retour : index {combo.SelectedIndex}, attendu 5 (6 sauté en remontant)");
+            // Clavier : même saut (flèches, Début, Fin).
+            ValAide.LeverTouche(combo, Key.Down);
+            await ctx.PomperAsync();
+            Exiger(combo.SelectedIndex == 7,
+                $"E clavier Bas : index {combo.SelectedIndex}, attendu 7 (6 sauté)");
+            ValAide.LeverTouche(combo, Key.Up);
+            await ctx.PomperAsync();
+            Exiger(combo.SelectedIndex == 5,
+                $"E clavier Haut : index {combo.SelectedIndex}, attendu 5 (6 sauté)");
+            ValAide.LeverTouche(combo, Key.End);
+            await ctx.PomperAsync();
+            Exiger(combo.SelectedIndex == 9,
+                $"E clavier Fin : index {combo.SelectedIndex}, attendu 9");
+            ValAide.LeverTouche(combo, Key.Home);
+            await ctx.PomperAsync();
+            Exiger(combo.SelectedIndex == 0,
+                $"E clavier Début : index {combo.SelectedIndex}, attendu 0");
+            // Recherche par frappe : le préfixe du seul item
+            // désactivé ne le choisit pas ; celui du suivant oui.
+            void Frapper(string texte)
+            {
+                var composition = new TextComposition(InputManager.Current, combo, texte);
+                combo.RaiseEvent(new TextCompositionEventArgs(Keyboard.PrimaryDevice, composition)
+                {
+                    RoutedEvent = TextCompositionManager.TextInputEvent
+                });
+            }
+            Frapper("Choix 6");
+            await ctx.PomperAsync();
+            Exiger(combo.SelectedIndex != 6,
+                $"E frappe « Choix 6 » : index {combo.SelectedIndex}, attendu pas 6 (désactivé sauté)");
+            await ctx.AttendreAsync(1100);
+            Frapper("Choix 7");
+            await ctx.PomperAsync();
+            Exiger(combo.SelectedIndex == 7,
+                $"E frappe « Choix 7 » : index {combo.SelectedIndex}, attendu 7");
         }
         contenu.Children.Remove(combo);
 

@@ -897,6 +897,16 @@ public class PaginationCustom : Control
     private Border? _glowBorder;
     private StackPanel? _buttonsPanel;
 
+    // Discrimination pages / navigation (VAL-54, 2026-12-06) :
+    // les boutons nav portent leur page cible en Tag (« » » =
+    // TotalPages) — la restauration du focus confondait le
+    // bouton nav désactivé avec le bouton de la page courante
+    // et le focus devenait orphelin. Ces ensembles, repeuplés
+    // à chaque reconstruction, disent qui est une page et quel
+    // rôle porte chaque bouton nav.
+    private readonly System.Collections.Generic.HashSet<Controls.Button> _boutonsPages = new();
+    private readonly System.Collections.Generic.Dictionary<Controls.Button, string> _rolesNav = new();
+
     // --- Accessibilité (UIA, v59 durcissement) ---
     // Peer dédié : le contrôle dérive de Control, sans peer
     // propre — sans cette surcharge, les lecteurs d'écran voient
@@ -1319,12 +1329,15 @@ public class PaginationCustom : Control
         // ne faisaient plus rien (même famille que VAL-25). On
         // note la cible du focus (Tag du bouton) et on la
         // restaure après reconstruction.
-        int? tagFocalise = null;
+        int? pageFocalisee = null;
+        string? roleNavFocalise = null;
         if (Keyboard.FocusedElement is Controls.Button boutonFocalise
-            && boutonFocalise.Tag is int tagFocus
             && _buttonsPanel.Children.Contains(boutonFocalise))
         {
-            tagFocalise = tagFocus;
+            if (_boutonsPages.Contains(boutonFocalise) && boutonFocalise.Tag is int tagFocus)
+                pageFocalisee = tagFocus;
+            else if (_rolesNav.TryGetValue(boutonFocalise, out string? role))
+                roleNavFocalise = role;
         }
 
         // On se désabonne des anciens boutons avant de les jeter
@@ -1340,10 +1353,18 @@ public class PaginationCustom : Control
             }
         }
         _buttonsPanel.Children.Clear();
+        _boutonsPages.Clear();
+        _rolesNav.Clear();
 
         // TotalPages = 0 : aucune page, aucun bouton (voir le
-        // commentaire de classe).
-        if (TotalPages < 1) return;
+        // commentaire de classe). Le focus était dans le
+        // panneau : il retombe sur le contrôle plutôt que de
+        // devenir orphelin (VAL-54).
+        if (TotalPages < 1)
+        {
+            if (pageFocalisee.HasValue || roleNavFocalise != null) Focus();
+            return;
+        }
 
         // NaN -> 0 : Math.Max(0, NaN) vaut NaN, et une marge NaN
         // fait planter Thickness.
@@ -1366,11 +1387,11 @@ public class PaginationCustom : Control
 
         if (ShowFirstLastButtons)
         {
-            AddButton(CreateNavButton("«", TexteLanguePagination("Pagination_FirstPage", "First page"), 1, isFirstPage));
+            AddButton(CreateNavButton("«", TexteLanguePagination("Pagination_FirstPage", "First page"), 1, isFirstPage, "premier"));
         }
         if (ShowPreviousNextButtons)
         {
-            AddButton(CreateNavButton("‹", TexteLanguePagination("Pagination_PreviousPage", "Previous page"), CurrentPage - 1, isFirstPage));
+            AddButton(CreateNavButton("‹", TexteLanguePagination("Pagination_PreviousPage", "Previous page"), CurrentPage - 1, isFirstPage, "precedent"));
         }
 
         foreach (int? page in ComputeVisiblePages())
@@ -1387,11 +1408,11 @@ public class PaginationCustom : Control
 
         if (ShowPreviousNextButtons)
         {
-            AddButton(CreateNavButton("›", TexteLanguePagination("Pagination_NextPage", "Next page"), CurrentPage + 1, isLastPage));
+            AddButton(CreateNavButton("›", TexteLanguePagination("Pagination_NextPage", "Next page"), CurrentPage + 1, isLastPage, "suivant"));
         }
         if (ShowFirstLastButtons)
         {
-            AddButton(CreateNavButton("»", TexteLanguePagination("Pagination_LastPage", "Last page"), TotalPages, isLastPage));
+            AddButton(CreateNavButton("»", TexteLanguePagination("Pagination_LastPage", "Last page"), TotalPages, isLastPage, "dernier"));
         }
 
         // Pas d'espacement après le dernier bouton.
@@ -1405,22 +1426,45 @@ public class PaginationCustom : Control
         // sinon le bouton de la page courante, sinon le premier
         // bouton actif. Sans focus préalable dans le panneau,
         // on ne touche à rien.
-        if (tagFocalise.HasValue)
+        if (pageFocalisee.HasValue || roleNavFocalise != null)
         {
-            Controls.Button? cible = null;
+            // Chaîne de repli (VAL-54) : même cible activée,
+            // sinon bouton de la page courante (pages seulement,
+            // jamais un nav désactivé portant le même Tag),
+            // sinon première page activée, sinon premier nav
+            // activé. Focus() est essayé en chaîne : un échec
+            // (bouton devenu non focalisable) passe au suivant.
+            Controls.Button? memeCible = null;
             Controls.Button? boutonPageCourante = null;
-            Controls.Button? premierActif = null;
+            Controls.Button? premierePageActive = null;
+            Controls.Button? premierNavActif = null;
             foreach (UIElement child in _buttonsPanel.Children)
             {
-                if (child is not Controls.Button bouton) continue;
-                if (premierActif == null && bouton.IsEnabled) premierActif = bouton;
-                if (bouton.Tag is int tag)
+                if (child is not Controls.Button bouton || !bouton.IsEnabled) continue;
+                if (_boutonsPages.Contains(bouton))
                 {
-                    if (tag == tagFocalise.Value && bouton.IsEnabled) cible = bouton;
-                    if (tag == CurrentPage) boutonPageCourante = bouton;
+                    premierePageActive ??= bouton;
+                    if (bouton.Tag is int tag)
+                    {
+                        if (pageFocalisee.HasValue && tag == pageFocalisee.Value) memeCible = bouton;
+                        if (tag == CurrentPage) boutonPageCourante = bouton;
+                    }
+                }
+                else if (_rolesNav.TryGetValue(bouton, out string? role))
+                {
+                    premierNavActif ??= bouton;
+                    if (roleNavFocalise != null && role == roleNavFocalise) memeCible = bouton;
                 }
             }
-            (cible ?? boutonPageCourante ?? premierActif)?.Focus();
+            bool focusRestaure = false;
+            foreach (Controls.Button? candidat in new[] { memeCible, boutonPageCourante, premierePageActive, premierNavActif })
+            {
+                if (candidat != null && candidat.Focus()) { focusRestaure = true; break; }
+            }
+            // Aucun bouton candidat (tous désactivés ou devenus
+            // non focalisables) : le contrôle prend le focus —
+            // jamais orphelin après une reconstruction (VAL-54).
+            if (!focusRestaure) Focus();
         }
     }
 
@@ -1428,9 +1472,10 @@ public class PaginationCustom : Control
     // extrémités (Premier / Précédent à la page 1, Suivant / Dernier
     // à la dernière page). Le clic va à la page cible (bornée par
     // le callback de CurrentPage, donc jamais hors bornes).
-    private Controls.Button CreateNavButton(string text, string toolTip, int targetPage, bool disabled)
+    private Controls.Button CreateNavButton(string text, string toolTip, int targetPage, bool disabled, string role)
     {
         Controls.Button button = CreateBaseButton(text);
+        _rolesNav[button] = role;
         button.ToolTip = toolTip;
         // UIA (v59) : le contenu est un glyphe (« ‹ », « » ») ;
         // le nom accessible reprend le libellé de l'infobulle.
@@ -1449,6 +1494,7 @@ public class PaginationCustom : Control
     private Controls.Button CreatePageButton(int page)
     {
         Controls.Button button = CreateBaseButton(page.ToString(CultureInfo.InvariantCulture));
+        _boutonsPages.Add(button);
         button.ToolTip = string.Format(CultureInfo.InvariantCulture,
             TexteLanguePagination("Pagination_Page", "Page {0}"), page);
         // UIA (v59) : nom accessible explicite, page actuelle

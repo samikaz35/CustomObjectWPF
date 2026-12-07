@@ -595,6 +595,19 @@ public sealed class Tpl10TagBoxTemplate : ScenarioBase
             "TagBox détaché : pastille sans le TagPillStyle XAML (clé string invisible hors arbre ?)");
         ctx.Verifier(boutonXDetache != null && ReferenceEquals(boutonXDetache.Template, xXaml),
             "TagBox détaché : bouton X sans le TagRemoveButtonTemplate XAML");
+        // Mutations directes détachées (TPL-10, 2026-12-06) :
+        // la cause racine n'était pas la clé string mais
+        // l'abonnement gardé par IsLoaded — un TagBox jamais
+        // chargé ne reconstruisait aucune pastille. L'ajout
+        // direct à Tags et le retrait doivent rendre tout de
+        // suite, template appliqué détaché.
+        tbDetache.Tags!.Add("Direct");
+        Border? pastilleDirecte = panneauDetache?.Children.OfType<Border>().ElementAtOrDefault(1);
+        ctx.Verifier(pastilleDirecte != null && ReferenceEquals(pastilleDirecte.Style, pillXaml),
+            "TagBox détaché : Tags.Add direct sans pastille XAML (abonnement dès la pose ?)");
+        tbDetache.Tags.Remove("Direct");
+        ctx.Verifier(panneauDetache?.Children.OfType<Border>().Count() == 1,
+            $"TagBox détaché : Tags.Remove direct laisse {panneauDetache?.Children.OfType<Border>().Count()} pastilles, attendu 1");
         ctx.Journal("TagBox : ressources pastille XAML résolues (hébergé + détaché)");
 
         // =============================================================

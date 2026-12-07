@@ -1269,6 +1269,14 @@ public class ComboBoxCustom : Control
     private EventHandler? _surFermetureFrere;
     private Controls.ListBox? _listBox;
     private Controls.TextBlock? _displayText;
+    // Mnemonic du champ fermé (AK-01) : touche parsée du
+    // texte affiché de l'item choisi (mode non éditable),
+    // enregistrée auprès d'AccessKeyManager pendant que le
+    // contrôle est chargé — le champ est un TextBlock dans
+    // un Button (un AccessText y ouvrirait la liste au
+    // lieu de focaliser, parité ComboBox natif rompue).
+    private string? _cleMnemoniqueChamp;
+    private bool _mnemoniqueChampActif;
     private Controls.TextBox? _editBox;
     private Controls.TextBlock? _editWatermark;
     private bool _isUpdatingEditBox;
@@ -1440,6 +1448,8 @@ public class ComboBoxCustom : Control
         // (la collection a pu changer hors arbre).
         Loaded += OnLoadedReabonnerCollection;
         Unloaded += OnUnloadedDesabonnerCollection;
+        Loaded += OnLoadedMnemoniqueChamp;
+        Unloaded += OnUnloadedMnemoniqueChamp;
 
         // Molette fermé + focusé (nouveau v59, décision 17) :
         // handler bulle avec handledEventsToo = true, même patron
@@ -2044,7 +2054,13 @@ public class ComboBoxCustom : Control
             DesabonnerCollection();
             _observedCollection = nouvelleObservable;
         }
-        if (IsLoaded) AbonnerCollection();
+        // Abonnement dès la pose (famille TPL-10, 2026-12-06) :
+        // un ComboBox jamais chargé gardait un cache périmé
+        // après mutation détachée de la source (le natif suit
+        // sa source dès la pose). Abonnement faible, Unloaded
+        // désabonne toujours : la sémantique VIE-16 est
+        // inchangée.
+        AbonnerCollection();
 
         bool wasReady = _itemsCache.Count > 0;
         List<object?> oldCache = new(_itemsCache);
@@ -2771,12 +2787,36 @@ public class ComboBoxCustom : Control
         // matérialisation — au-delà, l'appelant incrémental
         // retombera sur la re-matérialisation bornée (les
         // comptes ne concorderont plus).
+        // Une seule lecture de Count borne la copie
+        // (VAL-57) : un Count hostile croissant ne change
+        // plus la taille copiée d'un appel à l'autre. Repli
+        // indexeur (même borne) seulement si l'énumérateur
+        // refuse avant tout item ; un énumérateur qui lève
+        // après des items partiels propage — l'appelant
+        // incrémental retombe sur la re-matérialisation
+        // bornée (aucune écriture partielle du cache : la
+        // copie précède toute mutation).
         int compte = items.Count;
-        List<object?> copie = new(Math.Clamp(compte, 0, MaxItemsMaterialises));
-        foreach (object? item in items)
+        if (compte < 0) compte = 0;
+        int borne = Math.Min(compte, MaxItemsMaterialises);
+        List<object?> copie = new(borne);
+        bool enumerationReussie = false;
+        try
         {
-            if (copie.Count >= MaxItemsMaterialises) break;
-            copie.Add(item);
+            foreach (object? item in items)
+            {
+                if (copie.Count >= borne) break;
+                copie.Add(item);
+            }
+            enumerationReussie = true;
+        }
+        catch
+        {
+            if (copie.Count > 0) throw;
+        }
+        if (!enumerationReussie)
+        {
+            for (int i = 0; i < borne; i++) copie.Add(items[i]);
         }
         return copie;
     }
@@ -2974,13 +3014,39 @@ public class ComboBoxCustom : Control
             // premiers, cohérente partout).
             if (source is System.Collections.IList list)
             {
-                // Count lu UNE fois (audit exhaustif 2026-12-05) :
-                // relu à chaque tour, un Count hostile qui grandit
-                // à chaque lecture rendait la boucle infinie (gel
-                // de l'UI, aucun catch ne l'attrape). Un indexeur
-                // qui lève reste absorbé par le catch ci-dessous.
+                // Cohérence sur UNE lecture de Count (VAL-57,
+                // 2026-12-06) : Count lu une fois borne
+                // l'énumération. Avant, l'indexeur relisait le
+                // compte implicite à chaque matérialisation —
+                // un Count hostile croissant (3, 4, 5…)
+                // matérialisait 5 items là où le premier Count
+                // en promettait 3. L'énumération bornée rend le
+                // même résultat à chaque appel. Repli indexeur
+                // (même borne) seulement si l'énumérateur refuse
+                // avant tout item (SEC ListeEnorme : Count
+                // énorme, GetEnumerator lève, indexeur honnête) ;
+                // un énumérateur qui lève après des items partiels
+                // reste une source échouée (W6 : aucun partiel).
                 int compte = Math.Min(list.Count, MaxItemsMaterialises);
-                for (int i = 0; i < compte; i++) items.Add(list[i]);
+                if (compte < 0) compte = 0;
+                bool enumerationReussie = false;
+                try
+                {
+                    foreach (object? item in list)
+                    {
+                        if (items.Count >= compte) break;
+                        items.Add(item);
+                    }
+                    enumerationReussie = true;
+                }
+                catch
+                {
+                    if (items.Count > 0) throw;
+                }
+                if (!enumerationReussie)
+                {
+                    for (int i = 0; i < compte; i++) items.Add(list[i]);
+                }
             }
             else
             {
@@ -3514,12 +3580,113 @@ public class ComboBoxCustom : Control
         }
     }
 
+    // Mnemonic du champ fermé (AK-01, parité ComboBox
+    // natif) : la touche du texte affiché de l'item choisi
+    // focalise le contrôle (le champ éditable en mode
+    // éditable) sans ouvrir la liste. Enregistrement
+    // manuel : le champ est un TextBlock dans un Button —
+    // un AccessText y déclencherait le clic du bouton
+    // (ouverture) au lieu du focus. Mode éditable : aucun
+    // mnemonic de champ (le texte tapé n'en porte pas,
+    // comme le natif). L'enregistrement suit le Loaded ;
+    // hors arbre, la portée PresentationSource filtre de
+    // toute façon, le désenregistrement au Unloaded garde
+    // la table propre.
+    private void OnLoadedMnemoniqueChamp(object sender, RoutedEventArgs e)
+        => MajMnemoniqueChamp();
+
+    private void OnUnloadedMnemoniqueChamp(object sender, RoutedEventArgs e)
+        => DesenregistrerMnemoniqueChamp();
+
+    private void MajMnemoniqueChamp(string? texteAffiche = null)
+    {
+        string? nouvelle = !IsEditable && SelectedItem != null
+            ? CleMnemoniqueDepuisTexte(texteAffiche ?? GetDisplayText(SelectedItem))
+            : null;
+        if (!string.Equals(nouvelle, _cleMnemoniqueChamp, StringComparison.Ordinal))
+        {
+            DesenregistrerMnemoniqueChamp();
+            _cleMnemoniqueChamp = nouvelle;
+        }
+        if (_cleMnemoniqueChamp != null && IsLoaded && !_mnemoniqueChampActif)
+        {
+            try
+            {
+                AccessKeyManager.Register(_cleMnemoniqueChamp, this);
+                _mnemoniqueChampActif = true;
+            }
+            catch
+            {
+                // Enregistrement refusé : le champ reste
+                // utilisable au clavier, seul le mnemonic
+                // manque — jamais d'exception dans un
+                // rafraîchissement d'affichage.
+            }
+        }
+    }
+
+    private void DesenregistrerMnemoniqueChamp()
+    {
+        if (_mnemoniqueChampActif && _cleMnemoniqueChamp != null)
+        {
+            try { AccessKeyManager.Unregister(_cleMnemoniqueChamp, this); }
+            catch { /* désenregistrement hostile ignoré */ }
+        }
+        _mnemoniqueChampActif = false;
+    }
+
+    /// <inheritdoc/>
+    protected override void OnAccessKey(AccessKeyEventArgs e)
+    {
+        // AccessKeyEventArgs ne porte pas Handled : la
+        // consommation est l'activation elle-même
+        // (InvokeAccessKey), comme ButtonBase.OnAccessKey.
+        if (!IsEnabled) return;
+        if (IsEditable && _editBox != null) _editBox.Focus();
+        else Focus();
+    }
+
+    // Première touche mnemonic d'un texte (« _Alpha » ->
+    // « A » ; « __ » est un souligné littéral, sauté ;
+    // souligné final ou suivi d'un blanc : aucune touche).
+    private static string? CleMnemoniqueDepuisTexte(string? texte)
+    {
+        if (string.IsNullOrEmpty(texte)) return null;
+        for (int i = 0; i < texte.Length; i++)
+        {
+            if (texte[i] != '_') continue;
+            if (i + 1 >= texte.Length) return null;
+            char c = texte[i + 1];
+            if (c == '_') { i++; continue; }
+            if (char.IsWhiteSpace(c) || char.IsControl(c)) return null;
+            return char.ToUpperInvariant(c).ToString();
+        }
+        return null;
+    }
+
+    // Texte affiché sans marqueur d'accès (même algorithme
+    // qu'AccessText.RemoveAccessKeyMarker : le premier
+    // « _ » simple est retiré, « __ » devient « _ »).
+    private static string TexteSansMarqueurAcces(string? texte)
+    {
+        if (string.IsNullOrEmpty(texte)) return string.Empty;
+        int index = -1;
+        for (int i = 0; i < texte.Length - 1; i++)
+        {
+            if (texte[i] == '_' && texte[i + 1] != '_') { index = i; break; }
+        }
+        if (index >= 0) texte = texte.Remove(index, 1);
+        return texte.Replace("__", "_");
+    }
+
     /// <summary>
     /// Met à jour le texte du champ : le Placeholder (en gris) si rien
     /// n'est choisi, sinon le texte de l'élément choisi.
     /// </summary>
     private void RefreshDisplayText()
     {
+        string? texteChoisi = SelectedItem == null ? null : GetDisplayText(SelectedItem);
+        MajMnemoniqueChamp(texteChoisi);
         if (_displayText == null) return;
         if (SelectedItem == null)
         {
@@ -3528,7 +3695,10 @@ public class ComboBoxCustom : Control
         }
         else
         {
-            _displayText.Text = GetDisplayText(SelectedItem);
+            // Affichage sans marqueur (AK-01) : le champ
+            // montre « Alpha » pour l'item « _Alpha », comme
+            // la boîte de sélection native (AccessText).
+            _displayText.Text = TexteSansMarqueurAcces(texteChoisi);
             _displayText.Foreground = Foreground;
         }
         // En mode éditable, le champ de frappe suit la sélection — sauf
@@ -3653,7 +3823,7 @@ public class ComboBoxCustom : Control
 
         for (int i = 0; i < _itemsCache.Count; i++)
         {
-            if (BornesSecurite.EgauxCulture(GetDisplayText(_itemsCache[i]), nouveauTexte, CultureInfo.CurrentCulture))
+            if (BornesSecurite.EgauxCulture(TexteSansMarqueurAcces(GetDisplayText(_itemsCache[i])), nouveauTexte, CultureInfo.CurrentCulture))
             {
                 RequestIndex(i);
                 return;
@@ -3923,7 +4093,7 @@ public class ComboBoxCustom : Control
             // Rien de choisi : le champ garde le Text posé par
             // l'application (nouveau v58, ex. Text="abc" en XAML
             // avant le chargement) au lieu d'être vidé.
-            _editBox.Text = SelectedItem == null ? Text : GetDisplayText(SelectedItem);
+            _editBox.Text = SelectedItem == null ? Text : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
             _isUpdatingEditBox = false;
         }
         else
@@ -3991,7 +4161,7 @@ public class ComboBoxCustom : Control
         else if (e.Key == Key.Escape)
         {
             _isUpdatingEditBox = true;
-            _editBox.Text = SelectedItem == null ? string.Empty : GetDisplayText(SelectedItem);
+            _editBox.Text = SelectedItem == null ? string.Empty : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
             _isUpdatingEditBox = false;
             SetTextInternal(_editBox.Text);
             SetCurrentValue(IsDropDownOpenProperty, false);
@@ -4182,7 +4352,11 @@ public class ComboBoxCustom : Control
         // avant la liste déroulée (même arbitrage que
         // ListBoxCustom).
         if (WheelScrollHelper.SourceDansDefilableInterne(
-                e.OriginalSource as DependencyObject, _listBox, scroll, e)) return;
+                e.OriginalSource as DependencyObject, _listBox, scroll, e, out bool avale))
+        {
+            if (avale) e.Handled = true;
+            return;
+        }
         WheelScrollHelper.ScrollInnerList(scroll, e);
         // Au bout, consommer quand même (triage run 97c6278,
         // VIE-15) : ScrollInnerList laisse l'événement libre
@@ -4241,32 +4415,42 @@ public class ComboBoxCustom : Control
         if (IsDropDownOpen) { e.Handled = true; return; }
         if (!IsEnabled) return;
         if (!IsKeyboardFocusWithin) return;
+        _budgetRealisation = PlafondRealisationsParGeste;
         int cible = IndexCibleMoletteSelectable(
-            SelectedIndex, _itemsCache.Count, e.Delta, EstSelectionnableMolette);
+            SelectedIndex, _itemsCache.Count, e.Delta, EstSelectionnable);
         if (cible >= 0) SetCurrentValue(SelectedIndexProperty, cible);
         e.Handled = true;
     }
 
     // Sélectionnable au sens de SelectItemHelper du ComboBox WPF
-    // (sources dotnet/wpf, re-vérification adverse 2026-12-06) :
-    // le natif saute les éléments non sélectionnables — élément
-    // UIElement désactivé, ou conteneur réalisé désactivé (ligne
-    // grisée par ItemContainerStyle : le clic ne peut pas la
-    // choisir, la molette ne doit pas la choisir non plus).
-    // Conteneur non généré (virtualisation, liste jamais
-    // ouverte) : sélectionnable, comme le natif. Lecture par
-    // index seulement (ContainerFromIndex ne compare pas les
-    // items) ; tout échec = sélectionnable (comportement
-    // d'avant, jamais de levée dans un handler d'entrée).
-    private bool EstSelectionnableMolette(int index)
+    // (sources dotnet/wpf) : le natif saute les éléments non
+    // sélectionnables — élément UIElement désactivé, ou
+    // conteneur désactivé (ligne grisée par ItemContainerStyle :
+    // le clic ne peut pas la choisir, la molette et le clavier
+    // ne doivent pas la choisir non plus). Conteneur non
+    // réalisé (virtualisation, recyclage, liste fermée) : le
+    // natif le GÉNÈRE pour décider (SelectItemHelper.GetContainer
+    // passe par le générateur) — VAL-65 E : ContainerFromIndex
+    // rendait null pour le conteneur désactivé dé-réalisé et la
+    // molette choisissait l'index désactivé. Réalisation bornée
+    // (PlafondRealisationsParGeste par geste d'entrée) : au-delà,
+    // sélectionnable (repli d'avant, jamais de gel sur une liste
+    // géante de désactivés). Lecture par index seulement ;
+    // tout échec = sélectionnable (jamais de levée dans un
+    // handler d'entrée).
+    private const int PlafondRealisationsParGeste = 32;
+    private int _budgetRealisation;
+
+    private bool EstSelectionnable(int index)
     {
         try
         {
             if (index < 0 || index >= _itemsCache.Count) return false;
             if (_itemsCache[index] is UIElement element && !element.IsEnabled)
                 return false;
-            if (_listBox?.ItemContainerGenerator.ContainerFromIndex(index) is UIElement conteneur
-                && !conteneur.IsEnabled)
+            UIElement? conteneur = _listBox?.ItemContainerGenerator.ContainerFromIndex(index) as UIElement
+                ?? RealiserConteneur(index);
+            if (conteneur != null && !conteneur.IsEnabled)
                 return false;
             return true;
         }
@@ -4274,6 +4458,51 @@ public class ComboBoxCustom : Control
         {
             return true;
         }
+    }
+
+    // Réalise le conteneur d'un index par le générateur de la
+    // liste interne (même mécanisme que SelectItemHelper
+    // natif) : StartAt + GenerateNext + PrepareItemContainer
+    // (style et DataContext appliqués, les DataTriggers
+    // d'ItemContainerStyle évaluent IsEnabled). Le conteneur
+    // généré reste connu du générateur : le panneau le
+    // retrouvera à sa prochaine génération. Budget épuisé ou
+    // échec : null (sélectionnable par repli).
+    private UIElement? RealiserConteneur(int index)
+    {
+        if (_listBox == null || _budgetRealisation <= 0) return null;
+        try
+        {
+            // StartAt/GenerateNext/PrepareItemContainer sont
+            // des implémentations explicites de
+            // IItemContainerGenerator (même cast que
+            // SelectItemHelper natif).
+            IItemContainerGenerator generateur = _listBox.ItemContainerGenerator;
+            using (generateur.StartAt(new GeneratorPosition(index, 0),
+                GeneratorDirection.Forward, allowStartAtRealizedItem: true))
+            {
+                _budgetRealisation--;
+                DependencyObject? conteneur = generateur.GenerateNext(out bool nouvellementRealise);
+                if (conteneur != null && nouvellementRealise)
+                    generateur.PrepareItemContainer(conteneur);
+                return conteneur as UIElement;
+            }
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    // Premier index sélectionnable depuis un départ dans un sens
+    // (+1 / -1), borné sans rebouclage ; -1 si aucun. Sert le
+    // clavier (flèches, Début, Fin) avec le même saut des
+    // désactivés que la molette (parité SelectItemHelper).
+    private int PremierSelectionnable(int depart, int sens)
+    {
+        for (int i = depart; i >= 0 && i < _itemsCache.Count; i += sens)
+            if (EstSelectionnable(i)) return i;
+        return -1;
     }
 
     // Index cible d'un cran de molette fermé + focusé (parité
@@ -4548,6 +4777,31 @@ public class ComboBoxCustom : Control
         try { return GetDisplayText(item); }
         catch { return string.Empty; }
     }
+
+    // Item sélectionnable pour UIA (VAL-65) : même verdict
+    // que la molette et le clavier (conteneur désactivé =
+    // non sélectionnable), budget de réalisation d'un
+    // conteneur par appel UIA. Un peer ne lève jamais :
+    // EstSelectionnable absorbe déjà tout échec en
+    // « sélectionnable » (repli d'entrée).
+    internal bool EstSelectionnableUIA(int index)
+    {
+        if (index < 0) return false;
+        if (_budgetRealisation <= 0) _budgetRealisation = 1;
+        return EstSelectionnable(index);
+    }
+
+    // Touche mnemonic de l'item (UIA GetAccessKey, AK-01) :
+    // parsée du texte affiché gardé, jamais d'exécution de
+    // code consommateur au-delà de la résolution gardée.
+    internal string CleAccesItemUIA(int index)
+        => CleMnemoniqueDepuisTexte(TexteItemUIA(index)) ?? string.Empty;
+
+    // Nom UIA de l'item (AK-01) : texte affiché sans
+    // marqueur d'accès — la touche mnemonic est exposée
+    // séparément par GetAccessKey, comme le peer natif.
+    internal string NomItemUIA(int index)
+        => TexteSansMarqueurAcces(TexteItemUIA(index));
 
     /// <summary>
     /// Sélectionne l'item à l'index donné par la
@@ -5577,10 +5831,17 @@ public class ComboBoxCustom : Control
     {
         if (_itemsCache.Count == 0) return;
         int courant = SelectedIndex;
-        int cible = delta == int.MinValue ? 0
-            : delta == int.MaxValue ? _itemsCache.Count - 1
-            : courant < 0 ? (delta > 0 ? 0 : _itemsCache.Count - 1)
-            : Math.Clamp(courant + delta, 0, _itemsCache.Count - 1);
+        // Saut des désactivés (VAL-65 E, parité SelectItemHelper
+        // comme la molette) : flèche = premier sélectionnable
+        // dans le sens, Début/Fin = premier/dernier
+        // sélectionnable. Aucun sélectionnable dans le sens :
+        // pas de déplacement.
+        _budgetRealisation = PlafondRealisationsParGeste;
+        int cible = delta == int.MinValue ? PremierSelectionnable(0, 1)
+            : delta == int.MaxValue ? PremierSelectionnable(_itemsCache.Count - 1, -1)
+            : courant < 0 ? (delta > 0 ? PremierSelectionnable(0, 1) : PremierSelectionnable(_itemsCache.Count - 1, -1))
+            : PremierSelectionnable(courant + delta, delta > 0 ? 1 : -1);
+        if (cible < 0) return;
         if (IsDropDownOpen && _listBox != null)
         {
             int vue = IndexVueDepuisCache(cible);
@@ -5651,18 +5912,22 @@ public class ComboBoxCustom : Control
         // l'élément courant : on y reste (parité TextSearch).
         if (_prefixeRecherche.Length > 1 && courant >= 0
             && BornesSecurite.CommenceParCulture(
-                GetDisplayText(_itemsCache[courant]), _prefixeRecherche,
+                TexteSansMarqueurAcces(GetDisplayText(_itemsCache[courant])), _prefixeRecherche,
                 CultureInfo.CurrentCulture))
         {
             e.Handled = true;
             return;
         }
+        _budgetRealisation = PlafondRealisationsParGeste;
         for (int pas = 1; pas <= _itemsCache.Count; pas++)
         {
             int i = (courant + pas) % _itemsCache.Count;
             if (i < 0) i += _itemsCache.Count;
-            if (BornesSecurite.CommenceParCulture(
-                    GetDisplayText(_itemsCache[i]), _prefixeRecherche,
+            // Saut des désactivés (VAL-65 E) : TextSearch natif
+            // ne choisit que des éléments sélectionnables
+            // (SelectItemHelper.IsSelectable).
+            if (EstSelectionnable(i) && BornesSecurite.CommenceParCulture(
+                    TexteSansMarqueurAcces(GetDisplayText(_itemsCache[i])), _prefixeRecherche,
                     CultureInfo.CurrentCulture))
             {
                 if (IsDropDownOpen && _listBox != null)
@@ -6393,7 +6658,7 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     protected override string GetNameCore()
     {
         int index = Index;
-        return index < 0 ? string.Empty : _owner.TexteItemUIA(index);
+        return index < 0 ? string.Empty : _owner.NomItemUIA(index);
     }
 
     // Position/taille dans l'ensemble (UIA-13, round 5) :
@@ -6436,13 +6701,13 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     protected override string GetAcceleratorKeyCore() => string.Empty;
 
     /// <inheritdoc/>
-    protected override string GetAccessKeyCore() => string.Empty;
+    protected override string GetAccessKeyCore() => _owner.CleAccesItemUIA(Index);
 
     /// <inheritdoc/>
     protected override AutomationOrientation GetOrientationCore() => AutomationOrientation.None;
 
     /// <inheritdoc/>
-    protected override bool IsEnabledCore() => _owner.IsEnabled;
+    protected override bool IsEnabledCore() => _owner.IsEnabled && _owner.EstSelectionnableUIA(Index);
 
     /// <inheritdoc/>
     protected override bool IsRequiredForFormCore() => false;
@@ -6483,7 +6748,7 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     protected override bool IsControlElementCore() => true;
 
     /// <inheritdoc/>
-    protected override bool IsKeyboardFocusableCore() => _owner.IsEnabled && _owner.IsVisible;
+    protected override bool IsKeyboardFocusableCore() => IsEnabledCore() && _owner.IsVisible;
 
     /// <inheritdoc/>
     protected override bool HasKeyboardFocusCore() => IsSelected && _owner.IsKeyboardFocusWithin;
@@ -6530,9 +6795,12 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     /// <inheritdoc/>
     public void Select()
     {
-        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         int index = Index;
         if (index < 0) throw new InvalidOperationException("ComboBoxCustom item no longer exists.");
+        // Item non sélectionnable (VAL-65) : UIA refuse
+        // comme le clic et la molette (ElementNotEnabled).
+        if (!_owner.IsEnabled || !_owner.EstSelectionnableUIA(index))
+            throw new ElementNotEnabledException();
         _owner.Focus();
         _owner.SelectionnerIndexUIA(index, fermer: false);
     }
@@ -6551,9 +6819,10 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     /// <inheritdoc/>
     public void Invoke()
     {
-        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         int index = Index;
         if (index < 0) throw new InvalidOperationException("ComboBoxCustom item no longer exists.");
+        if (!_owner.IsEnabled || !_owner.EstSelectionnableUIA(index))
+            throw new ElementNotEnabledException();
         _owner.SelectionnerIndexUIA(index, fermer: true);
     }
 

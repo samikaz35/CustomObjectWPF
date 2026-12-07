@@ -1036,7 +1036,12 @@ public class SegmentedControlCustom : Control
             DesabonnerSource();
             _sourceObservable = nouvelleObservable;
         }
-        if (IsLoaded) AbonnerSource();
+        // Abonnement dès la pose (famille TPL-10, 2026-12-06) :
+        // même raison que ComboBox/TagBox — les mutations
+        // détachées d'un contrôle jamais chargé doivent
+        // reconstruire les segments. Unloaded désabonne
+        // toujours (VIE-16 inchangé).
+        AbonnerSource();
         RebuildItems();
     }
 
@@ -1259,10 +1264,45 @@ public class SegmentedControlCustom : Control
             // aux 100 premiers, cohérente partout).
             try
             {
-                foreach (object? item in ItemsSource)
+                if (ItemsSource is System.Collections.IList liste)
                 {
-                    if (_items.Count >= 100) break;
-                    _items.Add(item);
+                    // Une seule lecture de Count borne
+                    // l'énumération (VAL-57, famille) : un Count
+                    // hostile croissant ne change plus le nombre
+                    // de segments d'une reconstruction à l'autre.
+                    // Repli indexeur (même borne) seulement si
+                    // l'énumérateur refuse avant tout item ; un
+                    // énumérateur qui lève après des items
+                    // partiels vide la source (W6).
+                    int compte = liste.Count;
+                    if (compte < 0) compte = 0;
+                    int borne = Math.Min(compte, 100);
+                    bool enumerationReussie = false;
+                    try
+                    {
+                        foreach (object? item in liste)
+                        {
+                            if (_items.Count >= borne) break;
+                            _items.Add(item);
+                        }
+                        enumerationReussie = true;
+                    }
+                    catch
+                    {
+                        if (_items.Count > 0) throw;
+                    }
+                    if (!enumerationReussie)
+                    {
+                        for (int i = 0; i < borne; i++) _items.Add(liste[i]);
+                    }
+                }
+                else
+                {
+                    foreach (object? item in ItemsSource)
+                    {
+                        if (_items.Count >= 100) break;
+                        _items.Add(item);
+                    }
                 }
             }
             catch
@@ -1459,11 +1499,48 @@ public class SegmentedControlCustom : Control
         {
             _owner = owner;
             _index = index;
+            // Sonde mnemonic (AK-01) : désigne ce segment
+            // comme cible sans rien activer (voir
+            // OnAccessKeyPressedSonde).
+            AddHandler(AccessKeyManager.AccessKeyPressedEvent,
+                new AccessKeyPressedEventHandler(OnAccessKeyPressedSonde));
         }
 
         /// <inheritdoc/>
-    protected override AutomationPeer OnCreateAutomationPeer() =>
+        protected override AutomationPeer OnCreateAutomationPeer() =>
             new SegmentedItemAutomationPeer(this, _owner, _index);
+
+        // Sonde mnemonic (AK-01) : AccessKeyManager lève
+        // AccessKeyPressed pour découvrir la cible (ProcessKey
+        // et lecture UIA GetAccessKeyCharacter) — la sonde ne
+        // doit rien activer. Elle désigne seulement ce segment
+        // comme cible ; l'activation arrive ensuite par
+        // OnAccessKey (InvokeAccessKey), comme ButtonBase.
+        // UIElement.OnAccessKeyPressed n'est pas virtuelle :
+        // handler d'instance sur l'événement routé.
+        private void OnAccessKeyPressedSonde(object sender, AccessKeyPressedEventArgs e)
+        {
+            e.Target = this;
+        }
+
+        /// <inheritdoc/>
+        protected override void OnAccessKey(AccessKeyEventArgs e)
+        {
+            // AccessKeyEventArgs ne porte pas Handled :
+            // l'activation est la consommation.
+            _owner.ActiverSegmentMnemonique(_index);
+        }
+    }
+
+    // Activation mnemonic d'un segment (AK-01) : même geste
+    // qu'au clic (focus + sélection), seulement sur
+    // l'activation réelle (OnAccessKey du SegmentBorder),
+    // jamais pendant la sonde AccessKeyPressed.
+    private void ActiverSegmentMnemonique(int index)
+    {
+        if (!IsEnabled) return;
+        Focus();
+        SetSelection(index);
     }
 
     // Nom UIA d'un segment (round 4, HORM-05 ; durci round 5,
@@ -2006,16 +2083,13 @@ public class SegmentedControlCustom : Control
 
             int index = i; // capture pour les handlers
             // Mnemonic du segment (AK-01) : l'AccessText du
-            // libellé lève AccessKeyPressed (Alt+touche), qui
-            // remonte jusqu'au Border du segment — même
-            // activation qu'au clic (focus + sélection).
-            AccessKeyManager.AddAccessKeyPressedHandler(segment, (s, e) =>
-            {
-                if (!IsEnabled) return;
-                Focus();
-                SetSelection(index);
-                e.Handled = true;
-            });
+            // libellé enregistre la touche ; la sonde
+            // AccessKeyPressed désigne le SegmentBorder comme
+            // cible sans rien activer, et OnAccessKey du
+            // segment fait le geste du clic (focus + sélection).
+            // L'ancien handler AccessKeyPressed sélectionnait
+            // pendant la sonde — une simple lecture UIA
+            // GetAccessKeyCharacter changeait la sélection.
             segment.MouseLeftButtonDown += (s, e) =>
             {
                 if (!IsEnabled) return;

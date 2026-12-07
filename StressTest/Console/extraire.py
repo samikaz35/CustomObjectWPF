@@ -2212,15 +2212,21 @@ travail("ComboBox.g.cs",
        "            DesabonnerCollection();\n"
        "            _observedCollection = nouvelleObservable;\n"
        "        }\n"
-       "        if (IsLoaded) AbonnerCollection();\n",
+       "        // Abonnement dès la pose (famille TPL-10, 2026-12-06) :\n"
+       "        // un ComboBox jamais chargé gardait un cache périmé\n"
+       "        // après mutation détachée de la source (le natif suit\n"
+       "        // sa source dès la pose). Abonnement faible, Unloaded\n"
+       "        // désabonne toujours : la sémantique VIE-16 est\n"
+       "        // inchangée.\n"
+       "        AbonnerCollection();\n",
        ""),
       ("        if (!ReferenceEquals(ItemsSource, newSource)) return;\n", ""),
       ("RafraichirVueDediee(forcer: true);", "// RafraichirVueDediee : vue WPF dédiée, hors extraction."),
       ("RefreshDisplayText();", "// RefreshDisplayText : affichage, hors extraction.")],
      None,
      "corps de OnItemsSourceChangedInternal : l'abonnement "
-     "INotifyCollectionChanged lié à l'arbre (DesabonnerCollection / "
-     "référence / AbonnerCollection si IsLoaded, 2026-12-05) est "
+     "INotifyCollectionChanged (DesabonnerCollection / "
+     "référence / AbonnerCollection dès la pose, TPL-10 2026-12-06) est "
      "retiré (les tests appellent "
      "ChangerCollection explicitement pour simuler CollectionChanged) ; "
      "oldSource (inutilisé dans le corps) est retiré de la signature ; "

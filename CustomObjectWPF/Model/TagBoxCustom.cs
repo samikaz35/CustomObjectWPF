@@ -1698,7 +1698,17 @@ public class TagBoxCustom : Control
             DesabonnerTags();
             _collectionTags = nouvelle;
         }
-        if (IsLoaded) AbonnerTags();
+        // Abonnement dès la pose, chargé ou non (TPL-10,
+        // 2026-12-06) : un TagBox jamais chargé (ApplyTemplate
+        // détaché, TryAddTag avant tout Loaded) n'était pas
+        // abonné — les mutations directes de Tags ne
+        // reconstruisaient jamais les pastilles. L'abonnement
+        // faible (CollectionChangedEventManager) ne retient pas
+        // le contrôle ; Unloaded désabonne toujours, et la
+        // sémantique VIE-16 (mutations absorbées hors arbre,
+        // resync au Loaded) est préservée par la garde
+        // _desabonnementEchoue du handler.
+        AbonnerTags();
         ReconstruireMiroir();
         RebuildTags();
         RefreshWatermark();
@@ -1995,10 +2005,29 @@ public class TagBoxCustom : Control
         int focusPastilleAvant = IndexPastilleFocalisee();
         int compte = Tags?.Count ?? 0;
         // Plafond de rendu franchi (avant ou après) : le mapping
-        // index -> pastille n'est plus 1:1, rebuild complet.
-        if (compte > PlafondTotalTags || _tagsPanel.Children.Count - 1 > PlafondTotalTags)
+        // index -> pastille n'est plus 1:1. Au-delà du plafond,
+        // un changement qui ne touche que des indices >= plafond
+        // ne change rien à l'écran (les pastilles dessinées sont
+        // les premières PlafondTotalTags) : reconstruire les
+        // 5 000 pastilles à chaque ajout direct au-delà du
+        // plafond coûtait O(n × plafond) sur une pose directe
+        // de 50 000 tags (balayage grosses collections,
+        // 2026-12-06). Tout changement qui touche la zone
+        // dessinée, franchit le plafond ou réinitialise
+        // retombe sur le rebuild complet.
+        int pastilles = _tagsPanel.Children.Count - (_inputBox == null ? 0 : 1);
+        if (compte > PlafondTotalTags || pastilles > PlafondTotalTags)
         {
-            RebuildTags();
+            bool horsZoneDessinee = pastilles == PlafondTotalTags && e.Action switch
+            {
+                NotifyCollectionChangedAction.Add => e.NewStartingIndex >= PlafondTotalTags,
+                NotifyCollectionChangedAction.Remove => e.OldStartingIndex >= PlafondTotalTags,
+                NotifyCollectionChangedAction.Replace => e.NewStartingIndex >= PlafondTotalTags,
+                NotifyCollectionChangedAction.Move => e.OldStartingIndex >= PlafondTotalTags
+                    && e.NewStartingIndex >= PlafondTotalTags,
+                _ => false
+            };
+            if (!horsZoneDessinee) RebuildTags();
             return;
         }
         try

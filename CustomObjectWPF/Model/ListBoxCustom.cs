@@ -1912,7 +1912,11 @@ public class ListBoxCustom : Controls.ListBox
         // plus profond capable ; ScrollViewerCustom arbitre
         // déjà ainsi pour la page).
         if (WheelScrollHelper.SourceDansDefilableInterne(
-                e.OriginalSource as DependencyObject, this, scroll, e)) return;
+                e.OriginalSource as DependencyObject, this, scroll, e, out bool avale))
+        {
+            if (avale) e.Handled = true;
+            return;
+        }
         WheelScrollHelper.ScrollInnerList(scroll, e);
     }
 
@@ -3873,10 +3877,89 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         if (type == typeof(object)) return false;
         try
         {
-            // Sonde Contains sans trace (Warning 9, run
-            // 97c6278) : TryFindResource traçait chaque
-            // échec de marche complète.
-            return RessourceTraceHelper.ChercherSansTrace(element, new DataTemplateKey(type)) is DataTemplate;
+            return SondeTemplateImpliciteNative(element, new DataTemplateKey(type));
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    // Sonde d'implicite alignée sur la portée native
+    // (VAL-60, sources WPF FindTemplateResourceInternal /
+    // FindTemplateResourceInTree) : par nœud FrameworkParent
+    // (logique -> TemplatedParent -> visuel), les
+    // dictionnaires sondés par le natif — ressources
+    // d'instance, ressources du Style SANS BasedOn
+    // (GetStyleResourceDictionary lit Style._resources
+    // seulement), ressources du Template du contrôle — puis
+    // Application + SystemResources. L'ancienne marche
+    // ChercherSansTrace suivait les BasedOn (sur-ensemble :
+    // sonde vraie, sélecteur rend null, le natif ne trouve
+    // rien et le template par défaut non gardé affiche
+    // l'item hostile) et manquait les Template.Resources
+    // des ancêtres comme SystemResources. Sondes Contains
+    // sans trace ; la portée App/Système passe par un
+    // Border détaché (IsLoaded faux = aucun Warning 9,
+    // FindResourceInternal ne trace que si IsLoaded).
+    // Résidu documenté : un DataTemplateKey niché dans
+    // ThemeStyle.Resources n'est pas sondé (aucun patron
+    // connu ; les clés au niveau du dictionnaire de thème
+    // sont couvertes par la sonde détachée).
+    private static readonly Border SondeDetacheeAppSysteme = new Border();
+
+    private static bool SondeTemplateImpliciteNative(FrameworkElement depart, DataTemplateKey cle)
+    {
+        DependencyObject? noeud = depart;
+        for (int pas = 0; noeud != null && pas < 1000; pas++)
+        {
+            if (noeud is FrameworkElement element)
+            {
+                if (DictionnaireContientTemplate(element.Resources, cle)) return true;
+                Style? style = element.Style;
+                if (style != null && DictionnaireContientTemplate(style.Resources, cle)) return true;
+                if (element is Control controle
+                    && DictionnaireContientTemplate(controle.Template?.Resources, cle)) return true;
+                noeud = LogicalTreeHelper.GetParent(element)
+                    ?? element.TemplatedParent
+                    ?? VisualTreeHelper.GetParent(element);
+            }
+            else if (noeud is FrameworkContentElement contenu)
+            {
+                if (DictionnaireContientTemplate(contenu.Resources, cle)) return true;
+                Style? style = contenu.Style;
+                if (style != null && DictionnaireContientTemplate(style.Resources, cle)) return true;
+                noeud = LogicalTreeHelper.GetParent(contenu);
+            }
+            else if (noeud is Visual visuel)
+            {
+                noeud = VisualTreeHelper.GetParent(visuel);
+            }
+            else if (noeud is System.Windows.Media.Media3D.Visual3D visuel3d)
+            {
+                noeud = VisualTreeHelper.GetParent(visuel3d);
+            }
+            else
+            {
+                break;
+            }
+        }
+        try
+        {
+            return SondeDetacheeAppSysteme.TryFindResource(cle) is DataTemplate;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool DictionnaireContientTemplate(ResourceDictionary? dictionnaire, DataTemplateKey cle)
+    {
+        if (dictionnaire == null) return false;
+        try
+        {
+            return dictionnaire.Contains(cle) && dictionnaire[cle] is DataTemplate;
         }
         catch
         {
