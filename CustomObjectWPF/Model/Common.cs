@@ -654,21 +654,75 @@ internal static class FreezableHelper
 {
     internal static Freezable? Transfere(Freezable? valeur)
     {
-        if (valeur == null || valeur.IsFrozen) return valeur;
-        if (valeur.Dispatcher == System.Windows.Threading.Dispatcher.CurrentDispatcher)
+        if (valeur == null) return valeur;
+        // Le Dispatcher se lit sans VerifyAccess ; IsFrozen,
+        // CanFreeze, GetAsFrozen et Clone, eux, lèvent
+        // VerifyAccess sur un Freezable d'un autre thread
+        // (THM-01, run 87032df : Transfere lisait IsFrozen
+        // AVANT le contrôle de thread et levait dans la
+        // coercition). Thread courant (ou aucun Dispatcher :
+        // Freezable gelé/partagé) : lecture directe sûre.
+        System.Windows.Threading.Dispatcher? proprietaire = valeur.Dispatcher;
+        if (proprietaire == null
+            || proprietaire == System.Windows.Threading.Dispatcher.CurrentDispatcher)
+        {
+            try { if (valeur.IsFrozen) return valeur; }
+            catch { /* lecture refusée : valeur rendue telle quelle */ }
             return valeur;
+        }
+        // Thread étranger : transfert sur le thread
+        // propriétaire (gelé = partageable tel quel ;
+        // sinon copie gelée, l'original n'est jamais gelé).
+        // Délai borné : un Dispatcher de threadpool qui ne
+        // pompe pas ne doit pas bloquer le thread UI —
+        // repli documenté (original + TraceWarning, le
+        // rendu peut lever comme sur un contrôle natif).
         try
         {
-            if (valeur.CanFreeze) return valeur.GetAsFrozen();
+            if (!proprietaire.HasShutdownStarted && proprietaire.Thread is { IsAlive: true })
+            {
+                var operation = proprietaire.BeginInvoke(new Func<Freezable?>(() =>
+                {
+                    try
+                    {
+                        if (valeur.IsFrozen) return valeur;
+                        if (valeur.CanFreeze) return valeur.GetAsFrozen();
+                        Freezable copie = valeur.Clone();
+                        if (copie.CanFreeze) copie.Freeze();
+                        return copie.IsFrozen ? copie : null;
+                    }
+                    catch { return null; }
+                }));
+                if (operation.Wait(TimeSpan.FromMilliseconds(250))
+                        == System.Windows.Threading.DispatcherOperationStatus.Completed
+                    && operation.Result is Freezable transfere)
+                    return transfere;
+            }
         }
-        catch { /* repli Clone ci-dessous */ }
-        try { return valeur.Clone(); }
-        catch
+        catch { /* repli ci-dessous */ }
+        // Repli aller-retour XAML (FUZZ-01, trace mentale
+        // 2026-12-06) : le thread propriétaire peut être
+        // MORT (pinceau créé sur un thread éphémère puis
+        // Join) — son Dispatcher ne pompera jamais et le
+        // transfert ci-dessus expire. La sérialisation XAML
+        // relit les valeurs du Freezable sans passer par
+        // les API qui lèvent VerifyAccess ; la copie
+        // reconstruite sur le thread courant est gelée.
+        // Si la sérialisation lève aussi (Freezable non
+        // sérialisable), repli final documenté.
+        try
         {
-            System.Diagnostics.Trace.TraceWarning(
-                "FreezableHelper.Transfere : Freezable inter-thread non transférable, original conservé (le rendu peut lever).");
-            return valeur;
+            string xaml = XamlWriter.Save(valeur);
+            if (XamlReader.Parse(xaml) is Freezable reconstruit)
+            {
+                if (reconstruit.CanFreeze) reconstruit.Freeze();
+                if (reconstruit.IsFrozen) return reconstruit;
+            }
         }
+        catch { /* repli final ci-dessous */ }
+        System.Diagnostics.Trace.TraceWarning(
+            "FreezableHelper.Transfere : Freezable inter-thread non transférable, original conservé (le rendu peut lever).");
+        return valeur;
     }
 
     /// <summary>CoerceValueCallback partagé des DP Freezable.</summary>

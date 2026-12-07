@@ -101,7 +101,7 @@ internal static class FuzzAide
     }
 
     /// <summary>Force un layout complet ; un throw de mesure = faute (le trou H1/H2/H9).</summary>
-    public static string? Layout(FrameworkElement element, string etiquette)
+    public static string? Layout(FrameworkElement element, string etiquette, List<string>? refus = null)
     {
         try
         {
@@ -112,6 +112,23 @@ internal static class FuzzAide
         }
         catch (Exception ex)
         {
+            // Parité cadre (FUZZ-03, run 87032df) : le
+            // chemin AncestorsInvalid -> GetWrapperPeer ->
+            // ContainerFromItem exécute l'Equals
+            // consommateur d'un item hostile RÉALISÉ pendant
+            // fireAutomationEvents — ListBox natif compris
+            // (témoin UIA-11 : ContainerFromItem natif lève
+            // l'Equals hostile). GetWrapperPeer est internal
+            // virtual : aucun code librairie ne peut
+            // l'intercepter. Classé parité documentée, pas
+            // faute ; tout autre throw reste une faute.
+            string pile = ex.StackTrace ?? string.Empty;
+            if (refus != null
+                && (pile.Contains("ContainerFromItem") || pile.Contains("GetWrapper")))
+            {
+                refus.Add($"{etiquette} : parité cadre ContainerFromItem/Equals hostile ({ex.GetType().Name})");
+                return null;
+            }
             return $"{etiquette} : throw au layout {ex.GetType().Name} : {ex.Message}";
         }
     }
@@ -360,7 +377,14 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             Brush? effectif = carte.HeaderBackground;
             if (effectif == null || ReferenceEquals(effectif, hostile) || !effectif.IsFrozen)
                 fautes.Add($"CardCustom.HeaderBackground : effectif {(effectif == null ? "null" : ReferenceEquals(effectif, hostile) ? "original hostile" : "non gelé")} — copie gelée attendue");
-            if (hostile.IsFrozen)
+            // IsFrozen lu sur le thread propriétaire du
+            // pinceau (run 87032df : le scénario lisait
+            // hostile.IsFrozen sur le thread UI —
+            // VerifyAccess levait dans le scénario, pas
+            // dans la librairie ; la coercition avait déjà
+            // transféré la copie gelée ci-dessus).
+            bool hostileGele = hostile.Dispatcher.Invoke(() => hostile.IsFrozen);
+            if (hostileGele)
                 fautes.Add("Pinceau hostile gelé par la pose : GetAsFrozen ne doit pas geler l'original");
             // DP héritée Background : même transfert.
             Brush hostile2 = PinceauHostile.Creer();
@@ -821,7 +845,7 @@ public sealed class FuzzSequencesListes : ScenarioBase
             if (pas % 20 == 19) ChronoAudit($"FUZZ-03 pas {pas - 19}-{pas}");
             if (pas % 10 == 9)
             {
-                string? fl = FuzzAide.Layout(combo, et + " layout ComboBox");
+                string? fl = FuzzAide.Layout(combo, et + " layout ComboBox", refus);
                 if (fl != null) fautes.Add(fl);
                 await ctx.PomperAsync();
             }

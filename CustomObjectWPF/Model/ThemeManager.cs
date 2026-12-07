@@ -301,6 +301,45 @@ public static class ThemeManager
         ["Sunset"] = Sunset,
     };
 
+    // Constructeur statique : les pinceaux des thèmes intégrés
+    // sont gelés (THM-01). Les thèmes intégrés sont des
+    // constantes immuables ; gelés, ils traversent les threads
+    // sans VerifyAccess, quel que soit le thread qui a
+    // initialisé le type (un premier ApplyTheme depuis un
+    // thread d'arrière-plan créait les pinceaux sur ce
+    // thread, et le rendu sur le thread d'interface levait
+    // VerifyAccess — les pinceaux non gelés appartiennent à
+    // leur thread créateur). Clone() rend des copies non
+    // gelées pour la personnalisation : geler l'original ne
+    // change rien au chemin CloneTheme + RegisterTheme.
+    static ThemeManager()
+    {
+        GelerPinceaux(Light);
+        GelerPinceaux(Dark);
+        GelerPinceaux(Green);
+        GelerPinceaux(Sunset);
+    }
+
+    private static void GelerPinceaux(Theme theme)
+    {
+        Geler(theme.Background);
+        Geler(theme.Surface);
+        Geler(theme.Foreground);
+        Geler(theme.ForegroundSecondary);
+        Geler(theme.Accent);
+        Geler(theme.AccentForeground);
+        Geler(theme.Border);
+        Geler(theme.Error);
+        Geler(theme.Success);
+        Geler(theme.Warning);
+    }
+
+    private static void Geler(Brush? pinceau)
+    {
+        if (pinceau is { CanFreeze: true })
+            pinceau.Freeze();
+    }
+
     /// <summary>
     /// Thèmes enregistrés, par nom (Clair, Sombre, Vert et
     /// Coucher de soleil fournis). Instantané : chaque
