@@ -408,17 +408,19 @@ public sealed class PerfComboBox50000 : ScenarioBase
         combo.DropDownClosed += (_, _) => fermetures++;
         combo.SelectionChanged += (_, _) => changements++;
 
+        ctx.Etape("Chargement ItemsSource (50 000)");
         await ctx.ChronometrerAsync("Chargement ItemsSource (50 000)", async () =>
         {
             combo.ItemsSource = elements;
-            await ctx.PomperAsync();
+            await ctx.PomperSurveilleAsync("Pompe après chargement 50 000");
             combo.UpdateLayout();
         });
 
+        ctx.Etape("Ouverture du dropdown");
         await ctx.ChronometrerAsync("Ouverture du dropdown", async () =>
         {
             combo.IsDropDownOpen = true;
-            await ctx.PomperAsync();
+            await ctx.PomperSurveilleAsync("Pompe après ouverture");
             combo.UpdateLayout();
         });
         ctx.Journal($"IsDropDownOpen après ouverture : {combo.IsDropDownOpen} (DropDownOpened ×{ouvertures})");
@@ -457,9 +459,10 @@ public sealed class PerfComboBox50000 : ScenarioBase
         ctx.Verifier(!combo.IsDropDownOpen, "IsDropDownOpen encore vrai après fermeture");
         ctx.Verifier(fermetures >= 1, $"DropDownClosed jamais levé (fermetures={fermetures})");
 
+        ctx.Etape("SelectedIndex = 49999");
         changements = 0;
         ctx.Chronometrer("SelectedIndex = 49999", () => combo.SelectedIndex = 49999);
-        await ctx.PomperAsync();
+        await ctx.PomperSurveilleAsync("Pompe après SelectedIndex 49999");
         ctx.Journal($"SelectedIndex relu : {combo.SelectedIndex}, SelectedItem : {combo.SelectedItem}, SelectionChanged ×{changements}");
         ctx.VerifierEgal(49999, combo.SelectedIndex, "SelectedIndex lointain");
         ctx.VerifierEgal<object?>(elements[49999], combo.SelectedItem, "SelectedItem lointain");

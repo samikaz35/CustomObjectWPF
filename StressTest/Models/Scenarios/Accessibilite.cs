@@ -1720,6 +1720,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             PatternInterface.VirtualizedItem);
         ctx.Verifier(realiseApres != null,
             "ListBox stockage hostile : motif VirtualizedItem absent (item après l'hostile)");
+        ctx.Etape("UIA-11 : Realize de l'item 36 après l'hostile");
         realiseApres!.Realize();
         await ctx.PomperAsync();
         ctx.VerifierEgal(string.Empty, peerApresHostile.GetItemStatus(),
@@ -2970,6 +2971,7 @@ public sealed class UiaPeersHostilesCousins : ScenarioBase
         var virtualise = (IVirtualizedItemProvider?)fournisseurHostile!.GetPatternProvider(
             VirtualizedItemPatternIdentifiers.Pattern.Id);
         ctx.Verifier(virtualise != null, "Item hostile : motif VirtualizedItem absent du fournisseur");
+        ctx.Etape("UIA-15 : Realize de l'item hostile");
         LireSansHostile(() => { virtualise!.Realize(); return null; },
             "Item hostile : Realize gardé par index");
         await ctx.PomperAsync();

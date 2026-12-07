@@ -2376,6 +2376,7 @@ public sealed class VieScrollViewerTailleEtPopup : ScenarioBase
         comboMut.IsDropDownOpen = false;
         await ctx.PomperAsync();
 
+        ctx.Etape("VIE-15 : verdict exceptions Dispatcher");
         Exiger(exceptionsDispatcher == 0,
             $"Exceptions Dispatcher pendant VIE-15 : {exceptionsDispatcher}, attendu 0 (VirtualizingStackPanel.InsertContainer, triage run 97c6278)");
         ctx.Zone.Dispatcher.UnhandledException -= CompterException;

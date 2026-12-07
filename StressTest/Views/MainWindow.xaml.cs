@@ -30,7 +30,11 @@ public partial class MainWindow : Window
         ViewModel.DemandeDefilementScenario += s => listeScenarios.ScrollIntoView(s);
         ViewModel.PropertyChanged += SurProprieteChangee;
 
-        Loaded += async (_, _) => await ViewModel.LancerModeAutoSiDemandeAsync();
+        Loaded += async (_, _) =>
+        {
+            await ViewModel.LancerEtalonnageAsync();
+            await ViewModel.LancerModeAutoSiDemandeAsync();
+        };
     }
 
     private void SurProprieteChangee(object? sender, PropertyChangedEventArgs e)

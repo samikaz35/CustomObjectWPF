@@ -1477,6 +1477,7 @@ public sealed class HormCaptureColorTime : ScenarioBase
             ("ComboBox", combo, () => combo.IsDropDownOpen, v => combo.IsDropDownOpen = v),
         };
 
+        ctx.Etape("HORM-19 : rafale 200 rondes × 3 contrôles");
         // Rafale : 200 rondes, vérification immédiate puis après pompes.
         for (int ronde = 0; ronde < 200; ronde++)
         {

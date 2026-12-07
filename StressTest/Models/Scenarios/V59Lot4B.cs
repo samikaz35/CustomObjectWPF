@@ -551,6 +551,7 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
         var comboSuivant = new ComboBoxCustom { Width = 280, ItemsSource = sourceSuivante };
         panneau.Children.Add(comboSuivant);
         await ctx.PomperAsync();
+        ctx.Etape("L4B-04 : 10 000 Add avec sélection suivante");
         long dureeSuivante = ctx.Chronometrer("10 000 Add avec sélection suivante", () =>
         {
             for (int i = 0; i < 10000; i++)

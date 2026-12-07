@@ -243,7 +243,27 @@ public sealed class MainViewModel : ViewModelBase
     /// Reçoit la zone visuelle des scénarios (la vue l'appelle une
     /// fois, après InitializeComponent) et la transmet au runner.
     /// </summary>
-    public void AttacherZone(System.Windows.Controls.Grid zone) => _runner.AttacherZone(zone);
+    private System.Windows.Controls.Grid? _zoneTest;
+
+    public void AttacherZone(System.Windows.Controls.Grid zone)
+    {
+        _zoneTest = zone;
+        _runner.AttacherZone(zone);
+    }
+
+    // Étalonnage machine au démarrage (demande de Samuel,
+    // 2026-12-06) : mesuré une fois à l'ouverture, le
+    // facteur échelonne seuils Lent et timeouts de coût
+    // de toute la session (relances individuelles
+    // comprises). Affiché dans le titre et le statut.
+    public async Task LancerEtalonnageAsync()
+    {
+        if (_zoneTest == null) return;
+        TexteStatut = "Étalonnage machine en cours…";
+        await EtalonnageMachine.MesurerAsync(_zoneTest, _journal.Journaliser);
+        TexteStatut = $"Facteur machine : {EtalonnageMachine.Facteur:0.00}× — seuils échelonnés pour la session.";
+        TitreFenetre = $"StressTest — facteur machine {EtalonnageMachine.Facteur:0.00}×";
+    }
 
     // ----- Commandes -----
 
@@ -347,7 +367,7 @@ public sealed class MainViewModel : ViewModelBase
         if (!ExecutionEnCours) return;
         string id = ScenarioSelectionne?.Id ?? "…";
         string prog = _progressionScenario.Length > 0 ? $" · {_progressionScenario}" : "";
-        TitreFenetre = $"StressTest — {_faitsRun}/{_totalRun} · {id} · {_chronoScenario.Elapsed:mm\\:ss}{prog}";
+        TitreFenetre = $"StressTest — {_faitsRun}/{_totalRun} · {id} · {_chronoScenario.Elapsed:mm\\:ss}{prog} · ×{EtalonnageMachine.Facteur:0.00}";
     }
 
     // Rafraîchissement de la vue coalescé : une tempête

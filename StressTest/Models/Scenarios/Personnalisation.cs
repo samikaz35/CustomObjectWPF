@@ -1333,6 +1333,7 @@ public sealed class ThmThemesFournis : ScenarioBase
             // le Dispatcher de l'application, retour du vrai
             // travail (vrai, CurrentName à jour, copie non
             // nulle), ThemeChanged levé sur le thread UI.
+            ctx.Etape("THM-01 : ApplyTheme/CloneTheme arrière-plan");
             bool appliqueArrierePlan = await Task.Run(() => ThemeManager.ApplyTheme("Green"));
             await ctx.PomperAsync();
             ctx.Verifier(appliqueArrierePlan, "ApplyTheme arrière-plan : retour faux");
@@ -1346,6 +1347,7 @@ public sealed class ThmThemesFournis : ScenarioBase
             // levait InvalidOperationException dans le
             // travail renvoyé. Le transfert (copie gelée)
             // doit appliquer la couleur sans crash.
+            ctx.Etape("THM-01 : thème construit en arrière-plan (pinceau étranger)");
             await Task.Run(() =>
             {
                 Theme themeFond = ThemeManager.CloneTheme("Dark")!;

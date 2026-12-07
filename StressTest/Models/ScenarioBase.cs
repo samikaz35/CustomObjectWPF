@@ -53,7 +53,85 @@ public sealed class ContexteScenario
     public CancellationToken Annulation { get; }
 
     /// <summary>Écrit une ligne dans le journal horodaté du harnais.</summary>
-    public void Journal(string message) => _journal(message);
+    public void Journal(string message)
+    {
+        _dernierProgressionMs = _chrono.ElapsedMilliseconds;
+        _journal(message);
+    }
+
+    // Étapes nommées (demande de Samuel, 2026-12-06) :
+    // chaque phase significative d'un scénario appelle
+    // Etape("nom") — le journal écrit l'étape et le temps
+    // écoulé depuis la précédente, le runner nomme la
+    // dernière étape atteinte dans les verdicts Crash/Gel
+    // et décompose les Lent par étape (coût dominant
+    // mesuré). Mécanisme léger : un horodatage et une
+    // ligne de journal, aucun coût de mesure significatif.
+    // Etape, Journal et Progression alimentent le
+    // heartbeat : un gel se conclut sur l'absence de
+    // progression, pas sur le seul temps mural.
+    private readonly Stopwatch _chrono = Stopwatch.StartNew();
+    private long _dernierProgressionMs;
+    private long _derniereEtapeMs;
+    private readonly List<(string Nom, long DebutMs, long DureeMs)> _etapes = new();
+
+    /// <summary>Nom de la dernière étape atteinte ("" si aucune).</summary>
+    public string DerniereEtape { get; private set; } = "";
+
+    /// <summary>Étapes terminées : (nom, début, durée) — la dernière est en cours.</summary>
+    public IReadOnlyList<(string Nom, long DebutMs, long DureeMs)> Etapes => _etapes;
+
+    /// <summary>Millisecondes depuis la dernière progression (étape, journal ou progression).</summary>
+    public long MsDepuisDerniereProgression => _chrono.ElapsedMilliseconds - _dernierProgressionMs;
+
+    /// <summary>
+    /// Marque le début d'une phase nommée : journalise
+    /// « ▸ nom (+X ms) » où X est le temps de l'étape
+    /// précédente, et alimente le heartbeat.
+    /// </summary>
+    public void Etape(string nom)
+    {
+        long maintenant = _chrono.ElapsedMilliseconds;
+        if (DerniereEtape.Length > 0)
+            _etapes.Add((DerniereEtape, _derniereEtapeMs, maintenant - _derniereEtapeMs));
+        _journal($"▸ {nom} (+{maintenant - _derniereEtapeMs} ms)");
+        DerniereEtape = nom;
+        _derniereEtapeMs = maintenant;
+        _dernierProgressionMs = maintenant;
+    }
+
+    /// <summary>
+    /// Pompe surveillée : si la pompe ne revient pas en
+    /// seuilMs, journalise l'étape toujours en cours et
+    /// continue d'attendre (le gel se nomme au lieu de
+    /// rester muet jusqu'au timeout du runner).
+    /// </summary>
+    public async Task PomperSurveilleAsync(string etape, int seuilMs = 15000)
+    {
+        Task pompe = PomperAsync();
+        while (await Task.WhenAny(pompe, Task.Delay(seuilMs)) != pompe)
+            // Journal direct, sans heartbeat : la répétition
+            // du watchdog ne doit pas masquer l'absence de
+            // progression du scénario (le GEL du runner se
+            // conclut sur le heartbeat).
+            _journal($"⏳ {etape} : pompe toujours en cours après {seuilMs} ms (étape courante : {DerniereEtape})");
+        await pompe;
+    }
+
+    /// <summary>
+    /// Clôt l'étape en cours (appelé par le runner à la
+    /// fin du scénario). DerniereEtape reste lisible pour
+    /// les verdicts Crash/Gel/Anomalie.
+    /// </summary>
+    internal void CloreEtapes()
+    {
+        if (DerniereEtape.Length == 0 || _etapesCloses) return;
+        _etapesCloses = true;
+        long maintenant = _chrono.ElapsedMilliseconds;
+        _etapes.Add((DerniereEtape, _derniereEtapeMs, maintenant - _derniereEtapeMs));
+    }
+
+    private bool _etapesCloses;
 
     /// <summary>
     /// Signale une progression visible (titre de la fenêtre et ligne
@@ -63,7 +141,11 @@ public sealed class ContexteScenario
     /// scénario de plusieurs minutes ne doit pas avoir l'air gelé).
     /// Sans effet si le harnais n'a pas branché de récepteur.
     /// </summary>
-    public void Progression(string message) => _progression?.Invoke(message);
+    public void Progression(string message)
+    {
+        _dernierProgressionMs = _chrono.ElapsedMilliseconds;
+        _progression?.Invoke(message);
+    }
 
     /// <summary>Vérifie une attente ; échec = statut Anomalie avec le message.</summary>
     public void Verifier(bool condition, string message)

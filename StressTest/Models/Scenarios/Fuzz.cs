@@ -367,6 +367,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
         // throw au layout ni au rendu pompé. Un pinceau du
         // thread courant passe tel quel (référence).
         {
+            ctx.Etape("FUZZ-01 : pinceau inter-thread sur CardCustom");
             var carte = new CardCustom { Width = 300, Height = 120, Title = "Inter-thread" };
             ctx.Zone.Children.Add(carte);
             await ctx.PomperAsync();
@@ -743,6 +744,7 @@ public sealed class FuzzSequencesListes : ScenarioBase
         var refus = new List<string>();
         var rnd = new Random(FuzzAide.GraineBase + 100);
         ctx.Journal($"FUZZ-03 : graine {FuzzAide.GraineBase + 100}");
+        ctx.Etape("FUZZ-03 : séquence d'opérations hostiles");
 
         object[] itemsHostiles =
         {

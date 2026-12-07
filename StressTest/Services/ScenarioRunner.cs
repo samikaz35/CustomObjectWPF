@@ -157,18 +157,50 @@ public sealed class ScenarioRunner
         string detail = "";
 
         Task tache = CapturerTache(() => s.ExecuterAsync(ctx));
-        Task delai = Task.Delay(s.Timeout);
-        Task terminee = await Task.WhenAny(tache, delai);
+
+        // Gel fondé sur la progression (étalonnage +
+        // étapes, demandes de Samuel 2026-12-06) : le
+        // timeout de coût est échelonné par le facteur
+        // machine, mais un gel ne se conclut que si le
+        // scénario ne progresse plus (heartbeat : étape,
+        // journal ou progression) depuis la fenêtre sans
+        // progression — un scénario qui avance lentement
+        // sur machine lente n'est pas un gel. Plafond dur :
+        // 4× le timeout échelonné (progression perpétuelle
+        // = boucle qui journalise, gel quand même).
+        double facteur = EtalonnageMachine.Facteur;
+        long timeoutEffectifMs = (long)Math.Round(s.Timeout.TotalMilliseconds * facteur);
+        long fenetreMs = EtalonnageMachine.FenetreSansProgressionMs(facteur);
+        bool gel = false;
+        while (!tache.IsCompleted)
+        {
+            Task tick = Task.Delay(1000);
+            if (await Task.WhenAny(tache, tick) == tache) break;
+            long ecoule = sw.ElapsedMilliseconds;
+            long sansProgression = ctx.MsDepuisDerniereProgression;
+            if (ecoule > timeoutEffectifMs && sansProgression > fenetreMs)
+            {
+                gel = true;
+                break;
+            }
+            if (ecoule > timeoutEffectifMs * 4)
+            {
+                gel = true;
+                break;
+            }
+        }
         sw.Stop();
         s.DureeMs = sw.ElapsedMilliseconds;
+        ctx.CloreEtapes();
 
-        if (terminee == delai && !tache.IsCompleted)
+        if (gel && !tache.IsCompleted)
         {
-            // Timeout : on annule et on abandonne la tâche (le gel est le constat).
+            // Gel : on annule et on abandonne la tâche (le gel est le constat).
             cts.Cancel();
             s.Statut = StatutScenario.Gel;
-            detail = $"Timeout {s.Timeout.TotalSeconds:0} s dépassé, tâche abandonnée";
+            detail = $"Gel à l'étape « {ctx.DerniereEtape} » : {ctx.MsDepuisDerniereProgression} ms sans progression (timeout échelonné {timeoutEffectifMs} ms = {s.Timeout.TotalMilliseconds:0} × {facteur:0.00}, fenêtre {fenetreMs} ms), tâche abandonnée";
             _journal.Journaliser($"✗ {s.Id} : GEL — {detail}");
+            JournaliserEtapes(ctx);
             _ = tache.ContinueWith(t =>
             {
                 if (t.IsFaulted) _journal.Journaliser($"    (tâche abandonnée terminée en erreur : {t.Exception?.GetBaseException().Message})");
@@ -179,15 +211,17 @@ public sealed class ScenarioRunner
             try
             {
                 await tache;
-                if (s.DureeMs > s.Timeout.TotalMilliseconds)
+                if (s.DureeMs > timeoutEffectifMs * 4)
                 {
                     s.Statut = StatutScenario.Gel;
-                    detail = $"Terminé après {s.DureeMs} ms (timeout {s.Timeout.TotalMilliseconds:0} ms) — gel synchrone probable";
+                    detail = $"Terminé après {s.DureeMs} ms (plafond {timeoutEffectifMs * 4} ms = timeout {s.Timeout.TotalMilliseconds:0} × {facteur:0.00} × 4) — gel synchrone probable, étape « {ctx.DerniereEtape} »";
                 }
-                else if (s.DureeMs > s.SeuilLentMs)
+                else if (EtalonnageMachine.EstLent(s.DureeMs, s.SeuilLentMs, facteur))
                 {
                     s.Statut = StatutScenario.Lent;
-                    detail = $"{s.DureeMs} ms (seuil {s.SeuilLentMs} ms)";
+                    long seuilEffectif = EtalonnageMachine.SeuilEffectif(s.SeuilLentMs, facteur);
+                    detail = $"{s.DureeMs} ms (seuil {s.SeuilLentMs} ms × {facteur:0.00} = {seuilEffectif} ms)";
+                    JournaliserEtapes(ctx);
                 }
                 else
                 {
@@ -198,7 +232,9 @@ public sealed class ScenarioRunner
             catch (AnomalieException ex)
             {
                 s.Statut = StatutScenario.Anomalie;
-                detail = ex.Message;
+                detail = ctx.DerniereEtape.Length > 0
+                    ? $"{ex.Message} (étape : {ctx.DerniereEtape})"
+                    : ex.Message;
             }
             catch (OperationCanceledException) when (annulationGlobale.IsCancellationRequested)
             {
@@ -209,8 +245,9 @@ public sealed class ScenarioRunner
             {
                 s.Statut = StatutScenario.Crash;
                 detail = $"{ex.GetType().Name} : {ex.Message}";
-                _journal.Journaliser($"💥 {s.Id} CRASH : {ex.GetType().FullName} — {ex.Message}");
+                _journal.Journaliser($"💥 {s.Id} CRASH à l'étape « {ctx.DerniereEtape} » : {ex.GetType().FullName} — {ex.Message}");
                 _journal.Journaliser(ex.StackTrace ?? "(pas de pile)");
+                JournaliserEtapes(ctx);
             }
         }
 
@@ -274,6 +311,20 @@ public sealed class ScenarioRunner
         {
             return Task.FromException(ex);
         }
+    }
+
+    // Décomposition par étape (Lent/Gel/Crash) : phases
+    // triées décroissantes, coût dominant nommé avec sa
+    // mesure — on voit quelle phase mange le temps sans
+    // reproduire.
+    private void JournaliserEtapes(ContexteScenario ctx)
+    {
+        if (ctx.Etapes.Count == 0) return;
+        _journal.Journaliser("    Étapes (décroissant) :");
+        foreach (var (nom, _, duree) in ctx.Etapes.OrderByDescending(e => e.DureeMs))
+            _journal.Journaliser($"      {duree} ms — {nom}");
+        var dominante = ctx.Etapes.MaxBy(e => e.DureeMs);
+        _journal.Journaliser($"    Coût dominant : « {dominante.Nom} » ({dominante.DureeMs} ms).");
     }
 
     private async Task PomperAsync()
