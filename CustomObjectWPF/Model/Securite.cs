@@ -1780,6 +1780,77 @@ internal static class SelectionSelectorGarde
         catch { /* Réparation au mieux. */ }
     }
 
+    /// <summary>
+    /// Vérifie l'invariant de sélection après un
+    /// changement de collection ou de conteneurs
+    /// (R-01/R-04, runs CI 25-28) : tout item stocké
+    /// doit être présent par référence, tout conteneur
+    /// réalisé IsSelected doit être stocké, et
+    /// SelectedIndex doit matérialiser le premier
+    /// stocké. Le natif peut laisser un ItemInfo
+    /// orphelin après retrait d'un item hostile
+    /// (sélection transférée à l'item suivant par
+    /// index, R-01) ou perdre l'enregistrement
+    /// IsSelected d'un conteneur hostile (R-04) :
+    /// l'invariant ré-applique la sélection gardée
+    /// par référence, sans Equals consommateur.
+    /// </summary>
+    internal static void VerifierSelection(Selector s)
+    {
+        try
+        {
+            if (EtatPour(s).PoseEnCours) return;
+            List<object?> stockage = LireStockage(s);
+            var cibles = new List<object?>();
+            foreach (object? item in stockage)
+            {
+                if (IndexReference(s, item) >= 0 && !ContientReference(cibles, item))
+                    cibles.Add(item);
+            }
+            int compte = CompteItems(s);
+            if (compte < 0) return;
+            object? enNettoyage = null;
+            try { enNettoyage = ChampClearing?.GetValue(s); }
+            catch { /* Champ illisible : pas d'exclusion. */ }
+            for (int i = 0; i < compte; i++)
+            {
+                DependencyObject? conteneur;
+                try { conteneur = s.ItemContainerGenerator.ContainerFromIndex(i); }
+                catch { continue; }
+                if (conteneur == null || ReferenceEquals(conteneur, enNettoyage)) continue;
+                bool selectionne;
+                try
+                {
+                    selectionne = conteneur switch
+                    {
+                        // ComboBoxItem dérive de ListBoxItem :
+                        // un seul bras couvre les deux.
+                        ListBoxItem itemListe => itemListe.IsSelected,
+                        TabItem onglet => onglet.IsSelected,
+                        _ => false,
+                    };
+                }
+                catch { continue; }
+                if (!selectionne) continue;
+                object? item = ItemAIndex(s, i, out bool ok);
+                if (ok && !ContientReference(cibles, item))
+                    cibles.Add(item);
+            }
+            bool memeStockage = cibles.Count == stockage.Count;
+            if (memeStockage)
+            {
+                foreach (object? cible in cibles)
+                    if (!ContientReference(stockage, cible)) { memeStockage = false; break; }
+            }
+            int indexAttendu = IndexPourMaterialisation(s, cibles);
+            bool indexOk = LireEntreeInt(s, Selector.SelectedIndexProperty, out int indexActuel)
+                && indexActuel == indexAttendu;
+            if (!memeStockage || !indexOk)
+                AppliquerSelection(s, cibles, propager: false);
+        }
+        catch { /* Vérification au mieux : le prochain passage réessaiera. */ }
+    }
+
     internal static int CapturerIndex(Selector s)
     {
         try { return IndexPourMaterialisation(s, LireStockage(s)); }
@@ -2290,6 +2361,7 @@ internal static class SelectionSelectorGarde
             {
                 RetirerSelection(s, item);
             }
+            VerifierSelection(s);
             e.Handled = true;
         }
         catch

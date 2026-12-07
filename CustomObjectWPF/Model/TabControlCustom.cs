@@ -382,6 +382,7 @@ public class TabControlCustom : Controls.TabControl
         }
         SelectionSelectorGarde.MaterialiserIndex(this);
         SelectionSelectorGarde.ReparerValeur(this);
+        SelectionSelectorGarde.VerifierSelection(this);
         // Le sélecteur gardé du TabControl est conditionnel
         // (trace Error 26) : un item de données ajouté à
         // des TabItems explicites exige sa pose, le

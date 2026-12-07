@@ -1111,6 +1111,7 @@ public class ListBoxCustom : Controls.ListBox
         }
         SelectionSelectorGarde.MaterialiserIndex(this);
         SelectionSelectorGarde.ReparerValeur(this);
+        SelectionSelectorGarde.VerifierSelection(this);
         RefreshEmptyText();
     }
 
