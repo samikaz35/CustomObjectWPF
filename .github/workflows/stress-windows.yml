@@ -7,6 +7,11 @@ on:
         description: "Inclure les scénarios dangereux"
         type: boolean
         default: true
+      mode:
+        description: "sharde = 4 processus parallèles (itération) ; complet = un seul processus, 303 scénarios (porte finale)"
+        type: choice
+        options: [sharde, complet]
+        default: sharde
   push:
     branches: [master, "v*-test", RebuildXAML]
     paths:
@@ -22,9 +27,42 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  console:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - name: Récupérer le repo
+        uses: actions/checkout@v4
+
+      - name: Installer .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Rouler les tests console
+        continue-on-error: true
+        run: dotnet run --project StressTest/Console/StressConsole.csproj -c Release 2>&1 | Tee-Object stress-console.txt
+
+      - name: Publier la sortie console en artefact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-console-${{ github.ref_name }}-${{ github.run_number }}
+          path: stress-console.txt
+          if-no-files-found: warn
+
   stress:
     runs-on: windows-latest
-    timeout-minutes: 120
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    # En mode complet, seul le shard 1 roule le harnais (sans fichier de
+    # shard = 303 scénarios) ; les shards 2 à 4 sautent compilation et
+    # harnais. La condition vit sur les étapes, pas sur le job : le
+    # contexte matrix n'existe pas dans un if de job, et GitHub rejette
+    # alors tout le fichier (run 15 du 2026-12-07 : aucun job créé).
     steps:
       - name: Récupérer le repo
         uses: actions/checkout@v4
@@ -35,42 +73,94 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Compiler le harnais StressTest
+        if: ${{ inputs.mode != 'complet' || matrix.shard == 1 }}
         run: dotnet build StressTest/StressTest.csproj -c Release
 
-      - name: Rouler les tests console
-        continue-on-error: true
-        run: dotnet run --project StressTest/Console/StressConsole.csproj -c Release 2>&1 | Tee-Object stress-console.txt
-
-      - name: Rouler le harnais WPF en mode automatique
+      - name: Rouler le harnais WPF en mode automatique (shard ${{ matrix.shard }})
+        if: ${{ inputs.mode != 'complet' || matrix.shard == 1 }}
         shell: pwsh
         run: |
-          $args = @("--auto", "--journal=$PWD/stress-journal-auto.txt")
+          $args = @("--auto", "--journal=$PWD/stress-journal-shard-${{ matrix.shard }}.txt")
           if ("${{ github.event_name }}" -eq "push" -or "${{ inputs.dangereux }}" -eq "true") {
             $args += "--dangereux"
           }
+          if ("${{ inputs.mode }}" -ne "complet") {
+            $args += "--scenarios-fichier=$PWD/StressTest/shards/shard-${{ matrix.shard }}.txt"
+          }
           $p = Start-Process -FilePath "StressTest/bin/Release/net10.0-windows/StressTest.exe" -ArgumentList $args -Wait -PassThru
-          Write-Host "Code de sortie du harnais : $($p.ExitCode)"
-          if (Test-Path stress-journal-auto.txt) { Get-Content stress-journal-auto.txt }
+          Write-Host "Code de sortie du harnais (shard ${{ matrix.shard }}) : $($p.ExitCode)"
+          if (Test-Path "stress-journal-shard-${{ matrix.shard }}.txt") { Get-Content "stress-journal-shard-${{ matrix.shard }}.txt" }
           exit 0
 
-      - name: Publier le journal en artefact
+      - name: Publier le journal du shard en artefact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-shard-${{ matrix.shard }}-${{ github.ref_name }}-${{ github.run_number }}
+          path: stress-journal-shard-${{ matrix.shard }}.txt
+          if-no-files-found: warn
+
+  fusion:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    needs: [console, stress]
+    if: always()
+    steps:
+      - name: Récupérer le repo
+        uses: actions/checkout@v4
+
+      - name: Installer Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Récupérer les journaux des shards
+        uses: actions/download-artifact@v4
+        with:
+          pattern: stress-shard-*-${{ github.ref_name }}-${{ github.run_number }}
+          path: journaux-shards
+          merge-multiple: true
+
+      - name: Récupérer la sortie console
+        uses: actions/download-artifact@v4
+        with:
+          name: stress-console-${{ github.ref_name }}-${{ github.run_number }}
+          path: journaux-shards
+
+      # La fusion échoue (job rouge) si un scénario du registre n'a pas
+      # exactement un verdict : un bilan incomplet ne passe jamais pour
+      # un bilan complet. Les constats (Crash/Gel/Anomalie) ne font pas
+      # échouer le job — le journal reste le verdict, comme avant.
+      - name: Fusionner les bilans des shards
+        shell: pwsh
+        run: |
+          if ("${{ inputs.mode }}" -eq "complet") {
+            Copy-Item "journaux-shards/stress-journal-shard-1.txt" "stress-journal-fusion.txt"
+            Write-Host "Mode complet : journal unique, aucune fusion."
+          } else {
+            python StressTest/fusionner-bilans.py --journaux journaux-shards --shards StressTest/shards --sortie stress-journal-fusion.txt
+            if ($LASTEXITCODE -ne 0) { exit 1 }
+          }
+          Get-Content stress-journal-fusion.txt -TotalCount 80
+
+      - name: Publier le journal fusionné en artefact
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: stress-journal-${{ github.ref_name }}-${{ github.run_number }}
           path: |
-            stress-journal-auto.txt
-            stress-console.txt
+            stress-journal-fusion.txt
+            journaux-shards/stress-console.txt
           if-no-files-found: warn
 
-      - name: Commiter le journal dans le repo (branches de test, RebuildXAML et runs manuels)
+      - name: Commiter le journal fusionné dans le repo (branches de test, RebuildXAML et runs manuels)
         if: always() && (github.event_name == 'workflow_dispatch' || endsWith(github.ref, '-test') || github.ref == 'refs/heads/RebuildXAML')
         shell: pwsh
         run: |
-          if (-not (Test-Path stress-journal-auto.txt)) { Write-Host "Aucun journal à commiter."; exit 0 }
+          if (-not (Test-Path stress-journal-fusion.txt)) { Write-Host "Aucun journal à commiter."; exit 0 }
           New-Item -ItemType Directory -Force StressTest/journaux | Out-Null
           $horodatage = Get-Date -Format "yyyyMMdd-HHmmss"
-          Copy-Item stress-journal-auto.txt "StressTest/journaux/stress-journal-$horodatage.txt"
+          Copy-Item stress-journal-fusion.txt "StressTest/journaux/stress-journal-$horodatage.txt"
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
           git add StressTest/journaux/
