@@ -748,6 +748,13 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             }
             var carte = new CardCustom { Width = 300, Height = 120, Title = "Inter-thread" };
             ctx.Zone.Children.Add(carte);
+            // Sonde trois points (itération 5, run 7 :
+            // coercition=null avant création, balayage 0
+            // absente, pose Coerced=False) : relire le
+            // callback après création de l'instance pour
+            // nommer le maillon (init, Merge, remplacement).
+            var cbApres = Control.BackgroundProperty.GetMetadata(typeof(CardCustom)).CoerceValueCallback;
+            ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom après création : coercition={(cbApres == null ? "null" : cbApres.Method.Name)}");
             await ctx.PomperAsync();
             Brush hostile = PinceauHostile.CreerVivant(out Action arreterHostile);
             string? f1 = FuzzAide.Poser(carte, CardCustom.HeaderBackgroundProperty, hostile,
@@ -771,6 +778,8 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                 fautes.Add("CardCustom.Background vivant : copie gelée attendue (coercition héritée)");
             var sourceBg = DependencyPropertyHelper.GetValueSource(carte, Control.BackgroundProperty);
             ctx.Journal($"FUZZ-01 diag Background vivant source : Base={sourceBg.BaseValueSource} Coerced={sourceBg.IsCoerced} Animated={sourceBg.IsAnimated}");
+            var cbPose = Control.BackgroundProperty.GetMetadata(typeof(CardCustom)).CoerceValueCallback;
+            ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom après pose : coercition={(cbPose == null ? "null" : cbPose.Method.Name)}");
             // Témoin : même pose sur ButtonCustom.
             var boutonTemoin = new ButtonCustom { Width = 120, Height = 36, Content = "T" };
             ctx.Zone.Children.Add(boutonTemoin);
