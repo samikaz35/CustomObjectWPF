@@ -1,0 +1,78 @@
+name: Stress Windows
+
+on:
+  workflow_dispatch:
+    inputs:
+      dangereux:
+        description: "Inclure les scénarios dangereux"
+        type: boolean
+        default: true
+  push:
+    branches: [master, "v*-test", RebuildXAML]
+    paths:
+      - "CustomObjectWPF/**"
+      - "StressTest/**"
+      - ".github/workflows/stress-windows.yml"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: stress-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  stress:
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Récupérer le repo
+        uses: actions/checkout@v4
+
+      - name: Installer .NET 10
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: "10.0.x"
+
+      - name: Compiler le harnais StressTest
+        run: dotnet build StressTest/StressTest.csproj -c Release
+
+      - name: Rouler les tests console
+        continue-on-error: true
+        run: dotnet run --project StressTest/Console/StressConsole.csproj -c Release 2>&1 | Tee-Object stress-console.txt
+
+      - name: Rouler le harnais WPF en mode automatique
+        shell: pwsh
+        run: |
+          $args = @("--auto", "--journal=$PWD/stress-journal-auto.txt")
+          if ("${{ github.event_name }}" -eq "push" -or "${{ inputs.dangereux }}" -eq "true") {
+            $args += "--dangereux"
+          }
+          $p = Start-Process -FilePath "StressTest/bin/Release/net10.0-windows/StressTest.exe" -ArgumentList $args -Wait -PassThru
+          Write-Host "Code de sortie du harnais : $($p.ExitCode)"
+          if (Test-Path stress-journal-auto.txt) { Get-Content stress-journal-auto.txt }
+          exit 0
+
+      - name: Publier le journal en artefact
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: stress-journal-${{ github.ref_name }}-${{ github.run_number }}
+          path: |
+            stress-journal-auto.txt
+            stress-console.txt
+          if-no-files-found: warn
+
+      - name: Commiter le journal dans le repo (branches de test, RebuildXAML et runs manuels)
+        if: always() && (github.event_name == 'workflow_dispatch' || endsWith(github.ref, '-test') || github.ref == 'refs/heads/RebuildXAML')
+        shell: pwsh
+        run: |
+          if (-not (Test-Path stress-journal-auto.txt)) { Write-Host "Aucun journal à commiter."; exit 0 }
+          New-Item -ItemType Directory -Force StressTest/journaux | Out-Null
+          $horodatage = Get-Date -Format "yyyyMMdd-HHmmss"
+          Copy-Item stress-journal-auto.txt "StressTest/journaux/stress-journal-$horodatage.txt"
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add StressTest/journaux/
+          git commit -m "Journal StressTest Windows $horodatage [skip ci]"
+          git push origin "HEAD:${{ github.ref_name }}"
