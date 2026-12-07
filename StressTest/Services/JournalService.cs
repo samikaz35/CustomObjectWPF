@@ -105,6 +105,21 @@ public sealed class JournalService
     }
 
     /// <summary>
+    /// Flush explicite du fichier journal avant une sortie
+    /// dure (Environment.Exit, run CI 3) : AutoFlush écrit
+    /// déjà chaque ligne, ce flush rend la garantie
+    /// explicite au point de sortie. Ne lève jamais.
+    /// </summary>
+    public void Flush()
+    {
+        lock (_verrou)
+        {
+            try { _ecrivain?.Flush(); }
+            catch { /* Au mieux : AutoFlush a déjà écrit les lignes. */ }
+        }
+    }
+
+    /// <summary>
     /// Journalise un message : horodaté, écrit sur disque d'abord
     /// (flush immédiat), puis ajouté au miroir écran via
     /// LigneAjoutee. Même si l'affichage ou le processus meurt juste

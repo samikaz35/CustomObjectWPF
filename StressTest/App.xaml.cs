@@ -251,7 +251,33 @@ public partial class App : Application
                 Journal.Journaliser($"… {_repetitionsDerniereException} répétition(s) de la même exception Dispatcher (comptées, piles non réécrites).");
             Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] ⛔ Plus de {MaxExceptionsNonGerees} exceptions non gérées : arrêt propre du run (le journal fichier contient tout).");
             if (ModeAuto)
-                Shutdown(1);
+            {
+                // Sortie dure (run CI 3, 2026-12-07) :
+                // Shutdown(1) ne terminait pas le processus.
+                // Mécanisme prouvé : Shutdown arrête le
+                // Dispatcher UI (la tâche du scénario reste
+                // suspendue sur sa pompe, le nettoyage du
+                // filet — arreterHostile — n'est jamais
+                // atteint), mais le thread STA vivant créé
+                // par le scénario (PinceauHostile.CreerVivant,
+                // Dispatcher.Run, foreground par défaut)
+                // retient le processus indéfiniment : le
+                // runtime ne sort que lorsque tous les
+                // threads foreground sont terminés. Le
+                // journal ne montre aucune ligne après
+                // l'arrêt (pas de boucle de layout : les
+                // répétitions auraient été journalisées par
+                // paquets de 50) — processus vivant mais
+                // inerte, 60 min jusqu'à annulation manuelle.
+                // Le journal est déjà flushé ligne par ligne
+                // (AutoFlush) ; flush explicite puis sortie
+                // dure code 2 (arrêt forcé >5 exceptions,
+                // distinct du 1 des constats ordinaires) :
+                // aucun repassage par Shutdown/layout/rendu,
+                // aucun thread foreground ne peut retenir.
+                Journal.Flush();
+                Environment.Exit(2);
+            }
             else
                 vm?.ArreterApresTropDeCrashs();
         }
