@@ -3079,7 +3079,12 @@ public sealed class VieCollectionPartagee : ScenarioBase
             await ctx.PomperAsync();
             comboP1.IsDropDownOpen = true;
             await ctx.PomperAsync();
-            var listeP1 = ValAide.TrouverTous<Controls.ListBox>(comboP1).FirstOrDefault();
+            // Partie de template, pas marche visuelle (run
+            // 87032df : TrouverTous ne descend pas dans le
+            // PopupRoot — listeP1 null, compte vide au
+            // journal, fausse anomalie « déduplication »).
+            var listeP1 = comboP1.Template?.FindName("PART_ListBox", comboP1) as Controls.ListBox;
+            ctx.Journal($"P1 après second Clear + ouverture : liste interne {(listeP1 == null ? "introuvable" : listeP1.Items.Count + " item(s)")}, sourceB {sourceB.Count} item(s)");
             ctx.Verifier(listeP1 != null && listeP1.Items.Count == 0,
                 $"P1 Reset réutilisé : liste interne {listeP1?.Items.Count} item(s), attendu 0 (second Clear avalé par la déduplication ?)");
             comboP1.IsDropDownOpen = false;
