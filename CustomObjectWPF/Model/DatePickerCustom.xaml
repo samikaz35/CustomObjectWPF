@@ -247,12 +247,15 @@
                                 </Canvas>
                             </Button>
                         </Grid>
-                        <!-- Calendrier : Popup (StaysOpen faux : un clic
-                             ailleurs ferme) + cadre arrondi + vrai
-                             Calendar WPF. IsOpen lié TwoWay à
+                        <!-- Calendrier : Popup StaysOpen vrai (patron
+                             capture HORM-02 : le contrôle tient la
+                             capture SubTree, un clic extérieur
+                             capturé ferme, l'exemption Popup frère
+                             vaut entre fenêtres) + cadre arrondi +
+                             vrai Calendar WPF. IsOpen lié TwoWay à
                              IsDropDownOpen, comme avant. -->
                         <Popup x:Name="PART_CalendarPopup" Placement="Bottom" VerticalOffset="2"
-                               StaysOpen="False" AllowsTransparency="True"
+                               StaysOpen="True" AllowsTransparency="True"
                                IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
                             <Border x:Name="PART_DropBorder"
                                     BorderBrush="#FFABADB3" BorderThickness="1"

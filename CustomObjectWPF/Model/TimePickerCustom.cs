@@ -1982,18 +1982,16 @@ public class TimePickerCustom : Control
                 Popup? frere = TrouverPopup(noeud);
                 if (frere == null) return true;
                 if (ReferenceEquals(frere, _timePopup)) return false;
-                return MemeFenetreHote(frere);
+                // Exemption entre fenêtres (HORM-02) : la
+                // capture souris est globale au thread —
+                // exiger la même fenêtre fermait le premier
+                // popup dès qu'un frère d'une autre fenêtre
+                // capturait. Le réarmement (Closed du frère)
+                // rend la capture ou ferme proprement.
+                return true;
             }
         }
-        Popup? popupFrere = PopupFrereDuProprietaire(noeud);
-        return popupFrere != null && MemeFenetreHote(popupFrere);
-    }
-
-    private bool MemeFenetreHote(Popup frere)
-    {
-        Window? fenetreFrere = FenetreHote(frere);
-        Window? fenetre = FenetreHote(this);
-        return fenetreFrere == null || fenetre == null || fenetreFrere == fenetre;
+        return PopupFrereDuProprietaire(noeud) != null;
     }
 
     // Popup frère ouvert du propriétaire de la capture :

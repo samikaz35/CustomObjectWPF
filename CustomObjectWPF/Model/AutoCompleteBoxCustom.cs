@@ -1694,7 +1694,22 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // et un choix réécrivait le texte d'un champ en
         // lecture seule.
         bool peutOuvrir = !IsReadOnly && IsEnabled;
-        if ((IsKeyboardFocusWithin || IsFocused) && peutOuvrir)
+        // Focus logique (MAX-03 ronde 0, run 87032df) :
+        // fenêtre inactive, Focus() pose le focus logique
+        // (FocusManager) sans IsKeyboardFocusWithin — le
+        // Text posé juste après ne rouvrait pas la liste
+        // et rien ne la rouvrait ensuite. Le focus logique
+        // dans notre sous-arbre vaut intention d'édition
+        // (parité ouverture programmatique ComboBox).
+        bool focusLogique = false;
+        if (!IsKeyboardFocusWithin && !IsFocused
+            && Window.GetWindow(this) is Window fenetre
+            && FocusManager.GetFocusedElement(fenetre) is DependencyObject focalise)
+        {
+            focusLogique = ReferenceEquals(focalise, this)
+                || (focalise is Visual visuel && IsAncestorOf(visuel));
+        }
+        if ((IsKeyboardFocusWithin || IsFocused || focusLogique) && peutOuvrir)
         {
             SetCurrentValue(IsDropDownOpenProperty, _suggestions.Count > 0);
         }

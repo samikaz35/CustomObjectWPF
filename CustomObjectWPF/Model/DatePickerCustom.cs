@@ -701,6 +701,24 @@ public class DatePickerCustom : Control
     private Controls.Button? _calendarButton;
     private Popup? _calendarPopup;
     private bool _rendreFocusALaFermeture;
+
+    // Patron capture (HORM-02, harmonisation RA5.8) : le
+    // DatePicker gardait StaysOpen=false — le PopupRoot
+    // tenait la capture et la perdait dès qu'un autre
+    // Popup capturait (autre fenêtre comprise) : trois
+    // popups simultanés dans trois fenêtres étaient
+    // impossibles, et la fermeture arrivait sans passer
+    // par notre discrimination. Même patron que
+    // ComboBoxCustom/ColorPickerCustom/TimePickerCustom :
+    // StaysOpen=true, capture SubTree tenue par le
+    // contrôle, exemption Popup frère (toute fenêtre),
+    // réarmement sur fermeture du frère.
+    private bool _captureExemptee;
+    private UIElement? _racineCapture;
+    private MouseEventHandler? _surCaptureChangee;
+    private Popup? _popupFrereSurveille;
+    private EventHandler? _surFermetureFrere;
+    private UIElement? _contenuPopupCrochet;
     // Photo de SelectedDate à l'ouverture (parité
     // DatePicker de base, _originalSelectedDate) : Échap
     // dans le calendrier la restaure, car les flèches du
@@ -1648,6 +1666,14 @@ public class DatePickerCustom : Control
     private void Popup_Opened(object? sender, EventArgs e)
     {
         if (_resyncPopupEnCours) return;
+        // Capture SubTree (patron capture, HORM-02) :
+        // posée à l'ouverture réelle de la Popup, vol
+        // compris (parité ComboBoxCustom) — le frère qui
+        // perd la capture passe en exemption et le
+        // réarmement la lui rend à notre fermeture.
+        if (IsDropDownOpen)
+            Mouse.Capture(this, CaptureMode.SubTree);
+        RecrocheterContenuPopup();
         _suiviPopup.DemarrerSuivi();
         // Focus différé façon native (renfort round 5,
         // HORM-09) : synchrone, il échouait quand la
@@ -1659,6 +1685,8 @@ public class DatePickerCustom : Control
     private void Popup_Closed(object? sender, EventArgs e)
     {
         if (_resyncPopupEnCours) return;
+        DesarmerExemptionCapture();
+        RelacherCaptureNotre();
         _suiviPopup.ArreterSuivi();
         // Revérification : le focus peut s'orpheliner
         // pendant la fermeture même (HWND détruit).
@@ -1668,6 +1696,286 @@ public class DatePickerCustom : Control
             if (_dateTextBox != null) _dateTextBox.Focus();
             else Focus();
         }
+    }
+
+    // Capture perdue ou déplacée pendant l'ouverture
+    // (patron ComboBoxCustom, RA5.8) : discrimination sur
+    // l'état courant — capture null + souris sur fenêtre
+    // active = recapture ; capture dans notre sous-arbre
+    // (clic tenu dans le calendrier) = on reste ouvert ;
+    // capture prise par un Popup frère ouvert (toute
+    // fenêtre, HORM-02) = exemption + réarmement ;
+    // sinon fermeture.
+    private void TraiterCapturePerdue()
+    {
+        if (!IsDropDownOpen)
+        {
+            DesarmerExemptionCapture();
+            return;
+        }
+        IInputElement? capture = Mouse.Captured;
+        if (capture == null)
+        {
+            if (Mouse.PrimaryDevice.DirectlyOver != null
+                && PresentationSource.FromVisual(this) != null
+                && Window.GetWindow(this)?.IsActive != false)
+            {
+                DesarmerExemptionCapture();
+                Mouse.Capture(this, CaptureMode.SubTree);
+            }
+            else
+            {
+                SetCurrentValue(IsDropDownOpenProperty, false);
+            }
+        }
+        else if (EstDescendantCapture(capture as DependencyObject))
+        {
+            DesarmerExemptionCapture();
+        }
+        else if (CaptureFrerePopup(capture as DependencyObject))
+        {
+            ArmerExemptionCapture(capture as DependencyObject);
+        }
+        else
+        {
+            SetCurrentValue(IsDropDownOpenProperty, false);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        base.OnLostMouseCapture(e);
+        TraiterCapturePerdue();
+    }
+
+    // Capture relâchée ou volée dans le contenu du Popup
+    // (relâche après clic tenu dans le calendrier, vol
+    // par un frère) : même discrimination, branchée sur
+    // le contenu (le LostMouseCapture y bulle sans
+    // atteindre le contrôle).
+    private void PopupChild_LostMouseCapture(object sender, MouseEventArgs e)
+        => TraiterCapturePerdue();
+
+    private void RecrocheterContenuPopup()
+    {
+        UIElement? enfant = _calendarPopup?.Child as UIElement;
+        if (ReferenceEquals(enfant, _contenuPopupCrochet)) return;
+        _contenuPopupCrochet?.RemoveHandler(Mouse.LostMouseCaptureEvent,
+            new MouseEventHandler(PopupChild_LostMouseCapture));
+        _contenuPopupCrochet = enfant;
+        enfant?.AddHandler(Mouse.LostMouseCaptureEvent,
+            new MouseEventHandler(PopupChild_LostMouseCapture), true);
+    }
+
+    // Capture restaurée par la pile WPF sur un contrôle
+    // déjà fermé : relâcher tout de suite.
+    /// <inheritdoc/>
+    protected override void OnGotMouseCapture(MouseEventArgs e)
+    {
+        base.OnGotMouseCapture(e);
+        if (!IsDropDownOpen && ALaCapture()) Mouse.Capture(null);
+    }
+
+    private void RelacherCaptureNotre()
+    {
+        IInputElement? capture = Mouse.Captured;
+        if (capture != null && EstDescendantCapture(capture as DependencyObject))
+            Mouse.Capture(null);
+    }
+
+    private void ArmerExemptionCapture(DependencyObject? capture)
+    {
+        MettreAJourPopupFrereSurveille(capture);
+        if (_captureExemptee) return;
+        _captureExemptee = true;
+        _racineCapture = FenetreHote(this) as UIElement
+            ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
+        _surCaptureChangee = (_, _) => TraiterCapturePerdue();
+        if (_racineCapture != null)
+        {
+            _racineCapture.AddHandler(Mouse.LostMouseCaptureEvent, _surCaptureChangee, true);
+            _racineCapture.AddHandler(Mouse.GotMouseCaptureEvent, _surCaptureChangee, true);
+        }
+    }
+
+    private void DesarmerExemptionCapture()
+    {
+        if (!_captureExemptee) return;
+        _captureExemptee = false;
+        if (_racineCapture != null && _surCaptureChangee != null)
+        {
+            _racineCapture.RemoveHandler(Mouse.LostMouseCaptureEvent, _surCaptureChangee);
+            _racineCapture.RemoveHandler(Mouse.GotMouseCaptureEvent, _surCaptureChangee);
+        }
+        _racineCapture = null;
+        _surCaptureChangee = null;
+        if (_popupFrereSurveille != null && _surFermetureFrere != null)
+            _popupFrereSurveille.Closed -= _surFermetureFrere;
+        _popupFrereSurveille = null;
+        _surFermetureFrere = null;
+    }
+
+    private void MettreAJourPopupFrereSurveille(DependencyObject? capture)
+    {
+        Popup? frere = capture != null
+            ? TrouverPopup(capture) ?? PopupFrereDuProprietaire(capture)
+            : null;
+        if (ReferenceEquals(frere, _popupFrereSurveille)) return;
+        if (_popupFrereSurveille != null && _surFermetureFrere != null)
+            _popupFrereSurveille.Closed -= _surFermetureFrere;
+        _popupFrereSurveille = frere;
+        _surFermetureFrere = null;
+        if (frere != null)
+        {
+            _surFermetureFrere = (_, _) => Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() => { if (_captureExemptee) TraiterCapturePerdue(); }));
+            frere.Closed += _surFermetureFrere;
+        }
+    }
+
+    // La capture est-elle tenue par un Popup frère ouvert
+    // (toute fenêtre hôte, HORM-02) ? Contenu d'un Popup
+    // frère (racine PopupRoot) ou propriétaire d'un Popup
+    // frère ouvert. Un Popup non attribuable garde
+    // l'exemption (parité PopupFocusHelper).
+    private bool CaptureFrerePopup(DependencyObject? noeud)
+    {
+        if (noeud == null) return false;
+        Visual? visuel = VersVisuel(noeud);
+        if (visuel != null)
+        {
+            Visual? racine = PresentationSource.FromVisual(visuel)?.RootVisual;
+            if (racine != null && racine.GetType().Name == "PopupRoot")
+            {
+                Popup? frere = TrouverPopup(noeud);
+                if (frere == null) return true;
+                return !ReferenceEquals(frere, _calendarPopup);
+            }
+        }
+        return PopupFrereDuProprietaire(noeud) != null;
+    }
+
+    private Popup? PopupFrereDuProprietaire(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        for (int i = 0; i < 10000 && courant != null; i++)
+        {
+            if (courant is Window) return null;
+            if (courant is FrameworkElement element
+                && PresentationSource.FromVisual(element)?.RootVisual is Visual racine
+                && racine.GetType().Name == "PopupRoot")
+                return null;
+            if (courant is Visual visuel)
+            {
+                Popup? trouve = ChercherPopupFrereOuvert(visuel);
+                if (trouve != null) return trouve;
+            }
+            courant = VisualTreeHelper.GetParent(courant)
+                ?? LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    private Popup? ChercherPopupFrereOuvert(Visual proprietaire)
+    {
+        var pile = new Stack<DependencyObject>();
+        pile.Push(proprietaire);
+        int visites = 0;
+        while (pile.Count > 0 && visites < 100000)
+        {
+            DependencyObject courant = pile.Pop();
+            visites++;
+            if (courant is Popup popup && popup.IsOpen
+                && !ReferenceEquals(popup, _calendarPopup)
+                && (ReferenceEquals(popup.TemplatedParent, proprietaire)
+                    || (popup.TemplatedParent == null
+                        && ReferenceEquals(popup.PlacementTarget, proprietaire))))
+                return popup;
+            int enfants = VisualTreeHelper.GetChildrenCount(courant);
+            for (int i = 0; i < enfants; i++)
+                pile.Push(VisualTreeHelper.GetChild(courant, i));
+        }
+        return null;
+    }
+
+    private bool ALaCapture() => ReferenceEquals(Mouse.Captured, this);
+
+    private bool EstDescendantCapture(DependencyObject? noeud)
+    {
+        if (noeud == null) return false;
+        if (_calendarPopup?.Child is Visual contenu && noeud is Visual visuel
+            && (ReferenceEquals(visuel, contenu) || contenu.IsAncestorOf(visuel)))
+            return true;
+        while (noeud != null)
+        {
+            if (ReferenceEquals(noeud, this)) return true;
+            noeud = VisualTreeHelper.GetParent(noeud)
+                ?? LogicalTreeHelper.GetParent(noeud);
+        }
+        return false;
+    }
+
+    // Clic extérieur capturé : capturé par nous et
+    // OriginalSource == le contrôle (clic redirigé hors
+    // calendrier et hors champ) -> fermeture.
+    /// <inheritdoc/>
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e);
+        if (IsDropDownOpen && ALaCapture()
+            && ReferenceEquals(e.OriginalSource, this))
+            SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
+    private static Visual? VersVisuel(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        while (courant != null)
+        {
+            if (courant is Visual visuel) return visuel;
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    private static Popup? TrouverPopup(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        while (courant != null)
+        {
+            if (courant is Popup popup) return popup;
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
+    }
+
+    private static Window? FenetreHote(DependencyObject noeud)
+    {
+        DependencyObject? courant = noeud;
+        for (int i = 0; i < 16 && courant != null; i++)
+        {
+            if (courant is Window fenetre) return fenetre;
+            if (courant is Popup popup)
+            {
+                courant = popup.PlacementTarget ?? LogicalTreeHelper.GetParent(popup);
+                continue;
+            }
+            if (courant is Visual visuel)
+            {
+                Visual? racine = PresentationSource.FromVisual(visuel)?.RootVisual;
+                if (racine is Window fenetreRacine) return fenetreRacine;
+                if (racine != null && racine.GetType().Name == "PopupRoot")
+                {
+                    courant = TrouverPopup(courant);
+                    continue;
+                }
+                return null;
+            }
+            courant = LogicalTreeHelper.GetParent(courant);
+        }
+        return null;
     }
 
     // Resynchronise la Popup réelle sur IsDropDownOpen

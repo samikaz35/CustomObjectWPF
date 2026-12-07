@@ -85,6 +85,23 @@ public sealed class ContexteScenario
         await Task.Yield();
     }
 
+    /// <summary>
+    /// Réactive la fenêtre du harnais puis pompe (HORM-19/
+    /// MAX-03/HORM-09, run 87032df) : un vol de focus
+    /// (VS, clic ailleurs, machine en difficulté) désactive
+    /// la fenêtre pendant les pompes — capture relâchée et
+    /// Focus() sans effet clavier, les popups se ferment
+    /// légitimement (parité native). Les scénarios popups
+    /// réessaient une fois après réactivation avant de
+    /// conclure à un défaut de librairie ; l'échec après
+    /// réessai reste une anomalie pleine.
+    /// </summary>
+    public async Task ReactiverFenetreAsync()
+    {
+        Window.GetWindow(Zone)?.Activate();
+        await PomperAsync();
+    }
+
     /// <summary>Attend puis pompe le Dispatcher.</summary>
     public async Task AttendreAsync(int millisecondes)
     {

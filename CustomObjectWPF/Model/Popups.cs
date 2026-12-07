@@ -503,9 +503,14 @@ internal static class PopupFocusHelper
         // l'exemption, alors qu'un Popup non attribuable la
         // gardait. Fenêtre introuvable des deux côtés =
         // exemption gardée, comme le non-attribuable.
-        Window? fenetreFrere = FenetreHote(frere);
-        Window? fenetre = FenetreHote(soi);
-        return fenetreFrere == null || fenetre == null || fenetreFrere == fenetre;
+        // Exemption entre fenêtres (HORM-02) : un focus
+        // accueilli par le Popup ouvert d'une autre
+        // fenêtre ne ferme pas notre liste — le
+        // réarmement surveille la fermeture du frère et
+        // tranche alors sur le focus courant. Exiger la
+        // même fenêtre fermait les listes dès qu'une
+        // autre fenêtre ouvrait son popup.
+        return true;
     }
 
     // Réarmement après exemption (re-vérification

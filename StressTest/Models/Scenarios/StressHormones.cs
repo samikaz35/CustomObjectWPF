@@ -218,6 +218,10 @@ public sealed class HormFenetresPopupsCroises : ScenarioBase
             dateB.IsDropDownOpen = true;
             couleurC.IsDropDownOpen = true;
             await ctx.PomperAsync();
+            // État nommé par popup (run 87032df : l'échec
+            // ne disait pas lequel s'était fermé — capture
+            // globale au thread + exemption même-fenêtre).
+            ctx.Journal($"Simultané 3 fenêtres : ComboBoxA={comboA.IsDropDownOpen}, DatePickerB={dateB.IsDropDownOpen}, ColorPickerC={couleurC.IsDropDownOpen}, Mouse.Captured={Mouse.Captured?.GetType().Name ?? "null"}");
             ctx.Verifier(comboA.IsDropDownOpen && dateB.IsDropDownOpen && couleurC.IsDropDownOpen,
                 "Les trois popups ne sont pas ouverts simultanément dans leurs fenêtres");
 
@@ -1192,6 +1196,16 @@ public sealed class Horm1000Popups : ScenarioBase
             {
                 poser(true);
                 await ctx.PomperAsync();
+                if (!ouvert())
+                {
+                    // Vol de focus possible pendant la pompe
+                    // (ronde 148 du run 87032df) : réactivation
+                    // + un réessai avant de conclure.
+                    ctx.Journal($"{nom} : fermé après pompe à la ronde {ronde} (fenêtre active={Window.GetWindow(ctx.Zone)?.IsActive}) — réactivation et réessai");
+                    await ctx.ReactiverFenetreAsync();
+                    poser(true);
+                    await ctx.PomperAsync();
+                }
                 ctx.Verifier(ouvert(), $"{nom} : popup non ouvert à la ronde {ronde} (fenêtre active={Window.GetWindow(ctx.Zone)?.IsActive})");
                 poser(false);
                 await ctx.PomperAsync();
@@ -1477,6 +1491,19 @@ public sealed class HormCaptureColorTime : ScenarioBase
                     ctx.Verifier(false, $"{nom} : IsDropDownOpen faux immédiatement après pose (ronde {ronde})");
                 }
                 await ctx.PomperAsync();
+                if (!ouvert() || popup?.IsOpen != true || !CaptureTenue(controle, popup))
+                {
+                    // Fenêtre désactivée pendant la pompe
+                    // (ronde 4 du run 87032df : fenêtre
+                    // active=False, capture null, focus null
+                    // — vol de focus, fermeture légitime) :
+                    // réactivation + un réessai avant de
+                    // conclure à un défaut de capture.
+                    ctx.Journal("ÉCHEC après pompes (1er essai) — " + Etat(nom, controle, ouvert, popup) + " — réactivation et réessai");
+                    await ctx.ReactiverFenetreAsync();
+                    poser(true);
+                    await ctx.PomperAsync();
+                }
                 if (!ouvert() || popup?.IsOpen != true || !CaptureTenue(controle, popup))
                 {
                     ctx.Journal("ÉCHEC après pompes — " + Etat(nom, controle, ouvert, popup));

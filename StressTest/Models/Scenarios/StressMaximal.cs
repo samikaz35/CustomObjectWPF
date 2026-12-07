@@ -344,7 +344,7 @@ public sealed class MaxTempetePopups : ScenarioBase
             // pas par la seule pose de IsDropDownOpen : ouverture réelle.
             ("AutoComplete", () => auto.IsDropDownOpen, v =>
             {
-                if (v) { auto.Focus(); auto.Text = "P"; }
+                if (v) { auto.Focus(); auto.Text = string.Empty; auto.Text = "P"; }
                 else auto.IsDropDownOpen = false;
             }),
         };
@@ -360,6 +360,17 @@ public sealed class MaxTempetePopups : ScenarioBase
                 {
                     poser(true);
                     await ctx.PomperAsync();
+                    if (!estOuvert())
+                    {
+                        // Vol de focus pendant la pompe
+                        // (ronde 0 du run 87032df, même
+                        // période que HORM-19 fenêtre
+                        // inactive) : réactivation + réessai.
+                        ctx.Journal($"{nom} : fermé après ouverture à la ronde {ronde} (fenêtre active={Window.GetWindow(ctx.Zone)?.IsActive}) — réactivation et réessai");
+                        await ctx.ReactiverFenetreAsync();
+                        poser(true);
+                        await ctx.PomperAsync();
+                    }
                     ctx.Verifier(estOuvert(), $"{nom} : IsDropDownOpen faux après ouverture (ronde {ronde})");
                     ouverturesReussies++;
                     poser(false);
