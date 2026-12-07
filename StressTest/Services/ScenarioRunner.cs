@@ -223,6 +223,12 @@ public sealed class ScenarioRunner
         if (gel && !tache.IsCompleted)
         {
             // Gel : on annule et on abandonne la tâche (le gel est le constat).
+            // Famine harnais (runs CI 8/9) : contexte marqué
+            // zombie (ses lignes suivantes portent 🧟) et
+            // tâche suivie — le compte des abandonnées en
+            // vie est journalisé à chaque verdict.
+            ctx.MarquerAbandonne();
+            _tachesAbandonnees.Add(tache);
             cts.Cancel();
             s.Statut = StatutScenario.Gel;
             detail = $"Gel à l'étape « {ctx.DerniereEtape} » : {ctx.MsDepuisDerniereProgression} ms sans progression (timeout échelonné {timeoutEffectifMs} ms = {s.Timeout.TotalMilliseconds:0} × {facteur:0.00}, fenêtre {fenetreMs} ms), tâche abandonnée";
@@ -284,7 +290,18 @@ public sealed class ScenarioRunner
         // appartiennent au scénario.
         ctx.Nettoyer();
         zone.Children.Clear();
-        await PomperAsync();
+        // Famine harnais (runs CI 8/9) : la pompe
+        // nettoyage Background a bloqué le verdict
+        // DEM-02 20 min pendant qu'une tâche abandonnée
+        // vivait. Pompe bornée à 10 s : dépassement
+        // journalisé avec le compte des abandonnées en
+        // vie, verdict rendu sans attendre.
+        var chronoNettoyage = System.Diagnostics.Stopwatch.StartNew();
+        bool pompeTerminee = await PomperBorneeAsync(10000);
+        chronoNettoyage.Stop();
+        int abandonneesEnVie = _tachesAbandonnees.Count(x => !x.IsCompleted);
+        if (!pompeTerminee || abandonneesEnVie > 0)
+            _journal.Journaliser($"    Nettoyage {s.Id} : pompe {(pompeTerminee ? "terminée" : "BORNÉE DÉPASSÉE (10 s)")} en {chronoNettoyage.ElapsedMilliseconds} ms, tâches abandonnées en vie : {abandonneesEnVie}");
 
         if (_exceptionsScenario > 0)
         {
@@ -390,10 +407,26 @@ public sealed class ScenarioRunner
         _journal.Journaliser($"    Coût dominant : « {dominante.Nom} » ({dominante.DureeMs} ms).");
     }
 
+    private readonly List<Task> _tachesAbandonnees = new();
+
     private async Task PomperAsync()
     {
         var dispatcher = _zoneTest?.Dispatcher ?? Application.Current.Dispatcher;
         await dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
         await Task.Yield();
+    }
+
+    // Pompe Background bornée (famine harnais, runs
+    // CI 8/9) : rend false si la pompe n'a pas terminé
+    // dans le délai — l'appelant journalise et rend
+    // son verdict sans attendre la famine.
+    private async Task<bool> PomperBorneeAsync(int delaiMs)
+    {
+        var dispatcher = _zoneTest?.Dispatcher ?? Application.Current.Dispatcher;
+        Task pompe = dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background).Task;
+        if (await Task.WhenAny(pompe, Task.Delay(delaiMs)) != pompe)
+            return false;
+        await Task.Yield();
+        return true;
     }
 }

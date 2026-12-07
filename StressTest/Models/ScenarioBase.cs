@@ -56,8 +56,16 @@ public sealed class ContexteScenario
     public void Journal(string message)
     {
         _dernierProgressionMs = _chrono.ElapsedMilliseconds;
-        _journal(message);
+        _journal(Abandonne ? $"🧟 {message}" : message);
     }
+
+    // Famine harnais (runs CI 8/9) : le runner marque le
+    // contexte abandonné au GEL — les lignes que la
+    // tâche abandonnée écrit ensuite dans le scénario
+    // suivant portent l'étiquette zombie, pour ne plus
+    // les confondre avec le scénario en cours.
+    internal bool Abandonne { get; private set; }
+    internal void MarquerAbandonne() => Abandonne = true;
 
     // Étapes nommées (demande de Samuel, 2026-12-06) :
     // chaque phase significative d'un scénario appelle
@@ -94,7 +102,7 @@ public sealed class ContexteScenario
         long maintenant = _chrono.ElapsedMilliseconds;
         if (DerniereEtape.Length > 0)
             _etapes.Add((DerniereEtape, _derniereEtapeMs, maintenant - _derniereEtapeMs));
-        _journal($"▸ {nom} (+{maintenant - _derniereEtapeMs} ms)");
+        _journal(Abandonne ? $"🧟 ▸ {nom} (+{maintenant - _derniereEtapeMs} ms)" : $"▸ {nom} (+{maintenant - _derniereEtapeMs} ms)");
         DerniereEtape = nom;
         _derniereEtapeMs = maintenant;
         _dernierProgressionMs = maintenant;
@@ -109,12 +117,15 @@ public sealed class ContexteScenario
     public async Task PomperSurveilleAsync(string etape, int seuilMs = 15000)
     {
         Task pompe = PomperAsync();
-        while (await Task.WhenAny(pompe, Task.Delay(seuilMs)) != pompe)
+        while (await Task.WhenAny(pompe, Task.Delay(seuilMs, Annulation)) != pompe)
+        {
+            if (Annulation.IsCancellationRequested) return;
             // Journal direct, sans heartbeat : la répétition
             // du watchdog ne doit pas masquer l'absence de
             // progression du scénario (le GEL du runner se
             // conclut sur le heartbeat).
             _journal($"⏳ {etape} : pompe toujours en cours après {seuilMs} ms (étape courante : {DerniereEtape})");
+        }
         await pompe;
     }
 
@@ -160,11 +171,47 @@ public sealed class ContexteScenario
             throw new AnomalieException($"{quoi} : attendu [{attendu}], obtenu [{obtenu}]");
     }
 
-    /// <summary>Pompe le Dispatcher (layout, rendu, événements en attente).</summary>
+    /// <summary>
+    /// Pompe le Dispatcher (layout, rendu, événements en
+    /// attente). Famine harnais (runs CI 8/9) : la pompe
+    /// Background affamée par du travail Normal/Render
+    /// perpétuel ne revenait jamais — GEL déclaré à
+    /// 45 s, tâche abandonnée vivante dans les
+    /// scénarios suivants, stall nettoyage de 20 min
+    /// (DEM-02). La pompe est maintenant sensible au
+    /// token d'annulation (l'annulation du runner la
+    /// libère : la tâche abandonnée se termine au lieu
+    /// de vivre en zombie) et journalise des sondes de
+    /// priorité toutes les 5 s sans heartbeat (le GEL
+    /// du runner se conclut toujours sur l'absence de
+    /// progression) : Render/Normal terminées +
+    /// Background en attente = famine Background nommée.
+    /// </summary>
     public async Task PomperAsync()
     {
-        await Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background);
+        Dispatcher dispatcher = Zone.Dispatcher;
+        Task pompe = dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background).Task;
+        while (true)
+        {
+            Task delai = Task.Delay(5000, Annulation);
+            Task fini = await Task.WhenAny(pompe, delai);
+            if (fini == pompe) break;
+            if (Annulation.IsCancellationRequested)
+            {
+                _journal("🧟 pompe Background libérée par annulation (tâche abandonnée terminée proprement)");
+                return;
+            }
+            bool renderOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Render);
+            bool normalOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Normal);
+            _journal($"⏳ pompe Background en attente >5 s (étape « {DerniereEtape} ») : sonde Render={(renderOk ? "terminée" : "en attente")}, Normal={(normalOk ? "terminée" : "en attente")}");
+        }
         await Task.Yield();
+    }
+
+    private static async Task<bool> SondePrioriteAsync(Dispatcher dispatcher, DispatcherPriority priorite)
+    {
+        Task sonde = dispatcher.InvokeAsync(() => { }, priorite).Task;
+        return await Task.WhenAny(sonde, Task.Delay(2000)) == sonde;
     }
 
     /// <summary>
