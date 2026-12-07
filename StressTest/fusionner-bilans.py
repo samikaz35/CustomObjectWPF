@@ -62,12 +62,21 @@ def main():
                     help="dossier contenant shard-*.txt")
     ap.add_argument("--sortie", required=True)
     ap.add_argument("--exclusions", default=None,
-                    help="fichier d'IDs mis de côté (verdict attendu « mis de côté », pas un trou)")
+                    help="fichier d'IDs mis de côté (verdict attendu « mis de côté », pas un trou) ; "
+                         "à défaut, StressTest/exclusions.txt (à côté du dossier des shards) "
+                         "est lu s'il existe — le workflow n'a pas à passer l'argument "
+                         "(run 16 : l'argument manquant comptait 0 exclusion, fusion rouge)")
     args = ap.parse_args()
 
+    chemin_exclusions = args.exclusions
+    if chemin_exclusions is None:
+        candidat = Path(args.shards).parent / "exclusions.txt"
+        if candidat.is_file():
+            chemin_exclusions = str(candidat)
+
     exclusions = []
-    if args.exclusions:
-        for ligne in Path(args.exclusions).read_text(encoding="utf-8-sig").splitlines():
+    if chemin_exclusions:
+        for ligne in Path(chemin_exclusions).read_text(encoding="utf-8-sig").splitlines():
             ligne = ligne.strip()
             if ligne and not ligne.startswith("#"):
                 exclusions.append(ligne)
@@ -82,10 +91,12 @@ def main():
     verdicts = {}          # id -> (statut, duree_ms, shard)
     totaux_registre = set()
     journaux = {}          # shard -> texte
+    ids_par_shard = {}     # shard -> ids du fichier de shard
 
     for fichier_shard in fichiers_shards:
         nom = fichier_shard.stem  # shard-1
         ids_attendus = lire_ids_shard(fichier_shard)
+        ids_par_shard[nom] = ids_attendus
         chemin_journal = dossier_j / f"stress-journal-{nom}.txt"
         if not chemin_journal.exists():
             erreurs.append(f"{nom} : journal absent ({chemin_journal.name}) — "
@@ -138,9 +149,17 @@ def main():
             if ident in verdicts:
                 erreurs.append(f"{ident} : mis de côté mais verdict présent "
                                f"({verdicts[ident][2]}) — exclusion non appliquée")
-            for nom, texte in journaux.items():
-                if f"{ident} : MIS DE CÔTÉ" not in texte:
-                    erreurs.append(f"{nom} : ligne « {ident} : MIS DE CÔTÉ » absente du journal")
+            # Le harnais ne connaît pas le fichier d'exclusions : il
+            # n'imprime aucune ligne « MIS DE CÔTÉ » dans les journaux
+            # de shard (prouvé au run 16). La garde vérifie donc la
+            # source de vérité du découpage : un ID mis de côté ne
+            # doit figurer dans aucun fichier de shard. La ligne
+            # « MIS DE CÔTÉ » est imprimée par le bilan fusionné
+            # ci-dessous, à chaque run.
+            for nom, ids_shard in ids_par_shard.items():
+                if ident in ids_shard:
+                    erreurs.append(f"{ident} : mis de côté mais présent dans "
+                                   f"{nom}.txt — exclusion non appliquée au découpage")
                     break
 
     compte = Counter(v[0] for v in verdicts.values())

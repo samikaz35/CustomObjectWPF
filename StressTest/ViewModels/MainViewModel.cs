@@ -411,18 +411,41 @@ public sealed class MainViewModel : ViewModelBase
         // l'argument et roule les 303. Un ID inconnu ou un
         // fichier illisible arrête le run en échec visible.
         var exclusions = new List<string>();
-        if (App.CheminExclusions != null)
+        // Exclusions par défaut en mode shardé (run 16) : le
+        // workflow ne passait pas --exclusions-fichier, la
+        // ligne MIS DE CÔTÉ n'était imprimée nulle part et la
+        // fusion comptait 0 exclusion. En mode shardé sans
+        // argument explicite, exclusions.txt à côté du
+        // dossier des shards est lu s'il existe. Le mode
+        // complet (sans --scenarios-fichier, porte finale)
+        // ne lit aucun défaut : les 303 roulent.
+        string? cheminExclusions = App.CheminExclusions;
+        if (cheminExclusions == null && App.CheminScenarios != null)
+        {
+            string? dossierShards = Path.GetDirectoryName(App.CheminScenarios);
+            string? dossierParent = dossierShards != null ? Path.GetDirectoryName(dossierShards) : null;
+            if (dossierParent != null)
+            {
+                string candidat = Path.Combine(dossierParent, "exclusions.txt");
+                if (File.Exists(candidat))
+                {
+                    cheminExclusions = candidat;
+                    _journal.Journaliser($"Exclusions lues par défaut (mode shardé) : {candidat}.");
+                }
+            }
+        }
+        if (cheminExclusions != null)
         {
             try
             {
-                exclusions = File.ReadAllLines(App.CheminExclusions)
+                exclusions = File.ReadAllLines(cheminExclusions)
                     .Select(l => l.Trim())
                     .Where(l => l.Length > 0 && !l.StartsWith('#'))
                     .ToList();
             }
             catch (Exception ex)
             {
-                _journal.Journaliser($"⛔ Fichier d'exclusions illisible ({App.CheminExclusions}) : {ex.GetType().Name} — {ex.Message}");
+                _journal.Journaliser($"⛔ Fichier d'exclusions illisible ({cheminExclusions}) : {ex.GetType().Name} — {ex.Message}");
                 _journal.Flush();
                 Environment.Exit(1);
                 return;

@@ -223,7 +223,7 @@ public sealed class ContexteScenario
                 bool normalOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Normal);
                 bool dataBindOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.DataBind);
                 bool inputOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Input);
-                _journal($"⏳ pompe Background en attente >5 s (étape « {DerniereEtape} ») : sonde Render={(renderOk ? "terminée" : "en attente")}, Normal={(normalOk ? "terminée" : "en attente")}, DataBind={(dataBindOk ? "terminée" : "en attente")}, Input={(inputOk ? "terminée" : "en attente")} ; LayoutUpdated +{layouts - layoutsDebut}, Rendering +{rendus - rendusDebut} sur la fenêtre");
+                _journal($"⏳ pompe Background en attente >5 s (étape « {DerniereEtape} ») : sonde Render={(renderOk ? "terminée" : "en attente")}, Normal={(normalOk ? "terminée" : "en attente")}, DataBind={(dataBindOk ? "terminée" : "en attente")}, Input={(inputOk ? "terminée" : "en attente")} ; LayoutUpdated +{layouts - layoutsDebut}, Rendering +{rendus - rendusDebut} sur la fenêtre ; {SnapshotFocusCapture()}");
             }
         }
         finally
@@ -239,6 +239,32 @@ public sealed class ContexteScenario
     {
         Task sonde = dispatcher.InvokeAsync(() => { }, priorite).Task;
         return await Task.WhenAny(sonde, Task.Delay(2000)) == sonde;
+    }
+
+    /// <summary>
+    /// Instantané focus/capture à la famine (run CI 16) :
+    /// plusieurs GELs shardés partent juste après l'ouverture
+    /// d'un popup avec capture souris (UIA-07 : Popup ouvert,
+    /// Mouse.Captured=ComboBoxCustom). Nommer l'élément
+    /// focalisé et l'élément capturé à chaque fenêtre de
+    /// famine discrimine « popup/capture laissé ouvert »
+    /// contre « cycle layout/rendu » (compteurs) et
+    /// « chaîne d'opérations » (sondes DataBind/Input).
+    /// Journal seulement, jamais d'exception : un piège ne
+    /// doit pas devenir le bug qu'il observe.
+    /// </summary>
+    private static string SnapshotFocusCapture()
+    {
+        try
+        {
+            string focus = Keyboard.FocusedElement?.GetType().Name ?? "null";
+            string capture = Mouse.Captured?.GetType().Name ?? "null";
+            return $"FocusedElement={focus}, Mouse.Captured={capture}";
+        }
+        catch (Exception ex)
+        {
+            return $"snapshot focus/capture indisponible ({ex.GetType().Name})";
+        }
     }
 
     /// <summary>
