@@ -60,6 +60,10 @@ public class SliderCustom : Slider
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(SliderCustom),
             new FrameworkPropertyMetadata(typeof(SliderCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(SliderCustom));
 
         // TwoWay aligné (décision Samuel, 2026-12-05) : la
         // coercition RangeBase borne sans réécrire la source —
@@ -153,7 +157,7 @@ public class SliderCustom : Slider
             typeof(Brush),
             typeof(SliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF555555"))));
+                (Color)ColorConverter.ConvertFromString("#FF555555")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille.
@@ -164,7 +168,7 @@ public class SliderCustom : Slider
             typeof(Brush),
             typeof(SliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Diamètre (en px) de la pastille.
@@ -279,7 +283,7 @@ public class SliderCustom : Slider
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -287,7 +291,7 @@ public class SliderCustom : Slider
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -295,7 +299,7 @@ public class SliderCustom : Slider
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -340,7 +344,7 @@ public class SliderCustom : Slider
             typeof(Brush),
             typeof(SliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF333333"))));
+                (Color)ColorConverter.ConvertFromString("#FF333333")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la bulle de valeur. Défaut : blanc.
@@ -350,7 +354,7 @@ public class SliderCustom : Slider
             nameof(ValueTooltipForeground),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(Media.Brushes.White));
+            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.Coercer));
 
     #endregion
 
@@ -1473,7 +1477,11 @@ public class SliderCustomAutomationPeer : SliderAutomationPeer
         // latentes 2026-12-05 — même garde que les autres
         // peers à marche de base). Repli gardé enfant par
         // enfant.
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

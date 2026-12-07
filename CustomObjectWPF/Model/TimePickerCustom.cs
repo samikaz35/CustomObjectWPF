@@ -132,6 +132,10 @@ public class TimePickerCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(TimePickerCustom),
             new FrameworkPropertyMetadata(typeof(TimePickerCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(TimePickerCustom));
     }
 
     #region Dependency Properties
@@ -238,7 +242,7 @@ public class TimePickerCustom : Control
             typeof(Brush),
             typeof(TimePickerCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Coins arrondis du champ (et du cadre de la Popup).
@@ -269,7 +273,7 @@ public class TimePickerCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du champ quand la souris est dessus (nouveau v53, P21).
@@ -282,7 +286,7 @@ public class TimePickerCustom : Control
             nameof(HoverBackground),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Bordure du champ quand la souris est dessus (nouveau v53,
@@ -294,7 +298,7 @@ public class TimePickerCustom : Control
             nameof(HoverBorderBrush),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du bouton horloge quand la souris est dessus (nouveau
@@ -309,7 +313,7 @@ public class TimePickerCustom : Control
             nameof(ClockButtonHoverBackground),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu
@@ -335,7 +339,7 @@ public class TimePickerCustom : Control
             nameof(ClockIconColor),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du sélecteur d'heure (la Popup qui s'ouvre). null
@@ -349,7 +353,7 @@ public class TimePickerCustom : Control
             nameof(PopupBackground),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Le sélecteur d'heure est-il ouvert ? (lecture/écriture en
@@ -414,7 +418,7 @@ public class TimePickerCustom : Control
             nameof(PopupForeground),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte de la pastille badge (ex. « 3 »). : "3"). null (défaut) = pas
@@ -445,7 +449,7 @@ public class TimePickerCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -455,7 +459,7 @@ public class TimePickerCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -463,7 +467,7 @@ public class TimePickerCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(TimePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -2672,7 +2676,7 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
             foreach (UIElement? pas in Controle.PartiesPasUIA)
                 if (pas is FrameworkElement visible && visible.Visibility == Visibility.Visible)
                     AjouterEnfant(enfants, pas);
-        return enfants;
+        return UiaHelper.SansPastillesBadge(enfants);
     }
 
     // Ajout gardé (balayage anomalies latentes

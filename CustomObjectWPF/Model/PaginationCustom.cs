@@ -105,6 +105,10 @@ public class PaginationCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(PaginationCustom),
             new FrameworkPropertyMetadata(typeof(PaginationCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(PaginationCustom));
     }
     #region Dependency Properties
 
@@ -235,7 +239,7 @@ public class PaginationCustom : Control
             nameof(SelectedBackground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la page sélectionnée. Défaut : null = noir,
@@ -246,7 +250,7 @@ public class PaginationCustom : Control
             nameof(SelectedForeground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -288,7 +292,7 @@ public class PaginationCustom : Control
             nameof(PageButtonBackground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte des boutons de page non sélectionnés.
@@ -300,7 +304,7 @@ public class PaginationCustom : Control
             nameof(PageButtonForeground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure des boutons de page. Défaut : null =
@@ -313,7 +317,7 @@ public class PaginationCustom : Control
             nameof(PageButtonBorderBrush),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Coins arrondis des boutons de page (et du cadre de la barre).
@@ -428,7 +432,7 @@ public class PaginationCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Badge : couleur du texte de la pastille. Défaut : null =
@@ -439,7 +443,7 @@ public class PaginationCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -447,7 +451,7 @@ public class PaginationCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -1779,7 +1783,11 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
         // surcharge, les enfants internes n'existaient que
         // par cette marche non gardée). Repli gardé enfant
         // par enfant.
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 

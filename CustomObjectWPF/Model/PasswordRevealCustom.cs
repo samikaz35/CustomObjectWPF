@@ -95,6 +95,10 @@ public class PasswordRevealCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(PasswordRevealCustom),
             new FrameworkPropertyMetadata(typeof(PasswordRevealCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(PasswordRevealCustom));
     }
 
     #region Images intégrées (base64)
@@ -735,7 +739,7 @@ public class PasswordRevealCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »). "Mot de passe").
@@ -774,7 +778,7 @@ public class PasswordRevealCustom : Control
             typeof(Brush),
             typeof(PasswordRevealCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Caractère affiché à la place de chaque lettre en mode masqué.
@@ -828,7 +832,7 @@ public class PasswordRevealCustom : Control
             nameof(RevealImage),
             typeof(ImageSource),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(EmbeddedEyeImage(RevealImageBase64), OnEyeImageChanged));
+            new PropertyMetadata(EmbeddedEyeImage(RevealImageBase64), OnEyeImageChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Image de l'œil affichée quand le mot de passe est MASQUÉ.
@@ -840,7 +844,7 @@ public class PasswordRevealCustom : Control
             nameof(HideImage),
             typeof(ImageSource),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(EmbeddedEyeImage(HideImageBase64), OnEyeImageChanged));
+            new PropertyMetadata(EmbeddedEyeImage(HideImageBase64), OnEyeImageChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de l'œil. null (défaut) = l'image telle quelle (noire).
@@ -852,7 +856,7 @@ public class PasswordRevealCustom : Control
             nameof(EyeColor),
             typeof(Brush),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(null, OnEyeColorChanged));
+            new PropertyMetadata(null, OnEyeColorChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de l'œil quand la souris le survole. null (défaut) =
@@ -863,7 +867,7 @@ public class PasswordRevealCustom : Control
             nameof(EyeHoverColor),
             typeof(Brush),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(null, OnEyeColorChanged));
+            new PropertyMetadata(null, OnEyeColorChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Largeur (en px) du bouton œil. Défaut : 45.
@@ -935,7 +939,7 @@ public class PasswordRevealCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -943,7 +947,7 @@ public class PasswordRevealCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -951,7 +955,7 @@ public class PasswordRevealCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(PasswordRevealCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

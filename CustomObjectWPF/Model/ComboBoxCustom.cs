@@ -107,6 +107,10 @@ public class ComboBoxCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ComboBoxCustom),
             new FrameworkPropertyMetadata(typeof(ComboBoxCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ComboBoxCustom));
     }
 
     #region Dependency Properties
@@ -274,7 +278,7 @@ public class ComboBoxCustom : Control
             typeof(Brush),
             typeof(ComboBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de l'élément choisi dans la liste déroulante.
@@ -285,7 +289,7 @@ public class ComboBoxCustom : Control
             nameof(SelectedItemForeground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure de l'élément choisi dans la liste déroulante.
@@ -297,7 +301,7 @@ public class ComboBoxCustom : Control
             typeof(Brush),
             typeof(ComboBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Nom de la propriété à afficher pour chaque élément
@@ -379,7 +383,7 @@ public class ComboBoxCustom : Control
             typeof(Brush),
             typeof(ComboBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Hauteur max de la liste déroulée (au-delà, elle défile).
@@ -420,7 +424,7 @@ public class ComboBoxCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -469,7 +473,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la piste de la scrollbar de la liste déroulée.
@@ -481,7 +485,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar de la liste
@@ -493,7 +497,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar de la liste
@@ -505,7 +509,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Largeur de la scrollbar de la liste déroulée, en px.
@@ -605,7 +609,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond des flèches de la scrollbar de la liste déroulée quand
@@ -617,7 +621,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar de la liste
@@ -629,7 +633,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// L'arbitrage molette maison de la liste déroulée est-il actif ?
@@ -706,7 +710,7 @@ public class ComboBoxCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnBadgeBackgroundChanged));
+            new PropertyMetadata(null, OnBadgeBackgroundChanged, FreezableHelper.Coercer));
 
     private static void OnBadgeBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -722,7 +726,7 @@ public class ComboBoxCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnBadgeForegroundChanged));
+            new PropertyMetadata(null, OnBadgeForegroundChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -730,7 +734,7 @@ public class ComboBoxCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnBadgeBorderBrushChanged));
+            new PropertyMetadata(null, OnBadgeBorderBrushChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -1561,6 +1565,15 @@ public class ComboBoxCustom : Control
             SyncSelection(null, oldItem, -1, null);
             return;
         }
+        // Même scrutation hors arbre que RequestIndex /
+        // RequestValue (triage run 97c6278, famille VIE-16) :
+        // un SelectedItem posé détaché sur un item ajouté
+        // hors arbre résolvait contre le cache périmé
+        // (IndexOccurrence = -1, sélection absente gardée) et
+        // ne guérissait qu'au Loaded. Resynchroniser d'abord :
+        // la résolution lit le cache frais, et oldItem est
+        // relu après la revalidation de la resync.
+        if (ResynchroniserSiDetache()) oldItem = SelectedItem;
         if (_itemsCache.Count == 0)
         {
             // Items pas encore là (pose en XAML avant ItemsSource,
@@ -1596,10 +1609,10 @@ public class ComboBoxCustom : Control
     // résolution ; garde de réentrance (la resync revalide
     // la sélection, elle ne doit pas re-scruter).
     private bool _resyncDetacheEnCours;
-    private void ResynchroniserSiDetache()
+    private bool ResynchroniserSiDetache()
     {
-        if (_resyncDetacheEnCours) return;
-        if ((_collectionAbonnee && !_desabonnementEchoue) || ItemsSource == null) return;
+        if (_resyncDetacheEnCours) return false;
+        if ((_collectionAbonnee && !_desabonnementEchoue) || ItemsSource == null) return false;
         _resyncDetacheEnCours = true;
         try
         {
@@ -1607,6 +1620,7 @@ public class ComboBoxCustom : Control
                 new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
         }
         finally { _resyncDetacheEnCours = false; }
+        return true;
     }
 
     private void RequestIndex(int index)
@@ -2599,6 +2613,7 @@ public class ComboBoxCustom : Control
         // compte ses items liste fermée, comme le natif
         // (L4B-01).
         _versionCacheUIA++;
+        InvaliderEnfantsUIA();
         if (!forcer && !IsDropDownOpen)
         {
             _vueSale = true;
@@ -3408,6 +3423,10 @@ public class ComboBoxCustom : Control
             if (c._listBox is ListeSuggestions listeSuggestions)
                 listeSuggestions.CheminAffichage = c.DisplayMemberPath;
             c.RefreshDisplayText();
+            // Noms UIA des items : peers recréés + enfants
+            // réinitialisés si matérialisés (UIA-13).
+            if (FrameworkElementAutomationPeer.FromElement(c) is ComboBoxCustomAutomationPeer peerCombo)
+                peerCombo.OublierPeersItems();
         }
     }
 
@@ -3742,6 +3761,49 @@ public class ComboBoxCustom : Control
         }
     }
 
+    // Bornage de l'offset de la liste déroulée (triage run
+    // 97c6278, VIE-15) : un offset au-delà de l'étendue
+    // (molette au bout via le OnMouseWheel natif, PageDown,
+    // offset périmé après un Refresh qui rétrécit la vue)
+    // fait mesurer le VirtualizingStackPanel sur le
+    // chemin « dernière page » avec un état
+    // générateur/enfants désynchronisé par le Reset —
+    // InsertContainer levait ArgumentOutOfRange dans le
+    // UpdateLayout différé d'InitializeViewport. L'offset
+    // ne persiste jamais au-delà de l'étendue : borné à
+    // l'ouverture (après UpdateLayout) et à chaque
+    // ScrollChanged de la liste ouverte. Le bornage pose
+    // l'offset maximal exact, le chemin mesuré normal.
+    private ScrollViewer? _scrollListeSurveille;
+
+    private void BornerOffsetListe()
+    {
+        if (_listBox == null) return;
+        ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(_listBox);
+        if (scroll == null) return;
+        if (!ReferenceEquals(_scrollListeSurveille, scroll))
+        {
+            if (_scrollListeSurveille != null)
+                _scrollListeSurveille.ScrollChanged -= SurScrollListeChange;
+            _scrollListeSurveille = scroll;
+            scroll.ScrollChanged += SurScrollListeChange;
+        }
+        BornerOffset(scroll);
+    }
+
+    private void SurScrollListeChange(object sender, ScrollChangedEventArgs e)
+    {
+        if (!IsDropDownOpen) return;
+        if (sender is ScrollViewer scroll) BornerOffset(scroll);
+    }
+
+    private static void BornerOffset(ScrollViewer scroll)
+    {
+        double max = scroll.ScrollableHeight;
+        if (double.IsFinite(max) && scroll.VerticalOffset > max)
+            scroll.ScrollToVerticalOffset(max);
+    }
+
     // Bascule affichage / frappe selon IsEditable. La marge du champ
     // de frappe laisse 22 px à droite pour la flèche (qui reste
     // cliquable pour dérouler la liste).
@@ -3908,6 +3970,7 @@ public class ComboBoxCustom : Control
         string filtre = _editBox?.Text ?? string.Empty;
         _filtreApplique = filtre;
         _versionCacheUIA++;
+        InvaliderEnfantsUIA();
         // Le setter Filter rafraîchit déjà la vue
         // (CollectionView.Filter appelle Refresh) : le
         // RafraichirVueDediee qui suivait doublait le
@@ -3952,6 +4015,7 @@ public class ComboBoxCustom : Control
         if (_vueDediee.Filter == null) return;
         _filtreApplique = string.Empty;
         _versionCacheUIA++;
+        InvaliderEnfantsUIA();
         bool etaitEnSynchro = _isSyncingSelection;
         _isSyncingSelection = true;
         try
@@ -4035,6 +4099,18 @@ public class ComboBoxCustom : Control
         if (WheelScrollHelper.SourceDansDefilableInterne(
                 e.OriginalSource as DependencyObject, _listBox, scroll, e)) return;
         WheelScrollHelper.ScrollInnerList(scroll, e);
+        // Au bout, consommer quand même (triage run 97c6278,
+        // VIE-15) : ScrollInnerList laisse l'événement libre
+        // au bout (relais aux ancêtres, doctrine des listes
+        // de page) — dans la Popup modale, le OnMouseWheel
+        // natif en bulle posait alors un offset au-delà de
+        // l'étendue (SetVerticalOffset sans bornage), le
+        // chemin de mesure fragile du VSP après Reset.
+        // Consommer ici : la page derrière ne défile pas
+        // (arbre Popup séparé) et l'offset ne dépasse
+        // jamais l'étendue par la molette.
+        if (!e.Handled && !WheelScrollHelper.PeutDefilerSens(scroll, e))
+            e.Handled = true;
     }
 
     // Molette fermé + focusé (nouveau v59, décision 17) : parité
@@ -4187,6 +4263,18 @@ public class ComboBoxCustom : Control
     // l'arbre (précédent ProgressBar.OnIsIndeterminateChanged).
     private void InvaliderPeerUIA()
         => FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();
+
+    // Enfants UIA périmés (UIA-13, run 97c6278) : tout
+    // changement de la vue visible (collection, source,
+    // filtre) doit réinitialiser le cache d'enfants du
+    // peer si un client l'a déjà matérialisé — liste
+    // fermée, aucun invalidation d'ancêtres native ne le
+    // fait. Appelé aux mêmes points que _versionCacheUIA++.
+    private void InvaliderEnfantsUIA()
+    {
+        if (FrameworkElementAutomationPeer.FromElement(this) is ComboBoxCustomAutomationPeer peer)
+            peer.ReinitialiserEnfantsSiMaterialises();
+    }
 
     // Accessibilité (UIA) : parties exposées comme enfants
     // du peer (champ d'édition en mode éditable, liste
@@ -4710,9 +4798,27 @@ public class ComboBoxCustom : Control
         // ArgumentOutOfRange pendant la première mesure.
         // À Loaded, le premier layout du PopupRoot est fait
         // et le défilement vise un panneau mesuré.
+        // Layout forcé + bornage d'offset (triage run
+        // 97c6278, VIE-15) : le VSP poste son
+        // InitializeViewport (UpdateLayout différé) à la
+        // première mesure ; un saut d'offset (ScrollToEnd,
+        // molette au bout) entre cette mesure et le
+        // UpdateLayout différé fait mesurer le panneau avec
+        // un état générateur/enfants désynchronisé —
+        // InsertContainer(childIndex > Children.Count)
+        // levait ArgumentOutOfRange dans le callback
+        // InitializeViewport. UpdateLayout synchrone ici
+        // termine l'initialisation du viewport à offset
+        // courant, puis l'offset est borné à l'étendue
+        // fraîche (une session précédente défilée au bout
+        // puis une source rétrécie laissaient un offset
+        // au-delà de l'étendue après le Refresh Reset).
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
         {
-            if (IsDropDownOpen) SyncListBoxHighlight(defiler: true);
+            if (!IsDropDownOpen || _listBox == null) return;
+            _listBox.UpdateLayout();
+            BornerOffsetListe();
+            SyncListBoxHighlight(defiler: true);
         }));
 
         // La liste doit suivre le champ quand on défile :
@@ -5168,6 +5274,15 @@ public class ComboBoxCustom : Control
         presenter.SetValue(
             Controls.ContentPresenter.VerticalAlignmentProperty,
             VerticalAlignment.Center);
+        // Parité ListBoxCustom / ListBoxItem natif (triage
+        // run 97c6278, AK-01) : sans RecognizesAccessKey,
+        // « _Fichier » s'affichait avec son marqueur dans la
+        // liste ; avec, l'AccessText retire le souligné et
+        // Alt+touche sélectionne la ligne (ListBoxItem
+        // natif gère AccessKeyPressed).
+        presenter.SetValue(
+            Controls.ContentPresenter.RecognizesAccessKeyProperty,
+            true);
 
         itemBorder.AppendChild(presenter);
         itemTemplate.VisualTree = itemBorder;
@@ -5800,6 +5915,64 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
 
     private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersItems = new();
 
+    // Enfants déjà matérialisés par un client UIA
+    // (UIA-13, run 97c6278) : le cache d'enfants du peer
+    // (AutomationPeer._children) n'était jamais invalidé
+    // sur changement de collection liste fermée — aucun
+    // changement visuel ne déclenche l'invalidation
+    // d'ancêtres native, et InvalidatePeer seul ne
+    // rafraîchit pas les enfants valides d'un peer de type
+    // ComboBox (UpdateSubtree, sources WPF). Après un
+    // retrait, GetChildren rendait le compte périmé
+    // (5000 au lieu de 4999). Le drapeau borne le coût :
+    // ResetChildrenCache seulement si un client a déjà lu
+    // les enfants (un chargement en masse sans client ne
+    // paie pas un reset par ajout).
+    private bool _enfantsMaterialises;
+
+    private static readonly System.Reflection.PropertyInfo? ProprieteEnfantsValides =
+        typeof(AutomationPeer).GetProperty("ChildrenValid",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    internal void ReinitialiserEnfantsSiMaterialises()
+    {
+        if (!_enfantsMaterialises) return;
+        try
+        {
+            // Invalidation paresseuse : marquer les enfants
+            // invalides + InvalidatePeer (UpdateSubtree
+            // reconstruit et lève le diff de structure).
+            // ResetChildrenCache synchrone à chaque mutation
+            // coûterait un diff O(n) par ajout pendant un
+            // chargement en masse client attaché ; le marquage
+            // coalesce les mutations entre deux lectures.
+            if (ProprieteEnfantsValides?.CanWrite == true)
+            {
+                ProprieteEnfantsValides.SetValue(this, false);
+                InvalidatePeer();
+            }
+            else
+            {
+                ResetChildrenCache();
+            }
+        }
+        catch
+        {
+            try { ResetChildrenCache(); }
+            catch { /* Au mieux : le prochain passage relit. */ }
+        }
+    }
+
+    // DisplayMemberPath changé : les noms des peers d'items
+    // changent sans que la liste d'enfants change — peers
+    // recréés pour que le diff d'enfants lève l'événement
+    // de structure et que le client relise les noms.
+    internal void OublierPeersItems()
+    {
+        _peersItems.Clear();
+        ReinitialiserEnfantsSiMaterialises();
+    }
+
     internal ComboBoxItemCustomAutomationPeer PeerItemUIA(int index)
     {
         object? item = Controle.ItemUIA(index);
@@ -6003,6 +6176,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // l'Expander ; le bouton n'est pas ajouté aux
         // enfants (les items virtuels portent déjà la
         // navigation, précédent ComboBoxAutomationPeer).
+        _enfantsMaterialises = true;
         if (Controle.PartieBoutonChampUIA is UIElement boutonChamp)
         {
             try

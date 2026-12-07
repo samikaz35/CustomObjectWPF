@@ -387,6 +387,32 @@ public sealed class VieNavigation50 : ScenarioBase
                     {
                         new ButtonCustom { Content = "bissection", Width = 160 }
                     }, "Dark"),
+                    // Famille descripteur présentateur (triage
+                    // run 97c6278) : Button sans thème et les
+                    // autres utilisateurs du sélecteur de
+                    // contenu gardé (CheckBox, Card, Expander)
+                    // seuls, sans bascule — le rétenteur nommé
+                    // (AddValueChanged sans RemoveValueChanged,
+                    // clé forte du descripteur) retenait chaque
+                    // page portant un de ces contrôles, thème
+                    // ou non. Après correctif : 0 page pour
+                    // chaque variante.
+                    ("Button sans thème", () => new List<FrameworkElement>
+                    {
+                        new ButtonCustom { Content = "bissection", Width = 160 }
+                    }, null),
+                    ("CheckBox seul", () => new List<FrameworkElement>
+                    {
+                        new CheckBoxCustom { Content = "bissection" }
+                    }, null),
+                    ("Card seul", () => new List<FrameworkElement>
+                    {
+                        new CardCustom { Content = "bissection", Width = 160, Height = 60 }
+                    }, null),
+                    ("Expander seul", () => new List<FrameworkElement>
+                    {
+                        new ExpanderCustom { Header = "bissection", Content = new TextBlock { Text = "contenu" }, Width = 200 }
+                    }, null),
                     ("conteneurs + thème", () => new List<FrameworkElement>(), "Dark"),
                 };
                 // Comptes finaux en PAGES survivantes (les
@@ -974,9 +1000,49 @@ public sealed class VieFermetureFenetre : ScenarioBase
             long memoire = ctx.MemoireApresCollecte();
             int vivantes = FabriqueStress.CompterVivantes(references);
             ctx.Journal($"Instances des fenêtres fermées encore vivantes : {vivantes} / {references.Count}, mémoire {FabriqueStress.Kio(memoire)}");
+            // Tours nommés (triage run 97c6278 : 13/39 = un
+            // tour entier — rétention à emplacement unique du
+            // cadre, MouseDevice._mouseOver ou info-bulle
+            // PopupControlService, pas un minuteur par
+            // fenêtre : le minuteur Toast Duration=0 ne
+            // démarre jamais, les horloges indéterminées
+            // s'arrêtent au Unloaded, les piles Toast sont
+            // retirées au Unloaded). Protocole VIE-01 :
+            // info-bulles désactivées sur l'arbre de chaque
+            // fenêtre de tour (TourFermetureAsync), libération
+            // souris/focus journalisée, nettoyage jusqu'à
+            // stabilité. Le diagnostic DirectlyOver de la
+            // libération nomme le détenteur si un plateau
+            // persiste.
+            const int refsParTour = 13;
+            for (int tour = 0; tour < 3; tour++)
+            {
+                int vivantesTour = 0;
+                var typesTour = new List<string>();
+                for (int i = tour * refsParTour; i < (tour + 1) * refsParTour && i < references.Count; i++)
+                    if (references[i].TryGetTarget(out FrameworkElement? elTour))
+                    {
+                        vivantesTour++;
+                        typesTour.Add(elTour.GetType().Name);
+                    }
+                ctx.Journal($"VIE-04 tour {tour + 1} : {vivantesTour} / {refsParTour} vivante(s){(typesTour.Count > 0 ? " (" + string.Join(", ", typesTour.GroupBy(t => t).Select(g => $"{g.Key}×{g.Count()}")) + ")" : "")}");
+            }
+            await ctx.LibererSourisFocusAsync();
+            if (vivantes > 0)
+            {
+                vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
+                    () => FabriqueStress.CompterVivantes(references));
+                ctx.Journal($"VIE-04 après libération + stabilisation : {vivantes} / {references.Count} vivante(s)");
+            }
+            // Témoin natif (hors verdict) : même fenêtre en
+            // contrôles du cadre, info-bulles actives — si le
+            // témoin retient un tour et pas nous, la rétention
+            // d'origine était celle du cadre (parité).
+            int vivantesTemoin = await TourTemoinNatifAsync(ctx);
+            ctx.Journal($"VIE-04 témoin natif : {vivantesTemoin} / 14 vivante(s) après fermeture + stabilisation (journal seulement)");
             ChronoAudit("Bascules de thème post-fermeture + collecte");
             ctx.Verifier(vivantes == 0,
-                $"{vivantes} instance(s) de fenêtres fermées encore vivante(s) : un minuteur de Toast ou une horloge d'animation survit à la fermeture");
+                $"{vivantes} instance(s) de fenêtres fermées encore vivante(s) après libération souris/focus + stabilisation : un minuteur de Toast ou une horloge d'animation survit à la fermeture (voir tours nommés et diagnostic DirectlyOver ci-dessus)");
         }
         finally
         {
@@ -1022,6 +1088,13 @@ public sealed class VieFermetureFenetre : ScenarioBase
         await ctx.PomperAsync();
         ToastCustom.Show(hote, $"Tour {tour}", "Toast persistant pendant la fermeture", ToastType.Warning, 0);
         await ctx.PomperAsync();
+        // Info-bulles désactivées sur l'arbre (triage run
+        // 97c6278, protocole VIE-01) : PopupControlService
+        // retient la cible d'une info-bulle en attente ou
+        // affichée (ShowDuration quasi infini) — sans
+        // désactivation, un tour entier survivait à la
+        // fermeture et se confondait avec un minuteur fautif.
+        DesactiverInfoBullesArbre(fenetre);
         await ctx.AttendreAsync(250); // animations + minuteur en cours
         ctx.Journal($"Tour {tour} : fenêtre visible={fenetre.IsVisible}, enfants de l'hôte={hote.Children.Count} (panneau + toast attendu)");
         ctx.Verifier(hote.Children.Count >= 2, $"Tour {tour} : le Toast persistant n'est pas présent avant la fermeture");
@@ -1040,6 +1113,73 @@ public sealed class VieFermetureFenetre : ScenarioBase
         riche = null!;
         await ctx.PomperAsync();
         ctx.Journal($"Tour {tour} : fermeture propre, retour au harnais OK.");
+    }
+
+    private static void DesactiverInfoBullesArbre(DependencyObject racine)
+    {
+        if (racine is FrameworkElement fe) ToolTipService.SetIsEnabled(fe, false);
+        int enfants = VisualTreeHelper.GetChildrenCount(racine);
+        for (int i = 0; i < enfants; i++) DesactiverInfoBullesArbre(VisualTreeHelper.GetChild(racine, i));
+    }
+
+    // Témoin natif VIE-04 (triage run 97c6278) : fenêtre du
+    // cadre (10 ProgressBar indéterminées natives, RichTextBox
+    // natif, Button natif avec ToolTip), info-bulles actives.
+    // Journal seulement : nomme la rétention du cadre
+    // (souris/info-bulle) si elle se reproduit sans nos
+    // contrôles.
+    private static async Task<int> TourTemoinNatifAsync(ContexteScenario ctx)
+    {
+        var references = new List<WeakReference<FrameworkElement>>();
+        var hote = new Grid();
+        var panneau = new StackPanel();
+        hote.Children.Add(panneau);
+        var crees = new List<FrameworkElement> { hote, panneau };
+        ProgressBar? b = null;
+        for (int i = 0; i < 10; i++)
+        {
+            b = new ProgressBar { Width = 320, IsIndeterminate = true };
+            crees.Add(b);
+            panneau.Children.Add(b);
+        }
+        b = null;
+        var riche = new RichTextBox { Width = 420, Height = 140 };
+        riche.AppendText("Fenêtre témoin natif");
+        crees.Add(riche);
+        panneau.Children.Add(riche);
+        var bouton = new Button { Content = "Témoin", ToolTip = "Info-bulle témoin" };
+        crees.Add(bouton);
+        panneau.Children.Add(bouton);
+        foreach (var c in crees) references.Add(new WeakReference<FrameworkElement>(c));
+
+        var fenetre = new Window
+        {
+            Title = "Stress — témoin natif VIE-04",
+            Width = 520,
+            Height = 420,
+            Left = 60,
+            Top = 60,
+            ShowActivated = false,
+            Content = hote
+        };
+        fenetre.Show();
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(250);
+        fenetre.Close();
+        await ctx.PomperAsync();
+        crees.Clear();
+        fenetre = null!;
+        hote = null!;
+        panneau = null!;
+        riche = null!;
+        bouton = null!;
+        await ctx.PomperAsync();
+        ctx.MemoireApresCollecte();
+        int vivantes = FabriqueStress.CompterVivantes(references);
+        if (vivantes > 0)
+            vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
+                () => FabriqueStress.CompterVivantes(references));
+        return vivantes;
     }
 }
 
@@ -1724,19 +1864,36 @@ public sealed class VieFenetres20 : ScenarioBase
             // par le périphérique d'entrée). On relâche le focus,
             // on pompe, puis on compte — et on journalise les types
             // vivants pour trancher au prochain run.
-            Keyboard.ClearFocus();
-            await ctx.PomperAsync();
+            // Libération souris/focus complète (triage run
+            // 97c6278 : le seul ClearFocus laissait
+            // MouseDevice._mouseOver retenir la dernière
+            // fenêtre, et le plateau du run — 340/340 —
+            // venait d'un abonnement descripteur de
+            // présentateur jamais retiré, corrigé côté
+            // librairie ; ce protocole sépare les deux :
+            // expire à 0 après libération + stabilisation =
+            // rétention bornée du cadre, plateau = fuite
+            // nommée par les types ci-dessous).
+            await ctx.LibererSourisFocusAsync();
             await ctx.AttendreAsync(200);
             long apres = ctx.MemoireApresCollecte();
             int vivantes = FabriqueStress.CompterVivantes(references);
-            if (vivantes > 0)
+            void JournaliserTypes(string etape)
             {
                 var typesVivants = references
                     .Select(r => r.TryGetTarget(out FrameworkElement? el) ? el.GetType().Name : null)
                     .Where(n => n != null)
                     .GroupBy(n => n!)
                     .Select(g => $"{g.Key}×{g.Count()}");
-                ctx.Journal($"Types encore vivants : {string.Join(", ", typesVivants)}");
+                ctx.Journal($"Types encore vivants [{etape}] : {string.Join(", ", typesVivants)}");
+            }
+            if (vivantes > 0)
+            {
+                JournaliserTypes("avant stabilisation");
+                vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
+                    () => FabriqueStress.CompterVivantes(references));
+                apres = ctx.MemoireApresCollecte();
+                if (vivantes > 0) JournaliserTypes("après stabilisation");
             }
             ctx.Journal($"Instances de fenêtres fermées encore vivantes : {vivantes} / {references.Count}");
             ctx.Verifier(vivantes == 0,
@@ -1822,7 +1979,48 @@ public sealed class VieSpinnerRetrait : ScenarioBase
         bool vivant = reference.TryGetTarget(out _);
         ctx.Journal($"Bouton IsLoading retiré : vivant après collectes = {vivant}");
         ctx.Verifier(!vivant,
-            "Bouton IsLoading retiré encore vivant après deux collectes : l'horloge du spinner retient l'instance");
+            "Bouton IsLoading retiré encore vivant après deux collectes : l'horloge du spinner ou un abonnement de présentateur retient l'instance (la variante B tranche)");
+
+        // Variante B (triage run 97c6278) : même retrait
+        // sans IsLoading — si B survit aussi, le rétenteur
+        // n'est pas l'horloge du spinner (nommé au triage :
+        // AddValueChanged du descripteur de présentateur,
+        // clé forte jamais retirée ; l'horloge, elle,
+        // s'arrête au Unloaded).
+        var referenceB = new WeakReference<ButtonCustom>(null!);
+        ButtonCustom? boutonB = new ButtonCustom { Content = "Sans chargement", Width = 160 };
+        referenceB.SetTarget(boutonB);
+        ctx.Zone.Children.Add(boutonB);
+        await ctx.PomperAsync();
+        ctx.Zone.Children.Remove(boutonB);
+        boutonB = null;
+        await ctx.PomperAsync();
+        ctx.MemoireApresCollecte();
+        await ctx.PomperAsync();
+        ctx.MemoireApresCollecte();
+        bool vivantB = referenceB.TryGetTarget(out _);
+        ctx.Journal($"Bouton sans IsLoading retiré : vivant après collectes = {vivantB}");
+        ctx.Verifier(!vivantB,
+            "Bouton sans IsLoading retiré encore vivant : le rétenteur n'est pas l'horloge du spinner (abonnement descripteur de présentateur non retiré)");
+
+        // Variante C : ré-ajouté avec IsLoading, le spinner
+        // repart (angle qui avance entre deux échantillons).
+        var boutonC = new ButtonCustom { Content = "Rechargement", IsLoading = true, Width = 160 };
+        ctx.Zone.Children.Add(boutonC);
+        await ctx.PomperAsync();
+        boutonC.UpdateLayout();
+        var spinner = ValAide.Partie<System.Windows.Shapes.Ellipse>(boutonC, "PART_LoadingSpinner");
+        ctx.Verifier(spinner != null, "PART_LoadingSpinner introuvable après ré-ajout");
+        double AngleSpinner() => (spinner!.RenderTransform as RotateTransform)?.Angle ?? double.NaN;
+        double angle1 = AngleSpinner();
+        await ctx.AttendreAsync(200);
+        await ctx.PomperAsync();
+        double angle2 = AngleSpinner();
+        ctx.Journal($"Spinner ré-ajouté : angle {angle1:0.0} -> {angle2:0.0}");
+        ctx.Verifier(!double.IsNaN(angle1) && !double.IsNaN(angle2) && Math.Abs(angle2 - angle1) > 0.5,
+            $"Spinner immobile après ré-ajout (angle {angle1:0.0} -> {angle2:0.0}) : l'horloge ne repart pas au Loaded");
+        ctx.Zone.Children.Remove(boutonC);
+        await ctx.PomperAsync();
     }
 }
 
@@ -1980,6 +2178,21 @@ public sealed class VieScrollViewerTailleEtPopup : ScenarioBase
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
+        // Compteur d'exceptions Dispatcher (triage run
+        // 97c6278, VIE-15) : le run classait ce scénario OK
+        // pendant qu'une ArgumentOutOfRangeException de
+        // VirtualizingStackPanel.InsertContainer partait du
+        // UpdateLayout différé d'InitializeViewport. Toute
+        // exception Dispatcher du scénario est comptée et
+        // marquée gérée ; le verdict exige 0.
+        int exceptionsDispatcher = 0;
+        void CompterException(object? s, System.Windows.Threading.DispatcherUnhandledExceptionEventArgs e)
+        {
+            exceptionsDispatcher++;
+            e.Handled = true;
+        }
+        ctx.Zone.Dispatcher.UnhandledException += CompterException;
+
         var appareil = Mouse.PrimaryDevice;
         if (appareil == null)
         {
@@ -2085,8 +2298,87 @@ public sealed class VieScrollViewerTailleEtPopup : ScenarioBase
         Exiger(Math.Abs(svListe.VerticalOffset - listeAuBout) < 0.5,
             $"Popup : liste {svListe.VerticalOffset:0.0}, attendu au bout {listeAuBout:0.0}");
 
+        // Molettes répétées au bout puis retour (triage run
+        // 97c6278) : l'offset ne doit jamais dépasser
+        // l'étendue (le OnMouseWheel natif en bulle posait
+        // un offset au-delà, chemin fragile du VSP après
+        // Reset) et la molette haut doit re-défiler.
+        for (int i = 0; i < 5; i++)
+        {
+            Molette(cibleListe, -120);
+            await ctx.PomperAsync();
+        }
+        ctx.Journal($"Molettes ×5 au bout : liste {svListe.VerticalOffset:0.0}, max {svListe.ScrollableHeight:0.0}");
+        Exiger(svListe.VerticalOffset <= svListe.ScrollableHeight + 0.5,
+            $"Popup : offset {svListe.VerticalOffset:0.0} au-delà du max {svListe.ScrollableHeight:0.0} après molettes au bout");
+        Molette(cibleListe, 120);
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        ctx.Journal($"Molette haut depuis le bout : liste {svListe.VerticalOffset:0.0}");
+        Exiger(svListe.VerticalOffset < listeAuBout - 0.5,
+            $"Popup : molette haut sans effet (offset {svListe.VerticalOffset:0.0}, bout {listeAuBout:0.0})");
+        svListe.ScrollToEnd();
+        await ctx.PomperAsync();
+
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
+
+        // Mutation pendant l'ouverture (triage run 97c6278) :
+        // la séquence qui levait InsertContainer —
+        // ouverture (Refresh Reset), ScrollToEnd, retrait
+        // en fin pendant qu'on est au bout (l'étendue
+        // rétrécit sous l'offset), ajouts, molettes,
+        // réouverture. Aucune exception Dispatcher tolérée.
+        var mutables = new System.Collections.ObjectModel.ObservableCollection<string>();
+        for (int i = 0; i < 100; i++) mutables.Add($"M {i}");
+        var comboMut = new ComboBoxCustom { Width = 240, ItemsSource = mutables };
+        ctx.Zone.Children.Add(comboMut);
+        await ctx.PomperAsync();
+        comboMut.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        var popupMut = ValAide.Partie<System.Windows.Controls.Primitives.Popup>(comboMut, "PART_Popup");
+        ctx.Verifier(popupMut?.Child != null, "Popup du ComboBox mutant introuvable");
+        ScrollViewer? svMut = ValAide.Trouver<ScrollViewer>(popupMut!.Child!);
+        ctx.Verifier(svMut != null, "ScrollViewer de la liste mutante introuvable");
+        svMut!.ScrollToEnd();
+        await ctx.PomperAsync();
+        for (int i = 0; i < 30; i++) mutables.RemoveAt(mutables.Count - 1);
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        ctx.Journal($"Mutation ouverte (retrait 30 au bout) : offset {svMut.VerticalOffset:0.0}, max {svMut.ScrollableHeight:0.0}");
+        Exiger(svMut.VerticalOffset <= svMut.ScrollableHeight + 0.5,
+            $"Mutation ouverte : offset {svMut.VerticalOffset:0.0} au-delà du max {svMut.ScrollableHeight:0.0} après retrait au bout");
+        svMut.ScrollToEnd();
+        await ctx.PomperAsync();
+        for (int i = 0; i < 50; i++) mutables.Add($"M+ {i}");
+        await ctx.PomperAsync();
+        var cibleMut = ValAide.Trouver<System.Windows.Controls.ListBox>(popupMut.Child!) as UIElement ?? svMut;
+        for (int i = 0; i < 5; i++)
+        {
+            Molette(cibleMut, -120);
+            await ctx.PomperAsync();
+        }
+        svMut.ScrollToEnd();
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        comboMut.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        comboMut.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        svMut.ScrollToEnd();
+        await ctx.PomperAsync();
+        await ctx.PomperAsync();
+        ctx.Journal($"Réouverture + ScrollToEnd : offset {svMut.VerticalOffset:0.0}, max {svMut.ScrollableHeight:0.0}");
+        Exiger(svMut.VerticalOffset <= svMut.ScrollableHeight + 0.5,
+            $"Réouverture : offset {svMut.VerticalOffset:0.0} au-delà du max {svMut.ScrollableHeight:0.0}");
+        comboMut.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+
+        Exiger(exceptionsDispatcher == 0,
+            $"Exceptions Dispatcher pendant VIE-15 : {exceptionsDispatcher}, attendu 0 (VirtualizingStackPanel.InsertContainer, triage run 97c6278)");
+        ctx.Zone.Dispatcher.UnhandledException -= CompterException;
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -2470,8 +2762,45 @@ public sealed class VieCollectionPartagee : ScenarioBase
         segmented.SelectedIndex = partagee.Count - 1;
         panneau.Children.Add(segmented);
         await ctx.PomperAsync();
-        ctx.Verifier(segmented.SelectedIndex == partagee.Count - 1 && (string?)segmented.SelectedItem == "Thêta",
-            $"Segmented : SelectedIndex posé détaché survit au retour (index {segmented.SelectedIndex}/item {segmented.SelectedItem}, attendu {partagee.Count - 1}/Thêta)");
+        ctx.Verifier(segmented.SelectedIndex == 7 && (string?)segmented.SelectedItem == "Thêta",
+            $"Segmented : SelectedIndex posé détaché survit au retour (index {segmented.SelectedIndex}/item {segmented.SelectedItem}, attendu 7/Thêta)");
+
+        // Dernière pose gagne (triage run 97c6278, VIE-16) :
+        // index avalé par la coercition contre le compte
+        // périmé, puis item posé — l'item gagne ; item puis
+        // index posés — l'index gagne ; mutation seule
+        // détachée — l'index suit l'item gardé.
+        panneau.Children.Remove(segmented);
+        await ctx.PomperAsync();
+        partagee.Add("Kappa");
+        segmented.SelectedIndex = 8; // avalée : bornée à 7 contre le compte périmé, aucun callback
+        segmented.SelectedItem = "Bêta"; // dernière pose : l'item gagne
+        panneau.Children.Add(segmented);
+        await ctx.PomperAsync();
+        ctx.Verifier(segmented.SelectedIndex == 1 && (string?)segmented.SelectedItem == "Bêta",
+            $"Segmented : index avalé puis item posé détaché (index {segmented.SelectedIndex}/item {segmented.SelectedItem}, attendu 1/Bêta — dernière pose gagne)");
+        panneau.Children.Remove(segmented);
+        await ctx.PomperAsync();
+        segmented.SelectedItem = "Gamma";
+        segmented.SelectedIndex = 0; // dernière pose : l'index gagne
+        panneau.Children.Add(segmented);
+        await ctx.PomperAsync();
+        ctx.Verifier(segmented.SelectedIndex == 0 && (string?)segmented.SelectedItem == "Alpha",
+            $"Segmented : item puis index posés détachés (index {segmented.SelectedIndex}/item {segmented.SelectedItem}, attendu 0/Alpha — dernière pose gagne)");
+        segmented.SelectedItem = "Thêta";
+        await ctx.PomperAsync();
+        panneau.Children.Remove(segmented);
+        await ctx.PomperAsync();
+        partagee.Insert(0, "Zéro");
+        panneau.Children.Add(segmented);
+        await ctx.PomperAsync();
+        ctx.Verifier(segmented.SelectedIndex == 8 && (string?)segmented.SelectedItem == "Thêta",
+            $"Segmented : insertion détachée en tête, l'index suit l'item (index {segmented.SelectedIndex}/item {segmented.SelectedItem}, attendu 8/Thêta)");
+        partagee.Remove("Zéro");
+        partagee.Remove("Kappa");
+        await ctx.PomperAsync();
+        ctx.Verifier(segmented.SelectedIndex == 7 && (string?)segmented.SelectedItem == "Thêta",
+            $"Segmented : retour à 8 items, Thêta suit (index {segmented.SelectedIndex}/item {segmented.SelectedItem}, attendu 7/Thêta)");
 
         // ComboBox non éditable : Text posé détaché sur un
         // item ajouté hors arbre — la demande survit au
@@ -2483,8 +2812,35 @@ public sealed class VieCollectionPartagee : ScenarioBase
         combo.Text = "Iota";
         panneau.Children.Add(combo);
         await ctx.PomperAsync();
-        ctx.Verifier((string?)combo.SelectedItem == "Iota" && combo.Text == "Iota",
-            $"ComboBox : Text posé détaché survit au retour (item {combo.SelectedItem}/Text {combo.Text}, attendu Iota/Iota)");
+        ctx.Verifier(combo.SelectedIndex == 8 && (string?)combo.SelectedItem == "Iota",
+            $"Combo : Text posé détaché survit au retour (index {combo.SelectedIndex}/item {combo.SelectedItem}, attendu 8/Iota)");
+
+        // SelectedItem posé détaché sur item ajouté hors
+        // arbre (triage run 97c6278, symétrie RequestItem) :
+        // la résolution détachée aboutit avant le retour
+        // (index 9), pas seulement au Loaded.
+        panneau.Children.Remove(combo);
+        await ctx.PomperAsync();
+        partagee.Add("Lambda");
+        combo.SelectedItem = "Lambda";
+        ctx.Verifier(combo.SelectedIndex == 9,
+            $"Combo : SelectedItem posé détaché résolu hors arbre (index {combo.SelectedIndex}, attendu 9 avant le retour)");
+        panneau.Children.Add(combo);
+        await ctx.PomperAsync();
+        ctx.Verifier(combo.SelectedIndex == 9 && (string?)combo.SelectedItem == "Lambda",
+            $"Combo : SelectedItem posé détaché survit au retour (index {combo.SelectedIndex}/item {combo.SelectedItem}, attendu 9/Lambda)");
+        // Témoin ListBoxCustom (Selector natif) : même pose
+        // d'index détachée.
+        panneau.Children.Remove(listeTemoin);
+        await ctx.PomperAsync();
+        partagee.Add("Mu");
+        listeTemoin.SelectedIndex = 10;
+        panneau.Children.Add(listeTemoin);
+        await ctx.PomperAsync();
+        ctx.Verifier(listeTemoin.SelectedIndex == 10 && (string?)listeTemoin.SelectedItem == "Mu",
+            $"ListBox témoin : SelectedIndex posé détaché survit au retour (index {listeTemoin.SelectedIndex}/item {listeTemoin.SelectedItem}, attendu 10/Mu)");
+        listeTemoin.SelectedItem = "Gamma"; // restaure la sélection attendue par le filet suivant
+        await ctx.PomperAsync();
 
         // TagBox : mutation hors arbre à compte net nul
         // (Replace) — le miroir resynchronisé refuse le

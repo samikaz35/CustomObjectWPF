@@ -144,6 +144,10 @@ public class FilePickerCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(FilePickerCustom),
             new FrameworkPropertyMetadata(typeof(FilePickerCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(FilePickerCustom));
     }
 
     #region Dependency Properties
@@ -419,7 +423,7 @@ public class FilePickerCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte d'aide affiché quand aucun fichier n'est choisi.
@@ -450,7 +454,7 @@ public class FilePickerCustom : Control
             typeof(Brush),
             typeof(FilePickerCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du champ quand la souris est dessus.
@@ -462,7 +466,7 @@ public class FilePickerCustom : Control
             nameof(HoverBackground),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Bordure du champ quand la souris est dessus.
@@ -473,7 +477,7 @@ public class FilePickerCustom : Control
             nameof(HoverBorderBrush),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du bouton « Parcourir… ». Défaut : gris clair #FFF0F0F0
@@ -486,7 +490,7 @@ public class FilePickerCustom : Control
             typeof(Brush),
             typeof(FilePickerCustom),
             new PropertyMetadata(
-                PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFF0F0F0"))));
+                PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFF0F0F0")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du bouton « Parcourir… » quand la souris est dessus.
@@ -499,7 +503,7 @@ public class FilePickerCustom : Control
             nameof(ButtonHoverBackground),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte du bouton « Parcourir… ».
@@ -510,7 +514,7 @@ public class FilePickerCustom : Control
             nameof(ButtonForeground),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -555,7 +559,7 @@ public class FilePickerCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -565,7 +569,7 @@ public class FilePickerCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -573,7 +577,7 @@ public class FilePickerCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

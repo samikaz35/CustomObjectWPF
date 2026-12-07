@@ -81,6 +81,10 @@ public class SearchBoxCustom : Controls.TextBox
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(SearchBoxCustom),
             new FrameworkPropertyMetadata(typeof(SearchBoxCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(SearchBoxCustom));
     }
 
     #region Dependency Properties
@@ -175,7 +179,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la loupe (teinte de l'image intégrée). null
@@ -186,7 +190,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(IconColor),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnIconColorChanged));
+            new PropertyMetadata(null, OnIconColorChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la loupe quand la souris est dessus. null
@@ -197,7 +201,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(IconHoverColor),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnIconColorChanged));
+            new PropertyMetadata(null, OnIconColorChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du X (effacer), teinte de l'image intégrée.
@@ -208,7 +212,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ClearIconColor),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnClearIconColorChanged));
+            new PropertyMetadata(null, OnClearIconColorChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du X quand la souris est dessus. null
@@ -219,7 +223,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ClearIconHoverColor),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnClearIconColorChanged));
+            new PropertyMetadata(null, OnClearIconColorChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du cercle derrière la loupe quand la souris est dessus.
@@ -232,7 +236,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(SearchIconHoverBackground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnSearchIconHoverBackgroundChanged));
+            new PropertyMetadata(null, OnSearchIconHoverBackgroundChanged, FreezableHelper.Coercer));
 
     /// <summary>Fond du cercle derrière la loupe quand la souris est dessus.</summary>
     [Category("Apparence")]
@@ -258,7 +262,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ClearIconHoverBackground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnClearIconHoverBackgroundChanged));
+            new PropertyMetadata(null, OnClearIconHoverBackgroundChanged, FreezableHelper.Coercer));
 
     /// <summary>Fond du cercle derrière le X quand la souris est dessus.</summary>
     [Category("Apparence")]
@@ -331,7 +335,7 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(SearchBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -499,7 +503,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(SuggestionBackground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(Media.Brushes.White));
+            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte d'une suggestion dans la liste. Défaut : noir.
@@ -509,7 +513,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(SuggestionForeground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond de la suggestion surlignée (flèches / souris) dans la
@@ -522,7 +526,7 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(SearchBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la suggestion surlignée dans la liste.
@@ -533,7 +537,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(SelectedSuggestionForeground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     // ---- Dropdown (nouveau v38) : customisation du cadre de la
     // liste de suggestions. Ce qui existait deja (v37) : fond /
@@ -557,7 +561,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(DropdownBackground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure du cadre du dropdown.
@@ -569,7 +573,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(DropdownBorderBrush),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Epaisseur de la bordure du cadre du dropdown. Defaut : 1
@@ -605,7 +609,7 @@ public class SearchBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(SearchBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))));
+                (Color)ColorConverter.ConvertFromString("#FFE5F1FB")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte d'une suggestion quand la souris est dessus.
@@ -616,7 +620,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(SuggestionHoverForeground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     // ---- Scrollbar de la liste de suggestions (nouveau v53, P30) :
     // les 12 propriétés de ScrollViewerCustom, exposées ici pour
@@ -639,7 +643,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la piste de la scrollbar de la liste de suggestions. Défaut : gris très clair
@@ -650,7 +654,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar de la liste de suggestions au survol. Défaut :
@@ -661,7 +665,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar de la liste de suggestions pendant le drag.
@@ -673,7 +677,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Largeur de la scrollbar de la liste de suggestions, en px.
@@ -746,7 +750,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond des flèches de la scrollbar de la liste de suggestions quand
@@ -758,7 +762,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar de la liste de suggestions
@@ -770,7 +774,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// L'arbitrage molette maison de la liste de suggestions
@@ -829,7 +833,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille. null (defaut) = blanc
@@ -840,7 +844,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -848,7 +852,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -3073,6 +3077,12 @@ public class SearchBoxCustom : Controls.TextBox
         presenter.SetValue(
             Controls.ContentPresenter.VerticalAlignmentProperty,
             VerticalAlignment.Center);
+        // Parité ListBoxCustom (triage run 97c6278, AK-01) :
+        // marqueur d'accès reconnu dans les suggestions
+        // (affichage sans souligné, Alt+touche sélectionne).
+        presenter.SetValue(
+            Controls.ContentPresenter.RecognizesAccessKeyProperty,
+            true);
 
         itemBorder.AppendChild(presenter);
         itemTemplate.VisualTree = itemBorder;
@@ -3243,7 +3253,7 @@ public class SearchBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpandColla
         // ouverte est enfant du peer).
         if (Owner is SearchBoxCustom champ && champ.IsDropDownOpen)
             UiaHelper.AjouterEnfantGarde(enfants, champ.PartieListeSuggestionsUIA);
-        return enfants;
+        return UiaHelper.SansPastillesBadge(enfants);
     }
 
     /// <inheritdoc/>

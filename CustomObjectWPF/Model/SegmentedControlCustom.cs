@@ -164,7 +164,7 @@ public class SegmentedItem : DependencyObject
             nameof(Image),
             typeof(ImageSource),
             typeof(SegmentedItem),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>SegmentedItem().</summary>
     public SegmentedItem()
@@ -226,6 +226,10 @@ public class SegmentedControlCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(SegmentedControlCustom),
             new FrameworkPropertyMetadata(typeof(SegmentedControlCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(SegmentedControlCustom));
     }
     #region Dependency Properties
 
@@ -352,7 +356,7 @@ public class SegmentedControlCustom : Control
             nameof(SelectedBackground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte du segment actif. Défaut : null = noir, via
@@ -363,7 +367,7 @@ public class SegmentedControlCustom : Control
             nameof(SelectedForeground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond d'un segment au survol (les segments non actifs seulement).
@@ -376,7 +380,7 @@ public class SegmentedControlCustom : Control
             nameof(HoverBackground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -564,7 +568,7 @@ public class SegmentedControlCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille. Défaut : null = blanc.
@@ -574,7 +578,7 @@ public class SegmentedControlCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -582,7 +586,7 @@ public class SegmentedControlCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -1068,12 +1072,58 @@ public class SegmentedControlCustom : Control
     // ajouté hors arbre était rejetée contre la liste périmée
     // (repli sur l'ancien segment actif) et perdue avant le
     // Loaded. Reconstruction immédiate : RebuildItems résout
-    // la sélection depuis les DP déjà posés (SelectedItem
-    // d'abord), un seul SelectionChanged, et le Loaded
-    // ultérieur ne relèvera rien de plus.
-    private bool ResynchroniserSiDetache()
+    // la sélection depuis les DP déjà posés, un seul
+    // SelectionChanged, et le Loaded ultérieur ne relèvera
+    // rien de plus.
+    //
+    // Pose d'index avalée par la coercition (triage run
+    // 97c6278, VIE-16) : SelectedIndex posé détaché au-delà
+    // du compte périmé est borné par CoerceSelectedIndex
+    // contre _items périmé — si la valeur effective ne
+    // change pas, aucun callback ne part, la resync ne
+    // roule pas, et au Loaded la résolution « SelectedItem
+    // d'abord » écrasait la demande d'index pourtant
+    // retenue dans la valeur de base du DP (CoerceValue
+    // venait de l'appliquer). La dernière pose explicite
+    // gagne, comme un Selector natif : _poseEnCours dit à
+    // RebuildItems quelle pose vient d'arriver (index ->
+    // l'item suit l'index ; item -> l'index suit l'item) ;
+    // sans pose en cours (Loaded, mutation de collection),
+    // une demande d'index en attente se reconnaît à
+    // l'augmentation de l'index effectif pendant le
+    // CoerceValue de RebuildItems (la valeur de base
+    // dépassait le compte périmé, le compte frais la
+    // laisse passer) — une diminution (compte qui
+    // rétrécit) reste une mutation : l'item gardé décide.
+    private enum PoseSelection { Aucune, Index, Item }
+
+    private PoseSelection _poseEnCours = PoseSelection.Aucune;
+
+    // Vrai quand _items peut être périmé : désabonné hors
+    // arbre, ou abonnement persistant hostile dont les
+    // livraisons hors arbre sont absorbées. Chargé, la
+    // source n'est jamais « possiblement périmée » : une
+    // source non observable (tableau, List) ne notifie pas
+    // ses mutations — parité Selector natif, qui ne
+    // relit pas non plus sans notification — et une source
+    // observable livre ses changements (abonnement
+    // persistant hostile inclus : les livraisons hors
+    // arbre sont absorbées, pas celles dans l'arbre).
+    // Sans la borne IsLoaded, _sourceAbonnee restait faux
+    // pour toujours sur une source tableau et CHAQUE pose
+    // de sélection reconstruisait tous les segments :
+    // les peers UIA remis au client devenaient périmés à
+    // tort (ElementNotAvailable sur IsSelected alors que
+    // mêmes items, même index, contrôle chargé — crash
+    // UIA-06, run 97c6278). La scrutation hors arbre
+    // (sélection posée détachée) est inchangée.
+    private bool SourcePossiblementPerimee =>
+        ItemsSource != null && !IsLoaded && (!_sourceAbonnee || _desabonnementEchoue);
+
+    private bool ResynchroniserSiDetache(PoseSelection pose)
     {
-        if (ItemsSource == null || _sourceAbonnee) return false;
+        if (!SourcePossiblementPerimee) return false;
+        _poseEnCours = pose;
         RebuildItems();
         return true;
     }
@@ -1081,7 +1131,7 @@ public class SegmentedControlCustom : Control
     private void OnSelectedItemChangedInternal()
     {
         if (_isSyncing) return;
-        if (ResynchroniserSiDetache()) return;
+        if (ResynchroniserSiDetache(PoseSelection.Item)) return;
         // Items pas encore là (sélection posée en XAML avant les
         // enfants, RA6.1) : on garde la valeur, RebuildItems la
         // résoudra quand les items arriveront.
@@ -1116,11 +1166,15 @@ public class SegmentedControlCustom : Control
             RefreshSelection();
             return;
         }
-        // Reconstruction d'abord (liste fraîche), puis la pose
-        // d'index s'applique dessus : RebuildItems résout
-        // SelectedItem d'abord et garderait l'ancien segment
-        // si on s'arrêtait là (re-vérification INCC faible).
-        ResynchroniserSiDetache();
+        // Reconstruction d'abord (liste fraîche) : avec la
+        // pose d'index signalée, RebuildItems applique
+        // l'index demandé (valeur de base re-bornée contre
+        // le compte frais) au lieu de garder l'ancien
+        // segment (re-vérification INCC faible + triage
+        // run 97c6278 : newIndex est borné contre le
+        // compte périmé, le reposer après la reconstruction
+        // déferait la pose fraîche).
+        if (ResynchroniserSiDetache(PoseSelection.Index)) return;
         SetSelection(newIndex);
     }
 
@@ -1178,6 +1232,10 @@ public class SegmentedControlCustom : Control
     // change (ajout / retrait d'un élément).
     private void RebuildItems()
     {
+        // Pose explicite en cours (consommée ici, une seule
+        // fois) : voir ResynchroniserSiDetache.
+        PoseSelection poseEnCours = _poseEnCours;
+        _poseEnCours = PoseSelection.Aucune;
         int ancienNombre = _items.Count;
         // Sélection effective AVANT la reconstruction : sert au cas
         // « liste vidée » (l'index effectif passera à -1 par
@@ -1231,6 +1289,7 @@ public class SegmentedControlCustom : Control
         // résolution complète (SelectedItem d'abord) se fait juste
         // après, en un seul SetSelection — donc un seul
         // SelectionChanged au chargement.
+        int indexAvantCoercition = SelectedIndex;
         _isSyncing = true;
         try
         {
@@ -1240,6 +1299,17 @@ public class SegmentedControlCustom : Control
         {
             _isSyncing = false;
         }
+        // Demande d'index en attente (triage run 97c6278) :
+        // l'index effectif a augmenté pendant la coercition
+        // — la valeur de base (pose détachée avalée contre
+        // le compte périmé, ou demande XAML) dépasse
+        // l'ancien effectif et le compte frais la laisse
+        // passer. ancienNombre > 0 : au premier remplissage
+        // (liste vide -> items), la résolution historique
+        // « SelectedItem d'abord » garde la main (une pose
+        // XAML SelectedItem sans pose d'index ne doit pas
+        // être écrasée par l'index par défaut 0).
+        bool demandeIndexEnAttente = ancienNombre > 0 && SelectedIndex > indexAvantCoercition;
 
         // La liste vient de se vider (elle avait des items avant) :
         // la sélection ne peut plus exister — on l'efface et on lève
@@ -1278,12 +1348,24 @@ public class SegmentedControlCustom : Control
             return;
         }
 
-        // Appliquer la sélection demandée : SelectedItem d'abord (il
-        // est plus précis qu'un index quand la liste a changé), sinon
-        // l'index demandé (qui a pu être posé en XAML avant que les
-        // items existent, et que la coercition vient d'appliquer).
-        // Élément disparu de la liste : l'index borné décide — le
-        // segment à la même position devient actif (v56).
+        // Appliquer la sélection demandée : la dernière
+        // pose explicite gagne (triage run 97c6278, parité
+        // Selector). Pose d'index en cours ou demande
+        // d'index en attente : l'item suit l'index. Sinon
+        // SelectedItem d'abord (il est plus précis qu'un
+        // index quand la liste a changé : mutation seule,
+        // l'index suit l'item gardé), sinon l'index
+        // demandé (qui a pu être posé en XAML avant que les
+        // items existent, et que la coercition vient
+        // d'appliquer). Élément disparu de la liste :
+        // l'index borné décide — le segment à la même
+        // position devient actif (v56).
+        if (poseEnCours == PoseSelection.Index
+            || (poseEnCours == PoseSelection.Aucune && demandeIndexEnAttente))
+        {
+            SetSelection(SelectedIndex);
+            return;
+        }
         int indexItem = SelectedItem != null ? IndexOfItem(SelectedItem) : -1;
         SetSelection(indexItem >= 0 ? indexItem : SelectedIndex);
     }
@@ -1385,8 +1467,9 @@ public class SegmentedControlCustom : Control
     }
 
     // Nom UIA d'un segment (round 4, HORM-05 ; durci round 5,
-    // TPL-05 GEL) : le texte affiché du segment (TextBlock du
-    // bouton), repli sur la résolution gardée de l'item quand le
+    // TPL-05 GEL) : le texte du segment (AccessText du
+    // bouton ; le peer retire le marqueur d'accès), repli
+    // sur la résolution gardée de l'item quand le
     // segment n'a pas de texte (image seule). JAMAIS de
     // ToString()/getter brut sur l'item : un item hostile levait
     // dans GetNameCore pendant fireAutomationEvents et gelait le
@@ -1579,11 +1662,18 @@ public class SegmentedControlCustom : Control
 
     #region Segments : construction + sélection
 
-    // Les segments construits en code (un Border + un TextBlock par
+    // Les segments construits en code (un Border + un AccessText par
     // item). Le Border capte le clic sur toute sa surface (RA7.1 :
     // pas de zone morte entre le texte et le bord du segment).
     private readonly List<Border> _segmentBorders = new();
-    private readonly List<TextBlock?> _segmentTexts = new();
+    // Textes des segments en AccessText (triage run 97c6278,
+    // AK-01) : le marqueur « _ » d'un libellé (« _Jour »)
+    // devient un mnemonic (Alt+J sélectionne le segment,
+    // parité groupe de RadioButton) et l'affichage retire
+    // le souligné ; sans marqueur, rendu identique au
+    // TextBlock d'avant. Text/Foreground lus/posés comme
+    // avant (NomSegmentUia, RefreshSelection).
+    private readonly List<AccessText?> _segmentTexts = new();
     private int _hoverIndex = -1;
 
     // Premier pinceau non nul (RA5.1) : la propriété, sinon la
@@ -1638,10 +1728,10 @@ public class SegmentedControlCustom : Control
     // restent du texte : un chemin de fichier en string ne devient
     // pas une image tout seul (ambigu avec un vrai libellé) — pour
     // une image, passer une ImageSource ou un SegmentedItem.
-    // Le TextBlock du segment (null si image seule) sort par le
+    // L'AccessText du segment (null si image seule) sort par le
     // paramètre de sortie : RefreshSelection lui applique la couleur
     // du texte (sélection / survol) sans toucher aux images.
-    private FrameworkElement BuildSegmentContent(object? item, out TextBlock? texte)
+    private FrameworkElement BuildSegmentContent(object? item, out AccessText? texte)
     {
         texte = null;
 
@@ -1690,14 +1780,13 @@ public class SegmentedControlCustom : Control
         };
     }
 
-    private TextBlock BuildSegmentText(string text)
+    private AccessText BuildSegmentText(string text)
     {
-        return new TextBlock
+        return new AccessText
         {
             Text = text,
             HorizontalAlignment = WPF.HorizontalAlignment.Center,
             VerticalAlignment = WPF.VerticalAlignment.Center,
-            TextWrapping = TextWrapping.NoWrap,
             FontSize = FontSize
         };
     }
@@ -1733,17 +1822,16 @@ public class SegmentedControlCustom : Control
     // (ImageSpacing quand une image est là, sinon 0) suivent l'item
     // en direct. RefreshSelection pose le Foreground dessus comme
     // avant (caché ou non, sans effet visible quand il est caché).
-    private TextBlock BuildSegmentText(SegmentedItem item)
+    private AccessText BuildSegmentText(SegmentedItem item)
     {
-        TextBlock texte = new()
+        AccessText texte = new()
         {
             HorizontalAlignment = WPF.HorizontalAlignment.Center,
             VerticalAlignment = WPF.VerticalAlignment.Center,
-            TextWrapping = TextWrapping.NoWrap,
             FontSize = FontSize
         };
         texte.SetBinding(
-            TextBlock.TextProperty,
+            AccessText.TextProperty,
             new Binding(nameof(SegmentedItem.Text)) { Source = item });
         texte.SetBinding(
             UIElement.VisibilityProperty,
@@ -1913,10 +2001,21 @@ public class SegmentedControlCustom : Control
             // que sur le TextBlock : même rendu pour le texte seul,
             // et l'image profite de la même marge intérieure.
             segment.Padding = Padding;
-            FrameworkElement contenu = BuildSegmentContent(_items[i], out TextBlock? texte);
+            FrameworkElement contenu = BuildSegmentContent(_items[i], out AccessText? texte);
             segment.Child = contenu;
 
             int index = i; // capture pour les handlers
+            // Mnemonic du segment (AK-01) : l'AccessText du
+            // libellé lève AccessKeyPressed (Alt+touche), qui
+            // remonte jusqu'au Border du segment — même
+            // activation qu'au clic (focus + sélection).
+            AccessKeyManager.AddAccessKeyPressedHandler(segment, (s, e) =>
+            {
+                if (!IsEnabled) return;
+                Focus();
+                SetSelection(index);
+                e.Handled = true;
+            });
             segment.MouseLeftButtonDown += (s, e) =>
             {
                 if (!IsEnabled) return;
@@ -1973,8 +2072,8 @@ public class SegmentedControlCustom : Control
             _segmentBorders[i].Background = selectionne
                 ? fondSelectionne
                 : (survole && fondSurvol != null ? fondSurvol : fond);
-            // Image seule : pas de TextBlock pour ce segment (null).
-            TextBlock? texteSegment = _segmentTexts[i];
+            // Image seule : pas de texte pour ce segment (null).
+            AccessText? texteSegment = _segmentTexts[i];
             if (texteSegment != null)
                 texteSegment.Foreground = selectionne ? texteSelectionne : texte;
         }

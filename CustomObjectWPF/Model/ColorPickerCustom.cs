@@ -235,6 +235,10 @@ public class ColorPickerCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ColorPickerCustom),
             new FrameworkPropertyMetadata(typeof(ColorPickerCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ColorPickerCustom));
     }
 
     #region Dependency Properties
@@ -366,7 +370,7 @@ public class ColorPickerCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte d'aide du champ Hex, dans la Popup (ex. « #RRGGBB »). "#RRGGBB").
@@ -397,7 +401,7 @@ public class ColorPickerCustom : Control
             typeof(Brush),
             typeof(ColorPickerCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Langue des textes du contrôle (« Aucune couleur »,
@@ -434,7 +438,7 @@ public class ColorPickerCustom : Control
             nameof(DropdownBackground),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure du cadre du dropdown. null (défaut) =
@@ -446,7 +450,7 @@ public class ColorPickerCustom : Control
             nameof(DropdownBorderBrush),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Épaisseur de la bordure du cadre du dropdown. Défaut : 1
@@ -536,7 +540,7 @@ public class ColorPickerCustom : Control
             nameof(PresetSwatchBorderBrush),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null, OnPresetSwatchChanged));
+            new PropertyMetadata(null, OnPresetSwatchChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure d'une pastille de la palette quand la
@@ -548,7 +552,7 @@ public class ColorPickerCustom : Control
             nameof(PresetSwatchHoverBorderBrush),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null, OnPresetSwatchChanged));
+            new PropertyMetadata(null, OnPresetSwatchChanged, FreezableHelper.Coercer));
 
     private static void OnPresetSwatchChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -600,7 +604,7 @@ public class ColorPickerCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -610,7 +614,7 @@ public class ColorPickerCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -618,7 +622,7 @@ public class ColorPickerCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ColorPickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -3146,7 +3150,7 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
         if (Controle.PartiePastillesUIA is Panel grille)
             foreach (UIElement pastille in grille.Children)
                 AjouterEnfant(enfants, pastille);
-        return enfants;
+        return UiaHelper.SansPastillesBadge(enfants);
     }
 
     // Ajout gardé (balayage anomalies latentes

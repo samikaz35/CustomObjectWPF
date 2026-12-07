@@ -53,6 +53,10 @@ public class ToggleSwitchCustom : Controls.CheckBox
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ToggleSwitchCustom),
             new FrameworkPropertyMetadata(typeof(ToggleSwitchCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ToggleSwitchCustom));
     }
 
     #region Dependency Properties
@@ -66,7 +70,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(Brush),
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la piste quand l'interrupteur est OFF.
@@ -77,7 +81,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(Brush),
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged));
+                (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille mobile.
@@ -87,7 +91,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(ThumbBrush),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(Media.Brushes.White, OnVisualChanged));
+            new PropertyMetadata(Media.Brushes.White, OnVisualChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Image de la piste quand l'interrupteur est ON (ex. piste verte). : ciel de
@@ -324,7 +328,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -332,7 +336,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -340,7 +344,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -1039,7 +1043,11 @@ public class ToggleSwitchCustomAutomationPeer : CheckBoxAutomationPeer
         // lève faisait échouer GetChildrenCore, donc
         // UpdateSubtree à chaque layout. Repli gardé enfant
         // par enfant (audit UIA, équipe B).
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

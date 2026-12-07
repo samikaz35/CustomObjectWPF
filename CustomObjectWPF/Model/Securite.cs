@@ -153,6 +153,26 @@ internal static class BornesSecurite
     /// avant analyse ; tout autre caractère passe inchangé.
     /// Chaîne sans chiffre natif : rendue telle quelle (aucune
     /// allocation). Logique pure, extraite en console.
+    ///
+    /// Séparateurs et signes (triage run 97c6278, CUL-01 —
+    /// prouvé en console sous ar-EG) : mapper les seuls
+    /// chiffres laissait le parse dépendre de la culture
+    /// courante. « -١٢٣٤٫٥ » (moins ASCII) était rejeté
+    /// partout (le NegativeSign ar-EG est « ؜- », U+061C +
+    /// trait) et le minus final (collage en ordre visuel)
+    /// aussi. On mappe donc en plus : ٫ (U+066B, séparateur
+    /// décimal arabe/persan) vers le séparateur décimal de
+    /// la culture cible — ou vers '.' quand ce séparateur
+    /// est ٫ lui-même (ar/fa) : « -1234٫5 » ne se parse
+    /// alors ni en ar-EG (NegativeSign « ؜- ») ni en
+    /// invariant, alors que « -1234.5 » passe par le repli
+    /// invariant présent dans toutes nos chaînes d'analyse
+    /// (prouvé en console), ٬ (U+066C, séparateur de milliers)
+    /// retiré (il ne porte aucune valeur), − (U+2212, signe
+    /// moins persan) vers '-', les marques bidi U+061C/
+    /// U+200E/U+200F retirées (le séparateur de date ar-EG
+    /// est « ‏/ » : sans retrait, le format exact invariant
+    /// échoue), et un '-' final ramené en tête.
     /// </summary>
     internal static string NormaliserChiffresNatifs(string? texte, CultureInfo culture)
     {
@@ -161,7 +181,8 @@ internal static class BornesSecurite
         bool aNatif = false;
         foreach (char c in texte)
         {
-            if ((c >= '\u0660' && c <= '\u0669') || (c >= '\u06F0' && c <= '\u06F9'))
+            if ((c >= '\u0660' && c <= '\u0669') || (c >= '\u06F0' && c <= '\u06F9')
+                || c is '\u066B' or '\u066C' or '\u061C' or '\u200E' or '\u200F' or '\u2212')
             {
                 aNatif = true;
                 break;
@@ -177,25 +198,40 @@ internal static class BornesSecurite
             if (aNatif) break;
         }
         if (!aNatif) return texte;
-        char[] copie = texte.ToCharArray();
-        for (int i = 0; i < copie.Length; i++)
+        string separateurDecimal = culture.NumberFormat.NumberDecimalSeparator;
+        char decimalCible = separateurDecimal.Length == 1 && separateurDecimal[0] != '\u066B'
+            ? separateurDecimal[0]
+            : '.';
+        var resultat = new System.Text.StringBuilder(texte.Length);
+        foreach (char c in texte)
         {
-            char c = copie[i];
-            if (c >= '\u0660' && c <= '\u0669') copie[i] = (char)('0' + (c - '\u0660'));
-            else if (c >= '\u06F0' && c <= '\u06F9') copie[i] = (char)('0' + (c - '\u06F0'));
+            if (c >= '\u0660' && c <= '\u0669') resultat.Append((char)('0' + (c - '\u0660')));
+            else if (c >= '\u06F0' && c <= '\u06F9') resultat.Append((char)('0' + (c - '\u06F0')));
+            else if (c == '\u066B') resultat.Append(decimalCible);
+            else if (c == '\u2212') resultat.Append('-');
+            else if (c is '\u066C' or '\u061C' or '\u200E' or '\u200F') { /* retiré */ }
             else
             {
+                char remplace = c;
                 for (int d = 0; d < natifs.Length; d++)
                 {
                     if (natifs[d].Length == 1 && c == natifs[d][0])
                     {
-                        copie[i] = (char)('0' + d);
+                        remplace = (char)('0' + d);
                         break;
                     }
                 }
+                resultat.Append(remplace);
             }
         }
-        return new string(copie);
+        string normalise = resultat.ToString();
+        // Minus final (collage en ordre visuel RTL) : ramené
+        // en tête si aucun signe ne précède déjà le nombre.
+        string rogne = normalise.Trim();
+        if (rogne.Length > 1 && rogne[^1] == '-'
+            && (char.IsDigit(rogne[0]) || rogne[0] == decimalCible || rogne[0] == '.'))
+            normalise = "-" + rogne[..^1];
+        return normalise;
     }
 
     /// <summary>

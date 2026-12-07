@@ -613,23 +613,123 @@ internal static class PinceauHelper
     // Sinon copie gelée (GetAsFrozen, sans geler
     // l'original) ; repli Clone, puis l'original avec
     // TraceWarning si les deux échouent.
-    internal static Brush? Transfere(Brush? pinceau)
+    internal static Brush? Transfere(Brush? pinceau) =>
+        (Brush?)FreezableHelper.Transfere(pinceau);
+}
+
+/// <summary>
+/// Transfert inter-thread des Freezables à la pose
+/// (triage run 97c6278, FUZZ-01).
+///
+/// Mécanisme prouvé (sources WPF + journal) : poser un
+/// Freezable non gelé créé sur un thread d'arrière-plan ne
+/// lève PAS à la pose — SetValue ne vérifie que le
+/// Dispatcher de la cible, et AddInheritanceContext ne
+/// compare pas les Dispatchers. Le throw arrive au premier
+/// rendu : RenderData.PropagateChangedHandler abonne le
+/// rendu au Changed du pinceau, Freezable.
+/// OnFreezablePropertyChanged appelle
+/// EnsureConsistentDispatchers, qui lève
+/// InvalidOperationException dans le callback de rendu
+/// MediaContext — exception Dispatcher non gérée, hors de
+/// tout try/catch de pose ou de layout. C'est aussi le
+/// comportement natif (Border.Background inter-thread
+/// plante pareil) ; la librairie le ferme sur ses propres
+/// DP et sur les DP héritées de ses contrôles.
+///
+/// Correctif : coercition DP. Chaque DP de type Freezable
+/// de la librairie (Brush, ImageSource) porte
+/// FreezableHelper.Coercer en CoerceValueCallback : un
+/// Freezable étranger est remplacé par une copie gelée
+/// (GetAsFrozen, sans geler l'original ; repli Clone)
+/// AVANT que la valeur n'atteigne un callback, un template
+/// ou le rendu. Un Freezable gelé ou du thread courant
+/// passe tel quel (la mutation en place et les animations
+/// continuent de se refléter). Si les deux transferts
+/// échouent, l'original est conservé avec TraceWarning —
+/// le refus reste alors celui du cadre, jamais un crash
+/// nouveau inventé par la librairie.
+/// </summary>
+internal static class FreezableHelper
+{
+    internal static Freezable? Transfere(Freezable? valeur)
     {
-        if (pinceau == null || pinceau.IsFrozen) return pinceau;
-        if (pinceau.Dispatcher == System.Windows.Threading.Dispatcher.CurrentDispatcher)
-            return pinceau;
+        if (valeur == null || valeur.IsFrozen) return valeur;
+        if (valeur.Dispatcher == System.Windows.Threading.Dispatcher.CurrentDispatcher)
+            return valeur;
         try
         {
-            if (pinceau.CanFreeze) return (Brush)pinceau.GetAsFrozen();
+            if (valeur.CanFreeze) return valeur.GetAsFrozen();
         }
         catch { /* repli Clone ci-dessous */ }
-        try { return (Brush)pinceau.Clone(); }
+        try { return valeur.Clone(); }
         catch
         {
             System.Diagnostics.Trace.TraceWarning(
-                "PinceauHelper.Transfere : pinceau inter-thread non transférable, original conservé (la pose peut lever).");
-            return pinceau;
+                "FreezableHelper.Transfere : Freezable inter-thread non transférable, original conservé (le rendu peut lever).");
+            return valeur;
         }
+    }
+
+    /// <summary>CoerceValueCallback partagé des DP Freezable.</summary>
+    internal static object? Coercer(DependencyObject d, object? baseValue) =>
+        baseValue is Freezable freezable ? Transfere(freezable) : baseValue;
+
+    /// <summary>
+    /// Pose la coercition de transfert sur les DP Freezable
+    /// héritées d'un contrôle (Background, BorderBrush,
+    /// Foreground, OpacityMask, Effect, RenderTransform,
+    /// Clip) : OverrideMetadata qui recopie les
+    /// métadonnées effectives actuelles (défaut, flags,
+    /// callback, coercition existante composée) et ajoute
+    /// le transfert en dernier. À appeler une fois par type,
+    /// dans le constructeur statique, avant toute instance.
+    /// Sans elle, Background=« pinceau d'arrière-plan »
+    /// plantait au rendu comme sur un contrôle natif.
+    /// </summary>
+    internal static void AppliquerCoercitionHeritees(Type type)
+    {
+        CoercerHeritee(Controls.Control.BackgroundProperty, type);
+        CoercerHeritee(Controls.Control.BorderBrushProperty, type);
+        CoercerHeritee(Controls.Control.ForegroundProperty, type);
+        CoercerHeritee(UIElement.OpacityMaskProperty, type);
+        CoercerHeritee(UIElement.EffectProperty, type);
+        CoercerHeritee(UIElement.RenderTransformProperty, type);
+        CoercerHeritee(UIElement.ClipProperty, type);
+    }
+
+    private static void CoercerHeritee(DependencyProperty dp, Type type)
+    {
+        if (dp.GetMetadata(type) is not FrameworkPropertyMetadata actuel) return;
+        CoerceValueCallback? existante = actuel.CoerceValueCallback;
+        dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+            actuel.DefaultValue,
+            LireFlags(actuel),
+            actuel.PropertyChangedCallback,
+            (d, v) => Coercer(d, existante != null ? existante(d, v) : v),
+            actuel.IsAnimationProhibited,
+            actuel.DefaultUpdateSourceTrigger));
+    }
+
+    // FrameworkPropertyMetadata.Flags n'est pas public : les
+    // options se relisent par les booléens publics, un par
+    // un, pour recopier les métadonnées sans rien perdre
+    // (AffectsRender de Background, Inherits de Foreground…).
+    private static FrameworkPropertyMetadataOptions LireFlags(FrameworkPropertyMetadata m)
+    {
+        FrameworkPropertyMetadataOptions flags = FrameworkPropertyMetadataOptions.None;
+        if (m.AffectsMeasure) flags |= FrameworkPropertyMetadataOptions.AffectsMeasure;
+        if (m.AffectsArrange) flags |= FrameworkPropertyMetadataOptions.AffectsArrange;
+        if (m.AffectsParentMeasure) flags |= FrameworkPropertyMetadataOptions.AffectsParentMeasure;
+        if (m.AffectsParentArrange) flags |= FrameworkPropertyMetadataOptions.AffectsParentArrange;
+        if (m.AffectsRender) flags |= FrameworkPropertyMetadataOptions.AffectsRender;
+        if (m.Inherits) flags |= FrameworkPropertyMetadataOptions.Inherits;
+        if (m.OverridesInheritanceBehavior) flags |= FrameworkPropertyMetadataOptions.OverridesInheritanceBehavior;
+        if (m.IsNotDataBindable) flags |= FrameworkPropertyMetadataOptions.NotDataBindable;
+        if (m.BindsTwoWayByDefault) flags |= FrameworkPropertyMetadataOptions.BindsTwoWayByDefault;
+        if (m.Journal) flags |= FrameworkPropertyMetadataOptions.Journal;
+        if (m.SubPropertiesDoNotAffectRender) flags |= FrameworkPropertyMetadataOptions.SubPropertiesDoNotAffectRender;
+        return flags;
     }
 }
 /// <summary>

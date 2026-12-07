@@ -205,6 +205,10 @@ public class RangeSliderCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(RangeSliderCustom),
             new FrameworkPropertyMetadata(typeof(RangeSliderCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(RangeSliderCustom));
     }
 
     #region Dependency Properties
@@ -377,7 +381,7 @@ public class RangeSliderCustom : Control
             typeof(Brush),
             typeof(RangeSliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la piste (toute la barre). Défaut : gris #FF555555
@@ -390,7 +394,7 @@ public class RangeSliderCustom : Control
             typeof(Brush),
             typeof(RangeSliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF555555"))));
+                (Color)ColorConverter.ConvertFromString("#FF555555")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur des deux pastilles. Défaut : cyan #FF00D1FF (posé
@@ -405,7 +409,7 @@ public class RangeSliderCustom : Control
             typeof(Brush),
             typeof(RangeSliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Diamètre (en px) des pastilles. Défaut : 18 (comme le
@@ -514,7 +518,7 @@ public class RangeSliderCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. Défaut : null =
@@ -525,7 +529,7 @@ public class RangeSliderCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -533,7 +537,7 @@ public class RangeSliderCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -607,7 +611,7 @@ public class RangeSliderCustom : Control
             typeof(Brush),
             typeof(RangeSliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF333333"))));
+                (Color)ColorConverter.ConvertFromString("#FF333333")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte des bulles de valeur. Défaut : blanc.
@@ -617,7 +621,7 @@ public class RangeSliderCustom : Control
             nameof(ValueTooltipForeground),
             typeof(Brush),
             typeof(RangeSliderCustom),
-            new PropertyMetadata(Media.Brushes.White));
+            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.Coercer));
 
     #endregion
 

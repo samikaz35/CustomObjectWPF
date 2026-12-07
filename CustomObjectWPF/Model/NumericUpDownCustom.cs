@@ -80,6 +80,10 @@ public class NumericUpDownCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(NumericUpDownCustom),
             new FrameworkPropertyMetadata(typeof(NumericUpDownCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(NumericUpDownCustom));
     }
 
     #region Dependency Properties
@@ -356,7 +360,7 @@ public class NumericUpDownCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement
@@ -477,7 +481,7 @@ public class NumericUpDownCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -485,7 +489,7 @@ public class NumericUpDownCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -493,7 +497,7 @@ public class NumericUpDownCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -1695,7 +1699,11 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
         // surcharge, les enfants internes n'existaient que
         // par cette marche non gardée). Repli gardé enfant
         // par enfant.
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 

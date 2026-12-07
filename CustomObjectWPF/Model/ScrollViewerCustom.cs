@@ -158,6 +158,10 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ScrollViewerCustom),
             new FrameworkPropertyMetadata(typeof(ScrollViewerCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ScrollViewerCustom));
     }
 
     #region Valeurs par défaut partagées (un seul design, RA5.8)
@@ -217,7 +221,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarThumbBrush));
+            new PropertyMetadata(DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la piste (le fond de la barre, là où la pastille
@@ -230,7 +234,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarTrackBrush));
+            new PropertyMetadata(DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille quand la souris la survole. Défaut :
@@ -241,7 +245,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarHoverBrush));
+            new PropertyMetadata(DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille quand on l'attrape (pendant le drag).
@@ -252,7 +256,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarPressedBrush));
+            new PropertyMetadata(DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Largeur de la barre verticale (et hauteur de la barre
@@ -338,7 +342,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond des flèches de la scrollbar quand la souris est dessus.
@@ -351,7 +355,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar (quand
@@ -365,7 +369,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Coins arrondis du cadre du viewer (nouveau v58, lot B1).
@@ -1474,7 +1478,11 @@ public class ScrollViewerCustomAutomationPeer : ScrollViewerAutomationPeer, IScr
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 

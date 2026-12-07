@@ -78,6 +78,10 @@ public class ProgressBarCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ProgressBarCustom),
             new FrameworkPropertyMetadata(typeof(ProgressBarCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ProgressBarCustom));
     }
     #region Dependency Properties
 
@@ -349,7 +353,7 @@ public class ProgressBarCustom : Control
             typeof(Brush),
             typeof(ProgressBarCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF555555"))));
+                (Color)ColorConverter.ConvertFromString("#FF555555")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du remplissage. Défaut : cyan #FF00D1FF.
@@ -360,7 +364,7 @@ public class ProgressBarCustom : Control
             typeof(Brush),
             typeof(ProgressBarCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Coins arrondis de la piste et du remplissage (les deux ont les
@@ -453,7 +457,7 @@ public class ProgressBarCustom : Control
             nameof(PercentageForeground),
             typeof(Brush),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Hauteur (en px) de la barre. Défaut : 18.
@@ -498,7 +502,7 @@ public class ProgressBarCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte du badge. Défaut : null = blanc.
@@ -508,7 +512,7 @@ public class ProgressBarCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -516,7 +520,7 @@ public class ProgressBarCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ProgressBarCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

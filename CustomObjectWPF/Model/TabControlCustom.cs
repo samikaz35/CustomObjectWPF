@@ -181,6 +181,10 @@ public class TabControlCustom : Controls.TabControl
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(TabControlCustom),
             new FrameworkPropertyMetadata(typeof(TabControlCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(TabControlCustom));
 
         // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
         // même mécanisme que ListBoxCustom — le sélecteur natif
@@ -513,7 +517,7 @@ public class TabControlCustom : Controls.TabControl
             typeof(Brush),
             typeof(TabControlCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de l'onglet sélectionné. Défaut : noir
@@ -524,7 +528,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(SelectedTabForeground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond des onglets non sélectionnés. Défaut : gris sombre #FF2D2D2D
@@ -536,7 +540,7 @@ public class TabControlCustom : Controls.TabControl
             typeof(Brush),
             typeof(TabControlCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF2D2D2D"))));
+                (Color)ColorConverter.ConvertFromString("#FF2D2D2D")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte des onglets non sélectionnés. Défaut : blanc
@@ -547,7 +551,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(UnselectedTabForeground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(Media.Brushes.White));
+            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure des boutons d'onglet. Défaut : #FF404040.
@@ -558,7 +562,7 @@ public class TabControlCustom : Controls.TabControl
             typeof(Brush),
             typeof(TabControlCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF404040"))));
+                (Color)ColorConverter.ConvertFromString("#FF404040")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure de l'onglet SÉLECTIONNÉ. Null par défaut
@@ -569,7 +573,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(SelectedTabBorderBrush),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond de la zone de contenu (la carte sous les onglets).
@@ -584,7 +588,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(ContentBackground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure de la zone de contenu. Null par défaut
@@ -603,7 +607,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(ContentBorderBrush),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Marge intérieure de chaque bouton d'onglet (autour du titre).
@@ -663,7 +667,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(TabBackground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Graisse du texte des titres d'onglet. Défaut : Normal.
@@ -1423,6 +1427,13 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         if (parReference != null)
         {
             UiaHelper.ConnecterPeerItem(parReference, this);
+            // Pré-insertion avant tout StaticWrap natif
+            // (UIA-11/15, run 97c6278) : un peer déjà créé
+            // pour un item hostile peut ne pas encore avoir
+            // de proxy pré-inséré (créé par la base, qui
+            // réussit sans hacher) — le prochain
+            // ResetChildrenCache le hacherait.
+            UiaHelper.PreinsererProxySiHashHostile(this, parReference, ProviderFromPeer);
             return parReference;
         }
         try
@@ -1435,8 +1446,19 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             // item non réalisé disparaissait de
             // GetChildrenCore.
             if (peerBase != null)
+            {
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
+                // La base réussit pour un item dont GetHashCode
+                // lève (lectures sans hachage à _count == 0,
+                // EqualsEx court-circuité par référence) : le
+                // catch ne partait jamais et le StaticWrap
+                // interne d'UpdateChildrenInternal hachait
+                // l'item (UIA-11/15, run 97c6278).
+                // Pré-insertion dès la création, avant tout
+                // ResetChildrenCache.
+                UiaHelper.PreinsererProxySiHashHostile(this, peerBase, ProviderFromPeer);
+            }
             // Base : jamais null pour un item non null
             // (contrat ItemsControlAutomationPeer) ; les
             // exceptions partent au catch ci-dessous.
@@ -1557,7 +1579,15 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             item => FindOrCreateItemAutomationPeer(item),
             item => PeerParReference(item) != null);
         if (enfants != null) return enfants;
-        try { return base.GetChildrenCore() ?? new List<AutomationPeer>(); }
+        // Groupement : la marche de base crée les peers de
+        // groupe natifs, dont le GetChildrenCore hache les
+        // items dans un stockage local (UIA-11/15) —
+        // substitution par les peers de groupe gardés.
+        try
+        {
+            return UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Controle,
+                base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item)));
+        }
         catch { return new List<AutomationPeer>(); }
     }
 
@@ -1910,7 +1940,8 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12).
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch
         {
             // Repli gardé : enfants d'en-tête par marche

@@ -81,6 +81,10 @@ public class DatePickerCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(DatePickerCustom),
             new FrameworkPropertyMetadata(typeof(DatePickerCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(DatePickerCustom));
     }
 
     #region Dependency Properties
@@ -188,7 +192,7 @@ public class DatePickerCustom : Control
             typeof(Brush),
             typeof(DatePickerCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Coins arrondis du champ (et du cadre du calendrier).
@@ -227,7 +231,7 @@ public class DatePickerCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de l'icône calendrier du bouton (dessinée en code).
@@ -239,7 +243,7 @@ public class DatePickerCustom : Control
             nameof(CalendarIconColor),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du calendrier (la Popup qui s'ouvre). null (défaut) =
@@ -253,7 +257,7 @@ public class DatePickerCustom : Control
             nameof(CalendarBackground),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Premier jour de la semaine dans le calendrier = la PREMIÈRE
@@ -350,7 +354,7 @@ public class DatePickerCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -360,7 +364,7 @@ public class DatePickerCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -368,7 +372,7 @@ public class DatePickerCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -2070,7 +2074,7 @@ public class DatePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
         AjouterEnfant(enfants, Controle.PartieBoutonUIA);
         if (Controle.IsDropDownOpen)
             AjouterEnfant(enfants, Controle.PartieCalendrierUIA);
-        return enfants;
+        return UiaHelper.SansPastillesBadge(enfants);
     }
 
     // Ajout gardé (balayage anomalies latentes

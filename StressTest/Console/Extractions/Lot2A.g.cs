@@ -15,22 +15,22 @@
 // Extrait de Securite.cs:68 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:77 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:90 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:157 le 2026-12-06 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
+// Extrait de Securite.cs:177 le 2026-12-06 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
 // Extrait de Securite.cs:109 le 2026-12-06 — adaptations : verbatim sauf visibilité.
 // Extrait de Securite.cs:123 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:299 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:315 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:332 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
-// Extrait de Securite.cs:340 le 2026-12-06 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
-// Extrait de Securite.cs:352 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
-// Extrait de Securite.cs:396 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:415 le 2026-12-06 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:210 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:222 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:233 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:252 le 2026-12-06 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
-// Extrait de Securite.cs:287 le 2026-12-06 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
-// Extrait de Securite.cs:296 le 2026-12-06 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
+// Extrait de Securite.cs:335 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:351 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:368 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
+// Extrait de Securite.cs:376 le 2026-12-06 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
+// Extrait de Securite.cs:388 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
+// Extrait de Securite.cs:432 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:451 le 2026-12-06 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:246 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:258 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:269 le 2026-12-06 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:288 le 2026-12-06 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
+// Extrait de Securite.cs:323 le 2026-12-06 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
+// Extrait de Securite.cs:332 le 2026-12-06 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
 
 #nullable enable
 
@@ -397,7 +397,8 @@ public static class BornesExtrait
         bool aNatif = false;
         foreach (char c in texte)
         {
-            if ((c >= '\u0660' && c <= '\u0669') || (c >= '\u06F0' && c <= '\u06F9'))
+            if ((c >= '\u0660' && c <= '\u0669') || (c >= '\u06F0' && c <= '\u06F9')
+                || c is '\u066B' or '\u066C' or '\u061C' or '\u200E' or '\u200F' or '\u2212')
             {
                 aNatif = true;
                 break;
@@ -413,25 +414,40 @@ public static class BornesExtrait
             if (aNatif) break;
         }
         if (!aNatif) return texte;
-        char[] copie = texte.ToCharArray();
-        for (int i = 0; i < copie.Length; i++)
+        string separateurDecimal = culture.NumberFormat.NumberDecimalSeparator;
+        char decimalCible = separateurDecimal.Length == 1 && separateurDecimal[0] != '\u066B'
+            ? separateurDecimal[0]
+            : '.';
+        var resultat = new System.Text.StringBuilder(texte.Length);
+        foreach (char c in texte)
         {
-            char c = copie[i];
-            if (c >= '\u0660' && c <= '\u0669') copie[i] = (char)('0' + (c - '\u0660'));
-            else if (c >= '\u06F0' && c <= '\u06F9') copie[i] = (char)('0' + (c - '\u06F0'));
+            if (c >= '\u0660' && c <= '\u0669') resultat.Append((char)('0' + (c - '\u0660')));
+            else if (c >= '\u06F0' && c <= '\u06F9') resultat.Append((char)('0' + (c - '\u06F0')));
+            else if (c == '\u066B') resultat.Append(decimalCible);
+            else if (c == '\u2212') resultat.Append('-');
+            else if (c is '\u066C' or '\u061C' or '\u200E' or '\u200F') { /* retiré */ }
             else
             {
+                char remplace = c;
                 for (int d = 0; d < natifs.Length; d++)
                 {
                     if (natifs[d].Length == 1 && c == natifs[d][0])
                     {
-                        copie[i] = (char)('0' + d);
+                        remplace = (char)('0' + d);
                         break;
                     }
                 }
+                resultat.Append(remplace);
             }
         }
-        return new string(copie);
+        string normalise = resultat.ToString();
+        // Minus final (collage en ordre visuel RTL) : ramené
+        // en tête si aucun signe ne précède déjà le nombre.
+        string rogne = normalise.Trim();
+        if (rogne.Length > 1 && rogne[^1] == '-'
+            && (char.IsDigit(rogne[0]) || rogne[0] == decimalCible || rogne[0] == '.'))
+            normalise = "-" + rogne[..^1];
+        return normalise;
     }
     public static string? FormatBorne(string? format, string defaut)
     {

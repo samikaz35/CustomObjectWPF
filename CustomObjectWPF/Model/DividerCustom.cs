@@ -140,6 +140,10 @@ public class DividerCustom : Separator
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(DividerCustom),
             new FrameworkPropertyMetadata(typeof(DividerCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(DividerCustom));
     }
 
     #region Dependency Properties
@@ -218,7 +222,7 @@ public class DividerCustom : Separator
             nameof(LineBrush),
             typeof(Brush),
             typeof(DividerCustom),
-            new PropertyMetadata(null, OnVisualPropertyChanged));
+            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>La couleur du trait.</summary>
     [Category("Apparence")]
@@ -333,7 +337,7 @@ public class DividerCustom : Separator
             nameof(TextForeground),
             typeof(Brush),
             typeof(DividerCustom),
-            new PropertyMetadata(null, OnVisualPropertyChanged));
+            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>La couleur du texte.</summary>
     [Category("Apparence")]
@@ -463,7 +467,7 @@ public class DividerCustom : Separator
             nameof(TextBackground),
             typeof(Brush),
             typeof(DividerCustom),
-            new PropertyMetadata(null, OnVisualPropertyChanged));
+            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Fond de la pastille de texte.</summary>
     [Category("Apparence")]
@@ -1098,7 +1102,11 @@ public class DividerCustomAutomationPeer : SeparatorAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

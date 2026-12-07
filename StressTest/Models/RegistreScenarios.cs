@@ -52,6 +52,22 @@ public static class RegistreScenarios
             _rejets.Add($"Assembly.GetTypes() a levé {ex.GetType().FullName} : {ex.Message}");
             return new List<ScenarioBase> { new ScenarioTypeCasse("REG-01", "Assembly.GetTypes()", _rejets[0]) };
         }
+        // Types imbriqués écartés (triage run 97c6278, REG-01/02) :
+        // sur .NET moderne, Assembly.GetTypes() rend AUSSI les
+        // types imbriqués, privés inclus (prouvé en console) —
+        // contrairement à l'hypothèse d'origine de DEM-03. Les
+        // fixtures cassées de DEM-03 (imbriquées privées dans
+        // DemarrageRegistreResilient) polluaient donc le registre
+        // réel (2 rejets, 304 scénarios au lieu de 302). Contrat
+        // du registre : un scénario est un type de premier
+        // niveau ; un type imbriqué est une fixture de scénario,
+        // jamais un scénario. Le filtre vit ici (découverte
+        // réelle) et pas dans ChargerDepuisTypes : DEM-03 passe
+        // ses fixtures explicitement à ChargerDepuisTypes pour
+        // prouver l'absorption des rejets. Les entrées nulles
+        // (types refusés par le chargeur) sont conservées : ce
+        // sont de vrais rejets à rapporter.
+        types = types.Where(t => t == null || !t.IsNested).ToArray();
         return ChargerDepuisTypes(types, erreursChargeur, _rejets);
     }
 

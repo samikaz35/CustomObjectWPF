@@ -1381,6 +1381,13 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         if (parReference != null)
         {
             UiaHelper.ConnecterPeerItem(parReference, this);
+            // Pré-insertion avant tout StaticWrap natif
+            // (UIA-11/15, run 97c6278) : un peer déjà créé
+            // pour un item hostile peut ne pas encore avoir
+            // de proxy pré-inséré (créé par la base, qui
+            // réussit sans hacher) — le prochain
+            // ResetChildrenCache le hacherait.
+            UiaHelper.PreinsererProxySiHashHostile(this, parReference, ProviderFromPeer);
             return parReference;
         }
         try
@@ -1393,8 +1400,19 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             // item non réalisé disparaissait de
             // GetChildrenCore.
             if (peerBase != null)
+            {
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
+                // La base réussit pour un item dont GetHashCode
+                // lève (lectures sans hachage à _count == 0,
+                // EqualsEx court-circuité par référence) : le
+                // catch ne partait jamais et le StaticWrap
+                // interne d'UpdateChildrenInternal hachait
+                // l'item (UIA-11/15, run 97c6278).
+                // Pré-insertion dès la création, avant tout
+                // ResetChildrenCache.
+                UiaHelper.PreinsererProxySiHashHostile(this, peerBase, ProviderFromPeer);
+            }
             // Base : jamais null pour un item non null
             // (contrat ItemsControlAutomationPeer) ; les
             // exceptions partent au catch ci-dessous.
@@ -1515,7 +1533,15 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             item => FindOrCreateItemAutomationPeer(item),
             item => PeerParReference(item) != null);
         if (enfants != null) return enfants;
-        try { return base.GetChildrenCore() ?? new List<AutomationPeer>(); }
+        // Groupement : la marche de base crée les peers de
+        // groupe natifs, dont le GetChildrenCore hache les
+        // items dans un stockage local (UIA-11/15) —
+        // substitution par les peers de groupe gardés.
+        try
+        {
+            return UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Liste,
+                base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item)));
+        }
         catch { return new List<AutomationPeer>(); }
     }
 
@@ -1838,7 +1864,8 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12).
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch
         {
             // La marche visuelle de base lève si un enfant du
@@ -1846,6 +1873,151 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
             // lève : repli gardé enfant par enfant.
             return UiaHelper.EnfantsConteneurGardes(_liste, Item);
         }
+    }
+}
+
+/// <summary>
+/// Peer de groupe gardé (UIA-11/15, run 97c6278) :
+/// GroupItemAutomationPeer.GetChildrenCore (sources WPF)
+/// construit un ItemPeersStorage LOCAL (inaccessible) et y
+/// pose chaque item (addedChildren[item] = peer, puis
+/// ItemPeers[item] = peer) — SetWeak hache l'item, donc un
+/// item hostile levait vers le client dès que le client
+/// descendait dans un groupe, malgré nos stockages
+/// neutralisés. Ce peer remplace le peer natif caché sur
+/// chaque élément GroupItem de nos contrôles (substitution
+/// par UiaHelper.SubstituerPeersGroupe) et reconstruit les
+/// enfants par conteneur réalisé, sans aucun hachage
+/// d'item : peer d'item par le FindOrCreate gardé du
+/// contrôle (qui branche déjà le wrapper par index),
+/// déduplication par référence de peer. Le reste (motif
+/// ExpandCollapse, SetFocus, PositionInSet...) est hérité
+/// tel quel. Résidu assumé : un CreatePeerForElement
+/// direct sur un GroupItem, avant toute descente UIA dans
+/// l'arbre, rend encore le peer natif (parité native) ;
+/// la substitution a lieu au premier GetChildrenCore du
+/// contrôle.
+/// </summary>
+internal sealed class GroupeItemGardeAutomationPeer : GroupItemAutomationPeer
+{
+    private readonly Func<object, ItemAutomationPeer?> _trouverPeer;
+    private AutomationPeer? _expanderPeer;
+
+    internal GroupeItemGardeAutomationPeer(GroupItem owner, Func<object, ItemAutomationPeer?> trouverPeer)
+        : base(owner) => _trouverPeer = trouverPeer;
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        try
+        {
+            List<AutomationPeer>? enfants = EnfantsGardes();
+            if (enfants != null) return enfants;
+        }
+        catch
+        {
+            // Jamais le repli de base : il hache les items.
+        }
+        return _expanderPeer != null
+            ? new List<AutomationPeer> { _expanderPeer }
+            : new List<AutomationPeer>();
+    }
+
+    private List<AutomationPeer>? EnfantsGardes()
+    {
+        var owner = (GroupItem)Owner;
+        ItemsControl? itemsControl = ItemsControl.ItemsControlFromItemContainer(Owner);
+        if (itemsControl == null) return null;
+        var enfants = new List<AutomationPeer>();
+        // Miroir du peer natif : peer de l'Expander du
+        // groupe, EventsSource sur ce peer, GetChildren
+        // appelé pour que son bouton bascule hérite aussi.
+        // Expander et ItemsHost sont internes à
+        // PresentationFramework (le peer natif les lit en
+        // direct) : réflexion gardée ici.
+        UIElement? expander = LireMembreGroupe<UIElement>(owner, "Expander");
+        if (expander != null)
+        {
+            try { _expanderPeer = UIElementAutomationPeer.CreatePeerForElement(expander); }
+            catch { _expanderPeer = null; }
+            if (_expanderPeer != null)
+            {
+                _expanderPeer.EventsSource = this;
+                try { _expanderPeer.GetChildren(); } catch { /* Au mieux. */ }
+            }
+        }
+        Panel? itemsHost = LireMembreGroupe<Panel>(owner, "ItemsHost");
+        if (itemsHost == null)
+        {
+            if (_expanderPeer == null) return null;
+            enfants.Add(_expanderPeer);
+            return enfants;
+        }
+        bool ancetresInvalides = UiaHelper.AncetresInvalides(this);
+        var vus = new HashSet<AutomationPeer>();
+        foreach (UIElement child in itemsHost.Children)
+        {
+            try
+            {
+                if (child is GroupItem groupeEnfant)
+                {
+                    AutomationPeer? peerGroupe = UiaHelper.SubstituerPeerGroupeElement(groupeEnfant, _trouverPeer);
+                    if (peerGroupe != null)
+                    {
+                        // Miroir natif : pendant un UpdateSubtree,
+                        // les groupes imbriqués sont marqués pour
+                        // que leurs enfants soient repeuplés.
+                        if (ancetresInvalides) UiaHelper.MarquerGroupeARepeupler(peerGroupe);
+                        if (vus.Add(peerGroupe)) enfants.Add(peerGroupe);
+                    }
+                    continue;
+                }
+                object? item = itemsControl.ItemContainerGenerator.ItemFromContainer(child);
+                if (item == null || ReferenceEquals(item, DependencyProperty.UnsetValue)) continue;
+                if (ReferenceEquals(item, child))
+                {
+                    // Item qui est son propre conteneur : peer
+                    // de l'élément, comme la base.
+                    AutomationPeer? peerElement = null;
+                    try { peerElement = UIElementAutomationPeer.CreatePeerForElement(child); }
+                    catch { /* Enfant écarté. */ }
+                    if (peerElement != null && vus.Add(peerElement)) enfants.Add(peerElement);
+                    continue;
+                }
+                ItemAutomationPeer? peerItem = _trouverPeer(item);
+                if (peerItem != null && vus.Add(peerItem)) enfants.Add(peerItem);
+            }
+            catch
+            {
+                // Enfant écarté sans casser la liste.
+            }
+        }
+        return enfants;
+    }
+
+    private static T? LireMembreGroupe<T>(GroupItem groupe, string nom) where T : class
+    {
+        try
+        {
+            return typeof(GroupItem).GetProperty(nom,
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                ?.GetValue(groupe) as T;
+        }
+        catch { return null; }
+    }
+
+    /// <inheritdoc/>
+    protected override bool IsKeyboardFocusableCore()
+    {
+        try { return _expanderPeer?.IsKeyboardFocusable() ?? base.IsKeyboardFocusableCore(); }
+        catch { return false; }
+    }
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore()
+    {
+        try { return _expanderPeer?.HasKeyboardFocus() ?? base.HasKeyboardFocusCore(); }
+        catch { return false; }
     }
 }
 
@@ -1895,9 +2067,52 @@ internal static class UiaHelper
                 try { peer = UIElementAutomationPeer.CreatePeerForElement(element); }
                 catch { peer = null; }
             }
+            // Pastille Badge strictement Raw-only (UIA-12,
+            // run 97c6278) : le peer de pastille (et son
+            // texte) ne doit jamais apparaître dans les
+            // enfants d'un peer hôte — ni en vue Control ni
+            // en vue Content. La marche de base
+            // (UIElementAutomationPeer.iterate) promeut le
+            // peer de pastille en enfant direct du bouton
+            // parce que les Grid/Border du template n'ont
+            // aucun peer : on écarte la branche entière,
+            // sans descendre (le texte de pastille est
+            // dans son sous-arbre).
+            if (peer is BadgeBorderAutomationPeer or BadgeTextAutomationPeer) continue;
             if (peer != null) peers.Add(peer);
             else Collecter(enfant, peers);
         }
+    }
+
+    /// <summary>
+    /// Retire les peers de pastille Badge d'une liste
+    /// d'enfants (UIA-12, run 97c6278) : la pastille est
+    /// strictement Raw-only (IsControlElementCore et
+    /// IsContentElementCore à faux sur ses peers, badge
+    /// porté par ItemStatus du peer hôte) — mais la marche
+    /// de base (UIElementAutomationPeer.iterate) la promeut
+    /// en enfant direct du peer hôte parce que les
+    /// Grid/Border du template n'ont aucun peer
+    /// (FrameworkElement ne surcharge pas
+    /// OnCreateAutomationPeer, sources WPF). Le client UIA
+    /// voyait donc la pastille dans GetChildren du bouton.
+    /// Appliqué aux retours de marche de base des peers
+    /// hôtes à badge ; CollecterPeersVisuels écarte déjà la
+    /// branche. Ne lève jamais.
+    /// </summary>
+    internal static List<AutomationPeer> SansPastillesBadge(List<AutomationPeer>? enfants)
+    {
+        if (enfants == null) return new List<AutomationPeer>();
+        try
+        {
+            enfants.RemoveAll(peer => peer is BadgeBorderAutomationPeer or BadgeTextAutomationPeer);
+        }
+        catch
+        {
+            // Liste au mieux : les flags Raw-only des peers
+            // de pastille restent la première ligne.
+        }
+        return enfants;
     }
 
     /// <summary>
@@ -2542,6 +2757,67 @@ internal static class UiaHelper
             as System.Collections.Hashtable;
     }
 
+    private static System.Collections.IEqualityComparer? ComparateurTable(System.Collections.Hashtable table)
+    {
+        // Comparateur de Hashtable : champ IEqualityComparer
+        // (nom variable selon le runtime — trouvé par type).
+        for (Type? t = table.GetType(); t != null; t = t.BaseType)
+        {
+            foreach (System.Reflection.FieldInfo champ in t.GetFields(
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.DeclaredOnly))
+            {
+                if (champ.FieldType == typeof(System.Collections.IEqualityComparer))
+                    return champ.GetValue(table) as System.Collections.IEqualityComparer;
+            }
+        }
+        return null;
+    }
+
+    private static void PoserComparateurIdentite(System.Collections.Hashtable table)
+    {
+        for (Type? t = table.GetType(); t != null; t = t.BaseType)
+        {
+            foreach (System.Reflection.FieldInfo champ in t.GetFields(
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                | System.Reflection.BindingFlags.DeclaredOnly))
+            {
+                if (champ.FieldType == typeof(System.Collections.IEqualityComparer))
+                {
+                    champ.SetValue(table, ComparateurIdentite);
+                    return;
+                }
+            }
+        }
+    }
+
+    private static object? DeballerCle(object? cle)
+    {
+        if (cle == null) return null;
+        if (cle.GetType().Name != "EqualityWeakReference") return cle;
+        try
+        {
+            return cle.GetType().GetProperty("Target",
+                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
+                ?.GetValue(cle);
+        }
+        catch { return null; }
+    }
+
+    private static object? CreerWrapperIdentite(System.Collections.Hashtable table, object item)
+    {
+        // Wrapper EqualityWeakReference construit sans son
+        // constructeur (qui hache l'item) : hash d'identité
+        // + WeakReference posés par réflexion.
+        Type? typeWrapper = table.GetType().GetNestedType("EqualityWeakReference",
+            System.Reflection.BindingFlags.NonPublic);
+        if (typeWrapper == null) return null;
+        object wrapper = RuntimeHelpers.GetUninitializedObject(typeWrapper);
+        ChampPrive(typeWrapper, "_hashCode")?.SetValue(wrapper, RuntimeHelpers.GetHashCode(item));
+        ChampPrive(typeWrapper, "_weakRef")?.SetValue(wrapper, new WeakReference(item));
+        return wrapper;
+    }
+
     private static void NeutraliserStockage(object? stockage)
     {
         if (stockage == null) return;
@@ -2560,25 +2836,74 @@ internal static class UiaHelper
                 if (dictionnaire == null) return;
                 champTable.SetValue(stockage, dictionnaire);
             }
-            ChampPrive(typeStockage, "_usesHashCode")?.SetValue(stockage, true);
+            System.Reflection.FieldInfo? champUses = ChampPrive(typeStockage, "_usesHashCode");
+            System.Reflection.FieldInfo? champListe = ChampPrive(typeStockage, "_list");
+            System.Reflection.FieldInfo? champCompte = ChampPrive(typeStockage, "_count");
+            System.Collections.IList? liste = champListe?.GetValue(stockage) as System.Collections.IList;
             System.Collections.Hashtable? table = TableStockage(stockage);
             if (table == null) return;
-            // Comparateur de Hashtable : champ IEqualityComparer
-            // (nom variable selon le runtime — trouvé par type).
-            for (Type? t = table.GetType(); t != null; t = t.BaseType)
+
+            bool comparateurIdentite = ComparateurTable(table) is ComparateurIdentiteFaible;
+            bool listeNonVide = liste != null && liste.Count > 0;
+            bool usesHash = champUses?.GetValue(stockage) is true;
+            int compte = champCompte?.GetValue(stockage) is int c ? c : 0;
+            if (comparateurIdentite && !listeNonVide && (usesHash || compte == 0))
             {
-                foreach (System.Reflection.FieldInfo champ in t.GetFields(
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
-                    | System.Reflection.BindingFlags.DeclaredOnly))
+                // Déjà neutralisé et cohérent : les insertions
+                // natives suivantes tombent dans les bons
+                // buckets (le comparateur identité calcule le
+                // bucket, pas le hash stocké du wrapper).
+                champUses?.SetValue(stockage, true);
+                return;
+            }
+
+            // Reconstruction (UIA-11/15, run 97c6278) :
+            // remplacer le comparateur après des insertions
+            // laisse les entrées dans les buckets de l'ancien
+            // hash (lectures manquées), et basculer
+            // _usesHashCode à vrai orpheline les entrées du
+            // mode liste (premier item sans hash fiable :
+            // string, ImageSource... — HashHelper). On
+            // récolte les entrées vivantes des deux modes
+            // (énumération directe des buckets, aucun hash
+            // d'item), on vide, on pose le comparateur
+            // identité, puis on réinsère par wrappers
+            // d'identité. _count recalculé sur les entrées
+            // réinsérées (les mortes sont purgées, comme
+            // PurgeWeakRefCollection).
+            var entrees = new List<KeyValuePair<object, object?>>();
+            var vus = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            foreach (System.Collections.DictionaryEntry entree in table)
+            {
+                object? cible = DeballerCle(entree.Key);
+                if (cible != null && entree.Value != null && vus.Add(cible))
+                    entrees.Add(new KeyValuePair<object, object?>(cible, entree.Value));
+            }
+            if (liste != null)
+            {
+                foreach (object? element in liste)
                 {
-                    if (champ.FieldType == typeof(System.Collections.IEqualityComparer))
-                    {
-                        if (champ.GetValue(table) is not ComparateurIdentiteFaible)
-                            champ.SetValue(table, ComparateurIdentite);
-                        return;
-                    }
+                    if (element == null) continue;
+                    Type typePaire = element.GetType();
+                    object? cle = typePaire.GetProperty("Key")?.GetValue(element);
+                    object? valeur = typePaire.GetProperty("Value")?.GetValue(element);
+                    if (cle != null && valeur != null && vus.Add(cle))
+                        entrees.Add(new KeyValuePair<object, object?>(cle, valeur));
                 }
             }
+            table.Clear();
+            PoserComparateurIdentite(table);
+            int inseres = 0;
+            foreach (KeyValuePair<object, object?> entree in entrees)
+            {
+                object? wrapper = CreerWrapperIdentite(table, entree.Key);
+                if (wrapper == null) continue;
+                table[wrapper] = entree.Value;
+                inseres++;
+            }
+            champUses?.SetValue(stockage, true);
+            champCompte?.SetValue(stockage, inseres);
+            try { liste?.Clear(); } catch { /* Liste au mieux. */ }
         }
         catch
         {
@@ -2690,6 +3015,196 @@ internal static class UiaHelper
             // base restent couverts par le comparateur
             // identité pour les lectures.
         }
+    }
+
+    // Sonde GetHashCode hostile (UIA-11/15, run 97c6278) :
+    // base.FindOrCreateItemAutomationPeer RÉUSSIT pour un
+    // item dont GetHashCode lève (les lectures du stockage
+    // natif ne hachent pas quand _count == 0, et
+    // ContainerFromItem compare par Object.Equals, qui
+    // court-circuite par référence) — le catch qui
+    // pré-insérait le proxy ne partait donc jamais, et le
+    // StaticWrap interne de UpdateChildrenInternal
+    // (ResetChildrenCache de notre propre
+    // FindItemByProperty) hachait l'item dans SetWeak,
+    // hors de toute garde. Verdict caché par identité
+    // (ConditionalWeakTable : ni GetHashCode ni Equals de
+    // l'item), sondé une fois par item.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, object> VerdictsHashHostile = new();
+    private static readonly object VerdictHostile = new();
+    private static readonly object VerdictSain = new();
+
+    internal static bool HashHostile(object? item)
+    {
+        if (item == null) return false;
+        if (VerdictsHashHostile.TryGetValue(item, out object? verdict))
+            return ReferenceEquals(verdict, VerdictHostile);
+        bool hostile;
+        try
+        {
+            _ = item.GetHashCode();
+            hostile = false;
+        }
+        catch
+        {
+            hostile = true;
+        }
+        try { VerdictsHashHostile.Add(item, hostile ? VerdictHostile : VerdictSain); }
+        catch { /* Course de sonde : le verdict local suffit. */ }
+        return hostile;
+    }
+
+    /// <summary>
+    /// Pré-insertion du proxy AVANT tout ResetChildrenCache
+    /// ou StaticWrap natif, dès la création du peer (chemin
+    /// succès de la base inclus) : sans elle, le premier
+    /// StaticWrap — y compris celui, interne et sans garde,
+    /// d'UpdateChildrenInternal — hache l'item hostile dans
+    /// SetWeak et lève vers le client (UIA-11/15).
+    /// </summary>
+    internal static void PreinsererProxySiHashHostile(
+        ItemsControlAutomationPeer peerControle,
+        ItemAutomationPeer? peerItem,
+        Func<AutomationPeer, IRawElementProviderSimple> fournisseur)
+    {
+        if (peerItem == null) return;
+        try
+        {
+            if (HashHostile(peerItem.Item))
+                PreinsererProxy(peerControle, peerItem, fournisseur);
+        }
+        catch
+        {
+            // Au mieux, comme PreinsererProxy.
+        }
+    }
+
+    // Substitution des peers de groupe natifs (UIA-11/15,
+    // run 97c6278) : le peer caché sur l'élément GroupItem
+    // (UIElement.AutomationPeerField, UncommonField privé
+    // des sources WPF) est remplacé par
+    // GroupeItemGardeAutomationPeer, dont le GetChildrenCore
+    // ne hache aucun item. CreatePeerForElement rend le
+    // champ avant de créer : la substitution tient pour
+    // toutes les descentes suivantes.
+    private static readonly System.Reflection.FieldInfo? ChampPeerElement =
+        typeof(UIElement).GetField("AutomationPeerField",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+
+    private static readonly System.Reflection.PropertyInfo? ProprieteAncetresInvalides =
+        typeof(AutomationPeer).GetProperty("AncestorsInvalid",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    private static readonly System.Reflection.PropertyInfo? ProprieteEnfantsValides =
+        typeof(AutomationPeer).GetProperty("ChildrenValid",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    internal static bool AncetresInvalides(AutomationPeer peer)
+    {
+        try { return ProprieteAncetresInvalides?.GetValue(peer) is true; }
+        catch { return false; }
+    }
+
+    internal static void MarquerGroupeARepeupler(AutomationPeer peerGroupe)
+    {
+        try
+        {
+            ProprieteAncetresInvalides?.SetValue(peerGroupe, true);
+            ProprieteEnfantsValides?.SetValue(peerGroupe, true);
+        }
+        catch { /* Au mieux : le cache se repeuplera au prochain passage. */ }
+    }
+
+    internal static AutomationPeer? SubstituerPeerGroupeElement(
+        GroupItem groupe, Func<object, ItemAutomationPeer?> trouverPeer)
+    {
+        AutomationPeer? actuel = null;
+        try { actuel = UIElementAutomationPeer.CreatePeerForElement(groupe); }
+        catch { /* Création gardée : substitution quand même. */ }
+        if (actuel is GroupeItemGardeAutomationPeer) return actuel;
+        var garde = new GroupeItemGardeAutomationPeer(groupe, trouverPeer);
+        try
+        {
+            object? champ = ChampPeerElement?.GetValue(null);
+            System.Reflection.MethodInfo? poser = champ?.GetType()
+                .GetMethods(System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Instance)
+                .FirstOrDefault(m => m.Name == "SetValue" && m.GetParameters().Length == 2);
+            if (poser != null)
+            {
+                poser.Invoke(champ, new object[] { groupe, garde });
+            }
+            else
+            {
+                // Repli : propriété interne AutomationPeer de
+                // UIElement (même stockage UncommonField).
+                typeof(UIElement).GetProperty("AutomationPeer",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    ?.SetValue(groupe, garde);
+            }
+        }
+        catch
+        {
+            // Au mieux : le peer gardé est quand même rendu
+            // pour cette descente ; le champ sera retenté à
+            // la suivante.
+        }
+        return garde;
+    }
+
+    /// <summary>
+    /// Substitue les peers natifs des GroupItem réalisés du
+    /// contrôle et remplace leurs entrées dans la liste
+    /// d'enfants rendue par la marche de base. Marche
+    /// visuelle bornée, GroupItem d'un contrôle imbriqué
+    /// écartés (ItemsControlFromItemContainer). Ne lève
+    /// jamais.
+    /// </summary>
+    internal static List<AutomationPeer> SubstituerPeersGroupe(
+        ItemsControl controle,
+        List<AutomationPeer>? enfants,
+        Func<object, ItemAutomationPeer?> trouverPeer)
+    {
+        var resultat = enfants ?? new List<AutomationPeer>();
+        try
+        {
+            var groupes = new List<GroupItem>();
+            var pile = new Stack<DependencyObject>();
+            pile.Push(controle);
+            int visites = 0;
+            while (pile.Count > 0 && visites < 10000)
+            {
+                DependencyObject noeud = pile.Pop();
+                visites++;
+                if (noeud is GroupItem groupe
+                    && ReferenceEquals(ItemsControl.ItemsControlFromItemContainer(groupe), controle))
+                    groupes.Add(groupe);
+                int nombre;
+                try { nombre = VisualTreeHelper.GetChildrenCount(noeud); }
+                catch { continue; }
+                for (int i = nombre - 1; i >= 0; i--)
+                {
+                    try { pile.Push(VisualTreeHelper.GetChild(noeud, i)); }
+                    catch { /* Branche écartée. */ }
+                }
+            }
+            foreach (GroupItem groupe in groupes)
+            {
+                AutomationPeer? garde = SubstituerPeerGroupeElement(groupe, trouverPeer);
+                if (garde == null) continue;
+                for (int i = 0; i < resultat.Count; i++)
+                {
+                    if (resultat[i] is FrameworkElementAutomationPeer peerElement
+                        && ReferenceEquals(peerElement.Owner, groupe) && !ReferenceEquals(resultat[i], garde))
+                        resultat[i] = garde;
+                }
+            }
+        }
+        catch
+        {
+            // Au mieux : la liste de base reste rendue.
+        }
+        return resultat;
     }
 
     internal static IRawElementProviderSimple? ChercherItem(
@@ -3318,6 +3833,40 @@ internal static class RenvoiUI
 internal static class RessourceTraceHelper
 {
     internal static object? ChercherSansTrace(FrameworkElement depart, string cle)
+        => ChercherSansTrace(depart, (object)cle);
+
+    /// <summary>
+    /// Même marche Contains sans trace, pour une clé objet
+    /// (DataTemplateKey de la sonde d'implicite,
+    /// TemplateImpliciteExiste — Warning 9 x2 380 du run
+    /// 97c6278 : la sonde passait par TryFindResource, un
+    /// Warning 9 par clé manquée). Portées sondées dans
+    /// l'ordre de FindResource pour l'arbre : ressources de
+    /// l'élément, ressources de son Style (et des BasedOn,
+    /// bornés), parents logiques et parents de template,
+    /// puis ressources d'application. Contains sur
+    /// ResourceDictionary ne trace jamais ; la réalisation
+    /// d'une ressource différée qui lève rend null. Ne lève
+    /// jamais.
+    /// </summary>
+    // Contains récursif sur les dictionnaires fusionnés
+    // (templates implicites posés en App.xaml via
+    // MergedDictionaries) : Contains d'un ResourceDictionary
+    // ne descend pas dans ses fusionnés, FindResource si.
+    private static object? ChercherDansDictionnaire(ResourceDictionary dictionnaire, object cle, int profondeur)
+    {
+        if (dictionnaire.Contains(cle))
+            return dictionnaire[cle];
+        if (profondeur >= 20) return null;
+        foreach (ResourceDictionary fusionne in dictionnaire.MergedDictionaries)
+        {
+            object? trouve = ChercherDansDictionnaire(fusionne, cle, profondeur + 1);
+            if (trouve != null) return trouve;
+        }
+        return null;
+    }
+
+    internal static object? ChercherSansTrace(FrameworkElement depart, object cle)
     {
         try
         {
@@ -3326,14 +3875,28 @@ internal static class RessourceTraceHelper
             {
                 if (noeud is FrameworkElement element)
                 {
-                    if (element.Resources.Contains(cle))
-                        return element.Resources[cle];
+                    if (ChercherDansDictionnaire(element.Resources, cle, 0) is { } trouveElement)
+                        return trouveElement;
+                    Style? style = element.Style;
+                    for (int profondeur = 0; style != null && profondeur < 20; profondeur++)
+                    {
+                        if (ChercherDansDictionnaire(style.Resources, cle, 0) is { } trouveStyle)
+                            return trouveStyle;
+                        style = style.BasedOn;
+                    }
                     noeud = LogicalTreeHelper.GetParent(element) ?? element.TemplatedParent;
                 }
                 else if (noeud is FrameworkContentElement contenu)
                 {
-                    if (contenu.Resources.Contains(cle))
-                        return contenu.Resources[cle];
+                    if (ChercherDansDictionnaire(contenu.Resources, cle, 0) is { } trouveContenu)
+                        return trouveContenu;
+                    Style? style = contenu.Style;
+                    for (int profondeur = 0; style != null && profondeur < 20; profondeur++)
+                    {
+                        if (ChercherDansDictionnaire(style.Resources, cle, 0) is { } trouveStyle)
+                            return trouveStyle;
+                        style = style.BasedOn;
+                    }
                     noeud = LogicalTreeHelper.GetParent(contenu);
                 }
                 else
@@ -3342,8 +3905,8 @@ internal static class RessourceTraceHelper
                 }
             }
             Application? app = Application.Current;
-            if (app != null && app.Resources.Contains(cle))
-                return app.Resources[cle];
+            if (app != null)
+                return ChercherDansDictionnaire(app.Resources, cle, 0);
         }
         catch
         {

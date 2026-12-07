@@ -60,6 +60,10 @@ public class PasswordBoxCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(PasswordBoxCustom),
             new FrameworkPropertyMetadata(typeof(PasswordBoxCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(PasswordBoxCustom));
     }
 
     #region Dependency Properties
@@ -100,7 +104,7 @@ public class PasswordBoxCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »). "Mot de passe").
@@ -139,7 +143,7 @@ public class PasswordBoxCustom : Control
             typeof(Brush),
             typeof(PasswordBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Caractère affiché à la place de chaque lettre. Défaut : • (rond plein).
@@ -251,7 +255,7 @@ public class PasswordBoxCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -259,7 +263,7 @@ public class PasswordBoxCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -267,7 +271,7 @@ public class PasswordBoxCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(PasswordBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

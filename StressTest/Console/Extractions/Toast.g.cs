@@ -1,6 +1,6 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ToastCustom.cs:1322 le 2026-12-06 — adaptations : verbatim sauf visibilité (écart entre toasts empilés, v57).
-// Extrait de ToastCustom.cs:1431 le 2026-12-06 — adaptations : corps de Reempiler : la file (Panel, coin) verrouillée devient la liste de (hauteur, ouvert) en paramètre, _decalageEmpilement devient le tableau retourné, ApplyPosition/MettreAJourPositionHote (application visuelle) sont retirés, HauteurToast(toast) devient la hauteur fournie. Le cumul est inchangé : chaque toast reçoit la somme des hauteurs des toasts ouverts précédents + EcartEmpilement chacun (v57).
+// Extrait de ToastCustom.cs:1326 le 2026-12-06 — adaptations : verbatim sauf visibilité (écart entre toasts empilés, v57).
+// Extrait de ToastCustom.cs:1435 le 2026-12-06 — adaptations : corps de Reempiler : la file (Panel, coin) verrouillée devient la liste de (hauteur, ouvert) en paramètre, _decalageEmpilement devient le tableau retourné, ApplyPosition/MettreAJourPositionHote (application visuelle) sont retirés, HauteurToast(toast) devient la hauteur fournie. Le cumul est inchangé : chaque toast reçoit la somme des hauteurs des toasts ouverts précédents + EcartEmpilement chacun (v57).
 
 #nullable enable
 

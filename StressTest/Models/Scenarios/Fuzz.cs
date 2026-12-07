@@ -341,6 +341,47 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
         int totalPoses = 0;
         ctx.Journal($"FUZZ-01 : graine de base {FuzzAide.GraineBase} (+ index du contrôle)");
 
+        // Filet inter-thread (triage run 97c6278) : le crash
+        // d'origine — pinceau d'arrière-plan posé sur
+        // CardCustom, exception au rendu MediaContext
+        // (EnsureConsistentDispatchers), run arrêté. La
+        // coercition DP doit transférer à la pose : valeur
+        // effective = copie gelée, original non gelé, aucun
+        // throw au layout ni au rendu pompé. Un pinceau du
+        // thread courant passe tel quel (référence).
+        {
+            var carte = new CardCustom { Width = 300, Height = 120, Title = "Inter-thread" };
+            ctx.Zone.Children.Add(carte);
+            await ctx.PomperAsync();
+            Brush hostile = PinceauHostile.Creer();
+            string? f1 = FuzzAide.Poser(carte, CardCustom.HeaderBackgroundProperty, hostile,
+                "CardCustom.HeaderBackground inter-thread", refus);
+            if (f1 != null) fautes.Add(f1);
+            Brush? effectif = carte.HeaderBackground;
+            if (effectif == null || ReferenceEquals(effectif, hostile) || !effectif.IsFrozen)
+                fautes.Add($"CardCustom.HeaderBackground : effectif {(effectif == null ? "null" : ReferenceEquals(effectif, hostile) ? "original hostile" : "non gelé")} — copie gelée attendue");
+            if (hostile.IsFrozen)
+                fautes.Add("Pinceau hostile gelé par la pose : GetAsFrozen ne doit pas geler l'original");
+            // DP héritée Background : même transfert.
+            Brush hostile2 = PinceauHostile.Creer();
+            string? f2 = FuzzAide.Poser(carte, Control.BackgroundProperty, hostile2,
+                "CardCustom.Background (héritée) inter-thread", refus);
+            if (f2 != null) fautes.Add(f2);
+            if (carte.Background == null || ReferenceEquals(carte.Background, hostile2) || !carte.Background.IsFrozen)
+                fautes.Add("CardCustom.Background héritée : copie gelée attendue après pose inter-thread");
+            string? fl = FuzzAide.Layout(carte, "CardCustom layout après poses inter-thread");
+            if (fl != null) fautes.Add(fl);
+            await ctx.PomperAsync(); // rendu MediaContext : le point de crash d'origine
+            // Thread courant : référence préservée (mutation reflétée).
+            var local = new SolidColorBrush(Colors.Green);
+            carte.HeaderBackground = local;
+            if (!ReferenceEquals(carte.HeaderBackground, local))
+                fautes.Add("CardCustom.HeaderBackground : pinceau du thread courant remplacé (référence attendue)");
+            ctx.Zone.Children.Remove(carte);
+            await ctx.PomperAsync();
+            ctx.Journal("FUZZ-01 : filet inter-thread exercé (CardCustom HeaderBackground + Background héritée).");
+        }
+
         for (int ci = 0; ci < Fabriques.Length; ci++)
         {
             ctx.Annulation.ThrowIfCancellationRequested();

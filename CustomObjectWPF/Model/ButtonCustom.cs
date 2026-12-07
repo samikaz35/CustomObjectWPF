@@ -54,6 +54,10 @@ public class ButtonCustom : Controls.Button
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ButtonCustom),
             new FrameworkPropertyMetadata(typeof(ButtonCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ButtonCustom));
         // B4 (audit 2026-12-05) : IsLoading désactive réellement
         // le bouton (coercition IsEnabled ci-dessous), pas
         // seulement OnClick — un Invoke UIA ou un raccourci
@@ -167,7 +171,7 @@ public class ButtonCustom : Controls.Button
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -175,7 +179,7 @@ public class ButtonCustom : Controls.Button
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -183,7 +187,7 @@ public class ButtonCustom : Controls.Button
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -238,7 +242,7 @@ public class ButtonCustom : Controls.Button
             nameof(HoverBackground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance PressedBackground.</summary>
     public static readonly DependencyProperty PressedBackgroundProperty =
@@ -246,7 +250,7 @@ public class ButtonCustom : Controls.Button
             nameof(PressedBackground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// État « sélectionné » du bouton (nouveau v56) : pour les
@@ -290,7 +294,7 @@ public class ButtonCustom : Controls.Button
             nameof(SelectedBackground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte quand IsSelected est vrai. null (défaut)
@@ -303,7 +307,7 @@ public class ButtonCustom : Controls.Button
             nameof(SelectedForeground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnSelectedForegroundChanged));
+            new PropertyMetadata(null, OnSelectedForegroundChanged, FreezableHelper.Coercer));
 
     private static void OnSelectedForegroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -319,7 +323,7 @@ public class ButtonCustom : Controls.Button
             nameof(SelectedBorderBrush),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     // FIX (2026-11-08) : « bouton toujours pressé » suivi par nous-mêmes.
     // ButtonBase.IsPressed n'est PAS « bouton de souris enfoncé » : WPF le
@@ -405,7 +409,7 @@ public class ButtonCustom : Controls.Button
             nameof(IconColor),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnIconColorChanged));
+            new PropertyMetadata(null, OnIconColorChanged, FreezableHelper.Coercer));
 
     /// <summary>Couleur de l'icône (teinte).</summary>
     [Category("Apparence")]
@@ -467,7 +471,7 @@ public class ButtonCustom : Controls.Button
             nameof(LoadingColor),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>Couleur de l'arc de chargement (le « logo » qui tourne quand IsLoading est vrai).</summary>
     [Category("Apparence")]
@@ -1383,7 +1387,11 @@ public class ButtonCustomAutomationPeer : ButtonAutomationPeer
         // lève faisait échouer GetChildrenCore, donc
         // UpdateSubtree à chaque layout. Repli gardé enfant
         // par enfant (audit UIA, équipe B).
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

@@ -49,6 +49,10 @@ public class CardCustom : ContentControl
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(CardCustom),
             new FrameworkPropertyMetadata(typeof(CardCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(CardCustom));
     }
 
     #region Dependency Properties
@@ -90,7 +94,7 @@ public class CardCustom : ContentControl
             nameof(HeaderBackground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>Lueur autour de la carte.</summary>
     [Category("Apparence")]
@@ -153,7 +157,7 @@ public class CardCustom : ContentControl
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -161,7 +165,7 @@ public class CardCustom : ContentControl
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -169,7 +173,7 @@ public class CardCustom : ContentControl
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -326,7 +330,7 @@ public class CardCustom : ContentControl
             nameof(TitleForeground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance TitleFontSize.</summary>
     public static readonly DependencyProperty TitleFontSizeProperty =
@@ -668,7 +672,11 @@ public class CardCustomAutomationPeer : FrameworkElementAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Controle); }
     }
 }

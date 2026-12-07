@@ -2354,3 +2354,68 @@ registre résilient (2026-12-06, journaux 17:55 et 18:24) :
   inchangée, aucun nouveau DP/événement/propriété (772 DP,
   777 propriétés, 50 événements, 626 cartes). Rapport
   StressTest régénéré (ATTENDUS DEM-01..03).
+
+Triage run 97c6278 (journal 2026-12-06 18:37, 3 equipes) :
+- UIA-11/15 : le catch de pre-insertion du proxy hostile ne
+  partait jamais (la base reussissait a _count == 0) ; le
+  StaticWrap interne de ResetChildrenCache hachait l'item.
+  Sonde HashHostile + pre-insertion des la creation du peer
+  (3 peers d'items), stockage reconstruit en identite,
+  GroupeItemGardeAutomationPeer substitue au peer natif
+  (GetChildrenCore natif hachait dans un stockage local).
+- UIA-12 : la marche de base promouvait le peer de pastille
+  en enfant direct (Grid/Border sans peer) malgre ses flags
+  Raw-only ; SansPastillesBadge sur tous les retours de
+  marche des peers hotes, ItemStatus reste le porteur.
+- UIA-13 : cache d'enfants du peer ComboBox non invalide
+  apres retrait (liste fermee) ; invalidation paresseuse
+  aux points de _versionCacheUIA.
+- UIA-06 : SourcePossiblementPerimee restait vrai sur
+  source non observable -> reconstruction des segments a
+  chaque pose ; borne !IsLoaded (parite Selector).
+- Warning 9 x2380 : TemplateImpliciteExiste sondait
+  interfaces + bases par TryFindResource ; le natif sonde
+  type + bases, arret avant Object, en silence. Sonde
+  alignee (ChercherSansTrace, boucle d'interfaces retiree),
+  VAL-62 bloc 16c reecrit contre temoin natif.
+- Data Error 4 : ApplyTemplate hors arbre (RecyclableWrapper)
+  evaluait le binding FindAncestor sans ancetre ; bindings
+  du style de ligne en Source = this, plus d'ApplyTemplate
+  detache, VAL-62 bloc 17.
+- VIE-01/11/13 : retenteur nomme = AddValueChanged sans
+  RemoveValueChanged dans TexteAfficheGarde (le tracker du
+  descripteur cle fort sur le composant) ; abonnements
+  descripteurs bornes Loaded/Unloaded (presentateur +
+  onglet). Le theme et l'horloge spinner etaient des
+  leurres.
+- VIE-04 : retention cadre (emplacement unique souris/
+  infobulle), librairie propre prouvee ; protocole du
+  filet aligne sur VIE-01 + temoin natif.
+- VIE-16 : SelectedIndex pose detache avale par la
+  coercition (effectif inchange, aucun callback) ; pose en
+  cours consommee par RebuildItems, derniere pose gagne
+  (parite Selector) ; RequestItem ComboBox resynchronise.
+- VIE-15 : InsertContainer dans le UpdateLayout differe
+  d'InitializeViewport apres Refresh d'ouverture ; layout
+  synchrone avant defilement, bornage d'offset, molette
+  popup consommee au bout ; compteur d'exceptions
+  Dispatcher exige a 0 dans le filet.
+- REG/DEM-03 : GetTypes rend aussi les imbriques sur
+  .NET moderne (fixtures visibles au registre reel) et le
+  throw synchrone de ScenarioTypeCasse echappait a la
+  classification ; registre = types de premier niveau,
+  CapturerTache dans le runner, REG-xx en Anomalie.
+- FUZZ-01 : Freezable inter-thread pose par SetValue
+  atteignait le rendu (RenderClose) ; coercition de
+  transfert sur les 290 DP Freezable + DP heritees dans
+  les 31 constructeurs statiques ; verificateur etape 11.
+  Comportement : relecture = copie gelee (avant : crash).
+- AK-01 : assertion du scenario fautive (AccessText.Text
+  rend la valeur brute) ; filet reecrit (AccessKey parsee,
+  activation reelle Alt+lettre) ; RecognizesAccessKey
+  ajoute aux listes de suggestions et segments.
+- CUL-01 : le parse etait juste, la coercition bornait a
+  Maximum=100 (scenario) ; normalisation v2 (separateurs
+  arabes, marques bidi, minus final, persan).
+- Compteurs : 302 scenarios, console 348/348, verificateur
+  VERT 11 etapes. Aucune API publique ajoutee.

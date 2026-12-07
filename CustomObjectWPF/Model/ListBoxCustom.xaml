@@ -36,7 +36,7 @@
          d'item, triggers survol/sélection, pastilles d'item)
          reste construit en code (BuildItemContainerStyle) :
          ses liaisons visent les propriétés du ListBoxCustom
-         par FindAncestor (ItemCornerRadius,
+         par Source directe (ItemCornerRadius,
          SelectedItemBackground..., ItemHoverBackground avec
          retombée codée en dur) — pas des TemplateBinding purs
          du ListBoxItem — et son ItemContainerStyle posé en

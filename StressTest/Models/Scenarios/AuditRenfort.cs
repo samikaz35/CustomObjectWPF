@@ -805,7 +805,7 @@ public sealed class ValTracesDataPropres : ScenarioBase
 {
     public override string Id => "VAL-62";
     public override string Groupe => "Valeurs extrêmes";
-    public override string Titre => "Traces Data : zéro Error 5/25/26 et Warning 40 sur les chemins gardés";
+    public override string Titre => "Traces Data : zéro Error 4/5/25/26 et Warning 40 sur les chemins gardés";
     public override string Controle => "ListBoxCustom";
     public override string Description =>
         "Écouteur Trace sur la source DataBinding : ListBox avec ItemTemplate consommateur, " +
@@ -823,8 +823,14 @@ public sealed class ValTracesDataPropres : ScenarioBase
         "Bloc 16 (audit partie B, 2026-12-06) : Warning 9 ResourceDictionary — zéro " +
         "TagPillStyle/TagRemoveButtonTemplate (pastilles TagBox) et zéro " +
         "ScrollBarThumbTemplate/ScrollBarPageButtonStyle (filet barre ScrollViewer, " +
-        "template consommateur sans pastille) ; DataTemplateKey borné en parité native " +
-        "(ListBox natif témoin) et template implicite d'interface toujours honoré.";
+        "template consommateur sans pastille) ; DataTemplateKey : zéro Warning 9 " +
+        "(sonde Contains sans trace, périmètre natif type + types de base, ListBox " +
+        "natif témoin à zéro aussi) et parité de rendu sur template implicite " +
+        "d'interface (le natif ne sonde pas les interfaces). " +
+        "Bloc 17 (triage run 97c6278) : zéro Data Error 4 — conteneur préparé " +
+        "hors arbre (RecyclableWrapper natif via AutomationId d'un item non " +
+        "réalisé, recyclage par défilement) : le binding ItemCornerRadius en " +
+        "Source directe évalue sans ancêtre sans tracer.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
@@ -836,7 +842,7 @@ public sealed class ValTracesDataPropres : ScenarioBase
             System.Diagnostics.TraceEventCache? eventCache, string source,
             System.Diagnostics.TraceEventType eventType, int id, string? message)
         {
-            if (id is 5 or 25 or 26 or 40)
+            if (id is 4 or 5 or 25 or 26 or 40)
                 Erreurs.Add($"{id}:{message}");
         }
 
@@ -874,6 +880,14 @@ public sealed class ValTracesDataPropres : ScenarioBase
     private sealed class MarqueAudit : IMarqueAudit
     {
         public string Nom { get; init; } = "";
+    }
+
+    // Item du bloc 17 (pastilles d'item + recyclage).
+    private sealed class ConversationBadgeAudit
+    {
+        public ConversationBadgeAudit(string nom, string? badge) { Nom = nom; Badge = badge; }
+        public string Nom { get; }
+        public string? Badge { get; }
     }
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1468,15 +1482,20 @@ public sealed class ValTracesDataPropres : ScenarioBase
             VerifierSansWarning9("ScrollViewer filet barre", "ScrollBarThumbTemplate", "ScrollBarPageButtonStyle");
             VerifierSansTrace("ScrollViewer filet barre");
 
-            // 16c) DataTemplateKey : parité native bornée.
-            // Le sélecteur gardé marche types de base +
-            // interfaces (comme la recherche implicite
-            // native) : chaque échec trace un Warning 9 par
-            // conteneur réalisé. Filet : le gardé ne dépasse
-            // pas le natif de plus d'une marche par conteneur
-            // (12 clés max pour string : 1 base + 9
-            // interfaces + marge), et le template implicite
-            // d'interface reste honoré.
+            // 16c) DataTemplateKey : zéro Warning 9
+            // (triage run 97c6278). La sonde d'implicite du
+            // sélecteur gardé remontait types de base ET
+            // interfaces par TryFindResource : un Warning 9
+            // par clé manquée (x2 380 sur items string dans
+            // la sortie VS du run). Le natif
+            // (ContentPresenter.DefaultSelector ->
+            // FindTemplateResourceInternal, sources WPF)
+            // sonde le type concret puis ses types de base
+            // (arrêt avant object), par indexeur de
+            // dictionnaire, en silence — et ne sonde jamais
+            // les interfaces. Sonde alignée : Contains sans
+            // trace, même périmètre. Témoin natif à zéro
+            // aussi (preuve du périmètre silencieux natif).
             int CompterW9Cles() => ecouteurRessources.Messages.Count(m => m.Contains("DataTemplateKey"));
             int w9AvantNatif = CompterW9Cles();
             var listeNative = new ListBox
@@ -1507,18 +1526,54 @@ public sealed class ValTracesDataPropres : ScenarioBase
             int conteneursGardes = ValAide.TrouverTous<ListBoxItem>(listeGardee).Count;
             ctx.Journal($"DataTemplateKey Warning 9 : natif {w9Natif}, gardé {w9Garde} pour {conteneursGardes} conteneur(s) réalisé(s)");
             ctx.Verifier(conteneursGardes > 0, "DataTemplateKey bloc 16 : aucun conteneur gardé réalisé");
-            ctx.Verifier(w9Garde <= w9Natif + 12 * conteneursGardes,
-                $"DataTemplateKey : gardé {w9Garde} Warning 9 contre natif {w9Natif} (+12 x {conteneursGardes} conteneurs) — marche implicite répétée par item ?");
-            VerifierSansTrace("DataTemplateKey parité");
+            ctx.VerifierEgal(0, w9Natif,
+                "DataTemplateKey : le ListBox natif témoin trace des Warning 9 (périmètre natif à re-prouver)");
+            ctx.VerifierEgal(0, w9Garde,
+                "DataTemplateKey : la sonde gardée trace encore des Warning 9 (TryFindResource résiduel ?)");
+            // Items à interfaces multiples (string en a 9) :
+            // zéro trace aussi sur un type consommateur à
+            // interfaces, et rendu du texte gardé intact.
+            var listeInterfaces = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                ItemsSource = new List<object> { new MarqueAudit { Nom = "iface" } },
+            };
+            ctx.Zone.Children.Add(listeInterfaces);
+            await ctx.PomperAsync();
+            listeInterfaces.Measure(new Size(300, 120));
+            listeInterfaces.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(0, CompterW9Cles() - w9AvantGarde - w9Garde,
+                "DataTemplateKey : Warning 9 sur item à interfaces (marche d'interfaces résiduelle ?)");
+            VerifierSansTrace("DataTemplateKey zéro Warning 9");
 
-            // Template implicite d'interface honoré (la
-            // marche d'interfaces du sélecteur gardé).
+            // Template implicite d'interface : parité native
+            // (le présentateur natif ne sonde pas les
+            // interfaces — FindTemplateResourceInternal ne
+            // construit que les clés type + types de base).
+            // Même ressource posée, même item : le rendu
+            // gardé doit égaler le rendu natif, quel qu'il
+            // soit (template honoré des deux côtés ou texte
+            // par défaut des deux côtés).
             var texteMarque = new FrameworkElementFactory(typeof(TextBlock));
             texteMarque.SetBinding(TextBlock.TextProperty,
                 new System.Windows.Data.Binding("Nom") { StringFormat = "I:{0}" });
             var modeleMarque = new DataTemplate(typeof(IMarqueAudit)) { VisualTree = texteMarque };
             modeleMarque.Seal();
             ctx.Zone.Resources[new DataTemplateKey(typeof(IMarqueAudit))] = modeleMarque;
+            var listeMarqueNative = new ListBox
+            {
+                Width = 300,
+                Height = 120,
+                ItemsSource = new List<object> { new MarqueAudit { Nom = "iface" } },
+            };
+            ctx.Zone.Children.Add(listeMarqueNative);
+            await ctx.PomperAsync();
+            listeMarqueNative.Measure(new Size(300, 120));
+            listeMarqueNative.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            List<string> textesMarqueNative = ValAide.TrouverTous<TextBlock>(listeMarqueNative).Select(x => x.Text).ToList();
             var listeMarque = new ListBoxCustom
             {
                 Width = 300,
@@ -1531,9 +1586,79 @@ public sealed class ValTracesDataPropres : ScenarioBase
             listeMarque.Arrange(new Rect(0, 0, 300, 120));
             await ctx.PomperAsync();
             List<string> textesMarque = ValAide.TrouverTous<TextBlock>(listeMarque).Select(x => x.Text).ToList();
-            ctx.Verifier(textesMarque.Contains("I:iface"),
-                $"Template implicite d'interface : textes [{string.Join(" | ", textesMarque)}], attendu I:iface (marche d'interfaces cassée ?)");
+            ctx.Journal($"Template implicite d'interface : natif [{string.Join(" | ", textesMarqueNative)}], gardé [{string.Join(" | ", textesMarque)}]");
+            ctx.Verifier(textesMarqueNative.Count > 0 && textesMarque.SequenceEqual(textesMarqueNative),
+                $"Template implicite d'interface : parité native rompue, natif [{string.Join(" | ", textesMarqueNative)}], gardé [{string.Join(" | ", textesMarque)}]");
             VerifierSansTrace("Template implicite interface");
+            VerifierSansWarning9("Template implicite interface", "DataTemplateKey");
+
+            // 17) Data Error 4 (triage run 97c6278) : le
+            // binding ItemCornerRadius du template de ligne
+            // en FindAncestor ListBoxCustom traçait
+            // « Cannot find source » quand un conteneur était
+            // préparé hors arbre. Deux chemins prouvés :
+            // (a) le RecyclableWrapper natif (lecture
+            // AutomationId d'un item non réalisé ->
+            // GetAutomationIdCore de base -> conteneur créé
+            // détaché -> PrepareContainerForItem -> notre
+            // ApplyTemplate de pastille instanciait le
+            // template de ligne hors arbre) ; (b) le
+            // recyclage par défilement (conteneurs préparés
+            // avant insertion au panneau). Correctif :
+            // binding en Source directe + pas d'ApplyTemplate
+            // sur conteneur détaché. Zéro Error 4 (le
+            // écouteur capture maintenant l'id 4) et
+            // pastilles d'item toujours rendues.
+            var listeRecyclage = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                DisplayMemberPath = "Nom",
+                ItemBadgeTextPath = "Badge",
+                ItemCornerRadius = new CornerRadius(6),
+            };
+            var itemsRecyclage = new System.Collections.ObjectModel.ObservableCollection<ConversationBadgeAudit>();
+            for (int i = 0; i < 60; i++) itemsRecyclage.Add(new ConversationBadgeAudit($"item-{i}", i % 3 == 0 ? "1" : null));
+            listeRecyclage.ItemsSource = itemsRecyclage;
+            ctx.Zone.Children.Add(listeRecyclage);
+            await ctx.PomperAsync();
+            listeRecyclage.Measure(new Size(300, 120));
+            listeRecyclage.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            // (a) AutomationId d'un item non réalisé par le
+            // chemin client réel (FindItemByProperty par nom
+            // vide -> provider -> GetPropertyValue).
+            AutomationPeer peerRecyclage = UiaAide.PeerDe(listeRecyclage);
+            var conteneurItems = peerRecyclage.GetPattern(PatternInterface.ItemContainer) as IItemContainerProvider
+                ?? throw new AnomalieException("Bloc 17 : ItemContainer absent sur ListBoxCustom");
+            IRawElementProviderSimple? fournisseurLointain = conteneurItems.FindItemByProperty(null,
+                System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id, "item-55");
+            ctx.Verifier(fournisseurLointain != null, "Bloc 17 : item-55 introuvable par FindItemByProperty");
+            _ = fournisseurLointain!.GetPropertyValue(
+                System.Windows.Automation.AutomationElementIdentifiers.AutomationIdProperty.Id);
+            await ctx.PomperAsync();
+            // (b) Recyclage : saut de sélection + défilement
+            // (conteneurs recyclés, préparés hors arbre).
+            listeRecyclage.SelectedIndex = 55;
+            await ctx.PomperAsync();
+            listeRecyclage.ScrollIntoView(itemsRecyclage[55]);
+            await ctx.PomperAsync();
+            listeRecyclage.SelectedIndex = 2;
+            await ctx.PomperAsync();
+            listeRecyclage.ScrollIntoView(itemsRecyclage[2]);
+            await ctx.PomperAsync();
+            // Pastilles d'item rendues après recyclage (le
+            // garde détaché ne doit pas les perdre : filet
+            // Loaded de PrepareContainerForItemOverride).
+            listeRecyclage.SelectedIndex = 0;
+            await ctx.PomperAsync();
+            listeRecyclage.ScrollIntoView(itemsRecyclage[0]);
+            await ctx.PomperAsync();
+            List<string> textesPastilles = ValAide.TrouverTous<TextBlock>(listeRecyclage).Select(x => x.Text).ToList();
+            ctx.Verifier(textesPastilles.Contains("1"),
+                $"Bloc 17 : pastille d'item absente après recyclage, textes [{string.Join(" | ", textesPastilles.Take(8))}]");
+            VerifierSansTrace("Bloc 17 recyclage + RecyclableWrapper");
+            VerifierSansWarning9("Bloc 17", "DataTemplateKey");
         }
         finally
         {

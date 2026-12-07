@@ -150,6 +150,10 @@ public class ToastCustom : Control
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ToastCustom),
             new FrameworkPropertyMetadata(typeof(ToastCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ToastCustom));
         // VIE-14 (renfort 2026-12-05) : adoption de la Margin
         // consommateur par coercition. Une pose consommateur
         // égale à la valeur effective (Margin = 0 pendant que
@@ -430,7 +434,7 @@ public class ToastCustom : Control
             nameof(TitleForeground),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte. Défaut : null = Foreground (noir par
@@ -441,7 +445,7 @@ public class ToastCustom : Control
             nameof(MessageForeground),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la barre qui se vide. Défaut : null = Foreground
@@ -454,7 +458,7 @@ public class ToastCustom : Control
             nameof(ProgressBarBrush),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Hauteur de la barre qui se vide, en px. Défaut : 4.
@@ -476,7 +480,7 @@ public class ToastCustom : Control
             nameof(ProgressTrackBrush),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnProgressTrackBrushChanged));
+            new PropertyMetadata(null, OnProgressTrackBrushChanged, FreezableHelper.Coercer));
 
     // Audit 2026-12-05 (T12) : hauteur de barre toujours finie
     // >= 0 (NaN effondrait la piste en Auto, négatif échouait
@@ -589,7 +593,7 @@ public class ToastCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille de badge. Défaut : null =
@@ -600,7 +604,7 @@ public class ToastCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -608,7 +612,7 @@ public class ToastCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

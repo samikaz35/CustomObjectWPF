@@ -36,7 +36,7 @@ namespace CustomObjectWPF.Model;
 /// sont le contrat du template (voir [TemplatePart] ci-dessous).
 /// Le style des lignes (ItemContainerStyle) reste construit en
 /// code : ses liaisons visent les propriétés de cette liste par
-/// FindAncestor, pas des TemplateBinding du ListBoxItem.
+/// Source directe, pas des TemplateBinding du ListBoxItem.
 /// </summary>
 [TemplatePart(Name = "PART_ListBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
@@ -57,6 +57,10 @@ public class ListBoxCustom : Controls.ListBox
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ListBoxCustom),
             new FrameworkPropertyMetadata(typeof(ListBoxCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ListBoxCustom));
 
         // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
         // le mécanisme natif (ItemsControl.UpdateDisplayMember-
@@ -214,7 +218,7 @@ public class ListBoxCustom : Controls.ListBox
             typeof(Brush),
             typeof(ListBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de l'item sélectionné.
@@ -224,7 +228,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(SelectedItemForeground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure de l'item sélectionné.
@@ -235,7 +239,7 @@ public class ListBoxCustom : Controls.ListBox
             typeof(Brush),
             typeof(ListBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte affiché au centre de la liste quand elle est vide (ex. « Aucun élément »). :
@@ -272,7 +276,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la piste de la scrollbar. Défaut : gris très clair
@@ -283,7 +287,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar au survol. Défaut :
@@ -294,7 +298,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar pendant le drag.
@@ -306,7 +310,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Largeur de la scrollbar, en px. Défaut : 12 (voir
@@ -396,7 +400,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond des flèches de la scrollbar de la liste déroulée quand
@@ -408,7 +412,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar de la liste
@@ -420,7 +424,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// L'arbitrage molette maison de la liste est-il actif ?
@@ -497,7 +501,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, OnBadgeBackgroundChanged));
+            new PropertyMetadata(null, OnBadgeBackgroundChanged, FreezableHelper.Coercer));
 
     private static void OnBadgeBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -513,7 +517,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, OnBadgeForegroundChanged));
+            new PropertyMetadata(null, OnBadgeForegroundChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -521,7 +525,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, OnBadgeBorderBrushChanged));
+            new PropertyMetadata(null, OnBadgeBorderBrushChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -638,7 +642,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ItemHoverBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     // Retombée du survol (le #E5F1FB codé en dur avant la v58).
     // Gelée : partagée par tous les triggers de ligne.
@@ -1109,8 +1113,11 @@ public class ListBoxCustom : Controls.ListBox
     /// <summary>ClearContainerForItemOverride(DependencyObject, object).</summary>
     protected override void ClearContainerForItemOverride(DependencyObject element, object item)
     {
+        // Marche visuelle sans ApplyTemplate : au recyclage
+        // le conteneur peut déjà être détaché, et la pastille
+        // n'existe que si le template a été appliqué.
         if (element is ListBoxItem conteneur &&
-            TrouverBadgeItem(conteneur, creer: false) is Border badge)
+            TrouverBadgeItemSansTemplate(conteneur) is Border badge)
         {
             BindingOperations.ClearBinding(badge, ItemBadgeTextInternalProperty);
             AppliquerBadgeItem(badge, null);
@@ -1672,8 +1679,31 @@ public class ListBoxCustom : Controls.ListBox
     // planter (documenté sur ItemBadgeTextPath).
     private Border? TrouverBadgeItem(ListBoxItem conteneur, bool creer)
     {
-        conteneur.ApplyTemplate();
-        if (TrouverItemRoot(conteneur) is not Grid grille) return null;
+        // Pas d'ApplyTemplate sur un conteneur détaché
+        // (Data Error 4, run 97c6278) : PrepareContainerForItem
+        // tourne avant l'insertion au panneau (générateur),
+        // et le conteneur du RecyclableWrapper natif ne
+        // rejoint jamais l'arbre — instancier le template de
+        // ligne hors arbre faisait évaluer ses bindings sans
+        // ancêtre. Le natif n'applique le template qu'au
+        // Measure, dans l'arbre ; on fait pareil : grille
+        // introuvable + conteneur non connecté = null, et le
+        // filet Loaded de PrepareContainerForItemOverride
+        // crée la pastille à la connexion.
+        Grid? grille = TrouverItemRoot(conteneur);
+        if (grille == null)
+        {
+            bool connecte = conteneur.IsLoaded;
+            if (!connecte)
+            {
+                try { connecte = VisualTreeHelper.GetParent(conteneur) != null; }
+                catch { connecte = false; }
+            }
+            if (!connecte) return null;
+            conteneur.ApplyTemplate();
+            grille = TrouverItemRoot(conteneur);
+            if (grille == null) return null;
+        }
         foreach (UIElement enfant in grille.Children)
         {
             if (enfant is Border b && ReferenceEquals(b.Tag, MarqueurBadgeItem)) return b;
@@ -1890,16 +1920,26 @@ public class ListBoxCustom : Controls.ListBox
 
     #region Helpers
 
-    // Binding vers une propriété du ListBoxCustom qui contient la ligne.
-    // (Dans le template d'une ligne, TemplatedParent = la ligne elle-même,
-    // pas la liste : il faut remonter d'un cran avec FindAncestor.)
-    private static WPF.Data.Binding AncestorBinding(string path)
+    // Binding vers une propriété de CE ListBoxCustom, par
+    // Source directe. (Dans le template d'une ligne,
+    // TemplatedParent = la ligne elle-même, pas la liste.)
+    // L'ancien FindAncestor traçait un Data Error 4
+    // « Cannot find source » chaque fois qu'un conteneur
+    // était préparé hors arbre — conteneur du
+    // RecyclableWrapper natif (lecture AutomationId d'un
+    // item non réalisé) ou PrepareContainerForItem avant
+    // insertion au panneau : ApplyTemplate y instancie le
+    // template de ligne et le binding ItemCornerRadius
+    // évalue sans ancêtre (run 97c6278, Data Error 4 x1).
+    // Source = this évalue proprement détaché comme
+    // connecté (même mécanisme que les listes de
+    // suggestions dans les Popup, ComboBox/SearchBox) :
+    // le style de ligne est construit par instance dans le
+    // constructeur et ne sert que les conteneurs de cette
+    // liste.
+    private WPF.Data.Binding AncestorBinding(string path)
     {
-        return new WPF.Data.Binding(path)
-        {
-            RelativeSource = new WPF.Data.RelativeSource(
-                WPF.Data.RelativeSourceMode.FindAncestor, typeof(ListBoxCustom), 1)
-        };
+        return new WPF.Data.Binding(path) { Source = this };
     }
 
     #endregion
@@ -1915,7 +1955,7 @@ public class ListBoxCustom : Controls.ListBox
     // ses liaisons ne sont pas des TemplateBinding purs du
     // ListBoxItem — CornerRadius, couleurs de sélection et
     // fond de survol lisent les propriétés du ListBoxCustom
-    // par FindAncestor (AncestorBinding), et le survol combine
+    // par Source directe (AncestorBinding), et le survol combine
     // ItemHoverBackground avec une retombée gelée codée en dur
     // (MultiBinding, Source = pinceau). Le convertir en XAML
     // déplacerait en plus ItemContainerStyle d'une valeur
@@ -1930,7 +1970,7 @@ public class ListBoxCustom : Controls.ListBox
 
     #region Style des lignes (items)
 
-    private static Style BuildItemContainerStyle()
+    private Style BuildItemContainerStyle()
     {
         WPF.Data.RelativeSource templatedParent =
             new(WPF.Data.RelativeSourceMode.TemplatedParent);
@@ -2223,6 +2263,13 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // rend faux) ; sans _parent/_hwnd, ProviderFromPeer
             // rend null via ValidateConnected (UIA-11/15).
             UiaHelper.ConnecterPeerItem(parReference, this);
+            // Pré-insertion avant tout StaticWrap natif
+            // (UIA-11/15, run 97c6278) : un peer déjà créé
+            // pour un item hostile peut ne pas encore avoir
+            // de proxy pré-inséré (créé par la base, qui
+            // réussit sans hacher) — le prochain
+            // ResetChildrenCache le hacherait.
+            UiaHelper.PreinsererProxySiHashHostile(this, parReference, ProviderFromPeer);
             return parReference;
         }
         try
@@ -2235,8 +2282,19 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // item non réalisé disparaissait de
             // GetChildrenCore.
             if (peerBase != null)
+            {
                 _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
                     new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
+                // La base réussit pour un item dont GetHashCode
+                // lève (lectures sans hachage à _count == 0,
+                // EqualsEx court-circuité par référence) : le
+                // catch ne partait jamais et le StaticWrap
+                // interne d'UpdateChildrenInternal hachait
+                // l'item (UIA-11/15, run 97c6278).
+                // Pré-insertion dès la création, avant tout
+                // ResetChildrenCache.
+                UiaHelper.PreinsererProxySiHashHostile(this, peerBase, ProviderFromPeer);
+            }
             // Base : jamais null pour un item non null
             // (contrat ItemsControlAutomationPeer) ; les
             // exceptions partent au catch ci-dessous.
@@ -2388,7 +2446,15 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             item => FindOrCreateItemAutomationPeer(item),
             item => PeerParReference(item) != null);
         if (enfants != null) return enfants;
-        try { return base.GetChildrenCore() ?? new List<AutomationPeer>(); }
+        // Groupement : la marche de base crée les peers de
+        // groupe natifs, dont le GetChildrenCore hache les
+        // items dans un stockage local (UIA-11/15) —
+        // substitution par les peers de groupe gardés.
+        try
+        {
+            return UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Controle,
+                base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item)));
+        }
         catch { return new List<AutomationPeer>(); }
     }
 
@@ -2741,7 +2807,9 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        try { return base.GetChildrenCore(); }
+        // Pastille d'item (ItemBadgeTextPath) strictement
+        // Raw-only (UIA-12) : jamais dans les enfants.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch
         {
             // La marche visuelle de base lève si un enfant du
@@ -2803,26 +2871,86 @@ internal static class TexteAfficheGarde
     // descripteur réapplique la règle à chaque
     // changement : template présent -> sélecteur gardé
     // retiré (le template gagne, comme le natif) ;
-    // template retiré -> sélecteur reposé. Handler
-    // statique + ConditionalWeakTable : aucune rétention
-    // du présentateur.
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ContentPresenter, object>
+    // template retiré -> sélecteur reposé.
+    //
+    // Rétention du descripteur (triage run 97c6278,
+    // VIE-01/11/13) : AddValueChanged range un
+    // PropertyChangeTracker dans le dictionnaire
+    // _trackers du descripteur, clé FORTE sur le
+    // composant (sources WPF,
+    // DependencyObjectPropertyDescriptor) — le handler
+    // statique et la ConditionalWeakTable ne changent
+    // rien : sans RemoveValueChanged, le présentateur
+    // (donc son contrôle, donc sa page) reste vivant
+    // pour toujours. L'abonnement vit donc entre
+    // Loaded et Unloaded du présentateur, comme les
+    // autres abonnements de la librairie ; la règle
+    // est réappliquée au Loaded (un template posé
+    // hors arbre est rattrapé au retour).
+    private sealed class EtatPresentateurGarde
+    {
+        public bool Abonne;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ContentPresenter, EtatPresentateurGarde>
         _presentateursSurveilles = new();
+
+    private static readonly DependencyPropertyDescriptor? DescripteurTemplateContenu =
+        DependencyPropertyDescriptor.FromProperty(
+            ContentPresenter.ContentTemplateProperty, typeof(ContentPresenter));
+
+    private static readonly DependencyPropertyDescriptor? DescripteurSelecteurContenu =
+        DependencyPropertyDescriptor.FromProperty(
+            ContentPresenter.ContentTemplateSelectorProperty, typeof(ContentPresenter));
 
     internal static void PoserSelecteurContenuGarde(ContentPresenter? presentateur)
     {
         if (presentateur == null) return;
-        if (!_presentateursSurveilles.TryGetValue(presentateur, out _))
+        if (!_presentateursSurveilles.TryGetValue(presentateur, out EtatPresentateurGarde? etat))
         {
-            _presentateursSurveilles.Add(presentateur, new object());
-            DependencyPropertyDescriptor.FromProperty(
-                ContentPresenter.ContentTemplateProperty, typeof(ContentPresenter))
-                ?.AddValueChanged(presentateur, SurChangementTemplateContenu);
-            DependencyPropertyDescriptor.FromProperty(
-                ContentPresenter.ContentTemplateSelectorProperty, typeof(ContentPresenter))
-                ?.AddValueChanged(presentateur, SurChangementTemplateContenu);
+            etat = new EtatPresentateurGarde();
+            _presentateursSurveilles.Add(presentateur, etat);
+            presentateur.Loaded += SurPresentateurCharge;
+            presentateur.Unloaded += SurPresentateurDecharge;
         }
+        if (presentateur.IsLoaded) AbonnerDescripteursContenu(presentateur, etat);
         AppliquerSelecteurContenu(presentateur);
+    }
+
+    private static void AbonnerDescripteursContenu(ContentPresenter presentateur, EtatPresentateurGarde etat)
+    {
+        if (etat.Abonne) return;
+        etat.Abonne = true;
+        DescripteurTemplateContenu?.AddValueChanged(presentateur, SurChangementTemplateContenu);
+        DescripteurSelecteurContenu?.AddValueChanged(presentateur, SurChangementTemplateContenu);
+    }
+
+    private static void DesabonnerDescripteursContenu(ContentPresenter presentateur, EtatPresentateurGarde etat)
+    {
+        if (!etat.Abonne) return;
+        etat.Abonne = false;
+        DescripteurTemplateContenu?.RemoveValueChanged(presentateur, SurChangementTemplateContenu);
+        DescripteurSelecteurContenu?.RemoveValueChanged(presentateur, SurChangementTemplateContenu);
+    }
+
+    private static void SurPresentateurCharge(object sender, RoutedEventArgs e)
+    {
+        if (sender is ContentPresenter presentateur
+            && _presentateursSurveilles.TryGetValue(presentateur, out EtatPresentateurGarde? etat))
+        {
+            AbonnerDescripteursContenu(presentateur, etat);
+            // Rattrapage : un ContentTemplate posé pendant
+            // le détachement n'a pas été vu par le
+            // descripteur désabonné — la règle se réapplique.
+            AppliquerSelecteurContenu(presentateur);
+        }
+    }
+
+    private static void SurPresentateurDecharge(object sender, RoutedEventArgs e)
+    {
+        if (sender is ContentPresenter presentateur
+            && _presentateursSurveilles.TryGetValue(presentateur, out EtatPresentateurGarde? etat))
+            DesabonnerDescripteursContenu(presentateur, etat);
     }
 
     private static void SurChangementTemplateContenu(object? sender, EventArgs e)
@@ -2882,34 +3010,82 @@ internal static class TexteAfficheGarde
     // à chaque changement. Le mode chemin est conservé
     // par onglet (explicite = sans chemin, généré =
     // avec chemin).
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TabItem, System.Runtime.CompilerServices.StrongBox<bool>>
+    // Même rétention forte du descripteur que pour les
+    // présentateurs de contenu (triage run 97c6278) :
+    // l'abonnement vit entre Loaded et Unloaded de
+    // l'onglet, la règle est réappliquée au Loaded.
+    private sealed class EtatOngletGarde
+    {
+        public bool AppliquerChemin;
+        public bool Abonne;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<TabItem, EtatOngletGarde>
         _ongletsSurveilles = new();
+
+    private static readonly DependencyPropertyDescriptor? DescripteurTemplateEnTete =
+        DependencyPropertyDescriptor.FromProperty(
+            HeaderedContentControl.HeaderTemplateProperty, typeof(TabItem));
+
+    private static readonly DependencyPropertyDescriptor? DescripteurSelecteurEnTete =
+        DependencyPropertyDescriptor.FromProperty(
+            HeaderedContentControl.HeaderTemplateSelectorProperty, typeof(TabItem));
 
     internal static void PoserSelecteurEnTeteGarde(TabItem onglet, bool appliquerChemin)
     {
-        if (!_ongletsSurveilles.TryGetValue(onglet, out var boite))
+        if (!_ongletsSurveilles.TryGetValue(onglet, out EtatOngletGarde? etat))
         {
-            boite = new System.Runtime.CompilerServices.StrongBox<bool>(appliquerChemin);
-            _ongletsSurveilles.Add(onglet, boite);
-            DependencyPropertyDescriptor.FromProperty(
-                HeaderedContentControl.HeaderTemplateProperty, typeof(TabItem))
-                ?.AddValueChanged(onglet, SurChangementTemplateEnTete);
-            DependencyPropertyDescriptor.FromProperty(
-                HeaderedContentControl.HeaderTemplateSelectorProperty, typeof(TabItem))
-                ?.AddValueChanged(onglet, SurChangementTemplateEnTete);
+            etat = new EtatOngletGarde { AppliquerChemin = appliquerChemin };
+            _ongletsSurveilles.Add(onglet, etat);
+            onglet.Loaded += SurOngletCharge;
+            onglet.Unloaded += SurOngletDecharge;
         }
         else
         {
-            boite.Value = appliquerChemin;
+            etat.AppliquerChemin = appliquerChemin;
         }
+        if (onglet.IsLoaded) AbonnerDescripteursEnTete(onglet, etat);
         AppliquerSelecteurEnTete(onglet, appliquerChemin);
+    }
+
+    private static void AbonnerDescripteursEnTete(TabItem onglet, EtatOngletGarde etat)
+    {
+        if (etat.Abonne) return;
+        etat.Abonne = true;
+        DescripteurTemplateEnTete?.AddValueChanged(onglet, SurChangementTemplateEnTete);
+        DescripteurSelecteurEnTete?.AddValueChanged(onglet, SurChangementTemplateEnTete);
+    }
+
+    private static void DesabonnerDescripteursEnTete(TabItem onglet, EtatOngletGarde etat)
+    {
+        if (!etat.Abonne) return;
+        etat.Abonne = false;
+        DescripteurTemplateEnTete?.RemoveValueChanged(onglet, SurChangementTemplateEnTete);
+        DescripteurSelecteurEnTete?.RemoveValueChanged(onglet, SurChangementTemplateEnTete);
+    }
+
+    private static void SurOngletCharge(object sender, RoutedEventArgs e)
+    {
+        if (sender is TabItem onglet
+            && _ongletsSurveilles.TryGetValue(onglet, out EtatOngletGarde? etat))
+        {
+            AbonnerDescripteursEnTete(onglet, etat);
+            AppliquerSelecteurEnTete(onglet, etat.AppliquerChemin);
+        }
+    }
+
+    private static void SurOngletDecharge(object sender, RoutedEventArgs e)
+    {
+        if (sender is TabItem onglet
+            && _ongletsSurveilles.TryGetValue(onglet, out EtatOngletGarde? etat))
+            DesabonnerDescripteursEnTete(onglet, etat);
     }
 
     private static void SurChangementTemplateEnTete(object? sender, EventArgs e)
     {
         if (sender is TabItem onglet
-            && _ongletsSurveilles.TryGetValue(onglet, out var boite))
-            AppliquerSelecteurEnTete(onglet, boite.Value);
+            && _ongletsSurveilles.TryGetValue(onglet, out EtatOngletGarde? etat))
+            AppliquerSelecteurEnTete(onglet, etat.AppliquerChemin);
     }
 
     // Retrait préventif du gardé avant l'arrivée d'un
@@ -3662,10 +3838,21 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         // affichée).
         try
         {
+            // Périmètre natif exact (sources WPF,
+            // ContentPresenter.DefaultSelector ->
+            // FindTemplateResourceInternal) : le type concret
+            // puis ses types de base, arrêt avant object —
+            // le natif ne sonde jamais les interfaces (un
+            // DataTemplate implicite d'interface n'est pas
+            // appliqué par le présentateur natif) et sonde
+            // ses dictionnaires par indexeur, en silence.
+            // L'ancienne marche interfaces + TryFindResource
+            // traçait un Warning 9 par clé manquée (x2 380
+            // au run 97c6278, items string) sans changer le
+            // rendu : sonde Contains sans trace, périmètre
+            // aligné sur le natif.
             for (Type? t = type; t != null && t != typeof(object); t = t.BaseType)
                 if (CleTemplateImplicite(element, t)) return true;
-            foreach (Type iface in type.GetInterfaces())
-                if (CleTemplateImplicite(element, iface)) return true;
         }
         catch
         {
@@ -3686,7 +3873,10 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         if (type == typeof(object)) return false;
         try
         {
-            return element.TryFindResource(new DataTemplateKey(type)) is DataTemplate;
+            // Sonde Contains sans trace (Warning 9, run
+            // 97c6278) : TryFindResource traçait chaque
+            // échec de marche complète.
+            return RessourceTraceHelper.ChercherSansTrace(element, new DataTemplateKey(type)) is DataTemplate;
         }
         catch
         {

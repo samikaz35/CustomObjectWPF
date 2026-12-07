@@ -149,6 +149,10 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(AutoCompleteBoxCustom),
             new FrameworkPropertyMetadata(typeof(AutoCompleteBoxCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(AutoCompleteBoxCustom));
     }
 
     #region Dependency Properties
@@ -375,7 +379,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte d'aide affiché quand le champ est vide
@@ -407,7 +411,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond d'une suggestion dans la liste. Défaut : blanc.
@@ -417,7 +421,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(SuggestionBackground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(Media.Brushes.White));
+            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte d'une suggestion dans la liste. Défaut : noir.
@@ -427,7 +431,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(SuggestionForeground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond de la suggestion surlignée (flèches / souris) dans la
@@ -440,7 +444,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF"))));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la suggestion surlignée dans la liste.
@@ -451,7 +455,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(SelectedSuggestionForeground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     // ---- Dropdown (nouveau v38) : customisation du cadre de la
     // liste de suggestions. Ce qui existait deja (v37) : fond /
@@ -473,7 +477,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(DropdownBackground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure du cadre du dropdown.
@@ -485,7 +489,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(DropdownBorderBrush),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Epaisseur de la bordure du cadre du dropdown. Defaut : 1
@@ -521,7 +525,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FFE5F1FB"))));
+                (Color)ColorConverter.ConvertFromString("#FFE5F1FB")), null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte d'une suggestion quand la souris est dessus.
@@ -532,7 +536,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(SuggestionHoverForeground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     // ---- Scrollbar du dropdown (nouveau v53, P27/P30) : les 12
     // propriétés de ScrollViewerCustom, exposées ici pour qu'on
@@ -556,7 +560,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la piste de la scrollbar de la liste de
@@ -568,7 +572,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar de la liste de
@@ -580,7 +584,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar de la liste de
@@ -592,7 +596,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Largeur de la scrollbar de la liste de suggestions, en px.
@@ -665,7 +669,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond des flèches de la scrollbar de la liste de suggestions
@@ -677,7 +681,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar de la liste
@@ -689,7 +693,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// L'arbitrage molette maison de la liste de suggestions
@@ -748,7 +752,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille. null (defaut) = blanc
@@ -759,7 +763,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -767,7 +771,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -2268,6 +2272,12 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         presenter.SetValue(
             Controls.ContentPresenter.VerticalAlignmentProperty,
             VerticalAlignment.Center);
+        // Parité ListBoxCustom (triage run 97c6278, AK-01) :
+        // marqueur d'accès reconnu dans les suggestions
+        // (affichage sans souligné, Alt+touche sélectionne).
+        presenter.SetValue(
+            Controls.ContentPresenter.RecognizesAccessKeyProperty,
+            true);
 
         itemBorder.AppendChild(presenter);
         itemTemplate.VisualTree = itemBorder;
@@ -2611,7 +2621,7 @@ public class AutoCompleteBoxCustomAutomationPeer : TextBoxAutomationPeer, IExpan
         // ouverte est enfant du peer).
         if (Owner is AutoCompleteBoxCustom champ && champ.IsDropDownOpen)
             UiaHelper.AjouterEnfantGarde(enfants, champ.PartieListeSuggestionsUIA);
-        return enfants;
+        return UiaHelper.SansPastillesBadge(enfants);
     }
 
     /// <inheritdoc/>

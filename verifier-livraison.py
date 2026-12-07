@@ -2107,6 +2107,52 @@ def etape10_types_chargeables(ctx, res):
         out("  auto-test DUCE : MauvaisPinceau signalé, BonBitmap épargné (règle discriminante)")
 
 
+def etape11_coercition_freezable(ctx, res):
+    # Transfert inter-thread des Freezables (triage run
+    # 97c6278, FUZZ-01) : un Freezable non gelé créé sur un
+    # thread d'arrière-plan et posé sur le thread UI lève au
+    # premier rendu (EnsureConsistentDispatchers dans le
+    # callback MediaContext), pas à la pose. La librairie
+    # coerce chaque DP Freezable (FreezableHelper.Coercer)
+    # et les DP héritées de chaque contrôle
+    # (AppliquerCoercitionHeritees dans le constructeur
+    # statique). Cette étape échoue si une DP Brush/
+    # ImageSource future oublie la coercition ou si un
+    # contrôle perd l'appel hérité.
+    manquantes = []
+    total = 0
+    for p in sorted(ctx.model_dir.glob("*.cs")):
+        texte = p.read_text(encoding="utf-8", errors="replace")
+        for m in re.finditer(
+                r"DependencyProperty\.Register(?:ReadOnly)?\(\s*nameof\((\w+)\),\s*typeof\((Brush|ImageSource)\)",
+                texte):
+            total += 1
+            # Métadonnées de l'enregistrement : jusqu'au
+            # premier « )); » suivant (les défauts Gele(...)
+            # contiennent des parenthèses imbriquées mais
+            # pas de « )); » avant la fin de l'enregistrement
+            # de la DP — le Coercer est le dernier argument).
+            fin = texte.find("));", m.end())
+            segment = texte[m.end():fin] if fin > 0 else ""
+            if "FreezableHelper.Coercer" not in segment:
+                manquantes.append("%s.%s" % (p.stem, m.group(1)))
+    for nom in manquantes:
+        res.echec("%s : DP Freezable sans FreezableHelper.Coercer (pose inter-thread = crash au rendu)"
+                  % nom)
+    out("  %d DP Freezable (Brush/ImageSource), %d sans coercition de transfert"
+        % (total, len(manquantes)))
+
+    sans_heritees = []
+    for p in sorted(ctx.model_dir.glob("*Custom.cs")):
+        texte = p.read_text(encoding="utf-8", errors="replace")
+        if "AppliquerCoercitionHeritees(typeof(%s))" % p.stem not in texte:
+            sans_heritees.append(p.stem)
+    for nom in sans_heritees:
+        res.echec("%s : AppliquerCoercitionHeritees absent du constructeur statique "
+                  "(Background/BorderBrush/Foreground hérités non coercés)" % nom)
+    out("  coercition héritées : %d contrôle(s) sans l'appel" % len(sans_heritees))
+
+
 ETAPES = [
     (1, "Compilation (librairie 3 cibles + solution)", etape1_build),
     (2, "Parse XAML", etape2_parse),
@@ -2118,6 +2164,7 @@ ETAPES = [
     (8, "Encodages", etape8_encodages),
     (9, "Console StressTest", etape9_console),
     (10, "Types chargeables (bases fermées DUCE)", etape10_types_chargeables),
+    (11, "Coercition Freezable (transfert inter-thread)", etape11_coercition_freezable),
 ]
 
 
@@ -2164,7 +2211,7 @@ def main(argv=None):
     for numero, titre, fonction in ETAPES:
         res = Resultat(numero, titre)
         out("")
-        out("=== Étape %d/10 — %s ===" % (numero, titre))
+        out("=== Étape %d/%d — %s ===" % (numero, len(ETAPES), titre))
         if numero not in actives:
             res.statut = "SAUTEE"
             raison = "--rapide" if args.rapide else ("--sans-build" if args.sans_build and numero in (1, 7, 9, 10) else "--sans-console")

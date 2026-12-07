@@ -1,7 +1,7 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DividerCustom.cs:995 le 2026-12-06 — adaptations : motif de trait (v58, W8) : DoubleCollection (WPF) -> List<double> ; corps inchangé (non-finies ignorées, négatifs -> 0, rien de lisible -> null).
-// Extrait de DividerCustom.cs:958 le 2026-12-06 — adaptations : marge de pastille (v58, W8) : Thickness (WPF) -> tuple, DP TextSpacing -> paramètre ; corps inchangé (non fini -> automatique 8/2).
-// Extrait de DividerCustom.cs:935 le 2026-12-06 — adaptations : composante de marge (v58, W8) : visibilité public ; corps inchangé (non finie -> 8).
+// Extrait de DividerCustom.cs:999 le 2026-12-06 — adaptations : motif de trait (v58, W8) : DoubleCollection (WPF) -> List<double> ; corps inchangé (non-finies ignorées, négatifs -> 0, rien de lisible -> null).
+// Extrait de DividerCustom.cs:962 le 2026-12-06 — adaptations : marge de pastille (v58, W8) : Thickness (WPF) -> tuple, DP TextSpacing -> paramètre ; corps inchangé (non fini -> automatique 8/2).
+// Extrait de DividerCustom.cs:939 le 2026-12-06 — adaptations : composante de marge (v58, W8) : visibilité public ; corps inchangé (non finie -> 8).
 
 #nullable enable
 

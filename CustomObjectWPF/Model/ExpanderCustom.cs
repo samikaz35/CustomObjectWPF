@@ -90,6 +90,10 @@ public class ExpanderCustom : ContentControl
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(ExpanderCustom),
             new FrameworkPropertyMetadata(typeof(ExpanderCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ExpanderCustom));
     }
     #region Dependency Properties
 
@@ -179,7 +183,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderBackground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du bandeau de l'en-tête quand la souris est dessus
@@ -195,7 +199,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderHoverBackground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur de la bordure de focus de l'en-tête (nouveau v56,
@@ -211,7 +215,7 @@ public class ExpanderCustom : ContentControl
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du titre de l'en-tête. null (défaut, E9
@@ -225,7 +229,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderForeground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance HeaderFontSize.</summary>
     public static readonly DependencyProperty HeaderFontSizeProperty =
@@ -290,7 +294,7 @@ public class ExpanderCustom : ContentControl
             nameof(ArrowColor),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Marge du contenu déplié (autour du contenu, dans l'expandeur).
@@ -390,7 +394,7 @@ public class ExpanderCustom : ContentControl
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -400,7 +404,7 @@ public class ExpanderCustom : ContentControl
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -408,7 +412,7 @@ public class ExpanderCustom : ContentControl
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -1391,7 +1395,7 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 }
             }
         }
-        return enfants;
+        return UiaHelper.SansPastillesBadge(enfants);
     }
 
     /// <inheritdoc/>

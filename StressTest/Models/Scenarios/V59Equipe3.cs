@@ -407,12 +407,14 @@ public sealed class Ak01AccessKeys : ScenarioBase
     public override string Id => "AK-01";
     public override string Groupe => "Clavier";
     public override string Titre => "Équipe 3 : mnemonics (AccessKey) sur CheckBox/RadioButton/ToggleSwitch";
-    public override string Controle => "CheckBoxCustom, RadioButtonCustom, ToggleSwitchCustom";
+    public override string Controle => "CheckBoxCustom, RadioButtonCustom, ToggleSwitchCustom, ButtonCustom, ExpanderCustom, TabControlCustom";
     public override string Description =>
-        "Content=\"_Fichier\" : avant l'équipe 3, le ContentPresenter sans RecognizesAccessKey " +
-        "affichait le souligné littéral et Alt+F ne faisait rien (les templates natifs CheckBox/" +
-        "RadioButton reconnaissent la touche d'accès). Attendu : un AccessText dans le template, " +
-        "texte affiché sans souligné, touche enregistrée.";
+        "Content=\"_Fichier\" : le ContentPresenter RecognizesAccessKey crée un AccessText, " +
+        "la touche est parsée (AccessKey) et enregistrée, l'affichage retire le souligné " +
+        "(AccessText.Text garde la valeur brute — sources WPF : le retrait se fait au rendu " +
+        "interne, RemoveAccessKeyMarker), Alt+touche active le contrôle, et le nom UIA reste " +
+        "sans souligné. Avant l'équipe 3, le présentateur sans RecognizesAccessKey affichait " +
+        "le souligné littéral et Alt+F ne faisait rien.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -422,26 +424,94 @@ public sealed class Ak01AccessKeys : ScenarioBase
         var coche = new CheckBoxCustom { Content = "_Fichier" };
         var radio = new RadioButtonCustom { Content = "_Oui", GroupName = "ak" };
         var bascule = new ToggleSwitchCustom { Content = "_Actif" };
+        int clics = 0;
+        var bouton = new ButtonCustom { Content = "_Valider" };
+        bouton.Click += (_, _) => clics++;
+        var expanseur = new ExpanderCustom { Header = "_Réglages", Content = new TextBlock { Text = "contenu" } };
+        var onglets = new TabControlCustom { Width = 400, Height = 150 };
+        onglets.Items.Add(new TabItem { Header = "Premier", Content = new TextBlock { Text = "un" } });
+        onglets.Items.Add(new TabItem { Header = "_Page", Content = new TextBlock { Text = "deux" } });
         panneau.Children.Add(coche);
         panneau.Children.Add(radio);
         panneau.Children.Add(bascule);
+        panneau.Children.Add(bouton);
+        panneau.Children.Add(expanseur);
+        panneau.Children.Add(onglets);
         await ctx.PomperAsync();
         panneau.UpdateLayout();
 
-        foreach ((string nom, Control controle, string attendu) in new (string, Control, string)[]
+        // 1. AccessText présent, touche parsée, affichage sans
+        // souligné. AccessText.Text rend la valeur brute
+        // (« _Fichier », sources WPF) : l'affichage se prouve
+        // par AccessKey + le retrait du marqueur (même
+        // algorithme que RemoveAccessKeyMarker), pas par Text.
+        foreach ((string nom, Control controle, char touche, string affiche) in new (string, Control, char, string)[]
         {
-            ("CheckBox", coche, "Fichier"),
-            ("RadioButton", radio, "Oui"),
-            ("ToggleSwitch", bascule, "Actif"),
+            ("CheckBox", coche, 'F', "Fichier"),
+            ("RadioButton", radio, 'O', "Oui"),
+            ("ToggleSwitch", bascule, 'A', "Actif"),
+            ("Button", bouton, 'V', "Valider"),
+            ("Expander", expanseur, 'R', "Réglages"),
         })
         {
             AccessText? texte = TrouverAccessText(controle);
             ctx.Verifier(texte != null,
                 $"AK-01 {nom} : aucun AccessText (mnemonic non reconnu)");
-            ctx.Verifier(texte!.Text == attendu,
-                $"AK-01 {nom} : texte affiché [{texte.Text}], attendu [{attendu}] sans souligné");
-            ctx.Journal($"AK-01 {nom} : AccessText [{texte.Text}] présent.");
+            ctx.Verifier(texte!.AccessKey == touche,
+                $"AK-01 {nom} : AccessKey [{texte.AccessKey}], attendu [{touche}]");
+            ctx.Verifier(RetirerMarqueur(texte.Text) == affiche,
+                $"AK-01 {nom} : texte affiché [{RetirerMarqueur(texte.Text)}], attendu [{affiche}] sans souligné");
+            // Nom UIA sans souligné (le peer retire le marqueur).
+            AutomationPeer? pair = UIElementAutomationPeer.CreatePeerForElement(controle);
+            ctx.Verifier(pair != null && !pair.GetName().Contains('_'),
+                $"AK-01 {nom} : nom UIA [{pair?.GetName()}] contient un souligné");
+            ctx.Journal($"AK-01 {nom} : AccessText touche [{touche}], nom UIA [{pair!.GetName()}].");
         }
+
+        // Onglet : l'en-tête vit dans le conteneur TabItem.
+        var conteneurPage = onglets.ItemContainerGenerator.ContainerFromIndex(1) as TabItem;
+        ctx.Verifier(conteneurPage != null, "AK-01 TabItem : conteneur introuvable");
+        AccessText? texteOnglet = TrouverAccessText(conteneurPage!);
+        ctx.Verifier(texteOnglet != null && texteOnglet.AccessKey == 'P',
+            $"AK-01 TabItem : AccessKey [{texteOnglet?.AccessKey}], attendu [P]");
+        AutomationPeer? pairOnglet = UIElementAutomationPeer.CreatePeerForElement(conteneurPage!);
+        ctx.Verifier(pairOnglet != null && !pairOnglet.GetName().Contains('_'),
+            $"AK-01 TabItem : nom UIA [{pairOnglet?.GetName()}] contient un souligné");
+
+        // 2. Activation réelle : ProcessKey rejoue Alt+touche
+        // dans la portée de la fenêtre (le chemin
+        // d'AccessKeyManager, pas un appel direct au contrôle).
+        Window? fenetre = Window.GetWindow(ctx.Zone);
+        ctx.Verifier(fenetre != null, "AK-01 : fenêtre introuvable pour ProcessKey");
+        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "F", false),
+            "AK-01 : ProcessKey F non consommée");
+        ctx.Verifier(coche.IsChecked == true,
+            $"AK-01 : Alt+F n'a pas coché le CheckBox (IsChecked={coche.IsChecked})");
+        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "O", false) && radio.IsChecked == true,
+            $"AK-01 : Alt+O n'a pas coché le RadioButton (IsChecked={radio.IsChecked})");
+        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "A", false) && bascule.IsChecked == true,
+            $"AK-01 : Alt+A n'a pas basculé le ToggleSwitch (IsChecked={bascule.IsChecked})");
+        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "V", false) && clics == 1,
+            $"AK-01 : Alt+V n'a pas cliqué le Button (clics={clics})");
+        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "R", false) && expanseur.IsExpanded,
+            $"AK-01 : Alt+R n'a pas déplié l'Expander (IsExpanded={expanseur.IsExpanded})");
+        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "P", false) && onglets.SelectedIndex == 1,
+            $"AK-01 : Alt+P n'a pas sélectionné l'onglet (SelectedIndex={onglets.SelectedIndex})");
+        ctx.Journal("AK-01 : mnemonics parsés, affichés sans souligné, activés, noms UIA propres.");
+    }
+
+    // Équivalent de AccessText.RemoveAccessKeyMarker
+    // (interne au cadre) : le premier « _ » simple est
+    // retiré, « __ » devient « _ ».
+    private static string RetirerMarqueur(string texte)
+    {
+        int index = -1;
+        for (int i = 0; i < texte.Length - 1; i++)
+        {
+            if (texte[i] == '_' && texte[i + 1] != '_') { index = i; break; }
+        }
+        if (index >= 0) texte = texte.Remove(index, 1);
+        return texte.Replace("__", "_");
     }
 
     private static AccessText? TrouverAccessText(DependencyObject racine)
@@ -478,7 +548,11 @@ public sealed class Cul01ChiffresNatifs : ScenarioBase
             Thread.CurrentThread.CurrentCulture = new CultureInfo("ar-EG");
             var panneau = new StackPanel();
             ctx.Zone.Children.Add(panneau);
-            var numerique = new NumericUpDownCustom { Width = 280 };
+            // Bornes élargies : le Maximum par défaut (100)
+            // bornait 1234.5 à 100 et le scénario accusait la
+            // normalisation (run 97c6278 : « nombre arabe ->
+            // 100 » = coercition, pas échec de parse).
+            var numerique = new NumericUpDownCustom { Width = 280, Minimum = -10000, Maximum = 10000 };
             var date = new DatePickerCustom { Width = 280 };
             var heure = new TimePickerCustom { Width = 280 };
             panneau.Children.Add(numerique);
@@ -492,6 +566,25 @@ public sealed class Cul01ChiffresNatifs : ScenarioBase
             valeurNombre!.SetValue("١٢٣٤٫٥");
             ctx.Verifier(numerique.Value == 1234.5,
                 $"CUL-01 : nombre arabe -> {numerique.Value}, attendu 1234.5");
+            // Séparateur de milliers ٬ (U+066C) : retiré par
+            // la normalisation, valeur inchangée.
+            valeurNombre.SetValue("١٬٢٣٤٫٥");
+            ctx.Verifier(numerique.Value == 1234.5,
+                $"CUL-01 : nombre arabe avec milliers -> {numerique.Value}, attendu 1234.5");
+            // Moins ASCII en tête : rejeté avant le correctif
+            // (NegativeSign ar-EG = « ؜- ») ; minus final
+            // (ordre visuel) ramené en tête.
+            valeurNombre.SetValue("-١٢٣٤٫٥");
+            ctx.Verifier(numerique.Value == -1234.5,
+                $"CUL-01 : nombre arabe négatif -> {numerique.Value}, attendu -1234.5");
+            valeurNombre.SetValue("١٢٣٤٫٥-");
+            ctx.Verifier(numerique.Value == -1234.5,
+                $"CUL-01 : minus final -> {numerique.Value}, attendu -1234.5");
+            // Chiffres persans étendus (U+06F0-06F9) sous
+            // culture ar-EG : mappés aussi.
+            valeurNombre.SetValue("۱۲۳۴٫۵");
+            ctx.Verifier(numerique.Value == 1234.5,
+                $"CUL-01 : nombre persan -> {numerique.Value}, attendu 1234.5");
 
             IValueProvider? valeurDate = Equipe3Aides.ValeurUIA(date);
             ctx.Verifier(valeurDate != null, "CUL-01 : peer Date sans IValueProvider");

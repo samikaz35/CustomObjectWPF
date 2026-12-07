@@ -18,19 +18,28 @@ public static class TestsEquipe3
         Cadre.VerifierEgal("1234.5",
             BornesExtrait.NormaliserChiffresNatifs("١٢٣٤.٥", ar).Replace("٫", "."),
             "ar-EG : chiffres arabo-indiens normalisés");
-        Cadre.Verifier(double.TryParse(
-            BornesExtrait.NormaliserChiffresNatifs("١٢٣٤٫٥", ar),
-            NumberStyles.Float | NumberStyles.AllowThousands, ar, out double v)
+        // Chaîne librairie : culture puis repli invariant
+        // (٫ devient '.' : « -1234٫5 » ne se parsait nulle
+        // part, triage CUL-01).
+        string nombreAr = BornesExtrait.NormaliserChiffresNatifs("١٢٣٤٫٥", ar);
+        Cadre.Verifier((double.TryParse(nombreAr,
+                NumberStyles.Float | NumberStyles.AllowThousands, ar, out double v)
+            || double.TryParse(nombreAr,
+                NumberStyles.Float | NumberStyles.AllowThousands,
+                CultureInfo.InvariantCulture, out v))
             && v == 1234.5,
-            "ar-EG : le nombre normalisé se parse dans sa culture");
+            "ar-EG : le nombre normalisé se parse (culture ou repli invariant)");
     }
 
     public static void Test_ChiffresPersansNormalises()
     {
         var fa = new CultureInfo("fa-IR");
-        Cadre.Verifier(double.TryParse(
-            BornesExtrait.NormaliserChiffresNatifs("۱۲۳۴٫۵", fa),
-            NumberStyles.Float | NumberStyles.AllowThousands, fa, out double v)
+        string nombreFa = BornesExtrait.NormaliserChiffresNatifs("۱۲۳۴٫۵", fa);
+        Cadre.Verifier((double.TryParse(nombreFa,
+                NumberStyles.Float | NumberStyles.AllowThousands, fa, out double v)
+            || double.TryParse(nombreFa,
+                NumberStyles.Float | NumberStyles.AllowThousands,
+                CultureInfo.InvariantCulture, out v))
             && v == 1234.5,
             "fa-IR : chiffres persans normalisés puis parsés");
     }
@@ -44,6 +53,71 @@ public static class TestsEquipe3
             "ASCII : chaîne rendue telle quelle (aucune allocation)");
         Cadre.VerifierEgal("", BornesExtrait.NormaliserChiffresNatifs(null, fr),
             "null -> vide");
+    }
+
+    // Triage run 97c6278 (CUL-01) : séparateurs et signes.
+    // L'ancien code ne mappait que les chiffres : « -١٢٣٤٫٥ »
+    // (moins ASCII) et le minus final étaient rejetés par
+    // tous les parseurs (prouvé en console sous ar-EG).
+    public static void Test_SeparateursEtSignesArabes()
+    {
+        var ar = new CultureInfo("ar-EG");
+        double Parser(string brut)
+        {
+            // Chaîne réelle de la librairie (CommitText) :
+            // culture courante d'abord, repli invariant.
+            string n = BornesExtrait.NormaliserChiffresNatifs(brut, ar);
+            bool ok = double.TryParse(n,
+                    NumberStyles.Float | NumberStyles.AllowThousands, ar, out double v)
+                || double.TryParse(n,
+                    NumberStyles.Float | NumberStyles.AllowThousands,
+                    CultureInfo.InvariantCulture, out v);
+            Cadre.Verifier(ok,
+                $"ar-EG : « {brut} » normalisé en « {n} » doit se parser (culture ou repli invariant)");
+            return v;
+        }
+        Cadre.VerifierEgal(1234.5, Parser("١٢٣٤٫٥"), "décimal ٫");
+        Cadre.VerifierEgal(1234.5, Parser("١٬٢٣٤٫٥"), "milliers ٬ retiré");
+        Cadre.VerifierEgal(-1234.5, Parser("-١٢٣٤٫٥"), "moins ASCII en tête");
+        Cadre.VerifierEgal(-1234.5, Parser("١٢٣٤٫٥-"), "minus final ramené en tête");
+        Cadre.VerifierEgal(-1234.5, Parser("؜-١٢٣٤٫٥"), "marque U+061C retirée");
+        Cadre.VerifierEgal(1234.5, Parser("۱۲۳۴٫۵"), "chiffres persans sous ar-EG");
+        // Chiffres ASCII + séparateur arabe : normalisé aussi
+        // (la détection ne dépend plus des seuls chiffres).
+        Cadre.VerifierEgal(1234.5, Parser("1234٫5"), "ASCII + ٫");
+    }
+
+    public static void Test_SignePersanNormalise()
+    {
+        var fa = new CultureInfo("fa-IR");
+        // Le NegativeSign fa-IR est « ‎− » (U+200E + U+2212).
+        string n = BornesExtrait.NormaliserChiffresNatifs("‎−۱۲۳۴٫۵", fa);
+        bool ok = double.TryParse(n,
+                NumberStyles.Float | NumberStyles.AllowThousands, fa, out double v)
+            || double.TryParse(n,
+                NumberStyles.Float | NumberStyles.AllowThousands,
+                CultureInfo.InvariantCulture, out v);
+        Cadre.Verifier(ok && v == -1234.5,
+            $"fa-IR : signe persan normalisé puis parsé (obtenu « {n} » -> {v})");
+    }
+
+    public static void Test_HeureEtHexArabes()
+    {
+        var ar = new CultureInfo("ar-EG");
+        string heure = BornesExtrait.NormaliserChiffresNatifs("١٤:٣٠", ar);
+        Cadre.Verifier(DateTime.TryParseExact(heure, "HH:mm",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime t)
+            && t.Hour == 14 && t.Minute == 30,
+            $"ar-EG : heure « {heure} » analysée");
+        string hex = BornesExtrait.NormaliserChiffresNatifs("#FF٠٠٠٠", ar);
+        Cadre.VerifierEgal("#FF0000", hex, "hex en chiffres arabes");
+        // Séparateur de date ar-EG « ‏/ » (U+200F + /) : la
+        // marque bidi retirée laisse le format exact passer.
+        string date = BornesExtrait.NormaliserChiffresNatifs("١٥‏/٠٦‏/٢٠٢٥", ar);
+        Cadre.Verifier(DateTime.TryParseExact(date, "dd/MM/yyyy",
+            CultureInfo.InvariantCulture, DateTimeStyles.None, out DateTime d)
+            && d == new DateTime(2025, 6, 15),
+            $"ar-EG : date avec marques bidi « {date} » analysée");
     }
 
     public static void Test_DateArabeNormalisee()

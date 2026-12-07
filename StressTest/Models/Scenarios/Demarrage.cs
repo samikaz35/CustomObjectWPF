@@ -296,17 +296,21 @@ public sealed class DemarrageRegistreResilient : ScenarioBase
         "Assembly.GetTypes() sur un type refusé par le chargeur CLR) : ExtraireTypes rend les " +
         "types chargeables et les LoaderExceptions ; ChargerDepuisTypes charge les scénarios " +
         "valides, rejette le type illisible, le constructeur qui lève et la clé de tri qui " +
-        "lève en scénarios REG-xx classés Anomalie, et saute ScenarioTypeCasse lui-même. " +
-        "Le registre réel doit afficher zéro rejet.";
+        "lève en scénarios REG-xx classés Anomalie (throw synchrone capturé par le runner), " +
+        "et saute ScenarioTypeCasse lui-même. Le registre réel écarte les types imbriqués " +
+        "(fixtures) et doit afficher zéro rejet.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(30);
     public override long SeuilLentMs => 5000;
 
-    // Types cassés imbriqués : Assembly.GetTypes() ne rend que
-    // les types de premier niveau, donc le registre réel ne les
-    // découvre jamais — seul DEM-03 les passe explicitement à
-    // ChargerDepuisTypes. Id via champ : le compteur de
-    // scénarios du vérificateur (regex sur l'Id littéral) ne
-    // doit pas les compter.
+    // Types cassés imbriqués : sur .NET moderne,
+    // Assembly.GetTypes() rend AUSSI les types imbriqués
+    // (prouvé en console, triage run 97c6278) — le registre
+    // réel écarte donc les types imbriqués dans Charger()
+    // (contrat : un scénario est de premier niveau) et ne
+    // découvre jamais ces fixtures ; seul DEM-03 les passe
+    // explicitement à ChargerDepuisTypes. Id via champ : le
+    // compteur de scénarios du vérificateur (regex sur l'Id
+    // littéral) ne doit pas les compter.
     private sealed class ScenarioConstructeurCasse : ScenarioBase
     {
         private const string IdInterne = "DEM-CASSE-CTOR";
@@ -375,11 +379,20 @@ public sealed class DemarrageRegistreResilient : ScenarioBase
                          .ThenBy(c => c.Id, StringComparer.Ordinal).ToList();
         ctx.Verifier(cles.SequenceEqual(triees), "Le chargement résilient n'est pas trié Groupe/Id");
 
-        // 3. Un scénario cassé se classe Anomalie (pas Crash).
+        // 3. Un scénario cassé se classe Anomalie (pas Crash) :
+        // ExecuterAsync lève SYNCHRONEMENT (méthode non async) ;
+        // la capture du runner (CapturerTache, le vrai helper
+        // d'ExecuterUnAsync) doit la rendre en Task fautée pour
+        // que la classification Anomalie s'applique — avant le
+        // correctif du run 97c6278, le throw synchrone
+        // échappait au runner et devenait « CRASH (hors
+        // scénario) ». Le await ci-dessous rejoue exactement
+        // la branche de classification du runner.
         bool anomalieLevee = false;
-        try { await casses[0].ExecuterAsync(ctx); }
+        try { await ScenarioRunner.CapturerTache(() => casses[0].ExecuterAsync(ctx)); }
         catch (AnomalieException) { anomalieLevee = true; }
-        ctx.Verifier(anomalieLevee, "Le scénario REG-xx n'a pas levé AnomalieException");
+        ctx.Verifier(anomalieLevee,
+            "Le scénario REG-xx (throw synchrone capturé par le runner) n'a pas levé AnomalieException");
 
         // 4. Le registre réel de ce démarrage : zéro rejet.
         ctx.VerifierEgal(0, RegistreScenarios.RejetsChargement.Count,

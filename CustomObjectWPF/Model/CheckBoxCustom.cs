@@ -51,6 +51,10 @@ public class CheckBoxCustom : Controls.CheckBox
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(CheckBoxCustom),
             new FrameworkPropertyMetadata(typeof(CheckBoxCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(CheckBoxCustom));
     }
     // Bascule (clic, Espace, pair d'automatisation : les trois
     // passent par OnToggle). Correctif VAL-23 (journal StressTest
@@ -91,7 +95,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(Brush),
             typeof(CheckBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
+                (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
@@ -99,7 +103,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(CheckColor),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Taille (côté, en px) de la case. Le crochet s'adapte automatiquement.
@@ -189,7 +193,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -197,7 +201,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -205,7 +209,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -647,7 +651,11 @@ public class CheckBoxCustomAutomationPeer : CheckBoxAutomationPeer
         // lève faisait échouer GetChildrenCore, donc
         // UpdateSubtree à chaque layout. Repli gardé enfant
         // par enfant (audit UIA, équipe B).
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

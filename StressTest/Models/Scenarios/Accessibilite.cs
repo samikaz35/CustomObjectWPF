@@ -295,6 +295,43 @@ public sealed class UiaSegmentedControl : ScenarioBase
         ctx.VerifierEgal(2, controle.SelectedIndex, "SegmentedControl après Select() du 3e item");
         ctx.Verifier(items[2].IsSelected, "SegmentedControl : 3e item IsSelected après Select()");
         ctx.Verifier(!items[1].IsSelected, "SegmentedControl : 2e item désélectionné après Select()");
+        // Peers remis avant Select() toujours actuels
+        // (UIA-06, run 97c6278) : une pose de sélection sur
+        // source tableau reconstruisait tous les segments
+        // (SourcePossiblementPerimee vrai pour toujours
+        // hors observable) et les peers déjà remis au client
+        // levaient ElementNotAvailable sur IsSelected alors
+        // que mêmes items, même index, contrôle chargé —
+        // péremption à tort. Lectures sur les anciens peers :
+        ctx.Verifier(!items[0].IsSelected, "SegmentedControl : 1er item IsSelected après Select() (peer remis avant)");
+        ctx.VerifierEgal("Gamma", enfants[2].GetName(), "SegmentedControl : nom du 3e item après Select() (peer remis avant)");
+        IRawElementProviderSimple[] choisisApres = selection.GetSelection();
+        ctx.VerifierEgal(1, choisisApres.Length, "SegmentedControl : GetSelection après Select()");
+        int[] runtimeChoisi = choisisApres[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("SegmentedControl : RuntimeId du choisi illisible");
+        ctx.VerifierEgal("Gamma", choisisApres[0].GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string ?? string.Empty,
+            "SegmentedControl : GetSelection après Select() ne désigne pas Gamma");
+        // Aller-retour de sélection : le même peer (même
+        // RuntimeId) doit survivre — avant le correctif,
+        // chaque pose reconstruisait les segments et le
+        // RuntimeId changeait à chaque fois.
+        items[0].Select();
+        await ctx.PomperAsync();
+        items[2].Select();
+        await ctx.PomperAsync();
+        IRawElementProviderSimple[] choisisRetour = selection.GetSelection();
+        int[] runtimeRetour = choisisRetour[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("SegmentedControl : RuntimeId du retour illisible");
+        ctx.Verifier(runtimeChoisi.SequenceEqual(runtimeRetour),
+            "SegmentedControl : RuntimeId du segment changé après aller-retour de sélection (reconstruction parasite ?)");
+        // Reconstruction légitime (ItemsSource remplacée) :
+        // le contrat ElementNotAvailable reste — les anciens
+        // peers sont réellement déconnectés.
+        controle.ItemsSource = new[] { "Un", "Deux" };
+        await ctx.PomperAsync();
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => { _ = items[2].IsSelected; },
+            "SegmentedControl : IsSelected sur peer d'une reconstruction légitime doit lever ElementNotAvailable");
+        ctx.VerifierEgal(2, peer.GetChildren().Count, "SegmentedControl : enfants après remplacement d'ItemsSource");
     }
 }
 
@@ -1807,15 +1844,18 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Zone.Children.Remove(rechercheHostile);
 
         // --- Groupement + item hostile (audit rétrospectif
-        // 0f2d321) : EnfantsItemsGardes rend null sous
+        // 0f2d321, durci au triage 97c6278) :
+        // EnfantsItemsGardes rend null sous
         // GroupDescriptions et GetChildrenCore retombe sur la
-        // base sous try/catch. Le chemin groupé de base crée
-        // les peers d'items par FindOrCreateItemAutomationPeer
-        // (neutralisé) et les peers de groupe par conteneur
-        // (aucun hachage d'item) : le filet prouve par le
-        // chemin client que les groupes et l'item hostile
-        // restent exposés sans exception — un repli vide
-        // (catch) échouerait ici.
+        // base sous try/catch. Contrairement à ce que ce
+        // filet supposait, le GetChildrenCore natif de
+        // GroupItemAutomationPeer hache les items (stockage
+        // local addedChildren + ItemPeers[item] = peer) :
+        // la librairie substitue un peer de groupe gardé
+        // qui reconstruit par conteneur sans hachage. Le
+        // filet prouve par le chemin client que les groupes
+        // et l'item hostile restent exposés sans exception —
+        // un repli vide (catch) échouerait ici.
         var sourceGroupee = new List<object>
         {
             new ObjetNomme { Nom = "Alpha" },
@@ -1861,6 +1901,29 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             null, AutomationElementIdentifiers.NameProperty.Id, "Beta");
         ctx.Verifier(betaGroupeTrouve != null,
             "ListBox groupée hostile : FindItemByProperty(Beta) sans résultat");
+        // 2e descente + sélection de l'hostile groupé
+        // (UIA-11/15, run 97c6278) : le GetChildrenCore
+        // natif de GroupItemAutomationPeer posait chaque
+        // item dans un ItemPeersStorage LOCAL
+        // (addedChildren[item] = peer, ItemPeers[item] =
+        // peer) — SetWeak hachait l'item hostile dès la
+        // descente client dans le groupe, hors de nos
+        // stockages neutralisés. Peer de groupe gardé
+        // substitué : descente répétée et sélection sans
+        // exception, RuntimeId lisible par le provider.
+        foreach (AutomationPeer groupe in peerGroupe.GetChildren())
+        {
+            foreach (AutomationPeer enfant in groupe.GetChildren())
+                _ = enfant.GetName();
+        }
+        var selectionHostileGroupe = hostileGroupeTrouve!
+            .GetPatternProvider(SelectionItemPatternIdentifiers.Pattern.Id) as ISelectionItemProvider
+            ?? throw new AnomalieException("ListBox groupée hostile : hostile sans motif SelectionItem");
+        selectionHostileGroupe.Select();
+        await ctx.PomperAsync();
+        ctx.Verifier(selectionHostileGroupe.IsSelected,
+            "ListBox groupée hostile : hostile non sélectionné après Select() en groupe");
+        _ = hostileGroupeTrouve.GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id);
         ctx.Zone.Children.Remove(listeGroupee);
 
         ctx.Journal("ListBox/TabControl : Selection, ItemContainer, positions, DisplayMemberPath, hostile OK");
@@ -2157,6 +2220,42 @@ public sealed class UiaStructurels : ScenarioBase
         ctx.Verifier(elementBoutonBadge.FindFirst(TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.NameProperty, "3")) == null,
             "Badge ItemStatus : descendant client nommé « 3 » (doublon d'annonce)");
+        // Vues Control et Content (UIA-12, run 97c6278) :
+        // marche TreeWalker réelle — aucun élément de
+        // pastille ni de texte de pastille, sous le bouton
+        // comme sous la Card et l'item de liste. Le maillon
+        // fautif était la marche de base
+        // (UIElementAutomationPeer.iterate) qui promeut le
+        // peer de pastille en enfant direct du peer hôte
+        // (les Grid/Border du template n'ont aucun peer).
+        List<string> NomsVue(AutomationElement racine, TreeWalker marcheur)
+        {
+            var noms = new List<string>();
+            void Descendre(AutomationElement parent, int profondeur)
+            {
+                if (profondeur > 12 || noms.Count > 500) return;
+                AutomationElement? enfant = marcheur.GetFirstChild(parent);
+                while (enfant != null)
+                {
+                    noms.Add(enfant.Current.Name ?? string.Empty);
+                    Descendre(enfant, profondeur + 1);
+                    enfant = marcheur.GetNextSibling(enfant);
+                }
+            }
+            Descendre(racine, 0);
+            return noms;
+        }
+        foreach ((string vue, TreeWalker marcheur) in new[]
+        {
+            ("Control", TreeWalker.ControlViewWalker),
+            ("Content", TreeWalker.ContentViewWalker),
+        })
+        {
+            ctx.Verifier(!NomsVue(elementBoutonBadge, marcheur).Contains("3"),
+                $"Badge : texte de pastille en vue {vue} sous le bouton (Raw-only violé)");
+            ctx.Verifier(!NomsVue(ElementClient("UIA12-BADGE-CARD"), marcheur).Contains("Nouveau"),
+                $"Badge : texte de pastille en vue {vue} sous la Card (Raw-only violé)");
+        }
 
         // Événement de changement : BadgeText 3 -> 7 lève le
         // PropertyChanged ItemStatus chez le client attaché.
@@ -2231,6 +2330,12 @@ public sealed class UiaStructurels : ScenarioBase
             "Badge ItemStatus : badge non repris après retrait de l'ItemStatus posé");
 
         // Card : même sémantique, famille groupe.
+        // Enfants bruts du peer Card : aucune pastille
+        // (discriminant avant/après : la marche de base la
+        // promouvait en enfant direct, UIA-12).
+        foreach (AutomationPeer enfantCarte in UiaAide.PeerDe(carteBadge).GetChildren())
+            ctx.Verifier(enfantCarte.GetName() != "Nouveau",
+                "Badge : peer de pastille dans les enfants bruts de la Card (Raw-only violé)");
         var elementCarteBadge = ElementClient("UIA12-BADGE-CARD");
         ctx.VerifierEgal("Nouveau", StatutClient(elementCarteBadge),
             "Badge ItemStatus : Card BadgeText non annoncé");
@@ -2256,6 +2361,26 @@ public sealed class UiaStructurels : ScenarioBase
         }
         ctx.VerifierEgal("3", StatutClient(ElementItemClient("Alice")),
             "Badge ItemStatus : pastille d'item Alice non annoncée");
+        // Enfants bruts du peer d'item Alice : aucune
+        // pastille d'item (ItemBadgeTextPath, UIA-12).
+        AutomationPeer? peerAlice = null;
+        foreach (AutomationPeer enfantListe in UiaAide.PeerDe(listeBadge).GetChildren())
+            if (enfantListe.GetName() == "Alice") peerAlice = enfantListe;
+        ctx.Verifier(peerAlice != null, "Badge : peer d'item Alice absent des enfants de la liste");
+        foreach (AutomationPeer enfantAlice in peerAlice!.GetChildren())
+            ctx.Verifier(enfantAlice.GetName() != "3",
+                "Badge : pastille d'item dans les enfants bruts de l'item Alice (Raw-only violé)");
+        // Pastille d'item absente des vues Control/Content
+        // sous l'item (UIA-12) : seul son ItemStatus parle.
+        foreach ((string vue, TreeWalker marcheur) in new[]
+        {
+            ("Control", TreeWalker.ControlViewWalker),
+            ("Content", TreeWalker.ContentViewWalker),
+        })
+        {
+            ctx.Verifier(!NomsVue(ElementItemClient("Alice"), marcheur).Contains("3"),
+                $"Badge : pastille d'item en vue {vue} sous l'item Alice (Raw-only violé)");
+        }
         ctx.VerifierEgal(string.Empty, StatutClient(ElementItemClient("Bob")),
             "Badge ItemStatus : item sans pastille (null) annonce un statut");
         ctx.VerifierEgal("0", StatutClient(ElementItemClient("Chloé")),
@@ -2338,6 +2463,14 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         "distingués), Select/Invoke/ScrollIntoView ; FilePicker expose son bouton Parcourir " +
         "(Invoke présent, non invoqué : dialogue modal), TagBox son champ et ses boutons × nommés ; " +
         "RichTextBox n'expose pas un second Document enfant ; ProgressBar/Circular non focalisables.";
+
+    // Item noms (UIA-13) : deux propriétés d'affichage.
+    private sealed class ItemNomsCombo
+    {
+        public ItemNomsCombo(string nom, string code) { Nom = nom; Code = code; }
+        public string Nom { get; }
+        public string Code { get; }
+    }
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -2433,6 +2566,42 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         ctx.VerifierEgal("item-1", enfantsApresRetrait[0].GetName(), "ComboBox 5000 après retrait : 1er item décalé");
         ctx.VerifierEgal(1, enfantsApresRetrait[0].GetPositionInSet(), "ComboBox 5000 après retrait : PositionInSet recalculée (cache de positions périmé ?)");
         ctx.VerifierEgal(4999, enfantsApresRetrait[4998].GetSizeOfSet(), "ComboBox 5000 après retrait : SizeOfSet recalculée");
+        // Ajout après retrait (UIA-13, run 97c6278) : le
+        // cache d'enfants du peer n'était jamais invalidé
+        // sur changement de collection liste fermée — le
+        // compte restait périmé dans les deux sens.
+        itemsGros.Add("item-5000");
+        await ctx.PomperAsync();
+        var enfantsApresAjout = peerGros.GetChildren()
+            .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+        ctx.VerifierEgal(5000, enfantsApresAjout.Count, "ComboBox 5000 après ré-ajout : peers énumérés");
+        ctx.VerifierEgal("item-5000", enfantsApresAjout[4999].GetName(), "ComboBox 5000 après ré-ajout : nom du dernier");
+        ctx.VerifierEgal(5000, enfantsApresAjout[4999].GetPositionInSet(), "ComboBox 5000 après ré-ajout : PositionInSet du dernier");
+        // Noms après DisplayMemberPath / ItemStringFormat :
+        // les peers d'items sont recréés (le client relit
+        // les noms par l'événement de structure), pas
+        // seulement relus en direct sur les anciens peers.
+        var comboNoms = new ComboBoxCustom { DisplayMemberPath = "Nom" };
+        comboNoms.ItemsSource = new List<ItemNomsCombo> { new("Alice", "A1"), new("Bob", "B2") };
+        ctx.Zone.Children.Add(comboNoms);
+        await ctx.PomperAsync();
+        AutomationPeer peerNoms = UiaAide.PeerDe(comboNoms);
+        var enfantsNoms = peerNoms.GetChildren()
+            .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+        ctx.VerifierEgal("Alice", enfantsNoms[0].GetName(), "ComboBox noms : DisplayMemberPath=Nom");
+        comboNoms.DisplayMemberPath = "Code";
+        await ctx.PomperAsync();
+        var enfantsCodes = peerNoms.GetChildren()
+            .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+        ctx.VerifierEgal("A1", enfantsCodes[0].GetName(), "ComboBox noms : DisplayMemberPath=Code non relu");
+        ctx.Verifier(!ReferenceEquals(enfantsNoms[0], enfantsCodes[0]),
+            "ComboBox noms : peer d'item non recréé après DisplayMemberPath (client non notifié)");
+        // Retour à Nom : noms relus dans l'autre sens.
+        comboNoms.DisplayMemberPath = "Nom";
+        await ctx.PomperAsync();
+        var enfantsNoms2 = peerNoms.GetChildren()
+            .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+        ctx.VerifierEgal("Alice", enfantsNoms2[0].GetName(), "ComboBox noms : retour à DisplayMemberPath=Nom non relu");
 
         // --- FilePicker : bouton Parcourir atteignable (non invoqué).
         var fichier = new FilePickerCustom();

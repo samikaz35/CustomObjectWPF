@@ -54,6 +54,10 @@ public class RadioButtonCustom : Controls.RadioButton
         DefaultStyleKeyProperty.OverrideMetadata(
             typeof(RadioButtonCustom),
             new FrameworkPropertyMetadata(typeof(RadioButtonCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(RadioButtonCustom));
     }
     // Navigation clavier dans le groupe (PERSO-10) : flèches
     // Bas/Droite = choix suivant, Haut/Gauche = précédent, avec
@@ -145,7 +149,7 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(Brush),
             typeof(RadioButtonCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
+                (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
@@ -153,7 +157,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(CheckColor),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Fond du cercle au survol (v53, rapport v52). Défaut : null =
@@ -168,7 +172,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(HoverBackground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.Coercer));
 
     /// <summary>
     /// Diamètre (en px) du cercle. Le point intérieur garde sa taille
@@ -256,7 +260,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -266,7 +270,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -274,7 +278,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -736,7 +740,11 @@ public class RadioButtonCustomAutomationPeer : RadioButtonAutomationPeer
         // lève faisait échouer GetChildrenCore, donc
         // UpdateSubtree à chaque layout. Repli gardé enfant
         // par enfant (audit UIA, équipe B).
-        try { return base.GetChildrenCore(); }
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 }

@@ -156,7 +156,7 @@ public sealed class ScenarioRunner
         var sw = Stopwatch.StartNew();
         string detail = "";
 
-        Task tache = s.ExecuterAsync(ctx);
+        Task tache = CapturerTache(() => s.ExecuterAsync(ctx));
         Task delai = Task.Delay(s.Timeout);
         Task terminee = await Task.WhenAny(tache, delai);
         sw.Stop();
@@ -249,6 +249,31 @@ public sealed class ScenarioRunner
     {
         _cts?.Cancel();
         _journal.Journaliser("⛔ Run arrêté : trop d'exceptions non gérées (voir ci-dessus). Le journal fichier contient tout.");
+    }
+
+    /// <summary>
+    /// Capture l'exécution d'un scénario en Task, y compris
+    /// quand ExecuterAsync lève SYNCHRONEMENT (méthode non
+    /// async : ScenarioTypeCasse lève AnomalieException avant
+    /// de rendre sa Task). Sans cette capture, le throw
+    /// synchrone échappait à ExecuterUnAsync avant le
+    /// try/catch de classification et le filet extérieur le
+    /// classait « CRASH (hors scénario) » au lieu d'Anomalie
+    /// (triage run 97c6278, REG-01/02). La Task fautée rend
+    /// l'exception d'origine à l'await : la classification
+    /// Anomalie/Crash ci-dessus décide, comme pour un throw
+    /// asynchrone. Exercé par DEM-03.
+    /// </summary>
+    internal static Task CapturerTache(Func<Task> corps)
+    {
+        try
+        {
+            return corps() ?? Task.CompletedTask;
+        }
+        catch (Exception ex)
+        {
+            return Task.FromException(ex);
+        }
     }
 
     private async Task PomperAsync()
