@@ -1267,6 +1267,56 @@ public sealed class TxtUndoRedo : ScenarioBase
         Exiger(rtb.Text.Length == 500, $"500 Redo : longueur relue {rtb.Text.Length}, attendu 500");
         Exiger(dureeUndo + dureeRedo < 10000, $"500 Undo+Redo : {dureeUndo + dureeRedo} ms, attendu < 10000 ms");
 
+        // R (re-vérification adverse 2026-12-07) : pose
+        // Text pendant une sélection active, Undo puis
+        // frappe (Redo effacé), document consommateur
+        // jamais muté par une pose Text, Document=null
+        // efface en une unité Undo.
+        rtb.Text = "alpha beta gamma";
+        await ctx.PomperAsync();
+        interne.Focus();
+        interne.SelectAll();
+        await ctx.PomperAsync();
+        rtb.Text = "remplace";
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "remplace",
+            $"R sélection active : Text relu « {rtb.Text} », attendu « remplace »");
+        Exiger(interne.Selection.IsEmpty,
+            "R sélection active : sélection non réduite après remplacement en place");
+        rtb.Undo();
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "alpha beta gamma",
+            $"R Undo après pose : Text relu « {rtb.Text} », attendu « alpha beta gamma »");
+        interne.Focus();
+        Taper("!");
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "alpha beta gamma!",
+            $"R frappe après Undo : Text relu « {rtb.Text} », attendu « alpha beta gamma! »");
+        Exiger(!interne.CanRedo,
+            "R frappe après Undo : CanRedo vrai, attendu faux (nouvelle édition efface le Redo)");
+        var docConsommateur = new FlowDocument(new Paragraph(new Run("consommateur")));
+        rtb.Document = docConsommateur;
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "consommateur",
+            $"R document consommateur : Text relu « {rtb.Text} », attendu « consommateur »");
+        rtb.Text = "autre";
+        await ctx.PomperAsync();
+        string texteDocConsommateur = new TextRange(docConsommateur.ContentStart, docConsommateur.ContentEnd).Text;
+        Exiger(texteDocConsommateur.Contains("consommateur") && !texteDocConsommateur.Contains("autre"),
+            $"R document consommateur muté par pose Text : « {texteDocConsommateur.Trim()} », attendu « consommateur » intact");
+        Exiger(rtb.Text == "autre" && !ReferenceEquals(rtb.Document, docConsommateur),
+            "R pose Text sur document consommateur : instance non remplacée ou texte faux");
+        rtb.Document = null;
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == string.Empty,
+            $"R Document=null : Text relu « {rtb.Text} », attendu vide");
+        Exiger(interne.CanUndo,
+            "R Document=null : CanUndo faux, attendu vrai (effacement en place = une unité Undo)");
+        rtb.Undo();
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "autre",
+            $"R Undo après Document=null : Text relu « {rtb.Text} », attendu « autre » restauré");
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }

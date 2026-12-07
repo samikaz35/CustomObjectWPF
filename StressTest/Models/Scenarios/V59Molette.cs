@@ -352,6 +352,48 @@ public sealed class Val63ComboMoletteParite : ScenarioBase
         Exiger(combo.SelectedIndex == 0, $"Hostiles : index {combo.SelectedIndex}, attendu 0 (retour)");
         ChronoAudit("Source vide + hostiles");
 
+        // R-08/R-09 (re-vérification adverse 2026-12-07) :
+        // Entrée validée par le champ/la liste ne doit pas
+        // rouvrir la liste (OnKeyDown invoqué malgré
+        // Handled) ; le focus restauré (Tab) sélectionne
+        // tout le texte (parité native OnGotFocus).
+        combo.ItemsSource = choix;
+        combo.IsEditable = true;
+        await PoserEtFocaliserAsync(5);
+        combo.Focus();
+        await ctx.PomperAsync();
+        TextBox? editR = ValAide.Partie<TextBox>(combo, "PART_EditBox");
+        Exiger(editR != null && editR.IsKeyboardFocused,
+            "R-09 : focus restauré hors du champ de frappe");
+        Exiger(editR != null && editR.Text.Length > 0 && editR.SelectionLength == editR.Text.Length,
+            $"R-09 : texte non sélectionné au focus restauré (sélection {editR?.SelectionLength}/{editR?.Text.Length}), attendu tout sélectionné");
+        Exiger(!combo.IsDropDownOpen, "R-09 : focus restauré a ouvert la liste");
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        if (editR != null) ValAide.LeverTouche(editR, Key.Enter);
+        await ctx.PomperAsync();
+        Exiger(!combo.IsDropDownOpen,
+            "R-08 : Entrée dans le champ a rouvert la liste (OnKeyDown malgré Handled)");
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ListBox? listeR = ValAide.Partie<ListBox>(combo, "PART_ListBox");
+        listeR?.Focus();
+        await ctx.PomperAsync();
+        if (listeR != null) ValAide.LeverTouche(listeR, Key.Enter);
+        await ctx.PomperAsync();
+        Exiger(!combo.IsDropDownOpen,
+            "R-08 : Entrée dans la liste a rouvert la liste (OnKeyDown malgré Handled)");
+        ValAide.LeverTouche(combo, Key.F4);
+        await ctx.PomperAsync();
+        Exiger(combo.IsDropDownOpen, "R-08 : F4 n'a pas ouvert la liste");
+        ValAide.LeverTouche(combo, Key.F4);
+        await ctx.PomperAsync();
+        Exiger(!combo.IsDropDownOpen, "R-08 : F4 n'a pas refermé la liste");
+        combo.IsEditable = false;
+        ChronoAudit("R-08/R-09 Entrée + focus restauré");
+
         ctx.Verifier(fautes.Count == 0, string.Join(" ; ", fautes));
     }
 }
@@ -1123,6 +1165,58 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
             $"E UIElement désactivé : index {comboUi.SelectedIndex}, attendu 3 (élément désactivé sauté)");
         contenu.Children.Remove(comboUi);
         ChronoAudit("E non-sélectionnables");
+
+        // R-11 (re-vérification adverse 2026-12-07) : sous
+        // filtre éditable, le générateur indexe la vue,
+        // pas le cache — le verdict IsEnabled doit lire
+        // le conteneur de l'item visé (Alpha, cache 1 =
+        // vue 0), pas celui de l'index cache dans la vue
+        // (Alpine). Items : Zulu filtré hors vue.
+        var comboR = new ComboBoxCustom
+        {
+            Width = 250,
+            IsEditable = true,
+            ItemsSource = new List<string> { "Zulu", "Alpha", "Alpine", "Beta" },
+        };
+        var styleR = new Style(typeof(ListBoxItem));
+        var declencheurR = new DataTrigger
+        {
+            Binding = new System.Windows.Data.Binding("."),
+            Value = "Alpha",
+        };
+        declencheurR.Setters.Add(new Setter(UIElement.IsEnabledProperty, false));
+        styleR.Triggers.Add(declencheurR);
+        contenu.Children.Insert(0, comboR);
+        await ctx.PomperAsync();
+        ListBox? listeR = ValAide.Partie<ListBox>(comboR, "PART_ListBox");
+        ctx.Verifier(listeR != null, "R-11 : PART_ListBox introuvable");
+        listeR!.ItemContainerStyle = styleR;
+        TextBox? editR = ValAide.Partie<TextBox>(comboR, "PART_EditBox");
+        ctx.Verifier(editR != null, "R-11 : PART_EditBox introuvable");
+        editR!.Focus();
+        editR.Text = "Alp";
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        Exiger(comboR.IsDropDownOpen && listeR.Items.Count == 2,
+            $"R-11 préparation : ouvert {comboR.IsDropDownOpen}, vue {listeR.Items.Count}, attendu ouvert + 2 items filtrés");
+        System.Windows.Automation.Peers.AutomationPeer peerR = UiaAide.PeerDe(comboR);
+        System.Windows.Automation.Peers.AutomationPeer? peerAlpha = peerR.GetChildren().FirstOrDefault(c => c.GetName() == "Alpha");
+        System.Windows.Automation.Peers.AutomationPeer? peerAlpine = peerR.GetChildren().FirstOrDefault(c => c.GetName() == "Alpine");
+        ctx.Verifier(peerAlpha != null && peerAlpine != null, "R-11 : peers Alpha/Alpine introuvables");
+        Exiger(!peerAlpha!.IsEnabled(),
+            "R-11 : UIA IsEnabled Alpha vrai, attendu faux (verdict lu sur le conteneur d'Alpine, index vue/cache confondus)");
+        Exiger(peerAlpine!.IsEnabled(),
+            "R-11 : UIA IsEnabled Alpine faux, attendu vrai");
+        ValAide.LeverTouche(editR, Key.Down);
+        await ctx.PomperAsync();
+        ValAide.LeverTouche(listeR, Key.Down);
+        await ctx.PomperAsync();
+        ValAide.LeverTouche(listeR, Key.Enter);
+        await ctx.PomperAsync();
+        Exiger(comboR.SelectedIndex == 2,
+            $"R-11 navigation filtrée : index {comboR.SelectedIndex}, attendu 2 (Alpine, Alpha désactivée sautée)");
+        contenu.Children.Remove(comboR);
+        ChronoAudit("R-11 filtre + désactivés");
 
         // ---- F. Liste ouverte + désactivé : avalé (ordre natif) ----
         var comboF = new ComboBoxCustom

@@ -2941,6 +2941,33 @@ public sealed class VieCollectionPartagee : ScenarioBase
             $"Hostile add : mutation en direct suivie après retour (index {comboPoison.SelectedIndex}/item {comboPoison.SelectedItem}, attendu 3/p9 — source vivante, entrée non empoisonnée)");
         panneau.Children.Remove(comboPoison);
         await ctx.PomperAsync();
+
+        // R-12 (re-vérification adverse 2026-12-07) :
+        // remove hostile sur l'ancienne source, puis
+        // remplacement par une source saine — la nouvelle
+        // source doit être abonnée (avant : drapeau
+        // _collectionAbonnee coincé à vrai, mutations de
+        // la nouvelle source invisibles).
+        var hostileRemoveR12 = new CollectionRemoveHostile { "h1", "h2" };
+        var comboR12 = new ComboBoxCustom { Width = 200, ItemsSource = hostileRemoveR12, SelectedIndex = 1 };
+        panneau.Children.Add(comboR12);
+        await ctx.PomperAsync();
+        var sourceSaine = new System.Collections.ObjectModel.ObservableCollection<string> { "s1", "s2" };
+        comboR12.ItemsSource = sourceSaine;
+        await ctx.PomperAsync();
+        comboR12.SelectedIndex = 1;
+        await ctx.PomperAsync();
+        sourceSaine.Insert(0, "s0");
+        await ctx.PomperAsync();
+        ctx.Verifier(comboR12.SelectedIndex == 2 && (string?)comboR12.SelectedItem == "s2",
+            $"R-12 : mutation de la nouvelle source suivie (index {comboR12.SelectedIndex}/item {comboR12.SelectedItem}, attendu 2/s2 — abonnement repris après remove hostile)");
+        hostileRemoveR12.Add("h9");
+        await ctx.PomperAsync();
+        ctx.Verifier(comboR12.SelectedIndex == 2 && (string?)comboR12.SelectedItem == "s2",
+            "R-12 : mutation de l'ancienne source hostile a touché la sélection (délégué coincé non ignoré)");
+        panneau.Children.Remove(comboR12);
+        await ctx.PomperAsync();
+
         ctx.Journal("VIE-16 (re-vérification) : suggestions resynchronisées, poses détachées survivent, miroir net-nul, hostiles remove/add tenus.");
 
         // --- Fuite : retrait définitif, collections toujours vivantes ---

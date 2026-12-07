@@ -1789,6 +1789,24 @@ public class ComboBoxCustom : Control
     // (élément gardé déplacé par la collection, résolution d'une
     // demande en attente déjà annoncée) : seul un changement
     // d'élément lève, sans événement en double.
+    // Pose DP gardée contre l'ancien hostile (R-06) : le DP
+    // compare Object.Equals(ancien, nouveau) ; ancien
+    // hostile → la pose directe lève et la réparation
+    // repose la même valeur (lève encore). Null-d'abord :
+    // Object.Equals(hostile, null) est sûr (garde null),
+    // puis null→valeur est sûr.
+    private void PoserValeurComboGardee(DependencyProperty dp, object? valeur)
+    {
+        object? actuel = GetValue(dp);
+        if (ReferenceEquals(actuel, valeur)) return;
+        if (actuel != null)
+        {
+            try { SetCurrentValue(dp, null); }
+            catch { /* Pose directe ci-dessous. */ }
+        }
+        SetCurrentValue(dp, valeur);
+    }
+
     private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)
     {
         int ancienIndex = _dernierIndexSynchronise;
@@ -1801,9 +1819,9 @@ public class ComboBoxCustom : Control
             // les autres — l'état index posé / item null
             // observé au pas 119 venait d'une synchro
             // interrompue entre les poses.
-            try { SetCurrentValue(SelectedItemProperty, newItem); } catch { /* réparation ci-dessous */ }
+            try { PoserValeurComboGardee(SelectedItemProperty, newItem); } catch { /* réparation ci-dessous */ }
             try { SetCurrentValue(SelectedIndexProperty, newIndex); } catch { /* réparation ci-dessous */ }
-            try { SetCurrentValue(SelectedValueProperty, newValue); } catch { /* valeur dérivée, jamais bloquante */ }
+            try { PoserValeurComboGardee(SelectedValueProperty, newValue); } catch { /* valeur dérivée, jamais bloquante */ }
             // Réparation de cohérence : l'index et l'item
             // effectifs doivent refléter la résolution,
             // même si une pose a levé en chemin.
@@ -1812,7 +1830,7 @@ public class ComboBoxCustom : Control
                 if (SelectedIndex != newIndex) SetCurrentValue(SelectedIndexProperty, newIndex);
                 if (!ReferenceEquals(SelectedItem, newItem)
                     && !(SelectedItem == null && newItem == null))
-                    SetCurrentValue(SelectedItemProperty, newItem);
+                    PoserValeurComboGardee(SelectedItemProperty, newItem);
             }
             catch { /* état au mieux : la prochaine synchro répare */ }
         }
@@ -2057,6 +2075,17 @@ public class ComboBoxCustom : Control
         if (nouvelleObservable == null || !ReferenceEquals(nouvelleObservable, _observedCollection))
         {
             DesabonnerCollection();
+            // R-12 : remove hostile sur l'ANCIENNE source —
+            // le délégué coincé y reste (garde d'émetteur du
+            // handler l'ignore), mais les drapeaux doivent
+            // repartir à zéro pour la nouvelle source,
+            // sinon AbonnerCollection la croit déjà abonnée
+            // et ses mutations restent invisibles.
+            if (_desabonnementEchoue)
+            {
+                _collectionAbonnee = false;
+                _desabonnementEchoue = false;
+            }
             _observedCollection = nouvelleObservable;
         }
         // Abonnement dès la pose (famille TPL-10, 2026-12-06) :
@@ -4227,9 +4256,14 @@ public class ComboBoxCustom : Control
     // frappe ouvre toujours (EditBox_TextChanged), F4/Alt+flèches aussi.
     private void EditBox_GotFocus(object sender, RoutedEventArgs e)
     {
-        if (_restaurationFocusEnCours > 0) return;
         if (!IsEditable || _editBox == null) return;
+        // SelectAll toujours (R-09, parité native
+        // OnGotFocus) : la restauration de focus (Tab via
+        // OnGotFocus, retour après fermeture) sautait la
+        // sélection du texte — taper après Tab ajoutait au
+        // texte au lieu de le remplacer.
         _editBox.SelectAll();
+        if (_restaurationFocusEnCours > 0) return;
         if (Mouse.LeftButton == MouseButtonState.Pressed)
             SetCurrentValue(IsDropDownOpenProperty, true);
     }
@@ -4570,6 +4604,36 @@ public class ComboBoxCustom : Control
     private const int PlafondRealisationsParGeste = 32;
     private int _budgetRealisation;
 
+    // Carte index cache -> index vue sous filtre (R-11) :
+    // le générateur de la liste interne indexe la VUE
+    // filtrée, pas le cache — lire ContainerFromIndex
+    // (indexCache) sous filtre rendait le conteneur d'un
+    // autre item (verdict IsEnabled faux). Carte par
+    // référence reconstruite à chaque version du cache
+    // UIA (filtre et items bumpent _versionCacheUIA),
+    // bornée à un balayage de la vue par version.
+    private System.Collections.Generic.Dictionary<object, int>? _carteVueFiltre;
+    private int _versionCarteVue = -1;
+
+    private int IndexVueFiltre(int indexCache)
+    {
+        if (_listBox == null) return -1;
+        if (_carteVueFiltre == null || _versionCarteVue != _versionCacheUIA)
+        {
+            _carteVueFiltre = new System.Collections.Generic.Dictionary<object, int>(
+                System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < _listBox.Items.Count; i++)
+            {
+                object? item = _listBox.Items[i];
+                if (item != null && !_carteVueFiltre.ContainsKey(item))
+                    _carteVueFiltre[item] = i;
+            }
+            _versionCarteVue = _versionCacheUIA;
+        }
+        object? cible = _itemsCache[indexCache];
+        return cible != null && _carteVueFiltre.TryGetValue(cible, out int vue) ? vue : -1;
+    }
+
     private bool EstSelectionnable(int index)
     {
         try
@@ -4577,8 +4641,13 @@ public class ComboBoxCustom : Control
             if (index < 0 || index >= _itemsCache.Count) return false;
             if (_itemsCache[index] is UIElement element && !element.IsEnabled)
                 return false;
-            UIElement? conteneur = _listBox?.ItemContainerGenerator.ContainerFromIndex(index) as UIElement
-                ?? RealiserConteneur(index);
+            int indexVue = _vueDediee.Filter == null ? index : IndexVueFiltre(index);
+            // Item filtré hors de la vue : pas de conteneur
+            // à interroger (le verdict item ci-dessus tient,
+            // repli sélectionnable comme avant).
+            if (indexVue < 0) return true;
+            UIElement? conteneur = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement
+                ?? RealiserConteneur(indexVue);
             if (conteneur != null && !conteneur.IsEnabled)
                 return false;
             return true;
@@ -4765,7 +4834,8 @@ public class ComboBoxCustom : Control
                 // Text dès qu'un client UIA réglait la valeur —
                 // tout le reste du contrôle pose en
                 // SetCurrentValue (RA2.5).
-                SetCurrentValue(SelectedItemProperty, item);
+                try { PoserValeurComboGardee(SelectedItemProperty, item); }
+                catch { return false; }
                 return true;
             }
         }
@@ -5949,7 +6019,13 @@ public class ComboBoxCustom : Control
     protected override void OnKeyDown(KeyEventArgs e)
     {
         base.OnKeyDown(e);
-        if (!IsEnabled) return;
+        // R-08 : OnKeyDown est invoqué même si le champ ou
+        // la liste a déjà traité la touche (thunk
+        // handledEventsToo) — sans ce garde, Entrée
+        // validée par EditBox_KeyDown/ListBox_KeyDown
+        // (fermeture + Handled) rouvrait aussitôt la liste
+        // par la branche Entrée/Espace ci-dessous.
+        if (!IsEnabled || e.Handled) return;
 
         Key touche = e.Key == Key.System ? e.SystemKey : e.Key;
         bool alt = (Keyboard.Modifiers & ModifierKeys.Alt) == ModifierKeys.Alt;
@@ -6037,7 +6113,12 @@ public class ComboBoxCustom : Control
             if (vue >= 0)
             {
                 _listBox.SelectedIndex = vue;
-                _listBox.ScrollIntoView(_listBox.Items[vue]);
+                // Défilement par index (R-06) : ScrollIntoView
+                // (item) passe par IndexOf natif hostile.
+                UIElement? conteneurClavier =
+                    _listBox.ItemContainerGenerator.ContainerFromIndex(vue) as UIElement;
+                conteneurClavier ??= RealiserConteneur(vue);
+                (conteneurClavier as FrameworkElement)?.BringIntoView();
             }
         }
         else if (cible != courant)
@@ -6125,7 +6206,13 @@ public class ComboBoxCustom : Control
                     if (vue >= 0)
                     {
                         _listBox.SelectedIndex = vue;
-                        _listBox.ScrollIntoView(_listBox.Items[vue]);
+                        // Défilement par index (R-06) :
+                        // ScrollIntoView(item) passe par
+                        // IndexOf natif (Equals hostile).
+                        UIElement? conteneurVue =
+                            _listBox.ItemContainerGenerator.ContainerFromIndex(vue) as UIElement;
+                        conteneurVue ??= RealiserConteneur(vue);
+                        (conteneurVue as FrameworkElement)?.BringIntoView();
                     }
                 }
                 else

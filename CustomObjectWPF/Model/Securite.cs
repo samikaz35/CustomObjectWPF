@@ -494,6 +494,7 @@ internal static class SelectionSelectorGarde
     {
         public bool PoseEnCours;
         public bool HandlersRemplaces;
+        public bool ConteneursEnAttente;
     }
 
     private static readonly ConditionalWeakTable<Selector, Etat> Etats = new();
@@ -509,6 +510,22 @@ internal static class SelectionSelectorGarde
     private static readonly PropertyInfo? PropIndexGlobal =
         typeof(DependencyProperty).GetProperty("GlobalIndex", BindingFlags.NonPublic | BindingFlags.Instance);
     private static readonly MethodInfo? MethodeNotify = TrouverMethodeNotify();
+    // R-01/R-03/R-04 (re-vérification adverse 2026-12-07) :
+    // _clearingContainer (parité NotifyIsSelectedChanged),
+    // OnLayoutUpdated natif (AdjustNewContainers), type
+    // ItemInfo du stockage natif.
+    private static readonly FieldInfo? ChampClearing =
+        typeof(Selector).GetField("_clearingContainer", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static readonly MethodInfo? MethodeLayoutUpdatedNatif =
+        typeof(Selector).GetMethod("OnLayoutUpdated", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static readonly Type? TypeItemInfo =
+        typeof(ItemsControl).GetNestedType("ItemInfo", BindingFlags.NonPublic);
+    private static readonly PropertyInfo? PropItemInfoItem =
+        TypeItemInfo?.GetProperty("Item", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+    private static readonly PropertyInfo? PropItemInfoContainer =
+        TypeItemInfo?.GetProperty("Container", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+    private static readonly PropertyInfo? PropItemInfoIndex =
+        TypeItemInfo?.GetProperty("Index", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
 
     private static MethodInfo? TrouverMethodeNotify()
     {
@@ -575,8 +592,12 @@ internal static class SelectionSelectorGarde
         object? cible = ItemAIndex(s, index, out bool ok);
         if (!ok) return DependencyProperty.UnsetValue;
         if (!leve && !EstImplique(s, baseValue, cible)) return baseValue;
-        AppliquerSelection(s, new List<object?> { baseValue }, propager: true);
-        return baseValue;
+        // Instance de la collection (R-01, parité native :
+        // CreateDelta résout l'info non résolue sur
+        // l'instance de Items, UpdatePublicSelectionProperties
+        // repose SelectedItem sur InternalSelectedItem).
+        AppliquerSelection(s, new List<object?> { cible }, propager: true);
+        return cible;
     }
 
     private static object? CoerceSelectedIndex(DependencyObject d, object? baseValue)
@@ -690,10 +711,51 @@ internal static class SelectionSelectorGarde
         {
             object? candidat = ItemAIndex(s, i, out bool ok);
             if (!ok) continue;
-            if (EgalDetecte(item, candidat, out bool l)) return i;
-            leve |= l;
+            // Bidirectionnel (R-02) : le natif compare
+            // élément-d'abord (EqualsEx/IndexOf) et
+            // chercheur-d'abord (ItemInfo.Equals) ; un
+            // Equals asymétrique qui lève dans un seul sens
+            // doit être détecté dans les deux.
+            if (EgalDetecte(candidat, item, out bool l1)) return i;
+            leve |= l1;
+            if (EgalDetecte(item, candidat, out bool l2)) return i;
+            leve |= l2;
         }
         return -1;
+    }
+
+    /// <summary>Vrai si l'item peut lever dans un chemin natif de sélection (Equals ou GetHashCode hostile, R-02).</summary>
+    private static bool ItemHostileSelection(object? item)
+        => UiaHelper.ItemEqualsHostile(item) || UiaHelper.HashHostile(item);
+
+    // Déballe un stockage natif InternalSelectedItemsStorage :
+    // _list est une List<ItemInfo> (sources WPF), chaque entrée
+    // porte l'item dans ItemInfo.Item (R-01 : lire liste[i]
+    // comme item rendait des ItemInfo).
+    private static List<object?>? LireItemsStockage(object? stockage)
+    {
+        if (stockage == null) return null;
+        FieldInfo? champListe = stockage.GetType().GetField(
+            "_list", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (champListe?.GetValue(stockage) is not IList liste) return null;
+        var resultat = new List<object?>();
+        for (int i = 0; i < liste.Count; i++)
+        {
+            object? entree;
+            try { entree = liste[i]; }
+            catch { continue; }
+            if (entree == null) continue;
+            if (TypeItemInfo != null && TypeItemInfo.IsInstanceOfType(entree))
+            {
+                try { resultat.Add(PropItemInfoItem?.GetValue(entree)); }
+                catch { /* Entrée illisible : ignorée. */ }
+            }
+            else
+            {
+                resultat.Add(entree);
+            }
+        }
+        return resultat;
     }
 
     private static List<object?> LireStockage(Selector s)
@@ -701,21 +763,8 @@ internal static class SelectionSelectorGarde
         var resultat = new List<object?>();
         try
         {
-            object? stockage = ChampStockage?.GetValue(s);
-            if (stockage != null)
-            {
-                FieldInfo? champListe = stockage.GetType().GetField(
-                    "_list", BindingFlags.NonPublic | BindingFlags.Instance);
-                if (champListe?.GetValue(stockage) is IList liste)
-                {
-                    for (int i = 0; i < liste.Count; i++)
-                    {
-                        try { resultat.Add(liste[i]); }
-                        catch { /* Entrée illisible : ignorée. */ }
-                    }
-                    return resultat;
-                }
-            }
+            List<object?>? items = LireItemsStockage(ChampStockage?.GetValue(s));
+            if (items != null) return items;
         }
         catch { /* Repli ci-dessous. */ }
         try
@@ -743,24 +792,17 @@ internal static class SelectionSelectorGarde
 
     private static List<object?> LireDiffere(Selector s)
     {
-        var resultat = new List<object?>();
         try
         {
             object? changement = PropChangement?.GetValue(s);
-            if (changement == null) return resultat;
+            if (changement == null) return new List<object?>();
             FieldInfo? champ = changement.GetType().GetField(
                 "_toDeferSelect", BindingFlags.NonPublic | BindingFlags.Instance);
-            if (champ?.GetValue(changement) is IList liste)
-            {
-                for (int i = 0; i < liste.Count; i++)
-                {
-                    try { resultat.Add(liste[i]); }
-                    catch { /* Entrée illisible : ignorée. */ }
-                }
-            }
+            // _toDeferSelect est aussi un
+            // InternalSelectedItemsStorage (ItemInfo, R-01).
+            return LireItemsStockage(champ?.GetValue(changement)) ?? new List<object?>();
         }
-        catch { /* Différés illisibles : liste vide. */ }
-        return resultat;
+        catch { return new List<object?>(); }
     }
 
     private static void AjouterSiPresent(List<object?> liste, object? item)
@@ -773,14 +815,14 @@ internal static class SelectionSelectorGarde
     {
         try
         {
-            if (UiaHelper.ItemEqualsHostile(valeur)) return true;
-            if (UiaHelper.ItemEqualsHostile(cible)) return true;
+            if (ItemHostileSelection(valeur)) return true;
+            if (ItemHostileSelection(cible)) return true;
             List<object?> stockage = LireStockage(s);
             foreach (object? o in stockage)
-                if (UiaHelper.ItemEqualsHostile(o)) return true;
+                if (ItemHostileSelection(o)) return true;
             List<object?> differe = LireDiffere(s);
             foreach (object? o in differe)
-                if (UiaHelper.ItemEqualsHostile(o)) return true;
+                if (ItemHostileSelection(o)) return true;
             int compte = CompteItems(s);
             if (compte < 0) return true;
             var premiers = new List<object?>();
@@ -796,10 +838,18 @@ internal static class SelectionSelectorGarde
                 if (!realise) continue;
                 object? candidat = ItemAIndex(s, i, out bool ok);
                 if (!ok) continue;
+                // Le candidat réalisé lui-même (R-02) : un
+                // hostile sélectif élément-d'abord ou
+                // hash-hostile lève dans IndexOf/_set natifs
+                // même s'il n'est ni valeur, ni cible, ni
+                // sélectionné.
+                if (ItemHostileSelection(candidat)) return true;
                 foreach (object? premier in premiers)
                 {
-                    EgalDetecte(premier, candidat, out bool leve);
-                    if (leve) return true;
+                    EgalDetecte(candidat, premier, out bool leve1);
+                    if (leve1) return true;
+                    EgalDetecte(premier, candidat, out bool leve2);
+                    if (leve2) return true;
                 }
             }
             string? chemin = null;
@@ -996,6 +1046,7 @@ internal static class SelectionSelectorGarde
                 foreach (object? r in retraits) PoserIsSelectedParIndex(s, r, false);
                 foreach (object? c in cibles) PoserIsSelectedParIndex(s, c, true);
                 ReconstruireStockage(s, cibles);
+                SynchroniserSelectionUtilisateur(s, cibles);
                 object? premier = cibles.Count > 0 ? cibles[0] : null;
                 PoserItem(s, premier);
                 int index = IndexPourMaterialisation(s, cibles);
@@ -1030,6 +1081,11 @@ internal static class SelectionSelectorGarde
 
     internal static bool AjouterSelection(Selector s, object? item)
     {
+        // Sélection unique (ListBox Single, TabControl) :
+        // ajouter = remplacer (la troncature d'AppliquerSelection
+        // garderait l'ancien premier, R-01).
+        if (s is TabControl || (s is ListBox liste && liste.SelectionMode == SelectionMode.Single))
+            return AppliquerSelection(s, new List<object?> { item }, propager: false);
         List<object?> cibles = LireStockage(s);
         if (!ContientReference(cibles, item)) cibles.Add(item);
         return AppliquerSelection(s, cibles, propager: false);
@@ -1058,40 +1114,162 @@ internal static class SelectionSelectorGarde
         catch { /* Conteneur illisible : stockage reconstruit quand même. */ }
     }
 
+    // Neutralise le hachage du stockage natif quand un item
+    // stocké est hash-hostile (R-01/R-02) : ItemInfo.GetHashCode
+    // délègue à Item.GetHashCode, _set.Add lèverait. Le setter
+    // UsesItemHashCodes=false pose _set=null (sources WPF) ;
+    // les recherches natives retombent sur la liste.
+    private static void NeutraliserHashSiHostile(Selector s, List<object?> items)
+    {
+        try
+        {
+            bool hostile = false;
+            foreach (object? item in items)
+                if (UiaHelper.HashHostile(item)) { hostile = true; break; }
+            if (!hostile) return;
+            object? stockage = ChampStockage?.GetValue(s);
+            PropertyInfo? prop = stockage?.GetType().GetProperty(
+                "UsesItemHashCodes", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+            if (prop != null && prop.CanWrite) prop.SetValue(stockage, false);
+        }
+        catch { /* Au mieux : Add ci-dessous a son repli liste. */ }
+    }
+
     private static void ReconstruireStockage(Selector s, List<object?> cibles)
     {
         try
         {
             object? stockage = ChampStockage?.GetValue(s);
             if (stockage == null) return;
+            NeutraliserHashSiHostile(s, cibles);
             Type type = stockage.GetType();
             MethodInfo? clear = type.GetMethod("Clear",
                 BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance,
                 null, Type.EmptyTypes, null);
             try { clear?.Invoke(stockage, null); }
             catch { /* Add ci-dessous reste tenté. */ }
+            // Add(object, DependencyObject, int) natif
+            // (R-01 : aucun Add(object) n'existe, _list
+            // contient des ItemInfo).
             MethodInfo? add = type.GetMethod("Add",
                 BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance,
-                null, new[] { typeof(object) }, null);
+                null, new[] { typeof(object), typeof(DependencyObject), typeof(int) }, null);
             FieldInfo? champListe = type.GetField("_list",
                 BindingFlags.NonPublic | BindingFlags.Instance);
             foreach (object? cible in cibles)
             {
+                int index = IndexReference(s, cible);
+                if (index < 0) index = IndexEgal(s, cible, out _);
+                if (index < 0) continue;
+                DependencyObject? conteneur = null;
+                try { conteneur = s.ItemContainerGenerator.ContainerFromIndex(index); }
+                catch { /* Conteneur illisible : info sans conteneur. */ }
                 bool ajoute = false;
-                try { add?.Invoke(stockage, new[] { cible }); ajoute = add != null; }
+                try
+                {
+                    if (add != null)
+                    {
+                        add.Invoke(stockage, new object?[] { cible, conteneur, index });
+                        ajoute = true;
+                    }
+                }
                 catch { ajoute = false; }
                 if (!ajoute)
                 {
+                    // Repli : ItemInfo construit directement
+                    // dans _list + compteurs résolus (le
+                    // conteneur null ou réel = résolu,
+                    // IsResolved = Container != Unresolved).
                     try
                     {
-                        if (champListe?.GetValue(stockage) is IList liste)
-                            liste.Add(cible);
+                        if (TypeItemInfo != null
+                            && champListe?.GetValue(stockage) is IList liste)
+                        {
+                            object? info = Activator.CreateInstance(
+                                TypeItemInfo, cible, conteneur, index);
+                            if (info != null)
+                            {
+                                liste.Add(info);
+                                FieldInfo? champResolus = type.GetField("_resolvedCount",
+                                    BindingFlags.NonPublic | BindingFlags.Instance);
+                                if (champResolus?.GetValue(stockage) is int resolus)
+                                    champResolus.SetValue(stockage, resolus + 1);
+                            }
+                        }
                     }
                     catch { /* Entrée perdue : la matérialisation le montrera. */ }
                 }
             }
         }
         catch { /* Stockage inaccessible : les DP posées restent cohérentes. */ }
+    }
+
+    // Synchronise ListBox.SelectedItems (collection
+    // utilisateur) dans la fenêtre Begin (R-01) : le natif le
+    // fait dans UpdateSelectedItems pendant End ; notre
+    // contournement sans End doit le faire lui-même. Le
+    // handler natif OnSelectedItemsCollectionChanged ignore
+    // les changements quand SelectionChange.IsActive.
+    private static void SynchroniserSelectionUtilisateur(Selector s, List<object?> cibles)
+    {
+        if (s is not ListBox liste) return;
+        IList utilisateur = liste.SelectedItems;
+        var actuels = new List<object?>();
+        for (int i = 0; i < utilisateur.Count; i++)
+        {
+            try { actuels.Add(utilisateur[i]); }
+            catch { actuels.Add(null); }
+        }
+        // Ajouts d'abord (parité native : pas d'état vide
+        // transitoire), retraits ensuite par index.
+        foreach (object? cible in cibles)
+            if (!ContientReference(actuels, cible))
+                utilisateur.Add(cible);
+        for (int i = utilisateur.Count - 1; i >= 0; i--)
+        {
+            object? actuel;
+            try { actuel = utilisateur[i]; }
+            catch { continue; }
+            if (!ContientReference(cibles, actuel))
+                utilisateur.RemoveAt(i);
+        }
+    }
+
+    // Rafraîchit Container/Index des ItemInfo stockés par
+    // index (remplace AdjustItemInfosAfterGeneratorChange
+    // natif, dont EqualsEx(info.Item, containerItem) lève
+    // sur un item sélectionné hostile, R-03).
+    private static void RafraichirInfosStockees(Selector s)
+    {
+        try
+        {
+            object? stockage = ChampStockage?.GetValue(s);
+            if (stockage == null || TypeItemInfo == null) return;
+            FieldInfo? champListe = stockage.GetType().GetField(
+                "_list", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (champListe?.GetValue(stockage) is not IList liste) return;
+            for (int i = 0; i < liste.Count; i++)
+            {
+                object? entree;
+                try { entree = liste[i]; }
+                catch { continue; }
+                if (entree == null || !TypeItemInfo.IsInstanceOfType(entree)) continue;
+                object? item;
+                try { item = PropItemInfoItem?.GetValue(entree); }
+                catch { continue; }
+                int index = IndexReference(s, item);
+                if (index < 0) index = IndexEgal(s, item, out _);
+                if (index < 0) continue;
+                DependencyObject? conteneur = null;
+                try { conteneur = s.ItemContainerGenerator.ContainerFromIndex(index); }
+                catch { /* Conteneur illisible : index seul. */ }
+                try { PropItemInfoIndex?.SetValue(entree, index); }
+                catch { /* Index au mieux. */ }
+                try { PropItemInfoContainer?.SetValue(entree, conteneur); }
+                catch { /* Conteneur au mieux. */ }
+            }
+        }
+        catch { /* Rafraîchissement au mieux. */ }
     }
 
     private static void LeverSelectionChanged(
@@ -1126,10 +1304,14 @@ internal static class SelectionSelectorGarde
     // ---- Poses DP sans comparaison Equals sur l'ancienne valeur ----
 
     private static bool EcrireEntree(Selector s, DependencyProperty dp, object? valeur)
+        => EcrireEntreeBrute(s, dp, valeur);
+
+    /// <summary>Écrit une entrée DP sans comparaison Equals sur l'ancienne valeur (généralisé R-03 pour les conteneurs recyclés).</summary>
+    internal static bool EcrireEntreeBrute(DependencyObject cible, DependencyProperty dp, object? valeur)
     {
         try
         {
-            if (ChampValeurs?.GetValue(s) is not Array entrees) return false;
+            if (ChampValeurs?.GetValue(cible) is not Array entrees) return false;
             if (PropIndexGlobal?.GetValue(dp) is not int global) return false;
             for (int i = 0; i < entrees.Length; i++)
             {
@@ -1301,6 +1483,7 @@ internal static class SelectionSelectorGarde
     private static void MaterialiserIndexInterne(Selector s)
     {
         List<object?> cibles = LireStockage(s);
+        NeutraliserHashSiHostile(s, cibles);
         int index = IndexPourMaterialisation(s, cibles);
         bool concret = LireEntreeInt(s, Selector.SelectedIndexProperty, out int actuel);
         if (concret && actuel == index) return;
@@ -1707,6 +1890,15 @@ internal static class SelectionSelectorGarde
                 s.Items.CurrentChanged += SurDeviseChangee;
             }
             catch { /* Filet partiel : les coercitions et réparations restent. */ }
+            try
+            {
+                // Remplace AdjustNewContainers natif sur le
+                // chemin LayoutUpdated (R-03) : le handler
+                // natif est retiré à chaque Prepare, le nôtre
+                // fait le refresh par index.
+                s.LayoutUpdated += SurLayoutUpdatedGarde;
+            }
+            catch { /* Filet partiel : StatusChanged reste. */ }
         }
         catch { /* Remplacement au mieux. */ }
     }
@@ -1728,24 +1920,31 @@ internal static class SelectionSelectorGarde
         catch { /* Repli par champ ci-dessous. */ }
         try
         {
-            foreach (FieldInfo champ in source.GetType().GetFields(
-                BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance))
+            // Remontée de hiérarchie (R-01) : le champ de
+            // sauvegarde de CurrentChanged est privé sur
+            // CollectionView, invisible depuis ItemCollection
+            // sans DeclaredOnly par niveau.
+            for (Type? niveau = source.GetType(); niveau != null; niveau = niveau.BaseType)
             {
-                if (!typeof(Delegate).IsAssignableFrom(champ.FieldType)) continue;
-                if (champ.GetValue(source) is not Delegate delegue) continue;
-                Delegate? reste = null;
-                bool retire = false;
-                foreach (Delegate invocation in delegue.GetInvocationList())
+                foreach (FieldInfo champ in niveau.GetFields(
+                    BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance | BindingFlags.DeclaredOnly))
                 {
-                    if (ReferenceEquals(invocation.Target, cible)
-                        && invocation.Method.Name == nomMethode)
+                    if (!typeof(Delegate).IsAssignableFrom(champ.FieldType)) continue;
+                    if (champ.GetValue(source) is not Delegate delegue) continue;
+                    Delegate? reste = null;
+                    bool retire = false;
+                    foreach (Delegate invocation in delegue.GetInvocationList())
                     {
-                        retire = true;
-                        continue;
+                        if (ReferenceEquals(invocation.Target, cible)
+                            && invocation.Method.Name == nomMethode)
+                        {
+                            retire = true;
+                            continue;
+                        }
+                        reste = Delegate.Combine(reste, invocation);
                     }
-                    reste = Delegate.Combine(reste, invocation);
+                    if (retire) champ.SetValue(source, reste);
                 }
-                if (retire) champ.SetValue(source, reste);
             }
         }
         catch { /* Retrait au mieux. */ }
@@ -1766,6 +1965,34 @@ internal static class SelectionSelectorGarde
                 CommencerChangement(s, out bool parNous);
                 try
                 {
+                    RafraichirInfosStockees(s);
+                    foreach (object? item in LireStockage(s))
+                        PoserIsSelectedParIndex(s, item, true);
+                    MaterialiserIndexInterne(s);
+                }
+                finally { if (parNous) NettoyerChangement(s); }
+                etat.ConteneursEnAttente = false;
+            }
+            finally { etat.PoseEnCours = false; }
+        }
+        catch { /* Réplique au mieux : la prochaine génération réessaiera. */ }
+    }
+
+    private static void SurLayoutUpdatedGarde(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (sender is not Selector s) return;
+            Etat etat = EtatPour(s);
+            if (!etat.ConteneursEnAttente || etat.PoseEnCours) return;
+            etat.ConteneursEnAttente = false;
+            etat.PoseEnCours = true;
+            try
+            {
+                CommencerChangement(s, out bool parNous);
+                try
+                {
+                    RafraichirInfosStockees(s);
                     foreach (object? item in LireStockage(s))
                         PoserIsSelectedParIndex(s, item, true);
                     MaterialiserIndexInterne(s);
@@ -1774,7 +2001,102 @@ internal static class SelectionSelectorGarde
             }
             finally { etat.PoseEnCours = false; }
         }
-        catch { /* Réplique au mieux : la prochaine génération réessaiera. */ }
+        catch { /* Refresh au mieux : la prochaine génération réessaiera. */ }
+    }
+
+    /// <summary>Après PrepareContainerForItemOverride natif (R-03) : retire le LayoutUpdated natif (AdjustNewContainers → EqualsEx hostile) et arme le refresh gardé.</summary>
+    internal static void ApresPreparationConteneur(Selector s)
+    {
+        try
+        {
+            if (MethodeLayoutUpdatedNatif != null)
+            {
+                Delegate delegue = Delegate.CreateDelegate(
+                    typeof(EventHandler), s, MethodeLayoutUpdatedNatif);
+                s.LayoutUpdated -= (EventHandler)delegue;
+            }
+        }
+        catch { /* Retrait au mieux : StatusChanged gardé reste. */ }
+        EtatPour(s).ConteneursEnAttente = true;
+    }
+
+    /// <summary>Avant ClearContainerForItemOverride natif (R-03) : DataContext écrit null en entrée directe, la pose DisconnectedItem du générateur compare alors null→sentinelle (Object.Equals(hostile, sentinelle) lèverait).</summary>
+    internal static void AvantNettoyageConteneur(DependencyObject element)
+    {
+        if (element is FrameworkElement)
+            EcrireEntreeBrute(element, FrameworkElement.DataContextProperty, null);
+    }
+
+    /// <summary>Enregistre les class handlers Selected/Unselected gardés sur un type Selector custom (R-04, appelés des constructeurs statiques).</summary>
+    internal static void EnregistrerHandlersSelection(Type type)
+    {
+        try
+        {
+            EventManager.RegisterClassHandler(type, Selector.SelectedEvent,
+                new RoutedEventHandler((sender, e) => SurSelectionConteneur(sender, e, true)));
+            EventManager.RegisterClassHandler(type, Selector.UnselectedEvent,
+                new RoutedEventHandler((sender, e) => SurSelectionConteneur(sender, e, false)));
+        }
+        catch { /* Au mieux : les autres gardes restent. */ }
+    }
+
+    // Préempte NotifyIsSelectedChanged natif quand un
+    // hostile est impliqué (R-04) : le class handler du
+    // type dérivé court avant celui de Selector ; Handled
+    // empêche le End natif. Parité Notify : fenêtre active
+    // ou conteneur en nettoyage = Handled sans action.
+    private static void SurSelectionConteneur(object sender, RoutedEventArgs e, bool selectionne)
+    {
+        try
+        {
+            if (sender is not Selector s) return;
+            if (EtatPour(s).PoseEnCours || ChangementActif(s))
+            {
+                e.Handled = true;
+                return;
+            }
+            if (e.OriginalSource is not FrameworkElement conteneur) return;
+            try
+            {
+                if (ReferenceEquals(ChampClearing?.GetValue(s), conteneur))
+                {
+                    e.Handled = true;
+                    return;
+                }
+            }
+            catch { /* Champ illisible : poursuite gardée. */ }
+            int index;
+            try { index = s.ItemContainerGenerator.IndexFromContainer(conteneur); }
+            catch { return; }
+            if (index < 0) return;
+            object? item = ItemAIndex(s, index, out bool ok);
+            if (!ok) return;
+            if (!EstImplique(s, item, item)) return;
+            if (selectionne)
+            {
+                if (s is ListBox liste && liste.SelectionMode != SelectionMode.Single)
+                    AjouterSelection(s, item);
+                else
+                    AppliquerSelection(s, new List<object?> { item }, propager: false);
+            }
+            else
+            {
+                RetirerSelection(s, item);
+            }
+            e.Handled = true;
+        }
+        catch
+        {
+            // Jamais vers le Dispatcher : réparation puis
+            // événement consommé (le natif ne doit pas
+            // retenter son End sur le même geste).
+            try
+            {
+                if (sender is Selector s2) ReparerApresItems(s2);
+            }
+            catch { /* Réparation au mieux. */ }
+            e.Handled = true;
+        }
     }
 
     private static void SurDeviseChangee(object? sender, EventArgs e)

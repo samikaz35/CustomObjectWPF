@@ -173,6 +173,12 @@ internal sealed class SuggestionFilterHelper
         if (!memeSource)
         {
             Desabonner();
+            // R-12 : _abonne encore vrai après Desabonner =
+            // remove hostile sur l'ancienne source (le
+            // délégué coincé y est ignoré par la garde
+            // d'émetteur) — repartir à faux, sinon la
+            // nouvelle source n'est jamais abonnée.
+            if (_abonne) _abonne = false;
             _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
         }
         _source = source;
@@ -1418,6 +1424,19 @@ internal sealed class FournisseurPlageGarde : IRangeValueProvider
 /// </summary>
 internal sealed class ListeSuggestions : Controls.ListBox
 {
+    static ListeSuggestions()
+    {
+        // Sélection gardée (R-05, re-vérification adverse
+        // 2026-12-07) : la liste interne des dropdowns
+        // (ComboBox/SearchBox/AutoComplete) était un Selector
+        // natif — clic/flèches sur un item hostile partaient
+        // en End natif (Equals/hash) vers le Dispatcher.
+        // Mêmes coercitions et class handlers que
+        // ListBoxCustom (type interne, aucune API publique).
+        SelectionSelectorGarde.AppliquerCoercitions(typeof(ListeSuggestions));
+        SelectionSelectorGarde.EnregistrerHandlersSelection(typeof(ListeSuggestions));
+    }
+
     /// <summary>DisplayMemberPath de l'hôte, pour le repli de nom UIA des items.</summary>
     internal string? CheminAffichage;
 
@@ -1433,6 +1452,97 @@ internal sealed class ListeSuggestions : Controls.ListBox
         // une combinaison (aucune n'est posée ici, mais le
         // contrat différé vaut partout).
         TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
+        // Handlers natifs de génération/devise remplacés
+        // par les répliques par index (R-05).
+        SelectionSelectorGarde.RemplacerHandlersNatifs(this);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnItemsChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        SelectionSelectorGarde.PreparerItemsChanged(this);
+        try
+        {
+            base.OnItemsChanged(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresItems(this);
+        }
+        SelectionSelectorGarde.MaterialiserIndex(this);
+        SelectionSelectorGarde.ReparerValeur(this);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnSelectionChanged(SelectionChangedEventArgs e)
+    {
+        try
+        {
+            base.OnSelectionChanged(e);
+        }
+        finally
+        {
+            SelectionSelectorGarde.MaterialiserIndex(this);
+            SelectionSelectorGarde.ReparerValeur(this);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererTouche(this, e)) return;
+        int avant = SelectionSelectorGarde.CapturerIndex(this);
+        try
+        {
+            base.OnKeyDown(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresTouche(this, e, avant);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnTextInput(TextCompositionEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererTexte(this, e)) return;
+        int avant = SelectionSelectorGarde.CapturerIndex(this);
+        try
+        {
+            base.OnTextInput(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresTexte(this, e, avant);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererSouris(this, e, droit: false)) return;
+        base.OnPreviewMouseLeftButtonDown(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererSouris(this, e, droit: true)) return;
+        base.OnPreviewMouseRightButtonDown(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
+    {
+        base.PrepareContainerForItemOverride(element, item);
+        SelectionSelectorGarde.ApresPreparationConteneur(this);
+    }
+
+    /// <inheritdoc/>
+    protected override void ClearContainerForItemOverride(DependencyObject element, object item)
+    {
+        SelectionSelectorGarde.AvantNettoyageConteneur(element);
+        base.ClearContainerForItemOverride(element, item);
     }
 
     // ItemTemplate posé en XAML par les hôtes

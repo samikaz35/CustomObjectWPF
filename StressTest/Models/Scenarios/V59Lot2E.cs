@@ -1466,6 +1466,66 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
                 $"C RichTextBox : texte « {SecEAide.TexteNormalise(rtbC)} », attendu « initial » inchangé");
             ctx.Zone.Children.Remove(rtbC);
             ChronoAudit("C handler qui lève");
+
+            // ---- D. Arbitre borne (R-10, re-vérification
+            // adverse 2026-12-07) : la borne RTF surcompte
+            // le texte \pntextb sans item de numérotation
+            // (réel 0) et les paires \'xx DBCS (2 octets =
+            // 1 caractère) — le refus sur la seule borne
+            // serait à tort ; la mesure détachée tranche.
+            var (rtbD, interneD) = await SecEAide.CreerAsync(ctx, "");
+            rtbD.MaxPasteTextChars = 3;
+            int refusD = 0;
+            rtbD.PasteRefused += (_, _) => refusD++;
+            var donneesD = new DataObject();
+            donneesD.SetData(DataFormats.Rtf,
+                "{\\rtf1\\ansi\\deff0 {\\pntextb (}abc}");
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesD);
+            interneD.Paste();
+            await ctx.PomperSurveilleAsync("SEC-40 D : pompe pntextb");
+            await ctx.PomperAsync();
+            string texteD = new TextRange(interneD.Document.ContentStart, interneD.Document.ContentEnd).Text;
+            Exiger(refusD == 0 && texteD.Contains("abc"),
+                $"D pntextb : refus {refusD}, texte « {texteD.Trim()} », attendu accepté « abc » (borne 4 > plafond 3, réel 3)");
+            // DBCS : 2 caractères japonais en \'xx (borne 4,
+            // réel 2) sous plafond 2 — accepté, ou refus
+            // propre sans texte partiel si le convertisseur
+            // ne décode pas la paire DBCS.
+            rtbD.MaxPasteTextChars = 2;
+            var donneesD2 = new DataObject();
+            donneesD2.SetData(DataFormats.Rtf,
+                "{\\rtf1\\ansi\\ansicpg932\\deff0 \\'82\\'a0\\'82\\'a2}");
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesD2);
+            interneD.SelectAll();
+            interneD.Paste();
+            await ctx.PomperSurveilleAsync("SEC-40 D : pompe DBCS");
+            await ctx.PomperAsync();
+            string texteD2 = new TextRange(interneD.Document.ContentStart, interneD.Document.ContentEnd).Text;
+            string netD2 = texteD2.TrimEnd('\r', '\n');
+            Exiger(netD2.Length <= 2 || (refusD >= 1 && netD2 == "abc"),
+                $"D DBCS : texte « {netD2} » (longueur {netD2.Length}), refus {refusD} — attendu <= 2 caractères insérés ou refus propre avec « abc » intact");
+            // Plafond 0 : un RTF de pure mise en forme
+            // (0 caractère de texte) passe ; 1 caractère est
+            // refusé.
+            rtbD.MaxPasteTextChars = 0;
+            int refusAvantD3 = refusD;
+            var donneesD3 = new DataObject();
+            donneesD3.SetData(DataFormats.Rtf, "{\\rtf1\\ansi\\deff0\\b }");
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesD3);
+            interneD.SelectAll();
+            interneD.Paste();
+            await ctx.PomperAsync();
+            Exiger(refusD == refusAvantD3,
+                $"D plafond 0 : RTF sans texte refusé ({refusD - refusAvantD3} refus), attendu accepté");
+            var donneesD4 = new DataObject();
+            donneesD4.SetData(DataFormats.Rtf, "{\\rtf1\\ansi\\deff0 x}");
+            await SecEAide.PoserPressePapiersAsync(ctx, donneesD4);
+            interneD.Paste();
+            await ctx.PomperAsync();
+            Exiger(refusD == refusAvantD3 + 1,
+                $"D plafond 0 : 1 caractère accepté (refus {refusD - refusAvantD3}), attendu 1 refus");
+            ctx.Zone.Children.Remove(rtbD);
+            ChronoAudit("D arbitre borne");
         }
         finally
         {

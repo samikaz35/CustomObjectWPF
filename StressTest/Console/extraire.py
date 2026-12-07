@@ -2176,9 +2176,9 @@ travail("ComboBox.g.cs",
      None, "verbatim sauf scrutation hors arbre retirée (chemin arbre WPF, couvert par VIE-16).", 4),
     ("methode", "ComboBoxCustom.cs",
      "private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)",
-     [("BornesSecurite", "BornesExtrait"), ("SetCurrentValue(SelectedItemProperty, newItem);", "SelectedItem = newItem;"),
+     [("BornesSecurite", "BornesExtrait"), ("PoserValeurComboGardee(SelectedItemProperty, newItem);", "SelectedItem = newItem;"),
       ("SetCurrentValue(SelectedIndexProperty, newIndex);", "SelectedIndex = newIndex;"),
-      ("SetCurrentValue(SelectedValueProperty, newValue);", "SelectedValue = newValue;"),
+      ("PoserValeurComboGardee(SelectedValueProperty, newValue);", "SelectedValue = newValue;"),
       ("RefreshDisplayText();\n", ""),
       ("if (elementChange || indexChange)\n"
        "        {\n"
@@ -2203,7 +2203,8 @@ travail("ComboBox.g.cs",
        "        }",
        "if (!SilentUpdate.IsSilent && (elementChange || indexChange)) NombreEvenementsSelection++;")],
      None,
-     "SetCurrentValue des trois DP -> affectations des propriétés du "
+     "Poses gardées des trois DP (PoserValeurComboGardee R-06 : "
+     "null-d'abord anti-Equals DP) -> affectations des propriétés du "
      "simulateur ; RefreshDisplayText (affichage) et "
      "NommerBoutonChampUIA (nom UIA du bouton du champ) retirés ; "
      "RaiseEvent SelectionChanged -> compteur "
@@ -2229,6 +2230,17 @@ travail("ComboBox.g.cs",
        "        if (nouvelleObservable == null || !ReferenceEquals(nouvelleObservable, _observedCollection))\n"
        "        {\n"
        "            DesabonnerCollection();\n"
+       "            // R-12 : remove hostile sur l'ANCIENNE source —\n"
+       "            // le délégué coincé y reste (garde d'émetteur du\n"
+       "            // handler l'ignore), mais les drapeaux doivent\n"
+       "            // repartir à zéro pour la nouvelle source,\n"
+       "            // sinon AbonnerCollection la croit déjà abonnée\n"
+       "            // et ses mutations restent invisibles.\n"
+       "            if (_desabonnementEchoue)\n"
+       "            {\n"
+       "                _collectionAbonnee = false;\n"
+       "                _desabonnementEchoue = false;\n"
+       "            }\n"
        "            _observedCollection = nouvelleObservable;\n"
        "        }\n"
        "        // Abonnement dès la pose (famille TPL-10, 2026-12-06) :\n"

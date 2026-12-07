@@ -64,6 +64,9 @@ public class ListBoxCustom : Controls.ListBox
         // Sélection gardée (FUZZ-03, T2) : coercitions
         // SelectedItem/Index/Value sans Equals natif.
         SelectionSelectorGarde.AppliquerCoercitions(typeof(ListBoxCustom));
+        // IsSelected conteneur gardé (R-04) : class handlers
+        // Selected/Unselected dérivés avant le handler natif.
+        SelectionSelectorGarde.EnregistrerHandlersSelection(typeof(ListBoxCustom));
 
         // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
         // le mécanisme natif (ItemsControl.UpdateDisplayMember-
@@ -1165,6 +1168,9 @@ public class ListBoxCustom : Controls.ListBox
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         base.PrepareContainerForItemOverride(element, item);
+        // R-03 : le LayoutUpdated natif (AdjustNewContainers
+        // → EqualsEx hostile) est retiré, refresh gardé armé.
+        SelectionSelectorGarde.ApresPreparationConteneur(this);
         if (element is ListBoxItem conteneur)
         {
             if (TrouverBadgeItem(conteneur, creer: CheminBadgeNormalise() != null) is Border badge)
@@ -1205,6 +1211,9 @@ public class ListBoxCustom : Controls.ListBox
             DesabonnerBadgeItem(badge);
             AppliquerBadgeItem(badge, null);
         }
+        // R-03 : DataContext null en entrée directe avant la
+        // pose DisconnectedItem du générateur (Equals hostile).
+        SelectionSelectorGarde.AvantNettoyageConteneur(element);
         base.ClearContainerForItemOverride(element, item);
     }
 
@@ -4354,6 +4363,13 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         SelecteurTexteAfficheGarde.CreerTemplate(acces: false, chemin: false);
 
     private bool _repliEnCours;
+    // Repli par contenu (R-07) : le repli ne doit pas
+    // coller au présentateur — un conteneur recyclé vers
+    // un contenu sain (ou un DataContext redevenu sain)
+    // doit retrouver le template consommateur.
+    private bool _repliActif;
+    private DataTemplate? _templateSauve;
+    private bool _restaurationEnCours;
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -4363,6 +4379,32 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             || e.Property == ContentTemplateSelectorProperty
             || e.Property == DataContextProperty)
         {
+            if (_restaurationEnCours || _repliEnCours)
+            {
+                // Pose interne (restauration ou repli) :
+                // l'appelant applique le template.
+                base.OnPropertyChanged(e);
+                return;
+            }
+            if (e.Property == ContentTemplateProperty)
+            {
+                // Template consommateur (re)posé : sortie
+                // de repli, c'est le nouveau template de
+                // référence.
+                _repliActif = false;
+                _templateSauve = e.NewValue as DataTemplate;
+            }
+            else if (_repliActif)
+            {
+                // Contenu/contexte/sélecteur changé en
+                // repli : restaurer le template d'origine
+                // et retenter l'application gardée.
+                _restaurationEnCours = true;
+                try { SetCurrentValue(ContentTemplateProperty, _templateSauve); }
+                catch { /* Restauration au mieux. */ }
+                finally { _restaurationEnCours = false; }
+                _repliActif = false;
+            }
             try
             {
                 base.OnPropertyChanged(e);
@@ -4423,6 +4465,11 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         _repliEnCours = true;
         try
         {
+            if (!_repliActif)
+            {
+                _templateSauve = ContentTemplate;
+                _repliActif = true;
+            }
             if (Content is FrameworkElement || Content is FrameworkContentElement)
             {
                 SetCurrentValue(ContentTemplateProperty, null);

@@ -1971,6 +1971,51 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         _ = hostileGroupeTrouve.GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id);
         ctx.Zone.Children.Remove(listeGroupee);
 
+        // R (re-vérification adverse 2026-12-07) : deux
+        // hostiles distincts = deux peers distincts (le
+        // peer inerte partagé ne sert que de stub de
+        // wrapper, jamais d'identité), parent réel
+        // conservé, Realize après retrait de la source =
+        // ElementNotAvailable propre.
+        var sourceDeuxHostiles = new System.Collections.ObjectModel.ObservableCollection<object>
+        {
+            new ObjetHashHostile(),
+            new ObjetHashHostile(),
+            new ObjetNomme { Nom = "sain" },
+        };
+        var listeDeux = new ListBoxCustom { Width = 300, Height = 140, ItemsSource = sourceDeuxHostiles };
+        ctx.Zone.Children.Add(listeDeux);
+        await ctx.PomperAsync();
+        AutomationPeer peerDeux = UiaAide.PeerDe(listeDeux);
+        List<AutomationPeer> enfantsDeux = peerDeux.GetChildren();
+        ctx.Verifier(enfantsDeux.Count == 3, $"R UIA-11 : enfants {enfantsDeux.Count}, attendu 3");
+        ctx.Verifier(!ReferenceEquals(enfantsDeux[0], enfantsDeux[1]),
+            "R UIA-11 : les deux hostiles partagent le même peer");
+        ctx.Verifier(ReferenceEquals(enfantsDeux[0].GetParent(), peerDeux)
+            && ReferenceEquals(enfantsDeux[1].GetParent(), peerDeux),
+            "R UIA-11 : parent des hostiles != peer de la liste");
+        var selectionDeux = UiaAide.MotifClient<ISelectionProvider>(peerDeux, PatternInterface.Selection, "R UIA-11");
+        listeDeux.SelectedIndex = 0;
+        await ctx.PomperAsync();
+        IRawElementProviderSimple[] choixH0 = selectionDeux.GetSelection();
+        ctx.Verifier(choixH0.Length == 1, $"R UIA-11 : GetSelection hostile 0 = {choixH0.Length}, attendu 1");
+        listeDeux.SelectedIndex = 1;
+        await ctx.PomperAsync();
+        IRawElementProviderSimple[] choixH1 = selectionDeux.GetSelection();
+        ctx.Verifier(choixH1.Length == 1, $"R UIA-11 : GetSelection hostile 1 = {choixH1.Length}, attendu 1");
+        ctx.Verifier(!ReferenceEquals(choixH0[0], choixH1[0]), "R UIA-11 : fournisseurs hostiles identiques");
+        int[] runtimeH0 = choixH0[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("R UIA-11 : RuntimeId hostile 0 illisible");
+        int[] runtimeH1 = choixH1[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("R UIA-11 : RuntimeId hostile 1 illisible");
+        ctx.Verifier(!runtimeH0.SequenceEqual(runtimeH1), "R UIA-11 : RuntimeId hostiles identiques");
+        var virtualiseH1 = UiaAide.MotifClient<IVirtualizedItemProvider>(enfantsDeux[1], PatternInterface.VirtualizedItem, "R UIA-11");
+        sourceDeuxHostiles.RemoveAt(1);
+        await ctx.PomperAsync();
+        UiaAide.ExigerLeve<ElementNotAvailableException>(() => virtualiseH1.Realize(),
+            "R UIA-11 : Realize après retrait de la source doit lever ElementNotAvailable");
+        ctx.Zone.Children.Remove(listeDeux);
+
         ctx.Journal("ListBox/TabControl : Selection, ItemContainer, positions, DisplayMemberPath, hostile OK");
     }
 

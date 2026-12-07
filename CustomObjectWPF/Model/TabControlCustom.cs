@@ -188,6 +188,8 @@ public class TabControlCustom : Controls.TabControl
         // Sélection gardée (FUZZ-03, T2) : coercitions
         // SelectedItem/Index/Value sans Equals natif.
         SelectionSelectorGarde.AppliquerCoercitions(typeof(TabControlCustom));
+        // IsSelected conteneur gardé (R-04).
+        SelectionSelectorGarde.EnregistrerHandlersSelection(typeof(TabControlCustom));
 
         // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
         // même mécanisme que ListBoxCustom — le sélecteur natif
@@ -265,6 +267,8 @@ public class TabControlCustom : Controls.TabControl
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         base.PrepareContainerForItemOverride(element, item);
+        // R-03 : LayoutUpdated natif retiré, refresh gardé armé.
+        SelectionSelectorGarde.ApresPreparationConteneur(this);
         if (element is Controls.TabItem onglet)
         {
             TexteAfficheGarde.PoserSelecteurEnTeteGarde(onglet,
@@ -278,6 +282,8 @@ public class TabControlCustom : Controls.TabControl
     {
         if (element is Controls.TabItem onglet)
             RetirerNomUiaSansMarqueur(onglet);
+        // R-03 : DataContext null avant la pose sentinelle.
+        SelectionSelectorGarde.AvantNettoyageConteneur(element);
         base.ClearContainerForItemOverride(element, item);
     }
 

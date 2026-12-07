@@ -1696,6 +1696,15 @@ public class TagBoxCustom : Control
         if (nouvelle == null || !ReferenceEquals(nouvelle, _collectionTags))
         {
             DesabonnerTags();
+            // R-12 : remove hostile sur l'ancienne source —
+            // drapeaux remis à zéro pour la nouvelle (le
+            // délégué coincé est ignoré par la garde
+            // d'émetteur), sinon elle n'est jamais abonnée.
+            if (_desabonnementEchoue)
+            {
+                _tagsAbonnee = false;
+                _desabonnementEchoue = false;
+            }
             _collectionTags = nouvelle;
         }
         // Abonnement dès la pose, chargé ou non (TPL-10,

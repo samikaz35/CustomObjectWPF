@@ -7948,13 +7948,16 @@ public class RichTextBoxCustom : Control
 
     // Refus au plafond d'instance MaxPasteTextChars pour un
     // format (SEC-40 A2/B, 2026-12-06) : longueur exacte des
-    // formats texte, borne inférieure prouvée des formats
-    // riches, puis mesure détachée quand le plafond
-    // d'estimation laisse le réel possiblement au-dessus du
-    // plafond. Vrai + taille tentée = refus entier avant
-    // insertion. Jamais de refus à tort : la mesure
-    // détachée ne refuse que si même l'insertion minimale
-    // estimée (estimation - 2) dépasse le plafond.
+    // formats texte, borne inférieure des formats riches,
+    // puis mesure détachée quand le plafond d'estimation
+    // laisse le réel possiblement au-dessus du plafond — et
+    // en arbitre quand la borne dépasse le plafond (R-10 :
+    // la borne surcompte \pntextb sans item, les paires
+    // DBCS et certains blancs XAML ; la mesure tranche).
+    // Vrai + taille tentée = refus entier avant insertion.
+    // Jamais de refus à tort : la mesure détachée ne refuse
+    // que si même l'insertion minimale estimée
+    // (estimation - 2) dépasse le plafond.
     private bool RefusPlafondInstance(PastePayload payload, string format,
         out long tente)
     {
@@ -7975,6 +7978,26 @@ public class RichTextBoxCustom : Control
         (long borne, long plafondU) = BornesFormat(payload, format, plafond);
         if (borne > plafond)
         {
+            // Arbitre (R-10, re-vérification adverse
+            // 2026-12-07) : la borne peut surcompter (texte
+            // \pntextb sans item de numérotation, paires
+            // \'xx DBCS comptées double, blancs XAML écartés
+            // par le lecteur) — un refus sur la seule borne
+            // serait un refus à tort. La mesure détachée
+            // tranche : refus seulement si même l'insertion
+            // minimale estimée dépasse le plafond ; mesure
+            // impossible (Load qui lève : le chemin natif
+            // échouerait aussi) = refus sur la borne. Le
+            // refus reste avant insertion, sans formatage.
+            if (MesurerTexteDetache(payload, format, out long mesureArb))
+            {
+                if (mesureArb - 2 > plafond)
+                {
+                    tente = mesureArb;
+                    return true;
+                }
+                return false;
+            }
             tente = borne;
             return true;
         }

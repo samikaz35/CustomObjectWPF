@@ -1034,6 +1034,15 @@ public class SegmentedControlCustom : Control
         if (nouvelleObservable == null || !ReferenceEquals(nouvelleObservable, _sourceObservable))
         {
             DesabonnerSource();
+            // R-12 : remove hostile sur l'ancienne source —
+            // drapeaux remis à zéro pour la nouvelle (le
+            // délégué coincé est ignoré par la garde
+            // d'émetteur), sinon elle n'est jamais abonnée.
+            if (_desabonnementEchoue)
+            {
+                _sourceAbonnee = false;
+                _desabonnementEchoue = false;
+            }
             _sourceObservable = nouvelleObservable;
         }
         // Abonnement dès la pose (famille TPL-10, 2026-12-06) :

@@ -321,6 +321,12 @@ public sealed class SuggestionFilterHelper
         if (!memeSource)
         {
             Desabonner();
+            // R-12 : _abonne encore vrai après Desabonner =
+            // remove hostile sur l'ancienne source (le
+            // délégué coincé y est ignoré par la garde
+            // d'émetteur) — repartir à faux, sinon la
+            // nouvelle source n'est jamais abonnée.
+            if (_abonne) _abonne = false;
             _observable = source as System.Collections.Specialized.INotifyCollectionChanged;
         }
         _source = source;

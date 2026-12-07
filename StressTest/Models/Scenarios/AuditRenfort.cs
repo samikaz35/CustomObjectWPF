@@ -1704,6 +1704,52 @@ public sealed class ValTracesDataPropres : ScenarioBase
                 $"Bloc 17 : pastille d'item absente après recyclage, textes [{string.Join(" | ", textesPastilles.Take(8))}]");
             VerifierSansTrace("Bloc 17 recyclage + RecyclableWrapper");
             VerifierSansWarning9("Bloc 17", "DataTemplateKey");
+
+            // 18) Repli par contenu (R-07, re-vérification
+            // adverse 2026-12-07) : un conteneur passé en
+            // repli texte gardé (item énumérable hostile,
+            // Binding Nom absent → énumération hostile)
+            // doit retrouver le template consommateur
+            // quand son contenu redevient sain (recyclage
+            // par remplacement dans la source), et
+            // re-replier sans crash au retour hostile.
+            var sourceRepli = new System.Collections.ObjectModel.ObservableCollection<object>
+            {
+                new DicoHostileAudit(),
+                new ValCategorie { Id = 18, Nom = "sain" },
+            };
+            var listeRepli = new ListBoxCustom
+            {
+                Width = 300,
+                Height = 120,
+                ItemTemplate = modele,
+                ItemsSource = sourceRepli,
+            };
+            ctx.Zone.Children.Add(listeRepli);
+            await ctx.PomperAsync();
+            listeRepli.Measure(new Size(300, 120));
+            listeRepli.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            List<string> textesRepli1 = ValAide.TrouverTous<TextBlock>(listeRepli).Select(x => x.Text).ToList();
+            ctx.Verifier(textesRepli1.Contains("M:sain"),
+                $"Bloc 18 : template consommateur absent sur item sain, textes [{string.Join(" | ", textesRepli1)}]");
+            sourceRepli[0] = new ValCategorie { Id = 19, Nom = "remplace" };
+            await ctx.PomperAsync();
+            listeRepli.Measure(new Size(300, 120));
+            listeRepli.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            List<string> textesRepli2 = ValAide.TrouverTous<TextBlock>(listeRepli).Select(x => x.Text).ToList();
+            ctx.Verifier(textesRepli2.Contains("M:remplace"),
+                $"Bloc 18 : repli collant — template non restauré après recyclage hostile→bénin, textes [{string.Join(" | ", textesRepli2)}]");
+            sourceRepli[0] = new DicoHostileAudit();
+            await ctx.PomperAsync();
+            listeRepli.Measure(new Size(300, 120));
+            listeRepli.Arrange(new Rect(0, 0, 300, 120));
+            await ctx.PomperAsync();
+            List<string> textesRepli3 = ValAide.TrouverTous<TextBlock>(listeRepli).Select(x => x.Text).ToList();
+            ctx.Verifier(!textesRepli3.Contains("M:remplace") && textesRepli3.Contains("M:sain"),
+                $"Bloc 18 : retour hostile — textes [{string.Join(" | ", textesRepli3)}]");
+            VerifierSansTrace("Bloc 18 repli par contenu");
         }
         finally
         {

@@ -220,6 +220,29 @@ internal sealed class ObjetHostile
     public override int GetHashCode() => throw new InvalidOperationException("boom stress : GetHashCode hostile");
 }
 
+/// <summary>Hash hostile seul : Equals sain par Id, GetHashCode lève (R-02).</summary>
+internal sealed class HashHostileSeul
+{
+    public int Id { get; set; }
+    public override bool Equals(object? obj) => obj is HashHostileSeul autre && autre.Id == Id;
+    public override int GetHashCode() => throw new InvalidOperationException("boom stress : GetHashCode hostile seul");
+    public override string ToString() => "hash" + Id;
+}
+
+/// <summary>Equals asymétrique sélectif : lève seulement quand l'autre est la chaîne "C" (R-02, direction élément-d'abord).</summary>
+internal sealed class EgalAsymetrique
+{
+    public override bool Equals(object? obj)
+    {
+        if (ReferenceEquals(this, obj)) return true;
+        if (obj is string s && s == "C")
+            throw new InvalidOperationException("boom stress : Equals asymétrique");
+        return false;
+    }
+    public override int GetHashCode() => 7;
+    public override string ToString() => "asymetrique";
+}
+
 /// <summary>Énumérable hostile : l'énumérateur lève au 3e élément.</summary>
 internal sealed class EnumerableHostile : IEnumerable
 {
@@ -958,6 +981,150 @@ public sealed class FuzzSequencesListes : ScenarioBase
         ctx.Journal("FUZZ-03 : pose EnumerableInfini sur Segmented");
         Op("Segmented.ItemsSource infinie", () => { seg.ItemsSource = new EnumerableInfini(); seg.UpdateLayout(); });
         await ctx.PomperAsync();
+
+        // ---- Filet R (re-vérification adverse 2026-12-07) ----
+        // R-01 : stockage natif ItemInfo + SelectedItems
+        // synchronisé ; R-02 : hash seul + asymétrique ;
+        // R-03 : recyclage ; R-04 : IsSelected conteneur ;
+        // R-05/R-06 : dropdown ComboBox hostile.
+        ctx.Etape("FUZZ-03 filet R : stockage, hash, recyclage, IsSelected, dropdown");
+        var hostileR = new ObjetHostile();
+        var sourceR = new ObservableCollection<object> { "a", hostileR, "b" };
+        var listeR = new ListBoxCustom { Width = 300, Height = 150 };
+        ctx.Zone.Children.Add(listeR);
+        Op("R-01 pose source + SelectedItem hostile", () =>
+        {
+            listeR.ItemsSource = sourceR;
+            listeR.SelectedItem = hostileR;
+        });
+        await ctx.PomperAsync();
+        if (listeR.SelectedIndex != 1)
+            fautes.Add($"R-01 : SelectedIndex {listeR.SelectedIndex} après pose hostile, attendu 1 (stockage ItemInfo ?)");
+        if (listeR.SelectedItems.Count != 1 || !ReferenceEquals(listeR.SelectedItems[0], hostileR))
+            fautes.Add($"R-01 : SelectedItems non synchronisé (compte {listeR.SelectedItems.Count}) après pose hostile");
+        Op("R-01 désélection hostile par index", () => listeR.SelectedIndex = 2);
+        await ctx.PomperAsync();
+        if (listeR.SelectedItems.Count != 1 || !Equals(listeR.SelectedItems[0], "b")
+            || !Equals(listeR.SelectedItem, "b"))
+            fautes.Add("R-01 : SelectedItems/SelectedItem incohérents après désélection de l'hostile");
+        Op("R-01 retrait de l'hostile sélectionné", () =>
+        {
+            listeR.SelectedItem = hostileR;
+            sourceR.Remove(hostileR);
+        });
+        await ctx.PomperAsync();
+        if (listeR.SelectedIndex != -1 || listeR.SelectedItems.Count != 0)
+            fautes.Add($"R-01 : après retrait hostile index {listeR.SelectedIndex} compte {listeR.SelectedItems.Count}, attendu -1/0");
+
+        var hashR = new HashHostileSeul { Id = 1 };
+        Op("R-02 hash-hostile seul sélectionné puis désélectionné", () =>
+        {
+            listeR.ItemsSource = new ObservableCollection<object> { hashR, "x" };
+            listeR.SelectedIndex = 0;
+        });
+        await ctx.PomperAsync();
+        if (listeR.SelectedItems.Count != 1 || !ReferenceEquals(listeR.SelectedItems[0], hashR))
+            fautes.Add("R-02 : hash-hostile seul non synchronisé dans SelectedItems");
+        Op("R-02 désélection hash-hostile", () => listeR.SelectedIndex = 1);
+        await ctx.PomperAsync();
+        if (!Equals(listeR.SelectedItem, "x"))
+            fautes.Add("R-02 : désélection du hash-hostile échouée (hachage natif ?)");
+
+        Op("R-02 asymétrique : sélection de C par-dessus l'asymétrique", () =>
+        {
+            listeR.ItemsSource = new ObservableCollection<object> { "B", new EgalAsymetrique(), "C" };
+            listeR.SelectedIndex = 2;
+        });
+        await ctx.PomperAsync();
+        if (listeR.SelectedIndex != 2 || !Equals(listeR.SelectedItem, "C"))
+            fautes.Add($"R-02 : asymétrique — index {listeR.SelectedIndex} item {listeR.SelectedItem}, attendu 2/C");
+        Op("R-02 asymétrique : détachement (référence différée)", () =>
+        {
+            ctx.Zone.Children.Remove(listeR);
+            ctx.Zone.Children.Add(listeR);
+        });
+        await ctx.PomperAsync();
+
+        Op("R-04 IsSelected posé sur conteneur hostile", () =>
+        {
+            listeR.ItemsSource = new ObservableCollection<object> { hostileR, "b" };
+            listeR.UpdateLayout();
+            if (listeR.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem c0)
+                c0.IsSelected = true;
+        });
+        await ctx.PomperAsync();
+        if (listeR.SelectedIndex != 0)
+            fautes.Add($"R-04 : IsSelected conteneur hostile → index {listeR.SelectedIndex}, attendu 0");
+        Op("R-04 IsSelected conteneur bénin (désélection hostile par Notify)", () =>
+        {
+            if (listeR.ItemContainerGenerator.ContainerFromIndex(1) is ListBoxItem c1)
+                c1.IsSelected = true;
+        });
+        await ctx.PomperAsync();
+        if (listeR.SelectedIndex != 1 || !Equals(listeR.SelectedItem, "b"))
+            fautes.Add("R-04 : bascule IsSelected depuis l'hostile échouée");
+
+        var sourceRecyclage = new ObservableCollection<object>();
+        sourceRecyclage.Add(hostileR);
+        for (int i = 1; i < 50; i++) sourceRecyclage.Add("item" + i);
+        var listeRecyclage = new ListBoxCustom { Width = 300, Height = 60 };
+        ctx.Zone.Children.Add(listeRecyclage);
+        Op("R-03 recyclage : hostile réalisé puis défilement loin", () =>
+        {
+            listeRecyclage.ItemsSource = sourceRecyclage;
+            listeRecyclage.SelectedIndex = 0;
+            listeRecyclage.UpdateLayout();
+            ScrollViewer? defilement = null;
+            void Chercher(DependencyObject noeud)
+            {
+                for (int i = 0; i < VisualTreeHelper.GetChildrenCount(noeud) && defilement == null; i++)
+                {
+                    DependencyObject enfant = VisualTreeHelper.GetChild(noeud, i);
+                    if (enfant is ScrollViewer sv) defilement = sv;
+                    else Chercher(enfant);
+                }
+            }
+            Chercher(listeRecyclage);
+            defilement?.ScrollToVerticalOffset(10000);
+            listeRecyclage.UpdateLayout();
+        });
+        await ctx.PomperAsync();
+        Op("R-03 recyclage : retour en haut + sélection hostile", () =>
+        {
+            listeRecyclage.SelectedIndex = 0;
+            listeRecyclage.UpdateLayout();
+        });
+        await ctx.PomperAsync();
+        if (listeRecyclage.SelectedIndex != 0)
+            fautes.Add($"R-03 : après recyclage index {listeRecyclage.SelectedIndex}, attendu 0");
+
+        var comboR = new ComboBoxCustom { Width = 300 };
+        ctx.Zone.Children.Add(comboR);
+        Op("R-06 ComboBox : hostile puis bénigne (pose null-d'abord)", () =>
+        {
+            comboR.ItemsSource = new ObservableCollection<object> { hostileR, "Beta" };
+            comboR.SelectedItem = hostileR;
+        });
+        await ctx.PomperAsync();
+        Op("R-06 ComboBox : sélection bénigne après hostile", () => comboR.SelectedItem = "Beta");
+        await ctx.PomperAsync();
+        if (!Equals(comboR.SelectedItem, "Beta") || comboR.SelectedIndex != 1)
+            fautes.Add($"R-06 : ComboBox item {comboR.SelectedItem} index {comboR.SelectedIndex}, attendu Beta/1 (ancien hostile bloquant ?)");
+        Op("R-05 ComboBox dropdown : sélection interne hostile par index", () =>
+        {
+            comboR.IsDropDownOpen = true;
+            comboR.UpdateLayout();
+            if (comboR.Template.FindName("PART_ListBox", comboR) is ListBox interne)
+            {
+                interne.SelectedIndex = 0;
+                interne.SelectedIndex = 1;
+                interne.SelectedIndex = 0;
+            }
+        });
+        await ctx.PomperAsync();
+        Op("R-05 ComboBox dropdown : fermeture propre", () => comboR.IsDropDownOpen = false);
+        await ctx.PomperAsync();
+        listeR = null!; listeRecyclage = null!; comboR = null!; sourceR = null!; sourceRecyclage = null!;
 
         // Fuite de conteneurs : retirer puis nettoyer le cadre.
         var faibleCombo = new WeakReference(combo);

@@ -1913,6 +1913,17 @@ public sealed class ValComboItemsSource : ScenarioBase
             await ctx.Zone.Dispatcher.InvokeAsync(() => { }, System.Windows.Threading.DispatcherPriority.Render);
         });
         JournaliserEtatListe(ctx, combo, "après pose répétée + pompe Render");
+        // R (re-vérification adverse 2026-12-07) : la
+        // mesure panneau 250xinfini a pu réaliser les
+        // 50 000 conteneurs ; après la pose répétée et sa
+        // pompe, le panneau doit être revenu au viewport
+        // borné (nettoyage du générateur) — sinon l'état
+        // laissé par le piège fausserait le remplacement
+        // dropdown ouvert qui suit.
+        int conteneursApresPieges = CompterConteneursGeneres(combo);
+        ctx.Journal($"Conteneurs après pièges + pose répétée : {conteneursApresPieges}");
+        Exiger(conteneursApresPieges < 100,
+            $"Après pièges mesures directes : {conteneursApresPieges} conteneurs, attendu < 100 (viewport borné retrouvé avant remplacement)");
 
         // Remplacement pendant dropdown ouvert.
         combo.ItemsSource = new List<string> { "x", "y", "z" };
