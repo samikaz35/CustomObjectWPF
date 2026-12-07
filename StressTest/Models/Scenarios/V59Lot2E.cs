@@ -1184,11 +1184,21 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             var donneesA = new DataObject();
             donneesA.SetData(DataFormats.Rtf, rtf11M);
             await SecEAide.PoserPressePapiersAsync(ctx, donneesA);
+            ctx.Etape("SEC-40 A : collage RTF 11M + édition intercalée");
             interneA.Paste();
             // Édition intercalée synchrone, avant le rappel
-            // Background de la mesure différée.
+            // de la mesure différée.
             TxtAide.InsererFin(interneA, "X");
-            await ctx.PomperAsync();
+            // Replié avant les pompes : SEC-40 prouve la
+            // mesure, pas le formatage natif d'un document
+            // de 11M de caractères (~165 s machine en forme,
+            // échelle MAX-04 — le coût de layout est le
+            // sujet de MAX-04, parité native). Replié, aucun
+            // formatage n'est payé ; la mesure (priorité
+            // Normal) et la lecture TextRange n'en ont pas
+            // besoin.
+            rtbA.Visibility = Visibility.Collapsed;
+            await ctx.PomperSurveilleAsync("SEC-40 A : pompe mesure");
             await ctx.PomperAsync();
             string texteA = new TextRange(interneA.Document.ContentStart, interneA.Document.ContentEnd).Text;
             Exiger(texteA.TrimEnd('\r', '\n').EndsWith("X", StringComparison.Ordinal),
@@ -1208,8 +1218,10 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             var donneesB = new DataObject();
             donneesB.SetData(DataFormats.Rtf, rtf11M);
             await SecEAide.PoserPressePapiersAsync(ctx, donneesB);
+            ctx.Etape("SEC-40 B : collage RTF 11M sans intercalation");
             interneB.Paste();
-            await ctx.PomperAsync();
+            rtbB.Visibility = Visibility.Collapsed;
+            await ctx.PomperSurveilleAsync("SEC-40 B : pompe mesure");
             await ctx.PomperAsync();
             string texteB = new TextRange(interneB.Document.ContentStart, interneB.Document.ContentEnd).Text;
             Exiger(refusB == 1 && raisonB == PasteRefusedReason.GlobalLimit,

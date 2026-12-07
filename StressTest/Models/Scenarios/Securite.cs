@@ -2562,8 +2562,10 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
 
             // (b) Sources hostiles : matérialisation bornée, pas de gel.
             ctx.Etape("Source IList Count=int.MaxValue");
+            ctx.Journal($"SEC-39 : IsDropDownOpen={combo.IsDropDownOpen} avant pose source énorme (focus champ d'édition).");
             long msEnorme = ctx.Chronometrer("ComboBox source IList Count=int.MaxValue",
                 () => combo.ItemsSource = new ListeEnorme());
+            ctx.Journal($"SEC-39 : pose source énorme terminée, IsDropDownOpen={combo.IsDropDownOpen}.");
             await ctx.PomperSurveilleAsync("Pompe après source énorme");
             ctx.Verifier(msEnorme < 10000, $"Source énorme : matérialisation trop lente ({msEnorme} ms), plafond absent ?");
             ctx.Etape("SelectedIndex = 99999 (dernier borné)");
