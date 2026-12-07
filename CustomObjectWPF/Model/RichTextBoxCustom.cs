@@ -1753,6 +1753,7 @@ public class RichTextBoxCustom : Control
     /// <summary>RichTextBoxCustom().</summary>
     public RichTextBoxCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Le champ interne est l'arrêt Tab (pas le wrapper) : une
         // seule tabulation pour entrer dans le champ, comme un
         // RichTextBox normal. (Affectation directe : c'est du

@@ -783,6 +783,7 @@ public class CircularProgressBarCustom : Control
     /// <summary>CircularProgressBarCustom().</summary>
     public CircularProgressBarCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Taille par défaut 120x120, en SetCurrentValue (RA5.3) : un
         // attribut Width / Height en XAML ou un Setter de Style
         // reprend le dessus (une assignation directe créerait une

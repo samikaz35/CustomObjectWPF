@@ -1526,6 +1526,7 @@ public class SearchBoxCustom : Controls.TextBox
     /// <summary>SearchBoxCustom().</summary>
     public SearchBoxCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Mêmes défauts classiques que les mots de passe (fond blanc,
         // bordure grise, taille de base) : un TextBox n'a pas de
         // Background/BorderBrush par défaut quand on remplace son

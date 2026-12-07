@@ -704,8 +704,9 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
         {
             ctx.Etape("FUZZ-01 : pinceau inter-thread sur CardCustom");
             {
-                var cbBg = Control.BackgroundProperty.GetMetadata(typeof(CardCustom)).CoerceValueCallback;
-                ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom : coercition={(cbBg == null ? "null" : cbBg.Method.Name)}");
+                var metaBg = Control.BackgroundProperty.GetMetadata(typeof(CardCustom));
+                var cbBg = metaBg.CoerceValueCallback;
+                ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom : coercition={(cbBg == null ? "null" : cbBg.Method.Name)}, metaId={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(metaBg)}");
                 // Balayage famille (analyse run6) : coercition
                 // héritée présente sur les 31 contrôles × DP
                 // Freezable héritées ?
@@ -735,7 +736,10 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                     foreach (DependencyProperty dpHeritee in dpsHeritees)
                     {
                         if (!dpHeritee.OwnerType.IsAssignableFrom(typeControle)) continue;
-                        if (dpHeritee.GetMetadata(typeControle).CoerceValueCallback == null)
+                        var metaBalayage = dpHeritee.GetMetadata(typeControle);
+                        if (typeControle == typeof(CardCustom) && dpHeritee == Control.BackgroundProperty)
+                            ctx.Journal($"FUZZ-01 diag balayage CardCustom.Background : coercition={(metaBalayage.CoerceValueCallback == null ? "null" : metaBalayage.CoerceValueCallback.Method.Name)}, metaId={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(metaBalayage)}");
+                        if (metaBalayage.CoerceValueCallback == null)
                         {
                             absentes++;
                             ctx.Journal($"FUZZ-01 diag coercition héritée ABSENTE : {typeControle.Name}.{dpHeritee.Name}");
@@ -753,8 +757,9 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             // absente, pose Coerced=False) : relire le
             // callback après création de l'instance pour
             // nommer le maillon (init, Merge, remplacement).
-            var cbApres = Control.BackgroundProperty.GetMetadata(typeof(CardCustom)).CoerceValueCallback;
-            ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom après création : coercition={(cbApres == null ? "null" : cbApres.Method.Name)}");
+            var metaApres = Control.BackgroundProperty.GetMetadata(carte.GetType());
+            var cbApres = metaApres.CoerceValueCallback;
+            ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom après création : coercition={(cbApres == null ? "null" : cbApres.Method.Name)}, metaId={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(metaApres)}, pc={(metaApres.PropertyChangedCallback == null ? "null" : metaApres.PropertyChangedCallback.Method.Name)}");
             await ctx.PomperAsync();
             Brush hostile = PinceauHostile.CreerVivant(out Action arreterHostile);
             string? f1 = FuzzAide.Poser(carte, CardCustom.HeaderBackgroundProperty, hostile,
@@ -778,8 +783,9 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                 fautes.Add("CardCustom.Background vivant : copie gelée attendue (coercition héritée)");
             var sourceBg = DependencyPropertyHelper.GetValueSource(carte, Control.BackgroundProperty);
             ctx.Journal($"FUZZ-01 diag Background vivant source : Base={sourceBg.BaseValueSource} Coerced={sourceBg.IsCoerced} Animated={sourceBg.IsAnimated}");
-            var cbPose = Control.BackgroundProperty.GetMetadata(typeof(CardCustom)).CoerceValueCallback;
-            ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom après pose : coercition={(cbPose == null ? "null" : cbPose.Method.Name)}");
+            var metaPose = Control.BackgroundProperty.GetMetadata(carte.GetType());
+            var cbPose = metaPose.CoerceValueCallback;
+            ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom après pose : coercition={(cbPose == null ? "null" : cbPose.Method.Name)}, metaId={System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(metaPose)}");
             // Témoin : même pose sur ButtonCustom.
             var boutonTemoin = new ButtonCustom { Width = 120, Height = 36, Content = "T" };
             ctx.Zone.Children.Add(boutonTemoin);

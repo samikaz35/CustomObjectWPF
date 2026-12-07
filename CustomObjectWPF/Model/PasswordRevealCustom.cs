@@ -1378,6 +1378,7 @@ public class PasswordRevealCustom : Control
     /// <summary>PasswordRevealCustom().</summary>
     public PasswordRevealCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Taille de base + bordure + fond comme le PasswordBox d'origine :
         // sans ça, le contrôle apparaît minuscule, sans bordure et sans
         // fond (Control n'a pas de BorderBrush/BorderThickness/Background

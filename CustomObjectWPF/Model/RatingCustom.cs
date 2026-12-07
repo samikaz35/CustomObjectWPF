@@ -717,6 +717,7 @@ public class RatingCustom : Control
     /// <summary>RatingCustom().</summary>
     public RatingCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Clavier : le contrôle doit pouvoir prendre le focus pour que
         // les flèches marchent après un clic (le clic donne aussi le
         // focus, voir le handler). Assignation directe : c'est un

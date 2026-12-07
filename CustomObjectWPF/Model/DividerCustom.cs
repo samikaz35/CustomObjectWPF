@@ -565,6 +565,7 @@ public class DividerCustom : Separator
     /// <summary>DividerCustom().</summary>
     public DividerCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Background = le fond de la pastille de texte (RA5.3 +
         // RA5.7) : blanc par défaut, comme le reste de la librairie.
         // SetCurrentValue (pas d'assignation directe) : un Style

@@ -964,6 +964,7 @@ public class ListBoxCustom : Controls.ListBox
     /// <summary>ListBoxCustom().</summary>
     public ListBoxCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         FreezableHelper.SanitisierGroupes(this);
         // Handlers natifs de génération/devise remplacés
         // par les répliques gardées (FUZZ-03, T2).

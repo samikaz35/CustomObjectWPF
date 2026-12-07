@@ -1524,6 +1524,97 @@ internal static class FreezableHelper
     /// Sans elle, Background=« pinceau d'arrière-plan »
     /// plantait au rendu comme sur un contrôle natif.
     /// </summary>
+    // FUZZ-01 itération 6 (run CI 8) : filet par
+    // instance, indépendant des métadonnées. Le run 8
+    // relit le CoerceValueCallback Background null
+    // avant création, après création et après pose
+    // (Coerced=False, original étranger effectif) et
+    // le PropertyChangedCallback composé de
+    // l'itération 5 n'a pas intercepté la pose
+    // SetValue du scénario, alors que le balayage
+    // famille relit 0 coercition absente : ni la
+    // coercition ni le PC des métadonnées héritées ne
+    // voient la pose. Le filet branche, dans le
+    // constructeur de chaque contrôle, un handler
+    // statique DependencyPropertyDescriptor.AddValueChanged
+    // sur chaque DP héritée sensible : il reçoit
+    // chaque changement effectif (quelle que soit la
+    // métadonnée effective) et re-pose en synchrone
+    // la valeur transférée ou refusée sûre avant
+    // layout et rendu. Terminaison : la re-pose
+    // d'une valeur gelée/cohérente/sûre redonne la
+    // même référence. Handler statique (aucune
+    // capture, aucun cycle de référence).
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, object>
+        _transfertBranche = new();
+
+    private static readonly (DependencyProperty Dp, CoerceValueCallback Coercion)[] _dpsTransfertHerite =
+    {
+        (Controls.Control.BackgroundProperty, Coercer),
+        (Controls.Control.BorderBrushProperty, Coercer),
+        (Controls.Control.ForegroundProperty, Coercer),
+        (UIElement.OpacityMaskProperty, Coercer),
+        (UIElement.EffectProperty, Coercer),
+        (UIElement.RenderTransformProperty, Coercer),
+        (UIElement.ClipProperty, Coercer),
+        (UIElement.CacheModeProperty, Coercer),
+        (FrameworkElement.LayoutTransformProperty, Coercer),
+        (FrameworkElement.StyleProperty, CoercerStyle),
+        (FrameworkElement.FocusVisualStyleProperty, CoercerStyle),
+        (FrameworkElement.DataContextProperty, CoercerContenu),
+        (Controls.Control.TemplateProperty, CoercerTemplate),
+        (Controls.ContentControl.ContentProperty, CoercerContenu),
+        (Controls.ContentControl.ContentTemplateProperty, CoercerTemplate),
+        (Controls.ContentControl.ContentTemplateSelectorProperty, CoercerSelecteurTemplate),
+        (Controls.HeaderedContentControl.HeaderProperty, CoercerContenu),
+        (Controls.HeaderedContentControl.HeaderTemplateProperty, CoercerTemplate),
+        (Controls.HeaderedContentControl.HeaderTemplateSelectorProperty, CoercerSelecteurTemplate),
+        (Controls.HeaderedItemsControl.HeaderProperty, CoercerContenu),
+        (Controls.HeaderedItemsControl.HeaderTemplateProperty, CoercerTemplate),
+        (Controls.HeaderedItemsControl.HeaderTemplateSelectorProperty, CoercerSelecteurTemplate),
+        (Controls.ItemsControl.ItemTemplateProperty, CoercerTemplate),
+        (Controls.ItemsControl.ItemTemplateSelectorProperty, CoercerSelecteurTemplate),
+        (Controls.ItemsControl.ItemsPanelProperty, CoercerTemplate),
+        (Controls.ItemsControl.ItemContainerStyleProperty, CoercerStyleConteneur),
+        (Controls.ItemsControl.ItemContainerStyleSelectorProperty, CoercerSelecteurStyle),
+        (FrameworkElement.ToolTipProperty, CoercerContenu),
+        (FrameworkElement.ContextMenuProperty, CoercerContenu),
+        (FrameworkElement.InputScopeProperty, CoercerContenu),
+        (FrameworkElement.BindingGroupProperty, CoercerContenu),
+        (Controls.ItemsControl.ItemBindingGroupProperty, CoercerContenu),
+        (Controls.ItemsControl.ItemsSourceProperty, CoercerContenu),
+        (Controls.ItemsControl.GroupStyleSelectorProperty, CoercerGroupeSelecteur),
+        (System.Windows.Documents.TextElement.BackgroundProperty, Coercer),
+        (System.Windows.Documents.TextElement.TextEffectsProperty, Coercer),
+        (Controls.Validation.ErrorTemplateProperty, CoercerTemplate),
+        (Controls.Validation.ValidationAdornerSiteProperty, CoercerContenu),
+    };
+
+    internal static void BrancherTransfertHerite(DependencyObject instance)
+    {
+        if (_transfertBranche.TryGetValue(instance, out _)) return;
+        _transfertBranche.Add(instance, new object());
+        Type type = instance.GetType();
+        foreach ((DependencyProperty dp, CoerceValueCallback coercion) in _dpsTransfertHerite)
+        {
+            if (!dp.OwnerType.IsAssignableFrom(type)) continue;
+            // Fermeture sur (dp, coercion) seulement —
+            // jamais sur l'instance : aucun cycle de
+            // référence. AddValueChanged ne transporte
+            // pas la DP changée : la valeur effective
+            // courante est relue par GetValue.
+            System.ComponentModel.DependencyPropertyDescriptor.FromProperty(dp, type)
+                ?.AddValueChanged(instance, (sender, _) =>
+                {
+                    if (sender is not DependencyObject d) return;
+                    object? courant = d.GetValue(dp);
+                    object? resultat = RefusSur(dp, coercion(d, courant), d);
+                    if (!ReferenceEquals(resultat, courant))
+                        d.SetCurrentValue(dp, resultat);
+                });
+        }
+    }
+
     internal static void AppliquerCoercitionHeritees(Type type)
     {
         CoercerHeritee(Controls.Control.BackgroundProperty, type);

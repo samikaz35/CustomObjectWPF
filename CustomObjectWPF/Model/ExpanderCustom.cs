@@ -777,6 +777,7 @@ public class ExpanderCustom : ContentControl
     /// <summary>ExpanderCustom().</summary>
     public ExpanderCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Fond blanc + texte noir par défaut (comme CardCustom) : sans ça,
         // le contenu hériterait la couleur claire de la fenêtre — illisible
         // sur fond blanc. Background n'est pas hérité : SetCurrentValue

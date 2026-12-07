@@ -1161,6 +1161,7 @@ public class TagBoxCustom : Control
     /// <summary>TagBoxCustom().</summary>
     public TagBoxCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Chaque contrôle a SA propre collection de tags (créée ici,
         // pas en défaut partagé du DP — un défaut partagé ferait que
         // tous les TagBox partageraient les mêmes tags).

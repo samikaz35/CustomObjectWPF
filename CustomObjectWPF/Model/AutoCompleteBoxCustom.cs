@@ -1258,6 +1258,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     /// <summary>AutoCompleteBoxCustom().</summary>
     public AutoCompleteBoxCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Mêmes défauts classiques que les autres champs (fond blanc,
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.

@@ -1036,6 +1036,7 @@ public class RangeSliderCustom : Control
     /// <summary>RangeSliderCustom().</summary>
     public RangeSliderCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Le contrôle doit pouvoir prendre le focus pour que les
         // flèches marchent après un clic (le clic focalise la
         // pastille déplacée, voir le handler). Assignation

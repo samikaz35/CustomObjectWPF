@@ -616,6 +616,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// <summary>ScrollViewerCustom().</summary>
     public ScrollViewerCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Pas de Background imposé ici : une enveloppe de défilement
         // ne doit pas peindre un rectangle blanc sur une fenêtre
         // sombre (RA5.2) — le fond vient du conteneur ou de

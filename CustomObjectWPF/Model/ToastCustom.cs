@@ -940,6 +940,7 @@ public class ToastCustom : Control
     /// <summary>ToastCustom().</summary>
     public ToastCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Template (v59, lot 5C) : plus rien à poser ici — le
         // style par défaut XAML (ToastCustom.xaml, via
         // DefaultStyleKey) porte le template. Il ne pose aucun

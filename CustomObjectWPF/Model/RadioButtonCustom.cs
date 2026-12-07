@@ -443,6 +443,7 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>RadioButtonCustom().</summary>
     public RadioButtonCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // V1 (v54, rapport v52 B6) : le libellé suit le thème (blanc
         // en sombre, noir en clair) — même correctif que
         // CheckBoxCustom (v53). Cause : le style implicite WPF du

@@ -705,6 +705,7 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>TextBoxCustom().</summary>
     public TextBoxCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Défauts neutres posés avec SetCurrentValue (pas d'affectation
         // directe) : un Style qui définit Padding ou
         // VerticalContentAlignment reprend le dessus normalement.

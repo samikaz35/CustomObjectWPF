@@ -368,6 +368,7 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>CheckBoxCustom().</summary>
     public CheckBoxCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // V1 (v53) : le libellé suit le thème (blanc en sombre, noir
         // en clair). Cause trouvée : le style implicite WPF du CheckBox
         // pose Foreground = ControlTextBrush (noir) par un Setter, et

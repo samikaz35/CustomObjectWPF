@@ -788,6 +788,7 @@ public class ProgressBarCustom : Control
     /// <summary>ProgressBarCustom().</summary>
     public ProgressBarCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Fond blanc par défaut (cohérence avec les autres contrôles).
         // Le fond n'est pas visible (la piste le recouvre), mais il
         // garde le contrôle cohérent dans un Style sombre.

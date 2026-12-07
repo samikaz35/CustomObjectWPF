@@ -607,6 +607,7 @@ public class PasswordBoxCustom : Control
     /// <summary>PasswordBoxCustom().</summary>
     public PasswordBoxCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Le wrapper est l'arrêt Tab (le champ interne porte
         // KeyboardNavigation.IsTabStop=False dans le template) et
         // OnGotFocus transfère au champ interne : une seule

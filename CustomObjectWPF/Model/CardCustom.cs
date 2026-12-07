@@ -428,6 +428,7 @@ public class CardCustom : ContentControl
     /// <summary>CardCustom().</summary>
     public CardCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Fond blanc par défaut : sans ça, la carte était
         // transparente (elle prenait la couleur du fond
         // derrière). Posé avec SetCurrentValue : un Style ou

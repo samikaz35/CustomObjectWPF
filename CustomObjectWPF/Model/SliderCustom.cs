@@ -607,6 +607,7 @@ public class SliderCustom : Slider
     /// <summary>SliderCustom().</summary>
     public SliderCustom()
     {
+        FreezableHelper.BrancherTransfertHerite(this);
         // Texte noir par défaut (cohérence avec les autres contrôles :
         // SetValue, pas SetCurrentValue — l'héritage l'écrase).
         SetValue(ForegroundProperty, Media.Brushes.Black);
