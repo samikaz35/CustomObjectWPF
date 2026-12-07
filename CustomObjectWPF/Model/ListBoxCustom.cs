@@ -236,7 +236,7 @@ public class ListBoxCustom : Controls.ListBox
             typeof(Brush),
             typeof(ListBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.CoercerPour(() => SelectedItemBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de l'item sélectionné.
@@ -246,7 +246,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(SelectedItemForeground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.CoercerPour(() => SelectedItemForegroundProperty)));
 
     /// <summary>
     /// Couleur de la bordure de l'item sélectionné.
@@ -257,7 +257,7 @@ public class ListBoxCustom : Controls.ListBox
             typeof(Brush),
             typeof(ListBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.CoercerPour(() => SelectedItemBorderBrushProperty)));
 
     /// <summary>
     /// Texte affiché au centre de la liste quand elle est vide (ex. « Aucun élément »). :
@@ -294,7 +294,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.CoercerPour(() => ScrollBarThumbBrushProperty)));
 
     /// <summary>
     /// Couleur de la piste de la scrollbar. Défaut : gris très clair
@@ -305,7 +305,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.CoercerPour(() => ScrollBarTrackBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar au survol. Défaut :
@@ -316,7 +316,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.CoercerPour(() => ScrollBarHoverBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar pendant le drag.
@@ -328,7 +328,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.CoercerPour(() => ScrollBarPressedBrushProperty)));
 
     /// <summary>
     /// Largeur de la scrollbar, en px. Défaut : 12 (voir
@@ -418,7 +418,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowBackgroundProperty)));
 
     /// <summary>
     /// Fond des flèches de la scrollbar de la liste déroulée quand
@@ -430,7 +430,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowHoverBackgroundProperty)));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar de la liste
@@ -442,7 +442,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowForegroundProperty)));
 
     /// <summary>
     /// L'arbitrage molette maison de la liste est-il actif ?
@@ -519,7 +519,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, OnBadgeBackgroundChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeBackgroundChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     private static void OnBadgeBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -535,7 +535,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, OnBadgeForegroundChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeForegroundChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -543,7 +543,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, OnBadgeBorderBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeBorderBrushChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -660,7 +660,7 @@ public class ListBoxCustom : Controls.ListBox
             nameof(ItemHoverBackground),
             typeof(Brush),
             typeof(ListBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ItemHoverBackgroundProperty)));
 
     // Retombée du survol (le #E5F1FB codé en dur avant la v58).
     // Gelée : partagée par tous les triggers de ligne.
@@ -3371,7 +3371,9 @@ internal static class TexteAfficheGarde
             && FreezableHelper.EstEtranger(templateEtranger))
         {
             object? transfere = FreezableHelper.CoercerTemplate(d, baseValue);
-            if (transfere == DependencyProperty.UnsetValue) return transfere;
+            if (transfere == DependencyProperty.UnsetValue)
+                return FreezableHelper.RefusSur(
+                    HeaderedContentControl.HeaderTemplateProperty, transfere, d);
             baseValue = transfere;
         }
         if (baseValue != null && d is TabItem onglet

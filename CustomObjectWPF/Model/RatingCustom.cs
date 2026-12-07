@@ -290,7 +290,7 @@ public class RatingCustom : Control
             nameof(IconColor),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => IconColorProperty)));
 
     // Gardes géométriques (v58, W8, même patron que
     // SliderCustom.CoerceThumbSize) : une taille / un espacement
@@ -344,7 +344,7 @@ public class RatingCustom : Control
             nameof(FilledBrush),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => FilledBrushProperty)));
 
     /// <summary>
     /// Couleur des étoiles vides. Défaut : null = gris clair
@@ -355,7 +355,7 @@ public class RatingCustom : Control
             nameof(EmptyBrush),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => EmptyBrushProperty)));
 
     /// <summary>
     /// Couleur de la prévisualisation au survol. Défaut : null =
@@ -367,7 +367,7 @@ public class RatingCustom : Control
             nameof(HoverBrush),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => HoverBrushProperty)));
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -422,7 +422,7 @@ public class RatingCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -432,7 +432,7 @@ public class RatingCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -440,7 +440,7 @@ public class RatingCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

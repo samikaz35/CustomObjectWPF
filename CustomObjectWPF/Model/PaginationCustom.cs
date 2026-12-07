@@ -239,7 +239,7 @@ public class PaginationCustom : Control
             nameof(SelectedBackground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => SelectedBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la page sélectionnée. Défaut : null = noir,
@@ -250,7 +250,7 @@ public class PaginationCustom : Control
             nameof(SelectedForeground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => SelectedForegroundProperty)));
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -292,7 +292,7 @@ public class PaginationCustom : Control
             nameof(PageButtonBackground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => PageButtonBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte des boutons de page non sélectionnés.
@@ -304,7 +304,7 @@ public class PaginationCustom : Control
             nameof(PageButtonForeground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => PageButtonForegroundProperty)));
 
     /// <summary>
     /// Couleur de la bordure des boutons de page. Défaut : null =
@@ -317,7 +317,7 @@ public class PaginationCustom : Control
             nameof(PageButtonBorderBrush),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => PageButtonBorderBrushProperty)));
 
     /// <summary>
     /// Coins arrondis des boutons de page (et du cadre de la barre).
@@ -432,7 +432,7 @@ public class PaginationCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Badge : couleur du texte de la pastille. Défaut : null =
@@ -443,7 +443,7 @@ public class PaginationCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -451,7 +451,7 @@ public class PaginationCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(PaginationCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

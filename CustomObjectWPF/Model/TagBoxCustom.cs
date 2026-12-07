@@ -310,7 +310,7 @@ public class TagBoxCustom : Control
             typeof(Brush),
             typeof(TagBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.CoercerPour(() => WatermarkColorProperty)));
 
     /// <summary>
     /// Coins arrondis du champ. 0 = rectangle vif. Défaut : 10.
@@ -331,7 +331,7 @@ public class TagBoxCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>
     /// Fond d'une pastille (tag). Défaut : null = gris clair
@@ -345,7 +345,7 @@ public class TagBoxCustom : Control
             nameof(TagBackground),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, OnTagVisualChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnTagVisualChanged, FreezableHelper.CoercerPour(() => TagBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte d'une pastille (et de son X). Défaut :
@@ -357,7 +357,7 @@ public class TagBoxCustom : Control
             nameof(TagForeground),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, OnTagVisualChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnTagVisualChanged, FreezableHelper.CoercerPour(() => TagForegroundProperty)));
 
     /// <summary>
     /// Coins arrondis d'une pastille. Défaut : 6 (v38 — avant,
@@ -517,7 +517,7 @@ public class TagBoxCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) =
@@ -528,7 +528,7 @@ public class TagBoxCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -536,7 +536,7 @@ public class TagBoxCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -591,7 +591,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.CoercerPour(() => ScrollBarThumbBrushProperty)));
 
     /// <summary>
     /// Couleur de la piste de la scrollbar du champ de tags. Défaut : gris très clair
@@ -602,7 +602,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.CoercerPour(() => ScrollBarTrackBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar du champ de tags au survol. Défaut :
@@ -613,7 +613,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.CoercerPour(() => ScrollBarHoverBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar du champ de tags pendant le drag.
@@ -625,7 +625,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.CoercerPour(() => ScrollBarPressedBrushProperty)));
 
     /// <summary>
     /// Largeur de la scrollbar du champ de tags, en px.
@@ -716,7 +716,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowBackgroundProperty)));
 
     /// <summary>
     /// Fond des flèches de la scrollbar du champ de tags quand
@@ -728,7 +728,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowHoverBackgroundProperty)));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar du champ de tags
@@ -740,7 +740,7 @@ public class TagBoxCustom : Control
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(TagBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowForegroundProperty)));
 
     /// <summary>
     /// L'arbitrage molette maison de la zone des pastilles

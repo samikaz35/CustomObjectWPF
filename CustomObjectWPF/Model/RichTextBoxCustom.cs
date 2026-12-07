@@ -434,7 +434,7 @@ public class RichTextBoxCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>
     /// Texte d'aide affiché quand le document est vide (ex. « Écris ici… »). « Écris
@@ -466,7 +466,7 @@ public class RichTextBoxCustom : Control
             typeof(Brush),
             typeof(RichTextBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.CoercerPour(() => WatermarkColorProperty)));
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -507,7 +507,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.CoercerPour(() => ScrollBarThumbBrushProperty)));
 
     /// <summary>
     /// Couleur de la piste de la scrollbar. Défaut : gris très clair
@@ -518,7 +518,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.CoercerPour(() => ScrollBarTrackBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar au survol. Défaut :
@@ -529,7 +529,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.CoercerPour(() => ScrollBarHoverBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar pendant le drag.
@@ -541,7 +541,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.CoercerPour(() => ScrollBarPressedBrushProperty)));
 
     /// <summary>
     /// Largeur de la scrollbar, en px. Défaut : 12 (voir
@@ -623,7 +623,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowBackgroundProperty)));
 
     /// <summary>
     /// Fond des flèches de la scrollbar quand la souris est
@@ -634,7 +634,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowHoverBackgroundProperty)));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar (quand
@@ -646,7 +646,7 @@ public class RichTextBoxCustom : Control
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowForegroundProperty)));
 
     /// <summary>
     /// L'arbitrage molette maison est-il actif (éditeur, aperçu
@@ -698,7 +698,7 @@ public class RichTextBoxCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -706,7 +706,7 @@ public class RichTextBoxCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -714,7 +714,7 @@ public class RichTextBoxCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -745,7 +745,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarBackgroundProperty)));
 
     /// <summary>
     /// Fond de chaque bouton de la barre. null (défaut) = transparent
@@ -756,7 +756,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarButtonBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarButtonBackgroundProperty)));
 
     /// <summary>
     /// Fond d'un bouton de la barre au survol. null (défaut) = noir à
@@ -767,7 +767,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarButtonHoverBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarButtonHoverBackgroundProperty)));
 
     /// <summary>
     /// Fond d'un bouton de la barre quand on appuie dessus. null
@@ -778,7 +778,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarButtonPressedBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarButtonPressedBackgroundProperty)));
 
     /// <summary>
     /// Fond d'un bouton de la barre quand il est actif (ex. fond violet). : gras
@@ -789,7 +789,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarButtonActiveBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarButtonActiveBackgroundProperty)));
 
     /// <summary>
     /// Couleur des icônes et du texte des boutons de la barre. null
@@ -800,7 +800,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarButtonForeground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarButtonForegroundProperty)));
 
     /// <summary>
     /// Coins arrondis des boutons de la barre. Défaut : 4.
@@ -837,7 +837,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarDropDownBackground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarDropDownBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la liste deroulante de la police et de la
@@ -848,7 +848,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarDropDownForeground),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarDropDownForegroundProperty)));
 
     /// <summary>
     /// Couleur de la bordure de la liste deroulante de la police et
@@ -860,7 +860,7 @@ public class RichTextBoxCustom : Control
             nameof(ToolbarDropDownBorderBrush),
             typeof(Brush),
             typeof(RichTextBoxCustom),
-            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnToolbarPropertyChanged, FreezableHelper.CoercerPour(() => ToolbarDropDownBorderBrushProperty)));
 
     #endregion
 

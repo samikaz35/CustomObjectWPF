@@ -222,7 +222,7 @@ public class DividerCustom : Separator
             nameof(LineBrush),
             typeof(Brush),
             typeof(DividerCustom),
-            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.CoercerPour(() => LineBrushProperty)));
 
     /// <summary>La couleur du trait.</summary>
     [Category("Apparence")]
@@ -337,7 +337,7 @@ public class DividerCustom : Separator
             nameof(TextForeground),
             typeof(Brush),
             typeof(DividerCustom),
-            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.CoercerPour(() => TextForegroundProperty)));
 
     /// <summary>La couleur du texte.</summary>
     [Category("Apparence")]
@@ -467,7 +467,7 @@ public class DividerCustom : Separator
             nameof(TextBackground),
             typeof(Brush),
             typeof(DividerCustom),
-            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnVisualPropertyChanged, FreezableHelper.CoercerPour(() => TextBackgroundProperty)));
 
     /// <summary>Fond de la pastille de texte.</summary>
     [Category("Apparence")]

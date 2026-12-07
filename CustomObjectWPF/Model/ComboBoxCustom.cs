@@ -128,7 +128,7 @@ public class ComboBoxCustom : Control
             nameof(ItemsSource),
             typeof(System.Collections.IEnumerable),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnItemsSourceChanged, FreezableHelper.CoercerContenu));
+            new PropertyMetadata(null, OnItemsSourceChanged, FreezableHelper.CoercerContenuPour(() => ItemsSourceProperty)));
 
     /// <summary>
     /// L'élément choisi (null = rien). Bindable dans les deux sens par
@@ -278,7 +278,7 @@ public class ComboBoxCustom : Control
             typeof(Brush),
             typeof(ComboBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.CoercerPour(() => SelectedItemBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de l'élément choisi dans la liste déroulante.
@@ -289,7 +289,7 @@ public class ComboBoxCustom : Control
             nameof(SelectedItemForeground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.CoercerPour(() => SelectedItemForegroundProperty)));
 
     /// <summary>
     /// Couleur de la bordure de l'élément choisi dans la liste déroulante.
@@ -301,7 +301,7 @@ public class ComboBoxCustom : Control
             typeof(Brush),
             typeof(ComboBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.CoercerPour(() => SelectedItemBorderBrushProperty)));
 
     /// <summary>
     /// Nom de la propriété à afficher pour chaque élément
@@ -383,7 +383,7 @@ public class ComboBoxCustom : Control
             typeof(Brush),
             typeof(ComboBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.CoercerPour(() => PlaceholderColorProperty)));
 
     /// <summary>
     /// Hauteur max de la liste déroulée (au-delà, elle défile).
@@ -424,7 +424,7 @@ public class ComboBoxCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -473,7 +473,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarThumbBrush, null, FreezableHelper.CoercerPour(() => ScrollBarThumbBrushProperty)));
 
     /// <summary>
     /// Couleur de la piste de la scrollbar de la liste déroulée.
@@ -485,7 +485,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarTrackBrush, null, FreezableHelper.CoercerPour(() => ScrollBarTrackBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar de la liste
@@ -497,7 +497,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarHoverBrush, null, FreezableHelper.CoercerPour(() => ScrollBarHoverBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille de la scrollbar de la liste
@@ -509,7 +509,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(ScrollViewerCustom.DefaultScrollBarPressedBrush, null, FreezableHelper.CoercerPour(() => ScrollBarPressedBrushProperty)));
 
     /// <summary>
     /// Largeur de la scrollbar de la liste déroulée, en px.
@@ -609,7 +609,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowBackgroundProperty)));
 
     /// <summary>
     /// Fond des flèches de la scrollbar de la liste déroulée quand
@@ -621,7 +621,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowHoverBackgroundProperty)));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar de la liste
@@ -633,7 +633,7 @@ public class ComboBoxCustom : Control
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowForegroundProperty)));
 
     /// <summary>
     /// L'arbitrage molette maison de la liste déroulée est-il actif ?
@@ -710,7 +710,7 @@ public class ComboBoxCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnBadgeBackgroundChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeBackgroundChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     private static void OnBadgeBackgroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -726,7 +726,7 @@ public class ComboBoxCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnBadgeForegroundChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeForegroundChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -734,7 +734,7 @@ public class ComboBoxCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnBadgeBorderBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeBorderBrushChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

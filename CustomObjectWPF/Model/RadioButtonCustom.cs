@@ -149,7 +149,7 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(Brush),
             typeof(RadioButtonCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.CoercerPour(() => BorderHoverProperty)));
 
     /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
@@ -157,7 +157,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(CheckColor),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.CoercerPour(() => CheckColorProperty)));
 
     /// <summary>
     /// Fond du cercle au survol (v53, rapport v52). Défaut : null =
@@ -172,7 +172,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(HoverBackground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => HoverBackgroundProperty)));
 
     /// <summary>
     /// Diamètre (en px) du cercle. Le point intérieur garde sa taille
@@ -260,7 +260,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -270,7 +270,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -278,7 +278,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

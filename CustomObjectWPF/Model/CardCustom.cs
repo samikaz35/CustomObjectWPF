@@ -94,7 +94,7 @@ public class CardCustom : ContentControl
             nameof(HeaderBackground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => HeaderBackgroundProperty)));
 
     /// <summary>Lueur autour de la carte.</summary>
     [Category("Apparence")]
@@ -157,7 +157,7 @@ public class CardCustom : ContentControl
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -165,7 +165,7 @@ public class CardCustom : ContentControl
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -173,7 +173,7 @@ public class CardCustom : ContentControl
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -330,7 +330,7 @@ public class CardCustom : ContentControl
             nameof(TitleForeground),
             typeof(Brush),
             typeof(CardCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => TitleForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance TitleFontSize.</summary>
     public static readonly DependencyProperty TitleFontSizeProperty =

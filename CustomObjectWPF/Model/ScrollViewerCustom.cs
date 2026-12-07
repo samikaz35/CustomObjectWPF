@@ -221,7 +221,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarThumbBrush),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarThumbBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(DefaultScrollBarThumbBrush, null, FreezableHelper.CoercerPour(() => ScrollBarThumbBrushProperty)));
 
     /// <summary>
     /// Couleur de la piste (le fond de la barre, là où la pastille
@@ -234,7 +234,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarTrackBrush),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarTrackBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(DefaultScrollBarTrackBrush, null, FreezableHelper.CoercerPour(() => ScrollBarTrackBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille quand la souris la survole. Défaut :
@@ -245,7 +245,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarHoverBrush),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarHoverBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(DefaultScrollBarHoverBrush, null, FreezableHelper.CoercerPour(() => ScrollBarHoverBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille quand on l'attrape (pendant le drag).
@@ -256,7 +256,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarPressedBrush),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(DefaultScrollBarPressedBrush, null, FreezableHelper.Coercer));
+            new PropertyMetadata(DefaultScrollBarPressedBrush, null, FreezableHelper.CoercerPour(() => ScrollBarPressedBrushProperty)));
 
     /// <summary>
     /// Largeur de la barre verticale (et hauteur de la barre
@@ -342,7 +342,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarArrowBackground),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowBackgroundProperty)));
 
     /// <summary>
     /// Fond des flèches de la scrollbar quand la souris est dessus.
@@ -355,7 +355,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarArrowHoverBackground),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowHoverBackgroundProperty)));
 
     /// <summary>
     /// Couleur des triangles des flèches de la scrollbar (quand
@@ -369,7 +369,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             nameof(ScrollBarArrowForeground),
             typeof(Brush),
             typeof(ScrollViewerCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowForegroundProperty)));
 
     /// <summary>
     /// Coins arrondis du cadre du viewer (nouveau v58, lot B1).

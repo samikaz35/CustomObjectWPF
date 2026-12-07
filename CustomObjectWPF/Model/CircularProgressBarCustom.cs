@@ -348,7 +348,7 @@ public class CircularProgressBarCustom : Control
             nameof(TrackBrush),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => TrackBrushProperty)));
 
     /// <summary>
     /// Couleur de l'arc de remplissage.
@@ -360,7 +360,7 @@ public class CircularProgressBarCustom : Control
             nameof(FillBrush),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => FillBrushProperty)));
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -462,7 +462,7 @@ public class CircularProgressBarCustom : Control
             nameof(PercentageForeground),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => PercentageForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
@@ -512,7 +512,7 @@ public class CircularProgressBarCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -522,7 +522,7 @@ public class CircularProgressBarCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -530,7 +530,7 @@ public class CircularProgressBarCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(CircularProgressBarCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

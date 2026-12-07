@@ -95,7 +95,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(Brush),
             typeof(CheckBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.CoercerPour(() => BorderHoverProperty)));
 
     /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
@@ -103,7 +103,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(CheckColor),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.CoercerPour(() => CheckColorProperty)));
 
     /// <summary>
     /// Taille (côté, en px) de la case. Le crochet s'adapte automatiquement.
@@ -193,7 +193,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -201,7 +201,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -209,7 +209,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

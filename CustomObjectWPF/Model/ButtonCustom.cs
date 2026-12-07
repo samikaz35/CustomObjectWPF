@@ -171,7 +171,7 @@ public class ButtonCustom : Controls.Button
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -179,7 +179,7 @@ public class ButtonCustom : Controls.Button
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -187,7 +187,7 @@ public class ButtonCustom : Controls.Button
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -242,7 +242,7 @@ public class ButtonCustom : Controls.Button
             nameof(HoverBackground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => HoverBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance PressedBackground.</summary>
     public static readonly DependencyProperty PressedBackgroundProperty =
@@ -250,7 +250,7 @@ public class ButtonCustom : Controls.Button
             nameof(PressedBackground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => PressedBackgroundProperty)));
 
     /// <summary>
     /// État « sélectionné » du bouton (nouveau v56) : pour les
@@ -294,7 +294,7 @@ public class ButtonCustom : Controls.Button
             nameof(SelectedBackground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => SelectedBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte quand IsSelected est vrai. null (défaut)
@@ -307,7 +307,7 @@ public class ButtonCustom : Controls.Button
             nameof(SelectedForeground),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnSelectedForegroundChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnSelectedForegroundChanged, FreezableHelper.CoercerPour(() => SelectedForegroundProperty)));
 
     private static void OnSelectedForegroundChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -323,7 +323,7 @@ public class ButtonCustom : Controls.Button
             nameof(SelectedBorderBrush),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => SelectedBorderBrushProperty)));
 
     // FIX (2026-11-08) : « bouton toujours pressé » suivi par nous-mêmes.
     // ButtonBase.IsPressed n'est PAS « bouton de souris enfoncé » : WPF le
@@ -357,7 +357,7 @@ public class ButtonCustom : Controls.Button
             nameof(Icon),
             typeof(Media.ImageSource),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnIconLayoutChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnIconLayoutChanged, FreezableHelper.CoercerPour(() => IconProperty)));
 
     /// <summary>
     /// Taille (en px) de l'icône, en largeur et en hauteur (carrée). Défaut : 20.
@@ -409,7 +409,7 @@ public class ButtonCustom : Controls.Button
             nameof(IconColor),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnIconColorChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnIconColorChanged, FreezableHelper.CoercerPour(() => IconColorProperty)));
 
     /// <summary>Couleur de l'icône (teinte).</summary>
     [Category("Apparence")]
@@ -471,7 +471,7 @@ public class ButtonCustom : Controls.Button
             nameof(LoadingColor),
             typeof(Brush),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => LoadingColorProperty)));
 
     /// <summary>Couleur de l'arc de chargement (le « logo » qui tourne quand IsLoading est vrai).</summary>
     [Category("Apparence")]

@@ -157,7 +157,7 @@ public class SliderCustom : Slider
             typeof(Brush),
             typeof(SliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF555555")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF555555")), null, FreezableHelper.CoercerPour(() => TrackBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille.
@@ -168,7 +168,7 @@ public class SliderCustom : Slider
             typeof(Brush),
             typeof(SliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.CoercerPour(() => ThumbBrushProperty)));
 
     /// <summary>
     /// Diamètre (en px) de la pastille.
@@ -283,7 +283,7 @@ public class SliderCustom : Slider
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -291,7 +291,7 @@ public class SliderCustom : Slider
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -299,7 +299,7 @@ public class SliderCustom : Slider
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
@@ -344,7 +344,7 @@ public class SliderCustom : Slider
             typeof(Brush),
             typeof(SliderCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF333333")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF333333")), null, FreezableHelper.CoercerPour(() => ValueTooltipBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la bulle de valeur. Défaut : blanc.
@@ -354,7 +354,7 @@ public class SliderCustom : Slider
             nameof(ValueTooltipForeground),
             typeof(Brush),
             typeof(SliderCustom),
-            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.Coercer));
+            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.CoercerPour(() => ValueTooltipForegroundProperty)));
 
     #endregion
 

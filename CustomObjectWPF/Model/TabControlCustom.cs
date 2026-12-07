@@ -685,7 +685,7 @@ public class TabControlCustom : Controls.TabControl
             typeof(Brush),
             typeof(TabControlCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), null, FreezableHelper.CoercerPour(() => SelectedTabBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de l'onglet sélectionné. Défaut : noir
@@ -696,7 +696,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(SelectedTabForeground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.Coercer));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.CoercerPour(() => SelectedTabForegroundProperty)));
 
     /// <summary>
     /// Fond des onglets non sélectionnés. Défaut : gris sombre #FF2D2D2D
@@ -708,7 +708,7 @@ public class TabControlCustom : Controls.TabControl
             typeof(Brush),
             typeof(TabControlCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF2D2D2D")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF2D2D2D")), null, FreezableHelper.CoercerPour(() => UnselectedTabBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte des onglets non sélectionnés. Défaut : blanc
@@ -719,7 +719,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(UnselectedTabForeground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.Coercer));
+            new PropertyMetadata(Media.Brushes.White, null, FreezableHelper.CoercerPour(() => UnselectedTabForegroundProperty)));
 
     /// <summary>
     /// Couleur de la bordure des boutons d'onglet. Défaut : #FF404040.
@@ -730,7 +730,7 @@ public class TabControlCustom : Controls.TabControl
             typeof(Brush),
             typeof(TabControlCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF404040")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF404040")), null, FreezableHelper.CoercerPour(() => TabBorderBrushProperty)));
 
     /// <summary>
     /// Couleur de la bordure de l'onglet SÉLECTIONNÉ. Null par défaut
@@ -741,7 +741,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(SelectedTabBorderBrush),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => SelectedTabBorderBrushProperty)));
 
     /// <summary>
     /// Fond de la zone de contenu (la carte sous les onglets).
@@ -756,7 +756,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(ContentBackground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ContentBackgroundProperty)));
 
     /// <summary>
     /// Couleur de la bordure de la zone de contenu. Null par défaut
@@ -775,7 +775,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(ContentBorderBrush),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ContentBorderBrushProperty)));
 
     /// <summary>
     /// Marge intérieure de chaque bouton d'onglet (autour du titre).
@@ -835,7 +835,7 @@ public class TabControlCustom : Controls.TabControl
             nameof(TabBackground),
             typeof(Brush),
             typeof(TabControlCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => TabBackgroundProperty)));
 
     /// <summary>
     /// Graisse du texte des titres d'onglet. Défaut : Normal.

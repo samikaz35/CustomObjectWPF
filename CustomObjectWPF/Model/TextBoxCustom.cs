@@ -143,7 +143,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>
     /// Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »). "Mot de passe").
@@ -177,7 +177,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(TextBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.CoercerPour(() => WatermarkColorProperty)));
     /// <summary>
     /// Affiche le bouton X (effacer) à droite du champ. Faux par défaut
     /// (il faut l'activer explicitement, comme le Néon). Quand il est
@@ -214,7 +214,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIcon),
             typeof(Media.ImageSource),
             typeof(TextBoxCustom),
-            new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged, FreezableHelper.CoercerPour(() => ClearIconProperty)));
 
     /// <summary>Image du X (effacer).</summary>
     [Category("Comportement")]
@@ -244,7 +244,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIconColor),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnClearIconColorChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnClearIconColorChanged, FreezableHelper.CoercerPour(() => ClearIconColorProperty)));
 
     /// <summary>Couleur du X (teinte).</summary>
     [Category("Apparence")]
@@ -269,7 +269,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIconHoverColor),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnClearIconHoverColorChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnClearIconHoverColorChanged, FreezableHelper.CoercerPour(() => ClearIconHoverColorProperty)));
 
     /// <summary>Couleur du X quand la souris est dessus.</summary>
     [Category("Apparence")]
@@ -294,7 +294,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIconHoverBackground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnClearIconHoverBackgroundChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnClearIconHoverBackgroundChanged, FreezableHelper.CoercerPour(() => ClearIconHoverBackgroundProperty)));
 
     /// <summary>Fond du cercle derrière le X quand la souris est dessus.</summary>
     [Category("Apparence")]
@@ -386,7 +386,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ErrorBorderBrush),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ErrorBorderBrushProperty)));
 
     /// <summary>
     /// Épaisseur de la bordure quand le texte est invalide (nouveau
@@ -413,7 +413,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ErrorForeground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ErrorForegroundProperty)));
 
     /// <summary>
     /// Affiche ou non le message d'erreur sous le champ. Vrai par défaut.
@@ -476,7 +476,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -484,7 +484,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -492,7 +492,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

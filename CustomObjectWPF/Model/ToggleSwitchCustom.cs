@@ -70,7 +70,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(Brush),
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged, FreezableHelper.CoercerPour(() => OnBrushProperty)));
 
     /// <summary>
     /// Couleur de la piste quand l'interrupteur est OFF.
@@ -81,7 +81,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(Brush),
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged, FreezableHelper.CoercerPour(() => OffBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille mobile.
@@ -91,7 +91,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(ThumbBrush),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(Media.Brushes.White, OnVisualChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(Media.Brushes.White, OnVisualChanged, FreezableHelper.CoercerPour(() => ThumbBrushProperty)));
 
     /// <summary>
     /// Image de la piste quand l'interrupteur est ON (ex. piste verte). : ciel de
@@ -103,7 +103,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnTrackImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.CoercerPour(() => OnTrackImageProperty)));
 
     /// <summary>Image de la piste quand l'interrupteur est ON (ex. piste verte).</summary>
     [Category("Comportement")]
@@ -123,7 +123,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffTrackImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.CoercerPour(() => OffTrackImageProperty)));
 
     /// <summary>Image de la piste quand l'interrupteur est OFF (ex. piste grise).</summary>
     [Category("Comportement")]
@@ -144,7 +144,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnThumbImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.CoercerPour(() => OnThumbImageProperty)));
 
     /// <summary>Image de la pastille quand l'interrupteur est ON (ex. pastille blanche).</summary>
     [Category("Comportement")]
@@ -164,7 +164,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffThumbImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.CoercerPour(() => OffThumbImageProperty)));
 
     /// <summary>Image de la pastille quand l'interrupteur est OFF (ex. pastille grise).</summary>
     [Category("Comportement")]
@@ -190,7 +190,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnContent),
             typeof(object),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnContentChanged, FreezableHelper.CoercerContenu));
+            new PropertyMetadata(null, OnContentChanged, FreezableHelper.CoercerContenuPour(() => OnContentProperty)));
 
     /// <summary>Texte affiché à droite de l'interrupteur quand il est ON (ex. « Activé »).</summary>
     [Category("Comportement")]
@@ -211,7 +211,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffContent),
             typeof(object),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnContentChanged, FreezableHelper.CoercerContenu));
+            new PropertyMetadata(null, OnContentChanged, FreezableHelper.CoercerContenuPour(() => OffContentProperty)));
 
     /// <summary>Texte affiché à droite de l'interrupteur quand il est OFF (ex. « Désactivé »).</summary>
     [Category("Comportement")]
@@ -328,7 +328,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -336,7 +336,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -344,7 +344,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

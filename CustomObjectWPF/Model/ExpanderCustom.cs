@@ -106,7 +106,7 @@ public class ExpanderCustom : ContentControl
             nameof(Header),
             typeof(object),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnHeaderChanged, FreezableHelper.CoercerContenu));
+            new PropertyMetadata(null, OnHeaderChanged, FreezableHelper.CoercerContenuPour(() => HeaderProperty)));
 
     // Le nom UIA du bouton d'en-tête suit le Header (audit
     // UIA, équipe B) : sans ce callback, un Header posé
@@ -133,7 +133,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderTemplate),
             typeof(DataTemplate),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnHeaderTemplateChangedGarde, FreezableHelper.CoercerTemplate));
+            new PropertyMetadata(null, OnHeaderTemplateChangedGarde, FreezableHelper.CoercerTemplatePour(() => HeaderTemplateProperty)));
 
     // Retrait préventif du sélecteur gardé du
     // présentateur d'en-tête avant l'arrivée d'un
@@ -159,7 +159,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderTemplateSelector),
             typeof(DataTemplateSelector),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, null, FreezableHelper.CoercerSelecteur));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerSelecteurPour(() => HeaderTemplateSelectorProperty)));
 
     /// <summary>
     /// Format d'affichage du Header quand c'est une valeur
@@ -183,7 +183,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderBackground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => HeaderBackgroundProperty)));
 
     /// <summary>
     /// Couleur du bandeau de l'en-tête quand la souris est dessus
@@ -199,7 +199,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderHoverBackground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => HeaderHoverBackgroundProperty)));
 
     /// <summary>
     /// Couleur de la bordure de focus de l'en-tête (nouveau v56,
@@ -215,7 +215,7 @@ public class ExpanderCustom : ContentControl
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>
     /// Couleur du titre de l'en-tête. null (défaut, E9
@@ -229,7 +229,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderForeground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => HeaderForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance HeaderFontSize.</summary>
     public static readonly DependencyProperty HeaderFontSizeProperty =
@@ -294,7 +294,7 @@ public class ExpanderCustom : ContentControl
             nameof(ArrowColor),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ArrowColorProperty)));
 
     /// <summary>
     /// Marge du contenu déplié (autour du contenu, dans l'expandeur).
@@ -394,7 +394,7 @@ public class ExpanderCustom : ContentControl
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -404,7 +404,7 @@ public class ExpanderCustom : ContentControl
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -412,7 +412,7 @@ public class ExpanderCustom : ContentControl
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

@@ -164,7 +164,7 @@ public class SegmentedItem : DependencyObject
             nameof(Image),
             typeof(ImageSource),
             typeof(SegmentedItem),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ImageProperty)));
 
     /// <summary>SegmentedItem().</summary>
     public SegmentedItem()
@@ -356,7 +356,7 @@ public class SegmentedControlCustom : Control
             nameof(SelectedBackground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => SelectedBackgroundProperty)));
 
     /// <summary>
     /// Texte du segment actif. Défaut : null = noir, via
@@ -367,7 +367,7 @@ public class SegmentedControlCustom : Control
             nameof(SelectedForeground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => SelectedForegroundProperty)));
 
     /// <summary>
     /// Fond d'un segment au survol (les segments non actifs seulement).
@@ -380,7 +380,7 @@ public class SegmentedControlCustom : Control
             nameof(HoverBackground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => HoverBackgroundProperty)));
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -568,7 +568,7 @@ public class SegmentedControlCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille. Défaut : null = blanc.
@@ -578,7 +578,7 @@ public class SegmentedControlCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -586,7 +586,7 @@ public class SegmentedControlCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(SegmentedControlCustom),
-            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

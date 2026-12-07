@@ -114,7 +114,8 @@ internal static class FuzzAide
             string stops = effectif is GradientBrush degrade
                 ? $", stops={degrade.GradientStops.Count} gelés={degrade.GradientStops.All(s => s.IsFrozen)}"
                 : string.Empty;
-            return $"{effectif.GetType().Name} gelé={effectif.IsFrozen} thread={proprietaire} (courant {courant}) original={ReferenceEquals(effectif, original)}{stops}";
+            string couleur = effectif is SolidColorBrush solide ? $", couleur={solide.Color}" : string.Empty;
+            return $"{effectif.GetType().Name} gelé={effectif.IsFrozen} thread={proprietaire} (courant {courant}) original={ReferenceEquals(effectif, original)}{stops}{couleur}";
         }
         catch (Exception ex)
         {
@@ -198,6 +199,20 @@ internal static class PinceauHostile
     {
         Brush? pinceau = null;
         var thread = new Thread(() => pinceau = new SolidColorBrush(Colors.Magenta));
+        thread.IsBackground = true;
+        thread.Start();
+        thread.Join();
+        return pinceau!;
+    }
+
+    // Pinceau uni d'une couleur donnée sur thread
+    // mort (FUZZ-01 itération 3) : la couleur du diag
+    // distingue transfert instantané (couleur posée)
+    // et refus à valeur sûre (couleur précédente).
+    public static Brush CreerCouleurMort(Color couleur)
+    {
+        Brush? pinceau = null;
+        var thread = new Thread(() => pinceau = new SolidColorBrush(couleur));
         thread.IsBackground = true;
         thread.Start();
         thread.Join();
@@ -457,6 +472,12 @@ internal static class PinceauHostile
     }
 }
 
+/// <summary>Source de binding rendant un pinceau composé étranger (FUZZ-01, face DependencySource).</summary>
+internal sealed class SourcePinceauEtranger
+{
+    public Brush Pinceau { get; set; } = null!;
+}
+
 /// <summary>Source de binding rendant un Drawing étranger (FUZZ-01 itération 2).</summary>
 internal sealed class SourceDrawingEtranger
 {
@@ -694,6 +715,27 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             if (effectif == null || ReferenceEquals(effectif, hostile) || !effectif.IsFrozen)
                 fautes.Add($"CardCustom.HeaderBackground : effectif {(effectif == null ? "null" : ReferenceEquals(effectif, hostile) ? "original hostile" : "non gelé")} — copie gelée attendue");
             await ctx.PomperAsync(); // rendu isolé : nomme la pose fautive si crash
+            // Itération 3 (run CI 5) : Background héritée
+            // gardait l'original étranger — discriminer
+            // override hérité (vivant = marshal) et
+            // instantané thread mort (DP librairie).
+            Brush vivantBg = PinceauHostile.CreerVivant(out Action arreterVivantBg);
+            string? f1b = FuzzAide.Poser(carte, Control.BackgroundProperty, vivantBg,
+                "CardCustom.Background vivant", refus);
+            if (f1b != null) fautes.Add(f1b);
+            ctx.Journal($"FUZZ-01 diag Background vivant : {FuzzAide.DiagPinceau(carte.Background, vivantBg)}");
+            if (carte.Background == null || ReferenceEquals(carte.Background, vivantBg) || !carte.Background.IsFrozen)
+                fautes.Add("CardCustom.Background vivant : copie gelée attendue (coercition héritée)");
+            await ctx.PomperAsync();
+            arreterVivantBg();
+            Brush mortHb = PinceauHostile.CreerCouleurMort(Colors.Lime);
+            string? f1c = FuzzAide.Poser(carte, CardCustom.HeaderBackgroundProperty, mortHb,
+                "CardCustom.HeaderBackground mort", refus);
+            if (f1c != null) fautes.Add(f1c);
+            ctx.Journal($"FUZZ-01 diag HeaderBackground mort : {FuzzAide.DiagPinceau(carte.HeaderBackground, mortHb)}");
+            if (carte.HeaderBackground == null || ReferenceEquals(carte.HeaderBackground, mortHb) || !carte.HeaderBackground.IsFrozen)
+                fautes.Add("CardCustom.HeaderBackground mort : copie gelée (instantané) ou précédente gelée (refus sûr) attendue");
+            await ctx.PomperAsync();
             // IsFrozen lu sur le thread propriétaire du
             // pinceau (run 87032df : le scénario lisait
             // hostile.IsFrozen sur le thread UI —
@@ -804,6 +846,30 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                 fautes.Add("Binding interne : Drawing étranger installé dans le pinceau local (rendu lèvera)");
             System.Windows.Data.BindingOperations.ClearBinding(pinceauLie, DrawingBrush.DrawingProperty);
             carte.HeaderBackground = null;
+            await ctx.PomperAsync();
+            // Face DependencySource (FUZZ-01, journal
+            // local Samuel 2026-12-07 08:49 :
+            // ArgumentException « Création obligatoire de
+            // DependencySource sur le même Thread ») :
+            // pinceau composé étranger produit par un
+            // binding — la coercition transfère avant que
+            // le rendu ne crée la DependencySource des
+            // enfants DO (stops) ; la copie gelée/
+            // reconstruite sur le thread courant rend la
+            // création possible, aucun DO étranger ne
+            // l'atteint.
+            var sourcePinceau = new SourcePinceauEtranger { Pinceau = PinceauHostile.CreerDegradeMort() };
+            System.Windows.Data.BindingOperations.SetBinding(carte, Control.BackgroundProperty,
+                new System.Windows.Data.Binding("Pinceau") { Source = sourcePinceau });
+            await ctx.PomperAsync();
+            ctx.Journal($"FUZZ-01 diag Background binding dégradé mort : {FuzzAide.DiagPinceau(carte.Background, sourcePinceau.Pinceau)}");
+            if (carte.Background == null || ReferenceEquals(carte.Background, sourcePinceau.Pinceau) || !carte.Background.IsFrozen)
+                fautes.Add("Binding pinceau composé mort : copie gelée ou précédente gelée attendue (DependencySource inter-thread lèvera)");
+            string? fl7 = FuzzAide.Layout(carte, "CardCustom layout après binding pinceau composé mort");
+            if (fl7 != null) fautes.Add(fl7);
+            await ctx.PomperAsync();
+            System.Windows.Data.BindingOperations.ClearBinding(carte, Control.BackgroundProperty);
+            carte.Background = null;
             await ctx.PomperAsync();
             // Thread courant : référence préservée (mutation reflétée).
             var local = new SolidColorBrush(Colors.Green);

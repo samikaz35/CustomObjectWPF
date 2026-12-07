@@ -360,7 +360,7 @@ public class NumericUpDownCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>
     /// Les boutons + / − sont-ils visibles ? Vrai par défaut (comportement
@@ -481,7 +481,7 @@ public class NumericUpDownCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
@@ -489,7 +489,7 @@ public class NumericUpDownCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -497,7 +497,7 @@ public class NumericUpDownCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(NumericUpDownCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =

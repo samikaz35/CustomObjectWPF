@@ -778,6 +778,18 @@ internal static class FreezableHelper
             case Freezable freezable:
                 return Coherent(freezable, profondeur + 1, vus);
             case DependencyObject objet:
+                // Face DependencySource (FUZZ-01, journal
+                // local Samuel 2026-12-07 08:49) : WPF crée
+                // la DependencySource d'un enfant DO sur le
+                // thread du DO — un enfant étranger sous un
+                // Freezable accepté lève ArgumentException
+                // (« Création obligatoire de DependencySource
+                // sur le même Thread ») à la consommation.
+                // Tout enfant DO du sous-arbre accepté doit
+                // donc être du thread courant (ou gelé,
+                // traité par le cas Freezable ci-dessus) :
+                // aucun DO étranger ne peut forcer une
+                // DependencySource inter-thread.
                 return !EstEtranger(objet);
             case Array tableau:
                 foreach (object? element in tableau)
@@ -1069,9 +1081,14 @@ internal static class FreezableHelper
             while (enumerateur.MoveNext())
             {
                 LocalValueEntry entree = enumerateur.Current;
-                locales.Add((entree.Property, entree.Value));
+                if (entree.Property != null
+                    && entree.Value != DependencyProperty.UnsetValue)
+                    locales.Add((entree.Property, entree.Value));
             }
-            return locales;
+            // Énumérateur vide sur un Freezable étranger
+            // (FUZZ-01 itération 3) : ne pas conclure à
+            // une copie vide — le repli réflexion décide.
+            if (locales.Count > 0) return locales;
         }
         catch { locales.Clear(); }
         try
@@ -1081,28 +1098,43 @@ internal static class FreezableHelper
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             if (champ?.GetValue(valeur) is not Array entrees) throw new InvalidOperationException();
             var parIndex = new Dictionary<int, DependencyProperty>();
+            System.Reflection.PropertyInfo? propIndexGlobal = typeof(DependencyProperty).GetProperty(
+                "GlobalIndex",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.Instance);
+            System.Reflection.FieldInfo? champIndexGlobal = typeof(DependencyProperty).GetField(
+                "_globalIndex",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
             for (Type? type = valeur.GetType(); type != null; type = type.BaseType)
             {
                 foreach (System.Reflection.FieldInfo f in type.GetFields(
                     System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
                 {
-                    if (f.GetValue(null) is DependencyProperty dp
-                        && dp.GetType().GetProperty("GlobalIndex",
-                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                            ?.GetValue(dp) is int indexGlobal)
-                        parIndex[indexGlobal] = dp;
+                    if (f.GetValue(null) is not DependencyProperty dp) continue;
+                    object? indexGlobal = propIndexGlobal?.GetValue(dp)
+                        ?? champIndexGlobal?.GetValue(dp);
+                    if (indexGlobal is int indexGlobalInt)
+                        parIndex[indexGlobalInt] = dp;
                 }
             }
             foreach (object? entreeBrute in entrees)
             {
                 if (entreeBrute == null) continue;
                 Type typeEntree = entreeBrute.GetType();
-                object? indexBrut = typeEntree.GetField("_propertyIndex",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                    ?.GetValue(entreeBrute);
-                object? valeurBrute = typeEntree.GetField("_value",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
-                    ?.GetValue(entreeBrute);
+                object? indexBrut = null;
+                object? valeurBrute = null;
+                foreach (System.Reflection.FieldInfo champEntree in typeEntree.GetFields(
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.Instance))
+                {
+                    if (indexBrut == null
+                        && champEntree.FieldType == typeof(int)
+                        && champEntree.Name.Contains("propertyIndex", StringComparison.OrdinalIgnoreCase))
+                        indexBrut = champEntree.GetValue(entreeBrute);
+                    if (valeurBrute == null
+                        && (champEntree.Name == "_value" || champEntree.Name == "Value"))
+                        valeurBrute = champEntree.GetValue(entreeBrute);
+                }
                 if (indexBrut == null || valeurBrute == null) continue;
                 if (valeurBrute == DependencyProperty.UnsetValue) continue;
                 if (valeurBrute.GetType().Name == "ModifiedValue") throw new InvalidOperationException();
@@ -1395,6 +1427,81 @@ internal static class FreezableHelper
             : DependencyProperty.UnsetValue;
     }
 
+    // Refus à valeur sûre explicite (FUZZ-01 itération
+    // 3, run CI 5) : le diag a nommé le maillon —
+    // Background héritée gardait l'original étranger
+    // comme valeur effective après un refus par
+    // UnsetValue (HeaderBackground, transférée par
+    // marshal, était gelée). Un refus ne doit jamais
+    // dépendre de la sémantique d'UnsetValue : la
+    // coercition rend explicitement l'ancienne valeur
+    // effective (sûre), sinon le défaut des
+    // métadonnées (sûr), sinon null. Les coeurs
+    // Coercer/CoercerStyle/... gardent UnsetValue en
+    // interne ; les fabriques Pour(dp) le convertissent.
+    internal static object? RefusSur(DependencyProperty? dp, object? resultat, DependencyObject d)
+        => resultat == DependencyProperty.UnsetValue
+            ? dp == null ? null : ValeurSureRefus(d, dp)
+            : resultat;
+
+    // Fabriques par DP : le champ DP est encore null
+    // pendant sa propre initialisation statique — la
+    // résolution est paresseuse (lambda évaluée à la
+    // première coercition, champ assigné).
+    private static CoerceValueCallback Pour(
+        Func<DependencyProperty?> dp, CoerceValueCallback coeur)
+        => (d, v) => RefusSur(dp(), coeur(d, v), d);
+
+    internal static object? ValeurSureRefus(DependencyObject d, DependencyProperty dp)
+    {
+        try
+        {
+            object? actuel = d.GetValue(dp);
+            if (actuel is Freezable freezable
+                && (EstEtranger(freezable) || !Coherent(freezable)))
+            {
+                // Ancienne effective elle-même unsafe :
+                // repli sur le défaut ci-dessous.
+            }
+            else if (actuel is System.Windows.Threading.DispatcherObject objet
+                && EstEtranger(objet))
+            {
+            }
+            else
+            {
+                return actuel;
+            }
+        }
+        catch { /* repli défaut ci-dessous */ }
+        try
+        {
+            object? defaut = dp.GetMetadata(d.GetType()).DefaultValue;
+            if (defaut is Freezable defautFreezable
+                && (EstEtranger(defautFreezable) || !Coherent(defautFreezable)))
+                return null;
+            if (defaut is System.Windows.Threading.DispatcherObject defautObjet
+                && EstEtranger(defautObjet))
+                return null;
+            return defaut;
+        }
+        catch { return null; }
+    }
+
+    internal static CoerceValueCallback CoercerPour(Func<DependencyProperty?> dp)
+        => Pour(dp, Coercer);
+
+    internal static CoerceValueCallback CoercerContenuPour(Func<DependencyProperty?> dp)
+        => Pour(dp, CoercerContenu);
+
+    internal static CoerceValueCallback CoercerTemplatePour(Func<DependencyProperty?> dp)
+        => Pour(dp, CoercerTemplate);
+
+    internal static CoerceValueCallback CoercerStylePour(Func<DependencyProperty?> dp)
+        => Pour(dp, CoercerStyle);
+
+    internal static CoerceValueCallback CoercerSelecteurPour(Func<DependencyProperty?> dp)
+        => Pour(dp, CoercerSelecteur);
+
     /// <summary>
     /// Pose la coercition de transfert sur les DP Freezable
     /// héritées d'un contrôle (Background, BorderBrush,
@@ -1473,10 +1580,12 @@ internal static class FreezableHelper
     private static void CoercerHeriteeAttachee(
         DependencyProperty dp, Type type, CoerceValueCallback coercion)
     {
-        PropertyMetadata actuel = dp.GetMetadata(type);
+        PropertyMetadata actuel = type.BaseType != null
+            ? dp.GetMetadata(type.BaseType)
+            : dp.GetMetadata(dp.OwnerType);
         CoerceValueCallback? existante = actuel.CoerceValueCallback;
         CoerceValueCallback composee =
-            (d, v) => coercion(d, existante != null ? existante(d, v) : v);
+            (d, v) => RefusSur(dp, coercion(d, existante != null ? existante(d, v) : v), d);
         if (actuel is FrameworkPropertyMetadata cadre)
         {
             dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
@@ -1657,10 +1766,19 @@ internal static class FreezableHelper
         DependencyProperty dp, Type type, CoerceValueCallback coercion)
     {
         if (!dp.OwnerType.IsAssignableFrom(type)) return;
-        PropertyMetadata actuel = dp.GetMetadata(type);
+        // Métadonnées lues sur le type de base (jamais
+        // GetMetadata(type) avant OverrideMetadata :
+        // FUZZ-01 itération 3 — le run CI 5 a montré la
+        // coercition héritée sans effet sur Background,
+        // la lecture préalable du type exact est le
+        // maillon suspect du scellement).
+        PropertyMetadata actuel = type.BaseType != null
+            && dp.OwnerType.IsAssignableFrom(type.BaseType)
+            ? dp.GetMetadata(type.BaseType)
+            : dp.GetMetadata(dp.OwnerType);
         CoerceValueCallback? existante = actuel.CoerceValueCallback;
         CoerceValueCallback composee =
-            (d, v) => coercion(d, existante != null ? existante(d, v) : v);
+            (d, v) => RefusSur(dp, coercion(d, existante != null ? existante(d, v) : v), d);
         // PropertyChangedCallback null : PropertyMetadata.Merge
         // combine le callback de base avec le nouveau —
         // repasser le callback effectif le dupliquerait
@@ -1685,6 +1803,11 @@ internal static class FreezableHelper
                 FrameworkPropertyMetadataOptions.None,
                 null,
                 composee));
+        }
+        if (dp.GetMetadata(type).CoerceValueCallback == null)
+        {
+            System.Diagnostics.Trace.TraceWarning(
+                $"FreezableHelper : coercition héritée absente après OverrideMetadata ({dp.Name} sur {type.Name}).");
         }
     }
 

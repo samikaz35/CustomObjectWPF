@@ -192,7 +192,7 @@ public class DatePickerCustom : Control
             typeof(Brush),
             typeof(DatePickerCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.Coercer));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.CoercerPour(() => WatermarkColorProperty)));
 
     /// <summary>
     /// Coins arrondis du champ (et du cadre du calendrier).
@@ -231,7 +231,7 @@ public class DatePickerCustom : Control
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>
     /// Couleur de l'icône calendrier du bouton (dessinée en code).
@@ -243,7 +243,7 @@ public class DatePickerCustom : Control
             nameof(CalendarIconColor),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => CalendarIconColorProperty)));
 
     /// <summary>
     /// Fond du calendrier (la Popup qui s'ouvre). null (défaut) =
@@ -257,7 +257,7 @@ public class DatePickerCustom : Control
             nameof(CalendarBackground),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, null, FreezableHelper.Coercer));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => CalendarBackgroundProperty)));
 
     /// <summary>
     /// Premier jour de la semaine dans le calendrier = la PREMIÈRE
@@ -354,7 +354,7 @@ public class DatePickerCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -364,7 +364,7 @@ public class DatePickerCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
@@ -372,7 +372,7 @@ public class DatePickerCustom : Control
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(DatePickerCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.Coercer));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
     /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
