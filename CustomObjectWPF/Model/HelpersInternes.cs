@@ -1010,28 +1010,43 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     private readonly Func<bool> _estSelectionneSecours;
     private readonly Func<IRawElementProviderSimple> _conteneur;
     private readonly Func<bool>? _realiserParIndex;
+    private readonly Func<int, bool>? _selectionnerParIndex;
 
     internal FournisseurSelectionItemGarde(
         SelectorItemAutomationPeer peer,
         Func<object?> item,
         Func<bool> estSelectionneSecours,
         Func<IRawElementProviderSimple> conteneur,
-        Func<bool>? realiserParIndex = null)
+        Func<bool>? realiserParIndex = null,
+        Func<int, bool>? selectionnerParIndex = null)
     {
         _peer = peer;
         _item = item;
         _estSelectionneSecours = estSelectionneSecours;
         _conteneur = conteneur;
         _realiserParIndex = realiserParIndex;
+        _selectionnerParIndex = selectionnerParIndex;
     }
 
     private ISelectionItemProvider Base => _peer;
+
+    // Item Equals-hostile (VAL-63/UIA-11) : le wrapper du peer
+    // est neutralisé (parent inerte) — les lectures de base
+    // répondraient depuis l'inerte (IsSelected faux,
+    // SelectionContainer = peer inerte) sans lever. Les
+    // chemins hostiles lisent et sélectionnent par index.
+    private bool ItemHostile()
+    {
+        try { return UiaHelper.ItemEqualsHostile(_item()); }
+        catch { return true; }
+    }
 
     /// <inheritdoc/>
     public bool IsSelected
     {
         get
         {
+            if (ItemHostile()) return _estSelectionneSecours();
             try { return Base.IsSelected; }
             catch (ElementNotAvailableException) { throw; }
             catch { return _estSelectionneSecours(); }
@@ -1043,6 +1058,7 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     {
         get
         {
+            if (ItemHostile()) return _conteneur();
             try { return Base.SelectionContainer; }
             catch { return _conteneur(); }
         }
@@ -1051,6 +1067,7 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     /// <inheritdoc/>
     public void Select()
     {
+        if (ItemHostile()) { SelectionnerHostile(0); return; }
         SondeItem();
         ExecuterGarde(() => Base.Select());
     }
@@ -1058,6 +1075,7 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     /// <inheritdoc/>
     public void AddToSelection()
     {
+        if (ItemHostile()) { SelectionnerHostile(1); return; }
         SondeItem();
         ExecuterGarde(() => Base.AddToSelection());
     }
@@ -1065,8 +1083,24 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     /// <inheritdoc/>
     public void RemoveFromSelection()
     {
+        if (ItemHostile()) { SelectionnerHostile(2); return; }
         SondeItem();
         ExecuterGarde(() => Base.RemoveFromSelection());
+    }
+
+    // Sélection d'un item hostile par index (voir
+    // UiaHelper.SelectionnerItemParIndex) : contrôle désactivé
+    // = ElementNotEnabled comme la base, échec d'application
+    // = ElementNotAvailable — jamais l'exception du
+    // consommateur.
+    private void SelectionnerHostile(int mode)
+    {
+        bool active;
+        try { active = _peer.IsEnabled(); }
+        catch { active = false; }
+        if (!active) throw new ElementNotEnabledException();
+        if (_selectionnerParIndex == null || !_selectionnerParIndex(mode))
+            throw new ElementNotAvailableException();
     }
 
     // Sonde préalable (audit UIA, équipe B) : Add/Remove de
@@ -1109,7 +1143,14 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
             try { realise = _realiserParIndex(); }
             catch { realise = false; }
             if (realise) return;
-            throw new ElementNotAvailableException();
+            // Repli base seulement si l'item n'est pas hostile :
+            // wrapper neutralisé, le Realize de base
+            // (OnBringItemIntoView sur le parent inerte)
+            // rendrait un succès silencieux sans rien réaliser.
+            // Item hostile non réalisé par index (groupement) :
+            // ElementNotAvailable honnête, jamais un faux succès
+            // ni l'exception du consommateur.
+            if (ItemHostile()) throw new ElementNotAvailableException();
         }
         ExecuterGarde(() => ((IVirtualizedItemProvider)_peer).Realize());
     }
@@ -1136,8 +1177,8 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
             bool realise;
             try { realise = _realiserParIndex(); }
             catch { realise = false; }
-            if (!realise) throw new ElementNotAvailableException();
-            return;
+            if (realise) return;
+            if (ItemHostile()) throw new ElementNotAvailableException();
         }
         SondeItem();
         if (_peer is IScrollItemProvider defilement)
@@ -1146,12 +1187,25 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
             throw new ElementNotAvailableException();
     }
 
-    private static void ExecuterGarde(Action action)
+    private void ExecuterGarde(Action action)
     {
         try { action(); }
         catch (ElementNotEnabledException) { throw; }
         catch (ElementNotAvailableException) { throw; }
-        catch (InvalidOperationException) { throw; }
+        catch (InvalidOperationException)
+        {
+            // Re-sonde (VAL-63/UIA-11) : les Equals hostiles des
+            // scénarios sont des InvalidOperationException — le
+            // passthrough aveugle les laissait atteindre le
+            // client UIA (un hostile à état peut passer la sonde
+            // préalable puis lever dans le natif). Item hostile
+            // à la re-sonde = ElementNotAvailable ; item sain =
+            // l'InvalidOperationException native légitime (ex.
+            // AddToSelection en sélection simple) relancée
+            // telle quelle.
+            SondeItem();
+            throw;
+        }
         catch { throw new ElementNotAvailableException(); }
     }
 }
@@ -1475,6 +1529,12 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             // réussit sans hacher) — le prochain
             // ResetChildrenCache le hacherait.
             UiaHelper.PreinsererProxySiHashHostile(this, parReference, ProviderFromPeer);
+            // Neutralisation du wrapper Equals-hostile
+            // (VAL-63/UIA-11) : re-sondée à chaque retour (un
+            // hostile à état peut le devenir après création) —
+            // sans elle, le walk UpdateSubtree du layout lève
+            // l'Equals consommateur vers le Dispatcher.
+            UiaHelper.NeutraliserWrapperHostile(parReference, this, ProviderFromPeer);
             return parReference;
         }
         try
@@ -1503,6 +1563,8 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             // Base : jamais null pour un item non null
             // (contrat ItemsControlAutomationPeer) ; les
             // exceptions partent au catch ci-dessous.
+            if (peerBase != null)
+                UiaHelper.NeutraliserWrapperHostile(peerBase, this, ProviderFromPeer);
             return peerBase!;
         }
         catch
@@ -1520,6 +1582,7 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
                 // natif en hachant l'item — pré-inséré par
                 // identité, l'ajout natif est sauté.
                 UiaHelper.PreinsererProxy(this, peer, ProviderFromPeer);
+                UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
                 return peer;
             }
             catch { return null!; }
@@ -1706,12 +1769,22 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
 internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomationPeer
 {
     private readonly ListeSuggestions _liste;
+    private readonly ListeSuggestionsAutomationPeer _peerListe;
 
     internal ItemListeSuggestionsAutomationPeer(object item, ListeSuggestionsAutomationPeer peerListe)
         : base(item, peerListe)
     {
         _liste = (ListeSuggestions)peerListe.Owner;
+        _peerListe = peerListe;
     }
+    // Parent UIA (VAL-63/UIA-11) : GetParentCore est interne
+    // non remplaçable hors assembly, mais ItemAutomationPeer
+    // ne le remplace pas (sources WPF) — le parent vient du
+    // champ _parent natif, maintenu sur le peer réel par
+    // TrySetParentInfo et UpdateChildrenInternal : la
+    // neutralisation du wrapper (_itemsControlAutomationPeer)
+    // ne casse ni GetParent ni IsItemInAutomationTree.
+
 
     // Même racine que ListBoxItemCustomAutomationPeer
     // (UIA-11/15) : nom sans base.GetNameCore().
@@ -1731,6 +1804,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override string GetHelpTextCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AideConteneurGardee(_liste, Item);
         try { return base.GetHelpTextCore(); }
         catch { return UiaHelper.AideConteneurGardee(_liste, Item); }
     }
@@ -1744,6 +1818,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override string GetAutomationIdCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AutomationIdConteneurGarde(_liste, Item);
         try { return base.GetAutomationIdCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.AutomationIdConteneurGarde(_liste, Item); }
@@ -1756,6 +1831,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PositionItemReference(_liste, Item);
         try { return base.GetPositionInSetCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.PositionItemReference(_liste, Item); }
@@ -1764,6 +1840,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.TailleEnsembleGardee(_liste);
         try { return base.GetSizeOfSetCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.TailleEnsembleGardee(_liste); }
@@ -1786,6 +1863,20 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         if (patternInterface == PatternInterface.VirtualizedItem
             || patternInterface == PatternInterface.ScrollItem)
         {
+            // Wrapper neutralisé (item Equals-hostile) : la base
+            // répond depuis le parent inerte (VirtualizedItem
+            // toujours offert, GetWrapperPeer null) — l'offre se
+            // décide par index : VirtualizedItem seulement si le
+            // conteneur n'est pas réalisé (parité base :
+            // GetWrapperPeer() == null), ScrollItem toujours
+            // (défilement par index du fournisseur gardé).
+            if (UiaHelper.ItemEqualsHostile(Item))
+            {
+                if (patternInterface == PatternInterface.VirtualizedItem
+                    && UiaHelper.ConteneurParBalayage(_liste, Item) != null)
+                    return null;
+                return FournisseurItemGarde();
+            }
             object? motifBase;
             try { motifBase = base.GetPattern(patternInterface); }
             catch { return FournisseurItemGarde(); }
@@ -1793,7 +1884,10 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         }
         // Autres motifs de base (SynchronizedInput passe
         // aussi par le wrapper) : jamais d'exception
-        // d'objet hostile vers le client.
+        // d'objet hostile vers le client. Wrapper neutralisé :
+        // le motif du conteneur réalisé, par index.
+        if (UiaHelper.ItemEqualsHostile(Item))
+            return UiaHelper.MotifConteneurGarde(_liste, Item, patternInterface);
         try { return base.GetPattern(patternInterface); }
         catch (ElementNotAvailableException) { throw; }
         catch { return null; }
@@ -1812,6 +1906,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override string GetAcceleratorKeyCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AccelerateurConteneurGarde(_liste, Item);
         try { return base.GetAcceleratorKeyCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return string.Empty; }
@@ -1820,6 +1915,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override AutomationOrientation GetOrientationCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.OrientationConteneurGarde(_liste, Item);
         try { return base.GetOrientationCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return AutomationOrientation.None; }
@@ -1828,6 +1924,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override Rect GetBoundingRectangleCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RectangleConteneurGarde(_liste, Item);
         try { return base.GetBoundingRectangleCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return Rect.Empty; }
@@ -1836,6 +1933,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override Point GetClickablePointCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PointCliquableConteneurGarde(_liste, Item);
         try { return base.GetClickablePointCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return new Point(double.NaN, double.NaN); }
@@ -1844,6 +1942,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override bool IsOffscreenCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.HorsEcranConteneurGarde(_liste, Item);
         try { return base.IsOffscreenCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return true; }
@@ -1852,6 +1951,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override bool HasKeyboardFocusCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusClavierConteneurGarde(_liste, Item);
         try { return base.HasKeyboardFocusCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -1860,6 +1960,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override bool IsKeyboardFocusableCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusableClavierConteneurGarde(_liste, Item);
         try { return base.IsKeyboardFocusableCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -1868,6 +1969,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override bool IsEnabledCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ActiveConteneurGarde(_liste, Item);
         try { return base.IsEnabledCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return _liste.IsEnabled; }
@@ -1890,6 +1992,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override string GetItemStatusCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.StatutConteneurGarde(_liste, Item);
         try { return base.GetItemStatusCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.StatutConteneurGarde(_liste, Item); }
@@ -1898,6 +2001,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override bool IsRequiredForFormCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item);
         try { return base.IsRequiredForFormCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item); }
@@ -1906,6 +2010,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override bool IsPasswordCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return false;
         try { return base.IsPasswordCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -1914,6 +2019,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override bool IsContentElementCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ContenuConteneurGarde(_liste, Item);
         try { return base.IsContentElementCore(); }
         catch { return UiaHelper.ContenuConteneurGarde(_liste, Item); }
     }
@@ -1921,6 +2027,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override bool IsControlElementCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ControleConteneurGarde(_liste, Item);
         try { return base.IsControlElementCore(); }
         catch { return UiaHelper.ControleConteneurGarde(_liste, Item); }
     }
@@ -1932,9 +2039,13 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     private FournisseurSelectionItemGarde FournisseurItemGarde() =>
         new(this,
             () => Item,
-            () => UiaHelper.EstSelectionneConteneur(_liste, Item),
-            () => ProviderFromPeer(ItemsControlAutomationPeer),
-            () => UiaHelper.RealiserItemParIndex(_liste, Item));
+            () => UiaHelper.EstSelectionneGarde(_liste, Item),
+            // Parent réel conservé : ItemsControlAutomationPeer
+            // rend le peer inerte après neutralisation du
+            // wrapper d'un item hostile.
+            () => ProviderFromPeer(_peerListe),
+            () => UiaHelper.RealiserItemParIndex(_liste, Item),
+            mode => UiaHelper.SelectionnerItemParIndex(_liste, Item, mode));
 
     // Même garde AccessKey que les peers de contrôle
     // (AccessKeyPressed lève le handler du consommateur
@@ -1943,6 +2054,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override string GetAccessKeyCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.CleAccesConteneurGarde(_liste, Item);
         try { return base.GetAccessKeyCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return string.Empty; }
@@ -1952,6 +2064,10 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     protected override List<AutomationPeer> GetChildrenCore()
     {
         // Pastille Badge strictement Raw-only (UIA-12).
+        // Wrapper neutralisé : la base rendrait une liste vide
+        // (enfants du conteneur réalisé perdus) sans lever.
+        if (UiaHelper.ItemEqualsHostile(Item))
+            return UiaHelper.SansPastillesBadge(UiaHelper.EnfantsConteneurGardes(_liste, Item));
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch
         {
@@ -2281,19 +2397,33 @@ internal static class UiaHelper
 
     internal static bool RealiserItemParIndex(ItemsControl controle, object? item)
     {
+        int index;
         try
         {
             if (item == null) return false;
-            int index = IndexReferenceItem(controle, item);
+            index = IndexReferenceItem(controle, item);
             if (index < 0) return false;
             if (controle.ItemContainerGenerator.ContainerFromIndex(index) != null) return true;
             if (controle.Items.GroupDescriptions.Count > 0) return false;
-            VirtualizingPanel? panneau = PanneauVirtualisant(controle);
-            if (panneau == null || MethodeBringIndexIntoView == null) return false;
-            MethodeBringIndexIntoView.Invoke(panneau, new object[] { index });
-            controle.UpdateLayout();
-            return controle.ItemContainerGenerator.ContainerFromIndex(index) != null;
         }
+        catch { return false; }
+        VirtualizingPanel? panneau = PanneauVirtualisant(controle);
+        if (panneau == null || MethodeBringIndexIntoView == null) return false;
+        // Étapes séparées (UIA-11, run 221422) : UpdateLayout
+        // déclenche fireAutomationEvents -> UpdateSubtree, qui
+        // levait sur l'Equals hostile voisin (AncestorsInvalid
+        // -> GetWrapper -> ContainerFromItem) AVANT la
+        // vérification du conteneur — le catch global rendait
+        // faux et Realize levait ElementNotAvailable alors que
+        // le conteneur 36 venait d'être généré par la mesure.
+        // Chaque étape est gardée et la vérification par index
+        // a toujours lieu : Realize ne lève que si le conteneur
+        // est réellement absent après la tentative.
+        try { MethodeBringIndexIntoView.Invoke(panneau, new object[] { index }); }
+        catch { /* Vérification par index ci-dessous. */ }
+        try { controle.UpdateLayout(); }
+        catch { /* Layout avorté : le conteneur a pu être généré. */ }
+        try { return controle.ItemContainerGenerator.ContainerFromIndex(index) != null; }
         catch { return false; }
     }
 
@@ -2656,6 +2786,208 @@ internal static class UiaHelper
             // Repli vrai ci-dessous.
         }
         return true;
+    }
+
+    // Lectures « hostile d'abord » (VAL-63/UIA-11, run 221422) :
+    // après neutralisation du wrapper (NeutraliserWrapperHostile),
+    // les cores de base d'ItemAutomationPeer répondent depuis un
+    // parent inerte (rectangle vide, SizeOfSet 0, enfants vides)
+    // SANS lever — le repli « seulement si la base lève » ne se
+    // déclenche plus. Ces lectures par conteneur réalisé
+    // (balayage d'index, aucune comparaison d'item) servent les
+    // cores des peers d'items quand ItemEqualsHostile est vrai.
+    private static AutomationPeer? PeerConteneurGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur)
+                return UIElementAutomationPeer.CreatePeerForElement(conteneur);
+        }
+        catch { /* Repli null ci-dessous. */ }
+        return null;
+    }
+
+    /// <summary>BoundingRectangle de repli d'un item hostile : celui de son conteneur réalisé, sinon vide.</summary>
+    internal static Rect RectangleConteneurGarde(ItemsControl controle, object? item)
+    {
+        try { return PeerConteneurGarde(controle, item)?.GetBoundingRectangle() ?? Rect.Empty; }
+        catch { return Rect.Empty; }
+    }
+
+    /// <summary>ClickablePoint de repli d'un item hostile : celui de son conteneur réalisé, sinon NaN.</summary>
+    internal static Point PointCliquableConteneurGarde(ItemsControl controle, object? item)
+    {
+        try { return PeerConteneurGarde(controle, item)?.GetClickablePoint() ?? new Point(double.NaN, double.NaN); }
+        catch { return new Point(double.NaN, double.NaN); }
+    }
+
+    /// <summary>IsOffscreen de repli d'un item hostile : celui de son conteneur réalisé, sinon vrai.</summary>
+    internal static bool HorsEcranConteneurGarde(ItemsControl controle, object? item)
+    {
+        try { return PeerConteneurGarde(controle, item)?.IsOffscreen() ?? true; }
+        catch { return true; }
+    }
+
+    /// <summary>HasKeyboardFocus de repli d'un item hostile : le focus clavier de son conteneur réalisé.</summary>
+    internal static bool FocusClavierConteneurGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            return ConteneurParBalayage(controle, item) is UIElement conteneur
+                && conteneur.IsKeyboardFocused;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>IsKeyboardFocusable de repli d'un item hostile : celui de son conteneur réalisé, sinon faux.</summary>
+    internal static bool FocusableClavierConteneurGarde(ItemsControl controle, object? item)
+    {
+        try { return PeerConteneurGarde(controle, item)?.IsKeyboardFocusable() ?? false; }
+        catch { return false; }
+    }
+
+    /// <summary>IsEnabled de repli d'un item hostile : celui de son conteneur réalisé, sinon celui du contrôle.</summary>
+    internal static bool ActiveConteneurGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            AutomationPeer? peer = PeerConteneurGarde(controle, item);
+            if (peer != null) return peer.IsEnabled();
+            return controle.IsEnabled;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Orientation de repli d'un item hostile : celle de son conteneur réalisé, sinon None.</summary>
+    internal static AutomationOrientation OrientationConteneurGarde(ItemsControl controle, object? item)
+    {
+        try { return PeerConteneurGarde(controle, item)?.GetOrientation() ?? AutomationOrientation.None; }
+        catch { return AutomationOrientation.None; }
+    }
+
+    /// <summary>AcceleratorKey de repli d'un item hostile : celui posé sur son conteneur réalisé, sinon vide.</summary>
+    internal static string AccelerateurConteneurGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur)
+                return AutomationProperties.GetAcceleratorKey(conteneur) ?? string.Empty;
+        }
+        catch { /* Repli vide ci-dessous. */ }
+        return string.Empty;
+    }
+
+    /// <summary>AccessKey de repli d'un item hostile : celui posé sur son conteneur réalisé, sinon vide.</summary>
+    internal static string CleAccesConteneurGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (ConteneurParBalayage(controle, item) is UIElement conteneur)
+                return AutomationProperties.GetAccessKey(conteneur) ?? string.Empty;
+        }
+        catch { /* Repli vide ci-dessous. */ }
+        return string.Empty;
+    }
+
+    /// <summary>Motif de repli d'un item hostile : celui de son conteneur réalisé, sinon null.</summary>
+    internal static object? MotifConteneurGarde(ItemsControl controle, object? item, PatternInterface motif)
+    {
+        try { return PeerConteneurGarde(controle, item)?.GetPattern(motif); }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// IsSelected de repli complet : conteneur réalisé, index
+    /// sélectionné du Selector, puis balayage de référence de
+    /// SelectedItems (l'énumération du stockage natif ne
+    /// compare pas les items). Couvre l'item sélectionné mais
+    /// virtualisé, que le seul conteneur manquait.
+    /// </summary>
+    internal static bool EstSelectionneGarde(ItemsControl controle, object? item)
+    {
+        try
+        {
+            if (EstSelectionneConteneur(controle, item)) return true;
+            if (controle is Selector selecteur)
+            {
+                int index = IndexReferenceItem(controle, item);
+                if (index >= 0 && IndexSelectionneGarde(selecteur) == index) return true;
+                // SelectedItems public : ListBox (la sélection
+                // multiple vit là ; les autres Selector sont
+                // mono-sélection, l'index ci-dessus suffit).
+                if (controle is ListBox liste)
+                {
+                    try
+                    {
+                        foreach (object? candidat in liste.SelectedItems)
+                            if (ReferenceEquals(candidat, item)) return true;
+                    }
+                    catch { /* Énumération hostile : le repli index ci-dessus tient. */ }
+                }
+            }
+            return false;
+        }
+        catch { return false; }
+    }
+
+    private static int IndexSelectionneGarde(Selector selecteur)
+    {
+        try { return selecteur.SelectedIndex; }
+        catch { return -1; }
+    }
+
+    /// <summary>
+    /// Sélection UIA par index d'un item Equals-hostile
+    /// (VAL-63/UIA-11) : le Select de base passe par
+    /// ItemInfoFromItem → ContainerFromItem (Equals) et par
+    /// SelectionChange.End (Object.Equals sur SelectedValue) —
+    /// la sonde refusait l'item hostile (ElementNotAvailable)
+    /// alors que la sélection par index est possible sans
+    /// aucun appel consommateur : SelectedIndex (chemin
+    /// ItemInfoFromIndex du Selector natif) pour Select, pose
+    /// IsSelected du conteneur réalisé pour Add/Remove.
+    /// mode : 0 = Select, 1 = AddToSelection,
+    /// 2 = RemoveFromSelection. Vrai si l'état demandé est
+    /// atteint (vérifié par EstSelectionneGarde, jamais par
+    /// le stockage natif de sélection).
+    /// </summary>
+    internal static bool SelectionnerItemParIndex(ItemsControl controle, object? item, int mode)
+    {
+        try
+        {
+            int index = IndexReferenceItem(controle, item);
+            if (index < 0) return false;
+            // FUZZ-03 : la pose SelectedIndex/SetIsSelected
+            // ci-dessous déclenche le End natif (Equals
+            // hostile). Sur nos Selector gardés, le
+            // contournement par index remplace le natif.
+            if (controle is ListBoxCustom or TabControlCustom
+                && controle is Selector selecteurGarde
+                && SelectionSelectorGarde.EstImplique(selecteurGarde, item, item))
+            {
+                if (mode == 0)
+                    SelectionSelectorGarde.AppliquerSelection(
+                        selecteurGarde, new List<object?> { item }, propager: false);
+                else if (mode == 1)
+                    SelectionSelectorGarde.AjouterSelection(selecteurGarde, item);
+                else
+                    SelectionSelectorGarde.RetirerSelection(selecteurGarde, item);
+                return EstSelectionneGarde(controle, item) == (mode != 2);
+            }
+            if (mode == 0)
+            {
+                if (controle is not Selector selecteur) return false;
+                try { selecteur.SelectedIndex = index; }
+                catch { /* End natif hostile : état vérifié ci-dessous. */ }
+                return EstSelectionneGarde(controle, item);
+            }
+            if (!RealiserItemParIndex(controle, item)) return false;
+            if (ConteneurParBalayage(controle, item) is not DependencyObject conteneur) return false;
+            try { Selector.SetIsSelected(conteneur, mode == 1); }
+            catch { /* État vérifié ci-dessous. */ }
+            return EstSelectionneGarde(controle, item) == (mode == 1);
+        }
+        catch { return false; }
     }
 
     /// <summary>
@@ -3235,6 +3567,85 @@ internal static class UiaHelper
         catch
         {
             // Au mieux, comme PreinsererProxy.
+        }
+    }
+
+    // Sonde Equals hostile (VAL-63/UIA-11/FUZZ-03, run 221422) :
+    // ItemAutomationPeer.AncestorsInvalid (setter internal
+    // override, sources WPF) appelle GetWrapperPeer() quand
+    // UpdateSubtree le pose à faux pendant fireAutomationEvents
+    // (UpdateLayout) — GetWrapper() ->
+    // ItemContainerGenerator.ContainerFromItem(item) ->
+    // DoLinearSearch compare EqualsEx(itemCherché, ItemAt(offset)) :
+    // un item cherché dont Equals lève fait partir l'exception
+    // consommateur vers le Dispatcher, hors de tout garde
+    // possible (le setter est interne, non remplaçable depuis
+    // notre assembly ; le walk natif atteint tout peer d'item
+    // présent dans l'arbre d'automatisation). Sonde gardée :
+    // Equals(soi) + Equals(sentinelle) — l'EqualsEx natif
+    // appelle item.Equals(autre) dès la première comparaison
+    // non-référence, la sonde exerce exactement cet appel.
+    private static readonly object SentinelleSondeEquals = new();
+
+    /// <summary>Vrai si l'Equals de l'item lève (sonde gardée, aucun verdict caché : un hostile à état est re-sondé à chaque lecture).</summary>
+    internal static bool ItemEqualsHostile(object? item)
+    {
+        if (item == null) return false;
+        try
+        {
+            _ = item.Equals(item);
+            _ = item.Equals(SentinelleSondeEquals);
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
+    }
+
+    // Neutralisation du wrapper d'un peer d'item Equals-hostile :
+    // le champ _itemsControlAutomationPeer (ItemAutomationPeer,
+    // sources WPF) est remplacé par un peer inerte partagé
+    // (ListBoxAutomationPeer sur ListBox détaché vide) : le
+    // GetWrapper natif y cherche le conteneur dans un générateur
+    // sans aucun bloc réalisé (DoLinearSearch rend null avant
+    // toute comparaison) — AncestorsInvalid, GetWrapperPeer et
+    // tous les cores de base deviennent inoffensifs, y compris
+    // pendant le walk UpdateSubtree du layout. Les lectures du
+    // peer hostile passent alors par les replis par index
+    // (cores « hostile d'abord » des peers, GetParentCore sur le
+    // parent réel conservé par le peer, sélection par index).
+    // Idempotent, gardé ; appelé à chaque retour de
+    // FindOrCreateItemAutomationPeer (un hostile à état peut
+    // devenir hostile après la création du peer).
+    private static ItemsControlAutomationPeer? _peerInerte;
+
+    private static ItemsControlAutomationPeer PeerInerte()
+        => _peerInerte ??= new ListBoxAutomationPeer(new ListBox());
+
+    /// <summary>Neutralise le wrapper natif du peer si son item est Equals-hostile (voir ItemEqualsHostile).</summary>
+    internal static void NeutraliserWrapperHostile(
+        ItemAutomationPeer peer,
+        ItemsControlAutomationPeer parentReel,
+        Func<AutomationPeer, IRawElementProviderSimple> fournisseur)
+    {
+        try
+        {
+            if (!ItemEqualsHostile(peer.Item)) return;
+            System.Reflection.FieldInfo? champ =
+                ChampPrive(typeof(ItemAutomationPeer), "_itemsControlAutomationPeer");
+            if (champ == null) return;
+            if (ReferenceEquals(champ.GetValue(peer), PeerInerte())) return;
+            champ.SetValue(peer, PeerInerte());
+            // Proxy pré-inséré avant tout StaticWrap natif (un
+            // item Equals-hostile peut aussi être hash-hostile).
+            PreinsererProxySiHashHostile(parentReel, peer, fournisseur);
+        }
+        catch
+        {
+            // Au mieux : les cores « hostile d'abord » et les
+            // gardes d'appel restent ; si la réflexion échoue, le
+            // walk UpdateSubtree redevient le risque documenté.
         }
     }
 

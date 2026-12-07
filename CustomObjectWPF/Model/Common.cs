@@ -737,6 +737,12 @@ internal static class FreezableHelper
                         == System.Windows.Threading.DispatcherOperationStatus.Completed
                     && operation.Result is Freezable transfere)
                     return transfere;
+                // Timeout (FUZZ-01) : avorter l'opération pour
+                // qu'elle ne s'exécute pas plus tard sur un
+                // Dispatcher revenu à la vie et ne retienne pas
+                // le Freezable ; le repli XAML ci-dessous prend
+                // le relais, sans jamais lever.
+                try { operation.Abort(); } catch { /* déjà terminée */ }
             }
         }
         catch { /* repli ci-dessous */ }
@@ -809,7 +815,7 @@ internal static class FreezableHelper
     // options se relisent par les booléens publics, un par
     // un, pour recopier les métadonnées sans rien perdre
     // (AffectsRender de Background, Inherits de Foreground…).
-    private static FrameworkPropertyMetadataOptions LireFlags(FrameworkPropertyMetadata m)
+    internal static FrameworkPropertyMetadataOptions LireFlags(FrameworkPropertyMetadata m)
     {
         FrameworkPropertyMetadataOptions flags = FrameworkPropertyMetadataOptions.None;
         if (m.AffectsMeasure) flags |= FrameworkPropertyMetadataOptions.AffectsMeasure;

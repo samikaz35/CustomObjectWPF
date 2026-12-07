@@ -147,6 +147,7 @@ public partial class App : Application
         if (signature == _signatureDerniereException)
         {
             _repetitionsDerniereException++;
+            vm?.NotifierExceptionDispatcherRepetee();
             e.Handled = true;
             if (_repetitionsDerniereException % 50 == 0)
                 Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] … {_repetitionsDerniereException} répétitions de la même exception Dispatcher pendant {scenario} (comptées, piles non réécrites).");

@@ -104,7 +104,7 @@
                         <ControlTemplate x:Key="ComboBoxFieldButtonTemplate" TargetType="Button">
                             <Border x:Name="PART_FieldButtonBorder" Background="Transparent"
                                     CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:ComboBoxCustom}}}">
-                                <ContentPresenter Content="{TemplateBinding Content}"
+                                <local:PresentateurContenuGarde Content="{TemplateBinding Content}"
                                                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                             </Border>
                             <ControlTemplate.Triggers>

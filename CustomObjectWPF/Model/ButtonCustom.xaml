@@ -75,7 +75,7 @@
                                  contenu fonctionnent comme sur
                                  un Button de base. B6 :
                                  alignements de contenu honorés. -->
-                            <ContentPresenter x:Name="PART_ContentPresenter" Grid.Column="1"
+                            <local:PresentateurContenuGarde x:Name="PART_ContentPresenter" Grid.Column="1"
                                               RecognizesAccessKey="True"
                                               HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                               VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>

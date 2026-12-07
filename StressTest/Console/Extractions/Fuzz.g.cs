@@ -1,7 +1,7 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
 // Extrait de TextBoxCustom.cs:134 le 2026-12-07 — adaptations : côté de bordure sûr (fuzz équipe 4) : visibilité public ; corps inchangé (non fini/négatif -> 0, fini borné).
-// Extrait de Securite.cs:406 le 2026-12-07 — adaptations : rayon sûr central (fuzz équipe 4) : visibilité public ; TailleLayoutMax -> BornesExtrait (Lot2A.g.cs). Les copies locales des contrôles sont harmonisées sur ce plafond (preuve par comptage + scénario FUZZ-02).
-// Extrait de Securite.cs:288 le 2026-12-07 — adaptations : verbatim sauf visibilité (pixels DIB, arithmétique long).
+// Extrait de Securite.cs:408 le 2026-12-07 — adaptations : rayon sûr central (fuzz équipe 4) : visibilité public ; TailleLayoutMax -> BornesExtrait (Lot2A.g.cs). Les copies locales des contrôles sont harmonisées sur ce plafond (preuve par comptage + scénario FUZZ-02).
+// Extrait de Securite.cs:290 le 2026-12-07 — adaptations : verbatim sauf visibilité (pixels DIB, arithmétique long).
 
 #nullable enable
 

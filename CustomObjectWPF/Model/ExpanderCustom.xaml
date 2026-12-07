@@ -80,7 +80,7 @@
                     <ControlTemplate.Resources>
                         <ControlTemplate x:Key="ExpanderHeaderButtonTemplate" TargetType="Button">
                             <Border x:Name="PART_HeaderButtonBorder" Background="Transparent">
-                                <ContentPresenter Content="{TemplateBinding Content}"
+                                <local:PresentateurContenuGarde Content="{TemplateBinding Content}"
                                                   HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
                             </Border>
                             <ControlTemplate.Triggers>
@@ -133,7 +133,7 @@
                                             <ColumnDefinition Width="Auto"/>
                                         </Grid.ColumnDefinitions>
                                         <!-- E4 : mnémoniques du Header actifs. E3 : template/sélecteur/format. -->
-                                        <ContentPresenter x:Name="PART_HeaderPresenter" Grid.Column="0"
+                                        <local:PresentateurContenuGarde x:Name="PART_HeaderPresenter" Grid.Column="0"
                                                           VerticalAlignment="Center"
                                                           RecognizesAccessKey="True"
                                                           Content="{TemplateBinding Header}"
@@ -172,7 +172,7 @@
                         </Border>
                         <!-- E8 : marges de l'hôte et du présentateur posées en code. -->
                         <Border x:Name="PART_ContentHost" Grid.Row="1">
-                            <ContentPresenter x:Name="PART_ContentPresenter"
+                            <local:PresentateurContenuGarde x:Name="PART_ContentPresenter"
                                               Visibility="Collapsed"
                                               Content="{TemplateBinding Content}"
                                               ContentTemplate="{TemplateBinding ContentTemplate}"

@@ -1,11 +1,11 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de ListBoxCustom.cs:1232 le 2026-12-07 — adaptations : verbatim sauf visibilité (résolution de chemin sur l'item : pointés, indexeurs, getters gardés, v58).
-// Extrait de ListBoxCustom.cs:1282 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de ListBoxCustom.cs:1334 le 2026-12-07 — adaptations : verbatim sauf visibilité (recherche PropertyInfo, repli masquage new -> plus dérivée, audit 2026-12-05).
-// Extrait de ListBoxCustom.cs:1300 le 2026-12-07 — adaptations : verbatim sauf visibilité (propriété publique cachée par (type, nom), repli dictionnaire, getter qui lève -> refusé).
-// Extrait de ListBoxCustom.cs:1362 le 2026-12-07 — adaptations : verbatim sauf visibilité (IList, IDictionary, indexeur Item).
-// Extrait de ListBoxCustom.cs:1406 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de ListBoxCustom.cs:1451 le 2026-12-07 — adaptations : verbatim sauf visibilité (valeur -> texte, ToString gardé).
+// Extrait de ListBoxCustom.cs:1315 le 2026-12-07 — adaptations : verbatim sauf visibilité (résolution de chemin sur l'item : pointés, indexeurs, getters gardés, v58).
+// Extrait de ListBoxCustom.cs:1365 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de ListBoxCustom.cs:1417 le 2026-12-07 — adaptations : verbatim sauf visibilité (recherche PropertyInfo, repli masquage new -> plus dérivée, audit 2026-12-05).
+// Extrait de ListBoxCustom.cs:1383 le 2026-12-07 — adaptations : verbatim sauf visibilité (propriété publique cachée par (type, nom), repli dictionnaire, getter qui lève -> refusé).
+// Extrait de ListBoxCustom.cs:1445 le 2026-12-07 — adaptations : verbatim sauf visibilité (IList, IDictionary, indexeur Item).
+// Extrait de ListBoxCustom.cs:1489 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de ListBoxCustom.cs:1534 le 2026-12-07 — adaptations : verbatim sauf visibilité (valeur -> texte, ToString gardé).
 
 #nullable enable
 

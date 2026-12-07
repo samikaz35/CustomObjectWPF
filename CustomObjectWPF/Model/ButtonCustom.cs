@@ -38,7 +38,7 @@ public enum IconPosition
 [TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_ContentPanel", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_IconImage", Type = typeof(Image))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 [TemplatePart(Name = "PART_LoadingSpinner", Type = typeof(Ellipse))]
 public class ButtonCustom : Controls.Button
 {

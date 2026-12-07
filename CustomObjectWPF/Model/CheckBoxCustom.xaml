@@ -60,7 +60,7 @@
                                                Margin="3" Opacity="0"/>
                                 </Grid>
                             </Border>
-                            <ContentPresenter x:Name="PART_ContentPresenter"
+                            <local:PresentateurContenuGarde x:Name="PART_ContentPresenter"
                                               Content="{TemplateBinding Content}"
                                               ContentTemplate="{TemplateBinding ContentTemplate}"
                                               ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"

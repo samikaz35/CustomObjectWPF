@@ -156,7 +156,7 @@ public enum TabPosition
 [TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
 [TemplatePart(Name = "PART_TabPanel", Type = typeof(TabPanel))]
 [TemplatePart(Name = "PART_ContentBorder", Type = typeof(Border))]
-[TemplatePart(Name = "PART_SelectedContentHost", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_SelectedContentHost", Type = typeof(PresentateurContenuGarde))]
 public class TabControlCustom : Controls.TabControl
 {
 
@@ -185,6 +185,9 @@ public class TabControlCustom : Controls.TabControl
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
         FreezableHelper.AppliquerCoercitionHeritees(typeof(TabControlCustom));
+        // Sélection gardée (FUZZ-03, T2) : coercitions
+        // SelectedItem/Index/Value sans Equals natif.
+        SelectionSelectorGarde.AppliquerCoercitions(typeof(TabControlCustom));
 
         // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
         // même mécanisme que ListBoxCustom — le sélecteur natif
@@ -349,7 +352,18 @@ public class TabControlCustom : Controls.TabControl
     /// <inheritdoc/>
     protected override void OnItemsChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
-        base.OnItemsChanged(e);
+        // FUZZ-03 : voir ListBoxCustom.OnItemsChanged.
+        SelectionSelectorGarde.PreparerItemsChanged(this);
+        try
+        {
+            base.OnItemsChanged(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresItems(this);
+        }
+        SelectionSelectorGarde.MaterialiserIndex(this);
+        SelectionSelectorGarde.ReparerValeur(this);
         // Le sélecteur gardé du TabControl est conditionnel
         // (trace Error 26) : un item de données ajouté à
         // des TabItems explicites exige sa pose, le
@@ -429,6 +443,19 @@ public class TabControlCustom : Controls.TabControl
     /// <inheritdoc/>
     protected override void OnSelectionChanged(SelectionChangedEventArgs e)
     {
+        try
+        {
+            OnSelectionChangedInterne(e);
+        }
+        finally
+        {
+            SelectionSelectorGarde.MaterialiserIndex(this);
+            SelectionSelectorGarde.ReparerValeur(this);
+        }
+    }
+
+    private void OnSelectionChangedInterne(SelectionChangedEventArgs e)
+    {
         // SansSelecteurGarde (re-vérification 2026-12-06) :
         // la base copie ItemTemplateSelector (gardé) vers
         // SelectedContentTemplateSelector à chaque
@@ -448,6 +475,50 @@ public class TabControlCustom : Controls.TabControl
             && ItemTemplateSelector is not SelecteurTexteAfficheGarde)
             MettreAJourTemplateContenuSelectionne();
         NettoyerSelecteurContenuSelectionne();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererTouche(this, e)) return;
+        int avant = SelectionSelectorGarde.CapturerIndex(this);
+        try
+        {
+            base.OnKeyDown(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresTouche(this, e, avant);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnTextInput(TextCompositionEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererTexte(this, e)) return;
+        int avant = SelectionSelectorGarde.CapturerIndex(this);
+        try
+        {
+            base.OnTextInput(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresTexte(this, e, avant);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererSouris(this, e, droit: false)) return;
+        base.OnPreviewMouseLeftButtonDown(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererSouris(this, e, droit: true)) return;
+        base.OnPreviewMouseRightButtonDown(e);
     }
 
     private static DependencyPropertyKey? _cleContenuSelectionne;
@@ -1053,6 +1124,9 @@ public class TabControlCustom : Controls.TabControl
     /// <summary>TabControlCustom().</summary>
     public TabControlCustom()
     {
+        // Handlers natifs de génération/devise remplacés
+        // par les répliques gardées (FUZZ-03, T2).
+        SelectionSelectorGarde.RemplacerHandlersNatifs(this);
         // Fond blanc + texte noir par défaut : sans ça, le contrôle
         // héritait la couleur claire de la fenêtre et les titres
         // d'onglets devenaient illisibles (texte clair sur fond
@@ -1513,6 +1587,12 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             // réussit sans hacher) — le prochain
             // ResetChildrenCache le hacherait.
             UiaHelper.PreinsererProxySiHashHostile(this, parReference, ProviderFromPeer);
+            // Neutralisation du wrapper Equals-hostile
+            // (VAL-63/UIA-11) : re-sondée à chaque retour (un
+            // hostile à état peut le devenir après création) —
+            // sans elle, le walk UpdateSubtree du layout lève
+            // l'Equals consommateur vers le Dispatcher.
+            UiaHelper.NeutraliserWrapperHostile(parReference, this, ProviderFromPeer);
             return parReference;
         }
         try
@@ -1541,6 +1621,8 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             // Base : jamais null pour un item non null
             // (contrat ItemsControlAutomationPeer) ; les
             // exceptions partent au catch ci-dessous.
+            if (peerBase != null)
+                UiaHelper.NeutraliserWrapperHostile(peerBase, this, ProviderFromPeer);
             return peerBase!;
         }
         catch
@@ -1558,6 +1640,7 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
                 // natif en hachant l'item — pré-inséré par
                 // identité, l'ajout natif est sauté.
                 UiaHelper.PreinsererProxy(this, peer, ProviderFromPeer);
+                UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
                 return peer;
             }
             catch { return null!; }
@@ -1745,13 +1828,23 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
 public class TabItemCustomAutomationPeer : TabItemAutomationPeer
 {
     private readonly TabControlCustom _controle;
+    private readonly TabControlCustomAutomationPeer _peerControle;
 
     /// <summary>Crée le peer pour l'onglet donné.</summary>
     public TabItemCustomAutomationPeer(object item, TabControlCustomAutomationPeer peerControle)
         : base(item, peerControle)
     {
         _controle = (TabControlCustom)peerControle.Owner;
+        _peerControle = peerControle;
     }
+    // Parent UIA (VAL-63/UIA-11) : GetParentCore est interne
+    // non remplaçable hors assembly, mais ItemAutomationPeer
+    // ne le remplace pas (sources WPF) — le parent vient du
+    // champ _parent natif, maintenu sur le peer réel par
+    // TrySetParentInfo et UpdateChildrenInternal : la
+    // neutralisation du wrapper (_itemsControlAutomationPeer)
+    // ne casse ni GetParent ni IsItemInAutomationTree.
+
 
     // Nom sans base.GetNameCore() (UIA-11/15, racine, même
     // patron que ListBoxItemCustomAutomationPeer) : la base
@@ -1799,6 +1892,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetHelpTextCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AideConteneurGardee(_controle, Item);
         try { return base.GetHelpTextCore(); }
         catch { return UiaHelper.AideConteneurGardee(_controle, Item); }
     }
@@ -1812,6 +1906,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetAutomationIdCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AutomationIdConteneurGarde(_controle, Item);
         try { return base.GetAutomationIdCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.AutomationIdConteneurGarde(_controle, Item); }
@@ -1824,6 +1919,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PositionItemReference(_controle, Item);
         try { return base.GetPositionInSetCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.PositionItemReference(_controle, Item); }
@@ -1832,6 +1928,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.TailleEnsembleGardee(_controle);
         try { return base.GetSizeOfSetCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.TailleEnsembleGardee(_controle); }
@@ -1854,6 +1951,20 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         if (patternInterface == PatternInterface.VirtualizedItem
             || patternInterface == PatternInterface.ScrollItem)
         {
+            // Wrapper neutralisé (item Equals-hostile) : la base
+            // répond depuis le parent inerte (VirtualizedItem
+            // toujours offert, GetWrapperPeer null) — l'offre se
+            // décide par index : VirtualizedItem seulement si le
+            // conteneur n'est pas réalisé (parité base :
+            // GetWrapperPeer() == null), ScrollItem toujours
+            // (défilement par index du fournisseur gardé).
+            if (UiaHelper.ItemEqualsHostile(Item))
+            {
+                if (patternInterface == PatternInterface.VirtualizedItem
+                    && UiaHelper.ConteneurParBalayage(_controle, Item) != null)
+                    return null;
+                return FournisseurItemGarde();
+            }
             object? motifBase;
             try { motifBase = base.GetPattern(patternInterface); }
             catch { return FournisseurItemGarde(); }
@@ -1861,7 +1972,10 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         }
         // Autres motifs de base (SynchronizedInput passe
         // aussi par le wrapper) : jamais d'exception
-        // d'objet hostile vers le client.
+        // d'objet hostile vers le client. Wrapper neutralisé :
+        // le motif du conteneur réalisé, par index.
+        if (UiaHelper.ItemEqualsHostile(Item))
+            return UiaHelper.MotifConteneurGarde(_controle, Item, patternInterface);
         try { return base.GetPattern(patternInterface); }
         catch (ElementNotAvailableException) { throw; }
         catch { return null; }
@@ -1880,6 +1994,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetAcceleratorKeyCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AccelerateurConteneurGarde(_controle, Item);
         try { return base.GetAcceleratorKeyCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return string.Empty; }
@@ -1888,6 +2003,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override AutomationOrientation GetOrientationCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.OrientationConteneurGarde(_controle, Item);
         try { return base.GetOrientationCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return AutomationOrientation.None; }
@@ -1896,6 +2012,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override Rect GetBoundingRectangleCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RectangleConteneurGarde(_controle, Item);
         try { return base.GetBoundingRectangleCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return Rect.Empty; }
@@ -1904,6 +2021,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override Point GetClickablePointCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PointCliquableConteneurGarde(_controle, Item);
         try { return base.GetClickablePointCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return new Point(double.NaN, double.NaN); }
@@ -1912,6 +2030,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsOffscreenCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.HorsEcranConteneurGarde(_controle, Item);
         try { return base.IsOffscreenCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return true; }
@@ -1920,6 +2039,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override bool HasKeyboardFocusCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusClavierConteneurGarde(_controle, Item);
         try { return base.HasKeyboardFocusCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -1928,6 +2048,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsKeyboardFocusableCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusableClavierConteneurGarde(_controle, Item);
         try { return base.IsKeyboardFocusableCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -1936,6 +2057,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsEnabledCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ActiveConteneurGarde(_controle, Item);
         try { return base.IsEnabledCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return _controle.IsEnabled; }
@@ -1958,6 +2080,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetItemStatusCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.StatutConteneurGarde(_controle, Item);
         try { return base.GetItemStatusCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.StatutConteneurGarde(_controle, Item); }
@@ -1966,6 +2089,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsRequiredForFormCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RequisFormulaireConteneurGarde(_controle, Item);
         try { return base.IsRequiredForFormCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.RequisFormulaireConteneurGarde(_controle, Item); }
@@ -1974,6 +2098,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsPasswordCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return false;
         try { return base.IsPasswordCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -1982,6 +2107,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsContentElementCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ContenuConteneurGarde(_controle, Item);
         try { return base.IsContentElementCore(); }
         catch { return UiaHelper.ContenuConteneurGarde(_controle, Item); }
     }
@@ -1989,6 +2115,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsControlElementCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ControleConteneurGarde(_controle, Item);
         try { return base.IsControlElementCore(); }
         catch { return UiaHelper.ControleConteneurGarde(_controle, Item); }
     }
@@ -2000,9 +2127,13 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     private FournisseurSelectionItemGarde FournisseurItemGarde() =>
         new(this,
             () => Item,
-            () => UiaHelper.EstSelectionneConteneur(_controle, Item),
-            () => ProviderFromPeer(ItemsControlAutomationPeer),
-            () => UiaHelper.RealiserItemParIndex(_controle, Item));
+            () => UiaHelper.EstSelectionneGarde(_controle, Item),
+            // Parent réel conservé : ItemsControlAutomationPeer
+            // rend le peer inerte après neutralisation du
+            // wrapper d'un item hostile.
+            () => ProviderFromPeer(_peerControle),
+            () => UiaHelper.RealiserItemParIndex(_controle, Item),
+            mode => UiaHelper.SelectionnerItemParIndex(_controle, Item, mode));
 
     // Même garde AccessKey que les peers de contrôle
     // (AccessKeyPressed lève le handler du consommateur
@@ -2011,6 +2142,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetAccessKeyCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.CleAccesConteneurGarde(_controle, Item);
         try { return base.GetAccessKeyCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return string.Empty; }
@@ -2020,29 +2152,37 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     protected override List<AutomationPeer> GetChildrenCore()
     {
         // Pastille Badge strictement Raw-only (UIA-12).
+        // Wrapper neutralisé (item Equals-hostile) : la base
+        // perdrait les enfants d'en-tête sans lever — repli
+        // gardé direct.
+        if (UiaHelper.ItemEqualsHostile(Item)) return EnfantsGardesOnglet();
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch
         {
-            // Repli gardé : enfants d'en-tête par marche
-            // visuelle gardée + enfants du contenu si l'onglet
-            // est actif (miroir de
-            // TabItemAutomationPeer.GetChildrenCore de base,
-            // qui lève si un enfant du template a un
-            // OnCreateAutomationPeer qui lève).
-            var enfants = UiaHelper.EnfantsConteneurGardes(_controle, Item);
-            try
-            {
-                if (UiaHelper.ConteneurParBalayage(_controle, Item) is Controls.TabItem onglet
-                    && onglet.IsSelected
-                    && _controle.SelectedContentHostUIA is { } hote)
-                    enfants.AddRange(UiaHelper.CollecterPeersVisuels(hote));
-            }
-            catch
-            {
-                // Contenu écarté, en-tête conservée.
-            }
-            return enfants;
+            return EnfantsGardesOnglet();
         }
+    }
+
+    // Repli gardé : enfants d'en-tête par marche visuelle
+    // gardée + enfants du contenu si l'onglet est actif
+    // (miroir de TabItemAutomationPeer.GetChildrenCore de
+    // base, qui lève si un enfant du template a un
+    // OnCreateAutomationPeer qui lève).
+    private List<AutomationPeer> EnfantsGardesOnglet()
+    {
+        var enfants = UiaHelper.EnfantsConteneurGardes(_controle, Item);
+        try
+        {
+            if (UiaHelper.ConteneurParBalayage(_controle, Item) is Controls.TabItem onglet
+                && onglet.IsSelected
+                && _controle.SelectedContentHostUIA is { } hote)
+                enfants.AddRange(UiaHelper.CollecterPeersVisuels(hote));
+        }
+        catch
+        {
+            // Contenu écarté, en-tête conservée.
+        }
+        return enfants;
     }
 
     // Équivalent gardé de AccessText.RemoveAccessKeyMarker

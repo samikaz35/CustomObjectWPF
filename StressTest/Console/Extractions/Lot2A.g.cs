@@ -6,31 +6,31 @@
 // Extrait de Langues.cs:471 le 2026-12-07 — adaptations : verbatim sauf visibilité.
 // Extrait de Langues.cs:489 le 2026-12-07 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
 // Extrait de Langues.cs:499 le 2026-12-07 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
-// Extrait de Securite.cs:45 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:48 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:51 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:54 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:57 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:60 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:68 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:77 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:90 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:177 le 2026-12-07 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
-// Extrait de Securite.cs:109 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:123 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:335 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:351 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:368 le 2026-12-07 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
-// Extrait de Securite.cs:376 le 2026-12-07 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
-// Extrait de Securite.cs:388 le 2026-12-07 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
-// Extrait de Securite.cs:432 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:451 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:246 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:258 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:269 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:288 le 2026-12-07 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
-// Extrait de Securite.cs:323 le 2026-12-07 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
-// Extrait de Securite.cs:332 le 2026-12-07 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
+// Extrait de Securite.cs:47 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:50 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:53 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:56 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:59 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:62 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:70 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:79 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:92 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:179 le 2026-12-07 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
+// Extrait de Securite.cs:111 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:125 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:337 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:353 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:370 le 2026-12-07 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
+// Extrait de Securite.cs:378 le 2026-12-07 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
+// Extrait de Securite.cs:390 le 2026-12-07 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
+// Extrait de Securite.cs:434 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:453 le 2026-12-07 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:248 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:260 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:271 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:290 le 2026-12-07 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
+// Extrait de Securite.cs:325 le 2026-12-07 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
+// Extrait de Securite.cs:334 le 2026-12-07 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
 
 #nullable enable
 

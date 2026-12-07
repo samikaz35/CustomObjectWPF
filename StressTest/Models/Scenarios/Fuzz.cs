@@ -178,6 +178,37 @@ internal static class PinceauHostile
         thread.Join();
         return pinceau!;
     }
+
+    // Pinceau sur thread vivant (FUZZ-01, T2) : Creer()
+    // laisse un Dispatcher mort — le scénario lisait
+    // IsFrozen par Dispatcher.Invoke dessus et levait
+    // TaskCanceledException (bug de scénario, pas de
+    // librairie). CreerVivant garde le Dispatcher en vie
+    // (Dispatcher.Run) le temps de la lecture, puis
+    // l'arrête proprement. Creer() reste pour exercer le
+    // repli XAML de la librairie (thread mort).
+    public static Brush CreerVivant(out Action arreter)
+    {
+        Brush? pinceau = null;
+        using var pret = new ManualResetEventSlim(false);
+        var thread = new Thread(() =>
+        {
+            pinceau = new SolidColorBrush(Colors.Magenta);
+            pret.Set();
+            System.Windows.Threading.Dispatcher.Run();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        pret.Wait();
+        Brush resultat = pinceau!;
+        arreter = () =>
+        {
+            try { resultat.Dispatcher.InvokeShutdown(); }
+            catch { /* Déjà arrêté. */ }
+            thread.Join();
+        };
+        return resultat;
+    }
 }
 
 /// <summary>Objet hostile : ToString/Equals/GetHashCode lèvent.</summary>
@@ -371,7 +402,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             var carte = new CardCustom { Width = 300, Height = 120, Title = "Inter-thread" };
             ctx.Zone.Children.Add(carte);
             await ctx.PomperAsync();
-            Brush hostile = PinceauHostile.Creer();
+            Brush hostile = PinceauHostile.CreerVivant(out Action arreterHostile);
             string? f1 = FuzzAide.Poser(carte, CardCustom.HeaderBackgroundProperty, hostile,
                 "CardCustom.HeaderBackground inter-thread", refus);
             if (f1 != null) fautes.Add(f1);
@@ -404,6 +435,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                 fautes.Add("CardCustom.HeaderBackground : pinceau du thread courant remplacé (référence attendue)");
             ctx.Zone.Children.Remove(carte);
             await ctx.PomperAsync();
+            arreterHostile();
             ctx.Journal("FUZZ-01 : filet inter-thread exercé (CardCustom HeaderBackground + Background héritée).");
         }
 

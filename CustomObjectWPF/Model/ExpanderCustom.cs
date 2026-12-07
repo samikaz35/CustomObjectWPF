@@ -73,11 +73,11 @@ public enum ExpandDirection
 [TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_HeaderBand", Type = typeof(Border))]
 [TemplatePart(Name = "PART_HeaderButton", Type = typeof(Button))]
-[TemplatePart(Name = "PART_HeaderPresenter", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_HeaderPresenter", Type = typeof(PresentateurContenuGarde))]
 [TemplatePart(Name = "PART_ArrowText", Type = typeof(TextBlock))]
 [TemplatePart(Name = "PART_HeaderFocusBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_ContentHost", Type = typeof(Border))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 public class ExpanderCustom : ContentControl
 {
 

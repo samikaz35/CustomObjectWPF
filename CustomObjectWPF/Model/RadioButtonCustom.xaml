@@ -54,7 +54,7 @@
                                      Fill="{TemplateBinding CheckColor}"
                                      HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
                         </Border>
-                        <ContentPresenter x:Name="PART_ContentPresenter" Grid.Column="1"
+                        <local:PresentateurContenuGarde x:Name="PART_ContentPresenter" Grid.Column="1"
                                           Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                           ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"

@@ -453,6 +453,9 @@ public sealed class MainViewModel : ViewModelBase
     /// <summary>Marque le scénario en cours Crash (filet Dispatcher de App).</summary>
     public void MarquerScenarioCourantCrash(Exception ex) => _runner.MarquerScenarioCourantCrash(ex);
 
+    /// <summary>Répétition d'exception Dispatcher coalescée (filet T2) : compte seul côté runner.</summary>
+    public void NotifierExceptionDispatcherRepetee() => _runner.NotifierExceptionDispatcherRepetee();
+
     /// <summary>Arrête le run après trop d'exceptions non gérées (filet Dispatcher de App).</summary>
     public void ArreterApresTropDeCrashs() => _runner.ArreterApresTropDeCrashs();
 

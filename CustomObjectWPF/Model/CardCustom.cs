@@ -37,7 +37,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_HeaderBand", Type = typeof(Border))]
 [TemplatePart(Name = "PART_Title", Type = typeof(TextBlock))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 public class CardCustom : ContentControl
 {
     // v59 : le template vit en XAML (Model/CardCustom.xaml,

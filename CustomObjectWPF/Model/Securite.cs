@@ -1,11 +1,13 @@
 // CustomObjectWPF — Securite — bornes de sécurité et mot de passe sécurisé
 
 using Microsoft.Win32;
+using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
+using System.Reflection;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -455,6 +457,1367 @@ internal static class BornesSecurite
         if (cache.Count >= seuil) cache.Clear();
     }
 }
+
+/// <summary>
+/// Garde de sélection des Selector custom (FUZZ-03, T2
+/// 2026-12-06) : les coercitions natives de Selector
+/// (CoerceSelectedItem/Index/Value, sources WPF) lisent
+/// SelectedIndex (référence différée -> Items.IndexOf ->
+/// Equals consommateur), appellent Items.Contains/IndexOf et
+/// déclenchent SelectJustThisItem -> SelectionChange.End ->
+/// CreateDeltaSelectionChange -> ItemSetIsSelected ->
+/// ContainerFromItem (EqualsEx sur l'item cherché) et
+/// Object.Equals(SelectedValue, désirée) : un item dont
+/// Equals lève fait partir l'exception vers le Dispatcher
+/// (crash FUZZ-03 au détachement : GetLocalValueEnumerator
+/// évalue la référence différée). Cette garde remplace les
+/// trois coercitions (métadonnées recopiées, callback natif
+/// conservé par Merge) : recherches par référence puis
+/// Equals gardé détectant les levées, jamais de lecture de
+/// SelectedIndex différé. Quand un hostile est impliqué
+/// (valeur, cible, stockage, différés, ou Equals qui lève
+/// sur un conteneur réalisé), la sélection est appliquée
+/// par contournement : fenêtre SelectionChange.Begin sans
+/// End natif, IsSelected posés par index, stockage natif
+/// reconstruit par Clear+Add (jamais Remove/IndexOf),
+/// entrées DP réécrites directement (aucun Object.Equals
+/// de comparaison DP sur l'ancienne valeur hostile),
+/// notification manuelle, Cleanup sans End, puis
+/// OnSelectionChanged levé avec les deltas par référence.
+/// Le chemin sain garde le natif intact. Critère Samuel
+/// 2026-12-06 22:57 : aucune exception d'objet hostile ne
+/// doit atteindre le Dispatcher.
+/// </summary>
+internal static class SelectionSelectorGarde
+{
+    private sealed class Etat
+    {
+        public bool PoseEnCours;
+        public bool HandlersRemplaces;
+    }
+
+    private static readonly ConditionalWeakTable<Selector, Etat> Etats = new();
+    private static readonly ConditionalWeakTable<ItemContainerGenerator, Selector> Generateurs = new();
+    private static readonly ConditionalWeakTable<ItemCollection, Selector> Collections = new();
+
+    private static readonly FieldInfo? ChampStockage =
+        typeof(Selector).GetField("_selectedItems", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static readonly PropertyInfo? PropChangement =
+        typeof(Selector).GetProperty("SelectionChange", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static readonly FieldInfo? ChampValeurs =
+        typeof(DependencyObject).GetField("_effectiveValues", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static readonly PropertyInfo? PropIndexGlobal =
+        typeof(DependencyProperty).GetProperty("GlobalIndex", BindingFlags.NonPublic | BindingFlags.Instance);
+    private static readonly MethodInfo? MethodeNotify = TrouverMethodeNotify();
+
+    private static MethodInfo? TrouverMethodeNotify()
+    {
+        foreach (MethodInfo m in typeof(DependencyObject).GetMethods(
+            BindingFlags.NonPublic | BindingFlags.Instance))
+        {
+            if (m.Name == "NotifyPropertyChange" && m.GetParameters().Length == 1)
+                return m;
+        }
+        return null;
+    }
+
+    private static Etat EtatPour(Selector s) => Etats.GetValue(s, _ => new Etat());
+
+    /// <summary>Remplace les coercitions SelectedItem/Index/Value du type (appelé des constructeurs statiques ListBoxCustom/TabControlCustom).</summary>
+    internal static void AppliquerCoercitions(Type type)
+    {
+        try
+        {
+            Remplacer(type, Selector.SelectedItemProperty, CoerceSelectedItem);
+            Remplacer(type, Selector.SelectedIndexProperty, CoerceSelectedIndex);
+            Remplacer(type, Selector.SelectedValueProperty, CoerceSelectedValue);
+        }
+        catch
+        {
+            // Au mieux : les filets OnItemsChanged/clavier/
+            // souris et la matérialisation restent.
+        }
+    }
+
+    private static void Remplacer(Type type, DependencyProperty dp, CoerceValueCallback coercition)
+    {
+        PropertyMetadata meta = dp.GetMetadata(type);
+        if (meta is FrameworkPropertyMetadata fpm)
+        {
+            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+                fpm.DefaultValue, FreezableHelper.LireFlags(fpm), null,
+                coercition, fpm.IsAnimationProhibited, fpm.DefaultUpdateSourceTrigger));
+        }
+        else
+        {
+            dp.OverrideMetadata(type, new PropertyMetadata(meta.DefaultValue, null, coercition));
+        }
+    }
+
+    private static object? CoerceSelectedItem(DependencyObject d, object? baseValue)
+    {
+        if (d is not Selector s) return baseValue;
+        if (EtatPour(s).PoseEnCours || ChangementActif(s)) return baseValue;
+        if (baseValue == null)
+        {
+            if (!EstImplique(s, null, null)) return null;
+            AppliquerSelection(s, new List<object?>(), propager: true);
+            return null;
+        }
+        int index = IndexEgal(s, baseValue, out bool leve);
+        if (index < 0)
+        {
+            if (!leve && !EstImplique(s, baseValue, null))
+                return DependencyProperty.UnsetValue;
+            AppliquerSelection(s, new List<object?>(), propager: true);
+            return null;
+        }
+        object? cible = ItemAIndex(s, index, out bool ok);
+        if (!ok) return DependencyProperty.UnsetValue;
+        if (!leve && !EstImplique(s, baseValue, cible)) return baseValue;
+        AppliquerSelection(s, new List<object?> { baseValue }, propager: true);
+        return baseValue;
+    }
+
+    private static object? CoerceSelectedIndex(DependencyObject d, object? baseValue)
+    {
+        if (d is not Selector s) return baseValue;
+        if (EtatPour(s).PoseEnCours || ChangementActif(s)) return baseValue;
+        int index;
+        try { index = (int)baseValue!; }
+        catch { return DependencyProperty.UnsetValue; }
+        int compte = CompteItems(s);
+        if (compte < 0) return DependencyProperty.UnsetValue;
+        if (index < -1 || index >= compte)
+        {
+            if (!EstImplique(s, null, null)) return DependencyProperty.UnsetValue;
+            AppliquerSelection(s, new List<object?>(), propager: true);
+            return -1;
+        }
+        if (index == -1)
+        {
+            if (!EstImplique(s, null, null)) return -1;
+            AppliquerSelection(s, new List<object?>(), propager: true);
+            return -1;
+        }
+        object? cible = ItemAIndex(s, index, out bool ok);
+        if (!ok) return DependencyProperty.UnsetValue;
+        if (!EstImplique(s, null, cible)) return index;
+        AppliquerSelection(s, new List<object?> { cible }, propager: true);
+        return index;
+    }
+
+    private static object? CoerceSelectedValue(DependencyObject d, object? baseValue)
+    {
+        if (d is not Selector s) return baseValue;
+        if (EtatPour(s).PoseEnCours || ChangementActif(s)) return baseValue;
+        int compte = CompteItems(s);
+        if (compte <= 0) return baseValue;
+        int index = TrouverIndexParValeur(s, baseValue, out bool leve);
+        if (index < 0)
+        {
+            if (!leve && !EstImplique(s, baseValue, null))
+            {
+                try { s.SetCurrentValue(Selector.SelectedIndexProperty, -1); }
+                catch { /* Le retour null ci-dessous efface la valeur. */ }
+                return null;
+            }
+            AppliquerSelection(s, new List<object?>(), propager: true,
+                valeurForcee: null, poserValeur: true);
+            return null;
+        }
+        object? cible = ItemAIndex(s, index, out bool ok);
+        if (!ok) return baseValue;
+        if (!leve && !EstImplique(s, baseValue, cible))
+        {
+            try { s.SetCurrentValue(Selector.SelectedIndexProperty, index); }
+            catch { /* La coercition d'index contournera si besoin. */ }
+            return baseValue;
+        }
+        AppliquerSelection(s, new List<object?> { cible }, propager: true,
+            valeurForcee: baseValue, poserValeur: true);
+        return baseValue;
+    }
+
+    // ---- Lectures gardées (aucune ne compare par Equals natif) ----
+
+    private static int CompteItems(Selector s)
+    {
+        try { return s.Items.Count; }
+        catch { return -1; }
+    }
+
+    private static object? ItemAIndex(Selector s, int index, out bool ok)
+    {
+        try { ok = true; return s.Items[index]; }
+        catch { ok = false; return null; }
+    }
+
+    private static bool ContientReference(List<object?> liste, object? item)
+    {
+        foreach (object? candidat in liste)
+            if (ReferenceEquals(candidat, item)) return true;
+        return false;
+    }
+
+    private static int IndexReference(Selector s, object? item)
+    {
+        int compte = CompteItems(s);
+        if (compte < 0) return -1;
+        for (int i = 0; i < compte; i++)
+        {
+            object? candidat = ItemAIndex(s, i, out bool ok);
+            if (ok && ReferenceEquals(candidat, item)) return i;
+        }
+        return -1;
+    }
+
+    private static bool EgalDetecte(object? a, object? b, out bool leve)
+    {
+        leve = false;
+        try { return Equals(a, b); }
+        catch { leve = true; return false; }
+    }
+
+    private static int IndexEgal(Selector s, object? item, out bool leve)
+    {
+        leve = false;
+        int parReference = IndexReference(s, item);
+        if (parReference >= 0) return parReference;
+        int compte = CompteItems(s);
+        if (compte < 0) return -1;
+        for (int i = 0; i < compte; i++)
+        {
+            object? candidat = ItemAIndex(s, i, out bool ok);
+            if (!ok) continue;
+            if (EgalDetecte(item, candidat, out bool l)) return i;
+            leve |= l;
+        }
+        return -1;
+    }
+
+    private static List<object?> LireStockage(Selector s)
+    {
+        var resultat = new List<object?>();
+        try
+        {
+            object? stockage = ChampStockage?.GetValue(s);
+            if (stockage != null)
+            {
+                FieldInfo? champListe = stockage.GetType().GetField(
+                    "_list", BindingFlags.NonPublic | BindingFlags.Instance);
+                if (champListe?.GetValue(stockage) is IList liste)
+                {
+                    for (int i = 0; i < liste.Count; i++)
+                    {
+                        try { resultat.Add(liste[i]); }
+                        catch { /* Entrée illisible : ignorée. */ }
+                    }
+                    return resultat;
+                }
+            }
+        }
+        catch { /* Repli ci-dessous. */ }
+        try
+        {
+            if (s is ListBox liste)
+            {
+                IList selection = liste.SelectedItems;
+                for (int i = 0; i < selection.Count; i++)
+                {
+                    try { resultat.Add(selection[i]); }
+                    catch { /* Entrée illisible : ignorée. */ }
+                }
+                return resultat;
+            }
+        }
+        catch { /* Repli ci-dessous. */ }
+        try
+        {
+            object? selectionne = s.SelectedItem;
+            if (selectionne != null) resultat.Add(selectionne);
+        }
+        catch { /* Stockage illisible : liste vide. */ }
+        return resultat;
+    }
+
+    private static List<object?> LireDiffere(Selector s)
+    {
+        var resultat = new List<object?>();
+        try
+        {
+            object? changement = PropChangement?.GetValue(s);
+            if (changement == null) return resultat;
+            FieldInfo? champ = changement.GetType().GetField(
+                "_toDeferSelect", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (champ?.GetValue(changement) is IList liste)
+            {
+                for (int i = 0; i < liste.Count; i++)
+                {
+                    try { resultat.Add(liste[i]); }
+                    catch { /* Entrée illisible : ignorée. */ }
+                }
+            }
+        }
+        catch { /* Différés illisibles : liste vide. */ }
+        return resultat;
+    }
+
+    private static void AjouterSiPresent(List<object?> liste, object? item)
+    {
+        if (item != null && !ContientReference(liste, item)) liste.Add(item);
+    }
+
+    /// <summary>Vrai si un chemin natif de sélection peut appeler un Equals/GetHashCode/getter hostile (voir résumé de classe).</summary>
+    internal static bool EstImplique(Selector s, object? valeur, object? cible)
+    {
+        try
+        {
+            if (UiaHelper.ItemEqualsHostile(valeur)) return true;
+            if (UiaHelper.ItemEqualsHostile(cible)) return true;
+            List<object?> stockage = LireStockage(s);
+            foreach (object? o in stockage)
+                if (UiaHelper.ItemEqualsHostile(o)) return true;
+            List<object?> differe = LireDiffere(s);
+            foreach (object? o in differe)
+                if (UiaHelper.ItemEqualsHostile(o)) return true;
+            int compte = CompteItems(s);
+            if (compte < 0) return true;
+            var premiers = new List<object?>();
+            AjouterSiPresent(premiers, valeur);
+            AjouterSiPresent(premiers, cible);
+            foreach (object? o in stockage) AjouterSiPresent(premiers, o);
+            foreach (object? o in differe) AjouterSiPresent(premiers, o);
+            for (int i = 0; i < compte; i++)
+            {
+                bool realise;
+                try { realise = s.ItemContainerGenerator.ContainerFromIndex(i) != null; }
+                catch { realise = false; }
+                if (!realise) continue;
+                object? candidat = ItemAIndex(s, i, out bool ok);
+                if (!ok) continue;
+                foreach (object? premier in premiers)
+                {
+                    EgalDetecte(premier, candidat, out bool leve);
+                    if (leve) return true;
+                }
+            }
+            string? chemin = null;
+            try { chemin = s.SelectedValuePath; }
+            catch { /* Chemin illisible : pas de danger prouvé. */ }
+            if (!string.IsNullOrEmpty(chemin) && cible != null
+                && cible is IEnumerable && cible is not IList
+                && !ListBoxCustom.EssayerResoudreValeurBadge(cible, chemin, out _))
+                return true;
+            return false;
+        }
+        catch { return true; }
+    }
+
+    private static bool ComparerValeurs(object? a, object? b, out bool leve)
+    {
+        leve = false;
+        if (EgalDetecte(a, b, out leve)) return true;
+        if (a == null || b == null) return false;
+        try
+        {
+            TypeConverter convertisseur = TypeDescriptor.GetConverter(b.GetType());
+            if (convertisseur.CanConvertFrom(a.GetType()))
+            {
+                object? converti = convertisseur.ConvertFrom(a);
+                if (EgalDetecte(converti, b, out bool l2)) { leve |= l2; return true; }
+                leve |= l2;
+            }
+        }
+        catch { /* Conversion refusée : pas égal. */ }
+        try
+        {
+            object? converti = Convert.ChangeType(a, b.GetType(), CultureInfo.InvariantCulture);
+            if (EgalDetecte(converti, b, out bool l3)) { leve |= l3; return true; }
+            leve |= l3;
+        }
+        catch { /* Conversion refusée : pas égal. */ }
+        return false;
+    }
+
+    private static int TrouverIndexParValeur(Selector s, object? valeur, out bool leve)
+    {
+        leve = false;
+        int compte = CompteItems(s);
+        if (compte <= 0) return -1;
+        string? chemin = null;
+        try { chemin = s.SelectedValuePath; }
+        catch { /* Chemin illisible : traité vide. */ }
+        if (string.IsNullOrEmpty(chemin))
+        {
+            int parReference = IndexReference(s, valeur);
+            if (parReference >= 0) return parReference;
+            for (int i = 0; i < compte; i++)
+            {
+                object? candidat = ItemAIndex(s, i, out bool ok);
+                if (!ok) continue;
+                object? valeurCandidate = candidat;
+                if (candidat is System.Xml.XmlNode noeud)
+                {
+                    try { valeurCandidate = noeud.InnerText; }
+                    catch { valeurCandidate = null; }
+                }
+                if (ComparerValeurs(valeur, valeurCandidate, out bool l)) return i;
+                leve |= l;
+            }
+            return -1;
+        }
+        for (int i = 0; i < compte; i++)
+        {
+            object? candidat = ItemAIndex(s, i, out bool ok);
+            if (!ok) continue;
+            if (ListBoxCustom.EssayerResoudreValeurBadge(candidat, chemin, out object? resolue))
+            {
+                if (ComparerValeurs(valeur, resolue, out bool l)) return i;
+                leve |= l;
+            }
+            else if (candidat is IEnumerable && candidat is not IList)
+            {
+                leve = true;
+            }
+        }
+        return -1;
+    }
+
+    private static object? ResoudreValeurSelection(Selector s, object? item, out bool ok)
+    {
+        ok = true;
+        string? chemin = null;
+        try { chemin = s.SelectedValuePath; }
+        catch { /* Chemin illisible : traité vide. */ }
+        if (string.IsNullOrEmpty(chemin)) return item;
+        if (item == null) return null;
+        if (ListBoxCustom.EssayerResoudreValeurBadge(item, chemin, out object? resolue))
+            return resolue;
+        ok = false;
+        return null;
+    }
+
+    // ---- Fenêtre SelectionChange (Begin/Cleanup sans End natif) ----
+
+    private static bool ChangementActif(Selector s)
+    {
+        try
+        {
+            object? changement = PropChangement?.GetValue(s);
+            if (changement == null) return false;
+            PropertyInfo? prop = changement.GetType().GetProperty(
+                "IsActive", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+            return prop?.GetValue(changement) is true;
+        }
+        catch { return false; }
+    }
+
+    private static bool CommencerChangement(Selector s, out bool parNous)
+    {
+        parNous = false;
+        if (ChangementActif(s)) return true;
+        try
+        {
+            object? changement = PropChangement?.GetValue(s);
+            if (changement == null) return false;
+            MethodInfo? begin = changement.GetType().GetMethod(
+                "Begin", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+            if (begin == null) return false;
+            begin.Invoke(changement, null);
+            parNous = ChangementActif(s);
+            return parNous;
+        }
+        catch { return false; }
+    }
+
+    private static void NettoyerChangement(Selector s)
+    {
+        try
+        {
+            object? changement = PropChangement?.GetValue(s);
+            MethodInfo? cleanup = changement?.GetType().GetMethod(
+                "Cleanup", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+            cleanup?.Invoke(changement, null);
+        }
+        catch { /* Au mieux : la fenêtre native se refermera à son End. */ }
+    }
+
+
+    // ---- Application par contournement ----
+
+    private static List<object?> Dedupliquer(List<object?> source)
+    {
+        var resultat = new List<object?>();
+        foreach (object? item in source)
+            if (!ContientReference(resultat, item)) resultat.Add(item);
+        return resultat;
+    }
+
+    private static int IndexPourMaterialisation(Selector s, List<object?> cibles)
+    {
+        if (cibles.Count == 0) return -1;
+        int parReference = IndexReference(s, cibles[0]);
+        if (parReference >= 0) return parReference;
+        return IndexEgal(s, cibles[0], out _);
+    }
+
+    /// <summary>Applique une sélection sans End natif (voir résumé de classe). propager : les exceptions de handlers SelectionChanged remontent (poses directes, parité native) ; faux = réparations layout/collection, avalées après réparation.</summary>
+    internal static bool AppliquerSelection(Selector s, List<object?> ciblesBrutes, bool propager)
+        => AppliquerSelection(s, ciblesBrutes, propager, null, false);
+
+    private static bool AppliquerSelection(
+        Selector s, List<object?> ciblesBrutes, bool propager,
+        object? valeurForcee, bool poserValeur)
+    {
+        Etat etat = EtatPour(s);
+        if (etat.PoseEnCours) return false;
+        etat.PoseEnCours = true;
+        Exception? erreur = null;
+        try
+        {
+            List<object?> cibles = Dedupliquer(ciblesBrutes);
+            if (s is ListBox listeMode && listeMode.SelectionMode == SelectionMode.Single
+                && cibles.Count > 1)
+                cibles = cibles.GetRange(0, 1);
+            if (s is TabControl && cibles.Count > 1)
+                cibles = cibles.GetRange(0, 1);
+            List<object?> anciens = LireStockage(s);
+            int ancienIndex = IndexPourMaterialisation(s, anciens);
+            var ajouts = new List<object?>();
+            var retraits = new List<object?>();
+            foreach (object? c in cibles)
+                if (!ContientReference(anciens, c)) ajouts.Add(c);
+            foreach (object? a in anciens)
+                if (!ContientReference(cibles, a)) retraits.Add(a);
+            CommencerChangement(s, out bool parNous);
+            try
+            {
+                foreach (object? r in retraits) PoserIsSelectedParIndex(s, r, false);
+                foreach (object? c in cibles) PoserIsSelectedParIndex(s, c, true);
+                ReconstruireStockage(s, cibles);
+                object? premier = cibles.Count > 0 ? cibles[0] : null;
+                PoserItem(s, premier);
+                int index = IndexPourMaterialisation(s, cibles);
+                PoserIndex(s, index, ancienIndex);
+                if (poserValeur) PoserValeur(s, valeurForcee);
+                else ReparerValeurInterne(s, cibles);
+                SynchroniserDevise(s, index);
+            }
+            finally
+            {
+                if (parNous) NettoyerChangement(s);
+            }
+            if (ajouts.Count > 0 || retraits.Count > 0)
+            {
+                try { LeverSelectionChanged(s, retraits, ajouts); }
+                catch (Exception ex) { erreur = ex; }
+            }
+            try { MaterialiserIndexInterne(s); }
+            catch { /* Matérialisation au mieux. */ }
+        }
+        catch (Exception ex)
+        {
+            erreur ??= ex;
+        }
+        finally
+        {
+            etat.PoseEnCours = false;
+        }
+        if (erreur != null && propager) throw erreur;
+        return erreur == null;
+    }
+
+    internal static bool AjouterSelection(Selector s, object? item)
+    {
+        List<object?> cibles = LireStockage(s);
+        if (!ContientReference(cibles, item)) cibles.Add(item);
+        return AppliquerSelection(s, cibles, propager: false);
+    }
+
+    internal static bool RetirerSelection(Selector s, object? item)
+    {
+        var cibles = new List<object?>();
+        foreach (object? candidat in LireStockage(s))
+            if (!ReferenceEquals(candidat, item)) cibles.Add(candidat);
+        return AppliquerSelection(s, cibles, propager: false);
+    }
+
+    private static void PoserIsSelectedParIndex(Selector s, object? item, bool valeur)
+    {
+        try
+        {
+            int index = IndexReference(s, item);
+            if (index < 0) index = IndexEgal(s, item, out _);
+            if (index < 0) return;
+            DependencyObject? conteneur = s.ItemContainerGenerator.ContainerFromIndex(index);
+            if (conteneur == null) return;
+            try { Selector.SetIsSelected(conteneur, valeur); }
+            catch { /* Notify hostile : le stockage reconstruit fait foi. */ }
+        }
+        catch { /* Conteneur illisible : stockage reconstruit quand même. */ }
+    }
+
+    private static void ReconstruireStockage(Selector s, List<object?> cibles)
+    {
+        try
+        {
+            object? stockage = ChampStockage?.GetValue(s);
+            if (stockage == null) return;
+            Type type = stockage.GetType();
+            MethodInfo? clear = type.GetMethod("Clear",
+                BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance,
+                null, Type.EmptyTypes, null);
+            try { clear?.Invoke(stockage, null); }
+            catch { /* Add ci-dessous reste tenté. */ }
+            MethodInfo? add = type.GetMethod("Add",
+                BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance,
+                null, new[] { typeof(object) }, null);
+            FieldInfo? champListe = type.GetField("_list",
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            foreach (object? cible in cibles)
+            {
+                bool ajoute = false;
+                try { add?.Invoke(stockage, new[] { cible }); ajoute = add != null; }
+                catch { ajoute = false; }
+                if (!ajoute)
+                {
+                    try
+                    {
+                        if (champListe?.GetValue(stockage) is IList liste)
+                            liste.Add(cible);
+                    }
+                    catch { /* Entrée perdue : la matérialisation le montrera. */ }
+                }
+            }
+        }
+        catch { /* Stockage inaccessible : les DP posées restent cohérentes. */ }
+    }
+
+    private static void LeverSelectionChanged(
+        Selector s, List<object?> retraits, List<object?> ajouts)
+    {
+        MethodInfo? methode = typeof(Selector).GetMethod("OnSelectionChanged",
+            BindingFlags.NonPublic | BindingFlags.Instance);
+        if (methode == null) return;
+        var args = new SelectionChangedEventArgs(
+            Selector.SelectionChangedEvent, new ArrayList(retraits), new ArrayList(ajouts))
+        {
+            Source = s
+        };
+        try { methode.Invoke(s, new object[] { args }); }
+        catch (TargetInvocationException tie)
+        {
+            throw tie.InnerException ?? tie;
+        }
+    }
+
+    private static void SynchroniserDevise(Selector s, int index)
+    {
+        try
+        {
+            if (s.IsSynchronizedWithCurrentItem != true) return;
+            try { s.Items.MoveCurrentToPosition(index); }
+            catch { /* Devise au mieux : la sélection fait foi. */ }
+        }
+        catch { /* Devise illisible : ignorée. */ }
+    }
+
+    // ---- Poses DP sans comparaison Equals sur l'ancienne valeur ----
+
+    private static bool EcrireEntree(Selector s, DependencyProperty dp, object? valeur)
+    {
+        try
+        {
+            if (ChampValeurs?.GetValue(s) is not Array entrees) return false;
+            if (PropIndexGlobal?.GetValue(dp) is not int global) return false;
+            for (int i = 0; i < entrees.Length; i++)
+            {
+                object? entree = entrees.GetValue(i);
+                if (entree == null) continue;
+                Type type = entree.GetType();
+                FieldInfo? champIndex = type.GetField("_propertyIndex",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                if (champIndex == null) return false;
+                int indexEntree;
+                try { indexEntree = Convert.ToInt32(champIndex.GetValue(entree)); }
+                catch { continue; }
+                if (indexEntree != global) continue;
+                FieldInfo? champValeur = type.GetField("_value",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                if (champValeur == null) return false;
+                object? ancienne = champValeur.GetValue(entree);
+                if (ancienne != null && ancienne.GetType().Name == "ModifiedValue")
+                {
+                    PoserMembre(ancienne, "CoercedValue", valeur);
+                    PoserMembre(ancienne, "BaseValue", valeur);
+                    champValeur.SetValue(entree, ancienne);
+                }
+                else
+                {
+                    champValeur.SetValue(entree, valeur);
+                }
+                FieldInfo? champBase = type.GetField("_baseValue",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                champBase?.SetValue(entree, valeur);
+                FieldInfo? champDiffere = type.GetField("_isDeferredReference",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                if (champDiffere != null && champDiffere.FieldType == typeof(bool))
+                    champDiffere.SetValue(entree, false);
+                entrees.SetValue(entree, i);
+                return true;
+            }
+            return false;
+        }
+        catch { return false; }
+    }
+
+    private static void PoserMembre(object cible, string nom, object? valeur)
+    {
+        try
+        {
+            Type type = cible.GetType();
+            PropertyInfo? prop = type.GetProperty(nom,
+                BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+            if (prop != null && prop.CanWrite)
+            {
+                prop.SetValue(cible, valeur);
+                return;
+            }
+            FieldInfo? champ = type.GetField(nom,
+                BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+            champ?.SetValue(cible, valeur);
+        }
+        catch { /* Membre absent : l'écriture _value reste tentée par l'appelant. */ }
+    }
+
+    private static bool LireEntreeInt(Selector s, DependencyProperty dp, out int valeur)
+    {
+        valeur = -1;
+        try
+        {
+            if (ChampValeurs?.GetValue(s) is not Array entrees) return false;
+            if (PropIndexGlobal?.GetValue(dp) is not int global) return false;
+            for (int i = 0; i < entrees.Length; i++)
+            {
+                object? entree = entrees.GetValue(i);
+                if (entree == null) continue;
+                Type type = entree.GetType();
+                FieldInfo? champIndex = type.GetField("_propertyIndex",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                if (champIndex == null) return false;
+                int indexEntree;
+                try { indexEntree = Convert.ToInt32(champIndex.GetValue(entree)); }
+                catch { continue; }
+                if (indexEntree != global) continue;
+                FieldInfo? champValeur = type.GetField("_value",
+                    BindingFlags.NonPublic | BindingFlags.Instance);
+                object? brut = champValeur?.GetValue(entree);
+                if (brut is int entier) { valeur = entier; return true; }
+                return false;
+            }
+            return false;
+        }
+        catch { return false; }
+    }
+
+    private static void Notifier(Selector s, DependencyProperty dp, object? ancien, object? nouveau)
+    {
+        if (MethodeNotify == null) return;
+        var args = new DependencyPropertyChangedEventArgs(dp, ancien, nouveau);
+        try { MethodeNotify.Invoke(s, new object[] { args }); }
+        catch (TargetInvocationException tie)
+        {
+            throw tie.InnerException ?? tie;
+        }
+    }
+
+    private static void PoserItem(Selector s, object? item)
+    {
+        object? actuel = null;
+        try { actuel = s.SelectedItem; }
+        catch { /* Lecture DP sûre en principe. */ }
+        if (ReferenceEquals(actuel, item)) return;
+        if (EcrireEntree(s, Selector.SelectedItemProperty, item))
+        {
+            Notifier(s, Selector.SelectedItemProperty, actuel, item);
+            return;
+        }
+        if (actuel != null)
+        {
+            try { s.SetCurrentValue(Selector.SelectedItemProperty, null); }
+            catch { /* Repli : pose directe ci-dessous. */ }
+        }
+        s.SetCurrentValue(Selector.SelectedItemProperty, item);
+    }
+
+    private static void PoserIndex(Selector s, int index, int ancienIndex)
+    {
+        if (EcrireEntree(s, Selector.SelectedIndexProperty, index))
+        {
+            if (ancienIndex != index)
+                Notifier(s, Selector.SelectedIndexProperty, ancienIndex, index);
+            return;
+        }
+        s.SetCurrentValue(Selector.SelectedIndexProperty, index);
+    }
+
+    private static void PoserValeur(Selector s, object? valeur)
+    {
+        object? actuel = null;
+        try { actuel = s.SelectedValue; }
+        catch { /* Lecture DP sûre en principe. */ }
+        if (ReferenceEquals(actuel, valeur)) return;
+        if (EcrireEntree(s, Selector.SelectedValueProperty, valeur))
+        {
+            Notifier(s, Selector.SelectedValueProperty, actuel, valeur);
+            return;
+        }
+        if (actuel != null)
+        {
+            try { s.SetCurrentValue(Selector.SelectedValueProperty, null); }
+            catch { /* Repli : pose directe ci-dessous. */ }
+        }
+        s.SetCurrentValue(Selector.SelectedValueProperty, valeur);
+    }
+
+    private static void ReparerValeurInterne(Selector s, List<object?> cibles)
+    {
+        object? desiree = null;
+        if (cibles.Count > 0)
+        {
+            object? resolue = ResoudreValeurSelection(s, cibles[0], out bool ok);
+            desiree = ok ? resolue : null;
+        }
+        object? actuel = null;
+        try { actuel = s.SelectedValue; }
+        catch { /* Lecture DP sûre en principe. */ }
+        if (!BornesSecurite.EgalSur(actuel, desiree))
+            PoserValeur(s, desiree);
+    }
+
+    // ---- Matérialisation / réparations (jamais levantes) ----
+
+    private static void MaterialiserIndexInterne(Selector s)
+    {
+        List<object?> cibles = LireStockage(s);
+        int index = IndexPourMaterialisation(s, cibles);
+        bool concret = LireEntreeInt(s, Selector.SelectedIndexProperty, out int actuel);
+        if (concret && actuel == index) return;
+        CommencerChangement(s, out bool parNous);
+        try { PoserIndex(s, index, concret ? actuel : index); }
+        finally { if (parNous) NettoyerChangement(s); }
+    }
+
+    /// <summary>Matérialise SelectedIndex (remplace la référence différée native par l'entier du stockage, sans évaluation Equals).</summary>
+    internal static void MaterialiserIndex(Selector s)
+    {
+        try
+        {
+            Etat etat = EtatPour(s);
+            if (etat.PoseEnCours)
+            {
+                MaterialiserIndexInterne(s);
+                return;
+            }
+            etat.PoseEnCours = true;
+            try { MaterialiserIndexInterne(s); }
+            finally { etat.PoseEnCours = false; }
+        }
+        catch { /* Matérialisation au mieux : le prochain passage réessaiera. */ }
+    }
+
+    /// <summary>Répare SelectedValue depuis la sélection (résolution gardée, jamais le binding natif).</summary>
+    internal static void ReparerValeur(Selector s)
+    {
+        try
+        {
+            Etat etat = EtatPour(s);
+            if (etat.PoseEnCours) return;
+            etat.PoseEnCours = true;
+            try
+            {
+                CommencerChangement(s, out bool parNous);
+                try { ReparerValeurInterne(s, LireStockage(s)); }
+                finally { if (parNous) NettoyerChangement(s); }
+            }
+            finally { etat.PoseEnCours = false; }
+        }
+        catch { /* Réparation au mieux. */ }
+    }
+
+    /// <summary>Avant OnItemsChanged natif : matérialise l'index si un hostile est impliqué (le natif lirait la référence différée).</summary>
+    internal static void PreparerItemsChanged(Selector s)
+    {
+        try
+        {
+            if (EstImplique(s, null, null)) MaterialiserIndex(s);
+        }
+        catch { /* Préparation au mieux. */ }
+    }
+
+    /// <summary>Après un OnItemsChanged natif qui a levé : sélection ramenée aux items présents (par référence, puis instance égale), SelectedValue réessayée.</summary>
+    internal static void ReparerApresItems(Selector s)
+    {
+        try
+        {
+            if (EtatPour(s).PoseEnCours) return;
+            var cibles = new List<object?>();
+            foreach (object? item in LireStockage(s))
+            {
+                if (IndexReference(s, item) >= 0)
+                {
+                    if (!ContientReference(cibles, item)) cibles.Add(item);
+                }
+                else
+                {
+                    int indexEgal = IndexEgal(s, item, out _);
+                    if (indexEgal >= 0)
+                    {
+                        object? instance = ItemAIndex(s, indexEgal, out bool ok);
+                        if (ok && !ContientReference(cibles, instance)) cibles.Add(instance);
+                    }
+                }
+            }
+            AppliquerSelection(s, cibles, propager: false);
+            try
+            {
+                if (s.SelectedItem == null && s.SelectedValue != null && CompteItems(s) > 0)
+                    s.CoerceValue(Selector.SelectedValueProperty);
+            }
+            catch { /* Réessai au mieux. */ }
+        }
+        catch { /* Réparation au mieux. */ }
+    }
+
+    internal static int CapturerIndex(Selector s)
+    {
+        try { return IndexPourMaterialisation(s, LireStockage(s)); }
+        catch { return -1; }
+    }
+
+    // ---- Clavier / texte / souris ----
+
+    private static bool ImpliqueClavier(Selector s)
+    {
+        try
+        {
+            if (EstImplique(s, null, null)) return true;
+            int compte = CompteItems(s);
+            if (compte < 0) return true;
+            for (int i = 0; i < compte; i++)
+            {
+                bool realise;
+                try { realise = s.ItemContainerGenerator.ContainerFromIndex(i) != null; }
+                catch { realise = false; }
+                if (!realise) continue;
+                object? candidat = ItemAIndex(s, i, out bool ok);
+                if (ok && UiaHelper.ItemEqualsHostile(candidat)) return true;
+            }
+            return false;
+        }
+        catch { return true; }
+    }
+
+    private static int TaillePage(Selector s)
+    {
+        int compte = CompteItems(s);
+        if (compte <= 0) return 1;
+        int realises = 0;
+        for (int i = 0; i < compte; i++)
+        {
+            try
+            {
+                if (s.ItemContainerGenerator.ContainerFromIndex(i) != null) realises++;
+            }
+            catch { /* Conteneur illisible : non compté. */ }
+        }
+        return Math.Clamp(realises, 1, compte);
+    }
+
+    private static int TrouverSelectable(Selector s, int depart, int direction)
+    {
+        int compte = CompteItems(s);
+        if (compte <= 0) return -1;
+        int pas = direction < 0 ? -1 : 1;
+        for (int i = depart; i >= 0 && i < compte; i += pas)
+        {
+            try
+            {
+                DependencyObject? conteneur = s.ItemContainerGenerator.ContainerFromIndex(i);
+                if (conteneur is UIElement element && !element.IsEnabled) continue;
+            }
+            catch { /* Conteneur illisible : item supposé sélectionnable. */ }
+            return i;
+        }
+        return -1;
+    }
+
+    private static void FocusConteneur(Selector s, int index)
+    {
+        try
+        {
+            if (s.ItemContainerGenerator.ContainerFromIndex(index) is FrameworkElement conteneur)
+            {
+                try { conteneur.BringIntoView(); }
+                catch { /* Défilement au mieux. */ }
+                try { conteneur.Focus(); }
+                catch { /* Focus au mieux. */ }
+            }
+        }
+        catch { /* Focus au mieux. */ }
+    }
+
+    private static bool CibleTouche(Selector s, Key touche, int courant, out int cible)
+    {
+        cible = -1;
+        int compte = CompteItems(s);
+        if (compte <= 0) return false;
+        int direction;
+        switch (touche)
+        {
+            case Key.Down:
+            case Key.Right:
+                cible = courant + 1; direction = 1; break;
+            case Key.Up:
+            case Key.Left:
+                cible = courant - 1; direction = -1; break;
+            case Key.PageDown:
+                cible = courant + TaillePage(s); direction = 1; break;
+            case Key.PageUp:
+                cible = courant - TaillePage(s); direction = -1; break;
+            case Key.Home:
+                cible = 0; direction = 1; break;
+            case Key.End:
+                cible = compte - 1; direction = -1; break;
+            default:
+                return false;
+        }
+        cible = Math.Clamp(cible, 0, compte - 1);
+        cible = TrouverSelectable(s, cible, direction);
+        return cible >= 0;
+    }
+
+    /// <summary>Navigation clavier gardée quand un hostile est impliqué (le natif appellerait Equals via End/ContainerFromItem). Vrai = touche consommée.</summary>
+    internal static bool GererTouche(Selector s, KeyEventArgs e)
+    {
+        try
+        {
+            if (!ImpliqueClavier(s)) return false;
+            int courant = CapturerIndex(s);
+            if (!CibleTouche(s, e.Key, courant, out int cible))
+            {
+                if (e.Key is Key.Down or Key.Up or Key.Left or Key.Right
+                    or Key.PageDown or Key.PageUp or Key.Home or Key.End)
+                {
+                    e.Handled = true;
+                    return true;
+                }
+                return false;
+            }
+            object? item = ItemAIndex(s, cible, out bool ok);
+            if (!ok) { e.Handled = true; return true; }
+            AppliquerSelection(s, new List<object?> { item }, propager: false);
+            FocusConteneur(s, cible);
+            e.Handled = true;
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Après un OnKeyDown natif qui a levé : réparation, puis cible approchée si l'index n'a pas bougé.</summary>
+    internal static void ReparerApresTouche(Selector s, KeyEventArgs e, int indexAvant)
+    {
+        try
+        {
+            ReparerApresItems(s);
+            if (CapturerIndex(s) != indexAvant) return;
+            if (!CibleTouche(s, e.Key, indexAvant, out int cible)) return;
+            object? item = ItemAIndex(s, cible, out bool ok);
+            if (!ok) return;
+            AppliquerSelection(s, new List<object?> { item }, propager: false);
+            FocusConteneur(s, cible);
+            e.Handled = true;
+        }
+        catch { /* Réparation au mieux. */ }
+    }
+
+    /// <summary>Recherche par préfixe gardée (le TextSearch natif résout DisplayMemberPath par binding et ToString sans garde).</summary>
+    internal static bool GererTexte(Selector s, TextCompositionEventArgs e)
+    {
+        try
+        {
+            if (!ImpliqueClavier(s)) return false;
+            string texte = e.Text ?? string.Empty;
+            if (texte.Length == 0) return false;
+            int compte = CompteItems(s);
+            if (compte <= 0) { e.Handled = true; return true; }
+            int courant = CapturerIndex(s);
+            for (int decalage = 1; decalage <= compte; decalage++)
+            {
+                int i = (courant + decalage) % compte;
+                if (i < 0) i += compte;
+                object? item = ItemAIndex(s, i, out bool ok);
+                if (!ok) continue;
+                string affiche = ComboBoxCustom.ResoudreTexteAffiche(item, s.DisplayMemberPath);
+                if (affiche.StartsWith(texte, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    AppliquerSelection(s, new List<object?> { item }, propager: false);
+                    FocusConteneur(s, i);
+                    break;
+                }
+            }
+            e.Handled = true;
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>Après un OnTextInput natif qui a levé : réparation puis recherche par préfixe gardée.</summary>
+    internal static void ReparerApresTexte(Selector s, TextCompositionEventArgs e, int indexAvant)
+    {
+        try
+        {
+            ReparerApresItems(s);
+            string texte = e.Text ?? string.Empty;
+            if (texte.Length == 0) return;
+            int compte = CompteItems(s);
+            if (compte <= 0) return;
+            for (int decalage = 1; decalage <= compte; decalage++)
+            {
+                int i = (indexAvant + decalage) % compte;
+                if (i < 0) i += compte;
+                object? item = ItemAIndex(s, i, out bool ok);
+                if (!ok) continue;
+                string affiche = ComboBoxCustom.ResoudreTexteAffiche(item, s.DisplayMemberPath);
+                if (affiche.StartsWith(texte, StringComparison.CurrentCultureIgnoreCase))
+                {
+                    AppliquerSelection(s, new List<object?> { item }, propager: false);
+                    FocusConteneur(s, i);
+                    e.Handled = true;
+                    return;
+                }
+            }
+        }
+        catch { /* Réparation au mieux. */ }
+    }
+
+    private static FrameworkElement? TrouverConteneur(Selector s, DependencyObject? depart)
+    {
+        DependencyObject? noeud = depart;
+        for (int pas = 0; noeud != null && pas < 1000; pas++)
+        {
+            if (noeud is FrameworkElement element)
+            {
+                try
+                {
+                    if (ItemsControl.ItemsControlFromItemContainer(element) == s)
+                        return element;
+                }
+                catch { /* Remontée poursuivie. */ }
+            }
+            try
+            {
+                noeud = VisualTreeHelper.GetParent(noeud)
+                    ?? LogicalTreeHelper.GetParent(noeud);
+            }
+            catch { return null; }
+        }
+        return null;
+    }
+
+    /// <summary>Sélection souris gardée quand un hostile est impliqué (le handler natif du conteneur passe par End/ContainerFromItem). Vrai = clic consommé.</summary>
+    internal static bool GererSouris(Selector s, MouseButtonEventArgs e, bool droit)
+    {
+        try
+        {
+            FrameworkElement? conteneur = TrouverConteneur(s, e.OriginalSource as DependencyObject);
+            if (conteneur == null) return false;
+            int index;
+            try { index = s.ItemContainerGenerator.IndexFromContainer(conteneur); }
+            catch { return false; }
+            if (index < 0) return false;
+            object? item = ItemAIndex(s, index, out bool ok);
+            if (!ok) return false;
+            if (!EstImplique(s, item, item)) return false;
+            List<object?> stockage = LireStockage(s);
+            bool deja = ContientReference(stockage, item);
+            if (droit && deja) return false;
+            List<object?> cibles;
+            if (s is ListBox liste && liste.SelectionMode == SelectionMode.Multiple)
+            {
+                cibles = new List<object?>(stockage);
+                if (deja) cibles.RemoveAll(c => ReferenceEquals(c, item));
+                else cibles.Add(item);
+            }
+            else if (s is ListBox listeEtendue && listeEtendue.SelectionMode == SelectionMode.Extended
+                && (Keyboard.Modifiers & ModifierKeys.Control) != 0)
+            {
+                cibles = new List<object?>(stockage);
+                if (deja) cibles.RemoveAll(c => ReferenceEquals(c, item));
+                else cibles.Add(item);
+            }
+            else if (s is ListBox listePlage && listePlage.SelectionMode == SelectionMode.Extended
+                && (Keyboard.Modifiers & ModifierKeys.Shift) != 0)
+            {
+                int ancre = CapturerIndex(s);
+                if (ancre < 0) ancre = index;
+                cibles = new List<object?>();
+                int debut = Math.Min(ancre, index);
+                int fin = Math.Max(ancre, index);
+                for (int i = debut; i <= fin; i++)
+                {
+                    object? candidat = ItemAIndex(s, i, out bool okPlage);
+                    if (okPlage) cibles.Add(candidat);
+                }
+            }
+            else
+            {
+                cibles = new List<object?> { item };
+            }
+            AppliquerSelection(s, cibles, propager: false);
+            FocusConteneur(s, index);
+            e.Handled = true;
+            return true;
+        }
+        catch { return false; }
+    }
+
+    // ---- Handlers natifs remplacés (génération + devise) ----
+
+    /// <summary>Remplace OnGeneratorStatusChanged et OnCurrentChanged natifs par des répliques par index (les natifs appellent ItemSetIsSelected/SelectJustThisItem sur les items sélectionnés/courants, Equals hostile -> Dispatcher pendant la génération/layout).</summary>
+    internal static void RemplacerHandlersNatifs(Selector s)
+    {
+        try
+        {
+            Etat etat = EtatPour(s);
+            if (etat.HandlersRemplaces) return;
+            etat.HandlersRemplaces = true;
+            try
+            {
+                Generateurs.Add(s.ItemContainerGenerator, s);
+                RetirerHandler(s.ItemContainerGenerator, "StatusChanged", s, "OnGeneratorStatusChanged");
+                s.ItemContainerGenerator.StatusChanged += SurStatutGenerateur;
+            }
+            catch { /* Filet partiel : les coercitions et réparations restent. */ }
+            try
+            {
+                Collections.Add(s.Items, s);
+                RetirerHandler(s.Items, "CurrentChanged", s, "OnCurrentChanged");
+                s.Items.CurrentChanged += SurDeviseChangee;
+            }
+            catch { /* Filet partiel : les coercitions et réparations restent. */ }
+        }
+        catch { /* Remplacement au mieux. */ }
+    }
+
+    private static void RetirerHandler(object source, string nomEvenement, Selector cible, string nomMethode)
+    {
+        try
+        {
+            MethodInfo? methode = typeof(Selector).GetMethod(nomMethode,
+                BindingFlags.NonPublic | BindingFlags.Instance);
+            EventInfo? evenement = source.GetType().GetEvent(nomEvenement);
+            if (methode != null && evenement?.EventHandlerType != null)
+            {
+                Delegate delegue = Delegate.CreateDelegate(evenement.EventHandlerType, cible, methode);
+                evenement.RemoveEventHandler(source, delegue);
+                return;
+            }
+        }
+        catch { /* Repli par champ ci-dessous. */ }
+        try
+        {
+            foreach (FieldInfo champ in source.GetType().GetFields(
+                BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance))
+            {
+                if (!typeof(Delegate).IsAssignableFrom(champ.FieldType)) continue;
+                if (champ.GetValue(source) is not Delegate delegue) continue;
+                Delegate? reste = null;
+                bool retire = false;
+                foreach (Delegate invocation in delegue.GetInvocationList())
+                {
+                    if (ReferenceEquals(invocation.Target, cible)
+                        && invocation.Method.Name == nomMethode)
+                    {
+                        retire = true;
+                        continue;
+                    }
+                    reste = Delegate.Combine(reste, invocation);
+                }
+                if (retire) champ.SetValue(source, reste);
+            }
+        }
+        catch { /* Retrait au mieux. */ }
+    }
+
+    private static void SurStatutGenerateur(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (sender is not ItemContainerGenerator generateur) return;
+            if (!Generateurs.TryGetValue(generateur, out Selector? s) || s == null) return;
+            if (generateur.Status != GeneratorStatus.ContainersGenerated) return;
+            Etat etat = EtatPour(s);
+            if (etat.PoseEnCours) return;
+            etat.PoseEnCours = true;
+            try
+            {
+                CommencerChangement(s, out bool parNous);
+                try
+                {
+                    foreach (object? item in LireStockage(s))
+                        PoserIsSelectedParIndex(s, item, true);
+                    MaterialiserIndexInterne(s);
+                }
+                finally { if (parNous) NettoyerChangement(s); }
+            }
+            finally { etat.PoseEnCours = false; }
+        }
+        catch { /* Réplique au mieux : la prochaine génération réessaiera. */ }
+    }
+
+    private static void SurDeviseChangee(object? sender, EventArgs e)
+    {
+        try
+        {
+            if (sender is not ItemCollection collection) return;
+            if (!Collections.TryGetValue(collection, out Selector? s) || s == null) return;
+            bool synchronise;
+            try { synchronise = s.IsSynchronizedWithCurrentItem == true; }
+            catch { return; }
+            if (!synchronise) return;
+            int position;
+            try { position = s.Items.CurrentPosition; }
+            catch { return; }
+            if (position < 0)
+            {
+                if (LireStockage(s).Count > 0)
+                    AppliquerSelection(s, new List<object?>(), propager: false);
+                return;
+            }
+            object? item = ItemAIndex(s, position, out bool ok);
+            if (!ok) return;
+            List<object?> stockage = LireStockage(s);
+            if (stockage.Count == 1 && ContientReference(stockage, item))
+            {
+                MaterialiserIndex(s);
+                return;
+            }
+            if (EstImplique(s, item, item))
+            {
+                AppliquerSelection(s, new List<object?> { item }, propager: false);
+            }
+            else
+            {
+                try { s.SetCurrentValue(Selector.SelectedIndexProperty, position); }
+                catch { AppliquerSelection(s, new List<object?> { item }, propager: false); }
+            }
+        }
+        catch { /* Réplique au mieux. */ }
+    }
+}
+
 /// <summary>
 /// Garde de collage/dépôt des champs texte plain (re-vérification
 /// cycle de vie/hostiles 2026-12-06) : un collage ou un dépôt

@@ -61,6 +61,9 @@ public class ListBoxCustom : Controls.ListBox
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
         FreezableHelper.AppliquerCoercitionHeritees(typeof(ListBoxCustom));
+        // Sélection gardée (FUZZ-03, T2) : coercitions
+        // SelectedItem/Index/Value sans Equals natif.
+        SelectionSelectorGarde.AppliquerCoercitions(typeof(ListBoxCustom));
 
         // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
         // le mécanisme natif (ItemsControl.UpdateDisplayMember-
@@ -946,6 +949,9 @@ public class ListBoxCustom : Controls.ListBox
     /// <summary>ListBoxCustom().</summary>
     public ListBoxCustom()
     {
+        // Handlers natifs de génération/devise remplacés
+        // par les répliques gardées (FUZZ-03, T2).
+        SelectionSelectorGarde.RemplacerHandlersNatifs(this);
         // Fond blanc + texte noir par défaut : sans ça, la liste héritait
         // la couleur claire de la fenêtre et ses lignes devenaient
         // illisibles sur fond blanc (texte clair sur fond clair).
@@ -1070,8 +1076,84 @@ public class ListBoxCustom : Controls.ListBox
     /// <summary>OnItemsChanged(NotifyCollectionChangedEventArgs).</summary>
     protected override void OnItemsChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
-        base.OnItemsChanged(e);
+        // FUZZ-03 : le OnItemsChanged natif (Selector) peut
+        // appeler Equals hostile (Contains sur Reset,
+        // ItemGetIsSelected sur Add) pendant un changement
+        // de collection = chemin Dispatcher. Pré-
+        // matérialisation, base gardée, réparation par
+        // référence si elle lève (changement de
+        // comportement établi signalé : l'exception
+        // consommateur est absorbée après réparation).
+        SelectionSelectorGarde.PreparerItemsChanged(this);
+        try
+        {
+            base.OnItemsChanged(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresItems(this);
+        }
+        SelectionSelectorGarde.MaterialiserIndex(this);
+        SelectionSelectorGarde.ReparerValeur(this);
         RefreshEmptyText();
+    }
+
+    /// <inheritdoc/>
+    protected override void OnSelectionChanged(SelectionChangedEventArgs e)
+    {
+        try
+        {
+            base.OnSelectionChanged(e);
+        }
+        finally
+        {
+            SelectionSelectorGarde.MaterialiserIndex(this);
+            SelectionSelectorGarde.ReparerValeur(this);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererTouche(this, e)) return;
+        int avant = SelectionSelectorGarde.CapturerIndex(this);
+        try
+        {
+            base.OnKeyDown(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresTouche(this, e, avant);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnTextInput(TextCompositionEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererTexte(this, e)) return;
+        int avant = SelectionSelectorGarde.CapturerIndex(this);
+        try
+        {
+            base.OnTextInput(e);
+        }
+        catch
+        {
+            SelectionSelectorGarde.ReparerApresTexte(this, e, avant);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererSouris(this, e, droit: false)) return;
+        base.OnPreviewMouseLeftButtonDown(e);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnPreviewMouseRightButtonDown(MouseButtonEventArgs e)
+    {
+        if (SelectionSelectorGarde.GererSouris(this, e, droit: true)) return;
+        base.OnPreviewMouseRightButtonDown(e);
     }
 
     // Pastille d'item (nouveau v56) : chaque conteneur généré
@@ -1120,6 +1202,7 @@ public class ListBoxCustom : Controls.ListBox
             TrouverBadgeItemSansTemplate(conteneur) is Border badge)
         {
             BindingOperations.ClearBinding(badge, ItemBadgeTextInternalProperty);
+            DesabonnerBadgeItem(badge);
             AppliquerBadgeItem(badge, null);
         }
         base.ClearContainerForItemOverride(element, item);
@@ -1724,6 +1807,75 @@ public class ListBoxCustom : Controls.ListBox
     // connecté), on résout le chemin directement sur l'item —
     // la pastille est juste dès le premier affichage, et le
     // callback prend le relais dès que le Binding évalue.
+    // État d'abonnement INPC d'une pastille d'item
+    // (VAL-62, T2) : remplace le Binding PropertyPath sur
+    // l'item, dont l'activation énumérait les items
+    // IDictionary hostiles pendant le Measure. Résolution
+    // directe gardée + re-résolution du chemin entier à
+    // chaque PropertyChanged de la racine (un intermédiaire
+    // remplacé notifie sa racine ; un intermédiaire muté
+    // sans notification racine n'est plus suivi — résidu
+    // documenté, le Binding natif le suivait).
+    private sealed class EtatBadgeItem
+    {
+        public INotifyPropertyChanged? Source;
+        public object? Item;
+        public string? Chemin;
+        public PropertyChangedEventHandler? Handler;
+    }
+
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Border, EtatBadgeItem>
+        _etatsBadgeItem = new();
+
+    private void AbonnerBadgeItem(Border badge, object? item, string chemin)
+    {
+        DesabonnerBadgeItem(badge);
+        if (item is not INotifyPropertyChanged source) return;
+        if (!_etatsBadgeItem.TryGetValue(badge, out EtatBadgeItem? etat))
+        {
+            etat = new EtatBadgeItem();
+            _etatsBadgeItem.Add(badge, etat);
+        }
+        etat.Item = item;
+        etat.Chemin = chemin;
+        etat.Handler = (_, _) =>
+        {
+            try
+            {
+                object? valeur = EssayerResoudreValeurBadge(
+                    etat.Item, etat.Chemin, out object? resolue) ? resolue : null;
+                AppliquerBadgeItem(badge, valeur);
+            }
+            catch { /* Re-résolution gardée : pastille inchangée. */ }
+        };
+        try
+        {
+            source.PropertyChanged += etat.Handler;
+            etat.Source = source;
+        }
+        catch
+        {
+            // add INPC hostile : pas d'abonnement, la valeur
+            // initiale ci-dessous reste affichée.
+            etat.Source = null;
+        }
+    }
+
+    private void DesabonnerBadgeItem(Border badge)
+    {
+        try
+        {
+            if (_etatsBadgeItem.TryGetValue(badge, out EtatBadgeItem? etat)
+                && etat.Source != null && etat.Handler != null)
+            {
+                try { etat.Source.PropertyChanged -= etat.Handler; }
+                catch { /* remove hostile : abandonné. */ }
+                etat.Source = null;
+            }
+        }
+        catch { /* Désabonnement au mieux. */ }
+    }
+
     private void LierBadgeItem(Border badge, object? item)
     {
         badge.SetValue(ItemBadgeOwnerProperty, this);
@@ -1731,23 +1883,11 @@ public class ListBoxCustom : Controls.ListBox
         string? chemin = CheminBadgeNormalise();
         if (chemin == null)
         {
+            DesabonnerBadgeItem(badge);
             AppliquerBadgeItem(badge, null);
             return;
         }
-        Binding liaison = chemin == "."
-            ? new Binding { Source = item, Mode = BindingMode.OneWay, FallbackValue = null }
-            : new Binding(chemin) { Source = item, Mode = BindingMode.OneWay, FallbackValue = null };
-        try
-        {
-            BindingOperations.SetBinding(badge, ItemBadgeTextInternalProperty, liaison);
-        }
-        catch
-        {
-            // Chemin syntaxiquement invalide pour le moteur de
-            // Binding (crochet non fermé...) : pas de Binding, la
-            // résolution directe ci-dessous donne la valeur (ou
-            // rien), sans crash.
-        }
+        AbonnerBadgeItem(badge, item, chemin);
         // Transfert forcé (round 2, L4D-02/VAL-38) : le moteur
         // attache normalement le Binding de façon synchrone
         // (AttachToContext First), mais si l'attache a été
@@ -1761,12 +1901,9 @@ public class ListBoxCustom : Controls.ListBox
         // reste cachée, une valeur réelle s'affiche tout de
         // suite, et le callback du Binding prend le relais dès
         // que le moteur évalue (INPC à chaud inclus).
-        BindingOperations.GetBindingExpression(badge, ItemBadgeTextInternalProperty)?.UpdateTarget();
-        object? valeur = badge.GetValue(ItemBadgeTextInternalProperty);
-        if (valeur == null || ReferenceEquals(valeur, DependencyProperty.UnsetValue))
-        {
-            valeur = EssayerResoudreValeurBadge(item, chemin, out object? resolue) ? resolue : null;
-        }
+        object? valeur = EssayerResoudreValeurBadge(item, chemin, out object? resolue)
+            ? resolue
+            : null;
         AppliquerBadgeItem(badge, valeur);
     }
 
@@ -2021,7 +2158,7 @@ public class ListBoxCustom : Controls.ListBox
             Controls.Border.PaddingProperty,
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
 
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        FrameworkElementFactory presenter = new(typeof(PresentateurContenuGarde));
         presenter.SetBinding(
             Controls.ContentPresenter.ContentProperty,
             new WPF.Data.Binding("Content") { RelativeSource = templatedParent });
@@ -2274,6 +2411,12 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // réussit sans hacher) — le prochain
             // ResetChildrenCache le hacherait.
             UiaHelper.PreinsererProxySiHashHostile(this, parReference, ProviderFromPeer);
+            // Neutralisation du wrapper Equals-hostile
+            // (VAL-63/UIA-11) : re-sondée à chaque retour (un
+            // hostile à état peut le devenir après création) —
+            // sans elle, le walk UpdateSubtree du layout lève
+            // l'Equals consommateur vers le Dispatcher.
+            UiaHelper.NeutraliserWrapperHostile(parReference, this, ProviderFromPeer);
             return parReference;
         }
         try
@@ -2302,6 +2445,8 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // Base : jamais null pour un item non null
             // (contrat ItemsControlAutomationPeer) ; les
             // exceptions partent au catch ci-dessous.
+            if (peerBase != null)
+                UiaHelper.NeutraliserWrapperHostile(peerBase, this, ProviderFromPeer);
             return peerBase!;
         }
         catch
@@ -2325,6 +2470,7 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
                 // natif en hachant l'item — pré-inséré par
                 // identité, l'ajout natif est sauté.
                 UiaHelper.PreinsererProxy(this, peer, ProviderFromPeer);
+                UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
                 return peer;
             }
             catch { return null!; }
@@ -2542,13 +2688,23 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
 public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
 {
     private readonly ListBoxCustom _liste;
+    private readonly ListBoxCustomAutomationPeer _peerListe;
 
     /// <summary>Crée le peer pour l'item donné.</summary>
     public ListBoxItemCustomAutomationPeer(object item, ListBoxCustomAutomationPeer peerListe)
         : base(item, peerListe)
     {
         _liste = (ListBoxCustom)peerListe.Owner;
+        _peerListe = peerListe;
     }
+    // Parent UIA (VAL-63/UIA-11) : GetParentCore est interne
+    // non remplaçable hors assembly, mais ItemAutomationPeer
+    // ne le remplace pas (sources WPF) — le parent vient du
+    // champ _parent natif, maintenu sur le peer réel par
+    // TrySetParentInfo et UpdateChildrenInternal : la
+    // neutralisation du wrapper (_itemsControlAutomationPeer)
+    // ne casse ni GetParent ni IsItemInAutomationTree.
+
 
     // Nom sans base.GetNameCore() (UIA-11/15, racine) : la
     // base exécute ContainerFromItem (Equals des items), le
@@ -2584,6 +2740,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetHelpTextCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AideConteneurGardee(_liste, Item);
         try { return base.GetHelpTextCore(); }
         catch { return UiaHelper.AideConteneurGardee(_liste, Item); }
     }
@@ -2597,6 +2754,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetAutomationIdCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AutomationIdConteneurGarde(_liste, Item);
         try { return base.GetAutomationIdCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.AutomationIdConteneurGarde(_liste, Item); }
@@ -2609,6 +2767,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PositionItemReference(_liste, Item);
         try { return base.GetPositionInSetCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.PositionItemReference(_liste, Item); }
@@ -2617,6 +2776,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.TailleEnsembleGardee(_liste);
         try { return base.GetSizeOfSetCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.TailleEnsembleGardee(_liste); }
@@ -2639,6 +2799,20 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
         if (patternInterface == PatternInterface.VirtualizedItem
             || patternInterface == PatternInterface.ScrollItem)
         {
+            // Wrapper neutralisé (item Equals-hostile) : la base
+            // répond depuis le parent inerte (VirtualizedItem
+            // toujours offert, GetWrapperPeer null) — l'offre se
+            // décide par index : VirtualizedItem seulement si le
+            // conteneur n'est pas réalisé (parité base :
+            // GetWrapperPeer() == null), ScrollItem toujours
+            // (défilement par index du fournisseur gardé).
+            if (UiaHelper.ItemEqualsHostile(Item))
+            {
+                if (patternInterface == PatternInterface.VirtualizedItem
+                    && UiaHelper.ConteneurParBalayage(_liste, Item) != null)
+                    return null;
+                return FournisseurItemGarde();
+            }
             object? motifBase;
             try { motifBase = base.GetPattern(patternInterface); }
             catch { return FournisseurItemGarde(); }
@@ -2646,7 +2820,10 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
         }
         // Autres motifs de base (SynchronizedInput passe
         // aussi par le wrapper) : jamais d'exception
-        // d'objet hostile vers le client.
+        // d'objet hostile vers le client. Wrapper neutralisé :
+        // le motif du conteneur réalisé, par index.
+        if (UiaHelper.ItemEqualsHostile(Item))
+            return UiaHelper.MotifConteneurGarde(_liste, Item, patternInterface);
         try { return base.GetPattern(patternInterface); }
         catch (ElementNotAvailableException) { throw; }
         catch { return null; }
@@ -2665,6 +2842,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetAcceleratorKeyCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AccelerateurConteneurGarde(_liste, Item);
         try { return base.GetAcceleratorKeyCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return string.Empty; }
@@ -2673,6 +2851,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override AutomationOrientation GetOrientationCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.OrientationConteneurGarde(_liste, Item);
         try { return base.GetOrientationCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return AutomationOrientation.None; }
@@ -2681,6 +2860,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override Rect GetBoundingRectangleCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RectangleConteneurGarde(_liste, Item);
         try { return base.GetBoundingRectangleCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return Rect.Empty; }
@@ -2689,6 +2869,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override Point GetClickablePointCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PointCliquableConteneurGarde(_liste, Item);
         try { return base.GetClickablePointCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return new Point(double.NaN, double.NaN); }
@@ -2697,6 +2878,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsOffscreenCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.HorsEcranConteneurGarde(_liste, Item);
         try { return base.IsOffscreenCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return true; }
@@ -2705,6 +2887,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override bool HasKeyboardFocusCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusClavierConteneurGarde(_liste, Item);
         try { return base.HasKeyboardFocusCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -2713,6 +2896,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsKeyboardFocusableCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusableClavierConteneurGarde(_liste, Item);
         try { return base.IsKeyboardFocusableCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -2721,6 +2905,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsEnabledCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ActiveConteneurGarde(_liste, Item);
         try { return base.IsEnabledCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return _liste.IsEnabled; }
@@ -2749,15 +2934,25 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
         // avec l'item — même sémantique partagée que le badge
         // du contrôle (UiaHelper.StatutBadge).
         string? pose;
-        try { pose = base.GetItemStatusCore(); }
-        catch (ElementNotAvailableException) { throw; }
-        catch { pose = UiaHelper.StatutConteneurGarde(_liste, Item); }
+        if (UiaHelper.ItemEqualsHostile(Item))
+        {
+            // Wrapper neutralisé : la base répondrait depuis le
+            // parent inerte (statut vide) sans lever.
+            pose = UiaHelper.StatutConteneurGarde(_liste, Item);
+        }
+        else
+        {
+            try { pose = base.GetItemStatusCore(); }
+            catch (ElementNotAvailableException) { throw; }
+            catch { pose = UiaHelper.StatutConteneurGarde(_liste, Item); }
+        }
         return UiaHelper.StatutBadge(_liste, _liste.TexteBadgeItemUIA(Item), pose);
     }
 
     /// <inheritdoc/>
     protected override bool IsRequiredForFormCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item);
         try { return base.IsRequiredForFormCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item); }
@@ -2766,6 +2961,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsPasswordCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return false;
         try { return base.IsPasswordCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return false; }
@@ -2774,6 +2970,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsContentElementCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ContenuConteneurGarde(_liste, Item);
         try { return base.IsContentElementCore(); }
         catch { return UiaHelper.ContenuConteneurGarde(_liste, Item); }
     }
@@ -2781,6 +2978,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override bool IsControlElementCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ControleConteneurGarde(_liste, Item);
         try { return base.IsControlElementCore(); }
         catch { return UiaHelper.ControleConteneurGarde(_liste, Item); }
     }
@@ -2792,9 +2990,13 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     private FournisseurSelectionItemGarde FournisseurItemGarde() =>
         new(this,
             () => Item,
-            () => UiaHelper.EstSelectionneConteneur(_liste, Item),
-            () => ProviderFromPeer(ItemsControlAutomationPeer),
-            () => UiaHelper.RealiserItemParIndex(_liste, Item));
+            () => UiaHelper.EstSelectionneGarde(_liste, Item),
+            // Parent réel conservé : ItemsControlAutomationPeer
+            // rend le peer inerte après neutralisation du
+            // wrapper d'un item hostile.
+            () => ProviderFromPeer(_peerListe),
+            () => UiaHelper.RealiserItemParIndex(_liste, Item),
+            mode => UiaHelper.SelectionnerItemParIndex(_liste, Item, mode));
 
     // Même garde AccessKey que les peers de contrôle
     // (AccessKeyPressed lève le handler du consommateur
@@ -2803,6 +3005,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetAccessKeyCore()
     {
+        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.CleAccesConteneurGarde(_liste, Item);
         try { return base.GetAccessKeyCore(); }
         catch (ElementNotAvailableException) { throw; }
         catch { return string.Empty; }
@@ -2813,6 +3016,10 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         // Pastille d'item (ItemBadgeTextPath) strictement
         // Raw-only (UIA-12) : jamais dans les enfants.
+        // Wrapper neutralisé : la base rendrait une liste vide
+        // (enfants du conteneur réalisé perdus) sans lever.
+        if (UiaHelper.ItemEqualsHostile(Item))
+            return UiaHelper.SansPastillesBadge(UiaHelper.EnfantsConteneurGardes(_liste, Item));
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch
         {
@@ -3608,10 +3815,21 @@ internal static class TexteAfficheGarde
     // repose le sélecteur.
     private static bool SertConteneursGeneres(ItemsControl controle)
     {
-        foreach (object item in controle.Items)
-            if (item is not Controls.TabItem)
-                return true;
-        return false;
+        // Énumération gardée (balayage T2) : appelé pendant
+        // OnApplyTemplate/OnItemsChanged (layout) ; un
+        // énumérateur de vue hostile ne doit pas partir
+        // vers le Dispatcher. Échec = le sélecteur sert.
+        try
+        {
+            foreach (object item in controle.Items)
+                if (item is not Controls.TabItem)
+                    return true;
+            return false;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     // Exécute une mise à jour native qui copie
@@ -3802,7 +4020,7 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
                     ? ItemsControl.ItemsControlFromItemContainer(parent)
                     : null);
             if (controle?.ItemTemplate != null)
-                return null;
+                return Enveloppe(controle.ItemTemplate);
         }
         bool cheminActif = _cheminItemsControl && controle != null
             && (!string.IsNullOrEmpty(controle.DisplayMemberPath)
@@ -3816,7 +4034,10 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         // DisplayMember gagne aussi), un template implicite
         // du type de l'item rend null.
         if (!cheminActif && element != null && TemplateImpliciteExiste(element, item.GetType()))
-            return null;
+        {
+            DataTemplate? implicite = TrouverTemplateImplicite(element, item.GetType());
+            return implicite != null ? Enveloppe(implicite) : null;
+        }
         // Parité DefaultTemplate natif (sources WPF,
         // ContentPresenter.CreateDefaultTemplate) : un
         // présentateur RecognizesAccessKey (items de liste,
@@ -3867,6 +4088,103 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
             return false;
         }
         return false;
+    }
+
+    // Enveloppe gardée d'un template consommateur (VAL-62,
+    // T2) : le template est hébergé par un
+    // PresentateurContenuGarde qui attrape l'exception
+    // d'activation des bindings (PropertyPathWorker ->
+    // énumérateur hostile) pendant ApplyTemplate/Measure
+    // et replie sur le texte gardé. Sans enveloppe, le
+    // présentateur natif laissait l'exception partir vers
+    // le Dispatcher au Measure.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataTemplate, DataTemplate>
+        Enveloppes = new();
+
+    private static DataTemplate Enveloppe(DataTemplate templateConsommateur)
+    {
+        if (Enveloppes.TryGetValue(templateConsommateur, out DataTemplate? existante))
+            return existante;
+        var presentateur = new FrameworkElementFactory(typeof(PresentateurContenuGarde));
+        presentateur.SetBinding(ContentPresenter.ContentProperty, new Binding());
+        presentateur.SetValue(ContentPresenter.ContentTemplateProperty, templateConsommateur);
+        presentateur.SetBinding(ContentPresenter.RecognizesAccessKeyProperty,
+            new Binding("RecognizesAccessKey")
+            {
+                RelativeSource = new RelativeSource(
+                    RelativeSourceMode.FindAncestor, typeof(ContentPresenter), 1)
+            });
+        var enveloppe = new DataTemplate { VisualTree = presentateur };
+        enveloppe.Seal();
+        Enveloppes.Add(templateConsommateur, enveloppe);
+        return enveloppe;
+    }
+
+    private static DataTemplate? TrouverTemplateImplicite(FrameworkElement element, Type type)
+    {
+        try
+        {
+            for (Type? t = type; t != null && t != typeof(object); t = t.BaseType)
+            {
+                DataTemplate? trouve = TrouverDansPortee(element, new DataTemplateKey(t));
+                if (trouve != null) return trouve;
+            }
+        }
+        catch { /* Type exotique : aucun template retrouvé. */ }
+        return null;
+    }
+
+    private static DataTemplate? TrouverDansPortee(FrameworkElement depart, DataTemplateKey cle)
+    {
+        DependencyObject? noeud = depart;
+        for (int pas = 0; noeud != null && pas < 1000; pas++)
+        {
+            if (noeud is FrameworkElement element)
+            {
+                if (TemplateDansDictionnaire(element.Resources, cle) is DataTemplate t1) return t1;
+                Style? style = element.Style;
+                if (style != null && TemplateDansDictionnaire(style.Resources, cle) is DataTemplate t2) return t2;
+                if (element is Control controle
+                    && TemplateDansDictionnaire(controle.Template?.Resources, cle) is DataTemplate t3) return t3;
+                noeud = LogicalTreeHelper.GetParent(element)
+                    ?? element.TemplatedParent
+                    ?? VisualTreeHelper.GetParent(element);
+            }
+            else if (noeud is FrameworkContentElement contenu)
+            {
+                if (TemplateDansDictionnaire(contenu.Resources, cle) is DataTemplate t4) return t4;
+                Style? style = contenu.Style;
+                if (style != null && TemplateDansDictionnaire(style.Resources, cle) is DataTemplate t5) return t5;
+                noeud = LogicalTreeHelper.GetParent(contenu);
+            }
+            else if (noeud is Visual visuel)
+            {
+                noeud = VisualTreeHelper.GetParent(visuel);
+            }
+            else if (noeud is System.Windows.Media.Media3D.Visual3D visuel3d)
+            {
+                noeud = VisualTreeHelper.GetParent(visuel3d);
+            }
+            else
+            {
+                break;
+            }
+        }
+        try
+        {
+            return SondeDetacheeAppSysteme.TryFindResource(cle) as DataTemplate;
+        }
+        catch { return null; }
+    }
+
+    private static DataTemplate? TemplateDansDictionnaire(ResourceDictionary? dictionnaire, DataTemplateKey cle)
+    {
+        if (dictionnaire == null) return null;
+        try
+        {
+            return dictionnaire.Contains(cle) ? dictionnaire[cle] as DataTemplate : null;
+        }
+        catch { return null; }
     }
 
     private static bool CleTemplateImplicite(FrameworkElement element, Type type)
@@ -3967,7 +4285,7 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         }
     }
 
-    private static DataTemplate CreerTemplate(bool acces, bool chemin)
+    internal static DataTemplate CreerTemplate(bool acces, bool chemin)
     {
         var texte = new FrameworkElementFactory(acces ? typeof(AccessText) : typeof(TextBlock));
         var liaison = new MultiBinding { Converter = new TexteAfficheGardeConverter() };
@@ -4007,6 +4325,129 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         var template = new DataTemplate { VisualTree = texte };
         template.Seal();
         return template;
+    }
+}
+
+// Présentateur de contenu gardé (VAL-62, T2) : un
+// template consommateur dont un Binding à chemin nommé
+// vise une propriété absente sur un item énumérable
+// hostile fait énumérer l'item par le moteur de binding
+// (PropertyPathWorker.ReplaceItem ->
+// CollectionViewSource.GetDefaultCollectionView ->
+// EnumerableCollectionView.LoadSnapshotCore, hors
+// try/catch) pendant ApplyTemplate, donc pendant
+// Measure : l'exception partait vers le Dispatcher.
+// Ce présentateur force l'application du template dans
+// OnPropertyChanged (le point où l'héritage et la
+// réactivation des bindings se produisent) sous
+// try/catch, avec filets Measure/Arrange : en cas
+// d'échec, repli sur le template texte gardé (ou
+// aucun template si le contenu est un élément visuel,
+// qui s'affiche lui-même). Le rendu normal est celui
+// du présentateur natif.
+/// <summary>Présentateur de contenu gardé : applique le template sous garde et replie sur un texte gardé si l'activation des bindings lève (item hostile).</summary>
+public sealed class PresentateurContenuGarde : ContentPresenter
+{
+    private static readonly DataTemplate RepliItem =
+        SelecteurTexteAfficheGarde.CreerTemplate(acces: false, chemin: true);
+    private static readonly DataTemplate RepliContenu =
+        SelecteurTexteAfficheGarde.CreerTemplate(acces: false, chemin: false);
+
+    private bool _repliEnCours;
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        if (e.Property == ContentProperty
+            || e.Property == ContentTemplateProperty
+            || e.Property == ContentTemplateSelectorProperty
+            || e.Property == DataContextProperty)
+        {
+            try
+            {
+                base.OnPropertyChanged(e);
+            }
+            catch
+            {
+                Replier();
+                return;
+            }
+            try
+            {
+                ApplyTemplate();
+            }
+            catch
+            {
+                Replier();
+            }
+        }
+        else
+        {
+            base.OnPropertyChanged(e);
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override Size MeasureOverride(Size constraint)
+    {
+        try
+        {
+            return base.MeasureOverride(constraint);
+        }
+        catch
+        {
+            Replier();
+            try { return base.MeasureOverride(constraint); }
+            catch { return new Size(0, 0); }
+        }
+    }
+
+    /// <inheritdoc/>
+    protected override Size ArrangeOverride(Size arrangeBounds)
+    {
+        try
+        {
+            return base.ArrangeOverride(arrangeBounds);
+        }
+        catch
+        {
+            Replier();
+            try { return base.ArrangeOverride(arrangeBounds); }
+            catch { return arrangeBounds; }
+        }
+    }
+
+    private void Replier()
+    {
+        if (_repliEnCours) return;
+        _repliEnCours = true;
+        try
+        {
+            if (Content is FrameworkElement || Content is FrameworkContentElement)
+            {
+                SetCurrentValue(ContentTemplateProperty, null);
+                return;
+            }
+            bool item = false;
+            try
+            {
+                FrameworkElement? parent = TemplatedParent as FrameworkElement;
+                item = parent is ItemsControl
+                    || (parent != null
+                        && ItemsControl.ItemsControlFromItemContainer(parent) != null);
+            }
+            catch { /* Détection au mieux : repli contenu. */ }
+            DataTemplate repli = item ? RepliItem : RepliContenu;
+            if (!ReferenceEquals(ContentTemplate, repli))
+                SetCurrentValue(ContentTemplateProperty, repli);
+            try { ApplyTemplate(); }
+            catch { /* Le repli texte gardé ne lève pas par construction. */ }
+        }
+        catch { /* Repli au mieux : Measure/Arrange filets bornent la suite. */ }
+        finally
+        {
+            _repliEnCours = false;
+        }
     }
 }
 

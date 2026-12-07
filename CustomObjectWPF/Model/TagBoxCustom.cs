@@ -1736,6 +1736,26 @@ public class TagBoxCustom : Control
     // reconstruit les pastilles. C'est le SEUL endroit qui lève
     // TagAdded / TagRemoved : un ajout par le clavier passe par
     // TryAddTag -> Tags.Add -> ici, donc un seul événement par tag.
+    // Lecture gardée des listes d'un événement INCC
+    // (balayage T2) : OldItems/NewItems viennent de la
+    // collection du consommateur ; un énumérateur hostile
+    // ne doit pas lever dans le handler. Lecture par
+    // index bornée, Count lu une fois.
+    private static List<object?> LireItemsEvenement(System.Collections.IList? liste)
+    {
+        var resultat = new List<object?>();
+        if (liste == null) return resultat;
+        int compte;
+        try { compte = Math.Min(liste.Count, 100000); }
+        catch { return resultat; }
+        for (int i = 0; i < compte; i++)
+        {
+            try { resultat.Add(liste[i]); }
+            catch { /* Entrée illisible : ignorée. */ }
+        }
+        return resultat;
+    }
+
     private void Tags_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
         // Mutation depuis un autre thread (audit v59) :
@@ -1809,10 +1829,8 @@ public class TagBoxCustom : Control
         }
         else
         {
-            if (e.OldItems != null)
-                foreach (object? item in e.OldItems) MiroirRetirer(item);
-            if (e.NewItems != null)
-                foreach (object? item in e.NewItems) MiroirAjouter(item);
+            foreach (object? item in LireItemsEvenement(e.OldItems)) MiroirRetirer(item);
+            foreach (object? item in LireItemsEvenement(e.NewItems)) MiroirAjouter(item);
         }
 
         // Charges utiles de TagsChanged et photo du contenu,
@@ -1835,32 +1853,24 @@ public class TagBoxCustom : Control
         }
         else
         {
-            if (e.NewItems != null)
-                foreach (object? item in e.NewItems)
-                    if (item is string ajoute) ajoutes.Add(ajoute);
-            if (e.OldItems != null)
-                foreach (object? item in e.OldItems)
-                    if (item is string enleve) enleves.Add(enleve);
+            foreach (object? item in LireItemsEvenement(e.NewItems))
+                if (item is string ajoute) ajoutes.Add(ajoute);
+            foreach (object? item in LireItemsEvenement(e.OldItems))
+                if (item is string enleve) enleves.Add(enleve);
             MajContenuPrecedent(e);
         }
 
         try
         {
-            if (e.NewItems != null)
+            foreach (object? item in LireItemsEvenement(e.NewItems))
             {
-                foreach (object? item in e.NewItems)
-                {
-                    if (item is string ajoute && !SilentUpdate.IsSilent)
-                        RaiseEvent(new TagEventArgs(TagAddedEvent, ajoute));
-                }
+                if (item is string ajoute && !SilentUpdate.IsSilent)
+                    RaiseEvent(new TagEventArgs(TagAddedEvent, ajoute));
             }
-            if (e.OldItems != null)
+            foreach (object? item in LireItemsEvenement(e.OldItems))
             {
-                foreach (object? item in e.OldItems)
-                {
-                    if (item is string enleve && !SilentUpdate.IsSilent)
-                        RaiseEvent(new TagEventArgs(TagRemovedEvent, enleve));
-                }
+                if (item is string enleve && !SilentUpdate.IsSilent)
+                    RaiseEvent(new TagEventArgs(TagRemovedEvent, enleve));
             }
 
             // TagsChanged (nouveau v56) : un seul événement pour

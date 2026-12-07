@@ -1741,7 +1741,12 @@ public class ComboBoxCustom : Control
     private int IndexCacheDepuisListe(object? item)
     {
         if (_listBox == null) return IndexOfItem(item);
-        int positionVue = _listBox.SelectedIndex;
+        // Lecture gardée (VAL-63) : référence différée native possible
+        // (Items.IndexOf à la première lecture, Equals consommateur) —
+        // échec = repli sur le balayage ci-dessous (positionVue -1).
+        int positionVue;
+        try { positionVue = _listBox.SelectedIndex; }
+        catch { positionVue = -1; }
         if (positionVue < 0 || positionVue >= _listBox.Items.Count)
         {
             positionVue = -1;
@@ -2667,6 +2672,11 @@ public class ComboBoxCustom : Control
         {
             _isSyncingSelection = etaitEnSynchro;
         }
+        // Le Reset de la vue fait passer le Selector natif par
+        // OnItemsChanged → SelectionChanger.End, qui peut poser la
+        // référence d'index différée (VAL-63) : matérialisée ici,
+        // avant toute lecture ultérieure non gardée.
+        MaterialiserIndexListeInterne();
     }
 
     // Application incrémentale d'un CollectionChanged au cache
@@ -3924,7 +3934,15 @@ public class ComboBoxCustom : Control
     private void PoserSurlignageListe(int positionVue, bool defiler)
     {
         if (_listBox == null) return;
-        if (_listBox.SelectedIndex != positionVue)
+        // Lecture gardée (VAL-63) : SelectedIndex natif peut porter une
+        // référence différée (DeferredSelectedIndexReference) dont la
+        // première lecture évalue Items.IndexOf — un Equals hostile y
+        // levait hors de tout garde. Lecture impossible = index inconnu,
+        // la pose ci-dessous remplace la référence par un index concret.
+        int indexActuel;
+        try { indexActuel = _listBox.SelectedIndex; }
+        catch { indexActuel = -2; }
+        if (indexActuel != positionVue)
         {
             bool etaitEnSynchro = _isSyncingSelection;
             _isSyncingSelection = true;
@@ -3943,35 +3961,120 @@ public class ComboBoxCustom : Control
                 // null). Le surlignage est cosmétique : la
                 // sélection du ComboBox est déjà posée par
                 // SyncSelection, l'échec du surlignage ne
-                // doit ni lever ni la défaire.
+                // doit ni lever ni la défaire. VAL-63 : deux
+                // points de levée dans le Selector natif
+                // (sources dotnet/wpf) — ItemSetIsSelected
+                // pendant CreateDeltaSelectionChange
+                // (sélection NON appliquée : SelectedItem
+                // encore l'ancien) ou Object.Equals(
+                // SelectedValue, …) dans
+                // UpdatePublicSelectionProperties (sélection
+                // appliquée, SelectedIndex déjà concret : le
+                // DP stocke la valeur avant le callback).
+                // Appliquée = on garde le surlignage ; sinon
+                // pose -1 propre (le finally de
+                // SelectionChanger.End a déjà refermé le
+                // changement natif).
+                object? cible = null;
+                try { cible = _listBox.Items[positionVue]; } catch { /* indexeur hostile : repli -1 */ }
+                object? selectionne = null;
+                try { selectionne = _listBox.SelectedItem; } catch { /* repli -1 */ }
+                if (cible == null || !ReferenceEquals(selectionne, cible))
+                {
+                    try { _listBox.SelectedIndex = -1; } catch { /* au mieux */ }
+                }
             }
             finally
             {
                 _isSyncingSelection = etaitEnSynchro;
             }
+            MaterialiserIndexListeInterne();
         }
 
         // Défilement par conteneur d'index (re-vérification
         // 2026-12-06) : ScrollIntoView(item) passe par
         // IndexOf/Equals natif non gardé — un Equals hostile
         // levait une exception Dispatcher non gérée dans
-        // l'action différée d'ouverture. Même patron gardé
-        // que DefilerVersIndexUIA (conteneur par index +
-        // BringIntoView, repli silencieux).
+        // l'action différée d'ouverture. Réalisation par index
+        // (RealiserConteneur, gardée) + BringIntoView : aucun
+        // appel natif de recherche par valeur.
         if (defiler)
         {
             try
             {
-                if (_listBox.ItemContainerGenerator.ContainerFromIndex(positionVue) is FrameworkElement conteneur)
-                    conteneur.BringIntoView();
-                else
-                    _listBox.ScrollIntoView(_listBox.Items[positionVue]);
+                UIElement? conteneur = _listBox.ItemContainerGenerator.ContainerFromIndex(positionVue) as UIElement;
+                conteneur ??= RealiserConteneur(positionVue);
+                (conteneur as FrameworkElement)?.BringIntoView();
             }
             catch
             {
                 // Défilement au mieux : la liste est ouverte,
                 // l'item reste atteignable au clavier.
             }
+        }
+    }
+
+    // Matérialise l'index différé de la liste interne (VAL-63) : le
+    // Selector natif pose une DeferredSelectedIndexReference quand
+    // l'index est périmé (UpdatePublicSelectionProperties, sources
+    // dotnet/wpf) ; sa première lecture évalue Items.IndexOf (Equals
+    // consommateur) — un item hostile levait alors hors de tout garde
+    // (lecture de surlignage, énumération des valeurs locales au
+    // détachement). Lecture gardée ; en cas d'échec, pose de l'index
+    // concret calculé par balayage de référence puis EgalSur gardé.
+    private void MaterialiserIndexListeInterne()
+    {
+        if (_listBox == null) return;
+        try { _ = _listBox.SelectedIndex; return; }
+        catch { /* référence différée hostile : matérialiser ci-dessous */ }
+
+        object? item = null;
+        try { item = _listBox.SelectedItem; } catch { /* sélection illisible : repli -1 */ }
+        int index = -1;
+        if (item != null)
+        {
+            try
+            {
+                int compte = _listBox.Items.Count;
+                for (int i = 0; i < compte && index < 0; i++)
+                {
+                    object? candidat;
+                    try { candidat = _listBox.Items[i]; } catch { continue; }
+                    if (ReferenceEquals(candidat, item)) index = i;
+                }
+                for (int i = 0; i < compte && index < 0; i++)
+                {
+                    object? candidat;
+                    try { candidat = _listBox.Items[i]; } catch { continue; }
+                    if (BornesSecurite.EgalSur(candidat, item)) index = i;
+                }
+            }
+            catch { index = -1; }
+        }
+
+        bool etaitEnSynchro = _isSyncingSelection;
+        _isSyncingSelection = true;
+        try
+        {
+            _listBox.SelectedIndex = index;
+        }
+        catch
+        {
+            // Pose refusée par le natif (Equals hostile dans son
+            // changement de sélection) : l'index concret est déjà
+            // stocké par le DP avant le callback — ne poser -1 que si
+            // la lecture lève encore (référence différée survivante),
+            // pour ne pas effacer une sélection appliquée.
+            bool concret = false;
+            try { _ = _listBox.SelectedIndex; concret = true; } catch { /* toujours différée */ }
+            if (!concret)
+            {
+                try { _listBox.SelectedIndex = -1; } catch { /* au mieux */ }
+            }
+        }
+        finally
+        {
+            _isSyncingSelection = etaitEnSynchro;
         }
     }
 
@@ -4111,10 +4214,24 @@ public class ComboBoxCustom : Control
     }
 
     // Clic dans le champ de frappe : la liste s'ouvre pour voir les choix.
+    // VAL-63 (run 221422) : GotFocus seul ne distingue pas un clic d'un
+    // focus clavier ou programmatique — editBox.Focus() ouvrait la liste
+    // et la molette fermé+focusé (décision 17, parité native) était
+    // avalée par la branche « liste ouverte » (index resté 5, attendu 6 ;
+    // la popup restée ouverte avalait ensuite les molettes des blocs
+    // suivants, hostiles inclus). Parité ComboBox natif (OnGotFocus,
+    // sources dotnet/wpf) : le focus sélectionne le texte, il n'ouvre
+    // jamais ; l'ouverture au clic direct est conservée en exigeant le
+    // bouton gauche enfoncé au moment du focus (un clic réel pose le
+    // focus bouton enfoncé ; Tab, Focus() et le focus UIA non). La
+    // frappe ouvre toujours (EditBox_TextChanged), F4/Alt+flèches aussi.
     private void EditBox_GotFocus(object sender, RoutedEventArgs e)
     {
         if (_restaurationFocusEnCours > 0) return;
-        if (IsEditable) SetCurrentValue(IsDropDownOpenProperty, true);
+        if (!IsEditable || _editBox == null) return;
+        _editBox.SelectAll();
+        if (Mouse.LeftButton == MouseButtonState.Pressed)
+            SetCurrentValue(IsDropDownOpenProperty, true);
     }
 
     // Restaure le focus sans rouvrir la liste (voir
@@ -4190,12 +4307,24 @@ public class ComboBoxCustom : Control
     private object? FirstVisibleItem()
     {
         if (_listBox == null) return null;
-        foreach (object? item in _listBox.Items)
+        // Par index (VAL-63) : ContainerFromItem compare par EqualsEx
+        // natif (item cherché hostile = levée) et l'énumération de la
+        // vue n'apporte rien sur un balayage indexé gardé. Même
+        // sémantique : premier item réalisé, sinon premier visible au
+        // filtre (sans conteneur généré, l'élément est visible si le
+        // filtre ne l'a pas exclu).
+        int compte;
+        try { compte = _listBox.Items.Count; }
+        catch { return null; }
+        for (int i = 0; i < compte; i++)
         {
-            if (_listBox.ItemContainerGenerator.ContainerFromItem(item) != null) return item;
-            // Sans conteneur généré, l'élément est visible si le filtre
-            // ne l'a pas exclu : on reteste le filtre ici.
-            if (IsItemVisible(item)) return item;
+            object? item;
+            try { item = _listBox.Items[i]; }
+            catch { continue; }
+            bool realise;
+            try { realise = _listBox.ItemContainerGenerator.ContainerFromIndex(i) != null; }
+            catch { realise = false; }
+            if (realise || IsItemVisible(item)) return item;
         }
         return null;
     }
@@ -5157,6 +5286,10 @@ public class ComboBoxCustom : Control
             if (!IsDropDownOpen || _listBox == null) return;
             StabiliserOffsetApresChangement();
             SyncListBoxHighlight(defiler: true);
+            // Filet VAL-63 : aucune référence d'index différée ne doit
+            // survivre à l'ouverture (sa première lecture ultérieure
+            // évaluerait un Equals consommateur hors garde).
+            MaterialiserIndexListeInterne();
         }));
 
         // La liste doit suivre le champ quand on défile :
@@ -5744,6 +5877,62 @@ public class ComboBoxCustom : Control
         if (e.OriginalSource == this && IsEditable
             && _editBox != null && !_editBox.IsKeyboardFocused)
             RestaurerFocusSansRouvrir(_editBox);
+    }
+
+    // Fermeture sur perte de focus (VAL-63, parité ComboBox natif
+    // OnIsKeyboardFocusWithinChanged, sources dotnet/wpf) : sans elle,
+    // une liste ouverte par un clic restait ouverte après un Focus()
+    // programmatique ailleurs (les blocs suivants du scénario la
+    // voyaient encore ouverte et la molette y était avalée). Garde
+    // anti-flicker native : le focus dans la liste de la popup (arbre
+    // séparé) fait retomber IsKeyboardFocusWithin à faux alors que la
+    // liste doit rester ouverte ; même garde pour un menu contextuel
+    // ancré au contrôle. Focus null = fermeture, comme le natif.
+    /// <summary>OnIsKeyboardFocusWithinChanged(DependencyPropertyChangedEventArgs).</summary>
+    protected override void OnIsKeyboardFocusWithinChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnIsKeyboardFocusWithinChanged(e);
+        if (!IsDropDownOpen || IsKeyboardFocusWithin) return;
+        if (_listBox != null && _listBox.IsKeyboardFocusWithin) return;
+        if (_popup?.Child is UIElement contenuPopup && contenuPopup.IsKeyboardFocusWithin) return;
+        if (Keyboard.FocusedElement is DependencyObject focus
+            && EstDansMenuContextuelDuControle(focus)) return;
+        SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
+    // Le focus est-il dans un menu contextuel ancré à ce contrôle (ou à
+    // un de ses descendants) ? Remontée bornée, même patron que
+    // l'arbitrage molette de ScrollViewerCustom (source possiblement
+    // non-Visual : repli arbre logique).
+    private bool EstDansMenuContextuelDuControle(DependencyObject focus)
+    {
+        DependencyObject? courant = focus;
+        int pas = 0;
+        while (courant != null && ++pas <= 10_000)
+        {
+            if (courant is ContextMenu menu
+                && menu.PlacementTarget is DependencyObject cible
+                && (ReferenceEquals(cible, this) || EstDescendantDuControle(cible)))
+                return true;
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
+    }
+
+    private bool EstDescendantDuControle(DependencyObject element)
+    {
+        DependencyObject? courant = element;
+        int pas = 0;
+        while (courant != null && ++pas <= 10_000)
+        {
+            if (ReferenceEquals(courant, this)) return true;
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
     }
 
     // Clavier parité ComboBox de base (équipe 3, 2026-12-06,

@@ -35,7 +35,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_CheckBoxBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_OptionMark", Type = typeof(Path))]
 [TemplatePart(Name = "PART_IndeterminateMark", Type = typeof(System.Windows.Shapes.Rectangle))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 public class CheckBoxCustom : Controls.CheckBox
 {
 

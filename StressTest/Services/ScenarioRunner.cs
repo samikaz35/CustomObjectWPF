@@ -22,6 +22,31 @@ public sealed class ScenarioRunner
     private CancellationTokenSource? _cts;
     private ScenarioBase? _scenarioEnCours;
 
+    // Filet Dispatcher (T2, critère Samuel 2026-12-06
+    // 22:57) : compteur d'exceptions Dispatcher du
+    // scénario en cours, alimenté par le filet de App
+    // (première occurrence et répétitions). Un scénario
+    // hostile qui laisse fuiter une exception Dispatcher
+    // échoue (Crash) même si son verdict propre passe —
+    // avant, ExecuterUnAsync écrasait le Crash posé par
+    // MarquerScenarioCourantCrash avec le verdict de la
+    // tâche. Hors ensemble hostile : avertissement au
+    // journal, verdict inchangé.
+    private int _exceptionsScenario;
+    private Exception? _premiereExceptionScenario;
+
+    private static readonly HashSet<string> ScenariosHostiles = new()
+    {
+        "DEM-03", "DRG-01", "FUZZ-01", "FUZZ-02", "FUZZ-03", "FUZZ-04", "FUZZ-05",
+        "HORM-14", "HORM-16", "HORM-17", "L2A-01", "L2A-02", "MAX-08", "MAX-09",
+        "MD-02", "MD-04", "MD-05", "MD-06", "SEC-14", "SEC-17", "SEC-18",
+        "SEC-19", "SEC-22", "SEC-25", "SEC-26", "SEC-27", "SEC-35", "SEC-37",
+        "SEC-38", "SEC-39", "SEC-40", "THM-02", "TPL-05", "TPL-08", "TPL-09",
+        "UIA-10", "UIA-11", "UIA-13", "UIA-15", "VAL-08", "VAL-13", "VAL-21",
+        "VAL-25", "VAL-37", "VAL-55", "VAL-56", "VAL-57", "VAL-58", "VAL-60",
+        "VAL-61", "VAL-62", "VAL-63", "VIE-15", "VIE-16"
+    };
+
     public ScenarioRunner(JournalService journal)
     {
         _journal = journal;
@@ -124,6 +149,8 @@ public sealed class ScenarioRunner
     private async Task ExecuterUnAsync(ScenarioBase s, CancellationToken annulationGlobale)
     {
         _scenarioEnCours = s;
+        _exceptionsScenario = 0;
+        _premiereExceptionScenario = null;
         _journal.ScenarioEnCours = $"{s.Id} — {s.Titre}";
         s.Statut = StatutScenario.EnCours;
         s.Detail = "";
@@ -251,17 +278,40 @@ public sealed class ScenarioRunner
             }
         }
 
+        // Nettoyage pompé AVANT le verdict final : les
+        // exceptions Dispatcher du détachement (FUZZ-03 :
+        // évaluation de la référence différée au Clear)
+        // appartiennent au scénario.
+        ctx.Nettoyer();
+        zone.Children.Clear();
+        await PomperAsync();
+
+        if (_exceptionsScenario > 0)
+        {
+            string filet = $"{_exceptionsScenario} exception(s) Dispatcher pendant le scénario"
+                + $" (première : {_premiereExceptionScenario?.GetType().Name} : {_premiereExceptionScenario?.Message})";
+            if (ScenariosHostiles.Contains(s.Id))
+            {
+                detail = detail.Length > 0
+                    ? $"{detail} | FILET HOSTILE : {filet} — 0 exigé"
+                    : $"FILET HOSTILE : {filet} — 0 exigé";
+                s.Statut = StatutScenario.Crash;
+                _journal.Journaliser($"⛔ {s.Id} : filet hostile — {filet}");
+            }
+            else
+            {
+                _journal.Journaliser($"⚠ {s.Id} : {filet} (hors ensemble hostile : verdict inchangé)");
+            }
+        }
+
         long memoireApres = ctx.Memoire();
         _journal.Journaliser($"    Mémoire GC : {memoireAvant / 1024} Kio → {memoireApres / 1024} Kio (Δ {(memoireApres - memoireAvant) / 1024} Kio)");
         s.Detail = detail;
         s.Notifier();
         _journal.Journaliser($"--- {s.Id} : {s.StatutTexte} ({s.DureeMs} ms) {detail} ---");
 
-        ctx.Nettoyer();
-        zone.Children.Clear();
         _scenarioEnCours = null;
         _journal.ScenarioEnCours = null;
-        await PomperAsync();
     }
 
     /// <summary>
@@ -272,9 +322,22 @@ public sealed class ScenarioRunner
     public void MarquerScenarioCourantCrash(Exception ex)
     {
         if (_scenarioEnCours == null) return;
+        _exceptionsScenario++;
+        _premiereExceptionScenario ??= ex;
         _scenarioEnCours.Statut = StatutScenario.Crash;
         _scenarioEnCours.Detail = $"Non gérée : {ex.GetType().Name} : {ex.Message}";
         _scenarioEnCours.Notifier();
+    }
+
+    /// <summary>
+    /// Répétition d'une exception Dispatcher déjà signalée
+    /// (tempête coalescée par App) : compte seul, sans
+    /// toucher à l'écran (leçon L5F-04).
+    /// </summary>
+    public void NotifierExceptionDispatcherRepetee()
+    {
+        if (_scenarioEnCours == null) return;
+        _exceptionsScenario++;
     }
 
     /// <summary>

@@ -38,7 +38,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_ContentPanel", Type = typeof(StackPanel))]
 [TemplatePart(Name = "PART_Track", Type = typeof(Border))]
 [TemplatePart(Name = "PART_Thumb", Type = typeof(Border))]
-[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(ContentPresenter))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 public class ToggleSwitchCustom : Controls.CheckBox
 {
 
