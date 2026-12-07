@@ -203,6 +203,7 @@ public sealed class ContexteScenario
         bool compteursArmes = false;
         var compteursElements = new Dictionary<FrameworkElement, long>();
         var abonnements = new List<(FrameworkElement Element, EventHandler Handler)>();
+        var abonnementsTaille = new List<(FrameworkElement Element, SizeChangedEventHandler Handler)>();
         EventHandler surLayout = (_, _) => layouts++;
         EventHandler surRendu = (_, _) => rendus++;
         Window? fenetre = Window.GetWindow(Zone);
@@ -240,14 +241,23 @@ public sealed class ContexteScenario
                 if (!compteursArmes)
                 {
                     compteursArmes = true;
-                    ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, abonnements);
+                    ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, abonnements, abonnementsTaille);
                     _journal($"    🔎 compteurs LayoutUpdated armés sur {abonnements.Count} élément(s) ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0}, enfants zone : {string.Join(", ", Zone.Children.OfType<FrameworkElement>().Select(e => e.GetType().Name))}");
                 }
                 else
                 {
+                    // Discriminant v3 (run 19) : tous les
+                    // éléments comptent chaque passe (les
+                    // ancêtres participent toujours) — le
+                    // compteur brut ne discrimine pas.
+                    // L'élément en cycle est celui dont la
+                    // taille ou DesiredSize oscille : top 5
+                    // par changements de DesiredSize +
+                    // SizeChanged, plus échantillon des
+                    // éléments measure/arrange-invalides.
                     var top = compteursElements.OrderByDescending(kv => kv.Value).Take(5)
-                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} +{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}]");
-                    _journal($"    🔎 LayoutUpdated par élément (top 5) : {string.Join(" ; ", top)} ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0}");
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} Δtaille +{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}]");
+                    _journal($"    🔎 oscillations taille/DesiredSize (top 5) : {string.Join(" ; ", top)} ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0} ; {EchantillonInvalides(fenetre ?? (DependencyObject)Zone)}");
                     foreach (var cle in compteursElements.Keys.ToList()) compteursElements[cle] = 0;
                 }
             }
@@ -258,6 +268,7 @@ public sealed class ContexteScenario
             if (fenetre != null) fenetre.LayoutUpdated -= surLayout;
             System.Windows.Media.CompositionTarget.Rendering -= surRendu;
             foreach (var (element, handler) in abonnements) element.LayoutUpdated -= handler;
+            foreach (var (element, handler) in abonnementsTaille) element.SizeChanged -= handler;
         }
         await Task.Yield();
     }
@@ -268,7 +279,8 @@ public sealed class ContexteScenario
     // propriétaire, son Child dans un arbre séparé).
     private static void ArmerCompteursElements(DependencyObject racine,
         Dictionary<FrameworkElement, long> compteurs,
-        List<(FrameworkElement Element, EventHandler Handler)> abonnements)
+        List<(FrameworkElement Element, EventHandler Handler)> abonnements,
+        List<(FrameworkElement Element, SizeChangedEventHandler Handler)> abonnementsTaille)
     {
         try
         {
@@ -280,9 +292,20 @@ public sealed class ContexteScenario
                 if (courant is FrameworkElement fe && !compteurs.ContainsKey(fe))
                 {
                     compteurs[fe] = 0;
-                    EventHandler handler = (_, _) => compteurs[fe]++;
+                    Size derniereDesiree = fe.DesiredSize;
+                    EventHandler handler = (_, _) =>
+                    {
+                        if (fe.DesiredSize != derniereDesiree)
+                        {
+                            derniereDesiree = fe.DesiredSize;
+                            compteurs[fe]++;
+                        }
+                    };
                     fe.LayoutUpdated += handler;
                     abonnements.Add((fe, handler));
+                    SizeChangedEventHandler surTaille = (_, _) => compteurs[fe]++;
+                    fe.SizeChanged += surTaille;
+                    abonnementsTaille.Add((fe, surTaille));
                 }
                 if (courant is System.Windows.Controls.Primitives.Popup popup && popup.Child != null)
                     pile.Push(popup.Child);
@@ -292,6 +315,37 @@ public sealed class ContexteScenario
             }
         }
         catch { /* Piège au mieux : les compteurs globaux restent. */ }
+    }
+
+    // Échantillon des éléments measure/arrange-invalides
+    // à l'instant de la famine : l'invalidateur du cycle
+    // y figure plus souvent que les autres.
+    private static string EchantillonInvalides(DependencyObject racine)
+    {
+        try
+        {
+            var invalides = new List<string>();
+            var pile = new Stack<DependencyObject>();
+            pile.Push(racine);
+            int visites = 0;
+            while (pile.Count > 0 && visites < 2000)
+            {
+                DependencyObject courant = pile.Pop();
+                visites++;
+                if (courant is UIElement ui && (!ui.IsMeasureValid || !ui.IsArrangeValid))
+                    invalides.Add($"{courant.GetType().Name}{(!ui.IsMeasureValid ? "(M)" : "")}{(!ui.IsArrangeValid ? "(A)" : "")}");
+                if (courant is System.Windows.Controls.Primitives.Popup popup && popup.Child != null)
+                    pile.Push(popup.Child);
+                int enfants = System.Windows.Media.VisualTreeHelper.GetChildrenCount(courant);
+                for (int i = 0; i < enfants; i++)
+                    pile.Push(System.Windows.Media.VisualTreeHelper.GetChild(courant, i));
+            }
+            return invalides.Count == 0 ? "invalides : aucun" : $"invalides ({invalides.Count}) : {string.Join(", ", invalides.Take(12))}";
+        }
+        catch (Exception ex)
+        {
+            return $"échantillon invalides indisponible ({ex.GetType().Name})";
+        }
     }
 
     private static async Task<bool> SondePrioriteAsync(Dispatcher dispatcher, DispatcherPriority priorite)
