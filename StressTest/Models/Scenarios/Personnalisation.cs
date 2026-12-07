@@ -1406,6 +1406,10 @@ public sealed class Thm02Horm08Adverse : ScenarioBase
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
     public override long SeuilLentMs => 30000;
 
+    // Clé Type marqueur : type non-FrameworkElement, jamais
+    // sondé par la résolution de style implicite.
+    private sealed class CleTypeMarqueurThm02 { }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var ressources = Application.Current.Resources;
@@ -1462,14 +1466,27 @@ public sealed class Thm02Horm08Adverse : ScenarioBase
             // ---- Clé étrangère à clé Type dans le dictionnaire de thème ----
             dictTheme = ressources.MergedDictionaries
                 .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
-            // Valeur Brush sous clé Type (pas un Style : aucun
-            // style implicite parasite dans le harnais, la
-            // recopie tout-type-de-clé est prouvée pareil).
-            dictTheme![typeof(Border)] = Brushes.Magenta;
+            // Valeur Brush sous clé Type marqueur (run
+            // 87032df : l'ancienne clé typeof(Border) avec un
+            // Brush empoisonnait la résolution de style
+            // implicite — FrameworkElement.UpdateStyleProperty
+            // caste la valeur sous clé Type d'élément en
+            // Style, InvalidCastException au prochain
+            // InvalidateResourceReferences, natif compris.
+            // Un type marqueur non-FrameworkElement prouve la
+            // recopie tout-type-de-clé sans empoisonner le
+            // harnais).
+            dictTheme![typeof(CleTypeMarqueurThm02)] = Brushes.Magenta;
             ThemeManager.ApplyTheme("Light");
-            ctx.Verifier(ReferenceEquals(Brushes.Magenta, Application.Current.TryFindResource(typeof(Border))),
+            ctx.Verifier(ReferenceEquals(Brushes.Magenta, Application.Current.TryFindResource(typeof(CleTypeMarqueurThm02))),
                 "clé étrangère à clé Type perdue à la bascule (recopie tout type de clé)");
             ThemeManager.ApplyTheme("Dark");
+            // Nettoyage : la clé marqueur ne doit pas
+            // survivre au scénario dans le dictionnaire de
+            // thème recopié.
+            dictTheme = ressources.MergedDictionaries
+                .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+            dictTheme?.Remove(typeof(CleTypeMarqueurThm02));
             ctx.Journal("THM-02 : clé étrangère Type recopiée.");
 
             // ---- BeginInit consommateur en cours ----
