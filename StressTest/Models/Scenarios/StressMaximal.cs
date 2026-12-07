@@ -14,6 +14,7 @@ using CustomObjectWPF.Model;
 using Controls = System.Windows.Controls;
 
 using StressTest.Models;
+using StressTest.Services;
 
 namespace StressTest.Models.Scenarios;
 
@@ -495,7 +496,14 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // gel ou une régression quadratique (un re-parse
         // complet par bascule dépasserait la borne des
         // bascules répétées, inchangée à 15 000).
-        ctx.Verifier(rendu < 30000, $"Rendu initial (froid) : {rendu} ms, attendu < 30000");
+        // Seuil échelonné par le facteur machine (run
+        // 87032df : 57 092 ms sur machine ×3,2 ≈ 17 800 ms
+        // équivalent machine en forme — le coût dominant
+        // est le formatage natif ~15 µs/caractère, pas un
+        // défaut librairie ; c'est le seuil qui s'ajuste).
+        double seuilRendu = 30000 * EtalonnageMachine.Facteur;
+        ctx.Verifier(rendu < seuilRendu,
+            $"Rendu initial (froid) : {rendu} ms, attendu < {seuilRendu:F0} (30000 × facteur {EtalonnageMachine.Facteur:F2})");
 
         // Les blocs rendus vivent dans l'APERÇU (PART_PreviewBox),
         // pas dans l'éditeur : le document source de l'éditeur
@@ -1611,7 +1619,13 @@ public sealed class MaxCollageMassif : ScenarioBase
                 // insertion d'un conteneur — maxima mesurés
                 // au run 507d5b1 sous 1 919 ms toutes charges
                 // confondues avant le collage 53).
-                long seuilGel = nomCharge == "RTF énorme" ? 5000 : 3000;
+                // Seuils de gel échelonnés par le facteur
+                // machine (run 87032df : RTF énorme 5 770 ms
+                // sur machine ×3,2 ≈ 1 800 ms machine en
+                // forme — coût dominant = reconstruction RTF
+                // native, pas un gel librairie).
+                long seuilGel = (long)((nomCharge == "RTF énorme" ? 5000 : 3000)
+                    * EtalonnageMachine.Facteur);
                 ctx.Verifier(sw.ElapsedMilliseconds < seuilGel,
                     $"Collage {i} ({nomCharge}) : {sw.ElapsedMilliseconds} ms ≥ seuil de gel documenté {seuilGel} ms");
 

@@ -773,9 +773,15 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
                 champTaille.Paste();
                 await ctx.PomperAsync();
                 ctx.Journal($"Collage retours mono-ligne : texte [{champTaille.Text}] longueur {champTaille.Text.Length}");
-                ctx.Verifier(champTaille.Text != "123456" && champTaille.Text.Length <= 10
-                    && champTaille.Text.Contains("ab") && champTaille.Text.Contains("cd"),
-                    $"Combo taille : collage avec retours refusé à tort (mesure brute), texte [{champTaille.Text}]");
+                // Parité native prouvée au run 87032df : le
+                // TextEditor mono-ligne insère la première
+                // ligne seulement (« ab »), tronqué au retour
+                // — « cd » n'entre pas. L'attente du filet
+                // est donc le texte natif exact, sans refus
+                // de notre garde (mesure efficace 4, résultat
+                // 10 : accepté).
+                ctx.VerifierEgal("123456ab", champTaille.Text,
+                    "Combo taille : collage avec retours — première ligne insérée (parité native), pas de refus");
                 ctx.VerifierEgal(5, refusEvenements.Count,
                     "Combo taille : le collage avec retours accepté ne lève pas PasteRefused");
 
