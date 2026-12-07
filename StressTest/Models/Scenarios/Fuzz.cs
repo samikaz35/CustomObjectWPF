@@ -341,6 +341,24 @@ internal static class PinceauHostile
         return resultat;
     }
 
+    // FrameworkElement sur thread STA mort (FUZZ-01,
+    // run CI 22) : un FrameworkElement ne peut pas naître
+    // sur un thread MTA (Task.Run) — son constructeur
+    // exige STA (InputManager, parité native). Créé sur
+    // un thread STA dédié qui meurt aussitôt, comme les
+    // autres fabriques « mort » : la pose inter-thread
+    // testée reste la même (refus propre attendu).
+    public static T CreerElementMort<T>(Func<T> fabrique) where T : FrameworkElement
+    {
+        T? element = null;
+        var thread = new Thread(() => element = fabrique());
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+        thread.Join();
+        return element!;
+    }
+
     // StreamGeometry sur thread mort : données hors DP.
     public static StreamGeometry CreerGeometrieMorte()
     {
@@ -1096,7 +1114,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                 fautes.Add("DataTemplate inter-thread stocké tel quel (LoadContent lèvera)");
             listeXt.ItemTemplate = null;
 
-            TextBlock contenuBg = await Task.Run(() => new TextBlock { Text = "fond" });
+            TextBlock contenuBg = PinceauHostile.CreerElementMort(() => new TextBlock { Text = "fond" });
             try { boutonXt.Content = contenuBg; }
             catch (InvalidOperationException) { /* refus propre, parité native */ }
             catch (Exception ex) { fautes.Add($"Content FrameworkElement inter-thread : {ex.GetType().Name} au lieu d'un refus propre"); }
@@ -1137,7 +1155,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                 fautes.Add("FocusVisualStyle inter-thread stocké tel quel");
             boutonXt.FocusVisualStyle = null;
 
-            TextBlock contexteBg = await Task.Run(() => new TextBlock { Text = "ctx" });
+            TextBlock contexteBg = PinceauHostile.CreerElementMort(() => new TextBlock { Text = "ctx" });
             boutonXt.DataContext = contexteBg;
             if (ReferenceEquals(boutonXt.DataContext, contexteBg))
                 fautes.Add("DataContext inter-thread stocké tel quel");
@@ -1161,8 +1179,8 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
 
             // Items visuels étrangers : jamais leur propre
             // conteneur, affichés en texte gardé.
-            TextBlock itemBg = await Task.Run(() => new TextBlock { Text = "item fond" });
-            ListBoxItem conteneurBg = await Task.Run(() => new ListBoxItem { Content = "conteneur fond" });
+            TextBlock itemBg = PinceauHostile.CreerElementMort(() => new TextBlock { Text = "item fond" });
+            ListBoxItem conteneurBg = PinceauHostile.CreerElementMort(() => new ListBoxItem { Content = "conteneur fond" });
             listeXt.ItemsSource = new List<object> { itemBg, conteneurBg, "texte" };
             string? flitems = FuzzAide.Layout(listeXt, "ListBoxCustom layout items inter-thread");
             if (flitems != null) fautes.Add(flitems);
@@ -1211,7 +1229,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
 
             var toastXt = new ToastCustom();
             ctx.Zone.Children.Add(toastXt);
-            Grid hoteBg = await Task.Run(() => new Grid());
+            Grid hoteBg = PinceauHostile.CreerElementMort(() => new Grid());
             toastXt.Host = hoteBg;
             if (ReferenceEquals(toastXt.Host, hoteBg))
                 fautes.Add("ToastCustom.Host inter-thread stocké tel quel");
