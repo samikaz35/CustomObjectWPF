@@ -166,7 +166,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             nameof(ItemsSource),
             typeof(System.Collections.IEnumerable),
             typeof(AutoCompleteBoxCustom),
-            new PropertyMetadata(null, OnItemsSourceChanged));
+            new PropertyMetadata(null, OnItemsSourceChanged, FreezableHelper.CoercerContenu));
 
     private static void OnItemsSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

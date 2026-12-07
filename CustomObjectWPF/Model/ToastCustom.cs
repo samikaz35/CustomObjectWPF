@@ -406,7 +406,7 @@ public class ToastCustom : Control
             nameof(Host),
             typeof(FrameworkElement),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnHostChanged));
+            new PropertyMetadata(null, OnHostChanged, FreezableHelper.CoercerContenu));
 
     private static void OnHostChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

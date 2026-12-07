@@ -187,6 +187,116 @@ internal static class PinceauHostile
     // (Dispatcher.Run) le temps de la lecture, puis
     // l'arrête proprement. Creer() reste pour exercer le
     // repli XAML de la librairie (thread mort).
+    // Dégradé sur thread mort : GradientStopCollection
+    // illisible hors thread propriétaire — exerce le
+    // refus propre du transfert (jamais l'original).
+    public static Brush CreerDegradeMort()
+    {
+        Brush? pinceau = null;
+        var thread = new Thread(() => pinceau = new LinearGradientBrush(
+            Colors.Red, Colors.Blue, 45));
+        thread.Start();
+        thread.Join();
+        return pinceau!;
+    }
+
+    // Style sur thread STA vivant qui pompe : exerce le
+    // transfert XAML sur thread propriétaire.
+    public static Style CreerStyleSta(out Action arreter)
+    {
+        Style? style = null;
+        using var pret = new ManualResetEventSlim(false);
+        var thread = new Thread(() =>
+        {
+            var s = new Style(typeof(ButtonCustom));
+            s.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+            style = s;
+            pret.Set();
+            System.Windows.Threading.Dispatcher.Run();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        pret.Wait();
+        Style resultat = style!;
+        arreter = () =>
+        {
+            try { resultat.Dispatcher.InvokeShutdown(); }
+            catch { /* Déjà arrêté. */ }
+            thread.Join();
+        };
+        return resultat;
+    }
+
+    // ImageSource sur thread mort (FUZZ-01) : état non-DP
+    // (pixels) — transfert impossible, refus propre.
+    public static ImageSource CreerImageMorte()
+    {
+        ImageSource? image = null;
+        var thread = new Thread(() => image = new System.Windows.Media.Imaging.WriteableBitmap(
+            1, 1, 96, 96, PixelFormats.Bgra32, null));
+        thread.Start();
+        thread.Join();
+        return image!;
+    }
+
+    // FlowDocument sur thread mort (FUZZ-01) : refus
+    // propre, document courant conservé.
+    public static FlowDocument CreerDocumentMort()
+    {
+        FlowDocument? document = null;
+        var thread = new Thread(() => document = new FlowDocument(
+            new Paragraph(new Run("mort"))));
+        thread.Start();
+        thread.Join();
+        return document!;
+    }
+
+    // Style conteneur (ListBoxItem) sur STA vivant.
+    public static Style CreerStyleConteneurSta(out Action arreter)
+    {
+        Style? style = null;
+        using var pret = new ManualResetEventSlim(false);
+        var thread = new Thread(() =>
+        {
+            var s = new Style(typeof(ListBoxItem));
+            s.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+            style = s;
+            pret.Set();
+            System.Windows.Threading.Dispatcher.Run();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.Start();
+        pret.Wait();
+        Style resultat = style!;
+        arreter = () =>
+        {
+            try { resultat.Dispatcher.InvokeShutdown(); }
+            catch { /* Déjà arrêté. */ }
+            thread.Join();
+        };
+        return resultat;
+    }
+
+    // StreamGeometry sur thread mort : données hors DP.
+    public static StreamGeometry CreerGeometrieMorte()
+    {
+        StreamGeometry? geometrie = null;
+        var thread = new Thread(() =>
+        {
+            var g = new StreamGeometry();
+            using (StreamGeometryContext ctx = g.Open())
+            {
+                ctx.BeginFigure(new Point(0, 0), true, true);
+                ctx.LineTo(new Point(10, 0), true, false);
+                ctx.LineTo(new Point(10, 10), true, false);
+            }
+            geometrie = g;
+        });
+        thread.Start();
+        thread.Join();
+        return geometrie!;
+    }
+
     public static Brush CreerVivant(out Action arreter)
     {
         Brush? pinceau = null;
@@ -209,6 +319,14 @@ internal static class PinceauHostile
         };
         return resultat;
     }
+}
+
+/// <summary>Sélecteur de style rendant toujours le même Style (FUZZ-01 retours étrangers).</summary>
+internal sealed class SelecteurStyleRetour : StyleSelector
+{
+    private readonly Style _style;
+    public SelecteurStyleRetour(Style style) => _style = style;
+    public override Style SelectStyle(object item, DependencyObject container) => _style;
 }
 
 /// <summary>Objet hostile : ToString/Equals/GetHashCode lèvent.</summary>
@@ -451,6 +569,21 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             string? fl = FuzzAide.Layout(carte, "CardCustom layout après poses inter-thread");
             if (fl != null) fautes.Add(fl);
             await ctx.PomperAsync(); // rendu MediaContext : le point de crash d'origine
+            // Dégradé sur thread mort (FUZZ-01) : les items
+            // d'une GradientStopCollection ne sont pas
+            // relisibles hors thread propriétaire —
+            // transfert gelé OU refus propre (valeur
+            // précédente conservée), jamais l'original au
+            // rendu (EnsureConsistentDispatchers).
+            Brush degradeMort = PinceauHostile.CreerDegradeMort();
+            string? f3 = FuzzAide.Poser(carte, Control.BackgroundProperty, degradeMort,
+                "CardCustom.Background dégradé thread mort", refus);
+            if (f3 != null) fautes.Add(f3);
+            if (ReferenceEquals(carte.Background, degradeMort))
+                fautes.Add("CardCustom.Background : dégradé de thread mort conservé tel quel (rendu lèvera)");
+            string? fl3 = FuzzAide.Layout(carte, "CardCustom layout après dégradé thread mort");
+            if (fl3 != null) fautes.Add(fl3);
+            await ctx.PomperAsync();
             // Thread courant : référence préservée (mutation reflétée).
             var local = new SolidColorBrush(Colors.Green);
             carte.HeaderBackground = local;
@@ -488,8 +621,26 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             string? fls = FuzzAide.Layout(boutonXt, "ButtonCustom layout après Style inter-thread");
             if (fls != null) fautes.Add(fls);
             await ctx.PomperAsync();
+            if (ReferenceEquals(boutonXt.Style, styleBg))
+                fautes.Add("Style inter-thread stocké tel quel (le retrait lèvera VerifyAccess)");
             boutonXt.Style = null;
             await ctx.PomperAsync();
+            // Style sur thread STA vivant : transfert XAML
+            // sur le thread propriétaire — la copie
+            // appliquée porte FontWeight.Bold.
+            Style styleSta = PinceauHostile.CreerStyleSta(out Action arreterStyle);
+            try { boutonXt.Style = styleSta; }
+            catch (Exception ex) { fautes.Add($"Style STA vivant : {ex.GetType().Name} au lieu d'un transfert"); }
+            string? flsta = FuzzAide.Layout(boutonXt, "ButtonCustom layout après Style STA vivant");
+            if (flsta != null) fautes.Add(flsta);
+            await ctx.PomperAsync();
+            if (ReferenceEquals(boutonXt.Style, styleSta))
+                fautes.Add("Style STA vivant stocké tel quel (copie transférée attendue)");
+            else if (boutonXt.Style == null || boutonXt.FontWeight != FontWeights.Bold)
+                fautes.Add("Style STA vivant : transfert sans effet (FontWeight.Bold attendu)");
+            boutonXt.Style = null;
+            await ctx.PomperAsync();
+            arreterStyle();
 
             var listeXt = new ListBoxCustom { Width = 200, Height = 80, ItemsSource = new List<string> { "x" } };
             ctx.Zone.Children.Add(listeXt);
@@ -506,6 +657,8 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             string? flm = FuzzAide.Layout(listeXt, "ListBoxCustom layout après DataTemplate inter-thread");
             if (flm != null) fautes.Add(flm);
             await ctx.PomperAsync();
+            if (ReferenceEquals(listeXt.ItemTemplate, modeleBg))
+                fautes.Add("DataTemplate inter-thread stocké tel quel (LoadContent lèvera)");
             listeXt.ItemTemplate = null;
 
             TextBlock contenuBg = await Task.Run(() => new TextBlock { Text = "fond" });
@@ -515,6 +668,8 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             string? flc = FuzzAide.Layout(boutonXt, "ButtonCustom layout après Content inter-thread");
             if (flc != null) fautes.Add(flc);
             await ctx.PomperAsync();
+            if (ReferenceEquals(boutonXt.Content, contenuBg))
+                fautes.Add("Content FrameworkElement inter-thread stocké tel quel (arbre visuel lèvera)");
             boutonXt.Content = "XT";
             await ctx.PomperAsync();
             if (!Equals(boutonXt.Content, "XT"))
@@ -522,7 +677,262 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             ctx.Zone.Children.Remove(boutonXt);
             ctx.Zone.Children.Remove(listeXt);
             await ctx.PomperAsync();
-            ctx.Journal("FUZZ-01 : filet DO non-Freezable inter-thread exercé (Style/DataTemplate/Content : refus propre ou application, aucun crash).");
+            // Portes DO non-Freezable restantes (FUZZ-01,
+            // balayage 2026-12-07) : chaque pose étrangère
+            // doit être transférée ou refusée à la
+            // coercition — jamais stockée telle quelle,
+            // jamais d'exception au layout/rendu pompé.
+            ctx.Etape("FUZZ-01 : portes DO non-Freezable restantes");
+            DataTemplateSelector selecteurBg = await Task.Run(() => new DataTemplateSelector());
+            try { listeXt.ItemTemplateSelector = selecteurBg; }
+            catch (InvalidOperationException) { /* refus propre */ }
+            catch (Exception ex) { fautes.Add($"ItemTemplateSelector inter-thread : {ex.GetType().Name}"); }
+            if (ReferenceEquals(listeXt.ItemTemplateSelector, selecteurBg))
+                fautes.Add("ItemTemplateSelector inter-thread stocké tel quel (appelé au Measure)");
+            string? flsel = FuzzAide.Layout(listeXt, "ListBoxCustom layout après sélecteur inter-thread");
+            if (flsel != null) fautes.Add(flsel);
+            await ctx.PomperAsync();
+            listeXt.ItemTemplateSelector = null;
+
+            Style focusBg = await Task.Run(() => new Style(typeof(ButtonCustom)));
+            try { boutonXt.FocusVisualStyle = focusBg; }
+            catch (InvalidOperationException) { /* refus propre */ }
+            catch (Exception ex) { fautes.Add($"FocusVisualStyle inter-thread : {ex.GetType().Name}"); }
+            if (ReferenceEquals(boutonXt.FocusVisualStyle, focusBg))
+                fautes.Add("FocusVisualStyle inter-thread stocké tel quel");
+            boutonXt.FocusVisualStyle = null;
+
+            TextBlock contexteBg = await Task.Run(() => new TextBlock { Text = "ctx" });
+            boutonXt.DataContext = contexteBg;
+            if (ReferenceEquals(boutonXt.DataContext, contexteBg))
+                fautes.Add("DataContext inter-thread stocké tel quel");
+            boutonXt.DataContext = null;
+
+            ControlTemplate templateBg = await Task.Run(() =>
+            {
+                var fabrique = new FrameworkElementFactory(typeof(Border));
+                return new ControlTemplate(typeof(ButtonCustom)) { VisualTree = fabrique };
+            });
+            try { boutonXt.Template = templateBg; }
+            catch (InvalidOperationException) { /* refus propre */ }
+            catch (Exception ex) { fautes.Add($"ControlTemplate inter-thread : {ex.GetType().Name}"); }
+            string? fltpl = FuzzAide.Layout(boutonXt, "ButtonCustom layout après ControlTemplate inter-thread");
+            if (fltpl != null) fautes.Add(fltpl);
+            await ctx.PomperAsync();
+            if (ReferenceEquals(boutonXt.Template, templateBg))
+                fautes.Add("ControlTemplate inter-thread stocké tel quel");
+            boutonXt.Template = null;
+            await ctx.PomperAsync();
+
+            // Items visuels étrangers : jamais leur propre
+            // conteneur, affichés en texte gardé.
+            TextBlock itemBg = await Task.Run(() => new TextBlock { Text = "item fond" });
+            ListBoxItem conteneurBg = await Task.Run(() => new ListBoxItem { Content = "conteneur fond" });
+            listeXt.ItemsSource = new List<object> { itemBg, conteneurBg, "texte" };
+            string? flitems = FuzzAide.Layout(listeXt, "ListBoxCustom layout items inter-thread");
+            if (flitems != null) fautes.Add(flitems);
+            await ctx.PomperAsync();
+            if (ReferenceEquals(listeXt.ItemContainerGenerator.ContainerFromIndex(0), itemBg)
+                || ReferenceEquals(listeXt.ItemContainerGenerator.ContainerFromIndex(1), conteneurBg))
+                fautes.Add("Item visuel inter-thread devenu son propre conteneur");
+            listeXt.SelectedIndex = 2;
+            await ctx.PomperAsync();
+            if (listeXt.SelectedIndex != 2)
+                fautes.Add("ListBoxCustom inutilisable après items inter-thread");
+            listeXt.ItemsSource = new List<string> { "x" };
+
+            ImageSource imageMorte = PinceauHostile.CreerImageMorte();
+            boutonXt.Icon = imageMorte;
+            if (ReferenceEquals(boutonXt.Icon, imageMorte))
+                fautes.Add("ButtonCustom.Icon inter-thread stocké tel quel (rendu lèvera)");
+            string? flicone = FuzzAide.Layout(boutonXt, "ButtonCustom layout après Icon inter-thread");
+            if (flicone != null) fautes.Add(flicone);
+            await ctx.PomperAsync();
+            boutonXt.Icon = null;
+
+            RotateTransform rotationBg = await Task.Run(() => new RotateTransform(30));
+            boutonXt.LayoutTransform = rotationBg;
+            if (ReferenceEquals(boutonXt.LayoutTransform, rotationBg)
+                || boutonXt.LayoutTransform is not { IsFrozen: true })
+                fautes.Add("LayoutTransform inter-thread : copie gelée attendue");
+            string? fllt = FuzzAide.Layout(boutonXt, "ButtonCustom layout après LayoutTransform inter-thread");
+            if (fllt != null) fautes.Add(fllt);
+            await ctx.PomperAsync();
+            boutonXt.LayoutTransform = null;
+
+            var richeXt = new RichTextBoxCustom { Width = 200, Height = 80, Text = "avant" };
+            ctx.Zone.Children.Add(richeXt);
+            await ctx.PomperAsync();
+            FlowDocument documentMort = PinceauHostile.CreerDocumentMort();
+            richeXt.Document = documentMort;
+            if (ReferenceEquals(richeXt.Document, documentMort))
+                fautes.Add("Document inter-thread stocké tel quel");
+            if (!richeXt.Text.Contains("avant"))
+                fautes.Add("Document inter-thread refusé mais texte courant perdu");
+            string? fldoc = FuzzAide.Layout(richeXt, "RichTextBoxCustom layout après Document inter-thread");
+            if (fldoc != null) fautes.Add(fldoc);
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(richeXt);
+
+            var toastXt = new ToastCustom();
+            ctx.Zone.Children.Add(toastXt);
+            Grid hoteBg = await Task.Run(() => new Grid());
+            toastXt.Host = hoteBg;
+            if (ReferenceEquals(toastXt.Host, hoteBg))
+                fautes.Add("ToastCustom.Host inter-thread stocké tel quel");
+            toastXt.IsOpen = true;
+            await ctx.PomperAsync();
+            toastXt.IsOpen = false;
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(toastXt);
+
+            // Style via Binding, Background via Setter de
+            // Style et via DynamicResource : la coercition
+            // couvre tous les chemins de pose.
+            boutonXt.SetBinding(FrameworkElement.StyleProperty,
+                new System.Windows.Data.Binding { Source = styleBg });
+            await ctx.PomperAsync();
+            if (ReferenceEquals(boutonXt.Style, styleBg))
+                fautes.Add("Style inter-thread via Binding stocké tel quel");
+            System.Windows.Data.BindingOperations.ClearBinding(boutonXt, FrameworkElement.StyleProperty);
+            boutonXt.Style = null;
+
+            Brush pinceauSetter = PinceauHostile.Creer();
+            var styleSetter = new Style(typeof(ButtonCustom));
+            styleSetter.Setters.Add(new Setter(Control.BackgroundProperty, pinceauSetter));
+            boutonXt.Style = styleSetter;
+            await ctx.PomperAsync();
+            if (ReferenceEquals(boutonXt.Background, pinceauSetter)
+                || boutonXt.Background is not { IsFrozen: true })
+                fautes.Add("Background inter-thread via Setter : copie gelée attendue");
+            boutonXt.Style = null;
+            await ctx.PomperAsync();
+
+            Brush pinceauRessource = PinceauHostile.Creer();
+            boutonXt.Resources["pinceauXt"] = pinceauRessource;
+            boutonXt.SetResourceReference(Control.BackgroundProperty, "pinceauXt");
+            await ctx.PomperAsync();
+            if (ReferenceEquals(boutonXt.Background, pinceauRessource)
+                || boutonXt.Background is not { IsFrozen: true })
+                fautes.Add("Background inter-thread via DynamicResource : copie gelée attendue");
+            boutonXt.ClearValue(Control.BackgroundProperty);
+            boutonXt.Resources.Remove("pinceauXt");
+            await ctx.PomperAsync();
+            if (!Equals(boutonXt.Content, "XT"))
+                fautes.Add("ButtonCustom inutilisable après portes inter-thread restantes");
+
+            // Trous adverses P1-P15 (2026-12-07) : DP
+            // natives oubliées, BasedOn étranger, retours
+            // de sélecteurs, instantanés partiels refusés.
+            ctx.Etape("FUZZ-01 : trous adverses inter-thread");
+            var champXt = new TextBoxCustom { Width = 200, Text = "sélection" };
+            ctx.Zone.Children.Add(champXt);
+            await ctx.PomperAsync();
+            Brush pinceauSelection = PinceauHostile.Creer();
+            champXt.SelectionBrush = pinceauSelection;
+            champXt.CaretBrush = pinceauSelection;
+            if (ReferenceEquals(champXt.SelectionBrush, pinceauSelection)
+                || champXt.SelectionBrush is not { IsFrozen: true }
+                || ReferenceEquals(champXt.CaretBrush, pinceauSelection))
+                fautes.Add("SelectionBrush/CaretBrush inter-thread : copie gelée attendue");
+            champXt.SelectAll();
+            string? flsel2 = FuzzAide.Layout(champXt, "TextBoxCustom layout sélection inter-thread");
+            if (flsel2 != null) fautes.Add(flsel2);
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(champXt);
+
+            var curseurXt = new SliderCustom { Width = 200, Minimum = 0, Maximum = 10 };
+            ctx.Zone.Children.Add(curseurXt);
+            await ctx.PomperAsync();
+            DoubleCollection ticksBg = await Task.Run(() => new DoubleCollection { 0, 5, 10 });
+            curseurXt.Ticks = ticksBg;
+            if (ReferenceEquals(curseurXt.Ticks, ticksBg))
+                fautes.Add("Slider.Ticks inter-thread stocké tel quel (TickBar lèvera)");
+            string? flticks = FuzzAide.Layout(curseurXt, "SliderCustom layout Ticks inter-thread");
+            if (flticks != null) fautes.Add(flticks);
+            await ctx.PomperAsync();
+            ctx.Zone.Children.Remove(curseurXt);
+
+            // TextElement.Background hérité d'un ancêtre
+            // natif : la coercition attachée couvre la
+            // valeur héritée des TextBlock de template.
+            Brush fondTexteBg = PinceauHostile.Creer();
+            ctx.Zone.SetValue(System.Windows.Documents.TextElement.BackgroundProperty, fondTexteBg);
+            string? flfond = FuzzAide.Layout(boutonXt, "ButtonCustom layout TextElement.Background hérité inter-thread");
+            if (flfond != null) fautes.Add(flfond);
+            await ctx.PomperAsync();
+            ctx.Zone.ClearValue(System.Windows.Documents.TextElement.BackgroundProperty);
+            await ctx.PomperAsync();
+
+            // ItemsSource DO étrangère (collection Freezable).
+            GradientStopCollection sourceBg = await Task.Run(() => new GradientStopCollection
+            {
+                new GradientStop(Colors.Red, 0),
+            });
+            listeXt.ItemsSource = sourceBg;
+            if (ReferenceEquals(listeXt.ItemsSource, sourceBg))
+                fautes.Add("ItemsSource DO inter-thread stockée telle quelle");
+            string? flsrc = FuzzAide.Layout(listeXt, "ListBoxCustom layout ItemsSource inter-thread");
+            if (flsrc != null) fautes.Add(flsrc);
+            await ctx.PomperAsync();
+            listeXt.ItemsSource = new List<string> { "x" };
+
+            // Style du thread courant à BasedOn étranger
+            // (base étrangère d'abord : la construction du
+            // dérivé sur le thread UI ne lit pas la base).
+            Style styleBaseBg = await Task.Run(() =>
+            {
+                var s = new Style(typeof(ButtonCustom));
+                s.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+                return s;
+            });
+            var styleBasedOnBg = new Style(typeof(ButtonCustom), styleBaseBg);
+            boutonXt.Style = styleBasedOnBg;
+            if (ReferenceEquals(boutonXt.Style, styleBasedOnBg))
+                fautes.Add("Style à BasedOn inter-thread stocké tel quel");
+            string? flbased = FuzzAide.Layout(boutonXt, "ButtonCustom layout BasedOn inter-thread");
+            if (flbased != null) fautes.Add(flbased);
+            await ctx.PomperAsync();
+            boutonXt.Style = null;
+
+            // Retours de sélecteurs étrangers.
+            Style styleRetourBg = await Task.Run(() =>
+            {
+                var s = new Style(typeof(ListBoxItem));
+                s.Setters.Add(new Setter(Control.FontWeightProperty, FontWeights.Bold));
+                return s;
+            });
+            listeXt.ItemContainerStyleSelector = new SelecteurStyleRetour(styleRetourBg);
+            string? flret = FuzzAide.Layout(listeXt, "ListBoxCustom layout ItemContainerStyleSelector retour inter-thread");
+            if (flret != null) fautes.Add(flret);
+            await ctx.PomperAsync();
+            listeXt.ItemContainerStyleSelector = null;
+
+            // ItemContainerStyle STA vivant : transfert
+            // attendu (cible = conteneur, pas le contrôle).
+            Style styleConteneurSta = PinceauHostile.CreerStyleConteneurSta(out Action arreterConteneur);
+            listeXt.ItemContainerStyle = styleConteneurSta;
+            await ctx.PomperAsync();
+            if (ReferenceEquals(listeXt.ItemContainerStyle, styleConteneurSta)
+                || listeXt.ItemContainerStyle == null)
+                fautes.Add("ItemContainerStyle STA vivant : transfert attendu (pas refus, pas original)");
+            listeXt.ItemContainerStyle = null;
+            arreterConteneur();
+
+            // Instantanés partiels refusés (StreamGeometry,
+            // BitmapImage StreamSource) : jamais copie vide.
+            StreamGeometry geometrieMorte = PinceauHostile.CreerGeometrieMorte();
+            boutonXt.Clip = geometrieMorte;
+            if (ReferenceEquals(boutonXt.Clip, geometrieMorte)
+                || boutonXt.Clip is StreamGeometry { Bounds.IsEmpty: true } vide && !geometrieMorte.Bounds.IsEmpty)
+                fautes.Add("StreamGeometry inter-thread : refus attendu (pas géométrie vide)");
+            boutonXt.Clip = null;
+            await ctx.PomperAsync();
+
+            if (!Equals(boutonXt.Content, "XT"))
+                fautes.Add("ButtonCustom inutilisable après trous adverses inter-thread");
+
+            ctx.Journal("FUZZ-01 : filet DO non-Freezable inter-thread exercé (Style/DataTemplate/Content + portes restantes + trous adverses : refus propre ou transfert, aucun crash).");
         }
 
         for (int ci = 0; ci < Fabriques.Length; ci++)

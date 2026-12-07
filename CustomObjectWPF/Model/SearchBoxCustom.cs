@@ -290,7 +290,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(SearchIcon),
             typeof(Media.ImageSource),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(EmbeddedIcon(SearchIconBase64), OnSearchIconChanged));
+            new PropertyMetadata(EmbeddedIcon(SearchIconBase64), OnSearchIconChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Image du X (effacer). Défaut = le X noir intégré en base64
@@ -304,7 +304,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ClearIcon),
             typeof(Media.ImageSource),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(EmbeddedIcon(ClearIconBase64), OnClearIconChanged));
+            new PropertyMetadata(EmbeddedIcon(ClearIconBase64), OnClearIconChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »). "Rechercher...").
@@ -375,7 +375,7 @@ public class SearchBoxCustom : Controls.TextBox
             nameof(ItemsSource),
             typeof(System.Collections.IEnumerable),
             typeof(SearchBoxCustom),
-            new PropertyMetadata(null, OnSuggestionSourceChanged));
+            new PropertyMetadata(null, OnSuggestionSourceChanged, FreezableHelper.CoercerContenu));
 
     private static void OnSuggestionSourceChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {

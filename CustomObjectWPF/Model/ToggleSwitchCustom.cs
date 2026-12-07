@@ -103,7 +103,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnTrackImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.Coercer));
 
     /// <summary>Image de la piste quand l'interrupteur est ON (ex. piste verte).</summary>
     [Category("Comportement")]
@@ -123,7 +123,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffTrackImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.Coercer));
 
     /// <summary>Image de la piste quand l'interrupteur est OFF (ex. piste grise).</summary>
     [Category("Comportement")]
@@ -144,7 +144,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnThumbImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.Coercer));
 
     /// <summary>Image de la pastille quand l'interrupteur est ON (ex. pastille blanche).</summary>
     [Category("Comportement")]
@@ -164,7 +164,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffThumbImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.Coercer));
 
     /// <summary>Image de la pastille quand l'interrupteur est OFF (ex. pastille grise).</summary>
     [Category("Comportement")]
@@ -190,7 +190,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnContent),
             typeof(object),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnContentChanged));
+            new PropertyMetadata(null, OnContentChanged, FreezableHelper.CoercerContenu));
 
     /// <summary>Texte affiché à droite de l'interrupteur quand il est ON (ex. « Activé »).</summary>
     [Category("Comportement")]
@@ -211,7 +211,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffContent),
             typeof(object),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnContentChanged));
+            new PropertyMetadata(null, OnContentChanged, FreezableHelper.CoercerContenu));
 
     /// <summary>Texte affiché à droite de l'interrupteur quand il est OFF (ex. « Désactivé »).</summary>
     [Category("Comportement")]

@@ -106,7 +106,7 @@ public class ExpanderCustom : ContentControl
             nameof(Header),
             typeof(object),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnHeaderChanged));
+            new PropertyMetadata(null, OnHeaderChanged, FreezableHelper.CoercerContenu));
 
     // Le nom UIA du bouton d'en-tête suit le Header (audit
     // UIA, équipe B) : sans ce callback, un Header posé
@@ -133,7 +133,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderTemplate),
             typeof(DataTemplate),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null, OnHeaderTemplateChangedGarde));
+            new PropertyMetadata(null, OnHeaderTemplateChangedGarde, FreezableHelper.CoercerTemplate));
 
     // Retrait préventif du sélecteur gardé du
     // présentateur d'en-tête avant l'arrivée d'un
@@ -159,7 +159,7 @@ public class ExpanderCustom : ContentControl
             nameof(HeaderTemplateSelector),
             typeof(DataTemplateSelector),
             typeof(ExpanderCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerSelecteur));
 
     /// <summary>
     /// Format d'affichage du Header quand c'est une valeur

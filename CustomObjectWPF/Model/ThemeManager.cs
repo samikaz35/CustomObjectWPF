@@ -114,7 +114,14 @@ public class Theme
     private static Brush CopierPinceau(Brush? pinceau)
     {
         if (pinceau == null) return pinceau!;
-        return (Brush)pinceau.Clone();
+        // Pinceau inter-thread (FUZZ-01) : Clone() direct
+        // levait ReadPreamble/VerifyAccess sur un thème
+        // bâti en arrière-plan. Transfert d'abord (copie
+        // gelée), Clone de la copie = copie modifiable du
+        // thread courant ; refus -> Transparent.
+        Brush? transfere = PinceauHelper.Transfere(pinceau);
+        if (transfere == null) return System.Windows.Media.Brushes.Transparent;
+        return (Brush)transfere.Clone();
     }
 }
 
@@ -754,16 +761,16 @@ public static class ThemeManager
     private static ResourceDictionary ConstruireDictionnaireTheme(Theme theme)
     {
         var dictionnaire = new ResourceDictionary();
-        dictionnaire[BackgroundKey] = PinceauHelper.Transfere(theme.Background) ?? theme.Background;
-        dictionnaire[SurfaceKey] = PinceauHelper.Transfere(theme.Surface) ?? theme.Surface;
-        dictionnaire[ForegroundKey] = PinceauHelper.Transfere(theme.Foreground) ?? theme.Foreground;
-        dictionnaire[ForegroundSecondaryKey] = PinceauHelper.Transfere(theme.ForegroundSecondary) ?? theme.ForegroundSecondary;
-        dictionnaire[AccentKey] = PinceauHelper.Transfere(theme.Accent) ?? theme.Accent;
-        dictionnaire[AccentForegroundKey] = PinceauHelper.Transfere(theme.AccentForeground) ?? theme.AccentForeground;
-        dictionnaire[BorderKey] = PinceauHelper.Transfere(theme.Border) ?? theme.Border;
-        dictionnaire[ErrorKey] = PinceauHelper.Transfere(theme.Error) ?? theme.Error;
-        dictionnaire[SuccessKey] = PinceauHelper.Transfere(theme.Success) ?? theme.Success;
-        dictionnaire[WarningKey] = PinceauHelper.Transfere(theme.Warning) ?? theme.Warning;
+        dictionnaire[BackgroundKey] = PinceauHelper.Transfere(theme.Background) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[SurfaceKey] = PinceauHelper.Transfere(theme.Surface) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[ForegroundKey] = PinceauHelper.Transfere(theme.Foreground) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[ForegroundSecondaryKey] = PinceauHelper.Transfere(theme.ForegroundSecondary) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[AccentKey] = PinceauHelper.Transfere(theme.Accent) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[AccentForegroundKey] = PinceauHelper.Transfere(theme.AccentForeground) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[BorderKey] = PinceauHelper.Transfere(theme.Border) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[ErrorKey] = PinceauHelper.Transfere(theme.Error) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[SuccessKey] = PinceauHelper.Transfere(theme.Success) ?? System.Windows.Media.Brushes.Transparent;
+        dictionnaire[WarningKey] = PinceauHelper.Transfere(theme.Warning) ?? System.Windows.Media.Brushes.Transparent;
         return dictionnaire;
     }
 

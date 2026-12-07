@@ -2055,7 +2055,18 @@ public class RichTextBoxCustom : Control
 
     private static object? CoerceDocumentValue(DependencyObject d, object? baseValue)
     {
-        if (baseValue is FlowDocument) return baseValue;
+        if (baseValue is FlowDocument document)
+        {
+            // Document inter-thread (FUZZ-01) : un
+            // FlowDocument étranger levait VerifyAccess
+            // au premier accès TextContainer. Transfert
+            // par XamlPackage sur le thread propriétaire
+            // (borné 20 Mo, comme le clone des documents
+            // déjà hébergés), sinon refus propre
+            // (document courant conservé).
+            if (!FreezableHelper.EstEtranger(document)) return baseValue;
+            return TransfererDocumentEtranger(document) ?? DependencyProperty.UnsetValue;
+        }
         if (d is not RichTextBoxCustom c) return baseValue;
         FlowDocument? actuel = c.GetValue(DocumentProperty) as FlowDocument;
         bool etatVide = string.IsNullOrEmpty(c.Text)
@@ -2063,6 +2074,80 @@ public class RichTextBoxCustom : Control
         if (etatVide && actuel != null) return actuel;
         c._docVideCoerce = new FlowDocument(new Paragraph());
         return c._docVideCoerce;
+    }
+
+    // MemoryStream plafonné : Write lève au-delà du
+    // plafond (borne pendant l'écriture, pas après).
+    private sealed class FluxPlafonne : System.IO.MemoryStream
+    {
+        private readonly long _plafond;
+        internal FluxPlafonne(long plafond) => _plafond = plafond;
+        public override void Write(byte[] buffer, int offset, int count)
+        {
+            if (Length + count > _plafond)
+                throw new System.IO.IOException("XamlPackage inter-thread trop gros");
+            base.Write(buffer, offset, count);
+        }
+        public override void WriteByte(byte value)
+        {
+            if (Length + 1 > _plafond)
+                throw new System.IO.IOException("XamlPackage inter-thread trop gros");
+            base.WriteByte(value);
+        }
+    }
+
+    private static FlowDocument? TransfererDocumentEtranger(FlowDocument document)
+    {
+        System.Windows.Threading.Dispatcher? proprietaire = document.Dispatcher;
+        if (proprietaire == null
+            || proprietaire.HasShutdownStarted
+            || proprietaire.Thread is not { IsAlive: true })
+            return null;
+        try
+        {
+            var operation = proprietaire.BeginInvoke(new Func<byte[]?>(() =>
+            {
+                try
+                {
+                    // Plafond pendant le Save (P17) : le flux
+                    // lève au-delà de 20 Mo au lieu d'allouer
+                    // sans borne puis de vérifier après coup.
+                    using var flux = new FluxPlafonne(20L * 1024 * 1024);
+                    new TextRange(document.ContentStart, document.ContentEnd)
+                        .Save(flux, DataFormats.XamlPackage);
+                    return flux.ToArray();
+                }
+                catch { return null; }
+            }));
+            if (operation.Wait(TimeSpan.FromMilliseconds(1000))
+                    != System.Windows.Threading.DispatcherOperationStatus.Completed
+                || operation.Result is not byte[] paquet)
+            {
+                try { operation.Abort(); } catch { /* déjà terminée */ }
+                return null;
+            }
+            // Borne décompressée avant Load (P17, même
+            // plafond que le collage XamlPackage) : somme
+            // des tailles d'entrées OPC.
+            try
+            {
+                using var archive = new System.IO.Compression.ZipArchive(
+                    new System.IO.MemoryStream(paquet), System.IO.Compression.ZipArchiveMode.Read);
+                long decompresse = 0;
+                foreach (System.IO.Compression.ZipArchiveEntry entree in archive.Entries)
+                {
+                    decompresse += entree.Length;
+                    if (decompresse > 96L * 1024 * 1024) return null;
+                }
+            }
+            catch { return null; }
+            var copie = new FlowDocument();
+            using var fluxLecture = new System.IO.MemoryStream(paquet);
+            new TextRange(copie.ContentStart, copie.ContentEnd)
+                .Load(fluxLecture, DataFormats.XamlPackage);
+            return copie;
+        }
+        catch { return null; }
     }
 
     // Coercition de Text (v56) : null -> "". Le setter CLR

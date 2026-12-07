@@ -327,7 +327,7 @@ public class FilePickerCustom : Control
             nameof(ButtonContent),
             typeof(object),
             typeof(FilePickerCustom),
-            new PropertyMetadata(null, OnButtonContentChanged));
+            new PropertyMetadata(null, OnButtonContentChanged, FreezableHelper.CoercerContenu));
 
     /// <summary>
     /// Dossier ouvert par la boîte de dialogue au départ.

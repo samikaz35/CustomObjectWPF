@@ -357,7 +357,7 @@ public class ButtonCustom : Controls.Button
             nameof(Icon),
             typeof(Media.ImageSource),
             typeof(ButtonCustom),
-            new PropertyMetadata(null, OnIconLayoutChanged));
+            new PropertyMetadata(null, OnIconLayoutChanged, FreezableHelper.Coercer));
 
     /// <summary>
     /// Taille (en px) de l'icône, en largeur et en hauteur (carrée). Défaut : 20.

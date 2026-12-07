@@ -45,6 +45,18 @@ namespace CustomObjectWPF.Model;
 public class ListBoxCustom : Controls.ListBox
 {
 
+    /// <summary>Un conteneur étranger ne devient jamais son propre conteneur (FUZZ-01).</summary>
+    // Item inter-thread (FUZZ-01) : un conteneur
+    // étranger (ListBoxItem/TabItem créé en arrière-
+    // plan) ne devient jamais son propre conteneur —
+    // l'ajout à l'arbre visuel lèverait VerifyAccess au
+    // Measure. Le générateur crée un conteneur du
+    // thread courant et l'item s'affiche en texte gardé.
+    protected override bool IsItemItsOwnContainerOverride(object item) =>
+        base.IsItemItsOwnContainerOverride(item)
+        && !(item is System.Windows.Threading.DispatcherObject objet
+            && FreezableHelper.EstEtranger(objet));
+
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new ListBoxCustomAutomationPeer(this);
     // v59 : le template vit en XAML (Model/ListBoxCustom.xaml,
@@ -952,6 +964,7 @@ public class ListBoxCustom : Controls.ListBox
     /// <summary>ListBoxCustom().</summary>
     public ListBoxCustom()
     {
+        FreezableHelper.SanitisierGroupes(this);
         // Handlers natifs de génération/devise remplacés
         // par les répliques gardées (FUZZ-03, T2).
         SelectionSelectorGarde.RemplacerHandlersNatifs(this);
@@ -3351,6 +3364,16 @@ internal static class TexteAfficheGarde
 
     internal static object? CoerceHeaderTemplateOnglet(DependencyObject d, object? baseValue)
     {
+        // Template d'en-tête inter-thread (FUZZ-01) :
+        // transfert ou refus pré-commit, comme les DP
+        // template natives (CoercerTemplate).
+        if (baseValue is FrameworkTemplate templateEtranger
+            && FreezableHelper.EstEtranger(templateEtranger))
+        {
+            object? transfere = FreezableHelper.CoercerTemplate(d, baseValue);
+            if (transfere == DependencyProperty.UnsetValue) return transfere;
+            baseValue = transfere;
+        }
         if (baseValue != null && d is TabItem onglet
             && onglet.HeaderTemplateSelector is SelecteurTexteAfficheGarde)
         {
@@ -4013,6 +4036,20 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         // sur null dans le test de template implicite). Aucun
         // template pour aucun contenu, comme le natif.
         if (item == null) return null;
+        // Item inter-thread (FUZZ-01) : un DispatcherObject
+        // étranger (élément visuel surtout) ne doit jamais
+        // être parenté par le présentateur — VerifyAccess
+        // au Measure. Texte gardé à la place, avant la
+        // branche « élément visuel s'affiche lui-même ».
+        if (item is System.Windows.Threading.DispatcherObject objetEtranger
+            && FreezableHelper.EstEtranger(objetEtranger))
+        {
+            bool accesEtranger = container is ContentPresenter presentateurEtranger
+                && presentateurEtranger.RecognizesAccessKey;
+            return _cheminItemsControl
+                ? (accesEtranger ? TemplateItemAcces : TemplateItem)
+                : (accesEtranger ? TemplateContenuAcces : TemplateContenu);
+        }
         // Un item élément visuel s'affiche lui-même et un
         // ItemTemplate consommateur gagne sur le texte
         // gardé : rendre null laisse ContentPresenter

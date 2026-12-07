@@ -1424,6 +1424,18 @@ internal sealed class FournisseurPlageGarde : IRangeValueProvider
 /// </summary>
 internal sealed class ListeSuggestions : Controls.ListBox
 {
+
+    /// <summary>Un conteneur étranger ne devient jamais son propre conteneur (FUZZ-01).</summary>
+    // Item inter-thread (FUZZ-01) : un conteneur
+    // étranger (ListBoxItem/TabItem créé en arrière-
+    // plan) ne devient jamais son propre conteneur —
+    // l'ajout à l'arbre visuel lèverait VerifyAccess au
+    // Measure. Le générateur crée un conteneur du
+    // thread courant et l'item s'affiche en texte gardé.
+    protected override bool IsItemItsOwnContainerOverride(object item) =>
+        base.IsItemItsOwnContainerOverride(item)
+        && !(item is System.Windows.Threading.DispatcherObject objet
+            && FreezableHelper.EstEtranger(objet));
     static ListeSuggestions()
     {
         // Sélection gardée (R-05, re-vérification adverse
@@ -1445,6 +1457,7 @@ internal sealed class ListeSuggestions : Controls.ListBox
     // nomme (MC3054), meme pour un type interne.
     public ListeSuggestions()
     {
+        FreezableHelper.SanitisierGroupes(this);
         // Sélecteur gardé dès la construction : une
         // suggestion hostile (ToString qui lève) ne doit
         // pas casser le layout de la liste déroulante.

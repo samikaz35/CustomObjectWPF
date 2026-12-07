@@ -128,7 +128,7 @@ public class ComboBoxCustom : Control
             nameof(ItemsSource),
             typeof(System.Collections.IEnumerable),
             typeof(ComboBoxCustom),
-            new PropertyMetadata(null, OnItemsSourceChanged));
+            new PropertyMetadata(null, OnItemsSourceChanged, FreezableHelper.CoercerContenu));
 
     /// <summary>
     /// L'élément choisi (null = rien). Bindable dans les deux sens par

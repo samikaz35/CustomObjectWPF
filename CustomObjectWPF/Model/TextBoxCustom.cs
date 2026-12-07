@@ -214,7 +214,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIcon),
             typeof(Media.ImageSource),
             typeof(TextBoxCustom),
-            new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged));
+            new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged, FreezableHelper.Coercer));
 
     /// <summary>Image du X (effacer).</summary>
     [Category("Comportement")]

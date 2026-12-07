@@ -1821,6 +1821,18 @@ public class SegmentedControlCustom : Control
     {
         texte = null;
 
+        // Item inter-thread (FUZZ-01) : un DispatcherObject
+        // étranger (SegmentedItem ou ImageSource d'un autre
+        // thread non transférable) s'affiche en texte gardé
+        // — jamais lié ni parenté tel quel.
+        if (item is System.Windows.Threading.DispatcherObject objetEtranger
+            && FreezableHelper.EstEtranger(objetEtranger)
+            && item is not ImageSource)
+        {
+            texte = BuildSegmentText(GetDisplayText(item));
+            return texte;
+        }
+
         if (item is ImageSource sourceImage)
             return BuildSegmentImage(sourceImage);
 
@@ -1857,7 +1869,10 @@ public class SegmentedControlCustom : Control
         double taille = double.IsFinite(ImageSize) ? Math.Max(0.0, ImageSize) : 20.0; // v59 : +Infini levait sur Width (sécurité §2.8) ; non fini -> défaut 20
         return new Controls.Image
         {
-            Source = source,
+            // Image inter-thread (FUZZ-01) : transfert en
+            // copie gelée, null si refus (segment sans
+            // image plutôt qu'un crash au rendu).
+            Source = (ImageSource?)FreezableHelper.Transfere(source),
             Width = taille,
             Height = taille,
             Stretch = Stretch.Uniform,

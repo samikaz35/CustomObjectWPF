@@ -160,6 +160,18 @@ public enum TabPosition
 public class TabControlCustom : Controls.TabControl
 {
 
+    /// <summary>Un conteneur étranger ne devient jamais son propre conteneur (FUZZ-01).</summary>
+    // Item inter-thread (FUZZ-01) : un conteneur
+    // étranger (ListBoxItem/TabItem créé en arrière-
+    // plan) ne devient jamais son propre conteneur —
+    // l'ajout à l'arbre visuel lèverait VerifyAccess au
+    // Measure. Le générateur crée un conteneur du
+    // thread courant et l'item s'affiche en texte gardé.
+    protected override bool IsItemItsOwnContainerOverride(object item) =>
+        base.IsItemItsOwnContainerOverride(item)
+        && !(item is System.Windows.Threading.DispatcherObject objet
+            && FreezableHelper.EstEtranger(objet));
+
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new TabControlCustomAutomationPeer(this);
 
@@ -1130,6 +1142,7 @@ public class TabControlCustom : Controls.TabControl
     /// <summary>TabControlCustom().</summary>
     public TabControlCustom()
     {
+        FreezableHelper.SanitisierGroupes(this);
         // Handlers natifs de génération/devise remplacés
         // par les répliques gardées (FUZZ-03, T2).
         SelectionSelectorGarde.RemplacerHandlersNatifs(this);

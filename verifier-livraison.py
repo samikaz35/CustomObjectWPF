@@ -2124,7 +2124,7 @@ def etape11_coercition_freezable(ctx, res):
     for p in sorted(ctx.model_dir.glob("*.cs")):
         texte = p.read_text(encoding="utf-8", errors="replace")
         for m in re.finditer(
-                r"DependencyProperty\.Register(?:ReadOnly)?\(\s*nameof\((\w+)\),\s*typeof\((Brush|ImageSource)\)",
+                r"DependencyProperty\.Register(?:ReadOnly)?\(\s*nameof\((\w+)\),\s*typeof\((?:Media\.)?(Brush|ImageSource)\)",
                 texte):
             total += 1
             # Métadonnées de l'enregistrement : jusqu'au
@@ -2151,6 +2151,64 @@ def etape11_coercition_freezable(ctx, res):
         res.echec("%s : AppliquerCoercitionHeritees absent du constructeur statique "
                   "(Background/BorderBrush/Foreground hérités non coercés)" % nom)
     out("  coercition héritées : %d contrôle(s) sans l'appel" % len(sans_heritees))
+
+    # Gardes inter-thread DO non-Freezable (FUZZ-01,
+    # 2026-12-07) : Style/template/sélecteur/contenu
+    # étrangers refusés ou transférés à la coercition.
+    # Jetons exigés dans Common.cs (AppliquerCoercitionHeritees
+    # + coercitions), DP sensibles librairie coercées,
+    # conteneurs étrangers écartés, sélecteur gardé
+    # conscient de l'étranger. Auto-test discriminant :
+    # la regex doit signaler un Media.ImageSource
+    # synthétique sans coercition.
+    commun = (ctx.model_dir / "Common.cs").read_text(encoding="utf-8", errors="replace")
+    jetons = [
+        "CoercerHeriteeAvec(FrameworkElement.StyleProperty, type, CoercerStyle)",
+        "CoercerHeriteeAvec(FrameworkElement.FocusVisualStyleProperty, type, CoercerStyle)",
+        "CoercerHeriteeAvec(FrameworkElement.DataContextProperty, type, CoercerContenu)",
+        "CoercerHeriteeAvec(Controls.Control.TemplateProperty, type, CoercerTemplate)",
+        "CoercerHeritee(UIElement.CacheModeProperty, type)",
+        "CoercerHeritee(FrameworkElement.LayoutTransformProperty, type)",
+        "is System.Windows.Threading.DispatcherObject objet && EstEtranger(objet)",
+    ]
+    for jeton in jetons:
+        if jeton not in commun:
+            res.echec("Common.cs : garde inter-thread absente : %s" % jeton)
+    sensibles = [
+        ("ExpanderCustom.cs", "Header", "FreezableHelper.CoercerContenu"),
+        ("ExpanderCustom.cs", "HeaderTemplate", "FreezableHelper.CoercerTemplate"),
+        ("ExpanderCustom.cs", "HeaderTemplateSelector", "FreezableHelper.CoercerSelecteur"),
+        ("FilePickerCustom.cs", "ButtonContent", "FreezableHelper.CoercerContenu"),
+        ("ToggleSwitchCustom.cs", "OnContent", "FreezableHelper.CoercerContenu"),
+        ("ToggleSwitchCustom.cs", "OffContent", "FreezableHelper.CoercerContenu"),
+        ("ToastCustom.cs", "Host", "FreezableHelper.CoercerContenu"),
+        ("RichTextBoxCustom.cs", "Document", "CoerceDocumentValue"),
+    ]
+    for fichier, prop, garde in sensibles:
+        texte = (ctx.model_dir / fichier).read_text(encoding="utf-8", errors="replace")
+        m = re.search(r"nameof\(%s\).*?\n.*?\n.*?\n.*?\n" % prop, texte, re.S)
+        segment = texte[m.start():m.start() + 600] if m else ""
+        if garde not in segment:
+            res.echec("%s.%s : garde inter-thread %s absente" % (fichier, prop, garde))
+    for fichier in ("ListBoxCustom.cs", "TabControlCustom.cs", "HelpersInternes.cs"):
+        texte = (ctx.model_dir / fichier).read_text(encoding="utf-8", errors="replace")
+        if "IsItemItsOwnContainerOverride" not in texte or "FreezableHelper.EstEtranger" not in texte:
+            res.echec("%s : IsItemItsOwnContainerOverride inter-thread absent" % fichier)
+    texte_rtb = (ctx.model_dir / "RichTextBoxCustom.cs").read_text(encoding="utf-8", errors="replace")
+    if "TransfererDocumentEtranger" not in texte_rtb or "FreezableHelper.EstEtranger(document)" not in texte_rtb:
+        res.echec("RichTextBoxCustom.cs : transfert Document inter-thread absent")
+    texte_lb = (ctx.model_dir / "ListBoxCustom.cs").read_text(encoding="utf-8", errors="replace")
+    if "objetEtranger" not in texte_lb:
+        res.echec("ListBoxCustom.cs : branche item étranger du sélecteur gardé absente")
+    synth = 'DependencyProperty.Register(nameof(Ic), typeof(Media.ImageSource), typeof(X), new PropertyMetadata(null));'
+    m_synth = re.search(
+        r"DependencyProperty\.Register\(\s*nameof\((\w+)\),\s*typeof\((?:Media\.)?(Brush|ImageSource)\)",
+        synth)
+    if not m_synth or "FreezableHelper.Coercer" in synth:
+        res.echec("auto-test étape 11 : Media.ImageSource synthétique sans coercition non signalée")
+    else:
+        out("  auto-test étape 11 : Media.ImageSource sans coercition signalée (règle discriminante)")
+    out("  gardes DO non-Freezable : jetons, DP sensibles, conteneurs vérifiés")
 
 
 ETAPES = [

@@ -685,95 +685,606 @@ internal static class PinceauHelper
 /// AVANT que la valeur n'atteigne un callback, un template
 /// ou le rendu. Un Freezable gelé ou du thread courant
 /// passe tel quel (la mutation en place et les animations
-/// continuent de se refléter). Si les deux transferts
-/// échouent, l'original est conservé avec TraceWarning —
-/// le refus reste alors celui du cadre, jamais un crash
-/// nouveau inventé par la librairie.
+/// continuent de se refléter). Si le transfert échoue,
+/// la pose est REFUSÉE
+/// proprement (coercition UnsetValue : la valeur
+/// effective précédente est conservée) — l'original
+/// étranger ne doit JAMAIS atteindre le rendu
+/// (FUZZ-01, run CI 2026-12-07 : le repli XAML levait
+/// VerifyAccess via GetValue, l'original conservé
+/// levait EnsureConsistentDispatchers au rendu).
 /// </summary>
 internal static class FreezableHelper
 {
     internal static Freezable? Transfere(Freezable? valeur)
     {
         if (valeur == null) return valeur;
-        // Le Dispatcher se lit sans VerifyAccess ; IsFrozen,
-        // CanFreeze, GetAsFrozen et Clone, eux, lèvent
-        // VerifyAccess sur un Freezable d'un autre thread
-        // (THM-01, run 87032df : Transfere lisait IsFrozen
-        // AVANT le contrôle de thread et levait dans la
-        // coercition). Thread courant (ou aucun Dispatcher :
-        // Freezable gelé/partagé) : lecture directe sûre.
+        if (!EstEtranger(valeur)) return valeur;
+        return EssayerTransferer(valeur, 0, NouveauMemo(), out Freezable? transfere)
+            ? transfere
+            : null;
+    }
+
+    // Vrai si l'objet appartient à un autre Dispatcher
+    // que le thread courant. Un Freezable gelé a un
+    // Dispatcher null (partageable) : jamais étranger.
+    // Dispatcher se lit sans VerifyAccess.
+    internal static bool EstEtranger(System.Windows.Threading.DispatcherObject? valeur)
+    {
+        System.Windows.Threading.Dispatcher? proprietaire = valeur?.Dispatcher;
+        return proprietaire != null
+            && proprietaire != System.Windows.Threading.Dispatcher.CurrentDispatcher;
+    }
+
+    // Transfert d'un Freezable étranger vers le thread
+    // courant, en copie gelée (l'original n'est jamais
+    // gelé). Deux voies, dans l'ordre :
+    // 1. Marshal sur le thread propriétaire (gelé =
+    //    partageable tel quel ; sinon GetAsFrozen,
+    //    repli Clone+Freeze), délai borné 250 ms.
+    // 2. Instantané reconstruit sur le thread courant
+    //    (thread propriétaire mort ou qui ne pompe pas,
+    //    ex. threadpool) : valeurs locales relues sans
+    //    GetValue (qui lève VerifyAccess — la cause du
+    //    crash FUZZ-01 du run CI 2026-12-07 : l'ancien
+    //    repli XamlWriter.Save levait et l'original
+    //    atteignait le rendu).
+    // Échec des deux voies : false — l'appelant refuse
+    // la pose (UnsetValue), l'original ne passe jamais.
+    // Mémo source -> copie d'un transfert : un
+    // sous-Freezable partagé (même pinceau dans deux
+    // propriétés) réutilise sa copie au lieu d'échouer,
+    // et un cycle rend le refus propre. Cache inter-
+    // poses (ConditionalWeakTable) : un transfert par
+    // instantané ou un refus (thread propriétaire mort
+    // ou qui ne pompe pas) est stable — le reposer ne
+    // repaie pas le délai de marshal. Un transfert par
+    // marshal sur thread vivant n'est pas caché : si le
+    // consommateur mute l'original et le repose, la
+    // copie fraîche gagne.
+    private sealed class BoiteTransfert
+    {
+        internal bool Succes;
+        internal Freezable? Resultat;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Freezable, BoiteTransfert>
+        CacheTransferts = new();
+
+    private static Dictionary<Freezable, Freezable?> NouveauMemo() =>
+        new(ReferenceEqualityComparer.Instance);
+
+    private static bool EssayerTransferer(
+        Freezable valeur, int profondeur, Dictionary<Freezable, Freezable?> memo, out Freezable? transfere)
+    {
+        transfere = null;
+        if (profondeur > 8) return false;
+        if (memo.TryGetValue(valeur, out Freezable? deja))
+        {
+            transfere = deja;
+            return deja != null;
+        }
+        memo[valeur] = null; // cycle : refus propre
+        try
+        {
+            if (!EstEtranger(valeur))
+            {
+                transfere = valeur;
+                memo[valeur] = transfere;
+                return true;
+            }
+            if (profondeur == 0
+                && CacheTransferts.TryGetValue(valeur, out BoiteTransfert? boite))
+            {
+                transfere = boite.Resultat;
+                memo[valeur] = transfere;
+                return boite.Succes;
+            }
+            if (TransfererSurProprietaire(valeur) is Freezable gele)
+            {
+                transfere = gele;
+                memo[valeur] = transfere;
+                return true;
+            }
+            // Marshal impossible (thread mort ou qui ne
+            // pompe pas) : instantané ou refus, cachés.
+            Freezable? reconstruit = ReconstruireInstantane(valeur, profondeur, memo);
+            if (profondeur == 0)
+            {
+                CacheTransferts.AddOrUpdate(valeur, new BoiteTransfert
+                {
+                    Succes = reconstruit != null,
+                    Resultat = reconstruit,
+                });
+            }
+            if (reconstruit != null)
+            {
+                transfere = reconstruit;
+                memo[valeur] = transfere;
+                return true;
+            }
+        }
+        catch { /* refus propre ci-dessous */ }
+        System.Diagnostics.Trace.TraceWarning(
+            "FreezableHelper : Freezable inter-thread non transférable, pose refusée (valeur précédente conservée).");
+        return false;
+    }
+
+    private static Freezable? TransfererSurProprietaire(Freezable valeur)
+    {
+        System.Windows.Threading.Dispatcher? proprietaire = valeur.Dispatcher;
+        if (proprietaire == null
+            || proprietaire.HasShutdownStarted
+            || proprietaire.Thread is not { IsAlive: true })
+            return null;
+        try
+        {
+            var operation = proprietaire.BeginInvoke(new Func<Freezable?>(() =>
+            {
+                try
+                {
+                    if (valeur.IsFrozen) return valeur;
+                    if (valeur.CanFreeze) return valeur.GetAsFrozen();
+                    Freezable copie = valeur.Clone();
+                    if (copie.CanFreeze) copie.Freeze();
+                    return copie.IsFrozen ? copie : null;
+                }
+                catch { return null; }
+            }));
+            if (operation.Wait(TimeSpan.FromMilliseconds(250))
+                    == System.Windows.Threading.DispatcherOperationStatus.Completed
+                && operation.Result is Freezable transfere)
+                return transfere;
+            // Timeout : avorter pour que l'opération ne
+            // s'exécute pas plus tard sur un Dispatcher
+            // revenu à la vie et ne retienne pas le
+            // Freezable ; l'instantané prend le relais.
+            try { operation.Abort(); } catch { /* déjà terminée */ }
+        }
+        catch { /* instantané ci-dessous */ }
+        return null;
+    }
+
+    // Reconstruction d'un Freezable du cadre à partir de
+    // ses valeurs locales, sans GetValue (VerifyAccess).
+    // Limitée aux types du cadre (PresentationCore /
+    // PresentationFramework / WindowsBase) à constructeur
+    // sans paramètre : aucun code consommateur ne tourne
+    // sur le thread UI pendant la coercition. Toute
+    // valeur non transférable (expression, DO non
+    // Freezable, collection illisible, DP en lecture
+    // seule) fait échouer l'instantané entier : refus
+    // propre, jamais une copie partielle silencieuse.
+    private static Freezable? ReconstruireInstantane(
+        Freezable valeur, int profondeur, Dictionary<Freezable, Freezable?> memo)
+    {
+        Type type = valeur.GetType();
+        // État hors DP (P15) : StreamGeometry (données de
+        // flux) et BitmapImage (StreamSource) donneraient
+        // une copie vide silencieuse — refus, le marshal
+        // vivant reste la voie correcte.
+        if (type == typeof(Media.StreamGeometry)
+            || type == typeof(Media.Imaging.BitmapImage))
+            return null;
+        System.Reflection.Assembly asm = type.Assembly;
+        if (asm != typeof(Media.SolidColorBrush).Assembly
+            && asm != typeof(Controls.Control).Assembly
+            && asm != typeof(DependencyObject).Assembly)
+            return null;
+        if (type.GetConstructor(Type.EmptyTypes) == null) return null;
+        if (Activator.CreateInstance(type) is not Freezable copie) return null;
+
+        // Collections Freezable (GradientStopCollection,
+        // DoubleCollection…) : les items ne sont pas des
+        // valeurs locales DP. Énumération gardée : sur un
+        // thread étranger elle lève VerifyAccess — échec
+        // propre (refus), jamais une collection vide
+        // silencieuse à la place du contenu réel.
+        if (valeur is System.Collections.IList liste && copie is System.Collections.IList copieListe)
+        {
+            try
+            {
+                foreach (object? item in liste)
+                {
+                    if (!TransfererValeur(item, profondeur, memo, out object? itemTransfere))
+                        return null;
+                    copieListe.Add(itemTransfere);
+                }
+            }
+            catch { return null; }
+        }
+        else
+        {
+            List<(DependencyProperty Propriete, object? Valeur)> locales = LireValeursLocales(valeur);
+            foreach ((DependencyProperty propriete, object? valeurLocale) in locales)
+            {
+                if (propriete.ReadOnly) return null;
+                if (!TransfererValeur(valeurLocale, profondeur, memo, out object? transferee))
+                    return null;
+                try { copie.SetValue(propriete, transferee); }
+                catch { return null; }
+            }
+        }
+        try
+        {
+            if (copie.CanFreeze) copie.Freeze();
+            return copie.IsFrozen ? copie : null;
+        }
+        catch { return null; }
+    }
+
+    private static bool TransfererValeur(
+        object? valeur, int profondeur, Dictionary<Freezable, Freezable?> memo, out object? transferee)
+    {
+        transferee = null;
+        switch (valeur)
+        {
+            case null:
+                return true;
+            case Freezable freezable:
+                if (EssayerTransferer(freezable, profondeur + 1, memo, out Freezable? t))
+                {
+                    transferee = t;
+                    return true;
+                }
+                return false;
+            case Expression:
+            case DependencyObject:
+                // Expression (binding/animation) ou DO non
+                // Freezable : non transférable par
+                // instantané — refus propre.
+                return false;
+            case Array tableau:
+                var copieTableau = Array.CreateInstance(
+                    tableau.GetType().GetElementType()!, tableau.Length);
+                for (int i = 0; i < tableau.Length; i++)
+                {
+                    if (!TransfererValeur(tableau.GetValue(i), profondeur, memo, out object? element))
+                        return false;
+                    copieTableau.SetValue(element, i);
+                }
+                transferee = copieTableau;
+                return true;
+            default:
+                transferee = valeur;
+                return true;
+        }
+    }
+
+    // Valeurs locales d'un DependencyObject étranger,
+    // relues sans GetValue. Voie publique d'abord
+    // (GetLocalValueEnumerator) ; repli par réflexion
+    // sur le stockage des valeurs effectives si
+    // l'énumérateur refuse le thread étranger. Toute
+    // lecture impossible rend une liste marquée par une
+    // entrée Expression : l'instantané échoue proprement.
+    private static List<(DependencyProperty, object?)> LireValeursLocales(DependencyObject valeur)
+    {
+        var locales = new List<(DependencyProperty, object?)>();
+        try
+        {
+            LocalValueEnumerator enumerateur = valeur.GetLocalValueEnumerator();
+            while (enumerateur.MoveNext())
+            {
+                LocalValueEntry entree = enumerateur.Current;
+                locales.Add((entree.Property, entree.Value));
+            }
+            return locales;
+        }
+        catch { locales.Clear(); }
+        try
+        {
+            System.Reflection.FieldInfo? champ = typeof(DependencyObject).GetField(
+                "_effectiveValues",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (champ?.GetValue(valeur) is not Array entrees) throw new InvalidOperationException();
+            var parIndex = new Dictionary<int, DependencyProperty>();
+            for (Type? type = valeur.GetType(); type != null; type = type.BaseType)
+            {
+                foreach (System.Reflection.FieldInfo f in type.GetFields(
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Static))
+                {
+                    if (f.GetValue(null) is DependencyProperty dp
+                        && dp.GetType().GetProperty("GlobalIndex",
+                            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                            ?.GetValue(dp) is int indexGlobal)
+                        parIndex[indexGlobal] = dp;
+                }
+            }
+            foreach (object? entreeBrute in entrees)
+            {
+                if (entreeBrute == null) continue;
+                Type typeEntree = entreeBrute.GetType();
+                object? indexBrut = typeEntree.GetField("_propertyIndex",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    ?.GetValue(entreeBrute);
+                object? valeurBrute = typeEntree.GetField("_value",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    ?.GetValue(entreeBrute);
+                if (indexBrut == null || valeurBrute == null) continue;
+                if (valeurBrute == DependencyProperty.UnsetValue) continue;
+                if (valeurBrute.GetType().Name == "ModifiedValue") throw new InvalidOperationException();
+                int index = Convert.ToInt32(indexBrut);
+                if (!parIndex.TryGetValue(index, out DependencyProperty? propriete))
+                    throw new InvalidOperationException();
+                locales.Add((propriete, valeurBrute));
+            }
+            return locales;
+        }
+        catch
+        {
+            // Lecture impossible : entrée Expression =
+            // échec propre de l'instantané.
+            return new List<(DependencyProperty, object?)>
+            {
+                (UIElement.OpacityProperty, new System.Windows.Data.Binding()),
+            };
+        }
+    }
+
+    // Sérialisation XAML d'un DO non-Freezable (Style,
+    // template) sur son thread propriétaire, bornée.
+    // Le XAML est relu sur le thread courant : la copie
+    // appartient au thread UI. Tout échec (thread mort,
+    // threadpool qui ne pompe pas, objet non
+    // sérialisable — EventSetter, BasedOn par
+    // ressource…) rend null : refus propre.
+    private static string? SerialiserSurProprietaire(System.Windows.Threading.DispatcherObject valeur)
+    {
         System.Windows.Threading.Dispatcher? proprietaire = valeur.Dispatcher;
         if (proprietaire == null
             || proprietaire == System.Windows.Threading.Dispatcher.CurrentDispatcher)
         {
-            try { if (valeur.IsFrozen) return valeur; }
-            catch { /* lecture refusée : valeur rendue telle quelle */ }
-            return valeur;
+            try { return XamlWriter.Save(valeur); }
+            catch { return null; }
         }
-        // Thread étranger : transfert sur le thread
-        // propriétaire (gelé = partageable tel quel ;
-        // sinon copie gelée, l'original n'est jamais gelé).
-        // Délai borné : un Dispatcher de threadpool qui ne
-        // pompe pas ne doit pas bloquer le thread UI —
-        // repli documenté (original + TraceWarning, le
-        // rendu peut lever comme sur un contrôle natif).
         try
         {
             if (!proprietaire.HasShutdownStarted && proprietaire.Thread is { IsAlive: true })
             {
-                var operation = proprietaire.BeginInvoke(new Func<Freezable?>(() =>
+                var operation = proprietaire.BeginInvoke(new Func<string?>(() =>
                 {
-                    try
-                    {
-                        if (valeur.IsFrozen) return valeur;
-                        if (valeur.CanFreeze) return valeur.GetAsFrozen();
-                        Freezable copie = valeur.Clone();
-                        if (copie.CanFreeze) copie.Freeze();
-                        return copie.IsFrozen ? copie : null;
-                    }
+                    try { return XamlWriter.Save(valeur); }
                     catch { return null; }
                 }));
                 if (operation.Wait(TimeSpan.FromMilliseconds(250))
                         == System.Windows.Threading.DispatcherOperationStatus.Completed
-                    && operation.Result is Freezable transfere)
-                    return transfere;
-                // Timeout (FUZZ-01) : avorter l'opération pour
-                // qu'elle ne s'exécute pas plus tard sur un
-                // Dispatcher revenu à la vie et ne retienne pas
-                // le Freezable ; le repli XAML ci-dessous prend
-                // le relais, sans jamais lever.
+                    && operation.Result is string xaml)
+                    return xaml;
                 try { operation.Abort(); } catch { /* déjà terminée */ }
             }
         }
-        catch { /* repli ci-dessous */ }
-        // Repli aller-retour XAML (FUZZ-01, trace mentale
-        // 2026-12-06) : le thread propriétaire peut être
-        // MORT (pinceau créé sur un thread éphémère puis
-        // Join) — son Dispatcher ne pompera jamais et le
-        // transfert ci-dessus expire. La sérialisation XAML
-        // relit les valeurs du Freezable sans passer par
-        // les API qui lèvent VerifyAccess ; la copie
-        // reconstruite sur le thread courant est gelée.
-        // Si la sérialisation lève aussi (Freezable non
-        // sérialisable), repli final documenté.
-        try
-        {
-            string xaml = XamlWriter.Save(valeur);
-            if (XamlReader.Parse(xaml) is Freezable reconstruit)
-            {
-                if (reconstruit.CanFreeze) reconstruit.Freeze();
-                if (reconstruit.IsFrozen) return reconstruit;
-            }
-        }
-        catch { /* repli final ci-dessous */ }
-        System.Diagnostics.Trace.TraceWarning(
-            "FreezableHelper.Transfere : Freezable inter-thread non transférable, original conservé (le rendu peut lever).");
-        return valeur;
+        catch { /* refus propre */ }
+        return null;
     }
 
-    /// <summary>CoerceValueCallback partagé des DP Freezable.</summary>
-    internal static object? Coercer(DependencyObject d, object? baseValue) =>
-        baseValue is Freezable freezable ? Transfere(freezable) : baseValue;
+    private static object? TransfererParXaml(System.Windows.Threading.DispatcherObject valeur, Type typeAttendu)
+    {
+        string? xaml = SerialiserSurProprietaire(valeur);
+        if (xaml == null || xaml.Length > 1_000_000 || !XamlProfondeurSure(xaml)) return null;
+        try
+        {
+            object? parse = XamlReader.Parse(xaml);
+            return typeAttendu.IsInstanceOfType(parse) ? parse : null;
+        }
+        catch { return null; }
+    }
+
+    /// <summary>
+    /// Coercition des DP Style (FUZZ-01) : un Style
+    /// étranger stocké tel quel levait VerifyAccess au
+    /// retrait (DoStyleInvalidations sur l'ancien Style)
+    /// — crash au Dispatcher, pas un refus propre.
+    /// Transfert par XAML sur le thread propriétaire,
+    /// sinon refus (UnsetValue : Style précédent
+    /// conservé). Un Style du thread courant passe tel
+    /// quel.
+    /// </summary>
+    internal static object? CoercerStyle(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not Style style) return baseValue;
+        if (!EstEtranger(style))
+        {
+            if (StyleProfondSur(style)) return baseValue;
+            System.Diagnostics.Trace.TraceWarning(
+                "FreezableHelper : Style à BasedOn/ressource inter-thread refusé (Style précédent conservé).");
+            return DependencyProperty.UnsetValue;
+        }
+        if (TransfererParXaml(style, typeof(Style)) is Style copie
+            && (copie.TargetType == null || copie.TargetType.IsAssignableFrom(d.GetType())))
+            return copie;
+        System.Diagnostics.Trace.TraceWarning(
+            "FreezableHelper : Style inter-thread non transférable, pose refusée (Style précédent conservé).");
+        return DependencyProperty.UnsetValue;
+    }
+
+    /// <summary>
+    /// Coercition des DP template (DataTemplate,
+    /// ControlTemplate, ItemsPanelTemplate) : même
+    /// transfert XAML que Style, sinon refus propre —
+    /// un template étranger levait au premier
+    /// LoadContent pendant la mesure.
+    /// </summary>
+    internal static object? CoercerTemplate(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not FrameworkTemplate template) return baseValue;
+        if (!EstEtranger(template))
+        {
+            if (TemplateProfondSur(template)) return baseValue;
+            System.Diagnostics.Trace.TraceWarning(
+                "FreezableHelper : template à valeur de fabrique inter-thread refusé (template précédent conservé).");
+            return DependencyProperty.UnsetValue;
+        }
+        object? transfere = TransfererParXaml(template, template.GetType());
+        if (transfere != null) return transfere;
+        System.Diagnostics.Trace.TraceWarning(
+            "FreezableHelper : template inter-thread non transférable, pose refusée (template précédent conservé).");
+        return DependencyProperty.UnsetValue;
+    }
+
+    // Balayage profond d'un Style du thread courant
+    // (P11) : chaîne BasedOn (cap 64) et ressources
+    // (cap 512 noeuds) — un BasedOn étranger fait
+    // refuser le Style entier (un Save mixte lèverait
+    // de toute façon). Lectures seulement sur objets
+    // du thread courant : arrêt au premier étranger.
+    private static bool StyleProfondSur(Style style)
+    {
+        int profondeur = 0;
+        for (Style? courant = style; courant != null; courant = courant.BasedOn)
+        {
+            if (++profondeur > 64) return false;
+            if (EstEtranger(courant)) return false;
+            if (!RessourcesSures(courant.Resources, 512)) return false;
+        }
+        return true;
+    }
+
+    private static bool RessourcesSures(ResourceDictionary? dictionnaire, int cap)
+    {
+        if (dictionnaire == null) return true;
+        int compte = 0;
+        var pile = new Stack<ResourceDictionary>();
+        pile.Push(dictionnaire);
+        while (pile.Count > 0)
+        {
+            ResourceDictionary courant = pile.Pop();
+            // ResourceDictionary n'est pas un DispatcherObject :
+            // ce sont ses valeurs DO étrangères qui comptent.
+            foreach (object? valeur in courant.Values)
+            {
+                if (++compte > cap) return false;
+                if (valeur is System.Windows.Threading.DispatcherObject objet
+                    && EstEtranger(objet))
+                    return false;
+                if (valeur is Style styleValeur && !StyleProfondSur(styleValeur))
+                    return false;
+            }
+            foreach (ResourceDictionary fusionne in courant.MergedDictionaries)
+                pile.Push(fusionne);
+        }
+        return true;
+    }
+
+    // Balayage d'un template du thread courant (P12) :
+    // valeurs de fabrique étrangères (SetValue de
+    // FrameworkElementFactory ne passe par aucun
+    // EnsureConsistentDispatchers) et ressources.
+    // Arbre via FirstChild/NextSibling publics, valeurs
+    // via le champ interne _propertyValues (stable
+    // depuis .NET Framework ; introuvable = fail-open
+    // journalisé, le filet Windows discrimine).
+    private static bool TemplateProfondSur(FrameworkTemplate template)
+    {
+        if (!RessourcesSures(template.Resources, 512)) return false;
+        FrameworkElementFactory? racine = template.VisualTree;
+        if (racine == null) return true;
+        System.Reflection.FieldInfo? champValeurs = typeof(FrameworkElementFactory).GetField(
+            "_propertyValues",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        if (champValeurs == null)
+        {
+            System.Diagnostics.Trace.TraceWarning(
+                "FreezableHelper : _propertyValues introuvable, balayage template partiel.");
+            return true;
+        }
+        int noeuds = 0;
+        var pile = new Stack<(FrameworkElementFactory Fabrique, int Profondeur)>();
+        pile.Push((racine, 0));
+        while (pile.Count > 0)
+        {
+            (FrameworkElementFactory fabrique, int profondeur) = pile.Pop();
+            if (profondeur > 128 || ++noeuds > 4096) return false;
+            if (champValeurs.GetValue(fabrique) is System.Collections.IEnumerable valeurs)
+            {
+                foreach (object? valeurFabrique in valeurs)
+                {
+                    object? valeur = valeurFabrique?.GetType().GetField("Value",
+                        System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Public
+                        | System.Reflection.BindingFlags.Instance)?.GetValue(valeurFabrique);
+                    if (valeur is System.Windows.Threading.DispatcherObject objet
+                        && EstEtranger(objet))
+                        return false;
+                }
+            }
+            for (FrameworkElementFactory? enfant = fabrique.FirstChild;
+                 enfant != null; enfant = enfant.NextSibling)
+                pile.Push((enfant, profondeur + 1));
+        }
+        return true;
+    }
+
+    // Scan d'imbrication XAML avant Parse (P18) :
+    // profondeur bornée 256, sinon refus (un
+    // StackOverflow du parseur n'est pas rattrapable).
+    private static bool XamlProfondeurSure(string xaml)
+    {
+        try
+        {
+            using var lecteur = System.Xml.XmlReader.Create(
+                new System.IO.StringReader(xaml),
+                new System.Xml.XmlReaderSettings { DtdProcessing = System.Xml.DtdProcessing.Prohibit });
+            int profondeur = 0;
+            while (lecteur.Read())
+            {
+                if (lecteur.NodeType == System.Xml.XmlNodeType.Element && !lecteur.IsEmptyElement)
+                {
+                    if (++profondeur > 256) return false;
+                }
+                else if (lecteur.NodeType == System.Xml.XmlNodeType.EndElement)
+                {
+                    profondeur--;
+                }
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    /// <summary>
+    /// Coercition des sélecteurs (DataTemplateSelector,
+    /// StyleSelector) : un sélecteur étranger est appelé
+    /// pendant la mesure et ses lectures DP lèvent
+    /// VerifyAccess — refus propre (un comportement ne
+    /// se transfère pas).
+    /// </summary>
+    internal static object? CoercerSelecteur(DependencyObject d, object? baseValue) =>
+        CoercerSelecteurTemplate(d, baseValue);
+
+    /// <summary>
+    /// Coercition des DP de contenu (Content, Header,
+    /// ToolTip, contenus librairie) : un Freezable
+    /// étranger est transféré comme sur les DP
+    /// Freezable ; tout autre DO étranger (élément
+    /// visuel surtout) est refusé — l'ajout à l'arbre
+    /// visuel levait VerifyAccess au layout.
+    /// </summary>
+    internal static object? CoercerContenu(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is Freezable) return Coercer(d, baseValue);
+        if (baseValue is System.Windows.Threading.DispatcherObject objet && EstEtranger(objet))
+        {
+            System.Diagnostics.Trace.TraceWarning(
+                "FreezableHelper : contenu inter-thread refusé (contenu précédent conservé).");
+            return DependencyProperty.UnsetValue;
+        }
+        return baseValue;
+    }
+
+    /// <summary>
+    /// CoerceValueCallback partagé des DP Freezable :
+    /// transfert en copie gelée, ou refus propre
+    /// (UnsetValue) si le transfert échoue — l'original
+    /// étranger ne passe jamais (FUZZ-01).
+    /// </summary>
+    internal static object? Coercer(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not Freezable freezable || !EstEtranger(freezable)) return baseValue;
+        return EssayerTransferer(freezable, 0, NouveauMemo(), out Freezable? transfere)
+            ? transfere
+            : DependencyProperty.UnsetValue;
+    }
 
     /// <summary>
     /// Pose la coercition de transfert sur les DP Freezable
@@ -796,19 +1307,276 @@ internal static class FreezableHelper
         CoercerHeritee(UIElement.EffectProperty, type);
         CoercerHeritee(UIElement.RenderTransformProperty, type);
         CoercerHeritee(UIElement.ClipProperty, type);
+        CoercerHeritee(UIElement.CacheModeProperty, type);
+        CoercerHeritee(FrameworkElement.LayoutTransformProperty, type);
+        // DO non-Freezable (FUZZ-01) : Style, templates,
+        // sélecteurs et contenus étrangers sont
+        // transférés ou refusés à la pose, jamais
+        // stockés tels quels. Chaque coercition est
+        // gardée par le type propriétaire de la DP
+        // (CoercerHeriteeAvec) : un contrôle qui
+        // n'hérite pas de la DP n'est pas touché.
+        CoercerHeriteeAvec(FrameworkElement.StyleProperty, type, CoercerStyle);
+        CoercerHeriteeAvec(FrameworkElement.FocusVisualStyleProperty, type, CoercerStyle);
+        CoercerHeriteeAvec(FrameworkElement.DataContextProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(Controls.Control.TemplateProperty, type, CoercerTemplate);
+        CoercerHeriteeAvec(Controls.ContentControl.ContentProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(Controls.ContentControl.ContentTemplateProperty, type, CoercerTemplate);
+        CoercerHeriteeAvec(Controls.ContentControl.ContentTemplateSelectorProperty, type, CoercerSelecteurTemplate);
+        CoercerHeriteeAvec(Controls.HeaderedContentControl.HeaderProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(Controls.HeaderedContentControl.HeaderTemplateProperty, type, CoercerTemplate);
+        CoercerHeriteeAvec(Controls.HeaderedContentControl.HeaderTemplateSelectorProperty, type, CoercerSelecteurTemplate);
+        CoercerHeriteeAvec(Controls.HeaderedItemsControl.HeaderProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(Controls.HeaderedItemsControl.HeaderTemplateProperty, type, CoercerTemplate);
+        CoercerHeriteeAvec(Controls.HeaderedItemsControl.HeaderTemplateSelectorProperty, type, CoercerSelecteurTemplate);
+        CoercerHeriteeAvec(Controls.ItemsControl.ItemTemplateProperty, type, CoercerTemplate);
+        CoercerHeriteeAvec(Controls.ItemsControl.ItemTemplateSelectorProperty, type, CoercerSelecteurTemplate);
+        CoercerHeriteeAvec(Controls.ItemsControl.ItemsPanelProperty, type, CoercerTemplate);
+        CoercerHeriteeAvec(Controls.ItemsControl.ItemContainerStyleProperty, type, CoercerStyleConteneur);
+        CoercerHeriteeAvec(Controls.ItemsControl.ItemContainerStyleSelectorProperty, type, CoercerSelecteurStyle);
+        CoercerHeriteeAvec(FrameworkElement.ToolTipProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(FrameworkElement.ContextMenuProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(FrameworkElement.InputScopeProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(FrameworkElement.BindingGroupProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(Controls.ItemsControl.ItemBindingGroupProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(Controls.ItemsControl.ItemsSourceProperty, type, CoercerContenu);
+        CoercerHeriteeAvec(Controls.ItemsControl.GroupStyleSelectorProperty, type, CoercerGroupeSelecteur);
+        CoercerHeritee(Controls.Primitives.TextBoxBase.SelectionBrushProperty, type);
+        CoercerHeritee(Controls.Primitives.TextBoxBase.SelectionTextBrushProperty, type);
+        CoercerHeritee(Controls.Primitives.TextBoxBase.CaretBrushProperty, type);
+        CoercerHeritee(Controls.Slider.TicksProperty, type);
+        // Attachées (OwnerType étranger au type) : la
+        // coercion couvre aussi les valeurs héritées
+        // d'un ancêtre natif (TextElement.Background posé
+        // sur la Window atteint les TextBlock du
+        // template).
+        CoercerHeriteeAttachee(System.Windows.Documents.TextElement.BackgroundProperty, type, Coercer);
+        // TextDecorations : DP Inline/TextBlock non attachée,
+        // impossible à poser ou hériter sur nos contrôles
+        // (les TextBlock de template consommateur = parité native).
+        CoercerHeriteeAttachee(System.Windows.Documents.TextElement.TextEffectsProperty, type, Coercer);
+        CoercerHeriteeAttachee(Controls.Validation.ErrorTemplateProperty, type, CoercerTemplate);
+        CoercerHeriteeAttachee(Controls.Validation.ValidationAdornerSiteProperty, type, CoercerContenu);
+        CoercerHeriteeAttachee(Controls.ToolTipService.PlacementTargetProperty, type, CoercerContenu);
+        CoercerHeriteeAttachee(Controls.ContextMenuService.PlacementTargetProperty, type, CoercerContenu);
     }
 
-    private static void CoercerHeritee(DependencyProperty dp, Type type)
+    private static void CoercerHeriteeAttachee(
+        DependencyProperty dp, Type type, CoerceValueCallback coercion)
     {
-        if (dp.GetMetadata(type) is not FrameworkPropertyMetadata actuel) return;
+        PropertyMetadata actuel = dp.GetMetadata(type);
         CoerceValueCallback? existante = actuel.CoerceValueCallback;
-        dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
-            actuel.DefaultValue,
-            LireFlags(actuel),
-            actuel.PropertyChangedCallback,
-            (d, v) => Coercer(d, existante != null ? existante(d, v) : v),
-            actuel.IsAnimationProhibited,
-            actuel.DefaultUpdateSourceTrigger));
+        CoerceValueCallback composee =
+            (d, v) => coercion(d, existante != null ? existante(d, v) : v);
+        if (actuel is FrameworkPropertyMetadata cadre)
+        {
+            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+                cadre.DefaultValue, LireFlags(cadre), null, composee,
+                cadre.IsAnimationProhibited, cadre.DefaultUpdateSourceTrigger));
+        }
+        else
+        {
+            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+                actuel.DefaultValue, FrameworkPropertyMetadataOptions.None, null, composee));
+        }
+    }
+
+    /// <summary>
+    /// Coercition ItemContainerStyle (P13) : la cible
+    /// validée est le type du conteneur, pas celui du
+    /// contrôle.
+    /// </summary>
+    internal static object? CoercerStyleConteneur(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not Style style) return baseValue;
+        if (!EstEtranger(style))
+        {
+            if (StyleProfondSur(style)) return baseValue;
+            return DependencyProperty.UnsetValue;
+        }
+        if (TransfererParXaml(style, typeof(Style)) is Style copie
+            && (copie.TargetType == null
+                || copie.TargetType.IsAssignableFrom(TypeConteneur(d))))
+            return copie;
+        System.Diagnostics.Trace.TraceWarning(
+            "FreezableHelper : ItemContainerStyle inter-thread non transférable, pose refusée.");
+        return DependencyProperty.UnsetValue;
+    }
+
+    private static Type TypeConteneur(DependencyObject d) => d switch
+    {
+        Controls.TabControl => typeof(Controls.TabItem),
+        Controls.ListBox => typeof(Controls.ListBoxItem),
+        _ => typeof(FrameworkElement),
+    };
+
+    // Wrappers de sélecteurs (P10) : le retour d'un
+    // sélecteur consommateur (Style/template étranger)
+    // est transféré ou refusé (null = repli natif)
+    // avant que le natif ne l'applique. L'identité du
+    // sélecteur relu change (wrapper délégant) —
+    // déviation documentée, le sélecteur librairie
+    // gardé n'est jamais wrappé.
+    private sealed class SelecteurTemplateDelegant : DataTemplateSelector
+    {
+        private readonly DataTemplateSelector _interne;
+        internal SelecteurTemplateDelegant(DataTemplateSelector interne) => _interne = interne;
+        internal DataTemplateSelector Interne => _interne;
+        public override DataTemplate? SelectTemplate(object item, DependencyObject container)
+        {
+            DataTemplate? resultat;
+            try { resultat = _interne.SelectTemplate(item, container); }
+            catch { return null; }
+            if (resultat == null || !EstEtranger(resultat)) return resultat;
+            return TransfererParXaml(resultat, resultat.GetType()) as DataTemplate;
+        }
+    }
+
+    private sealed class SelecteurStyleDelegant : StyleSelector
+    {
+        private readonly StyleSelector _interne;
+        internal SelecteurStyleDelegant(StyleSelector interne) => _interne = interne;
+        internal StyleSelector Interne => _interne;
+        public override Style? SelectStyle(object item, DependencyObject container)
+        {
+            Style? resultat;
+            try { resultat = _interne.SelectStyle(item, container); }
+            catch { return null; }
+            if (resultat == null) return null;
+            if (!EstEtranger(resultat)) return StyleProfondSur(resultat) ? resultat : null;
+            return TransfererParXaml(resultat, typeof(Style)) as Style;
+        }
+    }
+
+    internal static object? CoercerSelecteurTemplate(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not DataTemplateSelector selecteur) return baseValue;
+        if (selecteur is SelecteurTemplateDelegant) return baseValue;
+        // DataTemplateSelector est un objet plain (pas de
+        // Dispatcher) : le wrapper attrape ses throws et
+        // assainit ses retours étrangers.
+        if (selecteur.GetType().Assembly == typeof(FreezableHelper).Assembly) return baseValue;
+        return new SelecteurTemplateDelegant(selecteur);
+    }
+
+    internal static object? CoercerSelecteurStyle(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not StyleSelector selecteur) return baseValue;
+        if (selecteur is SelecteurStyleDelegant) return baseValue;
+        return new SelecteurStyleDelegant(selecteur);
+    }
+
+    // GroupStyleSelector (délégué) + assainissement du
+    // GroupStyle retourné (P10).
+    internal static object? CoercerGroupeSelecteur(DependencyObject d, object? baseValue)
+    {
+        if (baseValue is not GroupStyleSelector selecteur) return baseValue;
+        GroupStyleSelector delegue = (groupe, niveau) =>
+        {
+            GroupStyle? styleGroupe;
+            try { styleGroupe = selecteur(groupe, niveau); }
+            catch { return null; }
+            return styleGroupe == null ? null : SanitisierStyleGroupe(styleGroupe);
+        };
+        return delegue;
+    }
+
+    internal static GroupStyle SanitisierStyleGroupe(GroupStyle styleGroupe)
+    {
+        try
+        {
+            if (styleGroupe.ContainerStyle is Style styleConteneur)
+            {
+                styleGroupe.ContainerStyle = EstEtranger(styleConteneur)
+                    ? TransfererParXaml(styleConteneur, typeof(Style)) as Style
+                    : (StyleProfondSur(styleConteneur) ? styleConteneur : null);
+            }
+            if (styleGroupe.ContainerStyleSelector is StyleSelector selecteurStyle
+                && selecteurStyle is not SelecteurStyleDelegant)
+            {
+                styleGroupe.ContainerStyleSelector = new SelecteurStyleDelegant(selecteurStyle);
+            }
+            if (styleGroupe.HeaderTemplate is DataTemplate modeleEntete)
+            {
+                styleGroupe.HeaderTemplate = EstEtranger(modeleEntete)
+                    ? TransfererParXaml(modeleEntete, modeleEntete.GetType()) as DataTemplate
+                    : (TemplateProfondSur(modeleEntete) ? modeleEntete : null);
+            }
+            if (styleGroupe.Panel is ItemsPanelTemplate panneau)
+            {
+                styleGroupe.Panel = EstEtranger(panneau)
+                    ? TransfererParXaml(panneau, panneau.GetType()) as ItemsPanelTemplate
+                    : (TemplateProfondSur(panneau) ? panneau : null);
+            }
+        }
+        catch { /* assainissement au mieux, jamais de throw en coercition */ }
+        return styleGroupe;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Controls.ItemsControl, object>
+        GroupesSanitises = new();
+
+    /// <summary>
+    /// Assainit la collection GroupStyle d'un contrôle
+    /// (P10) : passe initiale + abonnement
+    /// CollectionChanged, une seule fois par contrôle.
+    /// À appeler du constructeur des contrôles
+    /// ItemsControl librairie.
+    /// </summary>
+    internal static void SanitisierGroupes(Controls.ItemsControl controle)
+    {
+        if (GroupesSanitises.TryGetValue(controle, out _)) return;
+        GroupesSanitises.Add(controle, new object());
+        try
+        {
+            foreach (GroupStyle styleGroupe in controle.GroupStyle)
+                SanitisierStyleGroupe(styleGroupe);
+            controle.GroupStyle.CollectionChanged += (_, e) =>
+            {
+                if (e.NewItems == null) return;
+                foreach (object? item in e.NewItems)
+                    if (item is GroupStyle ajoute) SanitisierStyleGroupe(ajoute);
+            };
+        }
+        catch { /* jamais de throw à la construction */ }
+    }
+
+    private static void CoercerHeritee(DependencyProperty dp, Type type) =>
+        CoercerHeriteeAvec(dp, type, Coercer);
+
+    private static void CoercerHeriteeAvec(
+        DependencyProperty dp, Type type, CoerceValueCallback coercion)
+    {
+        if (!dp.OwnerType.IsAssignableFrom(type)) return;
+        PropertyMetadata actuel = dp.GetMetadata(type);
+        CoerceValueCallback? existante = actuel.CoerceValueCallback;
+        CoerceValueCallback composee =
+            (d, v) => coercion(d, existante != null ? existante(d, v) : v);
+        // PropertyChangedCallback null : PropertyMetadata.Merge
+        // combine le callback de base avec le nouveau —
+        // repasser le callback effectif le dupliquerait
+        // (OnStyleChanged/OnContentChanged invoqués deux
+        // fois). Merge conserve la base, la coercition
+        // composée s'ajoute (même patron que
+        // Securite.Remplacer).
+        if (actuel is FrameworkPropertyMetadata cadre)
+        {
+            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+                cadre.DefaultValue,
+                LireFlags(cadre),
+                null,
+                composee,
+                cadre.IsAnimationProhibited,
+                cadre.DefaultUpdateSourceTrigger));
+        }
+        else
+        {
+            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+                actuel.DefaultValue,
+                FrameworkPropertyMetadataOptions.None,
+                null,
+                composee));
+        }
     }
 
     // FrameworkPropertyMetadata.Flags n'est pas public : les
