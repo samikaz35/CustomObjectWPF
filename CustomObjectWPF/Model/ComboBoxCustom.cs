@@ -1404,7 +1404,6 @@ public class ComboBoxCustom : Control
     /// <summary>ComboBoxCustom().</summary>
     public ComboBoxCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Mêmes défauts classiques que les autres champs (fond blanc,
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.
@@ -1904,6 +1903,7 @@ public class ComboBoxCustom : Control
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == AutomationProperties.NameProperty
             || e.Property == LanguageProperty)

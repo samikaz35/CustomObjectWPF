@@ -1526,7 +1526,6 @@ public class SearchBoxCustom : Controls.TextBox
     /// <summary>SearchBoxCustom().</summary>
     public SearchBoxCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Mêmes défauts classiques que les mots de passe (fond blanc,
         // bordure grise, taille de base) : un TextBox n'a pas de
         // Background/BorderBrush par défaut quand on remplace son
@@ -2182,6 +2181,7 @@ public class SearchBoxCustom : Controls.TextBox
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) NommerBoutonsUIA();
         if (e.Property == IsEnabledProperty)

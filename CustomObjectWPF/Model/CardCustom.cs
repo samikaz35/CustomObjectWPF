@@ -428,7 +428,6 @@ public class CardCustom : ContentControl
     /// <summary>CardCustom().</summary>
     public CardCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Fond blanc par défaut : sans ça, la carte était
         // transparente (elle prenait la couleur du fond
         // derrière). Posé avec SetCurrentValue : un Style ou
@@ -451,6 +450,13 @@ public class CardCustom : ContentControl
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     #endregion
 

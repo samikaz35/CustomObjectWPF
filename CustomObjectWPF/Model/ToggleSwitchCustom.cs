@@ -489,7 +489,6 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>ToggleSwitchCustom().</summary>
     public ToggleSwitchCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Le libellé à côté de la piste suit le thème, comme
         // CheckBoxCustom (v54, lot G). L'ancien commentaire disait
         // « le contrôle hérite celui de son parent » : c'est faux
@@ -706,6 +705,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
 
         // Bordure de piste changée : la zone de contenu change,

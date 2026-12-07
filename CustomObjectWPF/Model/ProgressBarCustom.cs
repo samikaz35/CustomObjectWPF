@@ -788,7 +788,6 @@ public class ProgressBarCustom : Control
     /// <summary>ProgressBarCustom().</summary>
     public ProgressBarCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Fond blanc par défaut (cohérence avec les autres contrôles).
         // Le fond n'est pas visible (la piste le recouvre), mais il
         // garde le contrôle cohérent dans un Style sombre.
@@ -805,6 +804,13 @@ public class ProgressBarCustom : Control
         SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     #endregion
 

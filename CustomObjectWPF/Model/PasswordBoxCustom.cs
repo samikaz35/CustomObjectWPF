@@ -607,7 +607,6 @@ public class PasswordBoxCustom : Control
     /// <summary>PasswordBoxCustom().</summary>
     public PasswordBoxCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Le wrapper est l'arrêt Tab (le champ interne porte
         // KeyboardNavigation.IsTabStop=False dans le template) et
         // OnGotFocus transfère au champ interne : une seule
@@ -644,6 +643,13 @@ public class PasswordBoxCustom : Control
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     #endregion
 

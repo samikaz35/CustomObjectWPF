@@ -714,7 +714,6 @@ public class ButtonCustom : Controls.Button
     /// <summary>ButtonCustom().</summary>
     public ButtonCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // FIX (2026-11-07) : défauts posés avec SetCurrentValue, pas avec
         // une affectation directe. Une affectation (Background = ...) crée
         // une VALEUR LOCALE, qui a priorité sur les setters d'un Style
@@ -979,6 +978,7 @@ public class ButtonCustom : Controls.Button
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == PaddingProperty
             || e.Property == BorderThicknessProperty

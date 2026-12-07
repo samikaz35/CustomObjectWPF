@@ -616,7 +616,6 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// <summary>ScrollViewerCustom().</summary>
     public ScrollViewerCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Pas de Background imposé ici : une enveloppe de défilement
         // ne doit pas peindre un rectangle blanc sur une fenêtre
         // sombre (RA5.2) — le fond vient du conteneur ou de
@@ -633,6 +632,13 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         AddHandler(UIElement.PreviewMouseWheelEvent,
             new MouseWheelEventHandler(ScrollViewer_PreviewMouseWheel), true);
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()

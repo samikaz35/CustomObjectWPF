@@ -368,7 +368,6 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>CheckBoxCustom().</summary>
     public CheckBoxCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // V1 (v53) : le libellé suit le thème (blanc en sombre, noir
         // en clair). Cause trouvée : le style implicite WPF du CheckBox
         // pose Foreground = ControlTextBrush (noir) par un Setter, et
@@ -402,6 +401,13 @@ public class CheckBoxCustom : Controls.CheckBox
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon();
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     #endregion
 

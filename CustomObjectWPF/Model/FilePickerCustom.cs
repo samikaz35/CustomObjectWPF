@@ -946,7 +946,6 @@ public class FilePickerCustom : Control
     /// <summary>FilePickerCustom().</summary>
     public FilePickerCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Défauts neutres posés avec SetCurrentValue (RA5.3) : un
         // Style qui définit Background ou BorderBrush reprend le
         // dessus normalement. Taille de base 200 x 32 (RA5.7),
@@ -1291,6 +1290,7 @@ public class FilePickerCustom : Control
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) RefreshLangueUi();
     }

@@ -607,7 +607,6 @@ public class SliderCustom : Slider
     /// <summary>SliderCustom().</summary>
     public SliderCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Texte noir par défaut (cohérence avec les autres contrôles :
         // SetValue, pas SetCurrentValue — l'héritage l'écrase).
         SetValue(ForegroundProperty, Media.Brushes.Black);
@@ -679,6 +678,7 @@ public class SliderCustom : Slider
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
 
         // Le layout dépend de l'orientation : le trigger du

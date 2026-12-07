@@ -865,7 +865,6 @@ public class SegmentedControlCustom : Control
     /// <summary>SegmentedControlCustom().</summary>
     public SegmentedControlCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Clavier : le contrôle doit pouvoir prendre le focus pour que
         // les flèches marchent après un clic (le clic donne aussi le
         // focus, voir le handler). Assignation directe : c'est un
@@ -1702,6 +1701,7 @@ public class SegmentedControlCustom : Control
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == FontSizeProperty || e.Property == PaddingProperty
             || e.Property == BorderBrushProperty || e.Property == BorderThicknessProperty)

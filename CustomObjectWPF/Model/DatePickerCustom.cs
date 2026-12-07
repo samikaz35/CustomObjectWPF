@@ -802,7 +802,6 @@ public class DatePickerCustom : Control
     /// <summary>DatePickerCustom().</summary>
     public DatePickerCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Mêmes défauts classiques que les autres champs (fond blanc,
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.
@@ -1410,6 +1409,7 @@ public class DatePickerCustom : Control
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) NommerBoutonCalendrierUIA();
         // Se désactiver calendrier ouvert le referme

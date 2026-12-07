@@ -1524,29 +1524,26 @@ internal static class FreezableHelper
     /// Sans elle, Background=« pinceau d'arrière-plan »
     /// plantait au rendu comme sur un contrôle natif.
     /// </summary>
-    // FUZZ-01 itération 6 (run CI 8) : filet par
-    // instance, indépendant des métadonnées. Le run 8
-    // relit le CoerceValueCallback Background null
-    // avant création, après création et après pose
-    // (Coerced=False, original étranger effectif) et
-    // le PropertyChangedCallback composé de
-    // l'itération 5 n'a pas intercepté la pose
-    // SetValue du scénario, alors que le balayage
-    // famille relit 0 coercition absente : ni la
-    // coercition ni le PC des métadonnées héritées ne
-    // voient la pose. Le filet branche, dans le
-    // constructeur de chaque contrôle, un handler
-    // statique DependencyPropertyDescriptor.AddValueChanged
-    // sur chaque DP héritée sensible : il reçoit
-    // chaque changement effectif (quelle que soit la
-    // métadonnée effective) et re-pose en synchrone
-    // la valeur transférée ou refusée sûre avant
-    // layout et rendu. Terminaison : la re-pose
-    // d'une valeur gelée/cohérente/sûre redonne la
-    // même référence. Handler statique (aucune
-    // capture, aucun cycle de référence).
-    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, object>
-        _transfertBranche = new();
+    // FUZZ-01 itération 7b : filet par instance via
+    // OnPropertyChanged (remplace AddValueChanged de
+    // l'itération 6 — fuite VIE-01 plateau 1650/1650
+    // au run CI 9 : le tracker du descripteur retient
+    // l'instance sans RemoveValueChanged). Chaque
+    // contrôle surcharge OnPropertyChanged et appelle
+    // TransfertHeriteSurChangement : aucun abonnement,
+    // aucune rétention. Le transfert re-pose en
+    // synchrone, pendant le changement et avant
+    // layout/rendu, la valeur transférée ou refusée
+    // sûre. Borne d'oscillation : si un binding
+    // re-pose la même référence étrangère après
+    // transfert (réévaluation DataBind), après 3
+    // re-poses la valeur transférée est posée par
+    // SetValue (binding rompu, déviation documentée :
+    // une source étrangère ne peut pas être honorée,
+    // le natif crasherait au rendu) — la famine de la
+    // pompe Background par oscillation est fermée.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DependencyObject, Dictionary<DependencyProperty, (object Reference, int Compte)>>
+        _reposesHeritees = new();
 
     private static readonly (DependencyProperty Dp, CoerceValueCallback Coercion)[] _dpsTransfertHerite =
     {
@@ -1590,28 +1587,30 @@ internal static class FreezableHelper
         (Controls.Validation.ValidationAdornerSiteProperty, CoercerContenu),
     };
 
-    internal static void BrancherTransfertHerite(DependencyObject instance)
+    internal static void TransfertHeriteSurChangement(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (_transfertBranche.TryGetValue(instance, out _)) return;
-        _transfertBranche.Add(instance, new object());
-        Type type = instance.GetType();
         foreach ((DependencyProperty dp, CoerceValueCallback coercion) in _dpsTransfertHerite)
         {
-            if (!dp.OwnerType.IsAssignableFrom(type)) continue;
-            // Fermeture sur (dp, coercion) seulement —
-            // jamais sur l'instance : aucun cycle de
-            // référence. AddValueChanged ne transporte
-            // pas la DP changée : la valeur effective
-            // courante est relue par GetValue.
-            System.ComponentModel.DependencyPropertyDescriptor.FromProperty(dp, type)
-                ?.AddValueChanged(instance, (sender, _) =>
-                {
-                    if (sender is not DependencyObject d) return;
-                    object? courant = d.GetValue(dp);
-                    object? resultat = RefusSur(dp, coercion(d, courant), d);
-                    if (!ReferenceEquals(resultat, courant))
-                        d.SetCurrentValue(dp, resultat);
-                });
+            if (dp != e.Property) continue;
+            object? resultat = RefusSur(dp, coercion(d, e.NewValue), d);
+            if (ReferenceEquals(resultat, e.NewValue)) return;
+            var compteurs = _reposesHeritees.GetOrCreateValue(d);
+            int compte = 1;
+            if (e.NewValue != null
+                && compteurs.TryGetValue(dp, out (object Reference, int Compte) precedent)
+                && ReferenceEquals(precedent.Reference, e.NewValue))
+                compte = precedent.Compte + 1;
+            if (e.NewValue != null)
+                compteurs[dp] = (e.NewValue, compte);
+            if (compte > 3)
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    $"FreezableHelper : oscillation de transfert hérité sur {dp.Name} ({compte} re-poses de la même référence étrangère) — valeur transférée posée par SetValue, binding rompu.");
+                d.SetValue(dp, resultat);
+            }
+            else
+                d.SetCurrentValue(dp, resultat);
+            return;
         }
     }
 

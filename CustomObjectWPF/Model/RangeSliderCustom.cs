@@ -1036,7 +1036,6 @@ public class RangeSliderCustom : Control
     /// <summary>RangeSliderCustom().</summary>
     public RangeSliderCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Le contrôle doit pouvoir prendre le focus pour que les
         // flèches marchent après un clic (le clic focalise la
         // pastille déplacée, voir le handler). Assignation
@@ -1393,6 +1392,7 @@ public class RangeSliderCustom : Control
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
 
         // Le layout dépend de l'orientation : le trigger du

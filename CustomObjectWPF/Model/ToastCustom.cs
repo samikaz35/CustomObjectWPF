@@ -940,7 +940,6 @@ public class ToastCustom : Control
     /// <summary>ToastCustom().</summary>
     public ToastCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Template (v59, lot 5C) : plus rien à poser ici — le
         // style par défaut XAML (ToastCustom.xaml, via
         // DefaultStyleKey) porte le template. Il ne pose aucun
@@ -1125,6 +1124,7 @@ public class ToastCustom : Control
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (_applicationTypeEnCours) return;
 

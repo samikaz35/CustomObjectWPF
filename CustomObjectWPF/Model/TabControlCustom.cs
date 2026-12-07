@@ -1142,7 +1142,6 @@ public class TabControlCustom : Controls.TabControl
     /// <summary>TabControlCustom().</summary>
     public TabControlCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         FreezableHelper.SanitisierGroupes(this);
         // Handlers natifs de génération/devise remplacés
         // par les répliques gardées (FUZZ-03, T2).
@@ -1183,6 +1182,13 @@ public class TabControlCustom : Controls.TabControl
         // RefreshTabPosition).
         TabStripPlacement = Dock.Top;
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()

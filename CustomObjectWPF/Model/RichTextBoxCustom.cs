@@ -1753,7 +1753,6 @@ public class RichTextBoxCustom : Control
     /// <summary>RichTextBoxCustom().</summary>
     public RichTextBoxCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Le champ interne est l'arrêt Tab (pas le wrapper) : une
         // seule tabulation pour entrer dans le champ, comme un
         // RichTextBox normal. (Affectation directe : c'est du
@@ -5986,6 +5985,7 @@ public class RichTextBoxCustom : Control
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty)
         {

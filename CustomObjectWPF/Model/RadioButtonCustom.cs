@@ -443,7 +443,6 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>RadioButtonCustom().</summary>
     public RadioButtonCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // V1 (v54, rapport v52 B6) : le libellé suit le thème (blanc
         // en sombre, noir en clair) — même correctif que
         // CheckBoxCustom (v53). Cause : le style implicite WPF du
@@ -480,6 +479,13 @@ public class RadioButtonCustom : Controls.RadioButton
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon();
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     #endregion
 

@@ -964,7 +964,6 @@ public class ListBoxCustom : Controls.ListBox
     /// <summary>ListBoxCustom().</summary>
     public ListBoxCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         FreezableHelper.SanitisierGroupes(this);
         // Handlers natifs de génération/devise remplacés
         // par les répliques gardées (FUZZ-03, T2).
@@ -4414,6 +4413,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         if (e.Property == ContentProperty
             || e.Property == ContentTemplateProperty
             || e.Property == ContentTemplateSelectorProperty

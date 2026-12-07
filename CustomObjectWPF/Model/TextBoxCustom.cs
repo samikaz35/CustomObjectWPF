@@ -705,7 +705,6 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>TextBoxCustom().</summary>
     public TextBoxCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Défauts neutres posés avec SetCurrentValue (pas d'affectation
         // directe) : un Style qui définit Padding ou
         // VerticalContentAlignment reprend le dessus normalement.
@@ -1237,6 +1236,7 @@ public class TextBoxCustom : Controls.TextBox
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty) NommerBoutonEffacerUIA();
         if (e.Property == IsReadOnlyProperty) RefreshClearButton();

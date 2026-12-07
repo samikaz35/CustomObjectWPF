@@ -565,7 +565,6 @@ public class DividerCustom : Separator
     /// <summary>DividerCustom().</summary>
     public DividerCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Background = le fond de la pastille de texte (RA5.3 +
         // RA5.7) : blanc par défaut, comme le reste de la librairie.
         // SetCurrentValue (pas d'assignation directe) : un Style
@@ -676,6 +675,7 @@ public class DividerCustom : Separator
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == ForegroundProperty
             || e.Property == BackgroundProperty

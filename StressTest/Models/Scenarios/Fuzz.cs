@@ -940,16 +940,26 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             {
                 System.Windows.Data.BindingOperations.SetBinding(carte, Control.BackgroundProperty,
                     new System.Windows.Data.Binding("Pinceau") { Source = sourcePinceau });
+                // Run CI 11 : SetBinding rend la main sans
+                // lever — la création de DependencySource
+                // est différée à l'activation du binding
+                // (pompe/layout), où l'ArgumentException
+                // lève dans le moteur de binding, avant
+                // la DP cible (parité native). La garde
+                // couvre donc SetBinding + pompe + layout.
+                await ctx.PomperAsync();
+                string? fl7a = FuzzAide.Layout(carte, "CardCustom layout après binding pinceau composé mort");
+                if (fl7a != null) fautes.Add(fl7a);
+                await ctx.PomperAsync();
             }
             catch (ArgumentException) { refusDependencySource = true; }
-            ctx.Journal($"FUZZ-01 diag DependencySource : refus synchrone au SetBinding={refusDependencySource}");
-            await ctx.PomperAsync();
-            ctx.Journal($"FUZZ-01 diag Background binding dégradé mort : {FuzzAide.DiagPinceau(carte.Background, sourcePinceau.Pinceau)}");
-            if (carte.Background == null || ReferenceEquals(carte.Background, sourcePinceau.Pinceau) || !carte.Background.IsFrozen)
-                fautes.Add("Binding pinceau composé mort : copie gelée ou précédente gelée attendue (DependencySource inter-thread lèvera)");
-            string? fl7 = FuzzAide.Layout(carte, "CardCustom layout après binding pinceau composé mort");
-            if (fl7 != null) fautes.Add(fl7);
-            await ctx.PomperAsync();
+            ctx.Journal($"FUZZ-01 diag DependencySource : refus documenté (SetBinding ou activation)={refusDependencySource}");
+            if (!refusDependencySource)
+            {
+                ctx.Journal($"FUZZ-01 diag Background binding dégradé mort : {FuzzAide.DiagPinceau(carte.Background, sourcePinceau.Pinceau)}");
+                if (carte.Background == null || ReferenceEquals(carte.Background, sourcePinceau.Pinceau) || !carte.Background.IsFrozen)
+                    fautes.Add("Binding pinceau composé mort : copie gelée ou précédente gelée attendue (DependencySource inter-thread lèvera)");
+            }
             System.Windows.Data.BindingOperations.ClearBinding(carte, Control.BackgroundProperty);
             carte.Background = null;
             await ctx.PomperAsync();

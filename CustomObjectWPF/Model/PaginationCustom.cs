@@ -716,7 +716,6 @@ public class PaginationCustom : Control
     /// <summary>PaginationCustom().</summary>
     public PaginationCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Défauts posés comme ButtonCustom (RA5.1 / RA5.4 / RA5.7) :
         // fond blanc + texte noir, bordure #FFABADB3, épaisseur 1.
         // Background en SetCurrentValue (pas hérité, un Style peut
@@ -1035,6 +1034,7 @@ public class PaginationCustom : Control
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         // Background / Foreground aussi : les boutons non
         // sélectionnés retombent dessus quand PageButtonBackground /

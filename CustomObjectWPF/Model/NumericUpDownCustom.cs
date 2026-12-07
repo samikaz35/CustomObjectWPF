@@ -721,7 +721,6 @@ public class NumericUpDownCustom : Control
     /// <summary>NumericUpDownCustom().</summary>
     public NumericUpDownCustom()
     {
-        FreezableHelper.BrancherTransfertHerite(this);
         // Mêmes défauts classiques que les mots de passe (fond blanc,
         // bordure grise, taille de base). Posés avec SetCurrentValue :
         // un Style ou une valeur en XAML reprend le dessus normalement.
@@ -1013,6 +1012,7 @@ public class NumericUpDownCustom : Control
     /// <summary>OnPropertyChanged().</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == LanguageProperty)
         {
