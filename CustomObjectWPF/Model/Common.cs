@@ -1687,31 +1687,23 @@ internal static class FreezableHelper
         CoerceValueCallback? existante = actuel.CoerceValueCallback;
         CoerceValueCallback composee =
             (d, v) => RefusSur(dp, coercion(d, existante != null ? existante(d, v) : v), d);
-        // FUZZ-01 itération 5 (run CI 7) : filet
-        // PropertyChangedCallback composé — le callback
-        // de coercition des métadonnées Background est
-        // relu null à la pose (Coerced=False) malgré
-        // l'installation AddOwner ; le PC composé
-        // re-pose la valeur transférée/refusée en
-        // synchrone pendant SetValue, avant layout et
-        // rendu. Merge combine le PC de base avec le
-        // nouveau (Delegate.Combine) : le composé ne
-        // rappelle pas la base. Terminaison : la
-        // re-pose d'une valeur gelée/cohérente/sûre
-        // redonne la même référence, aucun transfert.
-        PropertyChangedCallback pcComposee = (d, e) =>
-        {
-            object? resultat = RefusSur(dp,
-                coercion(d, existante != null ? existante(d, e.NewValue) : e.NewValue), d);
-            if (!ReferenceEquals(resultat, e.NewValue))
-                d.SetCurrentValue(dp, resultat);
-        };
+        // PropertyChangedCallback null : Merge combine
+        // le callback de base avec le nouveau — repasser
+        // le callback effectif le dupliquerait. Le filet
+        // PC composé de l'itération 5 est retiré
+        // (itération 7a, runs CI 8/9 : A/B propre — run 7
+        // sans filet PC = 0 GEL, runs 8/9 avec = GELs par
+        // famine de la pompe Background ; posé par le
+        // même canal métadonnées que la coercition
+        // absente, il n'interceptait rien et sa re-pose
+        // synchrone affamait le layout). Le transfert
+        // hérité vit dans le filet par instance.
         FrameworkPropertyMetadata nouvelles = actuel is FrameworkPropertyMetadata cadre
             ? new FrameworkPropertyMetadata(
-                cadre.DefaultValue, LireFlags(cadre), pcComposee, composee,
+                cadre.DefaultValue, LireFlags(cadre), null, composee,
                 cadre.IsAnimationProhibited, cadre.DefaultUpdateSourceTrigger)
             : new FrameworkPropertyMetadata(
-                actuel.DefaultValue, FrameworkPropertyMetadataOptions.None, pcComposee, composee);
+                actuel.DefaultValue, FrameworkPropertyMetadataOptions.None, null, composee);
         try { dp.AddOwner(type, nouvelles); }
         catch { dp.OverrideMetadata(type, nouvelles); }
     }
@@ -1896,46 +1888,30 @@ internal static class FreezableHelper
         CoerceValueCallback? existante = actuel.CoerceValueCallback;
         CoerceValueCallback composee =
             (d, v) => RefusSur(dp, coercion(d, existante != null ? existante(d, v) : v), d);
-        // FUZZ-01 itération 5 (run CI 7) : filet
-        // PropertyChangedCallback composé en plus de la
-        // coercition composée. Le run 7 relit le
-        // CoerceValueCallback des métadonnées Background
-        // null à la pose (GetValueSource Coerced=False,
-        // original étranger effectif) malgré
-        // l'installation AddOwner de l'itération 4, alors
-        // que le balayage famille relit des callbacks
-        // présents : le PC composé ferme la face quel
-        // que soit le maillon métadonnées — il re-pose
-        // en synchrone, pendant SetValue et avant layout
-        // et rendu, la valeur transférée ou refusée
-        // sûre. Merge combine le PC de base avec le
-        // nouveau (Delegate.Combine : OnStyleChanged/
-        // OnContentChanged restent invoqués une fois par
-        // la base combinée) : le composé ne rappelle pas
-        // la base. Terminaison : la re-pose d'une
-        // valeur gelée/cohérente/sûre redonne la même
-        // référence, aucun transfert en boucle. Si la
-        // coercition composée a déjà transféré, le PC
-        // voit la copie et ne fait rien.
-        PropertyChangedCallback pcComposee = (d, e) =>
-        {
-            object? resultat = RefusSur(dp,
-                coercion(d, existante != null ? existante(d, e.NewValue) : e.NewValue), d);
-            if (!ReferenceEquals(resultat, e.NewValue))
-                d.SetCurrentValue(dp, resultat);
-        };
+        // PropertyChangedCallback null (itération 7a) :
+        // le filet PC composé de l'itération 5 est
+        // retiré — A/B propre runs 7/8/9 (sans = 0 GEL,
+        // avec = famine de la pompe Background par
+        // re-pose synchrone dans le layout), et posé par
+        // le même canal métadonnées que la coercition
+        // absente il n'interceptait rien. Merge combine
+        // le PC de base avec le nouveau : repasser le
+        // callback effectif le dupliquerait
+        // (OnStyleChanged/OnContentChanged deux fois).
+        // Le transfert hérité vit dans le filet par
+        // instance.
         FrameworkPropertyMetadata nouvelles = actuel is FrameworkPropertyMetadata cadre
             ? new FrameworkPropertyMetadata(
                 cadre.DefaultValue,
                 LireFlags(cadre),
-                pcComposee,
+                null,
                 composee,
                 cadre.IsAnimationProhibited,
                 cadre.DefaultUpdateSourceTrigger)
             : new FrameworkPropertyMetadata(
                 actuel.DefaultValue,
                 FrameworkPropertyMetadataOptions.None,
-                pcComposee,
+                null,
                 composee);
         // AddOwner d'abord (FUZZ-01 itération 4, run CI
         // 6) : OverrideMetadata laissait la coercition
