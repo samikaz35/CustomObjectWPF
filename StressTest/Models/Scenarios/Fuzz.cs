@@ -703,6 +703,49 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
         // thread courant passe tel quel (référence).
         {
             ctx.Etape("FUZZ-01 : pinceau inter-thread sur CardCustom");
+            {
+                var cbBg = Control.BackgroundProperty.GetMetadata(typeof(CardCustom)).CoerceValueCallback;
+                ctx.Journal($"FUZZ-01 diag métadonnées Background CardCustom : coercition={(cbBg == null ? "null" : cbBg.Method.Name)}");
+                // Balayage famille (analyse run6) : coercition
+                // héritée présente sur les 31 contrôles × DP
+                // Freezable héritées ?
+                Type[] types31 =
+                {
+                    typeof(ButtonCustom), typeof(CheckBoxCustom), typeof(ToggleSwitchCustom),
+                    typeof(CardCustom), typeof(SliderCustom), typeof(ListBoxCustom),
+                    typeof(TextBoxCustom), typeof(PasswordBoxCustom), typeof(PasswordRevealCustom),
+                    typeof(SearchBoxCustom), typeof(NumericUpDownCustom), typeof(ComboBoxCustom),
+                    typeof(RadioButtonCustom), typeof(ProgressBarCustom), typeof(DatePickerCustom),
+                    typeof(TabControlCustom), typeof(ExpanderCustom), typeof(RatingCustom),
+                    typeof(CircularProgressBarCustom), typeof(FilePickerCustom), typeof(ColorPickerCustom),
+                    typeof(TimePickerCustom), typeof(TagBoxCustom), typeof(ToastCustom),
+                    typeof(AutoCompleteBoxCustom), typeof(SegmentedControlCustom), typeof(ScrollViewerCustom),
+                    typeof(RangeSliderCustom), typeof(PaginationCustom), typeof(DividerCustom),
+                    typeof(RichTextBoxCustom),
+                };
+                DependencyProperty[] dpsHeritees =
+                {
+                    Control.BackgroundProperty, Control.BorderBrushProperty, Control.ForegroundProperty,
+                    UIElement.OpacityMaskProperty, UIElement.EffectProperty, UIElement.RenderTransformProperty,
+                    UIElement.ClipProperty, UIElement.CacheModeProperty, FrameworkElement.LayoutTransformProperty,
+                };
+                int absentes = 0;
+                foreach (Type typeControle in types31)
+                {
+                    foreach (DependencyProperty dpHeritee in dpsHeritees)
+                    {
+                        if (!dpHeritee.OwnerType.IsAssignableFrom(typeControle)) continue;
+                        if (dpHeritee.GetMetadata(typeControle).CoerceValueCallback == null)
+                        {
+                            absentes++;
+                            ctx.Journal($"FUZZ-01 diag coercition héritée ABSENTE : {typeControle.Name}.{dpHeritee.Name}");
+                        }
+                    }
+                }
+                ctx.Journal($"FUZZ-01 diag balayage famille : {absentes} coercition(s) héritée(s) absente(s) sur 31 contrôles × DP Freezable héritées");
+                if (absentes > 0)
+                    fautes.Add($"Coercition héritée absente sur {absentes} couple(s) contrôle/DP (voir diag famille)");
+            }
             var carte = new CardCustom { Width = 300, Height = 120, Title = "Inter-thread" };
             ctx.Zone.Children.Add(carte);
             await ctx.PomperAsync();
@@ -726,6 +769,21 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             ctx.Journal($"FUZZ-01 diag Background vivant : {FuzzAide.DiagPinceau(carte.Background, vivantBg)}");
             if (carte.Background == null || ReferenceEquals(carte.Background, vivantBg) || !carte.Background.IsFrozen)
                 fautes.Add("CardCustom.Background vivant : copie gelée attendue (coercition héritée)");
+            var sourceBg = DependencyPropertyHelper.GetValueSource(carte, Control.BackgroundProperty);
+            ctx.Journal($"FUZZ-01 diag Background vivant source : Base={sourceBg.BaseValueSource} Coerced={sourceBg.IsCoerced} Animated={sourceBg.IsAnimated}");
+            // Témoin : même pose sur ButtonCustom.
+            var boutonTemoin = new ButtonCustom { Width = 120, Height = 36, Content = "T" };
+            ctx.Zone.Children.Add(boutonTemoin);
+            Brush vivantTemoin = PinceauHostile.CreerVivant(out Action arreterTemoin);
+            string? fTemoin = FuzzAide.Poser(boutonTemoin, Control.BackgroundProperty, vivantTemoin,
+                "ButtonCustom.Background vivant (témoin)", refus);
+            if (fTemoin != null) fautes.Add(fTemoin);
+            ctx.Journal($"FUZZ-01 diag Background témoin ButtonCustom : {FuzzAide.DiagPinceau(boutonTemoin.Background, vivantTemoin)}");
+            if (boutonTemoin.Background == null || ReferenceEquals(boutonTemoin.Background, vivantTemoin) || !boutonTemoin.Background.IsFrozen)
+                fautes.Add("ButtonCustom.Background vivant (témoin) : copie gelée attendue (coercition héritée)");
+            await ctx.PomperAsync();
+            arreterTemoin();
+            ctx.Zone.Children.Remove(boutonTemoin);
             await ctx.PomperAsync();
             arreterVivantBg();
             Brush mortHb = PinceauHostile.CreerCouleurMort(Colors.Lime);
@@ -735,6 +793,8 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             ctx.Journal($"FUZZ-01 diag HeaderBackground mort : {FuzzAide.DiagPinceau(carte.HeaderBackground, mortHb)}");
             if (carte.HeaderBackground == null || ReferenceEquals(carte.HeaderBackground, mortHb) || !carte.HeaderBackground.IsFrozen)
                 fautes.Add("CardCustom.HeaderBackground mort : copie gelée (instantané) ou précédente gelée (refus sûr) attendue");
+            else if (carte.HeaderBackground is SolidColorBrush solideHb && solideHb.Color != Colors.Lime)
+                fautes.Add($"CardCustom.HeaderBackground mort : couleur {solideHb.Color}, Lime attendue (instantané sans perte)");
             await ctx.PomperAsync();
             // IsFrozen lu sur le thread propriétaire du
             // pinceau (run 87032df : le scénario lisait
@@ -848,19 +908,26 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             carte.HeaderBackground = null;
             await ctx.PomperAsync();
             // Face DependencySource (FUZZ-01, journal
-            // local Samuel 2026-12-07 08:49 :
-            // ArgumentException « Création obligatoire de
-            // DependencySource sur le même Thread ») :
-            // pinceau composé étranger produit par un
-            // binding — la coercition transfère avant que
-            // le rendu ne crée la DependencySource des
-            // enfants DO (stops) ; la copie gelée/
-            // reconstruite sur le thread courant rend la
-            // création possible, aucun DO étranger ne
-            // l'atteint.
+            // local Samuel 2026-12-07 08:49, analyse
+            // run6 point 4) : le throw ArgumentException
+            // « Création obligatoire de DependencySource
+            // sur le même Thread » lève en synchrone dans
+            // SetBinding (AttachOverride -> Activate ->
+            // ChangeWorkerSources), AVANT que la valeur
+            // n'atteigne la DP cible — aucune coercition
+            // librairie ne peut l'intercepter, parité
+            // native. Le filet attrape ce refus synchrone
+            // documenté, nettoie le binding et vérifie
+            // Background sûr au rendu pompé.
             var sourcePinceau = new SourcePinceauEtranger { Pinceau = PinceauHostile.CreerDegradeMort() };
-            System.Windows.Data.BindingOperations.SetBinding(carte, Control.BackgroundProperty,
-                new System.Windows.Data.Binding("Pinceau") { Source = sourcePinceau });
+            bool refusDependencySource = false;
+            try
+            {
+                System.Windows.Data.BindingOperations.SetBinding(carte, Control.BackgroundProperty,
+                    new System.Windows.Data.Binding("Pinceau") { Source = sourcePinceau });
+            }
+            catch (ArgumentException) { refusDependencySource = true; }
+            ctx.Journal($"FUZZ-01 diag DependencySource : refus synchrone au SetBinding={refusDependencySource}");
             await ctx.PomperAsync();
             ctx.Journal($"FUZZ-01 diag Background binding dégradé mort : {FuzzAide.DiagPinceau(carte.Background, sourcePinceau.Pinceau)}");
             if (carte.Background == null || ReferenceEquals(carte.Background, sourcePinceau.Pinceau) || !carte.Background.IsFrozen)

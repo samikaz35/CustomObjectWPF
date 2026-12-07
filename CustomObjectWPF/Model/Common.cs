@@ -1128,8 +1128,12 @@ internal static class FreezableHelper
                     | System.Reflection.BindingFlags.Instance))
                 {
                     if (indexBrut == null
-                        && champEntree.FieldType == typeof(int)
-                        && champEntree.Name.Contains("propertyIndex", StringComparison.OrdinalIgnoreCase))
+                        && champEntree.Name.Contains("propertyIndex", StringComparison.OrdinalIgnoreCase)
+                        && (champEntree.FieldType == typeof(short)
+                            || champEntree.FieldType == typeof(int)
+                            || champEntree.FieldType == typeof(long)
+                            || champEntree.FieldType == typeof(ushort)
+                            || champEntree.FieldType == typeof(uint)))
                         indexBrut = champEntree.GetValue(entreeBrute);
                     if (valeurBrute == null
                         && (champEntree.Name == "_value" || champEntree.Name == "Value"))
@@ -1143,6 +1147,12 @@ internal static class FreezableHelper
                     throw new InvalidOperationException();
                 locales.Add((propriete, valeurBrute));
             }
+            // Réflexion vide (FUZZ-01 itération 4) : un
+            // Freezable étranger sans valeur locale lue
+            // donnerait une copie par défaut silencieuse
+            // (couleur perdue au run CI 6) — échec propre,
+            // le refus sûr conserve la précédente.
+            if (locales.Count == 0) throw new InvalidOperationException();
             return locales;
         }
         catch
@@ -1586,17 +1596,14 @@ internal static class FreezableHelper
         CoerceValueCallback? existante = actuel.CoerceValueCallback;
         CoerceValueCallback composee =
             (d, v) => RefusSur(dp, coercion(d, existante != null ? existante(d, v) : v), d);
-        if (actuel is FrameworkPropertyMetadata cadre)
-        {
-            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+        FrameworkPropertyMetadata nouvelles = actuel is FrameworkPropertyMetadata cadre
+            ? new FrameworkPropertyMetadata(
                 cadre.DefaultValue, LireFlags(cadre), null, composee,
-                cadre.IsAnimationProhibited, cadre.DefaultUpdateSourceTrigger));
-        }
-        else
-        {
-            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
-                actuel.DefaultValue, FrameworkPropertyMetadataOptions.None, null, composee));
-        }
+                cadre.IsAnimationProhibited, cadre.DefaultUpdateSourceTrigger)
+            : new FrameworkPropertyMetadata(
+                actuel.DefaultValue, FrameworkPropertyMetadataOptions.None, null, composee);
+        try { dp.AddOwner(type, nouvelles); }
+        catch { dp.OverrideMetadata(type, nouvelles); }
     }
 
     /// <summary>
@@ -1786,28 +1793,34 @@ internal static class FreezableHelper
         // fois). Merge conserve la base, la coercition
         // composée s'ajoute (même patron que
         // Securite.Remplacer).
-        if (actuel is FrameworkPropertyMetadata cadre)
-        {
-            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+        FrameworkPropertyMetadata nouvelles = actuel is FrameworkPropertyMetadata cadre
+            ? new FrameworkPropertyMetadata(
                 cadre.DefaultValue,
                 LireFlags(cadre),
                 null,
                 composee,
                 cadre.IsAnimationProhibited,
-                cadre.DefaultUpdateSourceTrigger));
-        }
-        else
-        {
-            dp.OverrideMetadata(type, new FrameworkPropertyMetadata(
+                cadre.DefaultUpdateSourceTrigger)
+            : new FrameworkPropertyMetadata(
                 actuel.DefaultValue,
                 FrameworkPropertyMetadataOptions.None,
                 null,
-                composee));
-        }
+                composee);
+        // AddOwner d'abord (FUZZ-01 itération 4, run CI
+        // 6) : OverrideMetadata laissait la coercition
+        // héritée sans effet sur Background (diag :
+        // original étranger effectif malgré marshal
+        // vivant, alors que la DP librairie transfère).
+        // AddOwner enregistre le type comme propriétaire
+        // avec ses métadonnées (coercition composée) ;
+        // repli OverrideMetadata si AddOwner refuse
+        // (type déjà propriétaire).
+        try { dp.AddOwner(type, nouvelles); }
+        catch { dp.OverrideMetadata(type, nouvelles); }
         if (dp.GetMetadata(type).CoerceValueCallback == null)
         {
             System.Diagnostics.Trace.TraceWarning(
-                $"FreezableHelper : coercition héritée absente après OverrideMetadata ({dp.Name} sur {type.Name}).");
+                $"FreezableHelper : coercition héritée absente après installation ({dp.Name} sur {type.Name}).");
         }
     }
 
