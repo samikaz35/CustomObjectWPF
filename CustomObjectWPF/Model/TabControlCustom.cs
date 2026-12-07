@@ -263,9 +263,88 @@ public class TabControlCustom : Controls.TabControl
     {
         base.PrepareContainerForItemOverride(element, item);
         if (element is Controls.TabItem onglet)
+        {
             TexteAfficheGarde.PoserSelecteurEnTeteGarde(onglet,
                 appliquerChemin: !ReferenceEquals(item, element));
+            PoserNomUiaSansMarqueur(onglet);
+        }
     }
+
+    /// <inheritdoc/>
+    protected override void ClearContainerForItemOverride(DependencyObject element, object item)
+    {
+        if (element is Controls.TabItem onglet)
+            RetirerNomUiaSansMarqueur(onglet);
+        base.ClearContainerForItemOverride(element, item);
+    }
+
+    // Nom UIA sans marqueur d'accès (AK-01) : le peer
+    // d'élément d'un TabItem natif (chemin focus /
+    // CreatePeerForElement) est le TabItemAutomationPeer
+    // du cadre, qui rend l'en-tête brut (« _Page ») — nos
+    // peers d'items retirent le marqueur, mais le chemin
+    // élément ne passe pas par eux. Le nom posé
+    // AutomationProperties.Name gagne dans GetNameCore de
+    // base : on pose le nom sans marqueur quand
+    // l'en-tête chaîne en porte un et qu'aucun nom
+    // consommateur n'est posé, suivi sur les changements
+    // d'en-tête. Un nom consommateur posé ensuite gagne
+    // toujours (on ne réécrit que notre propre pose).
+    private static readonly DependencyPropertyDescriptor DescripteurEnTete =
+        DependencyPropertyDescriptor.FromProperty(
+            HeaderedContentControl.HeaderProperty, typeof(Controls.TabItem))!;
+
+    private static void PoserNomUiaSansMarqueur(Controls.TabItem onglet)
+    {
+        MettreAJourNomUia(onglet);
+        DescripteurEnTete.AddValueChanged(onglet, SurEnTeteChangee);
+    }
+
+    private static void RetirerNomUiaSansMarqueur(Controls.TabItem onglet)
+    {
+        DescripteurEnTete.RemoveValueChanged(onglet, SurEnTeteChangee);
+        if (onglet.ReadLocalValue(NomUiaPoseProperty) is string pose
+            && AutomationProperties.GetName(onglet) == pose)
+            onglet.ClearValue(AutomationProperties.NameProperty);
+        onglet.ClearValue(NomUiaPoseProperty);
+    }
+
+    private static void SurEnTeteChangee(object? sender, EventArgs e)
+    {
+        if (sender is Controls.TabItem onglet)
+            MettreAJourNomUia(onglet);
+    }
+
+    private static void MettreAJourNomUia(Controls.TabItem onglet)
+    {
+        string? nomActuel = AutomationProperties.GetName(onglet);
+        string? notrePose = onglet.ReadLocalValue(NomUiaPoseProperty) as string;
+        // Nom consommateur (posé et différent de notre
+        // pose) : il gagne, on ne touche à rien.
+        if (!string.IsNullOrEmpty(nomActuel) && nomActuel != notrePose) return;
+        string? nouveau = onglet.Header is string texte
+            ? TabItemCustomAutomationPeer.RetirerMarqueursAcces(texte)
+            : null;
+        if (nouveau == notrePose) return;
+        if (nouveau == null || nouveau == (onglet.Header as string))
+        {
+            // Plus de marqueur (ou en-tête non chaîne) :
+            // retirer notre pose, la base calcule le nom.
+            if (notrePose != null)
+            {
+                onglet.ClearValue(AutomationProperties.NameProperty);
+                onglet.ClearValue(NomUiaPoseProperty);
+            }
+            return;
+        }
+        AutomationProperties.SetName(onglet, nouveau);
+        onglet.SetValue(NomUiaPoseProperty, nouveau);
+    }
+
+    private static readonly DependencyProperty NomUiaPoseProperty =
+        DependencyProperty.RegisterAttached(
+            "NomUiaPose", typeof(string), typeof(TabControlCustom),
+            new PropertyMetadata(null));
 
     /// <inheritdoc/>
     protected override void OnItemsChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
@@ -1973,7 +2052,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     // position), puis « __ » devient un « _ » littéral. La
     // version précédente retirait tous les « _ » simples :
     // « a_b_c » devenait « abc » au lieu de « ab_c ».
-    private static string RetirerMarqueursAcces(string texte)
+    internal static string RetirerMarqueursAcces(string texte)
     {
         int index = TrouverMarqueurAcces(texte);
         if (index >= 0 && index < texte.Length - 1)
