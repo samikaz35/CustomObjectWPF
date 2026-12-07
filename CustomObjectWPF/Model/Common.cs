@@ -1698,6 +1698,24 @@ internal static class FreezableHelper
                 "FreezableHelper : contenu inter-thread refusé (contenu précédent conservé).");
             return DependencyProperty.UnsetValue;
         }
+        // Contenu plain hostile (run CI 25/26) : un
+        // objet dont ToString lève atteint la mesure
+        // (ContentPresenter convertit le contenu en
+        // texte) et lève au layout. Sonde gardée à la
+        // coercition : ToString qui lève = refus
+        // propre (contenu précédent conservé), jamais
+        // un throw en Measure.
+        if (baseValue != null && baseValue is not string
+            && baseValue is not System.Windows.Threading.DispatcherObject)
+        {
+            try { _ = baseValue.ToString(); }
+            catch
+            {
+                System.Diagnostics.Trace.TraceWarning(
+                    "FreezableHelper : contenu à ToString hostile refusé (contenu précédent conservé).");
+                return DependencyProperty.UnsetValue;
+            }
+        }
         return baseValue;
     }
 
