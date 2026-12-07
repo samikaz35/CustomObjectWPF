@@ -3681,6 +3681,16 @@ public class ComboBoxCustom : Control
     private void SyncListBoxHighlight(bool defiler = false)
     {
         if (_listBox == null) return;
+        // Liste fermée (L4B-04, run 87032df) : le
+        // surlignage est invisible et l'ouverture le
+        // repose après Refresh (Popup_Opened) — le poser
+        // à chaque synchronisation fermée coûtait les
+        // balayages O(n) dès que le compte de la vue
+        // retardait sur le cache (Refresh différé), soit
+        // O(n²) sur 10 000 Add avec sélection suivante
+        // (GEL 60 s). Un template sans PART_Popup (liste
+        // inline toujours visible) garde la pose.
+        if (_popup != null && !IsDropDownOpen) return;
         // Liste sans source (template consommateur sans
         // PART_ListBox lié) : aucun surlignage à poser.
         if (_listBox.ItemsSource == null) return;

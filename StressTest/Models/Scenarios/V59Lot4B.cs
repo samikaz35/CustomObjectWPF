@@ -153,6 +153,15 @@ public sealed class L4B01IsolationFiltre : ScenarioBase
         // rafraîchissement d'affichage effaçait le Text posé
         // (et le champ) au lieu de filtrer la nouvelle source
         // à l'ouverture. Le texte posé survit au remplacement.
+        // Pose en deux temps : Text vaut déjà "Po" (la
+        // frappe de la phase précédente) — reposer la même
+        // valeur ne déclenche aucun callback DP (WPF ne
+        // notifie pas une pose à valeur égale, parité
+        // native : la pose est invisible pour la
+        // librairie). "P" puis "Po" rend la pose
+        // observable, comme le ferait une application qui
+        // change réellement le texte.
+        combo1.Text = "P";
         combo1.Text = "Po";
         await ctx.PomperAsync();
         var source2 = new ObservableCollection<string> { "Pomme", "Poire", "Banane", "Pêche", "Prune", "Kiwi" };
@@ -713,7 +722,12 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
         // Text posé liste fermée (re-vérification INCC
         // faible) : l'ouverture filtre sur le texte posé,
         // la fermeture retire le filtre.
-        combo.Text = "Rock";
+        // "Roc" et non "Rock" : Text vaut déjà "Rock"
+        // (texte de la sélection) — une pose à valeur
+        // égale ne déclenche aucun callback DP (parité
+        // native), la librairie ne peut pas la voir.
+        // "Roc" filtre Rock + Rocky = 2, même attente.
+        combo.Text = "Roc";
         await ctx.PomperAsync();
         Exiger(!combo.IsDropDownOpen, $"Text posé fermé : ouvert {combo.IsDropDownOpen}, attendu fermé (pose DP sans ouverture)");
         combo.IsDropDownOpen = true;
@@ -731,7 +745,7 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
         // drapeau de texte posé tombe avec le changement de
         // sélection — l'ouverture montre la liste complète,
         // pas le filtre du texte de sélection.
-        combo.Text = "Rock";
+        combo.Text = "Roc";
         await ctx.PomperAsync();
         combo.SelectedIndex = 2;
         await ctx.PomperAsync();
