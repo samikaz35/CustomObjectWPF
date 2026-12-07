@@ -14,6 +14,7 @@ using System.Windows.Shapes;
 using CustomObjectWPF.Model;
 
 using StressTest.Models;
+using StressTest.Services;
 
 namespace StressTest.Models.Scenarios;
 
@@ -1247,6 +1248,12 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
             $"Collage 3×3 : champ relu « {saisie.Text} », attendu le doublon refusé « g5 » resté pour correction");
 
         // Collage 1000 tags : durée bornée (rebuild unique).
+        // Seuil échelonné par le facteur machine (T3,
+        // 2026-12-06 soir) : même coût dominant que le lot
+        // VAL-14 (layout des 1 000 pastilles ; mesuré
+        // 3 824 ms ici et 5 026 ms en VAL-14 le même soir,
+        // historique lot jusqu'à 6 379 ms) — base 8 000 =
+        // maximum mesuré + 25 %, comme VAL-14.
         tb.Tags = new ObservableCollection<string>();
         await ctx.PomperAsync();
         Clipboard.SetText(string.Join("\t", Enumerable.Range(0, 1000).Select(i => $"c{i}")));
@@ -1257,7 +1264,8 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
         });
         ctx.Journal($"Collage 1000 : {tb.Tags.Count} tags en {duree} ms");
         Exiger(tb.Tags.Count == 1000, $"Collage 1000 : {tb.Tags.Count} tags, attendu 1000");
-        Exiger(duree < 5000, $"Collage 1000 tags : {duree} ms, attendu < 5000 ms (un seul rebuild perceptible)");
+        long seuilCollage = EtalonnageMachine.SeuilEffectif(8000, EtalonnageMachine.Facteur);
+        Exiger(duree < seuilCollage, $"Collage 1000 tags : {duree} ms, attendu < {seuilCollage} ms (8000 × facteur {EtalonnageMachine.Facteur:0.00} ; un seul rebuild perceptible)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

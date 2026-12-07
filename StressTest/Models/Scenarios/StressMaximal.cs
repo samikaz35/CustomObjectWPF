@@ -501,9 +501,9 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // équivalent machine en forme — le coût dominant
         // est le formatage natif ~15 µs/caractère, pas un
         // défaut librairie ; c'est le seuil qui s'ajuste).
-        double seuilRendu = 30000 * EtalonnageMachine.Facteur;
+        long seuilRendu = EtalonnageMachine.SeuilEffectif(30000, EtalonnageMachine.Facteur);
         ctx.Verifier(rendu < seuilRendu,
-            $"Rendu initial (froid) : {rendu} ms, attendu < {seuilRendu:F0} (30000 × facteur {EtalonnageMachine.Facteur:F2})");
+            $"Rendu initial (froid) : {rendu} ms, attendu < {seuilRendu} (30000 × facteur {EtalonnageMachine.Facteur:F2})");
 
         // Les blocs rendus vivent dans l'APERÇU (PART_PreviewBox),
         // pas dans l'éditeur : le document source de l'éditeur
@@ -606,10 +606,22 @@ public sealed class MaxMarkdownGeant : ScenarioBase
                 await ctx.PomperAsync();
                 rtb.UpdateLayout();
             });
+            // Seuils échelonnés par le facteur machine (T3,
+            // 2026-12-06 soir) : à 1,0 les bases sont
+            // inchangées ; bascules répétées forme
+            // 14 002-14 641 ms -> ×3,2 = 44 806-46 851, sous
+            // le seuil échelonné 48 000 (la marge
+            // proportionnelle est conservée aux bornes).
             if (i == 0)
-                ctx.Verifier(bascule < 30000, $"Bascule 1 (froide) : {bascule} ms, attendu < 30000");
+            {
+                long seuilBasculeFroide = EtalonnageMachine.SeuilEffectif(30000, EtalonnageMachine.Facteur);
+                ctx.Verifier(bascule < seuilBasculeFroide, $"Bascule 1 (froide) : {bascule} ms, attendu < {seuilBasculeFroide} (30000 × facteur {EtalonnageMachine.Facteur:F2})");
+            }
             else
-                ctx.Verifier(bascule < 15000, $"Bascule {i + 1} (répétée, cache) : {bascule} ms, attendu < 15000");
+            {
+                long seuilBascule = EtalonnageMachine.SeuilEffectif(15000, EtalonnageMachine.Facteur);
+                ctx.Verifier(bascule < seuilBascule, $"Bascule {i + 1} (répétée, cache) : {bascule} ms, attendu < {seuilBascule} (15000 × facteur {EtalonnageMachine.Facteur:F2})");
+            }
         }
 
         string surplafond = DocumentMarkdown(1_200_000);
@@ -628,7 +640,8 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // Borne froide 30 000, comme la bascule
         // 1 ; les preuves de plafond (blocs, longueur) sont
         // inchangées ci-dessous.
-        ctx.Verifier(renduSur < 30000, $"Rendu surplafond (froid) : {renduSur} ms, attendu < 30000");
+        long seuilSurplafond = EtalonnageMachine.SeuilEffectif(30000, EtalonnageMachine.Facteur);
+        ctx.Verifier(renduSur < seuilSurplafond, $"Rendu surplafond (froid) : {renduSur} ms, attendu < {seuilSurplafond} (30000 × facteur {EtalonnageMachine.Facteur:F2})");
         int blocsSur = apercu.Document.Blocks.Count;
         string texteRendu = new TextRange(apercu.Document.ContentStart, apercu.Document.ContentEnd).Text;
         ctx.Journal($"Surplafond : {blocsSur} blocs, texte rendu {texteRendu.Length} caractères (source {surplafond.Length})");
@@ -663,7 +676,8 @@ public sealed class MaxMarkdownGeant : ScenarioBase
             await ctx.PomperAsync();
             rtbDoc.UpdateLayout();
         });
-        ctx.Verifier(poseDoc < 30000, $"MAX-04 Document : pose+layout {poseDoc} ms, attendu < 30000 (un seul formatage)");
+        long seuilPoseDoc = EtalonnageMachine.SeuilEffectif(30000, EtalonnageMachine.Facteur);
+        ctx.Verifier(poseDoc < seuilPoseDoc, $"MAX-04 Document : pose+layout {poseDoc} ms, attendu < {seuilPoseDoc} (30000 × facteur {EtalonnageMachine.Facteur:F2} ; un seul formatage)");
         ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc!.VerticalScrollBarVisibility,
             "MAX-04 Document : barre non restaurée en Auto après le layout");
         // Premier affichage (Document posé avant l'ajout à

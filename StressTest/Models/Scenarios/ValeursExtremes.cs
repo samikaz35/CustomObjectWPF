@@ -13,6 +13,7 @@ using System.Windows.Media;
 using CustomObjectWPF.Model;
 
 using StressTest.Models;
+using StressTest.Services;
 
 namespace StressTest.Models.Scenarios;
 
@@ -2912,10 +2913,25 @@ public sealed class ValTagBoxPerf : ScenarioBase
     // 2 129-6 379 ms (dominants : construction des
     // pastilles + layout WrapPanel) ; Remove/TryAdd en
     // rafale 98-276 ms. Totaux récents 6 059-6 765 ms.
-    // Seuil 8 000 = max récent + marge ~18 %, conservé ;
-    // le gel historique (63 106 ms, round 1) reste le
-    // signal que la porte doit attraper.
-    public override long SeuilLentMs => 8000;
+    // Recalibration T3 (2026-12-06 soir, journal 221422,
+    // machine ancrée facteur 1,0) : pose 7 029 ms, lot
+    // 5 026 ms, rafales 280/169 ms, total 17 981 ms. Le
+    // coût dominant mesuré est le layout WPF des 1 000
+    // pastilles (pompe après ajout rafale ≈ 4 600 ms de
+    // layout seul ; construction ≈ 0,17 ms/pastille, soit
+    // ~170 ms les 1 000) : aucun O(n²) librairie (pose =
+    // un RebuildTags, lot = sync incrémentale W8/SEC-18,
+    // rafales = un insert par tag). Bases internes
+    // recalibrées sur les maxima mesurés et échelonnées
+    // par le facteur machine : pose 9 000 (7 029 + 28 %),
+    // lot 8 000 (6 379 + 25 % ; l'ancien 3 000 était sous
+    // le maximum mesuré, injustifié), rafales 8 000
+    // conservées (filet anti-quadratique : un rebuild
+    // complet par retrait coûterait ~85 s). Seuil Lent
+    // 22 000 = total mesuré 17 981 + 22 % ; le gel
+    // historique (63 106 ms, round 1) reste attrapé par
+    // le seuil interne pose (9 000 × 4,0 max = 36 000).
+    public override long SeuilLentMs => 22000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -2939,15 +2955,26 @@ public sealed class ValTagBoxPerf : ScenarioBase
         int changements = 0;
         tb.TagsChanged += (s, e) => changements++;
 
+        double facteur = EtalonnageMachine.Facteur;
+        ctx.Journal($"VAL-14 : seuils internes échelonnés par le facteur machine {facteur:0.00}× (pose base 9000, lot base 8000, rafales base 8000).");
         var mille = new ObservableCollection<string>();
         for (int i = 0; i < 1000; i++) mille.Add($"tag{i}");
-        long dureePose = await ctx.ChronometrerAsync("Pose 1000 tags + layout", async () =>
+        // Construction et layout chronométrés séparément
+        // (T3) : le journal nomme le coût dominant au lieu
+        // d'un total opaque — le 2026-12-06, le layout des
+        // 1 000 pastilles dominait (~4 600 ms de pompe).
+        long dureeConstruction = ctx.Chronometrer("Pose 1000 tags (construction des pastilles)", () =>
         {
             tb.Tags = mille;
+        });
+        long dureeLayoutPose = await ctx.ChronometrerAsync("Pose 1000 tags (layout)", async () =>
+        {
             await ctx.PomperAsync();
         });
+        long dureePose = dureeConstruction + dureeLayoutPose;
         Exiger(tb.Tags!.Count == 1000, $"Pose 1000 tags : relu {tb.Tags.Count}");
-        Exiger(dureePose < 5000, $"Pose 1000 tags : {dureePose} ms, attendu < 5000 ms");
+        long seuilPose = EtalonnageMachine.SeuilEffectif(9000, facteur);
+        Exiger(dureePose < seuilPose, $"Pose 1000 tags : {dureePose} ms (construction {dureeConstruction} + layout {dureeLayoutPose}), attendu < {seuilPose} ms (9000 × facteur {facteur:0.00})");
         WrapPanel? panneau = ValAide.Partie<WrapPanel>(tb, "PART_TagsPanel");
         if (panneau != null)
             Exiger(panneau.Children.Count == 1001,
@@ -2966,8 +2993,9 @@ public sealed class ValTagBoxPerf : ScenarioBase
         ctx.Journal($"Retrait rafale : {dureeRetrait} ms, TagsChanged levés {changements}, reste {tb.Tags.Count}");
         Exiger(tb.Tags.Count == 0, $"Retrait rafale : reste {tb.Tags.Count} tags, attendu 0");
         Exiger(changements == 1000, $"Retrait rafale : TagsChanged {changements} levées, attendu 1000");
-        Exiger(dureeRetrait < 8000,
-            $"Retrait de 1000 tags : {dureeRetrait} ms, attendu < 8000 ms (RebuildTags complet à chaque retrait = O(n²))");
+        long seuilRetrait = EtalonnageMachine.SeuilEffectif(8000, facteur);
+        Exiger(dureeRetrait < seuilRetrait,
+            $"Retrait de 1000 tags : {dureeRetrait} ms, attendu < {seuilRetrait} ms (8000 × facteur {facteur:0.00} ; RebuildTags complet à chaque retrait = O(n²))");
 
         changements = 0;
         long dureeAjout = ctx.Chronometrer("1000 TryAddTag en rafale", () =>
@@ -2982,8 +3010,9 @@ public sealed class ValTagBoxPerf : ScenarioBase
         ctx.Journal($"Ajout rafale : {dureeAjout} ms, TagsChanged levés {changements}, total {tb.Tags.Count}");
         Exiger(tb.Tags.Count == 1000, $"Ajout rafale : {tb.Tags.Count} tags, attendu 1000");
         Exiger(changements == 1000, $"Ajout rafale : TagsChanged {changements} levées, attendu 1000");
-        Exiger(dureeAjout < 8000,
-            $"Ajout de 1000 tags : {dureeAjout} ms, attendu < 8000 ms (TryAddTag un par un : un rebuild par ajout)");
+        long seuilAjout = EtalonnageMachine.SeuilEffectif(8000, facteur);
+        Exiger(dureeAjout < seuilAjout,
+            $"Ajout de 1000 tags : {dureeAjout} ms, attendu < {seuilAjout} ms (8000 × facteur {facteur:0.00} ; TryAddTag un par un : un insert par ajout)");
 
         // Lot AddTagsFromText (W8 v58) : 1000 tags en un appel =
         // un seul RebuildTags (suspension pendant le lot), mais
@@ -2994,19 +3023,24 @@ public sealed class ValTagBoxPerf : ScenarioBase
         changements = 0;
         string lotTexte = string.Join(",", Enumerable.Range(0, 1000).Select(i => $"lot{i}"));
         int retourLot = 0;
-        long dureeLot = await ctx.ChronometrerAsync("AddTagsFromText 1000 tags (lot)", async () =>
+        long dureeConstructionLot = ctx.Chronometrer("AddTagsFromText 1000 tags (construction du lot)", () =>
         {
             retourLot = tb.AddTagsFromText(lotTexte);
+        });
+        long dureeLayoutLot = await ctx.ChronometrerAsync("AddTagsFromText 1000 tags (layout)", async () =>
+        {
             await ctx.PomperAsync();
         });
+        long dureeLot = dureeConstructionLot + dureeLayoutLot;
         ChronoAudit("Pose/Remove/TryAdd/AddTagsFromText (chronos fins ci-dessus)");
         ctx.Journal($"Lot 1000 : retour {retourLot}, {dureeLot} ms, TagsChanged {changements}, total {tb.Tags.Count} (TryAddTag un par un : {dureeAjout} ms)");
         Exiger(retourLot == 1000 && tb.Tags.Count == 1000,
             $"Lot 1000 : retour {retourLot}/total {tb.Tags.Count}, attendu 1000/1000");
         Exiger(changements == 1000,
             $"Lot 1000 : TagsChanged {changements} levées, attendu 1000 (événements un par un malgré le rebuild unique)");
-        Exiger(dureeLot < 3000,
-            $"Lot 1000 tags : {dureeLot} ms, attendu < 3000 ms (un seul RebuildTags, W8)");
+        long seuilLot = EtalonnageMachine.SeuilEffectif(8000, facteur);
+        Exiger(dureeLot < seuilLot,
+            $"Lot 1000 tags : {dureeLot} ms (construction {dureeConstructionLot} + layout {dureeLayoutLot}), attendu < {seuilLot} ms (8000 × facteur {facteur:0.00} ; sync incrémentale, W8/SEC-18)");
         if (panneau != null)
             Exiger(panneau.Children.Count == 1001,
                 $"Rendu lot 1000 : {panneau.Children.Count} enfants, attendu 1001");

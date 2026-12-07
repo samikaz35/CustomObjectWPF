@@ -1,9 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Securite.cs:853 le 2026-12-06 — adaptations : verbatim sauf visibilité (plafond SecureString 65536, SEC-20).
-// Extrait de Securite.cs:859 le 2026-12-06 — adaptations : verbatim sauf visibilité (null = vide).
-// Extrait de Securite.cs:888 le 2026-12-06 — adaptations : verbatim sauf visibilité (comparaison BSTR, tampons effacés).
-// Extrait de Securite.cs:916 le 2026-12-06 — adaptations : verbatim sauf visibilité (copie défensive).
-// Extrait de Securite.cs:954 le 2026-12-06 — adaptations : verbatim sauf visibilité (préfixe borné).
+// Extrait de Securite.cs:853 le 2026-12-07 — adaptations : verbatim sauf visibilité (plafond SecureString 65536, SEC-20).
+// Extrait de Securite.cs:859 le 2026-12-07 — adaptations : verbatim sauf visibilité (null = vide).
+// Extrait de Securite.cs:888 le 2026-12-07 — adaptations : verbatim sauf visibilité (comparaison BSTR, tampons effacés).
+// Extrait de Securite.cs:916 le 2026-12-07 — adaptations : verbatim sauf visibilité (copie défensive).
+// Extrait de Securite.cs:954 le 2026-12-07 — adaptations : verbatim sauf visibilité (préfixe borné).
 
 #nullable enable
 

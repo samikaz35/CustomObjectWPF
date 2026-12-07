@@ -42,7 +42,10 @@ _cache = {}
 
 def lire_source(fichier: str) -> str:
     if fichier not in _cache:
-        chemin = MODELE / fichier
+        # Un chemin avec « / » est relatif à la racine du
+        # repo (ex. StressTest/Services/... : logique pure
+        # du harnais, étalonnage T3) ; sinon Model/.
+        chemin = (ICI.parents[1] / fichier) if "/" in fichier else (MODELE / fichier)
         _cache[fichier] = chemin.read_text(encoding="utf-8")
     return _cache[fichier]
 
@@ -2884,6 +2887,67 @@ travail("Fuzz.g.cs", ["System"], [
 # ==================================================================
 # Génération
 # ==================================================================
+
+# ==================================================================
+# Étalonnage machine (T3, 2026-12-06 soir) — logique pure du
+# harnais (StressTest/Services/EtalonnageMachine.cs) :
+# normalisation par unité, médiane, facteur borné ancré sur
+# les bruts du 2026-12-06 (3/7/18 ms/unité), seuils
+# échelonnés, fenêtre sans progression. La mesure WPF
+# (MesurerAsync) n'est pas extraite : seule l'arithmétique
+# qui décide des verdicts est prouvée en console.
+# ==================================================================
+travail("Etalonnage.g.cs", ["System"], [
+    ("texte", "namespace StressConsole.Extractions;\n\n"
+              "public static class EtalonnageExtrait\n{\n"),
+    ("extrait", "StressTest/Services/EtalonnageMachine.cs",
+     "internal const double ReferenceLayoutParUniteMs = 3.0;",
+     "internal const double FacteurMax = 4.0;",
+     [("internal const", "public const")], None,
+     "constantes d'ancrage 2026-12-06 (3/7/18 ms/unité, bornes [0,5 ; 4,0]), verbatim sauf visibilité.", 4),
+    ("extrait", "StressTest/Services/EtalonnageMachine.cs",
+     "internal const double CibleRunMs = 200.0;",
+     "internal const double CibleRunMs = 200.0;",
+     [("internal const", "public const")], None,
+     "cible de run ≥ 200 ms, verbatim sauf visibilité.", 4),
+    ("expression", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static double NormaliserParUnite(double ecouleMs, long unites)",
+     [("internal static double NormaliserParUnite", "public static double NormaliserParUnite")],
+     None,
+     "normalisation ms/unité, verbatim sauf visibilité.", 4),
+    ("methode", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static double Mediane3(double a, double b, double c)",
+     [("internal static double Mediane3", "public static double Mediane3")],
+     None,
+     "médiane de 3 runs, verbatim sauf visibilité.", 4),
+    ("methode", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static double FacteurDepuisMesure(double mesureTotaleParUniteMs, double referenceTotaleParUniteMs)",
+     [("internal static double FacteurDepuisMesure", "public static double FacteurDepuisMesure")],
+     None,
+     "facteur borné depuis un total, verbatim sauf visibilité.", 4),
+    ("methode", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static double FacteurDepuisParUnite(double layoutMsParUnite, double allocationsMsParUnite, double collectionsMsParUnite)",
+     [("internal static double FacteurDepuisParUnite", "public static double FacteurDepuisParUnite")],
+     None,
+     "facteur borné depuis les trois charges, verbatim sauf visibilité.", 4),
+    ("expression", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static long SeuilEffectif(long seuilBaseMs, double facteur)",
+     [("internal static long SeuilEffectif", "public static long SeuilEffectif")],
+     None,
+     "seuil effectif échelonné, verbatim sauf visibilité.", 4),
+    ("expression", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static bool EstLent(long dureeMs, long seuilBaseMs, double facteur)",
+     [("internal static bool EstLent", "public static bool EstLent")],
+     None,
+     "verdict Lent échelonné, verbatim sauf visibilité.", 4),
+    ("expression", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static long FenetreSansProgressionMs(double facteur)",
+     [("internal static long FenetreSansProgressionMs", "public static long FenetreSansProgressionMs")],
+     None,
+     "fenêtre gel sans progression, verbatim sauf visibilité.", 4),
+    ("texte", "}\n"),
+])
+
 
 def main() -> int:
     assert MODELE.is_dir(), f"sources introuvables : {MODELE}"
