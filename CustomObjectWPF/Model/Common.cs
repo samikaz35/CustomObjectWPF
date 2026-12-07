@@ -1229,9 +1229,21 @@ internal static class FreezableHelper
         if (baseValue is not Style style) return baseValue;
         if (!EstEtranger(style))
         {
-            if (StyleProfondSur(style)) return baseValue;
+            // Style local : BasedOn/ressources sûrs ET
+            // valeurs de setters/triggers sûres (run CI
+            // 23 : StyleProfondSur ne lisait pas les
+            // setters — un Style local dont un Setter
+            // porte un pinceau étranger passait la
+            // coercition, puis Style.Seal natif levait
+            // VerifyAccess en gelant le pinceau étranger
+            // (SealIfSealable), crash au SetValue).
+            // Reconstruction locale avec valeurs
+            // Freezable transférées ; refus si un
+            // maillon ne se transfère pas.
+            if (ReconstruireStyleLocal(d, style, 0, new HashSet<Style>(), out bool modifie) is Style copieLocale)
+                return modifie ? copieLocale : baseValue;
             System.Diagnostics.Trace.TraceWarning(
-                "FreezableHelper : Style à BasedOn/ressource inter-thread refusé (Style précédent conservé).");
+                "FreezableHelper : Style local à valeur inter-thread non transférable refusé (Style précédent conservé).");
             return DependencyProperty.UnsetValue;
         }
         if (TransfererParXaml(style, typeof(Style)) is Style copie
@@ -1264,6 +1276,258 @@ internal static class FreezableHelper
         System.Diagnostics.Trace.TraceWarning(
             "FreezableHelper : template inter-thread non transférable, pose refusée (template précédent conservé).");
         return DependencyProperty.UnsetValue;
+    }
+
+    // Reconstruction d'un Style du thread courant avec
+    // transfert des valeurs Freezable étrangères ou
+    // incohérentes (setters, triggers, ressources,
+    // chaîne BasedOn). Rend null = refus propre (un
+    // maillon non transférable). modifie = vrai si au
+    // moins une valeur a été remplacée par sa copie
+    // transférée ; sinon l'original peut être conservé
+    // tel quel (identité préservée pour les Styles
+    // ordinaires). Lectures sur objets du thread
+    // courant seulement ; un BasedOn étranger passe
+    // par le transfert XAML existant.
+    private static Style? ReconstruireStyleLocal(
+        DependencyObject d, Style style, int profondeur, HashSet<Style> vus, out bool modifie)
+    {
+        modifie = false;
+        try
+        {
+            if (profondeur > 64 || !vus.Add(style)) return null;
+            Style? basedOnCopie = null;
+            if (style.BasedOn is Style basedOn)
+            {
+                Style? source = EstEtranger(basedOn)
+                    ? TransfererParXaml(basedOn, typeof(Style)) as Style
+                    : basedOn;
+                if (source == null) return null;
+                basedOnCopie = ReconstruireStyleLocal(d, source, profondeur + 1, vus, out bool modifieBase);
+                if (basedOnCopie == null) return null;
+                modifie = modifieBase || !ReferenceEquals(source, basedOn);
+            }
+            var copie = new Style(style.TargetType, basedOnCopie);
+            foreach (SetterBase setterBase in style.Setters)
+            {
+                if (setterBase is Setter setter)
+                {
+                    if (!TransfererValeurSetter(d, setter.Value, out object? valeur, out bool valeurModifiee))
+                        return null;
+                    modifie |= valeurModifiee;
+                    copie.Setters.Add(new Setter(setter.Property, valeur, setter.TargetName));
+                }
+                else if (setterBase is EventSetter eventSetter)
+                {
+                    copie.Setters.Add(new EventSetter(eventSetter.Event, eventSetter.Handler));
+                }
+                else return null;
+            }
+            foreach (TriggerBase triggerBase in style.Triggers)
+            {
+                TriggerBase? triggerCopie = ReconstruireTrigger(d, triggerBase, out bool triggerModifie);
+                if (triggerCopie == null) return null;
+                modifie |= triggerModifie;
+                copie.Triggers.Add(triggerCopie);
+            }
+            if (!CopierRessourcesStyle(d, style.Resources, copie.Resources, profondeur, vus, out bool ressourcesModifiees))
+                return null;
+            modifie |= ressourcesModifiees;
+            return copie;
+        }
+        catch { return null; }
+    }
+
+    // Valeur de Setter : Freezable étranger/incohérent
+    // transféré par la coercition Freezable partagée ;
+    // toute autre valeur passe telle quelle (les DO
+    // non-Freezable étrangers seront refusés ou
+    // transférés par la coercition de la DP cible à
+    // l'application du setter — Seal ne les touche pas).
+    private static bool TransfererValeurSetter(
+        DependencyObject d, object? valeur, out object? transferee, out bool modifiee)
+    {
+        transferee = valeur;
+        modifiee = false;
+        if (valeur is not Freezable freezable) return true;
+        if (!EstEtranger(freezable) && Coherent(freezable)) return true;
+        object? resultat = Coercer(d, freezable);
+        if (resultat == DependencyProperty.UnsetValue || resultat is not Freezable) return false;
+        transferee = resultat;
+        modifiee = true;
+        return true;
+    }
+
+    private static TriggerBase? ReconstruireTrigger(
+        DependencyObject d, TriggerBase triggerBase, out bool modifie)
+    {
+        modifie = false;
+        try
+        {
+            switch (triggerBase)
+            {
+                case Trigger trigger:
+                {
+                    var copie = new Trigger { Property = trigger.Property, Value = trigger.Value, SourceName = trigger.SourceName };
+                    if (!CopierSettersTrigger(d, trigger.Setters, copie.Setters, out bool m1)) return null;
+                    if (!CopierActionsTrigger(d, trigger.EnterActions, copie.EnterActions, out bool m2)) return null;
+                    if (!CopierActionsTrigger(d, trigger.ExitActions, copie.ExitActions, out bool m3)) return null;
+                    modifie = m1 || m2 || m3;
+                    return copie;
+                }
+                case MultiTrigger multi:
+                {
+                    var copie = new MultiTrigger();
+                    foreach (Condition condition in multi.Conditions)
+                        copie.Conditions.Add(new Condition(condition.Property, condition.Value, condition.SourceName));
+                    if (!CopierSettersTrigger(d, multi.Setters, copie.Setters, out bool m1)) return null;
+                    if (!CopierActionsTrigger(d, multi.EnterActions, copie.EnterActions, out bool m2)) return null;
+                    if (!CopierActionsTrigger(d, multi.ExitActions, copie.ExitActions, out bool m3)) return null;
+                    modifie = m1 || m2 || m3;
+                    return copie;
+                }
+                case DataTrigger data:
+                {
+                    var copie = new DataTrigger { Binding = data.Binding, Value = data.Value };
+                    if (!CopierSettersTrigger(d, data.Setters, copie.Setters, out bool m1)) return null;
+                    if (!CopierActionsTrigger(d, data.EnterActions, copie.EnterActions, out bool m2)) return null;
+                    if (!CopierActionsTrigger(d, data.ExitActions, copie.ExitActions, out bool m3)) return null;
+                    modifie = m1 || m2 || m3;
+                    return copie;
+                }
+                case MultiDataTrigger multiData:
+                {
+                    var copie = new MultiDataTrigger();
+                    foreach (Condition condition in multiData.Conditions)
+                        copie.Conditions.Add(new Condition(condition.Binding, condition.Value));
+                    if (!CopierSettersTrigger(d, multiData.Setters, copie.Setters, out bool m1)) return null;
+                    if (!CopierActionsTrigger(d, multiData.EnterActions, copie.EnterActions, out bool m2)) return null;
+                    if (!CopierActionsTrigger(d, multiData.ExitActions, copie.ExitActions, out bool m3)) return null;
+                    modifie = m1 || m2 || m3;
+                    return copie;
+                }
+                case EventTrigger evenement:
+                {
+                    var copie = new EventTrigger { RoutedEvent = evenement.RoutedEvent, SourceName = evenement.SourceName };
+                    if (!CopierActionsTrigger(d, evenement.Actions, copie.Actions, out bool m1)) return null;
+                    modifie = m1;
+                    return copie;
+                }
+                default:
+                    return null;
+            }
+        }
+        catch { return null; }
+    }
+
+    private static bool CopierSettersTrigger(
+        DependencyObject d, SetterBaseCollection source, SetterBaseCollection cible, out bool modifie)
+    {
+        modifie = false;
+        foreach (SetterBase setterBase in source)
+        {
+            if (setterBase is Setter setter)
+            {
+                if (!TransfererValeurSetter(d, setter.Value, out object? valeur, out bool valeurModifiee))
+                    return false;
+                modifie |= valeurModifiee;
+                cible.Add(new Setter(setter.Property, valeur, setter.TargetName));
+            }
+            else if (setterBase is EventSetter eventSetter)
+            {
+                cible.Add(new EventSetter(eventSetter.Event, eventSetter.Handler));
+            }
+            else return false;
+        }
+        return true;
+    }
+
+    // Actions de trigger : un Storyboard étranger ou
+    // incohérent est transféré comme tout Freezable ;
+    // les autres actions locales passent telles
+    // quelles ; une action étrangère non-Freezable
+    // fait refuser le Style (Seal la toucherait).
+    private static bool CopierActionsTrigger(
+        DependencyObject d, TriggerActionCollection source, TriggerActionCollection cible, out bool modifie)
+    {
+        modifie = false;
+        foreach (TriggerAction action in source)
+        {
+            if (action is System.Windows.Media.Animation.BeginStoryboard debut)
+            {
+                if (debut.Storyboard is System.Windows.Media.Animation.Storyboard storyboard)
+                {
+                    if (!TransfererValeurSetter(d, storyboard, out object? transfere, out bool valeurModifiee)
+                        || transfere is not System.Windows.Media.Animation.Storyboard storyboardCopie)
+                        return false;
+                    modifie |= valeurModifiee;
+                    cible.Add(new System.Windows.Media.Animation.BeginStoryboard { Storyboard = storyboardCopie, Name = debut.Name });
+                }
+                else
+                {
+                    cible.Add(new System.Windows.Media.Animation.BeginStoryboard { Name = debut.Name });
+                }
+            }
+            else if (action is System.Windows.Threading.DispatcherObject objet && EstEtranger(objet))
+            {
+                return false;
+            }
+            else
+            {
+                cible.Add(action);
+            }
+        }
+        return true;
+    }
+
+    private static bool CopierRessourcesStyle(
+        DependencyObject d, ResourceDictionary source, ResourceDictionary cible,
+        int profondeur, HashSet<Style> vus, out bool modifie)
+    {
+        modifie = false;
+        try
+        {
+            foreach (System.Collections.DictionaryEntry entree in source)
+            {
+                object? valeur = entree.Value;
+                if (valeur is Style styleValeur)
+                {
+                    Style? sourceStyle = EstEtranger(styleValeur)
+                        ? TransfererParXaml(styleValeur, typeof(Style)) as Style
+                        : styleValeur;
+                    if (sourceStyle == null) return false;
+                    Style? copieStyle = ReconstruireStyleLocal(d, sourceStyle, profondeur + 1, vus, out bool styleModifie);
+                    if (copieStyle == null) return false;
+                    modifie |= styleModifie || !ReferenceEquals(sourceStyle, styleValeur);
+                    cible[entree.Key] = styleModifie || !ReferenceEquals(sourceStyle, styleValeur) ? copieStyle : styleValeur;
+                }
+                else if (valeur is Freezable freezable)
+                {
+                    if (!TransfererValeurSetter(d, freezable, out object? transferee, out bool valeurModifiee))
+                        return false;
+                    modifie |= valeurModifiee;
+                    cible[entree.Key] = transferee;
+                }
+                else if (valeur is System.Windows.Threading.DispatcherObject objet && EstEtranger(objet))
+                {
+                    return false;
+                }
+                else
+                {
+                    cible[entree.Key] = valeur;
+                }
+            }
+            foreach (ResourceDictionary fusionne in source.MergedDictionaries)
+            {
+                var copieFusionne = new ResourceDictionary();
+                if (!CopierRessourcesStyle(d, fusionne, copieFusionne, profondeur, vus, out bool fusionModifiee))
+                    return false;
+                modifie |= fusionModifiee;
+                cible.MergedDictionaries.Add(fusionModifiee ? copieFusionne : fusionne);
+            }
+            return true;
+        }
+        catch { return false; }
     }
 
     // Balayage profond d'un Style du thread courant
@@ -1717,7 +1981,12 @@ internal static class FreezableHelper
         if (baseValue is not Style style) return baseValue;
         if (!EstEtranger(style))
         {
-            if (StyleProfondSur(style)) return baseValue;
+            // Même reconstruction que CoercerStyle
+            // (run CI 23) : un ItemContainerStyle local
+            // dont un Setter porte un Freezable étranger
+            // levait au Seal natif à l'application.
+            if (ReconstruireStyleLocal(d, style, 0, new HashSet<Style>(), out bool modifie) is Style copieLocale)
+                return modifie ? copieLocale : baseValue;
             return DependencyProperty.UnsetValue;
         }
         if (TransfererParXaml(style, typeof(Style)) is Style copie
