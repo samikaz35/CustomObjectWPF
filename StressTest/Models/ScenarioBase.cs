@@ -191,19 +191,46 @@ public sealed class ContexteScenario
     {
         Dispatcher dispatcher = Zone.Dispatcher;
         Task pompe = dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background).Task;
-        while (true)
+        // Discriminant famine (run CI 16 shardé) : les GELs
+        // shardés montrent Render/Normal terminées et
+        // Background affamée. Compteurs par fenêtre de 5 s :
+        // LayoutUpdated (fenêtre + zone) et Rendering
+        // distinguent un cycle layout/rendu (compteurs
+        // élevés, sonde Input en attente) d'une chaîne
+        // d'opérations à priorité Input/DataBind (compteurs
+        // bas). Journal direct, sans heartbeat.
+        long layouts = 0, rendus = 0;
+        EventHandler surLayout = (_, _) => layouts++;
+        EventHandler surRendu = (_, _) => rendus++;
+        Window? fenetre = Window.GetWindow(Zone);
+        Zone.LayoutUpdated += surLayout;
+        if (fenetre != null) fenetre.LayoutUpdated += surLayout;
+        System.Windows.Media.CompositionTarget.Rendering += surRendu;
+        try
         {
-            Task delai = Task.Delay(5000, Annulation);
-            Task fini = await Task.WhenAny(pompe, delai);
-            if (fini == pompe) break;
-            if (Annulation.IsCancellationRequested)
+            while (true)
             {
-                _journal("🧟 pompe Background libérée par annulation (tâche abandonnée terminée proprement)");
-                return;
+                long layoutsDebut = layouts, rendusDebut = rendus;
+                Task delai = Task.Delay(5000, Annulation);
+                Task fini = await Task.WhenAny(pompe, delai);
+                if (fini == pompe) break;
+                if (Annulation.IsCancellationRequested)
+                {
+                    _journal("🧟 pompe Background libérée par annulation (tâche abandonnée terminée proprement)");
+                    return;
+                }
+                bool renderOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Render);
+                bool normalOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Normal);
+                bool dataBindOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.DataBind);
+                bool inputOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Input);
+                _journal($"⏳ pompe Background en attente >5 s (étape « {DerniereEtape} ») : sonde Render={(renderOk ? "terminée" : "en attente")}, Normal={(normalOk ? "terminée" : "en attente")}, DataBind={(dataBindOk ? "terminée" : "en attente")}, Input={(inputOk ? "terminée" : "en attente")} ; LayoutUpdated +{layouts - layoutsDebut}, Rendering +{rendus - rendusDebut} sur la fenêtre");
             }
-            bool renderOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Render);
-            bool normalOk = await SondePrioriteAsync(dispatcher, DispatcherPriority.Normal);
-            _journal($"⏳ pompe Background en attente >5 s (étape « {DerniereEtape} ») : sonde Render={(renderOk ? "terminée" : "en attente")}, Normal={(normalOk ? "terminée" : "en attente")}");
+        }
+        finally
+        {
+            Zone.LayoutUpdated -= surLayout;
+            if (fenetre != null) fenetre.LayoutUpdated -= surLayout;
+            System.Windows.Media.CompositionTarget.Rendering -= surRendu;
         }
         await Task.Yield();
     }
