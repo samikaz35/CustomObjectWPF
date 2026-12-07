@@ -80,6 +80,25 @@ internal static class FuzzAide
     public static bool RefusDocumente(Exception ex) =>
         ex is ArgumentException or InvalidOperationException;
 
+    /// <summary>
+    /// Refus DependencySource (FUZZ-01, run CI 13) :
+    /// ArgumentException levée par le moteur de binding
+    /// dans ChangeWorkerSources quand la valeur livrée
+    /// est un DependencyObject d'un autre thread —
+    /// avant la DP cible, aucune coercition librairie
+    /// ne peut l'intercepter (parité native). Discriminé
+    /// par signature (pile ou message) : toute autre
+    /// ArgumentException reste une faute.
+    /// </summary>
+    public static bool EstRefusDependencySource(Exception ex)
+    {
+        if (ex is not ArgumentException) return false;
+        string pile = ex.StackTrace ?? string.Empty;
+        return pile.Contains("ChangeWorkerSources")
+            || pile.Contains("DependencySource")
+            || ex.Message.Contains("DependencySource");
+    }
+
     /// <summary>Pose une valeur en classifiant le résultat ; retourne la faute ou null.</summary>
     public static string? Poser(DependencyObject cible, DependencyProperty dp, object? valeur,
         string etiquette, List<string> refus)
@@ -910,13 +929,50 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             // thread mort — le moteur de binding refuse
             // en synchrone (parité native), le Drawing
             // étranger n'atteint jamais le rendu.
+            // Run CI 13 : ce refus EST l'ArgumentException
+            // DependencySource levée dans SetBinding
+            // (AttachOverride -> Activate ->
+            // ChangeWorkerSources), avant toute DP
+            // librairie (la cible DrawingProperty est un
+            // Freezable natif) — sans filet, elle coupait
+            // le scénario à 57 ms, avant les poses
+            // restantes. Filet (même patron que la face
+            // DependencySource ci-dessous) : SetBinding +
+            // pose + pompe + layout dans le try (run 11 :
+            // la création de DependencySource peut être
+            // différée à l'activation), refus discriminé
+            // par signature DependencySource — tout autre
+            // throw reste une faute, Drawing installé =
+            // faute, rendu pompé qui lève = filet
+            // Dispatcher compté. Le layout est direct
+            // (pas FuzzAide.Layout) pour que
+            // l'ArgumentException d'activation atteigne
+            // le catch au lieu d'être classée faute.
             var pinceauLie = new DrawingBrush();
             var sourceLiee = new SourceDrawingEtranger { Dessin = PinceauHostile.CreerDrawingMort() };
-            System.Windows.Data.BindingOperations.SetBinding(pinceauLie,
-                DrawingBrush.DrawingProperty,
-                new System.Windows.Data.Binding("Dessin") { Source = sourceLiee });
-            carte.HeaderBackground = pinceauLie;
-            await ctx.PomperAsync();
+            bool refusBindingInterne = false;
+            try
+            {
+                System.Windows.Data.BindingOperations.SetBinding(pinceauLie,
+                    DrawingBrush.DrawingProperty,
+                    new System.Windows.Data.Binding("Dessin") { Source = sourceLiee });
+                carte.HeaderBackground = pinceauLie;
+                await ctx.PomperAsync();
+                carte.UpdateLayout();
+                if (!double.IsFinite(carte.DesiredSize.Width) || !double.IsFinite(carte.DesiredSize.Height))
+                    fautes.Add($"Binding interne : DesiredSize non fini après layout ({carte.DesiredSize})");
+                await ctx.PomperAsync();
+            }
+            catch (ArgumentException ex) when (FuzzAide.EstRefusDependencySource(ex)) { refusBindingInterne = true; }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                fautes.Add($"Binding interne : throw inattendu {ex.GetType().Name} : {ex.Message}");
+            }
+            var expressionLiee = System.Windows.Data.BindingOperations.GetBindingExpression(pinceauLie, DrawingBrush.DrawingProperty);
+            ctx.Journal($"FUZZ-01 diag DependencySource (binding interne) : refus documenté (SetBinding ou activation)={refusBindingInterne}, statut binding={expressionLiee?.Status.ToString() ?? "absente"}, Drawing installé={ReferenceEquals(pinceauLie.Drawing, sourceLiee.Dessin)}");
+            if (!refusBindingInterne)
+                ctx.Journal($"FUZZ-01 diag HeaderBackground binding interne : {FuzzAide.DiagPinceau(carte.HeaderBackground, pinceauLie)}");
             if (ReferenceEquals(pinceauLie.Drawing, sourceLiee.Dessin))
                 fautes.Add("Binding interne : Drawing étranger installé dans le pinceau local (rendu lèvera)");
             System.Windows.Data.BindingOperations.ClearBinding(pinceauLie, DrawingBrush.DrawingProperty);
@@ -1167,10 +1223,32 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
 
             // Style via Binding, Background via Setter de
             // Style et via DynamicResource : la coercition
-            // couvre tous les chemins de pose.
-            boutonXt.SetBinding(FrameworkElement.StyleProperty,
-                new System.Windows.Data.Binding { Source = styleBg });
-            await ctx.PomperAsync();
+            // couvre tous les chemins de pose. Même
+            // mécanisme DependencySource que le binding
+            // interne ci-dessus (balayage famille run 13) :
+            // la source du binding est un Style étranger
+            // (DependencyObject) — le moteur peut refuser
+            // en synchrone avant la DP Style, parité
+            // native ; filet discriminé, faute inchangée
+            // si le Style étranger est stocké tel quel.
+            bool refusStyleBinding = false;
+            try
+            {
+                boutonXt.SetBinding(FrameworkElement.StyleProperty,
+                    new System.Windows.Data.Binding { Source = styleBg });
+                await ctx.PomperAsync();
+                boutonXt.UpdateLayout();
+                if (!double.IsFinite(boutonXt.DesiredSize.Width) || !double.IsFinite(boutonXt.DesiredSize.Height))
+                    fautes.Add($"Style inter-thread via Binding : DesiredSize non fini après layout ({boutonXt.DesiredSize})");
+                await ctx.PomperAsync();
+            }
+            catch (ArgumentException ex) when (FuzzAide.EstRefusDependencySource(ex)) { refusStyleBinding = true; }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                fautes.Add($"Style inter-thread via Binding : throw inattendu {ex.GetType().Name} : {ex.Message}");
+            }
+            ctx.Journal($"FUZZ-01 diag DependencySource (Style via Binding) : refus documenté (SetBinding ou activation)={refusStyleBinding}");
             if (ReferenceEquals(boutonXt.Style, styleBg))
                 fautes.Add("Style inter-thread via Binding stocké tel quel");
             System.Windows.Data.BindingOperations.ClearBinding(boutonXt, FrameworkElement.StyleProperty);
