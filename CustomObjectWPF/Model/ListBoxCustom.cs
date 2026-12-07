@@ -2718,6 +2718,16 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         _liste = (ListBoxCustom)peerListe.Owner;
         _peerListe = peerListe;
+        // UIA-15 (run CI 13) : neutralisation dès la
+        // naissance — un peer créé par le stockage natif
+        // pendant la génération de conteneur (Realize)
+        // atteignait le walk UpdateSubtree du layout
+        // avant tout retour de FindOrCreateItemAutomationPeer :
+        // AncestorsInvalid -> GetWrapperPeer ->
+        // ContainerFromItem levait l'Equals hostile vers
+        // le Dispatcher. Né neutralisé, le walk est
+        // inoffensif dès le premier layout.
+        UiaHelper.NeutraliserWrapperHostile(this, peerListe, ProviderFromPeer);
     }
     // Parent UIA (VAL-63/UIA-11) : GetParentCore est interne
     // non remplaçable hors assembly, mais ItemAutomationPeer

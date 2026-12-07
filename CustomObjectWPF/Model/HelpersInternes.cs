@@ -1899,6 +1899,9 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         _liste = (ListeSuggestions)peerListe.Owner;
         _peerListe = peerListe;
+        // UIA-15 : neutralisation dès la naissance (voir
+        // ListBoxItemCustomAutomationPeer).
+        UiaHelper.NeutraliserWrapperHostile(this, peerListe, ProviderFromPeer);
     }
     // Parent UIA (VAL-63/UIA-11) : GetParentCore est interne
     // non remplaçable hors assembly, mais ItemAutomationPeer

@@ -1233,7 +1233,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     // Suggestions filtrées (la ListBox est liée à cette collection
     // en code, dans OnApplyTemplate — pas en XAML, parce qu'elle
     // est interne au contrôle).
-    private readonly ObservableCollection<object> _suggestions = new();
+    private readonly ListeSure _suggestions = new(silencieuse: false);
 
     // Vrai pendant qu'on pose le Text du choix (ChooseSuggestion) :
     // évite que OnTextChanged relance le filtre et rouvre la Popup.

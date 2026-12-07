@@ -1860,6 +1860,9 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     public TabItemCustomAutomationPeer(object item, TabControlCustomAutomationPeer peerControle)
         : base(item, peerControle)
     {
+        // UIA-15 : neutralisation dès la naissance (voir
+        // ListBoxItemCustomAutomationPeer).
+        UiaHelper.NeutraliserWrapperHostile(this, peerControle, ProviderFromPeer);
         _controle = (TabControlCustom)peerControle.Owner;
         _peerControle = peerControle;
     }

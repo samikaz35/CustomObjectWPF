@@ -1309,7 +1309,7 @@ public class ComboBoxCustom : Control
     // remplacement de source, application incrémentale sur
     // CollectionChanged) — la vue dédiée ci-dessous, créée une
     // fois sur ce cache, reste valide toute la vie du contrôle.
-    private readonly List<object?> _itemsCache = new();
+    private readonly ListeSure _itemsCache = new(silencieuse: true);
 
     // Vue dédiée de la liste déroulée (v59, lot 4B) : posée sur
     // le cache stable, reçue par la ListBox interne comme
@@ -2725,7 +2725,7 @@ public class ComboBoxCustom : Control
     // dans OnItemsCollectionChanged attrape une désync sur
     // les sources IList.
     private static bool AppliquerChangementIncremental(
-        List<object?> cache,
+        ListeSure cache,
         NotifyCollectionChangedAction action,
         System.Collections.IList? newItems,
         System.Collections.IList? oldItems,
@@ -2798,7 +2798,7 @@ public class ComboBoxCustom : Control
     // La tranche [debut, debut + items.Count) du cache égale-t-elle
     // items, élément par élément ? Faux si items est null/vide,
     // si la tranche sort du cache ou si un élément diffère.
-    private static bool TrancheValide(List<object?> cache, System.Collections.IList? items, int debut)
+    private static bool TrancheValide(ListeSure cache, System.Collections.IList? items, int debut)
     {
         if (items == null || items.Count == 0) return false;
         if (debut < 0 || debut > cache.Count - items.Count) return false;
@@ -3228,7 +3228,7 @@ public class ComboBoxCustom : Control
         return -1;
     }
 
-    private static bool ContainsItem(List<object?> cache, object? item)
+    private static bool ContainsItem(System.Collections.IList cache, object? item)
     {
         foreach (object? candidate in cache)
         {

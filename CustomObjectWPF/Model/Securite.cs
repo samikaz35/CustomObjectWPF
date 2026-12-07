@@ -488,6 +488,156 @@ internal static class BornesSecurite
 /// 2026-12-06 22:57 : aucune exception d'objet hostile ne
 /// doit atteindre le Dispatcher.
 /// </summary>
+// FUZZ-03 (runs CI 11/12) : la vue native appelle
+// Contains/IndexOf sur la source pendant le layout
+// (ItemsControl.IsHostForItemContainer -> List.Contains
+// -> Equals hostile lève au Dispatcher pendant VSP
+// Measure). ListeSure garde chaque égalité (référence
+// d'abord, Equals gardé throw=false) : aucun Equals
+// consommateur ne peut lever pendant le layout. Modes :
+// silencieuse (mutations + Refresh explicite, caches
+// ComboBox) ou notifiante (suggestions, vues ItemsSource).
+internal sealed class ListeSure : System.Collections.IList,
+    System.Collections.Generic.IEnumerable<object?>,
+    System.Collections.Specialized.INotifyCollectionChanged,
+    System.ComponentModel.INotifyPropertyChanged
+{
+    private readonly List<object?> _fond = new();
+    private readonly bool _silencieuse;
+
+    internal ListeSure(bool silencieuse) => _silencieuse = silencieuse;
+
+    public event System.Collections.Specialized.NotifyCollectionChangedEventHandler? CollectionChanged;
+    public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+
+    public int Count => _fond.Count;
+    public bool IsReadOnly => false;
+    public bool IsFixedSize => false;
+    public bool IsSynchronized => false;
+    public object SyncRoot => this;
+
+    public object? this[int index]
+    {
+        get => _fond[index];
+        set
+        {
+            object? ancien = _fond[index];
+            _fond[index] = value;
+            Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                System.Collections.Specialized.NotifyCollectionChangedAction.Replace, value, ancien, index));
+        }
+    }
+
+    private void Lever(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (_silencieuse) return;
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Count)));
+        PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs("Item[]"));
+        CollectionChanged?.Invoke(this, e);
+    }
+
+    // Égalité sûre élément-d'abord (parité List<T>) :
+    // référence d'abord, Equals gardé (throw = faux).
+    private static bool EgalElement(object? element, object? cherche)
+    {
+        if (ReferenceEquals(element, cherche)) return true;
+        if (element == null || cherche == null) return false;
+        try { return element.Equals(cherche); }
+        catch { return false; }
+    }
+
+    public int IndexOf(object? value)
+    {
+        for (int i = 0; i < _fond.Count; i++)
+            if (EgalElement(_fond[i], value)) return i;
+        return -1;
+    }
+
+    public bool Contains(object? value) => IndexOf(value) >= 0;
+
+    public int Add(object? value)
+    {
+        _fond.Add(value);
+        int index = _fond.Count - 1;
+        Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Add, value, index));
+        return index;
+    }
+
+    internal void AddRange(System.Collections.IEnumerable valeurs)
+    {
+        foreach (object? valeur in valeurs) _fond.Add(valeur);
+        Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
+
+    internal void InsertRange(int index, System.Collections.IEnumerable valeurs)
+    {
+        var copie = new List<object?>();
+        foreach (object? valeur in valeurs) copie.Add(valeur);
+        _fond.InsertRange(index, copie);
+        Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
+
+    internal void RemoveRange(int index, int compte)
+    {
+        _fond.RemoveRange(index, compte);
+        Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
+
+    internal List<object?> GetRange(int index, int compte) => _fond.GetRange(index, compte);
+
+    public void Insert(int index, object? value)
+    {
+        _fond.Insert(index, value);
+        Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Add, value, index));
+    }
+
+    public void Remove(object? value)
+    {
+        int index = IndexOf(value);
+        if (index >= 0) RemoveAt(index);
+    }
+
+    public void RemoveAt(int index)
+    {
+        object? ancien = _fond[index];
+        _fond.RemoveAt(index);
+        Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Remove, ancien, index));
+    }
+
+    public void Clear()
+    {
+        if (_fond.Count == 0) return;
+        _fond.Clear();
+        Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
+
+    internal void Reconstruire(System.Collections.IEnumerable valeurs)
+    {
+        _fond.Clear();
+        foreach (object? valeur in valeurs) _fond.Add(valeur);
+        Lever(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+            System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+    }
+
+    public void CopyTo(Array array, int index)
+    {
+        for (int i = 0; i < _fond.Count; i++) array.SetValue(_fond[i], index + i);
+    }
+
+    public System.Collections.IEnumerator GetEnumerator() =>
+        new List<object?>(_fond).GetEnumerator();
+
+    System.Collections.Generic.IEnumerator<object?> System.Collections.Generic.IEnumerable<object?>.GetEnumerator() =>
+        new List<object?>(_fond).GetEnumerator();
+}
+
 internal static class SelectionSelectorGarde
 {
     private sealed class Etat
@@ -548,6 +698,7 @@ internal static class SelectionSelectorGarde
             Remplacer(type, Selector.SelectedItemProperty, CoerceSelectedItem);
             Remplacer(type, Selector.SelectedIndexProperty, CoerceSelectedIndex);
             Remplacer(type, Selector.SelectedValueProperty, CoerceSelectedValue);
+            Remplacer(type, ItemsControl.ItemsSourceProperty, CoerceItemsSource);
         }
         catch
         {
@@ -569,6 +720,62 @@ internal static class SelectionSelectorGarde
         {
             dp.OverrideMetadata(type, new PropertyMetadata(meta.DefaultValue, null, coercition));
         }
+    }
+
+    // FUZZ-03 : enveloppe la source consommateur dans
+    // une ListeSure synchronisée — la vue native ne
+    // voit que la ListeSure (Contains/IndexOf gardés).
+    // Déviation documentée : la valeur effective
+    // d'ItemsSource est la ListeSure (IList notifiant) ;
+    // les mutations de la collection consommateur sont
+    // reflétées (INotifyCollectionChanged, abonnement
+    // faible), les mutations via la ListeSure ne
+    // remontent pas (le consommateur mute sa collection).
+    private sealed class SourceSure : System.Windows.IWeakEventListener
+    {
+        internal readonly ListeSure Vue = new(silencieuse: false);
+        internal readonly System.Collections.IEnumerable Source;
+        private readonly System.Collections.IEnumerable _source;
+
+        internal SourceSure(System.Collections.IEnumerable source)
+        {
+            _source = source;
+            Source = source;
+            Reconstruire();
+            if (source is System.Collections.Specialized.INotifyCollectionChanged notifiante)
+                System.Windows.WeakEventManager<System.Collections.Specialized.INotifyCollectionChanged, System.Collections.Specialized.NotifyCollectionChangedEventArgs>
+                    .AddHandler(notifiante, nameof(System.Collections.Specialized.INotifyCollectionChanged.CollectionChanged), SurChangement);
+        }
+
+        private void SurChangement(object? sender, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+            => Reconstruire();
+
+        private void Reconstruire()
+        {
+            try { Vue.Reconstruire(_source); }
+            catch { Vue.Reconstruire(Array.Empty<object>()); }
+        }
+
+        public bool ReceiveWeakEvent(Type managerType, object sender, EventArgs e)
+        {
+            Reconstruire();
+            return true;
+        }
+    }
+
+    private static readonly ConditionalWeakTable<Selector, SourceSure> SourcesSures = new();
+
+    private static object? CoerceItemsSource(DependencyObject d, object? baseValue)
+    {
+        if (d is not Selector s) return baseValue;
+        if (baseValue == null || baseValue is ListeSure) return baseValue;
+        if (baseValue is not System.Collections.IEnumerable source) return baseValue;
+        if (SourcesSures.TryGetValue(s, out SourceSure? existante)
+            && ReferenceEquals(existante.Source, baseValue))
+            return existante.Vue;
+        var sure = new SourceSure(source);
+        SourcesSures.AddOrUpdate(s, sure);
+        return sure.Vue;
     }
 
     private static object? CoerceSelectedItem(DependencyObject d, object? baseValue)
