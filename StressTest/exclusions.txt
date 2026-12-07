@@ -1,0 +1,6 @@
+# Scénarios mis de côté pendant l'itération CI shardée (décision Samuel 2026-12-07).
+# HORM-11 : GEL par timeout échelonné (929 s vs 1 047 s écoulées au run 12) —
+# réintégration avant la porte finale 1.0.0 avec correctif de son GEL
+# (étalonnage sur coût mesuré + segments sans progression). Le scénario
+# reste au registre ; le mode complet (porte finale) roule sans ce fichier.
+HORM-11

@@ -23,7 +23,9 @@ namespace StressTest;
 /// demandé (--journal=chemin, défaut : journaux/journal-*.txt à côté
 /// de l'exécutable) et se ferme avec un code de sortie 0 si aucun
 /// constat (Crash/Gel/Anomalie), 1 sinon. --dangereux inclut les
-/// scénarios dangereux sans confirmation. Sans --auto, le harnais se
+/// scénarios dangereux sans confirmation. --scenarios-fichier=chemin
+/// (shard CI) restreint le run aux IDs du fichier (un par ligne,
+/// # = commentaire) ; voir MainViewModel. Sans --auto, le harnais se
 /// comporte exactement comme avant (interactif).
 ///
 /// Journalisation anti-crash : chaque ligne du journal est écrite et
@@ -40,6 +42,8 @@ public partial class App : Application
     public static bool ModeAuto { get; private set; }
     public static bool InclureDangereux { get; private set; }
     public static string? CheminJournal { get; private set; }
+    public static string? CheminScenarios { get; private set; }
+    public static string? CheminExclusions { get; private set; }
 
     /// <summary>
     /// Journal durable du harnais, créé avant la fenêtre principale
@@ -88,6 +92,10 @@ public partial class App : Application
                 InclureDangereux = true;
             else if (arg.StartsWith("--journal=", StringComparison.OrdinalIgnoreCase))
                 CheminJournal = arg["--journal=".Length..];
+            else if (arg.StartsWith("--scenarios-fichier=", StringComparison.OrdinalIgnoreCase))
+                CheminScenarios = arg["--scenarios-fichier=".Length..];
+            else if (arg.StartsWith("--exclusions-fichier=", StringComparison.OrdinalIgnoreCase))
+                CheminExclusions = arg["--exclusions-fichier=".Length..];
         }
 
         // Journal durable d'abord : les filets ci-dessous écrivent

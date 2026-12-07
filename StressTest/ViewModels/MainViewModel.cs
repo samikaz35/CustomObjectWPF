@@ -401,6 +401,86 @@ public sealed class MainViewModel : ViewModelBase
         if (!App.ModeAuto || ExecutionEnCours) return;
 
         var liste = RegistreScenarios.Tous.ToList();
+
+        // Exclusions explicites (décision Samuel 2026-12-07 :
+        // HORM-11 mis de côté pendant l'itération shardée) :
+        // --exclusions-fichier=chemin retire les IDs du run
+        // et journalise chacun « MIS DE CÔTÉ » — jamais un
+        // retrait silencieux. Le scénario reste au registre ;
+        // le mode complet (porte finale) ne passe pas
+        // l'argument et roule les 303. Un ID inconnu ou un
+        // fichier illisible arrête le run en échec visible.
+        var exclusions = new List<string>();
+        if (App.CheminExclusions != null)
+        {
+            try
+            {
+                exclusions = File.ReadAllLines(App.CheminExclusions)
+                    .Select(l => l.Trim())
+                    .Where(l => l.Length > 0 && !l.StartsWith('#'))
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                _journal.Journaliser($"⛔ Fichier d'exclusions illisible ({App.CheminExclusions}) : {ex.GetType().Name} — {ex.Message}");
+                _journal.Flush();
+                Environment.Exit(1);
+                return;
+            }
+            var idsRegistreEx = RegistreScenarios.Tous.Select(s => s.Id).ToHashSet();
+            var inconnuesEx = exclusions.Where(id => !idsRegistreEx.Contains(id)).Distinct().ToList();
+            if (inconnuesEx.Count > 0)
+            {
+                _journal.Journaliser($"⛔ Exclusions invalides : IDs inconnus [{string.Join(", ", inconnuesEx)}] — run arrêté.");
+                _journal.Flush();
+                Environment.Exit(1);
+                return;
+            }
+            foreach (string idExclu in exclusions)
+                _journal.Journaliser($"{idExclu} : MIS DE CÔTÉ (décision Samuel 2026-12-07, réintégration avant la porte finale)");
+            liste = liste.Where(s => !exclusions.Contains(s.Id)).ToList();
+        }
+
+        // Shard CI (2026-12-07) : --scenarios-fichier=chemin
+        // restreint le run au sous-ensemble du fichier (un ID par
+        // ligne, # = commentaire), ordre du registre préservé.
+        // Garde anti-affaiblissement : un ID inconnu, en double,
+        // ou un fichier vide/illisible arrête le run en échec
+        // visible — un scénario ne disparaît jamais en silence.
+        // La complétude globale (union des shards = registre)
+        // est vérifiée par fusionner-bilans.py côté workflow.
+        if (App.CheminScenarios != null)
+        {
+            string[] idsDemandes;
+            try
+            {
+                idsDemandes = File.ReadAllLines(App.CheminScenarios)
+                    .Select(l => l.Trim())
+                    .Where(l => l.Length > 0 && !l.StartsWith('#'))
+                    .ToArray();
+            }
+            catch (Exception ex)
+            {
+                _journal.Journaliser($"⛔ Fichier de shard illisible ({App.CheminScenarios}) : {ex.GetType().Name} — {ex.Message}");
+                _journal.Flush();
+                Environment.Exit(1);
+                return; // inatteignable, satisfait le compilateur
+            }
+            var idsRegistre = RegistreScenarios.Tous.Select(s => s.Id).ToHashSet();
+            var inconnus = idsDemandes.Where(id => !idsRegistre.Contains(id)).Distinct().ToList();
+            var doublons = idsDemandes.GroupBy(id => id).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+            if (idsDemandes.Length == 0 || inconnus.Count > 0 || doublons.Count > 0)
+            {
+                _journal.Journaliser($"⛔ Fichier de shard invalide ({App.CheminScenarios}) : {idsDemandes.Length} ID(s), inconnus [{string.Join(", ", inconnus)}], doublons [{string.Join(", ", doublons)}] — run arrêté, aucun scénario exécuté.");
+                _journal.Flush();
+                Environment.Exit(1);
+                return;
+            }
+            var ensembleShard = idsDemandes.ToHashSet();
+            liste = liste.Where(s => ensembleShard.Contains(s.Id)).ToList();
+            _journal.Journaliser($"Mode automatique (shard) : {liste.Count} scénario(s) sur {RegistreScenarios.Tous.Count} au registre (fichier {App.CheminScenarios}).");
+        }
+
         if (!App.InclureDangereux)
         {
             foreach (var d in liste.Where(s => s.Dangereux))
@@ -429,6 +509,8 @@ public sealed class MainViewModel : ViewModelBase
             or StatutScenario.Gel or StatutScenario.Anomalie);
         int lents = liste.Count(s => s.Statut == StatutScenario.Lent);
         _journal.Journaliser($"Mode automatique terminé : {constats} constat(s) (Crash/Gel/Anomalie), {lents} lent(s).");
+        if (exclusions.Count > 0)
+            _journal.Journaliser($"Exécutés : {liste.Count}/{RegistreScenarios.Tous.Count} (mis de côté : {string.Join(", ", exclusions)})");
 
         if (_journal.Chemin != null)
         {
