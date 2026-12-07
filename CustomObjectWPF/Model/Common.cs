@@ -699,10 +699,95 @@ internal static class FreezableHelper
     internal static Freezable? Transfere(Freezable? valeur)
     {
         if (valeur == null) return valeur;
-        if (!EstEtranger(valeur)) return valeur;
+        if (!EstEtranger(valeur) && Coherent(valeur)) return valeur;
         return EssayerTransferer(valeur, 0, NouveauMemo(), out Freezable? transfere)
             ? transfere
             : null;
+    }
+
+    // Cohérence d'un sous-arbre Freezable pour le rendu
+    // (FUZZ-01 itération 2, run CI 3) : EnsureConsistent-
+    // Dispatchers lève au RenderClose si un enfant DO
+    // appartient à un autre thread que son parent
+    // Freezable — un Freezable accepté sans contrôle de
+    // ses enfants pouvait encore porter un enfant
+    // étranger (copie partielle, enfant du thread
+    // courant sous parent étranger, etc.). Marche bornée
+    // (profondeur 8, mémo par référence) sur les valeurs
+    // locales et les items de collections : chaque
+    // Freezable enfant doit être gelé ou du thread
+    // courant (récursion), chaque DO non-Freezable du
+    // thread courant. Un Freezable gelé est cohérent par
+    // invariant du cadre (Freeze gèle les enfants). Une
+    // lecture impossible (VerifyAccess) rend faux : le
+    // transfert prend le relais. Les Expression sont
+    // tolérées (la coercition de la DP porteuse se
+    // ré-exécute à chaque mise à jour de binding ; un
+    // enfant étranger produit par un binding interne
+    // lève en synchrone dans le moteur de binding —
+    // parité native, pas un crash Dispatcher).
+    internal static bool Coherent(Freezable valeur)
+        => Coherent(valeur, 0, new HashSet<Freezable>(ReferenceEqualityComparer.Instance));
+
+    private static bool Coherent(Freezable valeur, int profondeur, HashSet<Freezable> vus)
+    {
+        if (profondeur > 8) return false;
+        if (!vus.Add(valeur)) return true;
+        try
+        {
+            if (valeur.IsFrozen) return true;
+            if (EstEtranger(valeur)) return false;
+            if (valeur is System.Collections.IList liste)
+            {
+                foreach (object? item in liste)
+                {
+                    if (!ValeurCoherente(item, profondeur, vus)) return false;
+                }
+                // Défense en profondeur : une collection
+                // Freezable peut aussi porter des valeurs
+                // locales DP — les balayer aussi.
+                LocalValueEnumerator enumerateurListe = valeur.GetLocalValueEnumerator();
+                while (enumerateurListe.MoveNext())
+                {
+                    if (!ValeurCoherente(enumerateurListe.Current.Value, profondeur, vus))
+                        return false;
+                }
+                return true;
+            }
+            LocalValueEnumerator enumerateur = valeur.GetLocalValueEnumerator();
+            while (enumerateur.MoveNext())
+            {
+                if (!ValeurCoherente(enumerateur.Current.Value, profondeur, vus))
+                    return false;
+            }
+            return true;
+        }
+        catch
+        {
+            return false;
+        }
+    }
+
+    private static bool ValeurCoherente(object? valeur, int profondeur, HashSet<Freezable> vus)
+    {
+        switch (valeur)
+        {
+            case null:
+            case Expression:
+                return true;
+            case Freezable freezable:
+                return Coherent(freezable, profondeur + 1, vus);
+            case DependencyObject objet:
+                return !EstEtranger(objet);
+            case Array tableau:
+                foreach (object? element in tableau)
+                {
+                    if (!ValeurCoherente(element, profondeur, vus)) return false;
+                }
+                return true;
+            default:
+                return true;
+        }
     }
 
     // Vrai si l'objet appartient à un autre Dispatcher
@@ -767,12 +852,17 @@ internal static class FreezableHelper
         memo[valeur] = null; // cycle : refus propre
         try
         {
-            if (!EstEtranger(valeur))
+            if (!EstEtranger(valeur) && Coherent(valeur))
             {
                 transfere = valeur;
                 memo[valeur] = transfere;
                 return true;
             }
+            // Même thread mais incohérent (enfant étranger
+            // sous parent local) : l'instantané reconstruit
+            // en profondeur — le marshal sur notre propre
+            // Dispatcher bloquerait sans pomper.
+            bool memeThread = !EstEtranger(valeur);
             if (profondeur == 0
                 && CacheTransferts.TryGetValue(valeur, out BoiteTransfert? boite))
             {
@@ -780,7 +870,9 @@ internal static class FreezableHelper
                 memo[valeur] = transfere;
                 return boite.Succes;
             }
-            if (TransfererSurProprietaire(valeur) is Freezable gele)
+            if (!memeThread
+                && TransfererSurProprietaire(valeur) is Freezable gele
+                && Coherent(gele))
             {
                 transfere = gele;
                 memo[valeur] = transfere;
@@ -797,16 +889,26 @@ internal static class FreezableHelper
                     Resultat = reconstruit,
                 });
             }
-            if (reconstruit != null)
+            if (reconstruit != null && Coherent(reconstruit))
             {
                 transfere = reconstruit;
                 memo[valeur] = transfere;
                 return true;
             }
+            if (reconstruit != null && profondeur == 0)
+            {
+                // Copie incohérente : le cache inter-poses
+                // ne doit pas la resservir comme un succès.
+                CacheTransferts.AddOrUpdate(valeur, new BoiteTransfert
+                {
+                    Succes = false,
+                    Resultat = null,
+                });
+            }
         }
         catch { /* refus propre ci-dessous */ }
         System.Diagnostics.Trace.TraceWarning(
-            "FreezableHelper : Freezable inter-thread non transférable, pose refusée (valeur précédente conservée).");
+            $"FreezableHelper : Freezable inter-thread non transférable ({valeur.GetType().Name}), pose refusée (valeur précédente conservée).");
         return false;
     }
 
@@ -1280,8 +1382,15 @@ internal static class FreezableHelper
     /// </summary>
     internal static object? Coercer(DependencyObject d, object? baseValue)
     {
-        if (baseValue is not Freezable freezable || !EstEtranger(freezable)) return baseValue;
+        if (baseValue is not Freezable freezable) return baseValue;
+        if (!EstEtranger(freezable) && Coherent(freezable)) return baseValue;
+        // Transfert accepté seulement gelé (partageable) ou
+        // cohérent de bout en bout : un original étranger
+        // ou une copie incohérente ne doit jamais atteindre
+        // le rendu (FUZZ-01, EnsureConsistentDispatchers).
         return EssayerTransferer(freezable, 0, NouveauMemo(), out Freezable? transfere)
+            && transfere != null
+            && (transfere.IsFrozen || Coherent(transfere))
             ? transfere
             : DependencyProperty.UnsetValue;
     }

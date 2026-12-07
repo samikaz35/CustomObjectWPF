@@ -100,6 +100,30 @@ internal static class FuzzAide
         }
     }
 
+    // Diagnostic inter-thread (FUZZ-01 itération 2) :
+    // type, gel, thread propriétaire vs thread courant,
+    // identité avec l'original — le journal nomme la
+    // pose dont l'effectif atteint le rendu étranger.
+    public static string DiagPinceau(Brush? effectif, Brush original)
+    {
+        if (effectif == null) return "effectif null";
+        try
+        {
+            int courant = Environment.CurrentManagedThreadId;
+            int proprietaire = effectif.Dispatcher?.Thread?.ManagedThreadId ?? -1;
+            string stops = effectif is GradientBrush degrade
+                ? $", stops={degrade.GradientStops.Count} gelés={degrade.GradientStops.All(s => s.IsFrozen)}"
+                : string.Empty;
+            return $"{effectif.GetType().Name} gelé={effectif.IsFrozen} thread={proprietaire} (courant {courant}) original={ReferenceEquals(effectif, original)}{stops}";
+        }
+        catch (Exception ex)
+        {
+            // Effectif illisible sur ce thread = déjà le
+            // constat cherché (original étranger au rendu).
+            return $"{effectif.GetType().Name} illisible ({ex.GetType().Name}) original={ReferenceEquals(effectif, original)}";
+        }
+    }
+
     /// <summary>Force un layout complet ; un throw de mesure = faute (le trou H1/H2/H9).</summary>
     public static string? Layout(FrameworkElement element, string etiquette, List<string>? refus = null)
     {
@@ -174,6 +198,7 @@ internal static class PinceauHostile
     {
         Brush? pinceau = null;
         var thread = new Thread(() => pinceau = new SolidColorBrush(Colors.Magenta));
+        thread.IsBackground = true;
         thread.Start();
         thread.Join();
         return pinceau!;
@@ -195,6 +220,7 @@ internal static class PinceauHostile
         Brush? pinceau = null;
         var thread = new Thread(() => pinceau = new LinearGradientBrush(
             Colors.Red, Colors.Blue, 45));
+        thread.IsBackground = true;
         thread.Start();
         thread.Join();
         return pinceau!;
@@ -215,6 +241,7 @@ internal static class PinceauHostile
             System.Windows.Threading.Dispatcher.Run();
         });
         thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
         thread.Start();
         pret.Wait();
         Style resultat = style!;
@@ -234,6 +261,7 @@ internal static class PinceauHostile
         ImageSource? image = null;
         var thread = new Thread(() => image = new System.Windows.Media.Imaging.WriteableBitmap(
             1, 1, 96, 96, PixelFormats.Bgra32, null));
+        thread.IsBackground = true;
         thread.Start();
         thread.Join();
         return image!;
@@ -246,6 +274,7 @@ internal static class PinceauHostile
         FlowDocument? document = null;
         var thread = new Thread(() => document = new FlowDocument(
             new Paragraph(new Run("mort"))));
+        thread.IsBackground = true;
         thread.Start();
         thread.Join();
         return document!;
@@ -265,6 +294,7 @@ internal static class PinceauHostile
             System.Windows.Threading.Dispatcher.Run();
         });
         thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
         thread.Start();
         pret.Wait();
         Style resultat = style!;
@@ -292,6 +322,7 @@ internal static class PinceauHostile
             }
             geometrie = g;
         });
+        thread.IsBackground = true;
         thread.Start();
         thread.Join();
         return geometrie!;
@@ -308,6 +339,7 @@ internal static class PinceauHostile
             System.Windows.Threading.Dispatcher.Run();
         });
         thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
         thread.Start();
         pret.Wait();
         Brush resultat = pinceau!;
@@ -319,6 +351,116 @@ internal static class PinceauHostile
         };
         return resultat;
     }
+
+    // Dégradé sur STA vivant (FUZZ-01 itération 2) :
+    // pinceau composé transférable par marshal —
+    // GetAsFrozen doit geler le pinceau ET ses stops.
+    public static Brush CreerDegradeVivant(out Action arreter)
+    {
+        Brush? pinceau = null;
+        using var pret = new ManualResetEventSlim(false);
+        var thread = new Thread(() =>
+        {
+            pinceau = new LinearGradientBrush(Colors.Red, Colors.Blue, 45);
+            pret.Set();
+            System.Windows.Threading.Dispatcher.Run();
+        });
+        thread.SetApartmentState(ApartmentState.STA);
+        thread.IsBackground = true;
+        thread.Start();
+        pret.Wait();
+        Brush resultat = pinceau!;
+        arreter = () =>
+        {
+            try { resultat.Dispatcher.InvokeShutdown(); }
+            catch { /* Déjà arrêté. */ }
+            thread.Join();
+        };
+        return resultat;
+    }
+
+    // DrawingBrush composé sur thread mort (FUZZ-01
+    // itération 2) : DrawingGroup > GeometryDrawing >
+    // pinceau + géométrie étrangers — transfert gelé
+    // en profondeur ou refus propre, jamais l'original.
+    public static Brush CreerDrawingBrushMort()
+    {
+        Brush? pinceau = null;
+        var thread = new Thread(() =>
+        {
+            var dessin = new GeometryDrawing(
+                new SolidColorBrush(Colors.Lime),
+                new Pen(new SolidColorBrush(Colors.Navy), 2),
+                new RectangleGeometry(new Rect(0, 0, 10, 10)));
+            var groupe = new DrawingGroup();
+            groupe.Children.Add(dessin);
+            pinceau = new DrawingBrush(groupe);
+        });
+        thread.IsBackground = true;
+        thread.Start();
+        thread.Join();
+        return pinceau!;
+    }
+
+    // TransformGroup composé sur thread mort (FUZZ-01
+    // itération 2) : enfants Transform étrangers.
+    public static Transform CreerTransformGroupMort()
+    {
+        Transform? transform = null;
+        var thread = new Thread(() =>
+        {
+            var groupe = new TransformGroup();
+            groupe.Children.Add(new RotateTransform(30));
+            groupe.Children.Add(new TranslateTransform(5, 5));
+            transform = groupe;
+        });
+        thread.IsBackground = true;
+        thread.Start();
+        thread.Join();
+        return transform!;
+    }
+
+    // GradientStop seul sur thread mort (FUZZ-01
+    // itération 2) : mutation post-pose d'un pinceau
+    // local accepté — le cadre doit lever en synchrone
+    // à l'ajout (parité native), jamais au rendu.
+    public static GradientStop CreerStopMort()
+    {
+        GradientStop? stop = null;
+        var thread = new Thread(() => stop = new GradientStop(Colors.Yellow, 0.5));
+        thread.IsBackground = true;
+        thread.Start();
+        thread.Join();
+        return stop!;
+    }
+
+    // Drawing seul sur thread mort (FUZZ-01 itération
+    // 2) : produit par un binding interne d'un
+    // DrawingBrush local — le moteur de binding doit
+    // refuser en synchrone (parité native), jamais un
+    // crash au rendu.
+    public static Drawing CreerDrawingMort()
+    {
+        Drawing? dessin = null;
+        var thread = new Thread(() =>
+        {
+            var groupe = new DrawingGroup();
+            groupe.Children.Add(new GeometryDrawing(
+                new SolidColorBrush(Colors.Orange), null,
+                new EllipseGeometry(new Point(5, 5), 5, 5)));
+            dessin = groupe;
+        });
+        thread.IsBackground = true;
+        thread.Start();
+        thread.Join();
+        return dessin!;
+    }
+}
+
+/// <summary>Source de binding rendant un Drawing étranger (FUZZ-01 itération 2).</summary>
+internal sealed class SourceDrawingEtranger
+{
+    public Drawing Dessin { get; set; } = null!;
 }
 
 /// <summary>Sélecteur de style rendant toujours le même Style (FUZZ-01 retours étrangers).</summary>
@@ -548,8 +690,10 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                 "CardCustom.HeaderBackground inter-thread", refus);
             if (f1 != null) fautes.Add(f1);
             Brush? effectif = carte.HeaderBackground;
+            ctx.Journal($"FUZZ-01 diag HeaderBackground : {FuzzAide.DiagPinceau(effectif, hostile)}");
             if (effectif == null || ReferenceEquals(effectif, hostile) || !effectif.IsFrozen)
                 fautes.Add($"CardCustom.HeaderBackground : effectif {(effectif == null ? "null" : ReferenceEquals(effectif, hostile) ? "original hostile" : "non gelé")} — copie gelée attendue");
+            await ctx.PomperAsync(); // rendu isolé : nomme la pose fautive si crash
             // IsFrozen lu sur le thread propriétaire du
             // pinceau (run 87032df : le scénario lisait
             // hostile.IsFrozen sur le thread UI —
@@ -564,6 +708,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             string? f2 = FuzzAide.Poser(carte, Control.BackgroundProperty, hostile2,
                 "CardCustom.Background (héritée) inter-thread", refus);
             if (f2 != null) fautes.Add(f2);
+            ctx.Journal($"FUZZ-01 diag Background : {FuzzAide.DiagPinceau(carte.Background, hostile2)}");
             if (carte.Background == null || ReferenceEquals(carte.Background, hostile2) || !carte.Background.IsFrozen)
                 fautes.Add("CardCustom.Background héritée : copie gelée attendue après pose inter-thread");
             string? fl = FuzzAide.Layout(carte, "CardCustom layout après poses inter-thread");
@@ -579,10 +724,86 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             string? f3 = FuzzAide.Poser(carte, Control.BackgroundProperty, degradeMort,
                 "CardCustom.Background dégradé thread mort", refus);
             if (f3 != null) fautes.Add(f3);
+            ctx.Journal($"FUZZ-01 diag Background dégradé mort : {FuzzAide.DiagPinceau(carte.Background, degradeMort)}");
             if (ReferenceEquals(carte.Background, degradeMort))
                 fautes.Add("CardCustom.Background : dégradé de thread mort conservé tel quel (rendu lèvera)");
             string? fl3 = FuzzAide.Layout(carte, "CardCustom layout après dégradé thread mort");
             if (fl3 != null) fautes.Add(fl3);
+            await ctx.PomperAsync();
+            // Pinceaux composés (FUZZ-01 itération 2) :
+            // dégradé vivant (marshal gelé en profondeur),
+            // DrawingBrush et TransformGroup de thread
+            // mort (instantané profond ou refus propre),
+            // mutation post-pose et binding interne
+            // étrangers (refus synchrone du cadre, parité
+            // native — jamais un crash au rendu pompé).
+            Brush degradeVivant = PinceauHostile.CreerDegradeVivant(out Action arreterDegrade);
+            string? f4 = FuzzAide.Poser(carte, Control.BackgroundProperty, degradeVivant,
+                "CardCustom.Background dégradé vivant", refus);
+            if (f4 != null) fautes.Add(f4);
+            ctx.Journal($"FUZZ-01 diag Background dégradé vivant : {FuzzAide.DiagPinceau(carte.Background, degradeVivant)}");
+            if (carte.Background == null || ReferenceEquals(carte.Background, degradeVivant) || !carte.Background.IsFrozen)
+                fautes.Add("CardCustom.Background dégradé vivant : copie gelée attendue (marshal)");
+            else if (carte.Background is GradientBrush degradeEffectif
+                && !degradeEffectif.GradientStops.All(s => s.IsFrozen))
+                fautes.Add("CardCustom.Background dégradé vivant : stops non gelés dans la copie (rendu lèvera)");
+            await ctx.PomperAsync();
+            arreterDegrade();
+            Brush drawingMort = PinceauHostile.CreerDrawingBrushMort();
+            string? f5 = FuzzAide.Poser(carte, Control.BackgroundProperty, drawingMort,
+                "CardCustom.Background DrawingBrush mort", refus);
+            if (f5 != null) fautes.Add(f5);
+            ctx.Journal($"FUZZ-01 diag Background DrawingBrush mort : {FuzzAide.DiagPinceau(carte.Background, drawingMort)}");
+            if (ReferenceEquals(carte.Background, drawingMort))
+                fautes.Add("CardCustom.Background : DrawingBrush de thread mort conservé tel quel (rendu lèvera)");
+            string? fl5 = FuzzAide.Layout(carte, "CardCustom layout après DrawingBrush mort");
+            if (fl5 != null) fautes.Add(fl5);
+            await ctx.PomperAsync();
+            Transform transformMort = PinceauHostile.CreerTransformGroupMort();
+            string? f6 = FuzzAide.Poser(carte, FrameworkElement.LayoutTransformProperty, transformMort,
+                "CardCustom.LayoutTransform groupe mort", refus);
+            if (f6 != null) fautes.Add(f6);
+            if (ReferenceEquals(carte.LayoutTransform, transformMort))
+                fautes.Add("CardCustom.LayoutTransform : groupe de thread mort conservé tel quel (rendu lèvera)");
+            string? fl6 = FuzzAide.Layout(carte, "CardCustom layout après TransformGroup mort");
+            if (fl6 != null) fautes.Add(fl6);
+            await ctx.PomperAsync();
+            carte.LayoutTransform = null;
+            // Mutation post-pose : pinceau local accepté
+            // tel quel, puis ajout d'un stop étranger —
+            // le cadre lève en synchrone à l'ajout
+            // (EnsureConsistentDispatchers, parité
+            // native) ; si l'ajout passait, le rendu
+            // lèverait au Dispatcher (faute, sans
+            // laisser le pinceau incohérent au rendu).
+            var degradeLocal = new LinearGradientBrush(Colors.Green, Colors.Teal, 0);
+            carte.HeaderBackground = degradeLocal;
+            await ctx.PomperAsync();
+            bool mutationRefusee = false;
+            try { degradeLocal.GradientStops.Add(PinceauHostile.CreerStopMort()); }
+            catch (InvalidOperationException) { mutationRefusee = true; }
+            if (!mutationRefusee)
+            {
+                fautes.Add("Mutation post-pose : stop étranger ajouté sans refus synchrone (le rendu lèvera — durcir la porte)");
+                carte.HeaderBackground = null;
+            }
+            await ctx.PomperAsync();
+            // Binding interne étranger : Drawing d'un
+            // DrawingBrush local lié à un Drawing de
+            // thread mort — le moteur de binding refuse
+            // en synchrone (parité native), le Drawing
+            // étranger n'atteint jamais le rendu.
+            var pinceauLie = new DrawingBrush();
+            var sourceLiee = new SourceDrawingEtranger { Dessin = PinceauHostile.CreerDrawingMort() };
+            System.Windows.Data.BindingOperations.SetBinding(pinceauLie,
+                DrawingBrush.DrawingProperty,
+                new System.Windows.Data.Binding("Dessin") { Source = sourceLiee });
+            carte.HeaderBackground = pinceauLie;
+            await ctx.PomperAsync();
+            if (ReferenceEquals(pinceauLie.Drawing, sourceLiee.Dessin))
+                fautes.Add("Binding interne : Drawing étranger installé dans le pinceau local (rendu lèvera)");
+            System.Windows.Data.BindingOperations.ClearBinding(pinceauLie, DrawingBrush.DrawingProperty);
+            carte.HeaderBackground = null;
             await ctx.PomperAsync();
             // Thread courant : référence préservée (mutation reflétée).
             var local = new SolidColorBrush(Colors.Green);
@@ -1534,6 +1755,7 @@ public sealed class FuzzSequencesListes : ScenarioBase
         await ctx.PomperAsync();
         Op("R-05 ComboBox dropdown : fermeture propre", () => comboR.IsDropDownOpen = false);
         await ctx.PomperAsync();
+
         listeR = null!; listeRecyclage = null!; comboR = null!; sourceR = null!; sourceRecyclage = null!;
 
         // Fuite de conteneurs : retirer puis nettoyer le cadre.
