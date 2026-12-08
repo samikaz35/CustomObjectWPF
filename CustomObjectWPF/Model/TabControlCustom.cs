@@ -1814,15 +1814,18 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
             Controle,
             item => FindOrCreateItemAutomationPeer(item));
-        if (enfants != null) return enfants;
+        if (enfants != null)
+            return UiaHelper.ReneutraliserEnfants(enfants, this, ProviderFromPeer);
         // Groupement : la marche de base crée les peers de
         // groupe natifs, dont le GetChildrenCore hache les
         // items dans un stockage local (UIA-11/15) —
         // substitution par les peers de groupe gardés.
         try
         {
-            return UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Controle,
-                base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item)));
+            return UiaHelper.ReneutraliserEnfants(
+                UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Controle,
+                    base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item))),
+                this, ProviderFromPeer);
         }
         catch { return new List<AutomationPeer>(); }
     }

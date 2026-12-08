@@ -1924,15 +1924,18 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
             Liste,
             item => FindOrCreateItemAutomationPeer(item));
-        if (enfants != null) return enfants;
+        if (enfants != null)
+            return UiaHelper.ReneutraliserEnfants(enfants, this, ProviderFromPeer);
         // Groupement : la marche de base crée les peers de
         // groupe natifs, dont le GetChildrenCore hache les
         // items dans un stockage local (UIA-11/15) —
         // substitution par les peers de groupe gardés.
         try
         {
-            return UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Liste,
-                base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item)));
+            return UiaHelper.ReneutraliserEnfants(
+                UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Liste,
+                    base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item))),
+                this, ProviderFromPeer);
         }
         catch { return new List<AutomationPeer>(); }
     }
@@ -4099,6 +4102,31 @@ internal static class UiaHelper
     }
 
     /// <summary>Neutralise le wrapper natif du peer si son item est Equals-hostile (voir ItemEqualsHostile).</summary>
+    // Re-neutralisation des enfants avant retour de
+    // GetChildrenCore (journal 51) : le walk UpdateSubtree
+    // du layout pose AncestorsInvalid=false sur chaque
+    // enfant, ce qui appelle GetWrapperPeer ->
+    // ContainerFromItem (Equals consommateur) — un peer
+    // d'item Equals-hostile dont la neutralisation a été
+    // défaite entre sa création et le walk (réutilisation
+    // native ReuseForItem, peer créé par un chemin de base)
+    // levait vers le Dispatcher (FUZZ-03/UIA-15, filet 8/1).
+    // GetChildrenCore tourne toujours avant la récursion du
+    // walk dans les enfants (EnsureChildren) : re-sonder
+    // ici ferme la fenêtre. Idempotent, gardé.
+    internal static List<AutomationPeer> ReneutraliserEnfants(
+        List<AutomationPeer> enfants,
+        ItemsControlAutomationPeer parentReel,
+        Func<AutomationPeer, IRawElementProviderSimple> fournisseur)
+    {
+        foreach (AutomationPeer enfant in enfants)
+        {
+            if (enfant is ItemAutomationPeer peerItem)
+                NeutraliserWrapperHostile(peerItem, parentReel, fournisseur);
+        }
+        return enfants;
+    }
+
     internal static void NeutraliserWrapperHostile(
         ItemAutomationPeer peer,
         ItemsControlAutomationPeer parentReel,
