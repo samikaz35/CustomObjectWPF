@@ -258,6 +258,46 @@ public sealed class ContexteScenario
         var compteursOpStart = new Dictionary<FrameworkElement, long>();
         var compteursFilesOpStart = new Dictionary<FrameworkElement, long>();
         long echantillonsOpStart = 0;
+        // v9.5 (journal 44 : résident nommé PART_GlowBorder
+        // ×20705 aux frontières pendant VAL-12 ; même
+        // résident sur FilePickerCustom/ButtonCustom).
+        // Instantané DP des résidents aux frontières :
+        // quelle propriété change entre deux frontières
+        // (le moteur écrit cette propriété chaque passe).
+        var instantanesResidents = new Dictionary<FrameworkElement, string>();
+        var changementsResidents = new Dictionary<string, long>();
+        string InstantaneResident(FrameworkElement fe)
+        {
+            try
+            {
+                string bordure = fe is System.Windows.Controls.Border b
+                    ? $"BT={b.BorderThickness} CR={b.CornerRadius} Pad={b.Padding} BG={(b.Background == null ? "null" : b.Background.GetHashCode().ToString())} BB={(b.BorderBrush == null ? "null" : b.BorderBrush.GetHashCode().ToString())} Eff={(fe.Effect == null ? "null" : fe.Effect.GetHashCode().ToString())}"
+                    : $"Eff={(fe.Effect == null ? "null" : fe.Effect.GetHashCode().ToString())}";
+                return $"{bordure} W={fe.Width:0.##} H={fe.Height:0.##} M={fe.Margin} Des={fe.DesiredSize.Width:0.##}x{fe.DesiredSize.Height:0.##} Ren={fe.RenderSize.Width:0.##}x{fe.RenderSize.Height:0.##} MV={fe.IsMeasureValid} AV={fe.IsArrangeValid} Vis={fe.Visibility} Op={fe.Opacity:0.##}";
+            }
+            catch { return "illisible"; }
+        }
+        void SuivreResident(FrameworkElement fe)
+        {
+            string actuel = InstantaneResident(fe);
+            if (instantanesResidents.TryGetValue(fe, out string? avant) && avant != actuel)
+            {
+                // Nommer les propriétés changées (comparaison
+                // champ par champ sur la forme sérialisée).
+                string[] champsAvant = avant.Split(' ');
+                string[] champsActuel = actuel.Split(' ');
+                for (int i = 0; i < Math.Min(champsAvant.Length, champsActuel.Length); i++)
+                {
+                    if (champsAvant[i] != champsActuel[i])
+                    {
+                        string cle = $"{fe.GetType().Name}{(string.IsNullOrEmpty(fe.Name) ? "" : $"({fe.Name})")} {champsActuel[i].Split('=')[0]}";
+                        changementsResidents.TryGetValue(cle, out long n);
+                        changementsResidents[cle] = n + 1;
+                    }
+                }
+            }
+            instantanesResidents[fe] = actuel;
+        }
         long framesRenduEchantillonnees = 0;
         // Échantillonneur v6 (it.4, Gel FUZZ-01 runs
         // 31-33) : v5 échantillonnait seulement en fin
@@ -707,11 +747,13 @@ public sealed class ContexteScenario
                     {
                         compteursFilesOpStart.TryGetValue(fe, out long n);
                         compteursFilesOpStart[fe] = n + 1;
+                        SuivreResident(fe);
                     }
                     foreach (FrameworkElement fe in ResidentsFile(champArrangeCache?.GetValue(lmCache)))
                     {
                         compteursFilesOpStart.TryGetValue(fe, out long n);
                         compteursFilesOpStart[fe] = n + 1;
+                        SuivreResident(fe);
                     }
                 }
             }
@@ -815,6 +857,12 @@ public sealed class ContexteScenario
                     var filesOp = compteursFilesOpStart.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 résidents files aux frontières d'opérations (top 8) : {(compteursFilesOpStart.Count == 0 ? "files vides aux frontières" : string.Join(" ; ", filesOp))}");
+                    var changementsTop = changementsResidents.OrderByDescending(kv => kv.Value).Take(10)
+                        .Select(kv => $"{kv.Key} ×{kv.Value}");
+                    _journal($"    🔎 propriétés changées des résidents aux frontières (top 10) : {(changementsResidents.Count == 0 ? "aucun changement DP échantillonné" : string.Join(" ; ", changementsTop))}");
+                    var residentTop = compteursFilesOpStart.OrderByDescending(kv => kv.Value).FirstOrDefault().Key;
+                    if (residentTop != null)
+                        _journal($"    🔎 instantané premier résident : {InstantaneResident(residentTop)} ← {ChaineParents(residentTop)}");
                     var oscTop = oscillations.Where(kv => kv.Value.Changements > 0).OrderByDescending(kv => kv.Value.Bascules).ThenByDescending(kv => kv.Value.Changements).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} Desired {kv.Value.W:0.##}x{kv.Value.H:0.##} changements ×{kv.Value.Changements} bascules ×{kv.Value.Bascules} ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 oscillations DesiredSize (top 8) : {(oscillations.Any(kv => kv.Value.Changements > 0) ? string.Join(" ; ", oscTop) : "aucune oscillation DesiredSize")}");
@@ -830,6 +878,8 @@ public sealed class ContexteScenario
                     compteursFilesArrange.Clear();
                     compteursOpStart.Clear();
                     compteursFilesOpStart.Clear();
+                    changementsResidents.Clear();
+                    instantanesResidents.Clear();
                     echantillonsOpStart = 0;
                     sondesFiles = 0;
                     compteursSizeChanged.Clear();
@@ -868,6 +918,8 @@ public sealed class ContexteScenario
             compteursFilesArrange.Clear();
             compteursOpStart.Clear();
             compteursFilesOpStart.Clear();
+            changementsResidents.Clear();
+            instantanesResidents.Clear();
             oscillations.Clear();
             compteursSizeChanged.Clear();
             abonnesSizeChanged.Clear();
