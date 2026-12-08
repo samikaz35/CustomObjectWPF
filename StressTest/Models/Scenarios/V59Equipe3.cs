@@ -479,6 +479,17 @@ public sealed class Ak01AccessKeys : ScenarioBase
         // (« _Fichier », sources WPF) : l'affichage se prouve
         // par AccessKey + le retrait du marqueur (même
         // algorithme que RemoveAccessKeyMarker), pas par Text.
+        // DIAG-AK01-CB (journal 64, piège journal-seulement,
+        // assertions inchangées) : nomme l'état du
+        // présentateur CheckBox (template, sélecteur,
+        // RecognizesAccessKey, enfant) quand l'AccessText
+        // est absent.
+        {
+            var presCb = ValAide.TrouverTous<ContentPresenter>(coche).FirstOrDefault();
+            string enfantCb = presCb != null && VisualTreeHelper.GetChildrenCount(presCb) > 0
+                ? VisualTreeHelper.GetChild(presCb, 0).GetType().Name : "aucun";
+            ctx.Journal($"DIAG-AK01-CB : presentateur={presCb?.GetType().Name ?? "null"} template={presCb?.ContentTemplate?.GetType().Name ?? "null"} selecteur={presCb?.ContentTemplateSelector?.GetType().Name ?? "null"} recognizes={presCb?.RecognizesAccessKey} content=[{presCb?.Content}] enfant={enfantCb}");
+        }
         foreach ((string nom, Control controle, char touche, string affiche) in new (string, Control, char, string)[]
         {
             ("CheckBox", coche, 'F', "Fichier"),

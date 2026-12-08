@@ -1429,25 +1429,30 @@ public sealed class ValTracesDataPropres : ScenarioBase
             VerifierSansTrace("TabControl exception handler");
 
             // 14) DMP hostile + ItemTemplate consommateur
-            // (re-vérification 2026-12-06) : parité native —
-            // le template consommateur gagne et ses bindings
-            // évaluent l'item brut (traces de binding
-            // possibles, bornées ici). Le filet prouve :
-            // aucun crash, conteneurs générés, item normal
-            // rendu, durée de mesure bornée (pas de boucle
-            // de layout type L2A-02).
+            // (verdict Samuel 2026-12-08 : parité native) —
+            // poser ItemTemplate sous DisplayMemberPath lève
+            // InvalidOperationException à la pose, comme le
+            // CheckTemplateSource natif ; l'affichage DMP
+            // gardé reste en place (item hostile rendu sans
+            // crash, item normal rendu par le chemin DMP),
+            // durée de mesure bornée (pas de boucle de
+            // layout type L2A-02), filet Dispatcher 0.
             var listeHostileModele = new ListBoxCustom
             {
                 Width = 300,
                 Height = 120,
                 DisplayMemberPath = "Nom",
-                ItemTemplate = modele,
                 ItemsSource = new List<object>
                 {
                     new DicoHostileAudit(),
                     new ValCategorie { Id = 3, Nom = "trois" },
                 },
             };
+            bool leveModele = false;
+            try { listeHostileModele.ItemTemplate = modele; }
+            catch (InvalidOperationException) { leveModele = true; }
+            ctx.Verifier(leveModele,
+                "DMP hostile + ItemTemplate : InvalidOperationException attendue à la pose (parité native), aucune exception levée");
             ctx.Zone.Children.Add(listeHostileModele);
             await ctx.PomperAsync();
             long mesureHostile = ctx.Chronometrer("Mesure DMP hostile + ItemTemplate", () =>
@@ -1458,8 +1463,8 @@ public sealed class ValTracesDataPropres : ScenarioBase
             await ctx.PomperAsync();
             List<string> textesHostile = ValAide.TrouverTous<TextBlock>(listeHostileModele).Select(x => x.Text).ToList();
             ctx.Journal($"DMP hostile + ItemTemplate : mesure {mesureHostile} ms, traces binding {ecouteur.Erreurs.Count - repere}, textes [{string.Join(" | ", textesHostile)}]");
-            ctx.Verifier(textesHostile.Contains("M:trois"),
-                $"DMP hostile + ItemTemplate : item normal non rendu, textes [{string.Join(" | ", textesHostile)}]");
+            ctx.Verifier(textesHostile.Contains("trois"),
+                $"DMP hostile + ItemTemplate : item normal non rendu par le DMP gardé, textes [{string.Join(" | ", textesHostile)}]");
             ctx.Verifier(mesureHostile < 5000,
                 $"DMP hostile + ItemTemplate : mesure {mesureHostile} ms, attendu < 5000 (boucle de layout ?)");
             repere = ecouteur.Erreurs.Count;

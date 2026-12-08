@@ -968,6 +968,8 @@ public class ListBoxCustom : Controls.ListBox
     // BadgeHelper.CreateBadge, ajoutée à la grille racine du
     // template dans OnApplyTemplate (voir RefreshBadge).
     private Controls.Border? _badge;
+    private Controls.Panel? _badgeParent;
+    private int _badgeIndex = -1;
 
     /// <summary>ListBoxCustom().</summary>
     public ListBoxCustom()
@@ -1316,6 +1318,28 @@ public class ListBoxCustom : Controls.ListBox
         if (_badge == null) return;
         BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
+        // VAL-62 bloc 16 (journal 64) : la pastille du
+        // contrôle (Border + TextBlock vide, Collapsed)
+        // restait dans l'arbre et comptait comme entrée
+        // texte vide face au ListBox natif (aucune
+        // pastille). Même traitement que PART_EmptyText :
+        // détacher quand aucun texte de pastille, remettre
+        // à sa place quand le texte revient.
+        if (string.IsNullOrEmpty(BadgeText))
+        {
+            if (_badge.Parent is Controls.Panel parentBadge)
+            {
+                _badgeParent = parentBadge;
+                _badgeIndex = parentBadge.Children.IndexOf(_badge);
+                parentBadge.Children.Remove(_badge);
+            }
+        }
+        else if (_badge.Parent == null && _badgeParent != null)
+        {
+            int index = _badgeIndex >= 0 && _badgeIndex <= _badgeParent.Children.Count
+                ? _badgeIndex : _badgeParent.Children.Count;
+            _badgeParent.Children.Insert(index, _badge);
+        }
     }
 
     #endregion
@@ -2487,7 +2511,17 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     // le peer survit tant qu'un client UIA, le wrapper du
     // conteneur réalisé ou l'appel en cours le tient ; sinon
     // il est recréé à la demande, comme le stockage natif.
-    private readonly List<KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>> _peersParReference = new();
+    // Peer retenu FORTEMENT (UIA-11, journal 64) : parité
+    // ItemPeersStorage natif, qui retient les peers créés
+    // — en WeakReference, les peers du churn (150 items
+    // hash-hostiles balayés par FindItemByProperty)
+    // étaient collectés pendant le balayage même et le
+    // cache retombait à 60 entrées (« cache non alimenté
+    // par le churn »). La rétention reste bornée : la
+    // purge par présence (> 64, PeerParReference) retire
+    // toute entrée dont l'item a quitté Items, et le peer
+    // retient son item comme le stockage natif.
+    private readonly List<KeyValuePair<WeakReference<object>, ItemAutomationPeer>> _peersParReference = new();
 
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
@@ -2537,8 +2571,8 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // GetChildrenCore.
             if (peerBase != null)
             {
-                _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
-                    new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
+                    new WeakReference<object>(item), peerBase));
                 // La base réussit pour un item dont GetHashCode
                 // lève (lectures sans hachage à _count == 0,
                 // EqualsEx court-circuité par référence) : le
@@ -2573,8 +2607,8 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             try
             {
                 ItemAutomationPeer peer = CreateItemAutomationPeer(item);
-                _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
-                    new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
+                _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
+                    new WeakReference<object>(item), peer));
                 // Connexion comme la base (TrySetParentInfo,
                 // ItemsControlAutomationPeer.FindOrCreateItemAutomationPeer) :
                 // sans _parent/_hwnd, ElementProxy.StaticWrap ->
@@ -2611,13 +2645,12 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         ItemAutomationPeer? trouve = null;
         for (int i = _peersParReference.Count - 1; i >= 0; i--)
         {
-            if (!_peersParReference[i].Key.TryGetTarget(out object? cible)
-                || !_peersParReference[i].Value.TryGetTarget(out ItemAutomationPeer? peer))
+            if (!_peersParReference[i].Key.TryGetTarget(out object? cible))
             {
                 _peersParReference.RemoveAt(i);
                 continue;
             }
-            if (ReferenceEquals(cible, item)) trouve = peer;
+            if (ReferenceEquals(cible, item)) trouve = _peersParReference[i].Value;
         }
         if (_peersParReference.Count > 64)
         {
@@ -2727,8 +2760,7 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         {
             foreach (var entree in _peersParReference)
             {
-                if (entree.Value.TryGetTarget(out ItemAutomationPeer? peerCache) && peerCache != null)
-                    UiaHelper.NeutraliserWrapperForce(peerCache, this, ProviderFromPeer);
+                UiaHelper.NeutraliserWrapperForce(entree.Value, this, ProviderFromPeer);
             }
         }
         try
@@ -4159,17 +4191,14 @@ internal static class TexteAfficheGarde
         // IsTemplateDefined(ItemTemplateProperty) (template
         // local ; un template de Style est toléré), et
         // TabControl n'a aucun override
-        // OnItemTemplateChanged : même throw sur TabControl
-        // (VAL-61, régression journal 62 du retrait du
-        // throw au push 62). Throw restauré pour
-        // TabControlCustom. ListBoxCustom garde
-        // temporairement le non-throw : VAL-60 (throw
-        // ListBox attendu) et VAL-62 bloc 14 (non-throw
-        // ListBox attendu) se contredisent et contredisent
-        // la source native — verdict Samuel requis avant
-        // de restaurer le throw ListBox (corriger le
-        // bloc 14) ; ne pas trancher en silence.
-        if (controle is TabControlCustom && EstTemplateDefiniLocal(controle))
+        // OnItemTemplateChanged : même throw sur TabControl.
+        // Verdict Samuel 2026-12-08 : parité native —
+        // throw restauré pour ListBoxCustom comme
+        // TabControlCustom, au point de pose (callbacks
+        // OnItemTemplateChanged / OnDisplayMemberPath-
+        // Changed natif), jamais pendant Measure. VAL-62
+        // bloc 14 ajusté en conséquence (throw attendu).
+        if (EstTemplateDefiniLocal(controle))
         {
             throw new InvalidOperationException(
                 "DisplayMemberPath et ItemTemplate ne peuvent pas être définis en même temps.");
@@ -4781,6 +4810,17 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             {
                 Replier();
             }
+            // Invariant post-base (UIA-11, journal 64) : le
+            // repli préemptif ci-dessus couvre les
+            // OnPropertyChanged, mais ChooseTemplate peut
+            // aussi être appelé par OnApplyTemplate /
+            // MeasureOverride du cadre (cache
+            // DefaultTemplate posé sans exception, construit
+            // au MeasureCore suivant — pile journal 64).
+            // Réimposer l'invariant après chaque base :
+            // contenu non visuel sans template ni sélecteur
+            // -> repli texte gardé, jamais DefaultTemplate.
+            AssurerRepliSiFenetreNull();
         }
         else if (e.Property == RecognizesAccessKeyProperty)
         {
@@ -4836,6 +4876,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     /// <inheritdoc/>
     public override void OnApplyTemplate()
     {
+        AssurerRepliSiFenetreNull();
         try
         {
             base.OnApplyTemplate();
@@ -4849,6 +4890,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     /// <inheritdoc/>
     protected override Size MeasureOverride(Size constraint)
     {
+        AssurerRepliSiFenetreNull();
         try
         {
             return base.MeasureOverride(constraint);
@@ -4864,6 +4906,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     /// <inheritdoc/>
     protected override Size ArrangeOverride(Size arrangeBounds)
     {
+        AssurerRepliSiFenetreNull();
         try
         {
             return base.ArrangeOverride(arrangeBounds);
@@ -4873,6 +4916,29 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             Replier();
             try { return base.ArrangeOverride(arrangeBounds); }
             catch { return arrangeBounds; }
+        }
+    }
+
+    // Invariant présentateur (UIA-11) : un contenu non
+    // visuel ne doit jamais rencontrer ChooseTemplate
+    // avec ContentTemplate et ContentTemplateSelector
+    // tous deux null — le cadre choisirait son
+    // DefaultTemplate, dont l'expansion appelle
+    // ToString() sans garde pendant Measure. Repli texte
+    // gardé (Replier : restauration automatique dès
+    // qu'un sélecteur ou un template consommateur
+    // arrive). Appelé à chaque point d'entrée du cadre
+    // qui peut appeler ChooseTemplate
+    // (OnPropertyChanged, OnApplyTemplate,
+    // MeasureOverride, ArrangeOverride).
+    private void AssurerRepliSiFenetreNull()
+    {
+        if (_repliEnCours || _restaurationEnCours || _rechoixEnCours) return;
+        if (ContentTemplate == null && ContentTemplateSelector == null
+            && Content != null
+            && Content is not FrameworkElement && Content is not FrameworkContentElement)
+        {
+            Replier();
         }
     }
 
