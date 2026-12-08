@@ -38,7 +38,15 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:RadioButtonCustom}">
-                    <Grid x:Name="PART_RootGrid" VerticalAlignment="Center">
+                    <!-- Fond Transparent sur la grille racine (correctif famine
+                             2026-12-08, journal 46) : même trou de hit-test que
+                             PART_GlowBorder (TimePicker/FilePicker/Button) — le
+                             trigger IsMouseOver repose le Background de
+                             PART_RadioBorder (TemplateBinding remplacé par un
+                             MultiBinding, valeur transitoirement nulle) ; sans
+                             fond hit-testable stable, IsMouseOver oscille à
+                             chaque passe. -->
+                    <Grid x:Name="PART_RootGrid" Background="Transparent" VerticalAlignment="Center">
                         <Grid.ColumnDefinitions>
                             <ColumnDefinition Width="Auto"/>
                             <ColumnDefinition Width="Auto"/>

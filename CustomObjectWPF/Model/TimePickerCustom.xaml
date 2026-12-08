@@ -99,7 +99,18 @@
         <Setter Property="Template">
             <Setter.Value>
                 <ControlTemplate TargetType="{x:Type local:TimePickerCustom}">
-                    <Grid x:Name="PART_FieldGrid">
+                    <!-- Fond Transparent sur la grille racine (correctif famine
+                             2026-12-08, journal 46) : la surface de hit-test ne doit
+                             jamais dépendre du Background de PART_GlowBorder. Le
+                             trigger IsMouseOver repose ce Background par MultiBinding
+                             (remplace le TemplateBinding, valeur transitoirement
+                             nulle pendant le transfert) : fond nul = trou de
+                             hit-test = IsMouseOver tombe = trigger se retire =
+                             fond restauré = oscillation hit-test à chaque passe
+                             (famine Background, gels VAL-12/FUZZ-01/UIA). Le fond
+                             Transparent garde le hit-test stable pendant le
+                             transfert ; le rendu ne change pas (Transparent). -->
+                    <Grid x:Name="PART_FieldGrid" Background="Transparent">
                         <!-- Couche fond/bordure : c'est elle qui porte la lueur néon. -->
                         <Border x:Name="PART_GlowBorder"
                                 Background="{TemplateBinding Background}"

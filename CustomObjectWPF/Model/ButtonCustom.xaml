@@ -56,7 +56,18 @@
                          en code sur cette grille, origine au
                          centre — le RenderTransform du
                          contrôle reste au consommateur. -->
-                    <Grid x:Name="PART_RootGrid" RenderTransformOrigin="0.5,0.5">
+                    <!-- Fond Transparent sur la grille racine (correctif famine
+                             2026-12-08, journal 46) : la surface de hit-test ne doit
+                             jamais dépendre du Background de PART_GlowBorder. Le
+                             trigger IsMouseOver repose ce Background par MultiBinding
+                             (remplace le TemplateBinding, valeur transitoirement
+                             nulle pendant le transfert) : fond nul = trou de
+                             hit-test = IsMouseOver tombe = trigger se retire =
+                             fond restauré = oscillation hit-test à chaque passe
+                             (famine Background, gels VAL-12/FUZZ-01/UIA). Le fond
+                             Transparent garde le hit-test stable pendant le
+                             transfert ; le rendu ne change pas (Transparent). -->
+                    <Grid x:Name="PART_RootGrid" Background="Transparent" RenderTransformOrigin="0.5,0.5">
                         <Border x:Name="PART_GlowBorder"
                                 Background="{TemplateBinding Background}"
                                 CornerRadius="{TemplateBinding CornerRadius}"
