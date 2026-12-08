@@ -4194,27 +4194,96 @@ internal static class UiaHelper
         {
             int compte = controle.Items.Count;
             object? source = controle.ItemsSource;
-            object? premier = compte > 0 ? controle.Items[0] : null;
-            object? dernier = compte > 0 ? controle.Items[compte - 1] : null;
+            // Empreinte d'identité (aucun code consommateur :
+            // hachage d'identité RuntimeHelpers) : la clé de
+            // mémoïsation couvre les mutations au milieu de
+            // la liste, pas seulement premier/dernier.
+            int empreinte = EmpreinteItems(controle, compte);
             if (CacheContientHostile.TryGetValue(peerControle, out object[]? cache)
                 && (int)cache[0] == compte
                 && ReferenceEquals(cache[1], source)
-                && ReferenceEquals(cache[2], premier)
-                && ReferenceEquals(cache[3], dernier))
-                return (bool)cache[4];
-            bool contient = false;
-            for (int i = 0; i < compte; i++)
+                && (int)cache[2] == empreinte)
+                return (bool)cache[3];
+            bool contient = SonderItemsHostiles(controle, compte);
+            CacheContientHostile.AddOrUpdate(peerControle,
+                new object[] { compte, source!, empreinte, contient });
+            return contient;
+        }
+        catch { return false; }
+    }
+
+    private static int EmpreinteItems(ItemsControl controle, int compte)
+    {
+        unchecked
+        {
+            int empreinte = compte;
+            int borne = Math.Min(compte, 4096);
+            for (int i = 0; i < borne; i++)
             {
                 object? item;
                 try { item = controle.Items[i]; }
                 catch { continue; }
-                if (ItemEqualsHostile(item)) { contient = true; break; }
+                empreinte = empreinte * 31
+                    + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(item);
             }
-            CacheContientHostile.AddOrUpdate(peerControle,
-                new object[] { compte, source!, premier!, dernier!, contient });
-            return contient;
+            if (compte > borne)
+            {
+                try
+                {
+                    empreinte = empreinte * 31
+                        + System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(controle.Items[compte - 1]);
+                }
+                catch { /* Dernier illisible : empreinte partielle. */ }
+            }
+            return empreinte;
         }
-        catch { return false; }
+    }
+
+    // Sonde d'hostilité Equals sur les items du contrôle
+    // (journal 53) : la sonde par item (soi + sentinelle)
+    // manquait l'Equals asymétrique sélectif, qui ne lève
+    // que contre un autre item précis de la même liste
+    // (R-02 : lève contre la chaîne « C »). La recherche
+    // native du wrapper compare conteneurItem.Equals(item
+    // cherché) : la sonde doit couvrir les paires
+    // d'items du contrôle, dans les deux directions.
+    // Paires complètes jusqu'à 128 items ; au-delà, chaque
+    // item est sondé contre le premier, le dernier et son
+    // voisin (borne documentée, mémoïsée par empreinte).
+    private static bool SonderItemsHostiles(ItemsControl controle, int compte)
+    {
+        var items = new List<object?>(Math.Min(compte, 512));
+        for (int i = 0; i < compte && items.Count < 512; i++)
+        {
+            try { items.Add(controle.Items[i]); }
+            catch { /* Item illisible : ignoré par la sonde. */ }
+        }
+        for (int i = 0; i < items.Count; i++)
+            if (ItemEqualsHostile(items[i])) return true;
+        if (items.Count <= 128)
+        {
+            for (int i = 0; i < items.Count; i++)
+                for (int j = 0; j < items.Count; j++)
+                    if (i != j && EqualsLeve(items[i], items[j])) return true;
+        }
+        else
+        {
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (EqualsLeve(items[i], items[0])) return true;
+                if (EqualsLeve(items[i], items[items.Count - 1])) return true;
+                if (i + 1 < items.Count && EqualsLeve(items[i], items[i + 1])) return true;
+                if (i + 1 < items.Count && EqualsLeve(items[i + 1], items[i])) return true;
+            }
+        }
+        return false;
+    }
+
+    private static bool EqualsLeve(object? a, object? b)
+    {
+        if (a == null) return false;
+        try { _ = a.Equals(b); return false; }
+        catch { return true; }
     }
 
     // Conteneur réalisé pour cet item (par index, aucune
@@ -4717,6 +4786,33 @@ internal static class UiaHelper
     // passe par AccessText/GetPlainText qui les retire ;
     // notre résolution DisplayMemberPath rendait le texte
     // brut avec marqueur (re-vérification 2026-12-06).
+    private static int TrouverMarqueurAcces(string texte)
+    {
+        int debut = 0;
+        while (debut < texte.Length)
+        {
+            int index = texte.IndexOf('_', debut);
+            if (index == -1) return -1;
+            if (index + 1 < texte.Length && texte[index + 1] != '_') return index;
+            debut = index + 2;
+        }
+        return -1;
+    }
+
+    // Touche mnemonique canonique (miroir AccessText.
+    // ParseAccessKey, AK-01) : le caractère suivant le
+    // premier marqueur simple, en majuscule invariante ;
+    // « __ » est un souligné littéral sauté ; un blanc
+    // après le marqueur donne la touche espace (parité
+    // native).
+    internal static string? CleMnemoniqueAcces(string? texte)
+    {
+        if (string.IsNullOrEmpty(texte)) return null;
+        int index = TrouverMarqueurAcces(texte);
+        if (index < 0 || index + 1 >= texte.Length) return null;
+        return char.ToUpperInvariant(texte[index + 1]).ToString();
+    }
+
     internal static string RetirerMarqueursAcces(string texte)
     {
         if (texte.IndexOf('_') < 0) return texte;
