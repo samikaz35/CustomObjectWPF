@@ -961,6 +961,8 @@ public class ListBoxCustom : Controls.ListBox
     #region Constructeur
 
     private Controls.TextBlock? _emptyText;
+    private Controls.Panel? _emptyTextParent;
+    private int _emptyTextIndex = -1;
 
     // Pastille du badge (nouveau v38) : créée une seule fois par
     // BadgeHelper.CreateBadge, ajoutée à la grille racine du
@@ -1091,6 +1093,9 @@ public class ListBoxCustom : Controls.ListBox
         // pendant le layout (VAL-60).
         TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
         _emptyText = GetTemplateChild("PART_EmptyText") as Controls.TextBlock;
+        _emptyTextParent = _emptyText?.Parent as Controls.Panel;
+        _emptyTextIndex = _emptyTextParent != null && _emptyText != null
+            ? _emptyTextParent.Children.IndexOf(_emptyText) : -1;
         RefreshEmptyText();
 
         // Badge (nouveau v38) : la pastille est créée une seule fois
@@ -1258,7 +1263,31 @@ public class ListBoxCustom : Controls.ListBox
     private void RefreshEmptyText()
     {
         if (_emptyText == null) return;
-        _emptyText.Visibility = (Items.Count == 0 && !string.IsNullOrEmpty(EmptyText))
+        // VAL-62 bloc 16 (journal 62) : parité native rompue
+        // par un TextBlock vide en trop côté gardé — c'était
+        // PART_EmptyText, présent (Collapsed) dans l'arbre
+        // même avec des items, compté par les sondes de
+        // rendu là où le ListBox natif n'a aucun placeholder.
+        // Détaché de l'arbre dès qu'il y a des items, remis
+        // à sa place quand la liste redevient vide : la
+        // fonctionnalité texte-vide est inchangée.
+        if (Items.Count > 0)
+        {
+            if (_emptyText.Parent is Controls.Panel parent)
+            {
+                _emptyTextParent = parent;
+                _emptyTextIndex = parent.Children.IndexOf(_emptyText);
+                parent.Children.Remove(_emptyText);
+            }
+            return;
+        }
+        if (_emptyText.Parent == null && _emptyTextParent != null)
+        {
+            int index = _emptyTextIndex >= 0 && _emptyTextIndex <= _emptyTextParent.Children.Count
+                ? _emptyTextIndex : _emptyTextParent.Children.Count;
+            _emptyTextParent.Children.Insert(index, _emptyText);
+        }
+        _emptyText.Visibility = !string.IsNullOrEmpty(EmptyText)
             ? Visibility.Visible
             : Visibility.Collapsed;
     }
@@ -4119,14 +4148,28 @@ internal static class TexteAfficheGarde
             throw new InvalidOperationException(
                 "ItemTemplateSelector ne peut pas être défini quand DisplayMemberPath est défini.");
         }
-        // DisplayMemberPath + ItemTemplate local : le natif
-        // ne lève pas (CheckTemplateSource ne refuse que le
-        // sélecteur consommateur sous DisplayMemberPath) —
-        // le template gagne le rendu. Notre sélecteur gardé
-        // rend l'enveloppe du template (SelectTemplate),
-        // donc aucun refus ici : l'ancien throw cassait la
-        // pose légitime DMP + ItemTemplate (VAL-62 bloc 14,
-        // journal 61).
+        // DisplayMemberPath + ItemTemplate local : source
+        // native relue (ItemsControl.CheckTemplateSource,
+        // .NET 8) — le natif LÈVE
+        // DisplayMemberPathAndItemTemplateDefined quand
+        // IsTemplateDefined(ItemTemplateProperty) (template
+        // local ; un template de Style est toléré), et
+        // TabControl n'a aucun override
+        // OnItemTemplateChanged : même throw sur TabControl
+        // (VAL-61, régression journal 62 du retrait du
+        // throw au push 62). Throw restauré pour
+        // TabControlCustom. ListBoxCustom garde
+        // temporairement le non-throw : VAL-60 (throw
+        // ListBox attendu) et VAL-62 bloc 14 (non-throw
+        // ListBox attendu) se contredisent et contredisent
+        // la source native — verdict Samuel requis avant
+        // de restaurer le throw ListBox (corriger le
+        // bloc 14) ; ne pas trancher en silence.
+        if (controle is TabControlCustom && EstTemplateDefiniLocal(controle))
+        {
+            throw new InvalidOperationException(
+                "DisplayMemberPath et ItemTemplate ne peuvent pas être définis en même temps.");
+        }
     }
 }
 
@@ -4210,7 +4253,13 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         if (!cheminActif && element != null && TemplateImpliciteExiste(element, item.GetType()))
         {
             DataTemplate? implicite = TrouverTemplateImplicite(element, item.GetType());
-            return implicite != null ? Enveloppe(implicite) : null;
+            if (implicite != null) return Enveloppe(implicite);
+            // Sonde/recherche en désaccord : jamais null ici —
+            // un null laisse ContentPresenter choisir son
+            // DefaultTemplate natif, dont l'expansion appelle
+            // ToString() sur l'item pendant Measure (UIA-11,
+            // journal 62 : ToString hostile via Realize).
+            // Repli sur le texte gardé ci-dessous.
         }
         // Parité DefaultTemplate natif (sources WPF,
         // ContentPresenter.CreateDefaultTemplate) : un
@@ -4594,6 +4643,66 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     private bool _repliActif;
     private DataTemplate? _templateSauve;
     private bool _restaurationEnCours;
+    private bool _gardeSelecteurEnCours;
+
+    // Sélecteurs gardés partagés du présentateur (UIA-11,
+    // journal 62) : posés dès la construction et reposés si
+    // un binding met le sélecteur à null, pour que
+    // ContentPresenter ne choisisse jamais son
+    // DefaultTemplate natif sur un contenu non visuel —
+    // l'expansion native appelle ToString() sans garde
+    // pendant Measure (item hostile réalisé par le
+    // défilement de Realize). Les bindings du template
+    // (TemplatedParent) remplacent cette valeur dès leur
+    // activation ; un ContentTemplate consommateur gagne
+    // toujours sur le sélecteur (ChooseTemplate natif).
+    private static readonly SelecteurTexteAfficheGarde SelecteurContenuPartage = new(false);
+    private static readonly SelecteurTexteAfficheGarde SelecteurItemPartage = new(true);
+
+    /// <summary>PresentateurContenuGarde().</summary>
+    public PresentateurContenuGarde()
+    {
+        SetValue(ContentTemplateSelectorProperty, SelecteurContenuPartage);
+        // AK-01 (journal 62) : aucun maillon ne posait
+        // AccessKeyPressedEventArgs.Target sur la chaîne
+        // AccessText -> présentateur -> conteneur (le
+        // ListBoxItem natif n'enregistre aucun handler
+        // AccessKeyPressed — source ListBoxItem.cs relue ;
+        // TabItem/ButtonBase posent Target par handler de
+        // classe, ListBoxItem non). Le présentateur pose
+        // la cible : premier ancêtre visuel focusable et
+        // activé (conteneur d'item, bouton, onglet...),
+        // même contrat que les handlers natifs
+        // (Target seulement si aucun handler en amont ne
+        // l'a posé, portée non définie, événement non
+        // traité).
+        AddHandler(AccessKeyManager.AccessKeyPressedEvent,
+            new AccessKeyPressedEventHandler(SurAccessKeyPressed));
+    }
+
+    private void SurAccessKeyPressed(object sender, AccessKeyPressedEventArgs e)
+    {
+        if (e.Handled || e.Scope != null || e.Target != null) return;
+        DependencyObject? noeud = ParentVisuel(this) ?? TemplatedParent;
+        while (noeud != null)
+        {
+            if (noeud is UIElement element && element.Focusable && element.IsEnabled)
+            {
+                e.Target = element;
+                return;
+            }
+            noeud = ParentVisuel(noeud) ?? (noeud as FrameworkElement)?.TemplatedParent;
+        }
+    }
+
+    private static DependencyObject? ParentVisuel(DependencyObject noeud)
+        => noeud is Visual visuel ? VisualTreeHelper.GetParent(visuel) : null;
+
+    private SelecteurTexteAfficheGarde SelecteurGardePourMode()
+        => TemplatedParent is FrameworkElement parent
+            && ItemsControl.ItemsControlFromItemContainer(parent) != null
+            ? SelecteurItemPartage
+            : SelecteurContenuPartage;
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -4604,6 +4713,14 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             || e.Property == ContentTemplateSelectorProperty
             || e.Property == DataContextProperty)
         {
+            if (_gardeSelecteurEnCours)
+            {
+                try { base.OnPropertyChanged(e); }
+                catch { Replier(); return; }
+                try { ApplyTemplate(); }
+                catch { Replier(); }
+                return;
+            }
             if (_restaurationEnCours || _repliEnCours || _rechoixEnCours)
             {
                 // Pose interne (restauration ou repli) :
@@ -4629,6 +4746,22 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                 catch { /* Restauration au mieux. */ }
                 finally { _restaurationEnCours = false; }
                 _repliActif = false;
+            }
+            // Sélecteur mis à null par un binding (fenêtre
+            // d'activation des bindings du template, ou pose
+            // consommateur null) sur contenu non visuel sans
+            // template : reposer le sélecteur gardé du mode
+            // courant au lieu de laisser ChooseTemplate
+            // choisir le DefaultTemplate natif (UIA-11).
+            if (e.Property == ContentTemplateSelectorProperty && e.NewValue == null
+                && ContentTemplate == null && Content != null
+                && Content is not FrameworkElement && Content is not FrameworkContentElement)
+            {
+                _gardeSelecteurEnCours = true;
+                try { SetCurrentValue(ContentTemplateSelectorProperty, SelecteurGardePourMode()); }
+                catch { /* Repose au mieux. */ }
+                finally { _gardeSelecteurEnCours = false; }
+                return;
             }
             try
             {
