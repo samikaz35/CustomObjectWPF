@@ -674,7 +674,26 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
     {
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+        // Piège it.9 (journal seulement, assertions
+        // inchangées) : marqueurs d'étapes + compteurs de
+        // réentrance Refresh VueSure — nommer la phase
+        // de la mort dure (StackOverflow journaux 37-38)
+        // et prouver/écarter le cycle Refresh<->Reset.
+        string DiagVueSure()
+        {
+            try
+            {
+                var type = typeof(ComboBoxCustom).Assembly.GetType(
+                    "CustomObjectWPF.Model.SelectionSelectorGarde");
+                var methode = type?.GetMethod("DiagVueSure",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                return methode?.Invoke(null, null) as string ?? "diag indisponible";
+            }
+            catch { return "diag en échec"; }
+        }
+        void Etape(string nom) => ctx.Journal($"DIAG-ETAPE {nom} [{DiagVueSure()}]");
 
+        Etape("L4B-06 création");
         StackPanel panneau = L4BAide.Panneau(ctx);
         var combo = new ComboBoxCustom
         {
@@ -684,7 +703,9 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
             SelectedIndex = 1,
         };
         panneau.Children.Add(combo);
+        Etape("L4B-06 avant première pompe");
         await ctx.PomperAsync();
+        Etape("L4B-06 après première pompe");
 
         Controls.TextBox? edit = L4BAide.Partie<Controls.TextBox>(combo, "PART_EditBox");
         Controls.ListBox? liste = L4BAide.Partie<Controls.ListBox>(combo, "PART_ListBox");
@@ -692,29 +713,44 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
         if (edit == null || liste == null) { ctx.Verifier(false, string.Join(" | ", fautes)); return; }
         Exiger(edit.Visibility == Visibility.Visible, $"Mode éditable : champ {edit.Visibility}, attendu Visible");
 
+        Etape("L4B-06 avant frappe Rock");
         edit.Text = "Rock";
+        Etape("L4B-06 frappe Rock posée, avant pompe");
         await ctx.PomperAsync();
+        Etape("L4B-06 après frappe Rock");
         Exiger(combo.IsDropDownOpen && liste.Items.Count == 2,
             $"Frappe « Rock » : ouvert {combo.IsDropDownOpen}, {liste.Items.Count} items, attendu ouvert/2 (Rock, Rockabilly)");
         Exiger(combo.SelectedIndex == 1 && (string?)combo.SelectedItem == "Jazz" && combo.Text == "Rock",
             $"Frappe sans sélection forcée : index {combo.SelectedIndex}/item {combo.SelectedItem}/Text {combo.Text}, attendu 1/Jazz/Rock");
 
+        Etape("L4B-06 avant Entrée");
         ValAide.LeverTouche(edit, Key.Enter);
+        Etape("L4B-06 Entrée levée, avant pompe");
         await ctx.PomperAsync();
+        Etape("L4B-06 après Entrée");
         Exiger(combo.SelectedIndex == 0 && (string?)combo.SelectedItem == "Rock" && combo.Text == "Rock" && !combo.IsDropDownOpen,
             $"Entrée : index {combo.SelectedIndex}/item {combo.SelectedItem}/Text {combo.Text}/ouvert {combo.IsDropDownOpen}, attendu 0/Rock/Rock/fermé");
 
+        Etape("L4B-06 avant frappe garbage");
         edit.Text = "garbage";
+        Etape("L4B-06 frappe garbage posée, avant pompe");
         await ctx.PomperAsync();
+        Etape("L4B-06 après frappe garbage");
         Exiger(combo.IsDropDownOpen && liste.Items.Count == 0,
             $"Frappe « garbage » : ouvert {combo.IsDropDownOpen}, {liste.Items.Count} items, attendu ouvert/0");
+        Etape("L4B-06 avant Échap");
         ValAide.LeverTouche(edit, Key.Escape);
+        Etape("L4B-06 Échap levée, avant pompe");
         await ctx.PomperAsync();
+        Etape("L4B-06 après Échap");
         Exiger(combo.Text == "Rock" && combo.SelectedIndex == 0 && !combo.IsDropDownOpen,
             $"Échap : Text {combo.Text}/index {combo.SelectedIndex}/ouvert {combo.IsDropDownOpen}, attendu Rock/0/fermé (frappe annulée)");
 
+        Etape("L4B-06 avant réouverture");
         combo.IsDropDownOpen = true;
+        Etape("L4B-06 réouverture posée, avant pompe");
         await ctx.PomperAsync();
+        Etape("L4B-06 après réouverture");
         Exiger(liste.Items.Count == 4, $"Réouverture : {liste.Items.Count} items, attendu 4 (filtre retiré)");
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
@@ -728,11 +764,15 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
         // égale ne déclenche aucun callback DP (parité
         // native), la librairie ne peut pas la voir.
         // "Roc" filtre Rock + Rocky = 2, même attente.
+        Etape("L4B-06 avant Text posé fermé");
         combo.Text = "Roc";
         await ctx.PomperAsync();
+        Etape("L4B-06 après Text posé fermé");
         Exiger(!combo.IsDropDownOpen, $"Text posé fermé : ouvert {combo.IsDropDownOpen}, attendu fermé (pose DP sans ouverture)");
         combo.IsDropDownOpen = true;
+        Etape("L4B-06 ouverture après Text posé, avant pompe");
         await ctx.PomperAsync();
+        Etape("L4B-06 après ouverture Text posé");
         Exiger(liste.Items.Count == 2, $"Ouverture après Text posé fermé : {liste.Items.Count} items, attendu 2 (filtre du texte posé)");
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
@@ -746,12 +786,16 @@ public sealed class L4B06EditableEntreeEchap : ScenarioBase
         // drapeau de texte posé tombe avec le changement de
         // sélection — l'ouverture montre la liste complète,
         // pas le filtre du texte de sélection.
+        Etape("L4B-06 avant Text+sélection fermés");
         combo.Text = "Roc";
         await ctx.PomperAsync();
         combo.SelectedIndex = 2;
         await ctx.PomperAsync();
+        Etape("L4B-06 après sélection posée fermée");
         combo.IsDropDownOpen = true;
+        Etape("L4B-06 ouverture finale posée, avant pompe");
         await ctx.PomperAsync();
+        Etape("L4B-06 après ouverture finale");
         Exiger(liste.Items.Count == 4 && (string?)combo.SelectedItem == "Blues",
             $"Ouverture après sélection posée fermée : {liste.Items.Count} items/item {combo.SelectedItem}, attendu 4/Blues (aucun filtre périmé)");
         combo.IsDropDownOpen = false;

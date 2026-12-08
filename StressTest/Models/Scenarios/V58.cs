@@ -2109,11 +2109,30 @@ public sealed class Val42TextEvenements : ScenarioBase
     {
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+        // Piège it.9 (journal seulement, assertions
+        // inchangées) : marqueurs d'étapes + compteurs de
+        // réentrance Refresh VueSure — nommer la phase
+        // de la mort dure (StackOverflow journaux 37-38)
+        // et prouver/écarter le cycle Refresh<->Reset.
+        string DiagVueSure()
+        {
+            try
+            {
+                var type = typeof(ComboBoxCustom).Assembly.GetType(
+                    "CustomObjectWPF.Model.SelectionSelectorGarde");
+                var methode = type?.GetMethod("DiagVueSure",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                return methode?.Invoke(null, null) as string ?? "diag indisponible";
+            }
+            catch { return "diag en échec"; }
+        }
+        void Etape(string nom) => ctx.Journal($"DIAG-ETAPE {nom} [{DiagVueSure()}]");
 
         var panneau = new StackPanel();
         ctx.Zone.Children.Add(panneau);
 
         // --- Non éditable ---
+        Etape("VAL-42 création non éditable");
         var combo = new ComboBoxCustom { Width = 280, ItemsSource = new List<string> { "Un", "Deux", "Trois", "Deux" } };
         panneau.Children.Add(combo);
         await ctx.PomperAsync();
@@ -2136,11 +2155,15 @@ public sealed class Val42TextEvenements : ScenarioBase
 
         // Doublons : sélection du 2e « Deux », ouverture → le
         // surlignage vise le 2e (index interne de la liste).
+        Etape("VAL-42 avant doublon 2e");
         combo.SelectedIndex = 3;
         await ctx.PomperAsync();
+        Etape("VAL-42 après doublon 2e posé");
         Exiger(combo.Text == "Deux", $"Doublon 2e : Text relu « {combo.Text} », attendu Deux");
         combo.IsDropDownOpen = true;
+        Etape("VAL-42 ouverture doublon posée, avant pompe");
         await ctx.PomperAsync();
+        Etape("VAL-42 après ouverture doublon");
         await ctx.AttendreAsync(80);
         ListBox? listeInterne = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ctx.Journal($"Doublon ouverture : liste interne SelectedIndex {listeInterne?.SelectedIndex}");
@@ -2167,29 +2190,43 @@ public sealed class Val42TextEvenements : ScenarioBase
         combo.DataContext = null;
 
         // --- Éditable ---
+        Etape("VAL-42 avant passage éditable");
         combo.IsEditable = true;
         combo.SelectedIndex = 0;
         await ctx.PomperAsync();
+        Etape("VAL-42 après passage éditable");
         combo.Text = "Tro";
+        Etape("VAL-42 frappe Tro posée, avant pompe");
         await ctx.PomperAsync();
+        Etape("VAL-42 après frappe Tro");
         ctx.Journal($"Éditable frappe « Tro » : Index {combo.SelectedIndex}, Text « {combo.Text} »");
         Exiger(combo.Text == "Tro" && combo.SelectedIndex == 0,
             $"Éditable : Text « {combo.Text} »/Index {combo.SelectedIndex}, attendu Tro/0 (frappe sans sélection forcée)");
         TextBox? editBox = ValAide.Trouver<TextBox>(combo);
         if (editBox != null)
         {
+            Etape("VAL-42 avant frappe Trois");
             editBox.Text = "Trois";
+            Etape("VAL-42 frappe Trois posée, avant pompe");
             await ctx.PomperAsync();
+            Etape("VAL-42 après frappe Trois");
             ValAide.LeverTouche(editBox, Key.Enter);
+            Etape("VAL-42 Entrée levée, avant pompe");
             await ctx.PomperAsync();
+            Etape("VAL-42 après Entrée");
             ctx.Journal($"Éditable Entrée : Index {combo.SelectedIndex}, Text « {combo.Text} »");
             Exiger(combo.SelectedIndex == 2 && combo.Text == "Trois",
                 $"Éditable Entrée : Index {combo.SelectedIndex}/Text « {combo.Text} », attendu 2/Trois");
             // Échap resync sur l'élément choisi.
+            Etape("VAL-42 avant frappe garbage");
             editBox.Text = "garbage";
+            Etape("VAL-42 frappe garbage posée, avant pompe");
             await ctx.PomperAsync();
+            Etape("VAL-42 après frappe garbage");
             ValAide.LeverTouche(editBox, Key.Escape);
+            Etape("VAL-42 Échap levée, avant pompe");
             await ctx.PomperAsync();
+            Etape("VAL-42 après Échap");
             ctx.Journal($"Éditable Échap : Text « {combo.Text} », champ « {editBox.Text} »");
             Exiger(combo.Text == "Trois",
                 $"Éditable Échap : Text relu « {combo.Text} », attendu Trois resync");

@@ -811,6 +811,58 @@ internal static class SelectionSelectorGarde
         private readonly ListeSure _liste;
         private List<object?> _instantane = new();
 
+        // Compteurs de réentrance Refresh (it.9, mort dure
+        // L4B-06/VAL-42, journaux 37-38 : StackOverflow
+        // 0xC00000FD sans exception journalisée, chemin
+        // ComboBox éditable frappe/filtre/Entrée sur
+        // VueSure). Journalisés par les marqueurs d'étapes
+        // des scénarios (DiagVueSure) : une réentrance
+        // Refresh>0 au journal 39 prouve le cycle
+        // Refresh<->Reset ; 0 l'écarte et les marqueurs
+        // nomment la phase de mort.
+        private static int _compteurRefresh;
+        private static int _profondeurRefresh;
+        private static int _profondeurMaxRefresh;
+        private static int _reentrancesRefresh;
+        private static int _rejeuxRefresh;
+        private static int _abandonsRefresh;
+
+        internal static string DiagCompteurs()
+            => $"refresh={_compteurRefresh} profondeurMax={_profondeurMaxRefresh} "
+               + $"reentrances={_reentrancesRefresh} rejeux={_rejeuxRefresh} abandons={_abandonsRefresh}";
+
+        // Passthrough vivant (it.9, L4B-04) : sans filtre
+        // ni tri, la vue EST la liste source — Count,
+        // indexeur et IndexOf lisent la ListeSure vivante
+        // (O(1) par Add, aucun Refresh par Add). La
+        // ListCollectionView native servait le compte
+        // vivant liste fermée (InternalList mutée en
+        // place) ; l'instantané VueSure restait périmé à
+        // 0 après 10 000 Add liste fermée (Refresh
+        // différé par RafraichirVueDediee). Sûreté :
+        // liste fermée, le Popup n'est jamais mesuré
+        // (Popup.MeasureOverride rend zéro) — un écart
+        // carte-générateur/compte vivant est inoffensif ;
+        // à l'ouverture, le Refresh (Reset) réinitialise
+        // le générateur avant la première mesure. La
+        // seule source silencieuse est le cache ComboBox
+        // (synchronisation devise désactivée) ; les
+        // sources consommatrices notifient (Refresh
+        // synchrone via ProcessCollectionChanged).
+        private bool PassthroughVivant
+        {
+            get
+            {
+                try
+                {
+                    if (Filter != null) return false;
+                    SortDescriptionCollection? tris = SortDescriptions;
+                    return tris == null || tris.Count == 0;
+                }
+                catch { return false; }
+            }
+        }
+
         internal VueSure(ListeSure liste) : base(liste)
         {
             _liste = liste;
@@ -826,10 +878,16 @@ internal static class SelectionSelectorGarde
 
         public override bool CanFilter => true;
 
-        public override int Count => _instantane.Count;
+        public override int Count => PassthroughVivant ? _liste.Count : _instantane.Count;
 
         public override object GetItemAt(int index)
         {
+            if (PassthroughVivant)
+            {
+                if (index < 0 || index >= _liste.Count)
+                    throw new ArgumentOutOfRangeException(nameof(index));
+                return _liste[index]!;
+            }
             if (index < 0 || index >= _instantane.Count)
                 throw new ArgumentOutOfRangeException(nameof(index));
             return _instantane[index]!;
@@ -840,16 +898,31 @@ internal static class SelectionSelectorGarde
         public override int IndexOf(object item) => IndexSure(item);
 
         protected override IEnumerator GetEnumerator()
-            => new List<object?>(_instantane).GetEnumerator();
+        {
+            // Copie dans les deux modes : une mutation
+            // pendant l'énumération (génération de
+            // conteneurs) ne doit jamais lever.
+            if (PassthroughVivant)
+            {
+                var copie = new List<object?>(_liste.Count);
+                foreach (object? item in _liste) copie.Add(item);
+                return copie.GetEnumerator();
+            }
+            return new List<object?>(_instantane).GetEnumerator();
+        }
 
         private int IndexSure(object item)
         {
-            for (int i = 0; i < _instantane.Count; i++)
-                if (ReferenceEquals(_instantane[i], item)) return i;
+            // Lecture par la surface vivante (passthrough
+            // ou instantané) : IndexOf/Contains suivent
+            // Count/GetItemAt dans les deux modes.
+            int compte = Count;
+            for (int i = 0; i < compte; i++)
+                if (ReferenceEquals(GetItemAt(i), item)) return i;
             if (item == null) return -1;
-            for (int i = 0; i < _instantane.Count; i++)
+            for (int i = 0; i < compte; i++)
             {
-                object? candidat = _instantane[i];
+                object? candidat = GetItemAt(i);
                 if (candidat == null) continue;
                 try { if (candidat.Equals(item)) return i; }
                 catch { /* Equals hostile : pas égal, on continue. */ }
@@ -862,6 +935,59 @@ internal static class SelectionSelectorGarde
             => RefreshOrDefer();
 
         protected override void RefreshOverride()
+        {
+            // Coalescence de réentrance (it.9) : le Reset
+            // levé en fin de passe est synchrone — un
+            // handler qui rappelle Refresh (ItemCollection.
+            // RefreshOverride délègue à _collectionView.
+            // Refresh() quand NeedsRefresh, sources WPF)
+            // ré-entrait RefreshOverride sans borne
+            // (signature StackOverflow des journaux 37-38).
+            // La passe réentrante est différée en rejeu
+            // unique après la passe externe : la
+            // reconstruction relit source/Filtre/tri à
+            // chaque passe, le rejeu converge sur l'état
+            // final ; au-delà de 3 rejeux chaînés, la
+            // demande est abandonnée (état déjà reconstruit
+            // sur l'état courant, compteur journalisé).
+            // Sans réentrance, aucun comportement change.
+            _compteurRefresh++;
+            _profondeurRefresh++;
+            if (_profondeurRefresh > _profondeurMaxRefresh)
+                _profondeurMaxRefresh = _profondeurRefresh;
+            if (_profondeurRefresh > 1)
+            {
+                _reentrancesRefresh++;
+                _refreshEnAttente = true;
+                _profondeurRefresh--;
+                return;
+            }
+            try
+            {
+                RefreshPasse();
+                int rejeux = 0;
+                while (_refreshEnAttente)
+                {
+                    _refreshEnAttente = false;
+                    if (rejeux >= 3)
+                    {
+                        _abandonsRefresh++;
+                        break;
+                    }
+                    rejeux++;
+                    _rejeuxRefresh++;
+                    RefreshPasse();
+                }
+            }
+            finally
+            {
+                _profondeurRefresh--;
+            }
+        }
+
+        private bool _refreshEnAttente;
+
+        private void RefreshPasse()
         {
             int position = CurrentPosition;
             bool avantPremier = IsCurrentBeforeFirst;
@@ -1001,6 +1127,11 @@ internal static class SelectionSelectorGarde
     /// par la réconciliation gardée.
     /// </summary>
     internal static CollectionView CreerVueSure(ListeSure liste) => new VueSure(liste);
+
+    // Diagnostic journal-seulement (it.9) : compteurs
+    // de réentrance Refresh de VueSure, lus par les
+    // marqueurs d'étapes L4B-06/VAL-42.
+    internal static string DiagVueSure() => VueSure.DiagCompteurs();
 
     // Vue consommateur (ICollectionView groupée/triée/
     // filtrée) : préservée telle quelle (groupement et
@@ -1182,7 +1313,8 @@ internal static class SelectionSelectorGarde
         object? cible = ItemAIndex(s, index, out bool ok);
         if (!ok) return DependencyProperty.UnsetValue;
         if (!EstImplique(s, null, cible)) return index;
-        AppliquerSelection(s, new List<object?> { cible }, propager: true);
+        AppliquerSelection(s, new List<object?> { cible }, propager: true,
+            valeurForcee: null, poserValeur: false, indexDemande: index);
         ActiverFenetreDifferee(s);
         return index;
     }
@@ -1216,7 +1348,7 @@ internal static class SelectionSelectorGarde
             return baseValue;
         }
         AppliquerSelection(s, new List<object?> { cible }, propager: true,
-            valeurForcee: baseValue, poserValeur: true);
+            valeurForcee: baseValue, poserValeur: true, indexDemande: index);
         ActiverFenetreDifferee(s);
         return baseValue;
     }
@@ -1592,13 +1724,63 @@ internal static class SelectionSelectorGarde
         return IndexEgal(s, cibles[0], out _);
     }
 
+    // Occurrence sélectionnée d'un doublon (it.9,
+    // L4B-03/VAL-42 : surlignage 0 attendu 1/3) : la
+    // matérialisation par premier-match effondrait une
+    // sélection posée sur la 2e occurrence (même
+    // référence « a » internée ou « Deux » doublon)
+    // vers la 1re. Ordre de résolution : index préféré
+    // (demande explicite ou entrée concrète) s'il
+    // désigne la cible par référence ; occurrence du
+    // conteneur IsSelected dont le DataContext est la
+    // cible (même garde anti-recyclage que
+    // VerifierSelection) ; premier-match existant.
+    private static int IndexOccurrenceConteneur(Selector s, object? cible)
+    {
+        int compte = CompteItems(s);
+        if (compte < 0) return -1;
+        object? enNettoyage = null;
+        try { enNettoyage = ChampClearing?.GetValue(s); }
+        catch { /* Champ illisible : pas d'exclusion. */ }
+        for (int i = 0; i < compte; i++)
+        {
+            DependencyObject? conteneur;
+            try { conteneur = s.ItemContainerGenerator.ContainerFromIndex(i); }
+            catch { continue; }
+            if (conteneur == null || ReferenceEquals(conteneur, enNettoyage)) continue;
+            bool selectionne;
+            try { selectionne = Selector.GetIsSelected(conteneur); }
+            catch { continue; }
+            if (!selectionne) continue;
+            object? item = ItemAIndex(s, i, out bool ok);
+            if (!ok || !ReferenceEquals(item, cible)) continue;
+            object? contexte = (conteneur as FrameworkElement)?.DataContext;
+            if (ReferenceEquals(contexte, item)) return i;
+        }
+        return -1;
+    }
+
+    private static int IndexPourMaterialisationOccurrence(
+        Selector s, List<object?> cibles, int indexPrefere)
+    {
+        if (cibles.Count == 0) return -1;
+        if (indexPrefere >= 0)
+        {
+            object? aPrefere = ItemAIndex(s, indexPrefere, out bool ok);
+            if (ok && ReferenceEquals(aPrefere, cibles[0])) return indexPrefere;
+        }
+        int parConteneur = IndexOccurrenceConteneur(s, cibles[0]);
+        if (parConteneur >= 0) return parConteneur;
+        return IndexPourMaterialisation(s, cibles);
+    }
+
     /// <summary>Applique une sélection sans End natif (voir résumé de classe). propager : les exceptions de handlers SelectionChanged remontent (poses directes, parité native) ; faux = réparations layout/collection, avalées après réparation.</summary>
     internal static bool AppliquerSelection(Selector s, List<object?> ciblesBrutes, bool propager)
         => AppliquerSelection(s, ciblesBrutes, propager, null, false);
 
     private static bool AppliquerSelection(
         Selector s, List<object?> ciblesBrutes, bool propager,
-        object? valeurForcee, bool poserValeur)
+        object? valeurForcee, bool poserValeur, int indexDemande = -1)
     {
         Etat etat = EtatPour(s);
         if (etat.PoseEnCours) return false;
@@ -1619,7 +1801,9 @@ internal static class SelectionSelectorGarde
             if (s is TabControl && cibles.Count > 1)
                 cibles = cibles.GetRange(0, 1);
             List<object?> anciens = LireStockage(s);
-            int ancienIndex = IndexPourMaterialisation(s, anciens);
+            int entreeActuelle = LireEntreeInt(s, Selector.SelectedIndexProperty, out int actuelEntree)
+                ? actuelEntree : -1;
+            int ancienIndex = IndexPourMaterialisationOccurrence(s, anciens, entreeActuelle);
             var ajouts = new List<object?>();
             var retraits = new List<object?>();
             foreach (object? c in cibles)
@@ -1630,12 +1814,14 @@ internal static class SelectionSelectorGarde
             try
             {
                 foreach (object? r in retraits) PoserIsSelectedParIndex(s, r, false);
-                foreach (object? c in cibles) PoserIsSelectedParIndex(s, c, true);
+                foreach (object? c in cibles)
+                    PoserIsSelectedParIndex(s, c, true,
+                        cibles.Count > 0 && ReferenceEquals(c, cibles[0]) ? indexDemande : -1);
                 ReconstruireStockage(s, cibles);
                 SynchroniserSelectionUtilisateur(s, cibles);
                 object? premier = cibles.Count > 0 ? cibles[0] : null;
                 PoserItem(s, premier);
-                int index = IndexPourMaterialisation(s, cibles);
+                int index = IndexPourMaterialisationOccurrence(s, cibles, indexDemande);
                 PoserIndex(s, index, ancienIndex);
                 if (poserValeur) PoserValeur(s, valeurForcee);
                 else ReparerValeurInterne(s, cibles);
@@ -1685,11 +1871,25 @@ internal static class SelectionSelectorGarde
         return AppliquerSelection(s, cibles, propager: false);
     }
 
-    private static void PoserIsSelectedParIndex(Selector s, object? item, bool valeur)
+    private static void PoserIsSelectedParIndex(Selector s, object? item, bool valeur, int indexPrefere = -1)
     {
         try
         {
-            int index = IndexReference(s, item);
+            int index = -1;
+            if (indexPrefere >= 0)
+            {
+                object? aPrefere = ItemAIndex(s, indexPrefere, out bool okPrefere);
+                if (okPrefere && ReferenceEquals(aPrefere, item)) index = indexPrefere;
+            }
+            // Occurrence (it.9) : sans index préféré, le
+            // conteneur déjà IsSelected de la cible est
+            // l'occurrence sélectionnée — poser false sur
+            // le premier match laissait le conteneur de la
+            // 2e occurrence IsSelected (résurrection par
+            // VerifierSelection), poser true y est un
+            // no-op correct.
+            if (index < 0) index = IndexOccurrenceConteneur(s, item);
+            if (index < 0) index = IndexReference(s, item);
             if (index < 0) index = IndexEgal(s, item, out _);
             if (index < 0) return;
             DependencyObject? conteneur = s.ItemContainerGenerator.ContainerFromIndex(index);
@@ -2557,8 +2757,13 @@ internal static class SelectionSelectorGarde
     {
         List<object?> cibles = LireStockage(s);
         NeutraliserHashSiHostile(s, cibles);
-        int index = IndexPourMaterialisation(s, cibles);
         bool concret = LireEntreeInt(s, Selector.SelectedIndexProperty, out int actuel);
+        // Occurrence (it.9) : une entrée concrète qui
+        // désigne déjà la cible par référence est
+        // l'occurrence sélectionnée — la garder telle
+        // quelle au lieu de l'écraser par le premier
+        // match (doublon même-référence L4B-03).
+        int index = IndexPourMaterialisationOccurrence(s, cibles, concret ? actuel : -1);
         if (concret && actuel == index) return;
         CommencerChangement(s, out bool parNous);
         try { PoserIndex(s, index, concret ? actuel : index); }
@@ -2940,11 +3145,21 @@ internal static class SelectionSelectorGarde
                 foreach (object? cible in cibles)
                     if (!ContientReference(stockage, cible)) { memeStockage = false; break; }
             }
-            int indexAttendu = IndexPourMaterialisation(s, cibles);
-            bool indexOk = LireEntreeInt(s, Selector.SelectedIndexProperty, out int indexActuel)
-                && indexActuel == indexAttendu;
+            // Occurrence (it.9) : l'index attendu suit
+            // l'occurrence sélectionnée (conteneur
+            // IsSelected de la boucle ci-dessus ou entrée
+            // concrète désignant la cible par référence),
+            // pas le premier match — sinon la vérification
+            // effondrait le surlignage du 2e doublon vers
+            // le 1er à chaque Reset (L4B-03/VAL-42).
+            int indexConteneur = cibles.Count > 0 ? IndexOccurrenceConteneur(s, cibles[0]) : -1;
+            bool concret = LireEntreeInt(s, Selector.SelectedIndexProperty, out int indexActuel);
+            int indexAttendu = IndexPourMaterialisationOccurrence(
+                s, cibles, indexConteneur >= 0 ? indexConteneur : concret ? indexActuel : -1);
+            bool indexOk = concret && indexActuel == indexAttendu;
             if (!memeStockage || !indexOk)
-                AppliquerSelection(s, cibles, propager: false);
+                AppliquerSelection(s, cibles, propager: false,
+                    valeurForcee: null, poserValeur: false, indexDemande: indexAttendu);
         }
         catch { /* Vérification au mieux : le prochain passage réessaiera. */ }
     }
