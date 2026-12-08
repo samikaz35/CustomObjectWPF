@@ -4005,6 +4005,15 @@ internal static class TexteAfficheGarde
         // VAL-60 : l'ancien équivalent levait sur
         // ItemTemplate + ItemTemplateSelector et sur un
         // ItemTemplate de Style, et tolérait le null.
+        // Cause prouvée des crashs L4D-02/VAL-09/38/60/61/62
+        // (runs CI 27/31) : la coercition
+        // CoercerSelecteurTemplate emballait le sélecteur
+        // natif posé par UpdateDisplayMemberTemplateSelector
+        // dans un SelecteurTemplateDelegant — ce vérificateur
+        // voyait un sélecteur consommateur sous
+        // DisplayMemberPath et levait sur la pose
+        // DisplayMemberPath elle-même. La coercition exempte
+        // maintenant le sélecteur natif (Common.cs).
         DataTemplateSelector? selecteur = controle.ItemTemplateSelector;
         if (selecteur is not SelecteurTexteAfficheGarde
             && !EstSelecteurNatif(selecteur))

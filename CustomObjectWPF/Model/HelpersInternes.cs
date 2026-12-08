@@ -1447,6 +1447,58 @@ internal sealed class ListeSuggestions : Controls.ListBox
         // ListBoxCustom (type interne, aucune API publique).
         SelectionSelectorGarde.AppliquerCoercitions(typeof(ListeSuggestions));
         SelectionSelectorGarde.EnregistrerHandlersSelection(typeof(ListeSuggestions));
+
+        // DisplayMemberPath gardé (famille
+        // ItemTemplateSelector/DisplayMemberPath,
+        // 2026-12-07) : même mécanisme que ListBoxCustom.
+        // Les hôtes ne posent jamais DisplayMemberPath sur
+        // cette liste (CheminAffichage ci-dessous), mais un
+        // template consommateur d'hôte pourrait le poser
+        // sur PART_ListBox : sans ces crochets, le callback
+        // natif lèverait sur notre sélecteur gardé (ou
+        // reposerait le sélecteur natif non gardé, retour
+        // du crash dictionnaire hostile L2A-02).
+        DisplayMemberPathProperty.OverrideMetadata(
+            typeof(ListeSuggestions),
+            new FrameworkPropertyMetadata(null, OnDisplayMemberPathChangedGarde));
+        ItemStringFormatProperty.OverrideMetadata(
+            typeof(ListeSuggestions),
+            new FrameworkPropertyMetadata(null, OnItemStringFormatChangedGarde));
+    }
+
+    private static void OnDisplayMemberPathChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListeSuggestions liste)
+            TexteAfficheGarde.MettreAJourSelecteur(liste);
+    }
+
+    private static void OnItemStringFormatChangedGarde(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is ListeSuggestions liste)
+            TexteAfficheGarde.MettreAJourSelecteur(liste);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnDisplayMemberPathChanged(string oldDisplayMemberPath, string newDisplayMemberPath)
+    {
+        base.OnDisplayMemberPathChanged(oldDisplayMemberPath, newDisplayMemberPath);
+        TexteAfficheGarde.PreparerAvantNatif(this);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnItemStringFormatChanged(string oldItemStringFormat, string newItemStringFormat)
+    {
+        base.OnItemStringFormatChanged(oldItemStringFormat, newItemStringFormat);
+        TexteAfficheGarde.PreparerAvantNatif(this);
+    }
+
+    /// <inheritdoc/>
+    protected override void OnItemTemplateSelectorChanged(DataTemplateSelector oldItemTemplateSelector, DataTemplateSelector newItemTemplateSelector)
+    {
+        TexteAfficheGarde.VerifierSourceTemplate(this);
+        if (!TexteAfficheGarde.EchangeInternePour(this))
+            TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
+        if (!TexteAfficheGarde.EchangeInternePour(this) && ItemTemplate == null) Items.Refresh();
     }
 
     /// <summary>DisplayMemberPath de l'hôte, pour le repli de nom UIA des items.</summary>
@@ -1573,7 +1625,16 @@ internal sealed class ListeSuggestions : Controls.ListBox
     protected override void OnItemTemplateChanged(DataTemplate oldItemTemplate, DataTemplate newItemTemplate)
     {
         TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
-        base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate);
+        TexteAfficheGarde.VerifierSourceTemplate(this);
+        // Base sûre DisplayMemberPath vide seulement :
+        // sous DisplayMemberPath, CheckTemplateSource
+        // natif lèverait sur notre sélecteur gardé —
+        // Items.Refresh régénère (même logique que
+        // ListBoxCustom).
+        if (string.IsNullOrEmpty(DisplayMemberPath))
+            base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate);
+        else
+            Items.Refresh();
     }
 
     /// <inheritdoc/>

@@ -2086,10 +2086,41 @@ internal static class FreezableHelper
     {
         if (baseValue is not DataTemplateSelector selecteur) return baseValue;
         if (selecteur is SelecteurTemplateDelegant) return baseValue;
-        // DataTemplateSelector est un objet plain (pas de
-        // Dispatcher) : le wrapper attrape ses throws et
-        // assainit ses retours étrangers.
         if (selecteur.GetType().Assembly == typeof(FreezableHelper).Assembly) return baseValue;
+        // Sélecteur DisplayMember natif (ItemsControl.
+        // UpdateDisplayMemberTemplateSelector, sources WPF) :
+        // jamais emballé. Emballé, il devenait un sélecteur
+        // « consommateur » pour CheckTemplateSource et pour
+        // VerifierSourceTemplate — la pose DisplayMemberPath
+        // elle-même levait (crashs L4D-02, VAL-09/38/60/61/62,
+        // runs CI 27/31 : la coercition tourne avant
+        // SetEffectiveValue/NotifyPropertyChange, le callback
+        // voyait le Delegant, pas le sélecteur natif).
+        if (selecteur.GetType().Name == "DisplayMemberTemplateSelector"
+            && selecteur.GetType().Assembly == typeof(Controls.ItemsControl).Assembly)
+            return baseValue;
+        // Sélecteur dérivé consommateur : identité
+        // préservée (parité native — VAL-62 et TPL-06
+        // exigent ReferenceEquals sur le sélecteur posé).
+        // DataTemplateSelector est un objet plain sans
+        // affinité Dispatcher (pas un DispatcherObject) :
+        // son thread de création est indétectable, et
+        // l'emballer cassait l'identité native. Ses throws
+        // et ses retours étrangers (template inter-thread)
+        // sont attrapés par PresentateurContenuGarde à
+        // chaque site d'appel de la librairie (repli texte
+        // gardé, aucun filet Dispatcher) — la sécurité
+        // fonctionnelle de FUZZ-01 tient sans emballage.
+        // Compromis documenté : un sélecteur dérivé créé
+        // en arrière-plan est stocké tel quel (parité
+        // native) ; le proxy ReferenceEquals de FUZZ-01
+        // couvre le type de base ci-dessous.
+        if (selecteur.GetType() != typeof(DataTemplateSelector)) return baseValue;
+        // Type de base exact : SelectTemplate rend
+        // toujours null, aucune identité fonctionnelle à
+        // préserver — emballé (contrat inter-thread
+        // FUZZ-01 : jamais stocké tel quel ; rendu
+        // identique, le Delegant délègue au null).
         return new SelecteurTemplateDelegant(selecteur);
     }
 
