@@ -933,6 +933,122 @@ internal static class SelectionSelectorGarde
 
         public override bool CanFilter => true;
 
+        // Groupement gardé (UIA-11, journal 67) : la vue
+        // native groupe par PropertyGroupDescription ->
+        // PropertyPathWorker -> TypeDescriptor.NodeFor,
+        // qui hache l'instance (Hashtable) — un item
+        // GetHashCode hostile lève pendant PrepareGroups,
+        // avant tout code librairie quand le groupement
+        // est posé sur la vue par défaut native. VueSure
+        // groupe elle-même : descriptions assainies
+        // (DescriptionGroupeGardee résout par réflexion
+        // sur le Type, jamais de hachage d'instance),
+        // groupes reconstruits à chaque passe Refresh
+        // dans l'ordre de première occurrence (parité
+        // CollectionViewGroupRoot.AddToSubgroups).
+        public override bool CanGroup => true;
+
+        private readonly ObservableCollection<object> _groupes = new();
+        private ReadOnlyObservableCollection<object>? _groupesLecture;
+        private bool _groupementActif;
+
+        public override ReadOnlyObservableCollection<object> Groups
+            => _groupesLecture ??= new ReadOnlyObservableCollection<object>(_groupes);
+
+        // Aucun IsGrouping à poser : CollectionView n'en
+        // expose pas (métadonnées de l'assembly de
+        // référence : IsGrouping est protected sur
+        // ListCollectionView seulement) — le générateur
+        // bascule en mode groupes sur Groups non vide,
+        // servi par l'override ci-dessus.
+        private void PoserGroupementActif(bool actif)
+            => _groupementActif = actif;
+
+        private sealed class GroupeSure : CollectionViewGroup
+        {
+            private readonly bool _dernierNiveau;
+
+            internal GroupeSure(object? nom, List<object> enfants, int compte, bool dernierNiveau)
+                : base(nom!)
+            {
+                foreach (object enfant in enfants) ProtectedItems.Add(enfant);
+                ProtectedItemCount = compte;
+                _dernierNiveau = dernierNiveau;
+            }
+
+            public override bool IsBottomLevel => _dernierNiveau;
+        }
+
+        private static bool NomsEgaux(GroupDescription description, object? a, object? b)
+        {
+            try { return description.NamesMatch(a!, b!); }
+            catch
+            {
+                if (a == null || b == null) return a == null && b == null;
+                try { return a.Equals(b); }
+                catch { return ReferenceEquals(a, b); }
+            }
+        }
+
+        private List<object> ConstruireGroupes(
+            IReadOnlyList<object?> items, int niveau,
+            System.Collections.ObjectModel.ObservableCollection<GroupDescription> descriptions)
+        {
+            var resultat = new List<object>();
+            if (niveau >= descriptions.Count)
+            {
+                foreach (object? item in items) resultat.Add(item!);
+                return resultat;
+            }
+            GroupDescription description = descriptions[niveau];
+            var noms = new List<object?>();
+            var paquets = new List<List<object?>>();
+            foreach (object? item in items)
+            {
+                object? nom;
+                try { nom = description.GroupNameFromItem(item!, niveau, Culture); }
+                catch { nom = null; }
+                int index = -1;
+                for (int i = 0; i < noms.Count; i++)
+                    if (NomsEgaux(description, noms[i], nom)) { index = i; break; }
+                if (index < 0)
+                {
+                    noms.Add(nom);
+                    paquets.Add(new List<object?>());
+                    index = noms.Count - 1;
+                }
+                paquets[index].Add(item);
+            }
+            for (int i = 0; i < noms.Count; i++)
+            {
+                List<object> enfants = ConstruireGroupes(paquets[i], niveau + 1, descriptions);
+                resultat.Add(new GroupeSure(noms[i], enfants, paquets[i].Count,
+                    niveau == descriptions.Count - 1));
+            }
+            return resultat;
+        }
+
+        private void ReconstruireGroupes()
+        {
+            System.Collections.ObjectModel.ObservableCollection<GroupDescription>? descriptions = null;
+            try { descriptions = GroupDescriptions; }
+            catch { /* Descriptions illisibles : aucun groupement. */ }
+            if (descriptions == null || descriptions.Count == 0)
+            {
+                if (_groupementActif || _groupes.Count > 0)
+                {
+                    _groupes.Clear();
+                    PoserGroupementActif(false);
+                }
+                return;
+            }
+            AssainirDescriptionsGroupe(descriptions);
+            List<object> construits = ConstruireGroupes(_instantane, 0, descriptions);
+            _groupes.Clear();
+            foreach (object groupe in construits) _groupes.Add(groupe);
+            PoserGroupementActif(true);
+        }
+
         public override int Count => PassthroughVivant ? _liste.Count : _instantane.Count;
 
         public override object GetItemAt(int index)
@@ -1049,6 +1165,11 @@ internal static class SelectionSelectorGarde
             bool apresDernier = IsCurrentAfterLast;
             object? itemCourant = CurrentItem;
             ReconstruireInstantane();
+            // Groupes reconstruits sur l'instantané frais,
+            // avant le Reset : le générateur lit Groups
+            // pendant la réparation des conteneurs.
+            try { ReconstruireGroupes(); }
+            catch { /* Groupement au mieux : la vue plate reste servie. */ }
             if (Count == 0 || avantPremier)
                 MoveCurrentToPosition(-1);
             else if (apresDernier)
@@ -1188,6 +1309,73 @@ internal static class SelectionSelectorGarde
     // marqueurs d'étapes L4B-06/VAL-42.
     internal static string DiagVueSure() => VueSure.DiagCompteurs();
 
+    // Description de groupe gardée (UIA-11, journal
+    // 67) : remplace PropertyGroupDescription, dont
+    // GroupNameFromItem passe par PropertyPathWorker ->
+    // TypeDescriptor.GetProperties(instance) ->
+    // NodeFor -> Hashtable[instance] (hachage de
+    // l'instance, GetHashCode hostile levant pendant
+    // PrepareGroups). Ici : réflexion sur le Type
+    // (aucun hachage d'instance), getter gardé,
+    // convertisseur gardé, nom de groupe ramené à
+    // string/null (NamesMatch ne compare alors que des
+    // chaînes). Propriété absente ou getter levant :
+    // groupe null, comme le natif sur chemin non
+    // résolu.
+    private sealed class DescriptionGroupeGardee : GroupDescription
+    {
+        private readonly string? _propriete;
+        private readonly System.Windows.Data.IValueConverter? _convertisseur;
+
+        internal DescriptionGroupeGardee(PropertyGroupDescription source)
+        {
+            _propriete = source.PropertyName;
+            _convertisseur = source.Converter;
+        }
+
+        public override object GroupNameFromItem(object item, int level, CultureInfo culture)
+        {
+            object? valeur = null;
+            try
+            {
+                if (item != null && !string.IsNullOrEmpty(_propriete))
+                {
+                    PropertyInfo? info = item.GetType().GetProperty(_propriete);
+                    valeur = info?.GetValue(item);
+                }
+                else
+                {
+                    valeur = item;
+                }
+            }
+            catch { valeur = null; }
+            if (_convertisseur != null)
+            {
+                try
+                {
+                    valeur = _convertisseur.Convert(valeur, typeof(object), null, culture);
+                }
+                catch { /* Convertisseur hostile : valeur brute conservée. */ }
+            }
+            if (valeur == null || valeur is string) return valeur!;
+            try { return valeur.ToString() ?? string.Empty; }
+            catch { return string.Empty; }
+        }
+    }
+
+    private static void AssainirDescriptionsGroupe(
+        System.Collections.ObjectModel.ObservableCollection<GroupDescription> descriptions)
+    {
+        for (int i = 0; i < descriptions.Count; i++)
+        {
+            if (descriptions[i] is PropertyGroupDescription propriete)
+            {
+                try { descriptions[i] = new DescriptionGroupeGardee(propriete); }
+                catch { /* Remplacement au mieux : Refresh gardé couvre la suite. */ }
+            }
+        }
+    }
+
     // Vue consommateur (ICollectionView groupée/triée/
     // filtrée) : préservée telle quelle (groupement et
     // mise en forme consommateur intacts), devise
@@ -1209,6 +1397,12 @@ internal static class SelectionSelectorGarde
             }
             if (!hostile) return true;
             if (vue is not CollectionView cv) return false;
+            // Groupement consommateur assaini avant notre
+            // Refresh de preuve (UIA-11, journal 67) : une
+            // PropertyGroupDescription sur item hostile
+            // hacherait l'instance dans PrepareGroups.
+            try { AssainirDescriptionsGroupe(cv.GroupDescriptions); }
+            catch { /* Descriptions illisibles : la preuve Refresh tranchera. */ }
             try
             {
                 cv.MoveCurrentToPosition(-1);

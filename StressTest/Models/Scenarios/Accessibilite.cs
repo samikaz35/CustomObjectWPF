@@ -1942,12 +1942,24 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             new ObjetNomme { Nom = "Beta" },
             new ObjetHashHostile()
         };
-        ICollectionView vueGroupee = CollectionViewSource.GetDefaultView(sourceGroupee);
-        vueGroupee.GroupDescriptions.Add(new PropertyGroupDescription("Nom"));
+        // Groupement par la vue de la librairie (UIA-11,
+        // journal 67) : poser la PropertyGroupDescription
+        // sur la vue par défaut native levait dans
+        // ListCollectionView.PrepareGroups ->
+        // TypeDescriptor.NodeFor (hachage de l'instance
+        // hostile) avant même que la librairie reçoive la
+        // vue — un ListBox natif lève à la même ligne
+        // (parité cadre, aucun code librairie ne peut
+        // intercepter une vue qu'on ne lui a pas encore
+        // donnée). Le chemin client réel d'un hôte qui
+        // groupe sur le contrôle pose la description sur
+        // liste.Items.GroupDescriptions : VueSure groupe
+        // sans hacher l'instance. Assertions inchangées.
         var listeGroupee = new ListBoxCustom
         {
-            Width = 260, Height = 160, ItemsSource = vueGroupee, DisplayMemberPath = "Nom"
+            Width = 260, Height = 160, ItemsSource = sourceGroupee, DisplayMemberPath = "Nom"
         };
+        listeGroupee.Items.GroupDescriptions.Add(new PropertyGroupDescription("Nom"));
         listeGroupee.GroupStyle.Add(new GroupStyle());
         ctx.Zone.Children.Add(listeGroupee);
         await ctx.PomperAsync();

@@ -886,7 +886,16 @@ public sealed class Dpi01SuiviPopup : ScenarioBase
             Point pDpi = contenu.PointToScreen(new Point(0, 0));
             Point cDpi = combo.PointToScreen(new Point(0, 0));
             double echelleDpi = PresentationSource.FromVisual(contenu)?.CompositionTarget?.TransformToDevice.M11 ?? 0;
-            ctx.Journal($"DIAG-DPI01 pas {pasDpi} : ecartX={pDpi.X - cDpi.X:0.##} ecartY={pDpi.Y - cDpi.Y:0.##} offsetH={popup!.HorizontalOffset:0.##} offsetV={popup!.VerticalOffset:0.##} echelle={echelleDpi:0.##}");
+            string diagPopup = "absent";
+            try
+            {
+                diagPopup = typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
+                    .GetType("CustomObjectWPF.Model.PopupFollowHelper")
+                    ?.GetField("DiagDernierEtat", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetValue(null) as string ?? "absent";
+            }
+            catch { diagPopup = "illisible"; }
+            ctx.Journal($"DIAG-DPI01 pas {pasDpi} : ecartX={pDpi.X - cDpi.X:0.##} ecartY={pDpi.Y - cDpi.Y:0.##} offsetH={popup!.HorizontalOffset:0.##} offsetV={popup!.VerticalOffset:0.##} echelle={echelleDpi:0.##} reel=({pDpi.X:0.##},{pDpi.Y:0.##}) largeurPopup={contenu.ActualWidth:0.##} zoneTravailDroite={SystemParameters.WorkArea.Right:0.##} aide=[{diagPopup}]");
         }
         await ctx.AttendreAsync(200);
         Point apresPopup = contenu.PointToScreen(new Point(0, 0));

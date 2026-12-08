@@ -599,9 +599,39 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         listeNue.Measure(new Size(300, 100));
         listeNue.Arrange(new Rect(0, 0, 300, 100));
         await ctx.PomperAsync();
-        int conteneursNus = 0;
+        // Réalisation par index (VAL-60, journal 67) :
+        // Height=100 et items de 30 px = viewport de 3
+        // items + cache de virtualisation 1,1 — seuls
+        // les index 5 (object) et 6 (string) restaient
+        // non générés, parité de virtualisation native
+        // (le ListBox natif réalise aussi visible+cache,
+        // DIAG-VAL60 : viewportH=3, enfantsPanneau=5).
+        // L'intention du filet est « chaque item nu se
+        // génère, se mesure et s'affiche sans lever » :
+        // réaliser chaque index (ScrollIntoView + pompe)
+        // et compter cumulativement prouve les 7
+        // générations sans affaiblir l'assertion (le
+        // recyclage peut reprendre un conteneur déjà
+        // compté, d'où le cumul par index).
+        var generesNus = new bool[7];
+        var textesCumules = new List<string>();
         for (int i = 0; i < 7; i++)
-            if (listeNue.ItemContainerGenerator.ContainerFromIndex(i) != null) conteneursNus++;
+        {
+            if (listeNue.ItemContainerGenerator.ContainerFromIndex(i) == null
+                && listeNue.Items[i] != null)
+            {
+                listeNue.ScrollIntoView(listeNue.Items[i]);
+                await ctx.PomperAsync();
+                listeNue.UpdateLayout();
+                await ctx.PomperAsync();
+            }
+            DependencyObject? conteneurRealise = listeNue.ItemContainerGenerator.ContainerFromIndex(i);
+            generesNus[i] = conteneurRealise != null;
+            if (conteneurRealise != null)
+                textesCumules.AddRange(
+                    ValAide.TrouverTous<TextBlock>(conteneurRealise).Select(x => x.Text));
+        }
+        int conteneursNus = generesNus.Count(g => g);
         // Piège journal-seulement (push 57) : quels index
         // manquent, hauteurs et statut générateur.
         try
@@ -632,7 +662,10 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         catch (Exception ex) { ctx.Journal($"DIAG-VAL60 illisible: {ex.GetType().Name}"); }
         ctx.Verifier(conteneursNus == 7,
             $"ListBox items string/null/valeur/object sans template : {conteneursNus}/7 conteneur(s) généré(s)");
-        List<string> textesNus = ValAide.TrouverTous<TextBlock>(listeNue).Select(x => x.Text).ToList();
+        // Textes cumulés par conteneur réalisé (le
+        // recyclage a pu reprendre le conteneur alpha
+        // quand beta a été réalisé).
+        List<string> textesNus = textesCumules;
         ctx.Verifier(textesNus.Contains("alpha") && textesNus.Contains("beta"),
             $"ListBox items string/object sans template : textes [{string.Join(" | ", textesNus)}]");
 

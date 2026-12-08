@@ -143,6 +143,23 @@ internal sealed class PopupFollowHelper
     // réouverture. Un défilement réel dévie vite de plus de
     // 4 px et ne gèle jamais.
     private int _actionsFenetre;
+    // Attentes de complétion native sans mouvement du
+    // réel (DPI-01, journal 67) : au-delà de 3, la
+    // complétion ne viendra pas d'elle-même dans la
+    // fenêtre — escalade bornée (réécriture de
+    // l'erreur, fenêtre d'actions réarmée) au lieu
+    // d'attendre l'échéance avec un résidu figé.
+    private int _attentesSansMouvement;
+    // Garde de réentrance (DPI-01, journal 67) :
+    // CorrigerPosition force des UpdateLayout, qui
+    // peuvent re-déclencher LayoutUpdated ->
+    // SuivreCible -> CorrigerPosition. L'appel imbriqué
+    // rend la main en attente native (le minuteur
+    // revérifiera) au lieu de s'empiler.
+    private bool _correctionEnCours;
+    // Diagnostic journal-seulement (DPI-01) : dernier
+    // état de la chaîne, lu par le scénario.
+    internal static string DiagDernierEtat = "aucun";
     private long _fenetreDebutMs;
     private Point _positionFenetre;
     private Size _tailleFenetre;
@@ -335,6 +352,41 @@ internal sealed class PopupFollowHelper
     private bool CorrigerPosition(Popup popup, Point positionProprietaire, out bool attenteNative)
     {
         attenteNative = false;
+        if (_correctionEnCours)
+        {
+            attenteNative = true;
+            return false;
+        }
+        _correctionEnCours = true;
+        try
+        {
+            return CorrigerPositionInterne(popup, positionProprietaire, out attenteNative);
+        }
+        finally
+        {
+            _correctionEnCours = false;
+        }
+    }
+
+    private bool CorrigerPositionInterne(Popup popup, Point positionProprietaire, out bool attenteNative)
+    {
+        attenteNative = false;
+        // Stabilisation des layouts avant mesure (DPI-01,
+        // journal 67) : le reel lu par PointToScreen et
+        // les bornes de placement natives peuvent dater
+        // d'une passe de layout intermédiaire (le popup
+        // appliquait 107 des 150 px, puis le réel restait
+        // figé à 43 px pendant que les offsets
+        // décroissaient). Forcer les layouts propriétaire
+        // + popup + contenu avant de lire attendu/réel :
+        // la correction vise des bornes stabilisées.
+        try
+        {
+            _owner.UpdateLayout();
+            popup.UpdateLayout();
+            (popup.Child as FrameworkElement)?.UpdateLayout();
+        }
+        catch { /* Layout au mieux : la lecture ci-dessous reste gardée. */ }
         if (_ecartCapture && popup.Child is FrameworkElement contenu
             && PresentationSource.FromVisual(contenu) is PresentationSource source)
         {
@@ -358,6 +410,9 @@ internal sealed class PopupFollowHelper
             {
                 _correctionPosee = false;
                 _derniereErreurNorme = double.NaN;
+                _attentesSansMouvement = 0;
+                DiagDernierEtat =
+                    $"convergence erreur=({erreur.X:0.##},{erreur.Y:0.##}) offset=({popup.HorizontalOffset:0.##},{popup.VerticalOffset:0.##})";
                 return true;
             }
             // Progrès mesuré (DPI-01, journal 61) : le réel a
@@ -410,8 +465,33 @@ internal sealed class PopupFollowHelper
                     Point reelApres = contenu.PointToScreen(new Point(0, 0));
                     if (reelApres == reel)
                     {
-                        attenteNative = true;
-                        return false;
+                        // Escalade bornée (DPI-01, journal
+                        // 67) : après 3 attentes sans
+                        // mouvement et une erreur > 2 px, la
+                        // complétion native ne progresse plus
+                        // (reel figé à 43 px, offsets figés,
+                        // journaux 63/65/67). Réarmer la
+                        // fenêtre d'actions et réécrire
+                        // l'erreur ci-dessous (borné par la
+                        // chaîne de 12) au lieu d'attendre
+                        // l'échéance. L'oscillation d'1 px
+                        // (gel L5F-04) a une norme <= 2 et
+                        // reste en attente/gel comme avant.
+                        _attentesSansMouvement++;
+                        DiagDernierEtat =
+                            $"attente={_attentesSansMouvement} actions={_actionsFenetre} gele={_suiviGele} chaine={_chaineRestante} erreur=({erreur.X:0.##},{erreur.Y:0.##}) offset=({popup.HorizontalOffset:0.##},{popup.VerticalOffset:0.##})";
+                        if (_attentesSansMouvement < 3 || normeErreur <= 2)
+                        {
+                            attenteNative = true;
+                            return false;
+                        }
+                        _attentesSansMouvement = 0;
+                        _actionsFenetre = 0;
+                        _fenetreDebutMs = 0;
+                    }
+                    else
+                    {
+                        _attentesSansMouvement = 0;
                     }
                     reel = reelApres;
                     erreur = attendu - reel;
@@ -455,6 +535,8 @@ internal sealed class PopupFollowHelper
             _dernierReel = reel;
             _derniereErreurNorme = normeErreur;
             _correctionPosee = true;
+            DiagDernierEtat =
+                $"correction erreur=({erreur.X:0.##},{erreur.Y:0.##}) offset=({popup.HorizontalOffset:0.##},{popup.VerticalOffset:0.##}) reel=({reel.X:0.##},{reel.Y:0.##}) attendu=({attendu.X:0.##},{attendu.Y:0.##}) actions={_actionsFenetre} gele={_suiviGele} chaine={_chaineRestante} attentes={_attentesSansMouvement}";
             return false;
         }
         if (!ActionAutorisee(positionProprietaire,

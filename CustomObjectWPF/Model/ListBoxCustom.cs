@@ -1022,6 +1022,21 @@ public class ListBoxCustom : Controls.ListBox
         AddHandler(UIElement.PreviewMouseWheelEvent,
             new MouseWheelEventHandler(ListBox_PreviewMouseWheel), true);
 
+        // Sélection mnémonique (AK-01, journal 67) : le
+        // class handler natif ListBox.OnGotKeyboardFocus
+        // ne fait suivre la sélection que si le focus
+        // vient de l'intérieur de la liste (sources WPF).
+        // Un mnémonique d'item venu de l'extérieur (cible
+        // posée par PresentateurContenuGarde) focalise
+        // sans sélectionner côté natif ; ce handler
+        // consomme la cible mnémonique pendante et
+        // applique la sélection clavier native. Tout
+        // autre focus (souris, Tab, UIA SetFocus,
+        // Focus() programmatique) garde le comportement
+        // natif exact.
+        AddHandler(Keyboard.GotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler(SurFocusClavierMnemonique));
+
         // Pastilles d'item (v58) : quand le générateur finit de
         // réaliser les conteneurs, on répare les pastilles dont
         // le Binding n'existe pas encore (conteneur réalisé après
@@ -1209,6 +1224,72 @@ public class ListBoxCustom : Controls.ListBox
     // Au recyclage (virtualisation), ClearContainerForItemOverride
     // retire le Binding pour ne pas laisser la valeur de l'ancien
     // item fuiter sur le nouveau.
+    // Sélection clavier d'un item focalisé par
+    // mnémonique (AK-01, journal 67) : réplique de
+    // ListBox.MakeKeyboardSelection (sources WPF) —
+    // Single : sélection unique sauf Ctrl ; Multiple :
+    // aucun changement de sélection (ancre seulement
+    // côté natif) ; Extended : Shift = sélection
+    // d'ancre, Ctrl seul = focus sans sélection, sinon
+    // sélection unique. IsSelected=true en Single passe
+    // par la sélection Selector gardée (désélection des
+    // autres + ancre via OnSelectionChanged natif).
+    private void SurFocusClavierMnemonique(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (e.NewFocus is not Controls.ListBoxItem item) return;
+        if (!PresentateurContenuGarde.ConsommerCibleMnemonique(item)) return;
+        if (!ReferenceEquals(ItemsControl.ItemsControlFromItemContainer(item), this)) return;
+        try
+        {
+            switch (SelectionMode)
+            {
+                case SelectionMode.Single:
+                    if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+                        item.IsSelected = true;
+                    break;
+                case SelectionMode.Multiple:
+                    break;
+                case SelectionMode.Extended:
+                    if ((Keyboard.Modifiers & ModifierKeys.Shift) == ModifierKeys.Shift)
+                        SelectionnerPlageMnemonique(item);
+                    else if ((Keyboard.Modifiers & ModifierKeys.Control) == 0)
+                        item.IsSelected = true;
+                    break;
+            }
+        }
+        catch { /* Sélection au mieux : le focus mnémonique reste acquis. */ }
+    }
+
+    private void SelectionnerPlageMnemonique(Controls.ListBoxItem item)
+    {
+        int indexItem = ItemContainerGenerator.IndexFromContainer(item);
+        if (indexItem < 0) return;
+        int indexAncre = SelectedIndex >= 0 ? SelectedIndex : indexItem;
+        int debut = Math.Min(indexAncre, indexItem);
+        int fin = Math.Max(indexAncre, indexItem);
+        bool effacer = (Keyboard.Modifiers & ModifierKeys.Control) == 0;
+        for (int i = 0; i < Items.Count; i++)
+        {
+            object? candidat = Items[i];
+            bool dansPlage = i >= debut && i <= fin;
+            try
+            {
+                if (dansPlage)
+                {
+                    if (ItemContainerGenerator.ContainerFromIndex(i) is Controls.ListBoxItem conteneur)
+                        conteneur.IsSelected = true;
+                    else if (candidat != null && !SelectedItems.Contains(candidat))
+                        SelectedItems.Add(candidat);
+                }
+                else if (effacer && candidat != null && SelectedItems.Contains(candidat))
+                {
+                    SelectedItems.Remove(candidat);
+                }
+            }
+            catch { /* Item hostile : plage au mieux, jamais de throw au focus. */ }
+        }
+    }
+
     /// <summary>PrepareContainerForItemOverride(DependencyObject, object).</summary>
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
@@ -4713,6 +4794,36 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             new AccessKeyPressedEventHandler(SurAccessKeyPressed));
     }
 
+    // Cible mnémonique en attente (AK-01, journal 67) :
+    // le handler ci-dessous pose Target = ListBoxItem ;
+    // AccessKeyManager focalise ensuite la cible. Le
+    // ListBox natif ne fait suivre la sélection au focus
+    // que si le focus vient de l'intérieur de la liste
+    // (ListBox.OnGotKeyboardFocus, sources WPF : OldFocus
+    // dans la liste ou la liste elle-même, et clavier
+    // dernier périphérique) — un mnémonique venu de
+    // l'extérieur focalise sans sélectionner. La cible
+    // posée ici est consommée par le handler
+    // GotKeyboardFocus de ListBoxCustom, qui applique la
+    // sélection clavier native (MakeKeyboardSelection).
+    // Effacée au tick Background suivant : une sonde
+    // d'enregistrement (GetInfoForElement lève aussi
+    // l'événement) sans activation ne laisse aucune
+    // cible pendante.
+    private static WeakReference<Controls.ListBoxItem>? _cibleMnemonique;
+
+    internal static bool ConsommerCibleMnemonique(Controls.ListBoxItem item)
+    {
+        if (_cibleMnemonique != null
+            && _cibleMnemonique.TryGetTarget(out Controls.ListBoxItem? cible)
+            && ReferenceEquals(cible, item))
+        {
+            _cibleMnemonique = null;
+            return true;
+        }
+        return false;
+    }
+
     private void SurAccessKeyPressed(object sender, AccessKeyPressedEventArgs e)
     {
         if (e.Handled || e.Scope != null || e.Target != null) return;
@@ -4722,6 +4833,17 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             if (noeud is Controls.ListBoxItem item && item.Focusable && item.IsEnabled)
             {
                 e.Target = item;
+                _cibleMnemonique = new WeakReference<Controls.ListBoxItem>(item);
+                Controls.ListBoxItem cible = item;
+                item.Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(() =>
+                    {
+                        if (_cibleMnemonique != null
+                            && _cibleMnemonique.TryGetTarget(out Controls.ListBoxItem? pendante)
+                            && ReferenceEquals(pendante, cible))
+                            _cibleMnemonique = null;
+                    }));
                 return;
             }
             if (noeud is UIElement focusable && focusable.Focusable)
@@ -4882,6 +5004,53 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         }
     }
 
+    // Choix de template gardé (UIA-11, journal 67) :
+    // ChooseTemplate est protected virtual (sources WPF,
+    // ContentPresenter.cs) et n'est appelé que par
+    // EnsureTemplate, lui-même appelé par
+    // OnPreApplyTemplate juste avant la construction de
+    // l'arbre dans le même ApplyTemplate. Toutes nos
+    // sondes antérieures lisaient l'état à
+    // OnPropertyChanged / OnApplyTemplate /
+    // MeasureOverride — trop tôt (la boucle EnsureTemplate
+    // repose DataContext = Content, ce qui peut changer
+    // les bindings ContentTemplate/Selector entre la
+    // sonde et le choix) ou trop tard (OnApplyTemplate et
+    // MeasureOverride courent après BuildVisualTree).
+    // C'est pourquoi DIAG-UIA11 rendait « aucun » pendant
+    // que le cache DefaultTemplate se posait. Le choix
+    // est donc gardé à sa source : résultat du cadre
+    // conservé tel quel (template consommateur, sélecteur
+    // consommateur, template implicite, templates String/
+    // AccessText/XmlNode/UIElement natifs), sauf le
+    // DefaultTemplate natif (expansion ToString non
+    // gardée pendant Measure) et un résultat null sur
+    // contenu non visuel, remplacés par le template
+    // texte gardé. Un sélecteur qui lève replie aussi
+    // (aucun throw ne doit sortir de Measure).
+    /// <inheritdoc/>
+    protected override DataTemplate ChooseTemplate()
+    {
+        DataTemplate? choisi;
+        try
+        {
+            choisi = base.ChooseTemplate();
+        }
+        catch
+        {
+            return ChoisirRepliTemplate();
+        }
+        if (Content == null || Content is FrameworkElement || Content is FrameworkContentElement)
+            return choisi!;
+        if (choisi == null || EstTemplateDefautNatif(choisi))
+            return ChoisirRepliTemplate();
+        return choisi;
+    }
+
+    private static bool EstTemplateDefautNatif(DataTemplate template)
+        => template.GetType().FullName
+            == "System.Windows.Controls.ContentPresenter+DefaultTemplate";
+
     // VAL-62 (journal 59, Crash) : l'application du
     // template consommateur se fait dans
     // FrameworkElement.MeasureCore (ApplyTemplate ->
@@ -5007,6 +5176,39 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         }
     }
 
+    // Template texte gardé applicable à l'état courant
+    // (mode item/contenu, AccessText si marqueur) :
+    // partagé par Replier (pose ContentTemplate) et
+    // ChooseTemplate (rend le template sans le poser —
+    // EnsureTemplate pose Template lui-même, et
+    // l'arrivée ultérieure d'un sélecteur re-choisit par
+    // le canal natif _templateIsCurrent).
+    private DataTemplate ChoisirRepliTemplate()
+    {
+        bool item = false;
+        try
+        {
+            FrameworkElement? parent = TemplatedParent as FrameworkElement;
+            item = parent is ItemsControl
+                || (parent != null
+                    && ItemsControl.ItemsControlFromItemContainer(parent) != null);
+        }
+        catch { /* Détection au mieux : repli contenu. */ }
+        bool acces = false;
+        try
+        {
+            acces = RecognizesAccessKey
+                && SelecteurTexteAfficheGarde.TexteContientMarqueurAcces(
+                    Content, this,
+                    item ? ItemsControl.ItemsControlFromItemContainer(TemplatedParent as FrameworkElement) : null,
+                    item);
+        }
+        catch { /* Repli sans accès ci-dessous. */ }
+        return item
+            ? (acces ? RepliItemAcces : RepliItem)
+            : (acces ? RepliContenuAcces : RepliContenu);
+    }
+
     private void Replier()
     {
         if (_repliEnCours) return;
@@ -5023,28 +5225,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                 SetCurrentValue(ContentTemplateProperty, null);
                 return;
             }
-            bool item = false;
-            try
-            {
-                FrameworkElement? parent = TemplatedParent as FrameworkElement;
-                item = parent is ItemsControl
-                    || (parent != null
-                        && ItemsControl.ItemsControlFromItemContainer(parent) != null);
-            }
-            catch { /* Détection au mieux : repli contenu. */ }
-            bool acces = false;
-            try
-            {
-                acces = RecognizesAccessKey
-                    && SelecteurTexteAfficheGarde.TexteContientMarqueurAcces(
-                        Content, this,
-                        item ? ItemsControl.ItemsControlFromItemContainer(TemplatedParent as FrameworkElement) : null,
-                        item);
-            }
-            catch { /* Repli sans accès ci-dessous. */ }
-            DataTemplate repli = item
-                ? (acces ? RepliItemAcces : RepliItem)
-                : (acces ? RepliContenuAcces : RepliContenu);
+            DataTemplate repli = ChoisirRepliTemplate();
             if (!ReferenceEquals(ContentTemplate, repli))
                 SetCurrentValue(ContentTemplateProperty, repli);
             try { ApplyTemplate(); }
