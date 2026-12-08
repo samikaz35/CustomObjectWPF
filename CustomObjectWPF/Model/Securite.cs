@@ -669,6 +669,13 @@ internal static class SelectionSelectorGarde
 {
     private sealed class Etat
     {
+        // Cache item -> index par identité de référence
+        // (VAL-09 : IndexReference balayait les 50 000
+        // items pour chaque premier d'EstImplique, à
+        // chaque End natif — O(sélection × items) par
+        // ajout SelectedItems). Invalidé à chaque
+        // OnItemsChanged (PreparerItemsChanged).
+        public Dictionary<object, int>? CacheIndexReference;
         public bool PoseEnCours;
         public bool HandlersRemplaces;
         public bool ConteneursEnAttente;
@@ -892,6 +899,19 @@ internal static class SelectionSelectorGarde
         internal VueSure(ListeSure liste) : base(liste)
         {
             _liste = liste;
+            // VAL-09 : VueSure remplace la vue par défaut
+            // (une vue consommateur ICollectionView est
+            // préservée telle quelle, jamais enveloppée) —
+            // la marquer vue par défaut rétablit la
+            // parité native de synchronisation devise
+            // (Single + vue par défaut = pas de sync ; la
+            // devise ne pilote plus la sélection au Reset).
+            try
+            {
+                typeof(CollectionView).GetProperty("IsDefaultView",
+                    BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(this, true);
+            }
+            catch { /* Propriété absente : le recalcul du bit sync couvre. */ }
             ReconstruireInstantane();
             // Devise initiale cohérente (parité vue par
             // défaut : premier item, ou avant-premier si
@@ -1402,12 +1422,29 @@ internal static class SelectionSelectorGarde
 
     private static int IndexReference(Selector s, object? item)
     {
+        if (item == null) return -1;
+        Etat etat = EtatPour(s);
+        Dictionary<object, int> cache = etat.CacheIndexReference ??=
+            new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+        if (cache.TryGetValue(item, out int enCache))
+        {
+            // Validation O(1) : l'index en cache désigne
+            // toujours l'item par référence (mutation
+            // silencieuse d'une liste non notifiante).
+            object? aIndex = ItemAIndex(s, enCache, out bool okCache);
+            if (okCache && ReferenceEquals(aIndex, item)) return enCache;
+            cache.Remove(item);
+        }
         int compte = CompteItems(s);
         if (compte < 0) return -1;
         for (int i = 0; i < compte; i++)
         {
             object? candidat = ItemAIndex(s, i, out bool ok);
-            if (ok && ReferenceEquals(candidat, item)) return i;
+            if (ok && ReferenceEquals(candidat, item))
+            {
+                cache[item] = i;
+                return i;
+            }
         }
         return -1;
     }
@@ -1564,10 +1601,15 @@ internal static class SelectionSelectorGarde
             int compte = CompteItems(s);
             if (compte < 0) return true;
             var premiers = new List<object?>();
-            AjouterSiPresent(premiers, valeur);
-            AjouterSiPresent(premiers, cible);
-            foreach (object? o in stockage) AjouterSiPresent(premiers, o);
-            foreach (object? o in differe) AjouterSiPresent(premiers, o);
+            var dejaVus = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            void AjouterPremier(object? o)
+            {
+                if (o != null && dejaVus.Add(o)) premiers.Add(o);
+            }
+            AjouterPremier(valeur);
+            AjouterPremier(cible);
+            foreach (object? o in stockage) AjouterPremier(o);
+            foreach (object? o in differe) AjouterPremier(o);
             for (int i = 0; i < compte; i++)
             {
                 bool realise;
@@ -2492,6 +2534,36 @@ internal static class SelectionSelectorGarde
     // sous le bit SyncingSelectionAndCurrency (0x01),
     // comme SetCurrentToSelected natif : le
     // OnCurrentChanged natif retourne sans End réentrant.
+    // VAL-09 (sources Selector.OnItemsChanged +
+    // SetSynchronizationWithCurrentItem) : le natif ne
+    // recalcule le bit privé de synchronisation qu'à
+    // OnItemsSourceChanged, APRÈS le traitement Reset de
+    // OnItemsChanged. Un passage Single -> Multiple avec
+    // vue non par défaut laissait donc le bit vrai
+    // pendant le Reset : la branche SetSelectedToCurrent
+    // écrasait la sélection multiple sur l'item courant
+    // (10 items conservés attendus, 1 obtenu). Le
+    // recalcul avant le Reset natif (DP null seulement,
+    // même formule que le natif) rétablit la branche de
+    // conservation par Items.Contains.
+    private static void RecalculerSynchronisationDevise(Selector s)
+    {
+        try
+        {
+            if (s.IsSynchronizedWithCurrentItem.HasValue) return;
+            SelectionMode mode = SelectionMode.Single;
+            try { mode = (SelectionMode)s.GetValue(ListBox.SelectionModeProperty); }
+            catch { /* Mode par défaut Single. */ }
+            System.ComponentModel.ICollectionView? vue =
+                System.Windows.Data.CollectionViewSource.GetDefaultView(s.ItemsSource);
+            bool sync = mode == SelectionMode.Single
+                && vue != null
+                && !System.Windows.Data.CollectionViewSource.IsDefaultView(vue);
+            PoserBitCache(s, BitSyncPrivee, sync);
+        }
+        catch { /* Bit illisible : comportement natif conservé. */ }
+    }
+
     private static bool SynchronisationDeviseActive(Selector s)
     {
         try
@@ -2845,6 +2917,8 @@ internal static class SelectionSelectorGarde
             // couvre tout timing de copie, indépendamment
             // de la coercition ItemsSource.
             InstallerStockagesSurs(s);
+            EtatPour(s).CacheIndexReference?.Clear();
+            RecalculerSynchronisationDevise(s);
             if (EstImplique(s, null, null)) MaterialiserIndex(s);
         }
         catch { /* Préparation au mieux. */ }

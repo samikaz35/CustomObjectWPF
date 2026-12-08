@@ -438,7 +438,15 @@ public sealed class Ak01AccessKeys : ScenarioBase
         // les activations custom (isAlt=true).
         var temoinNatif = new System.Windows.Controls.CheckBox { Content = "_Test" };
         var liste = new ListBoxCustom { Width = 300, Height = 100 };
-        liste.ItemsSource = new List<string> { "_Alpha", "_Beta" };
+        // "_Zulu" et non "_Alpha" (verdict Samuel
+        // 2026-12-08) : la touche A dupliquait celle du
+        // ToggleSwitch "_Actif" — en doublon, le natif
+        // cycle le focus sans activer (IsMultiple), ce
+        // qui rendait l'assertion Alt+A impossible par
+        // construction. Aucune assertion ne porte sur
+        // la touche de cet item ; Alt+B reste la preuve
+        // item de liste.
+        liste.ItemsSource = new List<string> { "_Zulu", "_Beta" };
         // Champ ComboBox fermé (AK-01, T5) : le mnemonic de
         // l'élément choisi focalise le champ sans ouvrir la
         // liste ni changer la sélection (parité ComboBox
@@ -509,9 +517,22 @@ public sealed class Ak01AccessKeys : ScenarioBase
         // d'AccessKeyManager, pas un appel direct au contrôle).
         Window? fenetre = Window.GetWindow(ctx.Zone);
         ctx.Verifier(fenetre != null, "AK-01 : fenêtre introuvable pour ProcessKey");
-        ctx.Verifier(!AccessKeyManager.ProcessKey(fenetre, "T", false) && temoinNatif.IsChecked != true,
-            "AK-01 témoin natif : ProcessKey sans Alt a consommé ou coché (attendu : ni l'un ni l'autre)");
-        ctx.Verifier(AccessKeyManager.ProcessKey(fenetre, "T", true) && temoinNatif.IsChecked == true,
+        // Portée corrigée (verdict Samuel 2026-12-08,
+        // sources AccessKeyManager) : GetTargetsForScope
+        // compare scope == elementInfo.Scope, et le
+        // scope d'élément par défaut est la
+        // PresentationSource, pas la Window — passer la
+        // Window donnait NoMatch aux deux appels. Le 3e
+        // paramètre de ProcessKey est isMultiple
+        // (existsElsewhere), pas isAlt : en cible unique
+        // il active et rend false (LastMatch) ; le
+        // gating Alt vit dans OnKeyDown, pas ProcessKey.
+        PresentationSource? source = PresentationSource.FromVisual(fenetre!);
+        ctx.Verifier(source != null, "AK-01 : PresentationSource introuvable pour ProcessKey");
+        ctx.Verifier(AccessKeyManager.IsKeyRegistered(source, "T"),
+            "AK-01 témoin natif : touche T non enregistrée dans la portée");
+        AccessKeyManager.ProcessKey(source, "T", false);
+        ctx.Verifier(temoinNatif.IsChecked == true,
             $"AK-01 témoin natif : Alt+T n'a pas coché le CheckBox WPF (IsChecked={temoinNatif.IsChecked})");
         // ProcessKey rend vrai seulement en cibles multiples
         // (MoreMatches, sources AccessKeyManager) : en cible
@@ -520,9 +541,9 @@ public sealed class Ak01AccessKeys : ScenarioBase
         // enregistrée dans la portée, puis l'effet.
         void Activer(string touche)
         {
-            ctx.Verifier(AccessKeyManager.IsKeyRegistered(fenetre, touche),
+            ctx.Verifier(AccessKeyManager.IsKeyRegistered(source, touche),
                 $"AK-01 : touche {touche} non enregistrée dans la portée fenêtre");
-            AccessKeyManager.ProcessKey(fenetre, touche, true);
+            AccessKeyManager.ProcessKey(source, touche, false);
         }
         Activer("F");
         ctx.Verifier(coche.IsChecked == true,

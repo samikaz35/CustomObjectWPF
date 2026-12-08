@@ -602,6 +602,23 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
         int conteneursNus = 0;
         for (int i = 0; i < 7; i++)
             if (listeNue.ItemContainerGenerator.ContainerFromIndex(i) != null) conteneursNus++;
+        // Piège journal-seulement (push 57) : quels index
+        // manquent, hauteurs et statut générateur.
+        try
+        {
+            var morceaux = new List<string>();
+            for (int i = 0; i < 7; i++)
+            {
+                DependencyObject? conteneur = listeNue.ItemContainerGenerator.ContainerFromIndex(i);
+                object? item = listeNue.Items[i];
+                string typeItem = item?.GetType().Name ?? "null";
+                string hauteur = conteneur is FrameworkElement fe ? fe.ActualHeight.ToString("0.0") : "-";
+                morceaux.Add($"[{i}:{typeItem}={(conteneur == null ? "absent" : "h=" + hauteur)}]");
+            }
+            ctx.Journal($"DIAG-VAL60 : statut={listeNue.ItemContainerGenerator.Status} "
+                + $"items={listeNue.Items.Count} {string.Join(" ", morceaux)}");
+        }
+        catch (Exception ex) { ctx.Journal($"DIAG-VAL60 illisible: {ex.GetType().Name}"); }
         ctx.Verifier(conteneursNus == 7,
             $"ListBox items string/null/valeur/object sans template : {conteneursNus}/7 conteneur(s) généré(s)");
         List<string> textesNus = ValAide.TrouverTous<TextBlock>(listeNue).Select(x => x.Text).ToList();
@@ -1072,6 +1089,23 @@ public sealed class ValTracesDataPropres : ScenarioBase
             VerifierSansTrace("Button ContentTemplate dynamique");
             bouton.ContentTemplate = null;
             await ctx.PomperAsync();
+            // Piège journal-seulement (push 57) : état du
+            // présentateur et de son enfant après retrait
+            // du template (texte gardé attendu « texte »).
+            try
+            {
+                ContentPresenter? presentateur = ValAide.TrouverTous<ContentPresenter>(bouton).FirstOrDefault();
+                DependencyObject? enfant = presentateur != null && VisualTreeHelper.GetChildrenCount(presentateur) > 0
+                    ? VisualTreeHelper.GetChild(presentateur, 0) : null;
+                AccessText? acces = ValAide.TrouverTous<AccessText>(bouton).FirstOrDefault();
+                ctx.Journal($"DIAG-VAL62 : presentateur={(presentateur == null ? "null" : presentateur.GetType().Name)} "
+                    + $"template={presentateur?.ContentTemplate?.GetType().Name ?? "null"} "
+                    + $"selecteur={presentateur?.ContentTemplateSelector?.GetType().Name ?? "null"} "
+                    + $"content={presentateur?.Content} dcPresentateur={presentateur?.DataContext} "
+                    + $"enfant={enfant?.GetType().Name ?? "null"} dcEnfant={(enfant as FrameworkElement)?.DataContext} "
+                    + $"accesTexte=[{acces?.Text}] recognizes={presentateur?.RecognizesAccessKey}");
+            }
+            catch (Exception ex) { ctx.Journal($"DIAG-VAL62 illisible: {ex.GetType().Name}"); }
             List<string> textesBouton2 = ValAide.TrouverTous<TextBlock>(bouton).Select(x => x.Text).ToList();
             ctx.Verifier(textesBouton2.Contains("texte"),
                 $"Button ContentTemplate retiré : textes [{string.Join(" | ", textesBouton2)}]");

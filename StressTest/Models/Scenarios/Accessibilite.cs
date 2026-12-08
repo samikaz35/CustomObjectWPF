@@ -1576,6 +1576,18 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         var ongletDeux = UiaAide.MotifClient<ISelectionItemProvider>(peersOnglets[1], PatternInterface.SelectionItem, "Onglet Deux");
         ongletDeux.Select();
         await ctx.PomperAsync();
+        // Piège journal-seulement (push 57) : état brut
+        // après Select UIA (SelectedIndex -1 obtenu).
+        try
+        {
+            var c0 = onglets.ItemContainerGenerator.ContainerFromIndex(0) as TabItem;
+            var c1 = onglets.ItemContainerGenerator.ContainerFromIndex(1) as TabItem;
+            ctx.Journal($"DIAG-UIA11 Tab : SelectedIndex={onglets.SelectedIndex} "
+                + $"SelectedItem={(onglets.SelectedItem as TabItem)?.Header} "
+                + $"c0.IsSelected={c0?.IsSelected} c1.IsSelected={c1?.IsSelected} "
+                + $"devisePos={onglets.Items.CurrentPosition} syncDP={onglets.IsSynchronizedWithCurrentItem}");
+        }
+        catch (Exception ex) { ctx.Journal($"DIAG-UIA11 illisible: {ex.GetType().Name}"); }
         ctx.VerifierEgal(1, onglets.SelectedIndex, "TabControl : SelectedIndex après Select UIA");
 
         // --- Item hostile : lectures peer sans exception (patron TPL-05 :

@@ -229,6 +229,7 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
             new Point(c2.ActualWidth / 2, c2.ActualHeight / 2));
         Exiger(clique, "Clic simulé impossible (source de présentation absente).");
         await ctx.PomperAsync();
+        ctx.Journal($"DIAG-L4D02 clic : {DiagSelection(liste)}");
         Exiger(ReferenceEquals(liste.SelectedItem, items[2]) && liste.SelectedIndex == 2 && c2.IsSelected,
             $"Après clic ligne 2 : SelectedIndex={liste.SelectedIndex}, IsSelected={c2.IsSelected}, attendu 2 / vrai");
         Border? fondLigne2 = Lot4DAide.PartieLigne<Border>(c2, "itemBorder");
@@ -239,6 +240,7 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
         // Sélection programmatique : les états suivent.
         liste.SelectedItem = items[0];
         await ctx.PomperAsync();
+        ctx.Journal($"DIAG-L4D02 pose : {DiagSelection(liste)}");
         Exiger(liste.SelectedIndex == 0 && c0.IsSelected && !c2.IsSelected,
             $"Sélection code ligne 0 : SelectedIndex={liste.SelectedIndex}, c0={c0.IsSelected}, c2={c2.IsSelected}, attendu 0 / vrai / faux");
 
@@ -250,6 +252,67 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
         ctx.Journal("L4D-02 : pastilles d'item, clic de sélection et fond de sélection vérifiés.");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+
+    // Piège journal-seulement (push 57) : état sélection
+    // brut (entrée DP SelectedIndex, stockage natif,
+    // devise) pour nommer pourquoi SelectedIndex reste
+    // -1 alors que conteneurs et SelectedItem suivent.
+    // Assertions inchangées.
+    private static string DiagSelection(ListBoxCustom liste)
+    {
+        try
+        {
+            string entree = "?";
+            var champValeurs = typeof(DependencyObject).GetField("_effectiveValues",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var propIndex = typeof(DependencyProperty).GetProperty("GlobalIndex",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (champValeurs?.GetValue(liste) is Array entrees && propIndex?.GetValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty) is int global)
+            {
+                foreach (object? e in entrees)
+                {
+                    if (e == null) continue;
+                    var typeE = e.GetType();
+                    object? idx = typeE.GetField("_propertyIndex", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e);
+                    if (idx is int i && i == global)
+                    {
+                        object? valeur = typeE.GetField("_value", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e);
+                        object? differe = typeE.GetField("_isDeferredReference", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e);
+                        entree = $"valeur={valeur?.GetType().Name}:{valeur} differe={differe}";
+                        break;
+                    }
+                }
+            }
+            string stockage = "?";
+            var champStockage = typeof(System.Windows.Controls.Primitives.Selector).GetField("_selectedItems",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            object? stockageObj = champStockage?.GetValue(liste);
+            if (stockageObj != null)
+            {
+                var champListe = stockageObj.GetType().GetField("_list",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (champListe?.GetValue(stockageObj) is System.Collections.IList infos)
+                {
+                    var morceaux = new List<string>();
+                    foreach (object? info in infos)
+                    {
+                        if (info == null) { morceaux.Add("null"); continue; }
+                        var typeI = info.GetType();
+                        object? item = typeI.GetProperty("Item", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)?.GetValue(info);
+                        object? index = typeI.GetProperty("Index", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)?.GetValue(info);
+                        object? conteneur = typeI.GetProperty("Container", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)?.GetValue(info);
+                        morceaux.Add($"{item}/idx={index}/cont={(conteneur == null ? "null" : conteneur.GetType().Name)}");
+                    }
+                    stockage = string.Join(",", morceaux);
+                }
+            }
+            return $"SelectedIndex={liste.SelectedIndex} SelectedItem={liste.SelectedItem} "
+                + $"SelectedItems={liste.SelectedItems.Count} devisePos={liste.Items.CurrentPosition} "
+                + $"deviseItem={liste.Items.CurrentItem} syncDP={liste.IsSynchronizedWithCurrentItem} "
+                + $"entree[{entree}] stockage[{stockage}]";
+        }
+        catch (Exception ex) { return $"diag illisible: {ex.GetType().Name}"; }
     }
 }
 
