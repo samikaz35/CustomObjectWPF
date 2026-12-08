@@ -1085,6 +1085,7 @@ public class ColorPickerCustom : Control
     private bool _captureExemptee;
     private UIElement? _racineCapture;
     private MouseEventHandler? _surCaptureChangee;
+    private KeyboardFocusChangedEventHandler? _surFocusCapture;
     private Popup? _popupFrereSurveille;
     private EventHandler? _surFermetureFrere;
 
@@ -2404,7 +2405,12 @@ public class ColorPickerCustom : Control
                 && Window.GetWindow(this)?.IsActive != false)
             {
                 DesarmerExemptionCapture();
-                Mouse.Capture(this, CaptureMode.SubTree);
+                // Échec de recapture (itération popup #2) :
+                // rester ouvert sans capture laisserait le
+                // clic extérieur inopérant indéfiniment —
+                // fermeture, comme le natif sans capture.
+                if (!Mouse.Capture(this, CaptureMode.SubTree))
+                    SetCurrentValue(IsDropDownOpenProperty, false);
             }
             else
             {
@@ -2445,6 +2451,18 @@ public class ColorPickerCustom : Control
     // extérieur inopérant).
     private void PopupChild_LostMouseCapture(object sender, MouseEventArgs e)
         => TraiterCapturePerdue();
+
+    // Focus revenu dans notre propre contenu pendant
+    // une exemption capture (itération popup #2) :
+    // la restauration de focus scope à la fermeture
+    // du frère peut atterrir dans notre Popup — ce
+    // GotKeyboardFocus bulle à notre PopupRoot, pas
+    // à la fenêtre hôte ; il relance la
+    // discrimination (recapture sur l'état courant).
+    private void PopupChild_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
+    {
+        if (_captureExemptee) TraiterCapturePerdue();
+    }
     // Rebranchement du crochet capture sur le contenu
     // courant (re-vérification 2026-12-06) : le crochet
     // n'était branché qu'à OnApplyTemplate — un
@@ -2459,9 +2477,13 @@ public class ColorPickerCustom : Control
         if (ReferenceEquals(enfant, _contenuPopupCrochet)) return;
         _contenuPopupCrochet?.RemoveHandler(Mouse.LostMouseCaptureEvent,
             new MouseEventHandler(PopupChild_LostMouseCapture));
+        _contenuPopupCrochet?.RemoveHandler(Keyboard.GotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler(PopupChild_GotKeyboardFocus));
         _contenuPopupCrochet = enfant;
         enfant?.AddHandler(Mouse.LostMouseCaptureEvent,
             new MouseEventHandler(PopupChild_LostMouseCapture), true);
+        enfant?.AddHandler(Keyboard.GotKeyboardFocusEvent,
+            new KeyboardFocusChangedEventHandler(PopupChild_GotKeyboardFocus), true);
     }
 
 
@@ -2505,10 +2527,24 @@ public class ColorPickerCustom : Control
         _racineCapture = FenetreHote(this) as UIElement
             ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
         _surCaptureChangee = (_, _) => TraiterCapturePerdue();
+        // Signal focus de réarmement (itération popup
+        // #2, HORM-19 journal 78) : la fermeture du
+        // frère se termine par une retombée de focus
+        // (champ du frère, fenêtre principale, null)
+        // qui n'est ni un événement de capture ni le
+        // Closed déjà consommé — sans ce signal, la
+        // réévaluation unique se consommait avant la
+        // retombée et la capture restait à null,
+        // popup ouverte. Chaque transition de focus
+        // du contenu principal relance la
+        // discrimination sur l'état courant.
+        _surFocusCapture = (_, _) => TraiterCapturePerdue();
         if (_racineCapture != null)
         {
             _racineCapture.AddHandler(Mouse.LostMouseCaptureEvent, _surCaptureChangee, true);
             _racineCapture.AddHandler(Mouse.GotMouseCaptureEvent, _surCaptureChangee, true);
+            _racineCapture.AddHandler(Keyboard.GotKeyboardFocusEvent, _surFocusCapture, true);
+            _racineCapture.AddHandler(Keyboard.LostKeyboardFocusEvent, _surFocusCapture, true);
         }
     }
 
@@ -2521,8 +2557,14 @@ public class ColorPickerCustom : Control
             _racineCapture.RemoveHandler(Mouse.LostMouseCaptureEvent, _surCaptureChangee);
             _racineCapture.RemoveHandler(Mouse.GotMouseCaptureEvent, _surCaptureChangee);
         }
+        if (_racineCapture != null && _surFocusCapture != null)
+        {
+            _racineCapture.RemoveHandler(Keyboard.GotKeyboardFocusEvent, _surFocusCapture);
+            _racineCapture.RemoveHandler(Keyboard.LostKeyboardFocusEvent, _surFocusCapture);
+        }
         _racineCapture = null;
         _surCaptureChangee = null;
+        _surFocusCapture = null;
         if (_popupFrereSurveille != null && _surFermetureFrere != null)
             _popupFrereSurveille.Closed -= _surFermetureFrere;
         _popupFrereSurveille = null;
@@ -2584,9 +2626,12 @@ public class ColorPickerCustom : Control
                 // capture souris est globale au thread —
                 // exiger la même fenêtre fermait le premier
                 // popup dès qu'un frère d'une autre fenêtre
-                // capturait. Le réarmement (Closed du frère)
-                // rend la capture ou ferme proprement.
-                return true;
+                // capturait. Épisode vivant exigé
+                // (itération popup #2) : le contenu d'un
+                // frère déjà fermé par son DP n'exempte
+                // plus — le réarmement tranche alors sur
+                // l'état courant.
+                return PopupFocusHelper.EpisodeFrereVivant(frere, this);
             }
         }
         return PopupFrereDuProprietaire(noeud) != null;

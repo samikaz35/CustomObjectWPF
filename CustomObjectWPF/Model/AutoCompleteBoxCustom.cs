@@ -274,6 +274,22 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // pas la liste s'ouvrir/se fermer.
         if (d is AutoCompleteBoxCustom champ)
             champ.NotifierEtatExpandCollapse((bool)e.OldValue, (bool)e.NewValue);
+        // Surveillance de réarmement armée dès
+        // l'ouverture, désarmée à la fermeture
+        // (itération popup #2, HORM-09 journal 78) :
+        // une liste ouverte par code sans focus du
+        // champ ne reçoit aucun OnLostKeyboardFocus —
+        // armer seulement à l'exemption laissait le
+        // filet réarmement sans signal (SearchBox de
+        // la phase simultanée, même trou ici).
+        if (d is AutoCompleteBoxCustom champSurveillance)
+        {
+            if ((bool)e.NewValue)
+                champSurveillance.ArmerSurveillanceFocus(
+                    Keyboard.FocusedElement as DependencyObject);
+            else
+                champSurveillance.DesarmerSurveillanceFocus();
+        }
     }
 
     private void NotifierEtatExpandCollapse(bool ancien, bool nouveau)
@@ -1216,7 +1232,7 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     #region Champs
 
     private Popup? _popup;
-    private bool _surveillanceFocusArmee;
+    private PopupFocusHelper.SurveillanceExemption? _surveillanceFocus;
     private Controls.ListBox? _listBox;
 
     // Accessibilité (UIA, balayage anomalies latentes
@@ -2019,21 +2035,43 @@ public class AutoCompleteBoxCustom : Controls.TextBox
                 // du Popup frère rendait le focus au contenu
                 // principal sans aucun événement chez nous —
                 // liste périmée ouverte indéfiniment.
-                if (!_surveillanceFocusArmee)
-                {
-                    _surveillanceFocusArmee = true;
-                    PopupFocusHelper.RearmerApresExemption(this, nouveau,
-                        n => n == this || IsAncestorOf(n)
-                            || (_popup?.Child is DependencyObject c
-                                && (c == n || (c is Visual v && v.IsAncestorOf(n)))),
-                        () => IsDropDownOpen,
-                        () => SetCurrentValue(IsDropDownOpenProperty, false),
-                        () => _surveillanceFocusArmee = false);
-                }
+                // Surveillance armée dès l'ouverture
+                // (itération popup #2) : l'exemption
+                // réattribue le frère qui accueille le focus.
+                ArmerSurveillanceFocus(nouveau);
                 return;
             }
         }
         SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
+    // Armement de la surveillance de réarmement
+    // (itération popup #2, HORM-09 journal 78) :
+    // armée dès l'ouverture par le callback du DP,
+    // réattribuée à chaque exemption, désarmée à la
+    // fermeture — une liste ouverte par code sans
+    // focus du champ n'a aucun OnLostKeyboardFocus
+    // pour armer à l'exemption.
+    private void ArmerSurveillanceFocus(DependencyObject? focusActuel)
+    {
+        if (_surveillanceFocus != null)
+        {
+            _surveillanceFocus.Attribuer(focusActuel);
+            return;
+        }
+        _surveillanceFocus = PopupFocusHelper.RearmerApresExemption(this, focusActuel,
+            n => n == this || IsAncestorOf(n)
+                || (_popup?.Child is DependencyObject c
+                    && (c == n || (c is Visual v && v.IsAncestorOf(n)))),
+            () => IsDropDownOpen,
+            () => SetCurrentValue(IsDropDownOpenProperty, false),
+            () => _surveillanceFocus = null);
+    }
+
+    private void DesarmerSurveillanceFocus()
+    {
+        _surveillanceFocus?.Desarmer();
+        _surveillanceFocus = null;
     }
 
     // Propriétés héritées qui changent le comportement sans
@@ -2198,6 +2236,11 @@ public class AutoCompleteBoxCustom : Controls.TextBox
     private void Popup_Opened(object? sender, EventArgs e)
     {
         _suiviPopup.DemarrerSuivi();
+        // Armement de réarmement à l'ouverture réelle
+        // (itération popup #2) : couvre la liste
+        // ouverte avant chargement, dont le callback
+        // DP n'avait pas encore de fenêtre hôte.
+        ArmerSurveillanceFocus(Keyboard.FocusedElement as DependencyObject);
     }
 
     private void Popup_Closed(object? sender, EventArgs e)
