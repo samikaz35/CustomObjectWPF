@@ -1327,6 +1327,16 @@ public class ComboBoxCustom : Control
     // Vue dédiée à rafraîchir à la prochaine ouverture
     // (rafraîchissement différé liste fermée, VAL-08).
     private bool _vueSale;
+    // Pièges it.8 (journal 37) : opérande du raccourci
+    // SyncListBoxHighlight qui a levé ou valu null de
+    // façon inattendue (NRE 3979 : GroupDescriptions de
+    // la CollectionView de base vaut null, VueSure ne la
+    // redéfinit pas) et nombre de Refresh contenus
+    // (EqualsEx hostile pendant la dé-liaison d'un
+    // conteneur, R-08). Lus par le DIAG-R du harnais,
+    // journal seulement.
+    private string? _diagOperandeRaccourciVue;
+    private int _diagRefreshContenus;
     // Texte posé par l'application liste fermée (Text DP ou
     // Binding) : le filtre s'applique à l'ouverture. Le texte
     // restant après une fermeture (frappe filtrante) ne doit
@@ -2711,7 +2721,7 @@ public class ComboBoxCustom : Control
             // pendant le Refresh, R-08 dropdown ouvert).
             if (_listBox != null)
                 SelectionSelectorGarde.InstallerStockagesSurs(_listBox);
-            _vueDediee.Refresh();
+            RafraichirVueContenue();
         }
         finally
         {
@@ -2723,13 +2733,57 @@ public class ComboBoxCustom : Control
         // re-poserait l'index stocké de l'item retiré —
         // réparation explicite par référence avant toute
         // lecture ultérieure.
+        ReparerInterneApresRefresh();
+    }
+
+    // Réparation interne après Refresh (R-08) : changement
+    // natif pendant jeté, sélection ré-appliquée par
+    // référence, index matérialisé (le Reset fait passer
+    // le Selector natif par OnItemsChanged →
+    // SelectionChanger.End, qui peut poser la référence
+    // d'index différée VAL-63). Partagée par le chemin
+    // normal, le containment et les setters Filter.
+    private void ReparerInterneApresRefresh()
+    {
         if (_listBox != null)
             SelectionSelectorGarde.ReparerSelectionPerimeeApresRefresh(_listBox);
-        // Le Reset de la vue fait passer le Selector natif par
-        // OnItemsChanged → SelectionChanger.End, qui peut poser la
-        // référence d'index différée (VAL-63) : matérialisée ici,
-        // avant toute lecture ultérieure non gardée.
         MaterialiserIndexListeInterne();
+    }
+
+    // Refresh contenu (R-08, journal 37) : le Reset de
+    // VueSure passe et le stockage interne est réparé,
+    // mais la dé-liaison du conteneur hostile pendant
+    // RemoveAll change son DataContext héritable et
+    // l'invalidation de binding compare l'ancien item
+    // par ItemsControl.EqualsEx — l'Equals hostile lève,
+    // le throw sortait de Refresh et la résolution
+    // externe (OnItemsCollectionChanged) n'était jamais
+    // atteinte : sélection ComboBox périmée index
+    // 0/hostileR, stockage interne déjà à 0. Containment :
+    // réparation interne, rejeu unique du Refresh (la
+    // carte du générateur est déjà réinitialisée par le
+    // finally de RemoveAll ; le rejeu lève ItemsChanged
+    // et le panneau retire les conteneurs restants),
+    // réparation, retour normal — la résolution externe
+    // décide ensuite (exception hostile absorbée après
+    // réparation, décision en attente n°4).
+    private void RafraichirVueContenue()
+    {
+        try
+        {
+            _vueDediee.Refresh();
+        }
+        catch
+        {
+            _diagRefreshContenus++;
+            ReparerInterneApresRefresh();
+            try { _vueDediee.Refresh(); }
+            catch
+            {
+                _diagRefreshContenus++;
+                ReparerInterneApresRefresh();
+            }
+        }
     }
 
     // Application incrémentale d'un CollectionChanged au cache
@@ -3976,12 +4030,47 @@ public class ComboBoxCustom : Control
         // ItemCollection par ajout). Le raccourci vérifie le
         // compte et l'élément à l'index ; tout écart retombe
         // sur les balayages.
-        if (ReferenceEquals(_listBox.ItemsSource, _vueDediee)
-            && _vueDediee.Filter == null
-            && _vueDediee.SortDescriptions.Count == 0
-            && _vueDediee.GroupDescriptions.Count == 0
-            && _listBox.Items.Count == _itemsCache.Count
-            && BornesSecurite.EgalSur(_itemsCache[index], item))
+        // Piège par opérande + garde avec repli (it.8,
+        // journal 37, NRE 3979) : la condition
+        // monolithique levait NullReferenceException —
+        // GroupDescriptions de la CollectionView de base
+        // vaut null (groupement non supporté ;
+        // ListCollectionView la redéfinit, VueSure non) et
+        // .Count levait dès que Filter était null. Chaque
+        // opérande est évalué sous garde : un opérande
+        // qui lève est nommé dans
+        // _diagOperandeRaccourciVue (DIAG-R harnais) et le
+        // raccourci retombe sur les balayages
+        // d'occurrences ci-dessous, qui donnent le même
+        // surlignage. SortDescriptions/GroupDescriptions
+        // null = aucune mise en forme (VueSure ne groupe
+        // jamais) : l'opérande est nommé et le raccourci
+        // reste valide.
+        string? operandeFautif = null;
+        bool Operande(Func<bool> evaluation, string nom)
+        {
+            try { return evaluation(); }
+            catch { operandeFautif ??= nom; return false; }
+        }
+        bool raccourciVueSansForme =
+            Operande(() => ReferenceEquals(_listBox.ItemsSource, _vueDediee), "ItemsSource")
+            && Operande(() => _vueDediee.Filter == null, "Filter")
+            && Operande(() =>
+            {
+                var tris = _vueDediee.SortDescriptions;
+                if (tris == null) { operandeFautif ??= "SortDescriptions(null)"; return true; }
+                return tris.Count == 0;
+            }, "SortDescriptions")
+            && Operande(() =>
+            {
+                var groupes = _vueDediee.GroupDescriptions;
+                if (groupes == null) { operandeFautif ??= "GroupDescriptions(null)"; return true; }
+                return groupes.Count == 0;
+            }, "GroupDescriptions")
+            && Operande(() => _listBox.Items.Count == _itemsCache.Count, "Items.Count")
+            && Operande(() => BornesSecurite.EgalSur(_itemsCache[index], item), "EgalSur");
+        if (operandeFautif != null) _diagOperandeRaccourciVue = operandeFautif;
+        if (raccourciVueSansForme)
         {
             PoserSurlignageListe(index, defiler);
             return;
@@ -4464,14 +4553,36 @@ public class ComboBoxCustom : Control
             _isSyncingSelection = true;
             try
             {
-                if (string.IsNullOrEmpty(filtre)) _vueDediee.Filter = null;
-                else _vueDediee.Filter = item => IsItemVisible(item);
+                try
+                {
+                    if (string.IsNullOrEmpty(filtre)) _vueDediee.Filter = null;
+                    else _vueDediee.Filter = item => IsItemVisible(item);
+                }
+                catch
+                {
+                    // Même containment que RafraichirVueDediee
+                    // (R-08) : le Refresh du setter Filter
+                    // dé-lie les conteneurs filtrés ; un
+                    // Equals hostile (EqualsEx) y lève. La
+                    // valeur Filter est assignée avant le
+                    // Refresh du setter : réparation + rejeu
+                    // contenu, la frappe continue.
+                    _diagRefreshContenus++;
+                    ReparerInterneApresRefresh();
+                    RafraichirVueContenue();
+                }
             }
             finally
             {
                 _isSyncingSelection = etaitEnSynchro;
             }
             _vueSale = false; // le setter Filter a rafraîchi la vue
+            // Réparation interne après le Refresh du setter
+            // (même filet que RafraichirVueDediee) : un
+            // changement natif pendant (Deselect de
+            // nettoyage de conteneur) ne doit pas re-poser
+            // un index périmé à la prochaine lecture.
+            ReparerInterneApresRefresh();
         }
         // La vue vient de changer : le surlignage doit viser la
         // bonne occurrence dans la vue filtrée (v58, item 5).
@@ -4494,13 +4605,26 @@ public class ComboBoxCustom : Control
         _isSyncingSelection = true;
         try
         {
-            _vueDediee.Filter = null;
+            try
+            {
+                _vueDediee.Filter = null;
+            }
+            catch
+            {
+                // Même containment que RafraichirVueDediee
+                // (R-08) : dé-liaison de conteneur hostile
+                // pendant le Refresh du setter (EqualsEx).
+                _diagRefreshContenus++;
+                ReparerInterneApresRefresh();
+                RafraichirVueContenue();
+            }
         }
         finally
         {
             _isSyncingSelection = etaitEnSynchro;
         }
         _vueSale = false; // le setter Filter a rafraîchi la vue
+        ReparerInterneApresRefresh();
     }
 
     #endregion

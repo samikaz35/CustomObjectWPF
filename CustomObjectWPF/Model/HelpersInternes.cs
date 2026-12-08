@@ -2535,7 +2535,11 @@ internal static class UiaHelper
             index = IndexReferenceItem(controle, item);
             if (index < 0) return false;
             if (controle.ItemContainerGenerator.ContainerFromIndex(index) != null) return true;
-            if (controle.Items.GroupDescriptions.Count > 0) return false;
+            // GroupDescriptions null = aucun groupement
+            // (CollectionView de base / VueSure, it.8) :
+            // sans garde, le catch rendait faux et la
+            // réalisation UIA par index était refusée.
+            if ((controle.Items.GroupDescriptions?.Count ?? 0) > 0) return false;
         }
         catch { return false; }
         VirtualizingPanel? panneau = PanneauVirtualisant(controle);
@@ -3236,7 +3240,11 @@ internal static class UiaHelper
     {
         try
         {
-            if (controle.Items.GroupDescriptions.Count > 0) return null;
+            // GroupDescriptions null = aucun groupement
+            // (VueSure, it.8) : sans garde, le catch
+            // rendait null et les enfants UIA retombaient
+            // sur le chemin natif non gardé.
+            if ((controle.Items.GroupDescriptions?.Count ?? 0) > 0) return null;
         }
         catch { return null; }
         var enfants = new List<AutomationPeer>();

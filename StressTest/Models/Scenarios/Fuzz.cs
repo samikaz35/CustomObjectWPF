@@ -2036,7 +2036,19 @@ public sealed class FuzzSequencesListes : ScenarioBase
                         stockItems = string.Join(",", tagsStock);
                     }
                 }
-                ctx.Journal($"DIAG-R R-08 stockage/cache {etape} : stockage={stockCompte}[{stockItems}] SelectedItems={selItems} cache={cacheCompte}[{cacheItems}] sync={sync}");
+                // Piège it.8 (journal seulement) : opérande
+                // du raccourci SyncListBoxHighlight nommé
+                // par la librairie (NRE 3979) et Refresh
+                // contenus (EqualsEx R-08).
+                string diagOperande = "aucun";
+                int diagRefresh = -1;
+                var champOperande = typeof(ComboBoxCustom).GetField("_diagOperandeRaccourciVue",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (champOperande?.GetValue(c) is string operandeLu) diagOperande = operandeLu;
+                var champRefresh = typeof(ComboBoxCustom).GetField("_diagRefreshContenus",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (champRefresh?.GetValue(c) is int refreshLu) diagRefresh = refreshLu;
+                ctx.Journal($"DIAG-R R-08 stockage/cache {etape} : stockage={stockCompte}[{stockItems}] SelectedItems={selItems} cache={cacheCompte}[{cacheItems}] sync={sync} operande={diagOperande} refreshContenus={diagRefresh}");
             }
             catch (Exception ex) { ctx.Journal($"DIAG-R R-08 stockage/cache {etape} : lecture levée {ex.GetType().Name}"); }
         }
