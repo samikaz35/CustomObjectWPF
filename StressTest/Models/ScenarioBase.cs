@@ -273,7 +273,23 @@ public sealed class ContexteScenario
                 string bordure = fe is System.Windows.Controls.Border b
                     ? $"BT={b.BorderThickness} CR={b.CornerRadius} Pad={b.Padding} BG={(b.Background == null ? "null" : b.Background.GetHashCode().ToString())} BB={(b.BorderBrush == null ? "null" : b.BorderBrush.GetHashCode().ToString())} Eff={(fe.Effect == null ? "null" : fe.Effect.GetHashCode().ToString())}"
                     : $"Eff={(fe.Effect == null ? "null" : fe.Effect.GetHashCode().ToString())}";
-                return $"{bordure} W={fe.Width:0.##} H={fe.Height:0.##} M={fe.Margin} Des={fe.DesiredSize.Width:0.##}x{fe.DesiredSize.Height:0.##} Ren={fe.RenderSize.Width:0.##}x{fe.RenderSize.Height:0.##} MV={fe.IsMeasureValid} AV={fe.IsArrangeValid} Vis={fe.Visibility} Op={fe.Opacity:0.##}";
+                string parentInfo = "";
+                try
+                {
+                    if (fe.TemplatedParent is FrameworkElement parent)
+                    {
+                        object? bgParent = parent is System.Windows.Controls.Control ctrl ? ctrl.Background : null;
+                        object? bbParent = parent is System.Windows.Controls.Control ctrl2 ? ctrl2.BorderBrush : null;
+                        parentInfo = $" PBG={(bgParent == null ? "null" : bgParent.GetHashCode().ToString())} PBB={(bbParent == null ? "null" : bbParent.GetHashCode().ToString())} PMO={parent.IsMouseOver} PKF={parent.IsKeyboardFocusWithin}";
+                    }
+                    if (fe is System.Windows.Controls.Border)
+                    {
+                        var source = DependencyPropertyHelper.GetValueSource(fe, System.Windows.Controls.Border.BackgroundProperty);
+                        parentInfo += $" SrcBG={source.BaseValueSource}/{source.IsExpression}";
+                    }
+                }
+                catch { /* parent illisible */ }
+                return $"{bordure} W={fe.Width:0.##} H={fe.Height:0.##} M={fe.Margin} Des={fe.DesiredSize.Width:0.##}x{fe.DesiredSize.Height:0.##} Ren={fe.RenderSize.Width:0.##}x{fe.RenderSize.Height:0.##} MV={fe.IsMeasureValid} AV={fe.IsArrangeValid} Vis={fe.Visibility} Op={fe.Opacity:0.##}{parentInfo}";
             }
             catch { return "illisible"; }
         }
