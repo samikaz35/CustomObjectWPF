@@ -1594,6 +1594,14 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         // doit déjà être inerte pour un item Equals-hostile.
         // Idempotent avec la neutralisation du constructeur.
         UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
+        // Peer sain créé pendant la marche de base groupée
+        // (journal 52) : la base appelle GetWrapperPeer dès
+        // le retour de CreateItemAutomationPeer — si le
+        // contrôle contient un item hostile, la recherche
+        // de wrapper de ce peer sain lèverait sur le
+        // conteneur hostile avant tout balayage de retour.
+        if (UiaHelper.ContientItemEqualsHostile(this, Controle))
+            UiaHelper.NeutraliserWrapperForce(peer, this, ProviderFromPeer);
         return peer;
     }
 
@@ -1820,6 +1828,19 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         // groupe natifs, dont le GetChildrenCore hache les
         // items dans un stockage local (UIA-11/15) —
         // substitution par les peers de groupe gardés.
+        // Groupement + hostile (journal 52) : la marche de
+        // base réutilise les peers en cache
+        // (ReusePeerForItem pose AncestorsInvalid=false ->
+        // GetWrapperPeer -> ContainerFromItem) avant notre
+        // balayage de retour — neutraliser le cache d'abord.
+        if (UiaHelper.ContientItemEqualsHostile(this, Controle))
+        {
+            foreach (var entree in _peersParReference)
+            {
+                if (entree.Value.TryGetTarget(out ItemAutomationPeer? peerCache) && peerCache != null)
+                    UiaHelper.NeutraliserWrapperForce(peerCache, this, ProviderFromPeer);
+            }
+        }
         try
         {
             return UiaHelper.ReneutraliserEnfants(
@@ -2003,7 +2024,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AutomationIdConteneurGarde(_controle, Item);
         try { return base.GetAutomationIdCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return UiaHelper.AutomationIdConteneurGarde(_controle, Item); }
         catch { return UiaHelper.AutomationIdConteneurGarde(_controle, Item); }
     }
 
@@ -2016,7 +2037,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PositionItemReference(_controle, Item);
         try { return base.GetPositionInSetCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return UiaHelper.PositionItemReference(_controle, Item); }
         catch { return UiaHelper.PositionItemReference(_controle, Item); }
     }
 
@@ -2025,7 +2046,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.TailleEnsembleGardee(_controle);
         try { return base.GetSizeOfSetCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return UiaHelper.TailleEnsembleGardee(_controle); }
         catch { return UiaHelper.TailleEnsembleGardee(_controle); }
     }
 
@@ -2072,7 +2093,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         if (UiaHelper.ItemEqualsHostile(Item))
             return UiaHelper.MotifConteneurGarde(_controle, Item, patternInterface);
         try { return base.GetPattern(patternInterface); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return null; }
         catch { return null; }
     }
 
@@ -2091,7 +2112,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AccelerateurConteneurGarde(_controle, Item);
         try { return base.GetAcceleratorKeyCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return string.Empty; }
         catch { return string.Empty; }
     }
 
@@ -2100,7 +2121,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.OrientationConteneurGarde(_controle, Item);
         try { return base.GetOrientationCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return AutomationOrientation.None; }
         catch { return AutomationOrientation.None; }
     }
 
@@ -2109,7 +2130,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RectangleConteneurGarde(_controle, Item);
         try { return base.GetBoundingRectangleCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return Rect.Empty; }
         catch { return Rect.Empty; }
     }
 
@@ -2118,7 +2139,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PointCliquableConteneurGarde(_controle, Item);
         try { return base.GetClickablePointCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return new Point(double.NaN, double.NaN); }
         catch { return new Point(double.NaN, double.NaN); }
     }
 
@@ -2127,7 +2148,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.HorsEcranConteneurGarde(_controle, Item);
         try { return base.IsOffscreenCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return true; }
         catch { return true; }
     }
 
@@ -2136,7 +2157,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusClavierConteneurGarde(_controle, Item);
         try { return base.HasKeyboardFocusCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -2145,7 +2166,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusableClavierConteneurGarde(_controle, Item);
         try { return base.IsKeyboardFocusableCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -2154,7 +2175,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ActiveConteneurGarde(_controle, Item);
         try { return base.IsEnabledCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return _controle.IsEnabled; }
         catch { return _controle.IsEnabled; }
     }
 
@@ -2177,7 +2198,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.StatutConteneurGarde(_controle, Item);
         try { return base.GetItemStatusCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return UiaHelper.StatutConteneurGarde(_controle, Item); }
         catch { return UiaHelper.StatutConteneurGarde(_controle, Item); }
     }
 
@@ -2186,7 +2207,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RequisFormulaireConteneurGarde(_controle, Item);
         try { return base.IsRequiredForFormCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return UiaHelper.RequisFormulaireConteneurGarde(_controle, Item); }
         catch { return UiaHelper.RequisFormulaireConteneurGarde(_controle, Item); }
     }
 
@@ -2195,7 +2216,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return false;
         try { return base.IsPasswordCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -2240,7 +2261,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.CleAccesConteneurGarde(_controle, Item);
         try { return base.GetAccessKeyCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_controle, Item)) throw; return string.Empty; }
         catch { return string.Empty; }
     }
 

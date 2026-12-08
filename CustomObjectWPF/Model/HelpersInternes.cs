@@ -1043,7 +1043,19 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     // chemins hostiles lisent et sélectionnent par index.
     private bool ItemHostile()
     {
-        try { return UiaHelper.ItemEqualsHostile(_item()); }
+        try
+        {
+            if (UiaHelper.ItemEqualsHostile(_item())) return true;
+            // Contrôle contenant un item hostile (journal 52) :
+            // le wrapper de ce peer sain est aussi inerte (sa
+            // recherche lèverait sur le conteneur hostile) —
+            // les lectures de base répondraient depuis
+            // l'inerte sans lever ; repli par index.
+            if (_peer.GetParent() is ItemsControlAutomationPeer parentPeer
+                && parentPeer.Owner is ItemsControl controle)
+                return UiaHelper.ContientItemEqualsHostile(parentPeer, controle);
+            return false;
+        }
         catch { return true; }
     }
 
@@ -1705,6 +1717,14 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         // doit déjà être inerte pour un item Equals-hostile.
         // Idempotent avec la neutralisation du constructeur.
         UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
+        // Peer sain créé pendant la marche de base groupée
+        // (journal 52) : la base appelle GetWrapperPeer dès
+        // le retour de CreateItemAutomationPeer — si le
+        // contrôle contient un item hostile, la recherche
+        // de wrapper de ce peer sain lèverait sur le
+        // conteneur hostile avant tout balayage de retour.
+        if (UiaHelper.ContientItemEqualsHostile(this, Liste))
+            UiaHelper.NeutraliserWrapperForce(peer, this, ProviderFromPeer);
         return peer;
     }
 
@@ -1930,6 +1950,19 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         // groupe natifs, dont le GetChildrenCore hache les
         // items dans un stockage local (UIA-11/15) —
         // substitution par les peers de groupe gardés.
+        // Groupement + hostile (journal 52) : la marche de
+        // base réutilise les peers en cache
+        // (ReusePeerForItem pose AncestorsInvalid=false ->
+        // GetWrapperPeer -> ContainerFromItem) avant notre
+        // balayage de retour — neutraliser le cache d'abord.
+        if (UiaHelper.ContientItemEqualsHostile(this, Liste))
+        {
+            foreach (var entree in _peersParReference)
+            {
+                if (entree.Value.TryGetTarget(out ItemAutomationPeer? peerCache) && peerCache != null)
+                    UiaHelper.NeutraliserWrapperForce(peerCache, this, ProviderFromPeer);
+            }
+        }
         try
         {
             return UiaHelper.ReneutraliserEnfants(
@@ -2083,7 +2116,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AutomationIdConteneurGarde(_liste, Item);
         try { return base.GetAutomationIdCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.AutomationIdConteneurGarde(_liste, Item); }
         catch { return UiaHelper.AutomationIdConteneurGarde(_liste, Item); }
     }
 
@@ -2096,7 +2129,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PositionItemReference(_liste, Item);
         try { return base.GetPositionInSetCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.PositionItemReference(_liste, Item); }
         catch { return UiaHelper.PositionItemReference(_liste, Item); }
     }
 
@@ -2105,7 +2138,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.TailleEnsembleGardee(_liste);
         try { return base.GetSizeOfSetCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.TailleEnsembleGardee(_liste); }
         catch { return UiaHelper.TailleEnsembleGardee(_liste); }
     }
 
@@ -2152,7 +2185,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
         if (UiaHelper.ItemEqualsHostile(Item))
             return UiaHelper.MotifConteneurGarde(_liste, Item, patternInterface);
         try { return base.GetPattern(patternInterface); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return null; }
         catch { return null; }
     }
 
@@ -2171,7 +2204,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AccelerateurConteneurGarde(_liste, Item);
         try { return base.GetAcceleratorKeyCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return string.Empty; }
         catch { return string.Empty; }
     }
 
@@ -2180,7 +2213,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.OrientationConteneurGarde(_liste, Item);
         try { return base.GetOrientationCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return AutomationOrientation.None; }
         catch { return AutomationOrientation.None; }
     }
 
@@ -2189,7 +2222,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RectangleConteneurGarde(_liste, Item);
         try { return base.GetBoundingRectangleCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return Rect.Empty; }
         catch { return Rect.Empty; }
     }
 
@@ -2198,7 +2231,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PointCliquableConteneurGarde(_liste, Item);
         try { return base.GetClickablePointCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return new Point(double.NaN, double.NaN); }
         catch { return new Point(double.NaN, double.NaN); }
     }
 
@@ -2207,7 +2240,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.HorsEcranConteneurGarde(_liste, Item);
         try { return base.IsOffscreenCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return true; }
         catch { return true; }
     }
 
@@ -2216,7 +2249,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusClavierConteneurGarde(_liste, Item);
         try { return base.HasKeyboardFocusCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -2225,7 +2258,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusableClavierConteneurGarde(_liste, Item);
         try { return base.IsKeyboardFocusableCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -2234,7 +2267,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ActiveConteneurGarde(_liste, Item);
         try { return base.IsEnabledCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return _liste.IsEnabled; }
         catch { return _liste.IsEnabled; }
     }
 
@@ -2257,7 +2290,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.StatutConteneurGarde(_liste, Item);
         try { return base.GetItemStatusCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.StatutConteneurGarde(_liste, Item); }
         catch { return UiaHelper.StatutConteneurGarde(_liste, Item); }
     }
 
@@ -2266,7 +2299,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item);
         try { return base.IsRequiredForFormCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item); }
         catch { return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item); }
     }
 
@@ -2275,7 +2308,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return false;
         try { return base.IsPasswordCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -2320,7 +2353,7 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.CleAccesConteneurGarde(_liste, Item);
         try { return base.GetAccessKeyCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return string.Empty; }
         catch { return string.Empty; }
     }
 
@@ -4119,12 +4152,107 @@ internal static class UiaHelper
         ItemsControlAutomationPeer parentReel,
         Func<AutomationPeer, IRawElementProviderSimple> fournisseur)
     {
+        bool contientHostile = false;
+        foreach (AutomationPeer enfant in enfants)
+        {
+            if (enfant is ItemAutomationPeer peerItem
+                && ItemEqualsHostile(peerItem.Item))
+            {
+                contientHostile = true;
+                break;
+            }
+        }
         foreach (AutomationPeer enfant in enfants)
         {
             if (enfant is ItemAutomationPeer peerItem)
-                NeutraliserWrapperHostile(peerItem, parentReel, fournisseur);
+            {
+                if (contientHostile)
+                    NeutraliserWrapperForce(peerItem, parentReel, fournisseur);
+                else
+                    NeutraliserWrapperHostile(peerItem, parentReel, fournisseur);
+            }
         }
         return enfants;
+    }
+
+    // Le contrôle contient-il un item Equals-hostile ?
+    // (journal 52) La recherche de wrapper d'un peer SAIN
+    // (ContainerFromItem) itère les conteneurs réalisés et
+    // compare chaque item de conteneur par EqualsEx : un
+    // item hostile réalisé fait lever la recherche d'un
+    // item sain situé après lui — neutraliser le seul peer
+    // hostile ne suffit pas. Mémoïsé par peer de contrôle
+    // (compte + source + premier/dernier item) : le balayage
+    // sonde Equals de chaque item, trop coûteux à répéter
+    // par lecture sur les grandes listes.
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ItemsControlAutomationPeer, object[]> CacheContientHostile = new();
+
+    internal static bool ContientItemEqualsHostile(
+        ItemsControlAutomationPeer peerControle, ItemsControl controle)
+    {
+        try
+        {
+            int compte = controle.Items.Count;
+            object? source = controle.ItemsSource;
+            object? premier = compte > 0 ? controle.Items[0] : null;
+            object? dernier = compte > 0 ? controle.Items[compte - 1] : null;
+            if (CacheContientHostile.TryGetValue(peerControle, out object[]? cache)
+                && (int)cache[0] == compte
+                && ReferenceEquals(cache[1], source)
+                && ReferenceEquals(cache[2], premier)
+                && ReferenceEquals(cache[3], dernier))
+                return (bool)cache[4];
+            bool contient = false;
+            for (int i = 0; i < compte; i++)
+            {
+                object? item;
+                try { item = controle.Items[i]; }
+                catch { continue; }
+                if (ItemEqualsHostile(item)) { contient = true; break; }
+            }
+            CacheContientHostile.AddOrUpdate(peerControle,
+                new object[] { compte, source!, premier!, dernier!, contient });
+            return contient;
+        }
+        catch { return false; }
+    }
+
+    // Conteneur réalisé pour cet item (par index, aucune
+    // comparaison d'item) : distingue ElementNotAvailable
+    // légitime (item virtualisé) du repli dû quand le
+    // wrapper est inerte alors que le conteneur existe.
+    internal static bool ConteneurRealiseParIndex(ItemsControl controle, object? item)
+    {
+        try
+        {
+            int index = IndexReferenceItem(controle, item);
+            return index >= 0
+                && controle.ItemContainerGenerator.ContainerFromIndex(index) != null;
+        }
+        catch { return false; }
+    }
+
+    // Neutralisation forcée (journal 52) : swap du champ
+    // _itemsControlAutomationPeer vers le peer inerte sans
+    // sonde d'hostilité propre — pour les peers sains d'un
+    // contrôle contenant un item hostile (leur recherche de
+    // wrapper lèverait sur le conteneur hostile).
+    internal static void NeutraliserWrapperForce(
+        ItemAutomationPeer peer,
+        ItemsControlAutomationPeer parentReel,
+        Func<AutomationPeer, IRawElementProviderSimple> fournisseur)
+    {
+        try
+        {
+            System.Reflection.FieldInfo? champ =
+                ChampPrive(typeof(ItemAutomationPeer), "_itemsControlAutomationPeer");
+            if (champ == null) return;
+            if (ReferenceEquals(champ.GetValue(peer), PeerInerte())) return;
+            NeutraliserStockages(PeerInerte());
+            champ.SetValue(peer, PeerInerte());
+            PreinsererProxySiHashHostile(parentReel, peer, fournisseur);
+        }
+        catch { /* Au mieux : les replis par index restent. */ }
     }
 
     internal static void NeutraliserWrapperHostile(
@@ -4134,7 +4262,16 @@ internal static class UiaHelper
     {
         try
         {
-            if (!ItemEqualsHostile(peer.Item)) return;
+            if (!ItemEqualsHostile(peer.Item))
+            {
+                // Peer sain d'un contrôle contenant un item
+                // hostile (journal 52) : sa recherche de
+                // wrapper itérerait le conteneur hostile.
+                if (parentReel.Owner is ItemsControl controleHote
+                    && ContientItemEqualsHostile(parentReel, controleHote))
+                    NeutraliserWrapperForce(peer, parentReel, fournisseur);
+                return;
+            }
             System.Reflection.FieldInfo? champ =
                 ChampPrive(typeof(ItemAutomationPeer), "_itemsControlAutomationPeer");
             if (champ == null) return;

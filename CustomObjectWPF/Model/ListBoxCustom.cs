@@ -2410,6 +2410,14 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         // doit déjà être inerte pour un item Equals-hostile.
         // Idempotent avec la neutralisation du constructeur.
         UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
+        // Peer sain créé pendant la marche de base groupée
+        // (journal 52) : la base appelle GetWrapperPeer dès
+        // le retour de CreateItemAutomationPeer — si le
+        // contrôle contient un item hostile, la recherche
+        // de wrapper de ce peer sain lèverait sur le
+        // conteneur hostile avant tout balayage de retour.
+        if (UiaHelper.ContientItemEqualsHostile(this, Controle))
+            UiaHelper.NeutraliserWrapperForce(peer, this, ProviderFromPeer);
         return peer;
     }
 
@@ -2677,6 +2685,19 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         // groupe natifs, dont le GetChildrenCore hache les
         // items dans un stockage local (UIA-11/15) —
         // substitution par les peers de groupe gardés.
+        // Groupement + hostile (journal 52) : la marche de
+        // base réutilise les peers en cache
+        // (ReusePeerForItem pose AncestorsInvalid=false ->
+        // GetWrapperPeer -> ContainerFromItem) avant notre
+        // balayage de retour — neutraliser le cache d'abord.
+        if (UiaHelper.ContientItemEqualsHostile(this, Controle))
+        {
+            foreach (var entree in _peersParReference)
+            {
+                if (entree.Value.TryGetTarget(out ItemAutomationPeer? peerCache) && peerCache != null)
+                    UiaHelper.NeutraliserWrapperForce(peerCache, this, ProviderFromPeer);
+            }
+        }
         try
         {
             return UiaHelper.ReneutraliserEnfants(
@@ -2860,7 +2881,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AutomationIdConteneurGarde(_liste, Item);
         try { return base.GetAutomationIdCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.AutomationIdConteneurGarde(_liste, Item); }
         catch { return UiaHelper.AutomationIdConteneurGarde(_liste, Item); }
     }
 
@@ -2873,7 +2894,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PositionItemReference(_liste, Item);
         try { return base.GetPositionInSetCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.PositionItemReference(_liste, Item); }
         catch { return UiaHelper.PositionItemReference(_liste, Item); }
     }
 
@@ -2882,7 +2903,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.TailleEnsembleGardee(_liste);
         try { return base.GetSizeOfSetCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.TailleEnsembleGardee(_liste); }
         catch { return UiaHelper.TailleEnsembleGardee(_liste); }
     }
 
@@ -2929,7 +2950,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
         if (UiaHelper.ItemEqualsHostile(Item))
             return UiaHelper.MotifConteneurGarde(_liste, Item, patternInterface);
         try { return base.GetPattern(patternInterface); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return null; }
         catch { return null; }
     }
 
@@ -2948,7 +2969,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.AccelerateurConteneurGarde(_liste, Item);
         try { return base.GetAcceleratorKeyCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return string.Empty; }
         catch { return string.Empty; }
     }
 
@@ -2957,7 +2978,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.OrientationConteneurGarde(_liste, Item);
         try { return base.GetOrientationCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return AutomationOrientation.None; }
         catch { return AutomationOrientation.None; }
     }
 
@@ -2966,7 +2987,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RectangleConteneurGarde(_liste, Item);
         try { return base.GetBoundingRectangleCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return Rect.Empty; }
         catch { return Rect.Empty; }
     }
 
@@ -2975,7 +2996,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PointCliquableConteneurGarde(_liste, Item);
         try { return base.GetClickablePointCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return new Point(double.NaN, double.NaN); }
         catch { return new Point(double.NaN, double.NaN); }
     }
 
@@ -2984,7 +3005,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.HorsEcranConteneurGarde(_liste, Item);
         try { return base.IsOffscreenCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return true; }
         catch { return true; }
     }
 
@@ -2993,7 +3014,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusClavierConteneurGarde(_liste, Item);
         try { return base.HasKeyboardFocusCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -3002,7 +3023,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.FocusableClavierConteneurGarde(_liste, Item);
         try { return base.IsKeyboardFocusableCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -3011,7 +3032,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.ActiveConteneurGarde(_liste, Item);
         try { return base.IsEnabledCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return _liste.IsEnabled; }
         catch { return _liste.IsEnabled; }
     }
 
@@ -3058,7 +3079,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item);
         try { return base.IsRequiredForFormCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item); }
         catch { return UiaHelper.RequisFormulaireConteneurGarde(_liste, Item); }
     }
 
@@ -3067,7 +3088,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return false;
         try { return base.IsPasswordCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return false; }
         catch { return false; }
     }
 
@@ -3112,7 +3133,7 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.CleAccesConteneurGarde(_liste, Item);
         try { return base.GetAccessKeyCore(); }
-        catch (ElementNotAvailableException) { throw; }
+        catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return string.Empty; }
         catch { return string.Empty; }
     }
 
