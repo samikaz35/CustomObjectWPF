@@ -151,6 +151,32 @@ public sealed class HormEndurance60s : ScenarioBase
                 $"Croissance mémoire non bornée : {FabriqueStress.Kio(premier)} → {FabriqueStress.Kio(dernier)} (borne +16 Mio)");
             int vivants = FabriqueStress.CompterVivantes(ephemeres);
             ctx.Journal($"Éphémères encore vivants : {vivants} / {ephemeres.Count}");
+            // Filet diagnostic (préparation fuites 2026-12-08) :
+            // le compte seul ne nomme pas le détenteur. Le détail
+            // par type tranche : un type à ~cycles/31 = fuite
+            // d'abonnement de ce type (journal 76 : 27 vivants
+            // = les 26 TabControl de la rotation + 1 transitoire,
+            // descripteur d'en-tête apparié Prepare/Clear) ;
+            // des types épars en petit nombre = rétention bornée
+            // du cadre. La stabilisation (libération souris/focus
+            // + nettoyage cadre jusqu'à stabilité, même protocole
+            // que MAX-07/VIE-01) est journalisée en diagnostic :
+            // le verdict ci-dessous reste porté par le compte
+            // historique, le compte stabilisé nomme le mécanisme
+            // (0 = rétention bornée, plateau = fuite).
+            var parType = new Dictionary<string, int>();
+            foreach (var reference in ephemeres)
+                if (reference.TryGetTarget(out FrameworkElement? ephemereVivant))
+                    parType[ephemereVivant.GetType().Name] = parType.TryGetValue(ephemereVivant.GetType().Name, out int n) ? n + 1 : 1;
+            if (parType.Count > 0)
+                ctx.Journal($"Éphémères vivants par type : {string.Join(", ", parType.OrderByDescending(pa => pa.Value).Select(pa => $"{pa.Key}×{pa.Value}"))}");
+            if (vivants > 2)
+            {
+                await ctx.LibererSourisFocusAsync();
+                int vivantsStabilises = await ctx.ForcerNettoyageJusquaStableAsync(
+                    () => FabriqueStress.CompterVivantes(ephemeres));
+                ctx.Journal($"Éphémères vivants après stabilisation cadre : {vivantsStabilises} / {ephemeres.Count} (diagnostic : 0 = rétention bornée du cadre, plateau = fuite d'abonnement)");
+            }
             ctx.Verifier(vivants <= 2,
                 $"{vivants} contrôles éphémères encore vivants après retrait + GC (fuite d'abonnement probable)");
         }

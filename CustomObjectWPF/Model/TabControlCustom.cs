@@ -321,15 +321,89 @@ public class TabControlCustom : Controls.TabControl
         DependencyPropertyDescriptor.FromProperty(
             HeaderedContentControl.HeaderProperty, typeof(Controls.TabItem))!;
 
+    // Rétention du descripteur (même mécanisme que les deux
+    // gardes de ListBoxCustom, triage 97c6278) : AddValueChanged
+    // range un PropertyChangeTracker à clé FORTE sur le
+    // composant dans le dictionnaire statique du descripteur
+    // (sources WPF, DependencyObjectPropertyDescriptor) — sans
+    // RemoveValueChanged, l'onglet (donc son TabControl, donc
+    // sa fenêtre) reste vivant pour toujours. L'ancien
+    // appariement PrepareContainer/ClearContainer fuyait :
+    // ClearContainerForItemOverride ne roule ni à la fermeture
+    // d'une fenêtre ni au retrait du TabControl de son parent,
+    // donc chaque onglet préparé retenait son graphe entier
+    // (journal 76 : MAX-07 50/50 fenêtres vivantes au plateau,
+    // bissection indices 21-30 ; HORM-01 27 éphémères vivants
+    // sur 810, soit les 26 TabControl de la rotation + 1
+    // transitoire ; VIE-01, sans TabControl, à 0). Le double
+    // PrepareContainer sans ClearContainer empilait en plus un
+    // second handler que le RemoveValueChanged unique ne
+    // retirait pas. L'abonnement vit maintenant entre Loaded
+    // et Unloaded de l'onglet, gardé par l'état (aucun double
+    // abonnement), et le nom est réappliqué au Loaded : un
+    // en-tête changé pendant le détachement est rattrapé au
+    // retour, comme les deux autres gardes. ClearContainer
+    // garde son rôle : désabonner (idempotent) et retirer le
+    // nom posé avant le recyclage du conteneur.
+    private sealed class EtatNomUia
+    {
+        public bool Abonne;
+    }
+
+    private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Controls.TabItem, EtatNomUia>
+        _ongletsNomUia = new();
+
     private static void PoserNomUiaSansMarqueur(Controls.TabItem onglet)
     {
+        if (!_ongletsNomUia.TryGetValue(onglet, out EtatNomUia? etat))
+        {
+            etat = new EtatNomUia();
+            _ongletsNomUia.Add(onglet, etat);
+            onglet.Loaded += SurOngletNomUiaCharge;
+            onglet.Unloaded += SurOngletNomUiaDecharge;
+        }
+        if (onglet.IsLoaded) AbonnerDescripteurEnTete(onglet, etat);
         MettreAJourNomUia(onglet);
+    }
+
+    private static void AbonnerDescripteurEnTete(Controls.TabItem onglet, EtatNomUia etat)
+    {
+        if (etat.Abonne) return;
+        etat.Abonne = true;
         DescripteurEnTete.AddValueChanged(onglet, SurEnTeteChangee);
+    }
+
+    private static void DesabonnerDescripteurEnTete(Controls.TabItem onglet, EtatNomUia etat)
+    {
+        if (!etat.Abonne) return;
+        etat.Abonne = false;
+        DescripteurEnTete.RemoveValueChanged(onglet, SurEnTeteChangee);
+    }
+
+    private static void SurOngletNomUiaCharge(object sender, RoutedEventArgs e)
+    {
+        if (sender is Controls.TabItem onglet
+            && _ongletsNomUia.TryGetValue(onglet, out EtatNomUia? etat))
+        {
+            AbonnerDescripteurEnTete(onglet, etat);
+            // Rattrapage : un en-tête changé pendant le
+            // détachement n'a pas été vu par le descripteur
+            // désabonné — le nom se réapplique au retour.
+            MettreAJourNomUia(onglet);
+        }
+    }
+
+    private static void SurOngletNomUiaDecharge(object sender, RoutedEventArgs e)
+    {
+        if (sender is Controls.TabItem onglet
+            && _ongletsNomUia.TryGetValue(onglet, out EtatNomUia? etat))
+            DesabonnerDescripteurEnTete(onglet, etat);
     }
 
     private static void RetirerNomUiaSansMarqueur(Controls.TabItem onglet)
     {
-        DescripteurEnTete.RemoveValueChanged(onglet, SurEnTeteChangee);
+        if (_ongletsNomUia.TryGetValue(onglet, out EtatNomUia? etat))
+            DesabonnerDescripteurEnTete(onglet, etat);
         if (onglet.ReadLocalValue(NomUiaPoseProperty) is string pose
             && AutomationProperties.GetName(onglet) == pose)
             onglet.ClearValue(AutomationProperties.NameProperty);
