@@ -1268,7 +1268,11 @@ public class ComboBoxCustom : Control
     private Popup? _popupFrereSurveille;
     private EventHandler? _surFermetureFrere;
     private Controls.ListBox? _listBox;
-    private Controls.TextBlock? _displayText;
+    // AccessText (AK-01, journal 69) : typer en
+    // TextBlock posait TextBlock.TextProperty, que
+    // l'AccessText ne parse jamais (sa propriété Text
+    // est un DP distinct) — aucun mnemonic enregistré.
+    private Controls.AccessText? _displayText;
     // Mnemonic du champ fermé (AK-01) : touche parsée du
     // texte affiché de l'item choisi (mode non éditable),
     // enregistrée auprès d'AccessKeyManager pendant que le
@@ -5245,7 +5249,7 @@ public class ComboBoxCustom : Control
         NommerBoutonChampUIA();
         _popup = GetTemplateChild("PART_Popup") as Popup;
         _listBox = GetTemplateChild("PART_ListBox") as Controls.ListBox;
-        _displayText = GetTemplateChild("PART_DisplayText") as Controls.TextBlock;
+        _displayText = GetTemplateChild("PART_DisplayText") as Controls.AccessText;
         _editBox = GetTemplateChild("PART_EditBox") as Controls.TextBox;
         // Le nom UIA du composite suit le champ de frappe :
         // à la prise de focus, c'est son peer qui annonce.

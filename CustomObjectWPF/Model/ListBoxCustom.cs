@@ -5083,6 +5083,18 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     internal static int DiagChoixSubstitue;
     internal static int DiagPreApplyDefaut;
     internal static string DiagDernierChoix = "aucun";
+    internal static string DiagChoixHostile = "aucun";
+
+    // Template et TemplateProperty sont internes au
+    // cadre : lecture par le DP retrouvé par nom.
+    private static readonly DependencyProperty? ProprieteTemplate =
+        typeof(FrameworkElement).GetField("TemplateProperty",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+            ?.GetValue(null) as DependencyProperty;
+
+    private DataTemplate? TemplateCourant()
+        => ProprieteTemplate != null ? GetValue(ProprieteTemplate) as DataTemplate : null;
+    internal static string DiagMesureHostile = "aucun";
     private bool _ceintureTemplateEnCours;
 
     /// <inheritdoc/>
@@ -5103,6 +5115,13 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         DiagDernierChoix = "base=" + (choisi?.GetType().Name ?? "null")
             + " selecteur=" + (ContentTemplateSelector?.GetType().Name ?? "null")
             + " contenu=" + (Content?.GetType().Name ?? "null");
+        if (Content != null && Content.GetType().Name.Contains("Hostile"))
+        {
+            DiagChoixHostile = "base=" + (choisi?.GetType().Name ?? "null")
+                + " selecteur=" + (ContentTemplateSelector?.GetType().Name ?? "null")
+                + " templateAvant=" + (TemplateCourant()?.GetType().Name ?? "null")
+                + " contenu=" + Content.GetType().Name;
+        }
         if (Content == null || Content is FrameworkElement || Content is FrameworkContentElement)
             return choisi!;
         if (choisi == null || EstTemplateDefautNatif(choisi))
@@ -5164,6 +5183,13 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     /// <inheritdoc/>
     protected override Size MeasureOverride(Size constraint)
     {
+        if (Content != null && Content.GetType().Name.Contains("Hostile"))
+        {
+            DiagMesureHostile = "template=" + (TemplateCourant()?.GetType().Name ?? "null")
+                + " enfants=" + VisualTreeHelper.GetChildrenCount(this)
+                + " selecteur=" + (ContentTemplateSelector?.GetType().Name ?? "null")
+                + " contenu=" + Content.GetType().Name;
+        }
         AssurerRepliSiFenetreNull();
         try
         {
