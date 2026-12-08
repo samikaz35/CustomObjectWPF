@@ -318,15 +318,37 @@ public sealed class ContexteScenario
                 }
                 return null;
             }
+            // Champ par remontée de hiérarchie (journal
+            // 42 : GetField sur le type dérivé
+            // InternalMeasureQueue ne rend pas les champs
+            // privés de la base LayoutQueue — même piège
+            // que RetirerHandler R-01).
+            object? ChampHierarchie(string nom)
+            {
+                var flagsDeclares = System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.DeclaredOnly;
+                for (Type? niveau = typeFile; niveau != null; niveau = niveau.BaseType)
+                {
+                    var champ = niveau.GetField(nom, flagsDeclares);
+                    if (champ != null)
+                    {
+                        try { return champ.GetValue(file); }
+                        catch { return null; }
+                    }
+                }
+                return null;
+            }
             try
             {
-                if (typeFile.GetField("_items", flags)?.GetValue(file) is System.Collections.IEnumerable items)
+                if (ChampHierarchie("_items") is System.Collections.IEnumerable items)
                 {
                     foreach (object? entree in items)
                         if (ElementDe(entree) is FrameworkElement fe) resultats.Add(fe);
                     return resultats;
                 }
-                object? noeud = typeFile.GetField("_head", flags)?.GetValue(file);
+                object? noeud = ChampHierarchie("_head");
                 int garde = 0;
                 while (noeud != null && garde++ < 10000)
                 {
@@ -344,7 +366,14 @@ public sealed class ContexteScenario
                 // Repli v9.1 : balayer tous les champs de la
                 // file — tout champ énumérable d'entrées ou
                 // champ UIElement direct compte.
-                foreach (var champ in typeFile.GetFields(flags))
+                var flagsDeclares2 = System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.DeclaredOnly;
+                var champsTous = new List<System.Reflection.FieldInfo>();
+                for (Type? niveau = typeFile; niveau != null; niveau = niveau.BaseType)
+                    champsTous.AddRange(niveau.GetFields(flagsDeclares2));
+                foreach (var champ in champsTous)
                 {
                     object? valeur;
                     try { valeur = champ.GetValue(file); }
@@ -365,6 +394,28 @@ public sealed class ContexteScenario
         System.Reflection.FieldInfo? champMesureCache = null;
         System.Reflection.FieldInfo? champArrangeCache = null;
         long sondesIntraPasse = 0;
+        long entreesBrutesMesureMax = 0;
+        long entreesBrutesArrangeMax = 0;
+        static long CompterEntreesBrutes(object? file)
+        {
+            if (file == null) return -1;
+            try
+            {
+                var flagsDeclares = System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Public
+                    | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.DeclaredOnly;
+                for (Type? niveau = file.GetType(); niveau != null; niveau = niveau.BaseType)
+                {
+                    var champCount = niveau.GetField("_count", flagsDeclares);
+                    if (champCount?.GetValue(file) is int n) return n;
+                    var champItems = niveau.GetField("_items", flagsDeclares);
+                    if (champItems?.GetValue(file) is System.Array tableau) return tableau.Length;
+                }
+            }
+            catch { /* au mieux */ }
+            return -2;
+        }
         void SonderFilesLayout(bool intraPasse = false)
         {
             sondesFiles++;
@@ -398,14 +449,16 @@ public sealed class ContexteScenario
                 object? lm = lmCache;
                 var flags = System.Reflection.BindingFlags.NonPublic
                     | System.Reflection.BindingFlags.Instance;
-                foreach (FrameworkElement fe in ResidentsFile(
-                    champMesureCache?.GetValue(lm)))
+                object? fileMesure = champMesureCache?.GetValue(lm);
+                entreesBrutesMesureMax = Math.Max(entreesBrutesMesureMax, CompterEntreesBrutes(fileMesure));
+                foreach (FrameworkElement fe in ResidentsFile(fileMesure))
                 {
                     compteursFilesMesure.TryGetValue(fe, out long n);
                     compteursFilesMesure[fe] = n + 1;
                 }
-                foreach (FrameworkElement fe in ResidentsFile(
-                    champArrangeCache?.GetValue(lm)))
+                object? fileArrange = champArrangeCache?.GetValue(lm);
+                entreesBrutesArrangeMax = Math.Max(entreesBrutesArrangeMax, CompterEntreesBrutes(fileArrange));
+                foreach (FrameworkElement fe in ResidentsFile(fileArrange))
                 {
                     compteursFilesArrange.TryGetValue(fe, out long n);
                     compteursFilesArrange[fe] = n + 1;
@@ -714,7 +767,7 @@ public sealed class ContexteScenario
                     _journal($"    🔎 invalideurs entre passes DataBind ({echantillonsDataBind} échantillons, top 8) : {(compteursDataBind.Count == 0 ? "aucune source entre passes DataBind" : string.Join(" ; ", sourcesDataBind))}");
                     var filesM = compteursFilesMesure.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-mesure ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
-                    _journal($"    🔎 résidents file mesure au rendu ({sondesFiles} sondes dont {sondesIntraPasse} intra-passe{(echecSondeFiles == null ? "" : $", échec sonde : {echecSondeFiles}")}, top 8) : {(compteursFilesMesure.Count == 0 ? "file mesure vide au rendu" : string.Join(" ; ", filesM))}");
+                    _journal($"    🔎 résidents file mesure au rendu ({sondesFiles} sondes dont {sondesIntraPasse} intra-passe, entrées brutes max mesure={entreesBrutesMesureMax} arrange={entreesBrutesArrangeMax}{(echecSondeFiles == null ? "" : $", échec sonde : {echecSondeFiles}")}, top 8) : {(compteursFilesMesure.Count == 0 ? "file mesure vide au rendu" : string.Join(" ; ", filesM))}");
                     var filesA = compteursFilesArrange.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-arrange ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 résidents file arrange au rendu ({sondesFiles} sondes, top 8) : {(compteursFilesArrange.Count == 0 ? "file arrange vide au rendu" : string.Join(" ; ", filesA))}");
