@@ -1110,7 +1110,7 @@ public class ListBoxCustom : Controls.ListBox
             }
             catch
             {
-                SelectionSelectorGarde.ReparerApresItems(this);
+                SelectionSelectorGarde.ReparerApresSource(this);
             }
         }
         SelectionSelectorGarde.MaterialiserIndex(this);

@@ -380,7 +380,7 @@ public class TabControlCustom : Controls.TabControl
             }
             catch
             {
-                SelectionSelectorGarde.ReparerApresItems(this);
+                SelectionSelectorGarde.ReparerApresSource(this);
             }
         }
         SelectionSelectorGarde.MaterialiserIndex(this);

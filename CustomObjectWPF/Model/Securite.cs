@@ -781,10 +781,14 @@ internal static class SelectionSelectorGarde
         if (baseValue is not System.Collections.IEnumerable source) return baseValue;
         if (SourcesSures.TryGetValue(s, out SourceSure? existante)
             && ReferenceEquals(existante.Source, baseValue))
+        {
+            PreparerVueSure(existante.Vue);
             return existante.Vue;
+        }
         var sure = new SourceSure(source);
         SourcesSures.AddOrUpdate(s, sure);
         InstallerStockagesSurs(s);
+        PreparerVueSure(sure.Vue);
         return sure.Vue;
     }
 
@@ -826,6 +830,34 @@ internal static class SelectionSelectorGarde
             }));
         }
         catch { /* Fenêtre au mieux : le filet Dispatcher reste. */ }
+    }
+
+    // Pré-crée la vue par défaut de la ListeSure et, si
+    // un item hostile y figure, ramène sa devise
+    // avant-premier : le Refresh de SetCollectionView
+    // (OnItemsSourceChanged natif, avant OnItemsChanged)
+    // ajuste la devise par InternalIndexOf sur sa liste
+    // interne plain — Equals hostile lève et la pose
+    // ItemsSource échoue (pile journal 32, R-04/R-09).
+    // Devise null = aucun InternalIndexOf au Refresh ;
+    // la réconciliation gardée pose ensuite la sélection
+    // (et la devise synchronisée le cas échéant).
+    private static void PreparerVueSure(ListeSure vue)
+    {
+        try
+        {
+            bool hostile = false;
+            for (int i = 0; i < vue.Count; i++)
+            {
+                if (TypeHostileSelection(vue[i])) { hostile = true; break; }
+            }
+            if (!hostile) return;
+            System.Windows.Data.CollectionView? vueDefaut =
+                System.Windows.Data.CollectionViewSource.GetDefaultView(vue)
+                    as System.Windows.Data.CollectionView;
+            vueDefaut?.MoveCurrentToPosition(-1);
+        }
+        catch { /* Au mieux : ReparerApresSource rattrapera. */ }
     }
 
     private static object? CoerceSelectedItem(DependencyObject d, object? baseValue)
@@ -2288,6 +2320,46 @@ internal static class SelectionSelectorGarde
         }
         catch { /* Réconciliation au mieux : VerifierSelection suit dans l'appelant. */ }
         return true;
+    }
+
+    /// <summary>
+    /// Réparation après un OnItemsSourceChanged natif qui
+    /// a levé (lot FUZZ-03 it.3, pile journal 32) :
+    /// ListCollectionView.RefreshOverride ajuste la devise
+    /// par InternalIndexOf sur sa liste interne plain
+    /// (List.IndexOf -> ObjectEqualityComparer -> Equals
+    /// hostile) pendant ItemCollection.SetCollectionView,
+    /// avant tout OnItemsChanged — la pose ItemsSource
+    /// lève et le stockage reste périmé (R-04/R-09/R-11).
+    /// Réparation : devise ramenée avant-premier (aucun
+    /// IndexOf), Refresh rejoué (oldCurrentItem null ->
+    /// aucun InternalIndexOf hostile ; le Reset levé passe
+    /// par la réconciliation gardée), invariant vérifié.
+    /// </summary>
+    internal static void ReparerApresSource(Selector s)
+    {
+        try
+        {
+            InstallerStockagesSurs(s);
+            try
+            {
+                System.Windows.Data.CollectionView? vue =
+                    System.Windows.Data.CollectionViewSource.GetDefaultView(s.ItemsSource)
+                        as System.Windows.Data.CollectionView;
+                vue?.MoveCurrentToPosition(-1);
+                vue?.Refresh();
+            }
+            catch
+            {
+                TraiterItemsChangedGarde(s,
+                    new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                        System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
+            }
+            MaterialiserIndex(s);
+            ReparerValeur(s);
+            VerifierSelection(s);
+        }
+        catch { /* Réparation au mieux : le prochain passage réessaiera. */ }
     }
 
     /// <summary>Après un OnItemsChanged natif qui a levé : sélection ramenée aux items présents (par référence, puis instance égale), SelectedValue réessayée.</summary>

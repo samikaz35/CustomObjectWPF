@@ -1483,7 +1483,7 @@ internal sealed class ListeSuggestions : Controls.ListBox
             }
             catch
             {
-                SelectionSelectorGarde.ReparerApresItems(this);
+                SelectionSelectorGarde.ReparerApresSource(this);
             }
         }
         SelectionSelectorGarde.MaterialiserIndex(this);

@@ -214,6 +214,41 @@ public sealed class ContexteScenario
         // le moteur du cycle est nommé, pas seulement
         // ses ancêtres.
         var compteursSources = new Dictionary<FrameworkElement, long>();
+        var compteursSourcesRendu = new Dictionary<FrameworkElement, long>();
+        long framesRenduEchantillonnees = 0;
+        void CompterSources(List<FrameworkElement> invalides, Dictionary<FrameworkElement, long> compteurs)
+        {
+            if (invalides.Count == 0) return;
+            var avecDescendantInvalide = new HashSet<FrameworkElement>();
+            foreach (FrameworkElement fe in invalides)
+            {
+                DependencyObject? parent = System.Windows.Media.VisualTreeHelper.GetParent(fe);
+                while (parent is FrameworkElement pf)
+                {
+                    if (!avecDescendantInvalide.Add(pf)) break;
+                    parent = System.Windows.Media.VisualTreeHelper.GetParent(pf);
+                }
+            }
+            foreach (FrameworkElement fe in invalides)
+            {
+                if (!avecDescendantInvalide.Contains(fe))
+                {
+                    compteurs.TryGetValue(fe, out long n);
+                    compteurs[fe] = n + 1;
+                }
+            }
+        }
+        List<FrameworkElement> InvalidesVisibles()
+        {
+            var invalides = new List<FrameworkElement>();
+            foreach (FrameworkElement fe in elementsArmes)
+            {
+                if (fe.Visibility == Visibility.Visible && fe.IsVisible
+                    && (!fe.IsMeasureValid || !fe.IsArrangeValid))
+                    invalides.Add(fe);
+            }
+            return invalides;
+        }
         EventHandler surLayout = (_, _) =>
         {
             layouts++;
@@ -227,43 +262,31 @@ public sealed class ContexteScenario
             // binding) y est valide — l'échantillon
             // discrimine les deux familles. 1 passe
             // sur 25, éléments visibles seulement.
-            if (compteursArmes && layouts % 25 == 0)
+            if (compteursArmes)
             {
+                // Chaque passe (v5) : les invalides
+                // transitoires intra-frame (invalidés puis
+                // re-mesurés dans la même frame) échappaient
+                // à l'échantillon 1/25 (0 source au run 32).
                 framesEchantillonnees++;
-                var invalides = new List<FrameworkElement>();
-                foreach (FrameworkElement fe in elementsArmes)
-                {
-                    if (fe.Visibility == Visibility.Visible && fe.IsVisible
-                        && (!fe.IsMeasureValid || !fe.IsArrangeValid))
-                    {
-                        compteursElements[fe]++;
-                        invalides.Add(fe);
-                    }
-                }
-                if (invalides.Count > 0)
-                {
-                    var avecDescendantInvalide = new HashSet<FrameworkElement>();
-                    foreach (FrameworkElement fe in invalides)
-                    {
-                        DependencyObject? parent = System.Windows.Media.VisualTreeHelper.GetParent(fe);
-                        while (parent is FrameworkElement pf)
-                        {
-                            if (!avecDescendantInvalide.Add(pf)) break;
-                            parent = System.Windows.Media.VisualTreeHelper.GetParent(pf);
-                        }
-                    }
-                    foreach (FrameworkElement fe in invalides)
-                    {
-                        if (!avecDescendantInvalide.Contains(fe))
-                        {
-                            compteursSources.TryGetValue(fe, out long n);
-                            compteursSources[fe] = n + 1;
-                        }
-                    }
-                }
+                List<FrameworkElement> invalides = InvalidesVisibles();
+                foreach (FrameworkElement fe in invalides) compteursElements[fe]++;
+                CompterSources(invalides, compteursSources);
             }
         };
-        EventHandler surRendu = (_, _) => rendus++;
+        EventHandler surRendu = (_, _) =>
+        {
+            rendus++;
+            // Échantillon au rendu : invalides présents
+            // après la passe de layout, avant le rendu —
+            // invalidés entre les passes (horloge
+            // d'animation, minuteur, binding).
+            if (compteursArmes)
+            {
+                framesRenduEchantillonnees++;
+                CompterSources(InvalidesVisibles(), compteursSourcesRendu);
+            }
+        };
         Window? fenetre = Window.GetWindow(Zone);
         Zone.LayoutUpdated += surLayout;
         if (fenetre != null) fenetre.LayoutUpdated += surLayout;
@@ -322,9 +345,14 @@ public sealed class ContexteScenario
                     var sources = compteursSources.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 premier invalideur (sources les plus profondes, top 8) : {(compteursSources.Count == 0 ? "aucune source échantillonnée" : string.Join(" ; ", sources))}");
+                    var sourcesRendu = compteursSourcesRendu.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 invalideurs au rendu ({framesRenduEchantillonnees} frames, top 8) : {(compteursSourcesRendu.Count == 0 ? "aucune source au rendu" : string.Join(" ; ", sourcesRendu))}");
                     foreach (var cle in compteursElements.Keys.ToList()) compteursElements[cle] = 0;
                     compteursSources.Clear();
+                    compteursSourcesRendu.Clear();
                     framesEchantillonnees = 0;
+                    framesRenduEchantillonnees = 0;
                 }
             }
         }
