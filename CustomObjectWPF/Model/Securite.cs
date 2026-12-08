@@ -952,6 +952,7 @@ internal static class SelectionSelectorGarde
         // de reconstruction des groupes, lu par
         // réflexion par les scénarios (DIAG-UIA11-G3).
         internal static string DiagGroupes = "aucun";
+        internal static int DiagGroupesPasses;
 
         private readonly ObservableCollection<object> _groupes = new();
         private ReadOnlyObservableCollection<object>? _groupesLecture;
@@ -1038,6 +1039,8 @@ internal static class SelectionSelectorGarde
             System.Collections.ObjectModel.ObservableCollection<GroupDescription>? descriptions = null;
             try { descriptions = GroupDescriptions; }
             catch { /* Descriptions illisibles : aucun groupement. */ }
+            DiagGroupes = "descriptions=" + (descriptions?.Count.ToString() ?? "null")
+                + " instantane=" + _instantane.Count + " passe=" + (++DiagGroupesPasses);
             if (descriptions == null || descriptions.Count == 0)
             {
                 if (_groupementActif || _groupes.Count > 0)

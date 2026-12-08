@@ -1268,11 +1268,13 @@ public class ComboBoxCustom : Control
     private Popup? _popupFrereSurveille;
     private EventHandler? _surFermetureFrere;
     private Controls.ListBox? _listBox;
-    // AccessText (AK-01, journal 69) : typer en
-    // TextBlock posait TextBlock.TextProperty, que
-    // l'AccessText ne parse jamais (sa propriété Text
-    // est un DP distinct) — aucun mnemonic enregistré.
-    private Controls.AccessText? _displayText;
+    private Controls.TextBlock? _displayText;
+    // AccessText superposé (AK-01, journal 71) : porte
+    // le marqueur et enregistre le mnemonic ; le
+    // TextBlock d'affichage garde le contrat de lecture
+    // TextBlock.Text (VAL-07 : la lecture sur AccessText
+    // levait NRE aux journaux 69-71).
+    private Controls.AccessText? _displayAccess;
     // Mnemonic du champ fermé (AK-01) : touche parsée du
     // texte affiché de l'item choisi (mode non éditable),
     // enregistrée auprès d'AccessKeyManager pendant que le
@@ -3735,29 +3737,6 @@ public class ComboBoxCustom : Control
     // hors arbre, la portée PresentationSource filtre de
     // toute façon, le désenregistrement au Unloaded garde
     // la table propre.
-    // VAL-07 (journal 70) : lire TextBlock.Text sur
-    // l'AccessText d'affichage levait (NRE) — le DP
-    // Text de l'AccessText est distinct de
-    // TextBlock.TextProperty et les inlines construites
-    // par l'AccessText ne resynchronisent pas la
-    // lecture TextBlock.Text. Après chaque pose
-    // AccessText.Text (enregistrement du mnemonic
-    // fait), on repose la valeur sans marqueur dans
-    // TextBlock.TextProperty : les inlines redeviennent
-    // un Run simple (le souligné Alt du natif est
-    // perdu, compromis nommé) et toute lecture
-    // TextBlock.Text rend le texte affiché.
-    private void SynchroniserTexteBloc()
-    {
-        if (_displayText == null) return;
-        try
-        {
-            _displayText.SetValue(Controls.TextBlock.TextProperty,
-                TexteSansMarqueurAcces(_displayText.Text));
-        }
-        catch { /* Lecture au mieux : l'affichage AccessText reste. */ }
-    }
-
     // AK-01 (journal 70) : l'AccessText d'affichage vit
     // dans le contenu du bouton du champ ; le handler
     // AccessKeyPressed de ButtonBase (plus proche dans
@@ -3770,7 +3749,7 @@ public class ComboBoxCustom : Control
     // ComboBox quand la source est notre AccessText.
     private void SurAccessKeyPressedChamp(object sender, AccessKeyPressedEventArgs e)
     {
-        if (ReferenceEquals(e.OriginalSource, _displayText))
+        if (ReferenceEquals(e.OriginalSource, _displayAccess))
             e.Target = this;
     }
 
@@ -3809,13 +3788,9 @@ public class ComboBoxCustom : Control
         if (_displayText == null) return;
         if (SelectedItem == null)
         {
-            // Placeholder : marqueurs échappés (« _ » ->
-            // « __ ») pour que l'AccessText n'enregistre
-            // aucun mnemonic de placeholder (affichage
-            // identique).
-            _displayText.Text = (Placeholder ?? string.Empty).Replace("_", "__");
+            _displayText.Text = Placeholder;
             _displayText.Foreground = PlaceholderColor;
-            SynchroniserTexteBloc();
+            if (_displayAccess != null) _displayAccess.Text = string.Empty;
         }
         else if (IsEditable)
         {
@@ -3824,17 +3799,17 @@ public class ComboBoxCustom : Control
             // native : la boîte de sélection est masquée).
             _displayText.Text = TexteSansMarqueurAcces(texteChoisi);
             _displayText.Foreground = Foreground;
-            SynchroniserTexteBloc();
+            if (_displayAccess != null) _displayAccess.Text = string.Empty;
         }
         else
         {
-            // Marqueur conservé (AK-01, journal 68) :
-            // l'AccessText affiche « Alpha » pour l'item
-            // « _Alpha » et enregistre la touche, comme la
-            // boîte de sélection native.
-            _displayText.Text = texteChoisi ?? string.Empty;
+            // Marqueur conservé sur l'AccessText superposé
+            // (AK-01) : il enregistre la touche comme la
+            // boîte de sélection native ; le TextBlock
+            // affiche sans marqueur.
+            _displayText.Text = TexteSansMarqueurAcces(texteChoisi);
             _displayText.Foreground = Foreground;
-            SynchroniserTexteBloc();
+            if (_displayAccess != null) _displayAccess.Text = texteChoisi ?? string.Empty;
         }
         // En mode éditable, le champ de frappe suit la sélection — sauf
         // pendant que l'utilisateur tape (IsFocused) : on n'écraserait
@@ -5293,7 +5268,8 @@ public class ComboBoxCustom : Control
         NommerBoutonChampUIA();
         _popup = GetTemplateChild("PART_Popup") as Popup;
         _listBox = GetTemplateChild("PART_ListBox") as Controls.ListBox;
-        _displayText = GetTemplateChild("PART_DisplayText") as Controls.AccessText;
+        _displayText = GetTemplateChild("PART_DisplayText") as Controls.TextBlock;
+        _displayAccess = GetTemplateChild("PART_DisplayAccess") as Controls.AccessText;
         _editBox = GetTemplateChild("PART_EditBox") as Controls.TextBox;
         // Le nom UIA du composite suit le champ de frappe :
         // à la prise de focus, c'est son peer qui annonce.

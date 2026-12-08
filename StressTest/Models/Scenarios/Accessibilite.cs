@@ -1745,6 +1745,30 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             PatternInterface.VirtualizedItem);
         ctx.Verifier(realiseApres != null,
             "ListBox stockage hostile : motif VirtualizedItem absent (item après l'hostile)");
+        // DIAG journal 71 (journal-seulement) : tous les
+        // ContentPresenter de la liste stockage avant
+        // Realize — le DefaultTemplate construit malgré
+        // des compteurs présentateur gardé à zéro défaut.
+        try
+        {
+            var presentateurs = new List<string>();
+            var pileP = new Stack<DependencyObject>();
+            pileP.Push(listeStockage);
+            while (pileP.Count > 0 && presentateurs.Count < 24)
+            {
+                DependencyObject noeudP = pileP.Pop();
+                if (noeudP is ContentPresenter presP)
+                {
+                    object? templateP = presP.GetType().GetProperty("Template",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(presP);
+                    presentateurs.Add($"{presP.GetType().Name}[contenu={presP.Content?.GetType().Name ?? "null"},template={templateP?.GetType().Name ?? "null"},selecteur={presP.ContentTemplateSelector?.GetType().Name ?? "null"}]");
+                }
+                int nbP = VisualTreeHelper.GetChildrenCount(noeudP);
+                for (int iP = nbP - 1; iP >= 0; iP--) pileP.Push(VisualTreeHelper.GetChild(noeudP, iP));
+            }
+            ctx.Journal($"DIAG-UIA11 presentateurs avant Realize : {string.Join(" ", presentateurs)}");
+        }
+        catch (Exception exP) { ctx.Journal($"DIAG-UIA11 presentateurs illisible : {exP.GetType().Name}"); }
         ctx.Etape("UIA-11 : Realize de l'item 36 après l'hostile");
         realiseApres!.Realize();
         await ctx.PomperAsync();

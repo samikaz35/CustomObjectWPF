@@ -157,14 +157,18 @@
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
                                 <!-- Texte affiché : posé en code (RefreshDisplayText).
-                                     AccessText (AK-01, journal 68) : comme la boîte
-                                     de sélection native, le marqueur de l'élément
-                                     choisi enregistre son mnemonic et Alt+touche
-                                     focalise le champ (handler AccessKeyPressed du
-                                     ComboBox de base). L'enregistrement manuel
-                                     (AccessKeyManager.Register) ne tenait pas. -->
-                                <AccessText x:Name="PART_DisplayText" Grid.Column="0" VerticalAlignment="Center"
-                                           Foreground="{TemplateBinding Foreground}"/>
+                                     TextBlock (VAL-07, journaux 69-71 : lire
+                                     TextBlock.Text sur un AccessText levait NRE) +
+                                     AccessText superposé invisible (AK-01) qui
+                                     porte le marqueur et enregistre le mnemonic,
+                                     comme la boîte de sélection native. -->
+                                <Grid Grid.Column="0">
+                                    <TextBlock x:Name="PART_DisplayText" VerticalAlignment="Center"
+                                               Foreground="{TemplateBinding Foreground}"/>
+                                    <AccessText x:Name="PART_DisplayAccess" VerticalAlignment="Center"
+                                                Opacity="0" IsHitTestVisible="False"
+                                                Foreground="{TemplateBinding Foreground}"/>
+                                </Grid>
                                 <TextBlock Grid.Column="1" Text="▼" FontSize="10" VerticalAlignment="Center"
                                            Margin="6,0,2,0" Foreground="{TemplateBinding Foreground}"/>
                             </Grid>
