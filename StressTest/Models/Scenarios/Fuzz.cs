@@ -2219,7 +2219,15 @@ public sealed class FuzzSequencesListes : ScenarioBase
             comboR2.UpdateLayout();
         });
         await ctx.PomperAsync();
-        Op("R-08 ComboBox dropdown : retrait hostile dropdown ouvert", () => sourceComboR.RemoveAt(IndexReferenceR(sourceComboR, hostileR)));
+        // Piège pile R-08 (it.7) : nomme le site du throw si
+        // le retrait lève encore (journal 36 : Refresh natif
+        // levait avant le Reset) — assertions inchangées,
+        // l'Op enregistre toujours le refus après journalisation.
+        Op("R-08 ComboBox dropdown : retrait hostile dropdown ouvert", () =>
+        {
+            try { sourceComboR.RemoveAt(IndexReferenceR(sourceComboR, hostileR)); }
+            catch (Exception ex) { JournaliserPile("R-08", ex); throw; }
+        });
         DiagCombo(comboR2, "R-08 après retrait, avant pompe");
         if (comboR2.Template?.FindName("PART_ListBox", comboR2) is System.Windows.Controls.ListBox listeInterneR08)
             ctx.Journal($"DIAG-R R-08 liste interne après retrait, avant pompe : index={listeInterneR08.SelectedIndex} item={TagR(listeInterneR08.SelectedItem)} compte={listeInterneR08.Items.Count} source={(listeInterneR08.ItemsSource?.GetType().Name ?? "null")}");

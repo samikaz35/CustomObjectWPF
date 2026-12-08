@@ -77,7 +77,7 @@ namespace CustomObjectWPF.Model;
 /// sélection).
 ///
 /// Vue dédiée (v59, lot 4B) : la liste déroulée affiche une
-/// ListCollectionView propre au contrôle, posée sur le cache
+/// vue sûre propre au contrôle (VueSure, R-08), posée sur le cache
 /// stable des items — jamais la vue par défaut de la source
 /// de l'hôte. Le filtre du mode éditable ne touche donc ni
 /// les autres contrôles bindés sur la même collection ni un
@@ -1318,8 +1318,12 @@ public class ComboBoxCustom : Control
     // sur la vue par défaut PARTAGÉE de la source hôte, ce qui
     // filtrait les autres contrôles bindés sur la même
     // collection et détruisait un filtre posé par l'hôte à la
-    // fermeture (corruption d'état hôte).
-    private readonly ListCollectionView _vueDediee;
+    // fermeture (corruption d'état hôte). VueSure (R-08,
+    // journal 36) : la ListCollectionView native hachait
+    // l'item hostile retiré pendant Refresh (carte de
+    // hachage activée par le premier item bénin restant) et
+    // levait avant le Reset — VueSure ne hache jamais.
+    private readonly CollectionView _vueDediee;
     // Vue dédiée à rafraîchir à la prochaine ouverture
     // (rafraîchissement différé liste fermée, VAL-08).
     private bool _vueSale;
@@ -1435,7 +1439,7 @@ public class ComboBoxCustom : Control
         // une fois ; la ListBox interne la reçoit en code dans
         // OnApplyTemplate (le template XAML ne lie plus
         // ItemsSource directement à la source hôte).
-        _vueDediee = new ListCollectionView(_itemsCache);
+        _vueDediee = SelectionSelectorGarde.CreerVueSure(_itemsCache);
 
         // Abonnement INCC lié à l'arbre (2026-12-05, fuite
         // prouvée) : l'abonnement direct à la collection
@@ -2670,9 +2674,8 @@ public class ComboBoxCustom : Control
         // l'ouverture levait ArgumentOutOfRange dans
         // VirtualizingStackPanel.InsertContainer. Le Refresh
         // synchrone au remplacement de source coûte quelques
-        // ms (InternalList = le cache quand aucun filtre/tri
-        // ne force une copie, sources WPF
-        // ListCollectionView.RefreshOverride) et ne génère
+        // ms (VueSure reconstruit son instantané du cache,
+        // R-08) et ne génère
         // aucun conteneur liste fermée : la liste interne vit
         // dans un Popup fermé, jamais mesurée
         // (Popup.MeasureOverride rend zéro, PopupRoot n'existe
@@ -3963,9 +3966,8 @@ public class ComboBoxCustom : Control
         if (index >= _itemsCache.Count) return;
 
         // Vue sans mise en forme (re-vérification INCC faible) :
-        // sans filtre, tri ni groupe, ListCollectionView sert
-        // directement la liste source (UsesLocalArray faux,
-        // sources WPF) — l'ordre de la vue est celui du cache
+        // sans filtre, tri ni groupe, VueSure sert son
+        // instantané dans l'ordre du cache — l'ordre de la vue est celui du cache
         // et la position visée est l'index du cache. Les deux
         // balayages d'occurrences ci-dessous coûtaient O(n)
         // par synchronisation, soit O(n²) sur un chargement
@@ -3978,7 +3980,6 @@ public class ComboBoxCustom : Control
             && _vueDediee.Filter == null
             && _vueDediee.SortDescriptions.Count == 0
             && _vueDediee.GroupDescriptions.Count == 0
-            && _vueDediee.CustomSort == null
             && _listBox.Items.Count == _itemsCache.Count
             && BornesSecurite.EgalSur(_itemsCache[index], item))
         {

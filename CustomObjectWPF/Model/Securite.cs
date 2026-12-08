@@ -981,6 +981,27 @@ internal static class SelectionSelectorGarde
 
     private static readonly ConditionalWeakTable<Selector, VueSure> VuesSures = new();
 
+    /// <summary>
+    /// Vue sûre dédiée sur une ListeSure interne (ComboBox,
+    /// R-08, journal 36) : la ListCollectionView native
+    /// hache les items (PrepareLocalArray construit sa
+    /// carte de hachage dès que le premier item a un
+    /// GetHashCode fiable ; InternalIndexOf/AdjustCurrency
+    /// hachent ensuite l'item cherché) — après retrait de
+    /// l'item hostile sélectionné dropdown ouvert, le
+    /// premier item devient bénin, la carte s'active et
+    /// Refresh lève InvalidOperationException dans
+    /// l'ajustement de devise, avant le Reset : la
+    /// réparation post-Refresh et la résolution du
+    /// ComboBox n'étaient jamais atteintes (sélection
+    /// périmée des deux côtés, journal 36). VueSure ne
+    /// hache jamais (IndexSure : référence d'abord, Equals
+    /// gardé élément-d'abord) et restaure la devise sans
+    /// IndexOf natif : le Refresh aboutit, le Reset passe
+    /// par la réconciliation gardée.
+    /// </summary>
+    internal static CollectionView CreerVueSure(ListeSure liste) => new VueSure(liste);
+
     // Vue consommateur (ICollectionView groupée/triée/
     // filtrée) : préservée telle quelle (groupement et
     // mise en forme consommateur intacts), devise
