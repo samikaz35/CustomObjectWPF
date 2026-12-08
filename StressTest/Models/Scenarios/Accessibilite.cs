@@ -1805,6 +1805,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
                 ?.GetValue(null);
             ctx.Journal($"DIAG-UIA11 choix : total={LireChamp("DiagChoixTotal")} baseDefaut={LireChamp("DiagChoixBaseDefaut")} substitue={LireChamp("DiagChoixSubstitue")} preApplyDefaut={LireChamp("DiagPreApplyDefaut")} dernier=[{LireChamp("DiagDernierChoix")}]");
             ctx.Journal($"DIAG-UIA11 hostile : choix=[{LireChamp("DiagChoixHostile")}] mesure=[{LireChamp("DiagMesureHostile")}]");
+            ctx.Journal($"DIAG-UIA11 defaut : ceinture=[{LireChamp("DiagCeintureDernier")}] mesureDefaut={LireChamp("DiagMesureDefaut")} dernier=[{LireChamp("DiagMesureDefautDernier")}]");
         }
         catch (Exception exChoix) { ctx.Journal($"DIAG-UIA11 choix illisible : {exChoix.GetType().Name}"); }
         }
@@ -2003,6 +2004,12 @@ public sealed class UiaListesEtOnglets : ScenarioBase
                 for (int iG = nbG - 1; iG >= 0; iG--) pileG.Push(VisualTreeHelper.GetChild(noeudG, iG));
             }
             ctx.Journal($"DIAG-UIA11-G2 : groupesVisuels={groupesVisuels} groupesVue={listeGroupee.Items.Groups?.Count} descriptions={listeGroupee.Items.GroupDescriptions?.Count}");
+            var typeVue = typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
+                .GetType("CustomObjectWPF.Model.SelectionSelectorGarde+VueSure");
+            object? etatGroupes = typeVue?
+                .GetField("DiagGroupes", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                ?.GetValue(null);
+            ctx.Journal($"DIAG-UIA11-G3 : etat=[{etatGroupes}]");
         }
         catch (Exception exG) { ctx.Journal($"DIAG-UIA11-G illisible : {exG.GetType().Name}"); }
         ctx.Verifier(enfantsGroupes.Count >= 2,

@@ -948,6 +948,11 @@ internal static class SelectionSelectorGarde
         // CollectionViewGroupRoot.AddToSubgroups).
         public override bool CanGroup => true;
 
+        // Journal-seulement (journal 70) : dernier état
+        // de reconstruction des groupes, lu par
+        // réflexion par les scénarios (DIAG-UIA11-G3).
+        internal static string DiagGroupes = "aucun";
+
         private readonly ObservableCollection<object> _groupes = new();
         private ReadOnlyObservableCollection<object>? _groupesLecture;
         private bool _groupementActif;
@@ -1044,6 +1049,9 @@ internal static class SelectionSelectorGarde
             }
             AssainirDescriptionsGroupe(descriptions);
             List<object> construits = ConstruireGroupes(_instantane, 0, descriptions);
+            DiagGroupes = "descriptions=" + descriptions.Count
+                + " instantane=" + _instantane.Count
+                + " construits=" + construits.Count;
             _groupes.Clear();
             foreach (object groupe in construits) _groupes.Add(groupe);
             PoserGroupementActif(true);
@@ -1169,7 +1177,12 @@ internal static class SelectionSelectorGarde
             // avant le Reset : le générateur lit Groups
             // pendant la réparation des conteneurs.
             try { ReconstruireGroupes(); }
-            catch { /* Groupement au mieux : la vue plate reste servie. */ }
+            catch (Exception exGroupes)
+            {
+                // Journal 70 : groupesVue=0 sans cause —
+                // nommer l'exception (journal-seulement).
+                DiagGroupes = "exception=" + exGroupes.GetType().Name;
+            }
             if (Count == 0 || avantPremier)
                 MoveCurrentToPosition(-1);
             else if (apresDernier)

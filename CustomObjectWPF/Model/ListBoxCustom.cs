@@ -4893,6 +4893,8 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             && !_ceintureTemplateEnCours)
         {
             DiagPreApplyDefaut++;
+            DiagCeintureDernier = "contenu=" + (Content?.GetType().Name ?? "null")
+                + " selecteur=" + (ContentTemplateSelector?.GetType().Name ?? "null");
             _ceintureTemplateEnCours = true;
             try
             {
@@ -5095,6 +5097,9 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     private DataTemplate? TemplateCourant()
         => ProprieteTemplate != null ? GetValue(ProprieteTemplate) as DataTemplate : null;
     internal static string DiagMesureHostile = "aucun";
+    internal static string DiagCeintureDernier = "aucun";
+    internal static int DiagMesureDefaut;
+    internal static string DiagMesureDefautDernier = "aucun";
     private bool _ceintureTemplateEnCours;
 
     /// <inheritdoc/>
@@ -5122,8 +5127,24 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                 + " templateAvant=" + (TemplateCourant()?.GetType().Name ?? "null")
                 + " contenu=" + Content.GetType().Name;
         }
-        if (Content == null || Content is FrameworkElement || Content is FrameworkContentElement)
+        if (Content is FrameworkElement || Content is FrameworkContentElement)
             return choisi!;
+        if (Content == null)
+        {
+            // Contenu null : la base rend aussi le
+            // DefaultTemplate (DefaultSelector retombe
+            // dessus) — substitué comme les autres cas
+            // (journal 70 : 114 poses Template=
+            // DefaultTemplate venaient de ce retour
+            // anticipé non compté).
+            if (choisi != null && EstTemplateDefautNatif(choisi))
+            {
+                DiagChoixBaseDefaut++;
+                DiagChoixSubstitue++;
+                return ChoisirRepliTemplate();
+            }
+            return choisi!;
+        }
         if (choisi == null || EstTemplateDefautNatif(choisi))
         {
             if (choisi != null) DiagChoixBaseDefaut++;
@@ -5189,6 +5210,16 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                 + " enfants=" + VisualTreeHelper.GetChildrenCount(this)
                 + " selecteur=" + (ContentTemplateSelector?.GetType().Name ?? "null")
                 + " contenu=" + Content.GetType().Name;
+        }
+        {
+            DataTemplate? templateMesure = TemplateCourant();
+            if (templateMesure != null && EstTemplateDefautNatif(templateMesure))
+            {
+                DiagMesureDefaut++;
+                DiagMesureDefautDernier = "contenu=" + (Content?.GetType().Name ?? "null")
+                    + " enfants=" + VisualTreeHelper.GetChildrenCount(this)
+                    + " selecteur=" + (ContentTemplateSelector?.GetType().Name ?? "null");
+            }
         }
         AssurerRepliSiFenetreNull();
         try

@@ -1462,6 +1462,8 @@ public class ComboBoxCustom : Control
         // collection → contrôle). Désabonnement au Unloaded,
         // réabonnement + resynchronisation du cache au Loaded
         // (la collection a pu changer hors arbre).
+        AddHandler(AccessKeyManager.AccessKeyPressedEvent,
+            new AccessKeyPressedEventHandler(SurAccessKeyPressedChamp), true);
         Loaded += OnLoadedReabonnerCollection;
         Unloaded += OnUnloadedDesabonnerCollection;
         // Mnemonic du champ : porté par l'AccessText
@@ -3733,6 +3735,45 @@ public class ComboBoxCustom : Control
     // hors arbre, la portée PresentationSource filtre de
     // toute façon, le désenregistrement au Unloaded garde
     // la table propre.
+    // VAL-07 (journal 70) : lire TextBlock.Text sur
+    // l'AccessText d'affichage levait (NRE) — le DP
+    // Text de l'AccessText est distinct de
+    // TextBlock.TextProperty et les inlines construites
+    // par l'AccessText ne resynchronisent pas la
+    // lecture TextBlock.Text. Après chaque pose
+    // AccessText.Text (enregistrement du mnemonic
+    // fait), on repose la valeur sans marqueur dans
+    // TextBlock.TextProperty : les inlines redeviennent
+    // un Run simple (le souligné Alt du natif est
+    // perdu, compromis nommé) et toute lecture
+    // TextBlock.Text rend le texte affiché.
+    private void SynchroniserTexteBloc()
+    {
+        if (_displayText == null) return;
+        try
+        {
+            _displayText.SetValue(Controls.TextBlock.TextProperty,
+                TexteSansMarqueurAcces(_displayText.Text));
+        }
+        catch { /* Lecture au mieux : l'affichage AccessText reste. */ }
+    }
+
+    // AK-01 (journal 70) : l'AccessText d'affichage vit
+    // dans le contenu du bouton du champ ; le handler
+    // AccessKeyPressed de ButtonBase (plus proche dans
+    // le bubbling) pose Target=bouton et Handled, le
+    // clic ouvrait la liste au lieu de focaliser le
+    // champ. Le natif met la boîte de sélection HORS du
+    // ToggleButton (frère dans la grille) : aucun
+    // handler bouton ne réclame la cible. Ici, handler
+    // handledEventsToo qui reprend la cible pour le
+    // ComboBox quand la source est notre AccessText.
+    private void SurAccessKeyPressedChamp(object sender, AccessKeyPressedEventArgs e)
+    {
+        if (ReferenceEquals(e.OriginalSource, _displayText))
+            e.Target = this;
+    }
+
     /// <inheritdoc/>
     protected override void OnAccessKey(AccessKeyEventArgs e)
     {
@@ -3774,6 +3815,7 @@ public class ComboBoxCustom : Control
             // identique).
             _displayText.Text = (Placeholder ?? string.Empty).Replace("_", "__");
             _displayText.Foreground = PlaceholderColor;
+            SynchroniserTexteBloc();
         }
         else if (IsEditable)
         {
@@ -3782,6 +3824,7 @@ public class ComboBoxCustom : Control
             // native : la boîte de sélection est masquée).
             _displayText.Text = TexteSansMarqueurAcces(texteChoisi);
             _displayText.Foreground = Foreground;
+            SynchroniserTexteBloc();
         }
         else
         {
@@ -3791,6 +3834,7 @@ public class ComboBoxCustom : Control
             // boîte de sélection native.
             _displayText.Text = texteChoisi ?? string.Empty;
             _displayText.Foreground = Foreground;
+            SynchroniserTexteBloc();
         }
         // En mode éditable, le champ de frappe suit la sélection — sauf
         // pendant que l'utilisateur tape (IsFocused) : on n'écraserait
