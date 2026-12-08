@@ -1918,6 +1918,43 @@ public sealed class FuzzSequencesListes : ScenarioBase
         var sourceR = new ObservableCollection<object> { "a", hostileR, "b" };
         var listeR = new ListBoxCustom { Width = 300, Height = 150 };
         ctx.Zone.Children.Add(listeR);
+        // Piège instrumenté R-01/R-04 (2026-12-07, journal 29
+        // refusé) : journalise l'état de sélection à chaque
+        // micro-pas pour nommer le maillon (devise, conteneur
+        // recyclé, pose avalée) sans toucher aux assertions.
+        string TagR(object? o)
+        {
+            if (o == null) return "null";
+            if (ReferenceEquals(o, hostileR)) return "hostileR";
+            if (o is string s) return "\"" + s + "\"";
+            return "autre:" + o.GetType().Name;
+        }
+        void DiagR(System.Windows.Controls.Primitives.Selector s, string etape)
+        {
+            try
+            {
+                string sel = s is ListBox lb
+                    ? $"SelectedItems={lb.SelectedItems.Count}[{(lb.SelectedItems.Count > 0 ? TagR(lb.SelectedItems[0]) : "-")}]"
+                    : $"SelectedItem={TagR(s.SelectedItem)}";
+                var conteneurs = new System.Text.StringBuilder();
+                for (int i = 0; i < s.Items.Count; i++)
+                {
+                    object? c = null;
+                    try { c = s.ItemContainerGenerator.ContainerFromIndex(i); } catch { /* illisible */ }
+                    conteneurs.Append(c is ListBoxItem lbi ? (lbi.IsSelected ? "S" : ".") : (c == null ? "0" : "?"));
+                }
+                ctx.Journal($"DIAG-R {etape} : index={s.SelectedIndex} {sel} devisePos={s.Items.CurrentPosition} devise={TagR(s.Items.CurrentItem)} conteneurs=[{conteneurs}]");
+            }
+            catch (Exception ex) { ctx.Journal($"DIAG-R {etape} : lecture levée {ex.GetType().Name}"); }
+        }
+        void DiagCombo(ComboBoxCustom c, string etape)
+        {
+            try
+            {
+                ctx.Journal($"DIAG-R {etape} : index={c.SelectedIndex} item={TagR(c.SelectedItem)} dropdown={c.IsDropDownOpen}");
+            }
+            catch (Exception ex) { ctx.Journal($"DIAG-R {etape} : lecture levée {ex.GetType().Name}"); }
+        }
         Op("R-01 pose source + SelectedItem hostile", () =>
         {
             listeR.ItemsSource = sourceR;
@@ -1936,9 +1973,12 @@ public sealed class FuzzSequencesListes : ScenarioBase
         Op("R-01 retrait de l'hostile sélectionné", () =>
         {
             listeR.SelectedItem = hostileR;
+            DiagR(listeR, "R-01 après re-pose hostile, avant retrait");
             sourceR.Remove(hostileR);
+            DiagR(listeR, "R-01 après retrait, avant pompe");
         });
         await ctx.PomperAsync();
+        DiagR(listeR, "R-01 après pompe");
         if (listeR.SelectedIndex != -1 || listeR.SelectedItems.Count != 0)
             fautes.Add($"R-01 : après retrait hostile index {listeR.SelectedIndex} compte {listeR.SelectedItems.Count}, attendu -1/0");
 
@@ -1974,11 +2014,19 @@ public sealed class FuzzSequencesListes : ScenarioBase
         Op("R-04 IsSelected posé sur conteneur hostile", () =>
         {
             listeR.ItemsSource = new ObservableCollection<object> { hostileR, "b" };
+            DiagR(listeR, "R-04 après pose source, avant layout");
             listeR.UpdateLayout();
+            DiagR(listeR, "R-04 après UpdateLayout");
             if (listeR.ItemContainerGenerator.ContainerFromIndex(0) is ListBoxItem c0)
+            {
+                ctx.Journal($"DIAG-R R-04 conteneur0 IsSelected avant pose = {c0.IsSelected}");
                 c0.IsSelected = true;
+            }
+            else ctx.Journal("DIAG-R R-04 conteneur0 = null (pose impossible)");
+            DiagR(listeR, "R-04 après pose IsSelected, avant pompe");
         });
         await ctx.PomperAsync();
+        DiagR(listeR, "R-04 après pompe");
         if (listeR.SelectedIndex != 0)
             fautes.Add($"R-04 : IsSelected conteneur hostile → index {listeR.SelectedIndex}, attendu 0");
         Op("R-04 IsSelected conteneur bénin (désélection hostile par Notify)", () =>
@@ -2050,6 +2098,94 @@ public sealed class FuzzSequencesListes : ScenarioBase
         await ctx.PomperAsync();
         Op("R-05 ComboBox dropdown : fermeture propre", () => comboR.IsDropDownOpen = false);
         await ctx.PomperAsync();
+
+        // Extension filet R (lot FUZZ-03, 2026-12-07) :
+        // retrait de l'item hostile sélectionné sur les
+        // chemins adjacents (ComboBox, dropdown ouvert,
+        // doublons, remplacement de source, Segmented).
+        // Sémantique décision 5 : hostile retiré = sélection
+        // effacée (continuité improuvable), jamais transférée.
+        var sourceComboR = new ObservableCollection<object> { hostileR, "Beta", "Gamma" };
+        var comboR2 = new ComboBoxCustom { Width = 300 };
+        ctx.Zone.Children.Add(comboR2);
+        Op("R-07 ComboBox : hostile sélectionné", () =>
+        {
+            comboR2.ItemsSource = sourceComboR;
+            comboR2.SelectedItem = hostileR;
+        });
+        await ctx.PomperAsync();
+        DiagCombo(comboR2, "R-07 hostile sélectionné");
+        if (comboR2.SelectedIndex != 0)
+            fautes.Add($"R-07 : ComboBox index {comboR2.SelectedIndex} après pose hostile, attendu 0");
+        Op("R-07 ComboBox : retrait de l'hostile sélectionné", () => sourceComboR.Remove(hostileR));
+        await ctx.PomperAsync();
+        DiagCombo(comboR2, "R-07 après retrait hostile");
+        if (comboR2.SelectedIndex != -1 || comboR2.SelectedItem != null)
+            fautes.Add($"R-07 : ComboBox après retrait hostile index {comboR2.SelectedIndex} item {TagR(comboR2.SelectedItem)}, attendu -1/null");
+        Op("R-08 ComboBox dropdown : hostile sélectionné, dropdown ouvert", () =>
+        {
+            sourceComboR.Insert(0, hostileR);
+            comboR2.SelectedIndex = 0;
+            comboR2.IsDropDownOpen = true;
+            comboR2.UpdateLayout();
+        });
+        await ctx.PomperAsync();
+        Op("R-08 ComboBox dropdown : retrait hostile dropdown ouvert", () => sourceComboR.Remove(hostileR));
+        await ctx.PomperAsync();
+        DiagCombo(comboR2, "R-08 après retrait dropdown ouvert");
+        if (comboR2.SelectedIndex != -1 || comboR2.SelectedItem != null)
+            fautes.Add($"R-08 : ComboBox dropdown ouvert après retrait hostile index {comboR2.SelectedIndex} item {TagR(comboR2.SelectedItem)}, attendu -1/null");
+        Op("R-08 ComboBox dropdown : fermeture", () => comboR2.IsDropDownOpen = false);
+        await ctx.PomperAsync();
+
+        var h1 = new ObjetHostile();
+        var h2 = new ObjetHostile();
+        var sourceDoublons = new ObservableCollection<object> { h1, h2, "x" };
+        var listeDoublons = new ListBoxCustom { Width = 300, Height = 120 };
+        ctx.Zone.Children.Add(listeDoublons);
+        Op("R-09 doublons hostiles : sélection du second par index", () =>
+        {
+            listeDoublons.ItemsSource = sourceDoublons;
+            listeDoublons.SelectedIndex = 1;
+        });
+        await ctx.PomperAsync();
+        if (listeDoublons.SelectedIndex != 1 || listeDoublons.SelectedItems.Count != 1
+            || !ReferenceEquals(listeDoublons.SelectedItems[0], h2))
+            fautes.Add($"R-09 : doublons index {listeDoublons.SelectedIndex} compte {listeDoublons.SelectedItems.Count}, attendu 1/h2");
+        Op("R-09 doublons hostiles : retrait du sélectionné", () => sourceDoublons.Remove(h2));
+        await ctx.PomperAsync();
+        DiagR(listeDoublons, "R-09 après retrait h2");
+        if (listeDoublons.SelectedIndex != -1 || listeDoublons.SelectedItems.Count != 0)
+            fautes.Add($"R-09 : après retrait h2 index {listeDoublons.SelectedIndex} compte {listeDoublons.SelectedItems.Count}, attendu -1/0 (h1 non sélectionné)");
+
+        Op("R-11 remplacement de source : hostile sélectionné puis nouvelle source", () =>
+        {
+            listeR.ItemsSource = new ObservableCollection<object> { hostileR, "b" };
+            listeR.SelectedItem = hostileR;
+        });
+        await ctx.PomperAsync();
+        Op("R-11 remplacement de source : nouvelle source sans l'hostile", () =>
+            listeR.ItemsSource = new ObservableCollection<object> { "n1", "n2" });
+        await ctx.PomperAsync();
+        DiagR(listeR, "R-11 après remplacement de source");
+        if (listeR.SelectedIndex != -1 || listeR.SelectedItems.Count != 0)
+            fautes.Add($"R-11 : après remplacement de source index {listeR.SelectedIndex} compte {listeR.SelectedItems.Count}, attendu -1/0 (continuité hostile improuvable)");
+
+        var sourceSeg = new ObservableCollection<object> { hostileR, "s1", "s2" };
+        var segR = new SegmentedControlCustom { Width = 300 };
+        ctx.Zone.Children.Add(segR);
+        Op("R-10 Segmented : hostile sélectionné", () =>
+        {
+            segR.ItemsSource = sourceSeg;
+            segR.SelectedIndex = 0;
+        });
+        await ctx.PomperAsync();
+        Op("R-10 Segmented : retrait de l'hostile sélectionné", () => sourceSeg.Remove(hostileR));
+        await ctx.PomperAsync();
+        ctx.Journal($"DIAG-R R-10 Segmented après retrait : index={segR.SelectedIndex} item={TagR(segR.SelectedItem)}");
+        if (segR.SelectedIndex < 0 || segR.SelectedIndex >= sourceSeg.Count
+            || !ReferenceEquals(segR.SelectedItem, sourceSeg[segR.SelectedIndex]))
+            fautes.Add($"R-10 : Segmented après retrait hostile index {segR.SelectedIndex} item {TagR(segR.SelectedItem)}, attendu index borné cohérent (contrat Segmented)");
 
         listeR = null!; listeRecyclage = null!; comboR = null!; sourceR = null!; sourceRecyclage = null!;
 
