@@ -3725,6 +3725,9 @@ public class RichTextBoxCustom : Control
     private void FinRemplacementPilote(Controls.RichTextBox boite)
     {
         RichTextBoxCustomAutomationPeer.RafraichirAdaptateurSiPerime(boite);
+        // Le document de la boîte vient d'être remplacé :
+        // les enfants promus doivent suivre (UIA-08).
+        RichTextBoxCustomAutomationPeer.InvaliderCachesEnfants(boite, this);
         if (--_remplacementPiloteProfondeur > 0) return;
         _remplacementPiloteProfondeur = 0;
         if (_uiaTexteEnAttente)
@@ -3757,6 +3760,13 @@ public class RichTextBoxCustom : Control
         // pour que FindNext continue après l'occurrence
         // formatée au lieu de la re-trouver.
         InvaliderCarteRecherche();
+        // Enfants UIA promus (liens, éléments embarqués) :
+        // le changement peut ajouter ou retirer des peers
+        // texte (remplacement de Document, collage riche,
+        // lien posé sur du texte existant) — caches
+        // réinitialisés avant la levée UIA ci-dessous pour
+        // que les clients relisent l'arbre frais (UIA-08).
+        RichTextBoxCustomAutomationPeer.InvaliderCachesEnfants(BoiteActiveUIA, this);
         if (!texteChange && _versionOccurrenceRecherche >= 0)
             _versionOccurrenceRecherche = _carteVersion;
         if (!SilentUpdate.IsSilent) TextChanged?.Invoke(this, EventArgs.Empty);
@@ -12443,6 +12453,42 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         catch
         {
             // Repli : adaptateur périmé conservé (parité base).
+        }
+    }
+
+    // Caches d'enfants UIA périmés après un changement de
+    // document (UIA-08) : AutomationPeer.GetChildren sert
+    // son cache tant que ResetChildrenCache n'est pas
+    // appelé, et un remplacement de Document ne change
+    // aucun enfant visuel du contrôle — rien n'invalidait
+    // donc le cache du peer externe ni celui du peer de
+    // la boîte, et les enfants promus (liens) restaient
+    // ceux de l'ancien document. Le peer natif expose ses
+    // enfants texte depuis le TextContainer courant
+    // (RichTextBoxAutomationPeer.cs:69-73), mais la
+    // promotion de ce peer lit le cache du peer de boîte
+    // via GetChildren : les deux caches sont réinitialisés
+    // à chaque changement de texte/document, boîte
+    // d'abord (la recomputation externe lit ensuite les
+    // enfants frais de la boîte). FromElement : aucun
+    // peer créé pour un contrôle qu'aucun client n'a
+    // visité.
+    internal static void InvaliderCachesEnfants(
+        Controls.RichTextBox? boite, RichTextBoxCustom? controle)
+    {
+        try
+        {
+            if (boite != null)
+                UIElementAutomationPeer.FromElement(boite)?.ResetChildrenCache();
+            if (controle != null
+                && UIElementAutomationPeer.FromElement(controle)
+                    is RichTextBoxCustomAutomationPeer peer)
+                peer.ResetChildrenCache();
+        }
+        catch
+        {
+            // Repli : caches conservés ; la prochaine
+            // invalidation visuelle les rafraîchira.
         }
     }
 

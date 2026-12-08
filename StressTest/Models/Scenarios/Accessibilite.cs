@@ -637,6 +637,41 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         rtb.Document = docLien;
         await ctx.PomperAsync();
         var enfantsRtb = peerRtb.GetChildren();
+        // Diag UIA-08 (journal seulement, assertions
+        // inchangées) : nommer les enfants promus, puis
+        // distinguer cache périmé (le lien paraît après
+        // ResetChildrenCache) de promotion vide (absent
+        // même après reset). Témoin natif : même séquence
+        // sur un RichTextBox de base, sans reset manuel.
+        ctx.Journal("UIA-08 diag enfants promus : "
+            + (enfantsRtb == null ? "null"
+                : string.Join(", ", enfantsRtb.Select(e =>
+                    $"{e.GetAutomationControlType()}/{e.GetClassName()}"))));
+        peerRtb.ResetChildrenCache();
+        var enfantsApresReset = peerRtb.GetChildren();
+        ctx.Journal("UIA-08 diag après ResetChildrenCache : lien "
+            + (enfantsApresReset != null
+                && enfantsApresReset.Any(e => e.GetAutomationControlType() == AutomationControlType.Hyperlink)
+                ? "présent" : "absent"));
+        var natif = new System.Windows.Controls.RichTextBox { Width = 400, Height = 120 };
+        natif.Document = new FlowDocument(new Paragraph(new Run("sans lien")));
+        ctx.Zone.Children.Add(natif);
+        await ctx.PomperAsync();
+        var peerNatif = UiaAide.PeerDe(natif);
+        var enfantsNatifAvant = peerNatif.GetChildren();
+        var docNatif = new FlowDocument();
+        var paraNatif = new Paragraph();
+        paraNatif.Inlines.Add(new Hyperlink(new Run("lien natif"))
+            { NavigateUri = new System.Uri("https://example.net") });
+        docNatif.Blocks.Add(paraNatif);
+        natif.Document = docNatif;
+        await ctx.PomperAsync();
+        var enfantsNatifApres = peerNatif.GetChildren();
+        ctx.Journal("UIA-08 diag témoin natif : lien avant="
+            + (enfantsNatifAvant != null && enfantsNatifAvant.Any(e => e.GetAutomationControlType() == AutomationControlType.Hyperlink))
+            + " après=" + (enfantsNatifApres != null && enfantsNatifApres.Any(e => e.GetAutomationControlType() == AutomationControlType.Hyperlink)));
+        ctx.Zone.Children.Remove(natif);
+        await ctx.PomperAsync();
         ctx.Verifier(enfantsRtb != null
             && enfantsRtb.All(e => e.GetClassName() != "RichTextBox"),
             "RichTextBox : un RichTextBox interne paraît comme enfant UIA (Document imbriqué)");
