@@ -4311,7 +4311,17 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
                 RelativeSource = new RelativeSource(
                     RelativeSourceMode.FindAncestor, typeof(ContentPresenter), 1)
             });
-        presentateur.SetBinding(ContentPresenter.ContentProperty, new Binding());
+        // Content par l'ancêtre présentateur, jamais par
+        // Binding() sur l'item : activer un binding sur
+        // un item énumérable hostile fait créer une
+        // EnumerableCollectionView (énumération) par le
+        // moteur pendant InstantiateTree (journal 60).
+        presentateur.SetBinding(ContentPresenter.ContentProperty,
+            new Binding("Content")
+            {
+                RelativeSource = new RelativeSource(
+                    RelativeSourceMode.FindAncestor, typeof(ContentPresenter), 1)
+            });
         presentateur.SetValue(ContentPresenter.ContentTemplateProperty, templateConsommateur);
         var enveloppe = new DataTemplate { VisualTree = presentateur };
         enveloppe.Seal();
@@ -4488,7 +4498,14 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
     {
         var texte = new FrameworkElementFactory(acces ? typeof(AccessText) : typeof(TextBlock));
         var liaison = new MultiBinding { Converter = new TexteAfficheGardeConverter() };
-        liaison.Bindings.Add(new Binding());
+        // Item par Content de l'ancêtre présentateur :
+        // Binding() activerait le binding sur l'item
+        // lui-même (énumération hostile, journal 60).
+        liaison.Bindings.Add(new Binding("Content")
+        {
+            RelativeSource = new RelativeSource(
+                RelativeSourceMode.FindAncestor, typeof(ContentPresenter), 1)
+        });
         if (chemin)
         {
             liaison.Bindings.Add(new Binding("DisplayMemberPath")
@@ -4557,6 +4574,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         SelecteurTexteAfficheGarde.CreerTemplate(acces: true, chemin: false);
 
     private bool _repliEnCours;
+    private bool _rechoixEnCours;
     // Repli par contenu (R-07) : le repli ne doit pas
     // coller au présentateur — un conteneur recyclé vers
     // un contenu sain (ou un DataContext redevenu sain)
@@ -4574,7 +4592,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             || e.Property == ContentTemplateSelectorProperty
             || e.Property == DataContextProperty)
         {
-            if (_restaurationEnCours || _repliEnCours)
+            if (_restaurationEnCours || _repliEnCours || _rechoixEnCours)
             {
                 // Pose interne (restauration ou repli) :
                 // l'appelant applique le template.
@@ -4609,24 +4627,56 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                 Replier();
                 return;
             }
-            // AK-01 : forcer ApplyTemplate pendant
-            // l'instanciation du template figeait le choix
-            // AccessText/TextBlock avant la pose
-            // RecognizesAccessKey (SelecteurTexteAfficheGarde
-            // lit la propriété à la création de l'enfant,
-            // aucun callback de re-choix). Avant le
-            // chargement, l'enfant naît à la première mesure
-            // (poses terminées) et le filet MeasureOverride
-            // garde la protection VAL-62.
-            if (IsLoaded)
+            // VAL-62 (journal 60) : ApplyTemplateContent
+            // (instanciation + activation des bindings du
+            // template consommateur) court dans
+            // FrameworkElement.ApplyTemplate AVANT
+            // OnApplyTemplate et MeasureOverride — ni le
+            // filet MeasureOverride ni l'override
+            // OnApplyTemplate ne voient l'exception quand
+            // le présentateur naît non chargé pendant une
+            // passe de layout. Forcer l'application ici,
+            // sous garde, quel que soit IsLoaded : le
+            // choix AccessText/TextBlock figé trop tôt
+            // (AK-01) est corrigé par le re-choix sur
+            // changement de RecognizesAccessKey ci-dessous.
+            try
             {
+                ApplyTemplate();
+            }
+            catch
+            {
+                Replier();
+            }
+        }
+        else if (e.Property == RecognizesAccessKeyProperty)
+        {
+            base.OnPropertyChanged(e);
+            // Re-choix AK-01 : le template a pu être
+            // appliqué (forcé ci-dessus) avant la
+            // résolution de RecognizesAccessKey ; si un
+            // enfant de sélecteur existe déjà, basculer le
+            // sélecteur pour re-choisir AccessText/TextBlock
+            // avec la valeur résolue.
+            if (!_repliEnCours && !_rechoixEnCours
+                && ContentTemplate == null && ContentTemplateSelector != null
+                && VisualTreeHelper.GetChildrenCount(this) > 0)
+            {
+                DataTemplateSelector selecteur = ContentTemplateSelector;
+                _rechoixEnCours = true;
                 try
                 {
+                    SetCurrentValue(ContentTemplateSelectorProperty, null);
+                    SetCurrentValue(ContentTemplateSelectorProperty, selecteur);
                     ApplyTemplate();
                 }
                 catch
                 {
                     Replier();
+                }
+                finally
+                {
+                    _rechoixEnCours = false;
                 }
             }
         }

@@ -699,8 +699,17 @@ internal static class SelectionSelectorGarde
         typeof(Selector).GetProperty("SelectionChange", BindingFlags.NonPublic | BindingFlags.Instance);
     private static readonly FieldInfo? ChampValeurs =
         typeof(DependencyObject).GetField("_effectiveValues", BindingFlags.NonPublic | BindingFlags.Instance);
-    private static readonly PropertyInfo? PropIndexGlobal =
-        typeof(DependencyProperty).GetProperty("GlobalIndex", BindingFlags.NonPublic | BindingFlags.Instance);
+    // GlobalIndex est une propriété PUBLIQUE de
+    // DependencyProperty (sources WPF) : la sonde
+    // NonPublic historique rendait null, EcrireEntree
+    // échouait toujours et PoserIndex retombait sur
+    // SetCurrentValue — qui ne colle pas sur une
+    // entrée différée native (journal 60 :
+    // poserIndex(2) par SetCurrentValue, relu=-1 ;
+    // les poses sur entrée concrète/absente collent,
+    // relu=0). L'écriture d'entrée ci-dessous
+    // matérialise l'entier et efface le flag différé.
+    private static int IndexGlobal(DependencyProperty dp) => dp.GlobalIndex;
     private static readonly MethodInfo? MethodeNotify = TrouverMethodeNotify();
     // R-01/R-03/R-04 (re-vérification adverse 2026-12-07) :
     // _clearingContainer (parité NotifyIsSelectedChanged),
@@ -1348,7 +1357,7 @@ internal static class SelectionSelectorGarde
         try
         {
             string entree = "absente";
-            int? global = PropIndexGlobal?.GetValue(Selector.SelectedIndexProperty) as int?;
+            int? global = IndexGlobal(Selector.SelectedIndexProperty);
             if (ChampValeurs?.GetValue(s) is Array entrees && global.HasValue)
             {
                 foreach (object? e in entrees)
@@ -1362,7 +1371,7 @@ internal static class SelectionSelectorGarde
                         BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(e);
                     object? baseValeur = typeE.GetField("_baseValue",
                         BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(e);
-                    object? source = typeE.GetField("_valueSource",
+                    object? source = typeE.GetField("_source",
                         BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(e);
                     object? differe = typeE.GetProperty("IsDeferredReference",
                         BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)?.GetValue(e);
@@ -2715,7 +2724,7 @@ internal static class SelectionSelectorGarde
         try
         {
             if (ChampValeurs?.GetValue(cible) is not Array entrees) return false;
-            if (PropIndexGlobal?.GetValue(dp) is not int global) return false;
+            int global = IndexGlobal(dp);
             for (int i = 0; i < entrees.Length; i++)
             {
                 object? entree = entrees.GetValue(i);
@@ -2742,13 +2751,15 @@ internal static class SelectionSelectorGarde
                 {
                     champValeur.SetValue(entree, valeur);
                 }
-                FieldInfo? champBase = type.GetField("_baseValue",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-                champBase?.SetValue(entree, valeur);
-                FieldInfo? champDiffere = type.GetField("_isDeferredReference",
-                    BindingFlags.NonPublic | BindingFlags.Instance);
-                if (champDiffere != null && champDiffere.FieldType == typeof(bool))
-                    champDiffere.SetValue(entree, false);
+                // Flag différé : propriété IsDeferredReference
+                // de l'entrée (FullValueSource.IsDeferredReference,
+                // sources EffectiveValueEntry) — sans cet
+                // effacement, GetValue résout la référence
+                // différée au lieu de l'entier écrit.
+                PropertyInfo? propDiffere = type.GetProperty("IsDeferredReference",
+                    BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+                if (propDiffere != null && propDiffere.CanWrite)
+                    propDiffere.SetValue(entree, false);
                 entrees.SetValue(entree, i);
                 return true;
             }
@@ -2782,7 +2793,7 @@ internal static class SelectionSelectorGarde
         try
         {
             if (ChampValeurs?.GetValue(s) is not Array entrees) return false;
-            if (PropIndexGlobal?.GetValue(dp) is not int global) return false;
+            int global = IndexGlobal(dp);
             for (int i = 0; i < entrees.Length; i++)
             {
                 object? entree = entrees.GetValue(i);
@@ -2795,10 +2806,21 @@ internal static class SelectionSelectorGarde
                 try { indexEntree = Convert.ToInt32(champIndex.GetValue(entree)); }
                 catch { continue; }
                 if (indexEntree != global) continue;
+                // Entrée différée : non concrète (la
+                // matérialisation doit écrire l'entier).
+                object? differe = type.GetProperty("IsDeferredReference",
+                    BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)?.GetValue(entree);
+                if (differe is true) return false;
                 FieldInfo? champValeur = type.GetField("_value",
                     BindingFlags.NonPublic | BindingFlags.Instance);
                 object? brut = champValeur?.GetValue(entree);
                 if (brut is int entier) { valeur = entier; return true; }
+                if (brut != null && brut.GetType().Name == "ModifiedValue")
+                {
+                    object? coerced = brut.GetType().GetProperty("CoercedValue",
+                        BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)?.GetValue(brut);
+                    if (coerced is int entierCoerce) { valeur = entierCoerce; return true; }
+                }
                 return false;
             }
             return false;
