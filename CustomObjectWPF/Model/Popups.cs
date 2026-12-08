@@ -108,6 +108,16 @@ internal sealed class PopupFollowHelper
     // une ; sous layout répété, la file grossissait sans
     // borne alors que la revérification relit l'état courant).
     private bool _reverificationPlanifiee;
+    // Chaîne de revérification bornée (DPI-01) : la
+    // complétion native du repositionnement peut arriver
+    // après la revérification unique ; le propriétaire
+    // immobile, plus aucune correction ne partait et le
+    // résidu restait figé. La chaîne revérifie à
+    // Background jusqu'à convergence, bornée à 12
+    // itérations par déplacement (réarmée à chaque
+    // déplacement/redimensionnement).
+    private int _chaineRestante;
+    private bool _correctionEnAttente;
     // Garde anti-boucle dure (gel L5F-04 round 3) : le suivi
     // écrit des offsets depuis LayoutUpdated, qui part après
     // CHAQUE passe de layout du Dispatcher (UIElement.cs:344,
@@ -198,6 +208,8 @@ internal sealed class PopupFollowHelper
         _derniereTaille = new Size(_owner.ActualWidth, _owner.ActualHeight);
         _ecartCapture = false;
         _correctionPosee = false;
+        _chaineRestante = 0;
+        _correctionEnAttente = false;
         _actionsFenetre = 0;
         _fenetreDebutMs = 0;
         _suiviGele = false;
@@ -226,6 +238,8 @@ internal sealed class PopupFollowHelper
         if (!_suiviActif) return false;
         _suiviActif = false;
         _correctionPosee = false;
+        _chaineRestante = 0;
+        _correctionEnAttente = false;
         _suiviGele = false;
         _owner.LayoutUpdated -= SuivreCible;
         return true;
@@ -298,7 +312,11 @@ internal sealed class PopupFollowHelper
             BornesSecurite.EcartDip(ecartPx.Y, versAppareil.M22));
     }
 
-    private void CorrigerPosition(Popup popup, Point positionProprietaire)
+    // Vrai = chaîne à arrêter (convergé, erreur non finie,
+    // suivi gelé, repli nudge appliqué) ; faux = correction
+    // en attente de complétion native (correction écrite
+    // ou popup pas encore bougé, anti-dérive conservée).
+    private bool CorrigerPosition(Popup popup, Point positionProprietaire)
     {
         if (_ecartCapture && popup.Child is FrameworkElement contenu
             && PresentationSource.FromVisual(contenu) is PresentationSource source)
@@ -318,11 +336,11 @@ internal sealed class PopupFollowHelper
             // HorizontalOffset/VerticalOffset en NaN pour
             // toujours (chaque correction ajoutait du NaN, le
             // Popup ne se repositionnait plus jamais).
-            if (!double.IsFinite(erreur.X) || !double.IsFinite(erreur.Y)) return;
-            if (Math.Abs(erreur.X) < 0.5 && Math.Abs(erreur.Y) < 0.5)
+            if (!double.IsFinite(erreur.X) || !double.IsFinite(erreur.Y)) return true;
+            if (BornesSecurite.ConvergencePopup(erreur.X, erreur.Y))
             {
                 _correctionPosee = false;
-                return;
+                return true;
             }
             // Même attendu et même réel qu'à la correction
             // précédente : le Popup n'a pas bougé (coincé par
@@ -331,7 +349,7 @@ internal sealed class PopupFollowHelper
             // On attend que le propriétaire ou le Popup bouge.
             if (_correctionPosee
                 && attendu == _dernierAttendu && reel == _dernierReel)
-                return;
+                return false;
             // CompositionTarget peut être null sur une source en
             // cours de déconnexion (fenêtre qui se ferme pendant
             // un LayoutUpdated) : repli échelle 1 plutôt qu'une
@@ -344,9 +362,11 @@ internal sealed class PopupFollowHelper
             if (!double.IsFinite(echelleY) || echelleY <= 0) echelleY = 1;
             if (!ActionAutorisee(positionProprietaire,
                     new Size(_owner.ActualWidth, _owner.ActualHeight)))
-                return;
-            double nouvelX = popup.HorizontalOffset + erreur.X / echelleX;
-            double nouvelY = popup.VerticalOffset + erreur.Y / echelleY;
+                return true;
+            double nouvelX = popup.HorizontalOffset
+                + BornesSecurite.CorrectionPopupDip(erreur.X, echelleX);
+            double nouvelY = popup.VerticalOffset
+                + BornesSecurite.CorrectionPopupDip(erreur.Y, echelleY);
             if (Math.Abs(nouvelX - popup.HorizontalOffset) > 1e-9)
                 popup.HorizontalOffset = nouvelX;
             if (Math.Abs(nouvelY - popup.VerticalOffset) > 1e-9)
@@ -354,14 +374,41 @@ internal sealed class PopupFollowHelper
             _dernierAttendu = attendu;
             _dernierReel = reel;
             _correctionPosee = true;
-            return;
+            return false;
         }
         if (!ActionAutorisee(positionProprietaire,
                 new Size(_owner.ActualWidth, _owner.ActualHeight)))
-            return;
+            return true;
         double decalage = popup.HorizontalOffset;
         popup.HorizontalOffset = decalage + 1;
         popup.HorizontalOffset = decalage;
+        return true;
+    }
+
+    // Chaîne de revérification Background coalescée et
+    // bornée (DPI-01) : revérifie jusqu'à convergence ;
+    // chaque itération relit l'état courant.
+    private void PlanifierReverification()
+    {
+        if (_reverificationPlanifiee || _chaineRestante <= 0) return;
+        _reverificationPlanifiee = true;
+        _owner.Dispatcher.BeginInvoke(
+            System.Windows.Threading.DispatcherPriority.Background,
+            new Action(() =>
+            {
+                _reverificationPlanifiee = false;
+                _chaineRestante--;
+                Popup? p = _getPopup?.Invoke();
+                if (p == null || !p.IsOpen || !_suiviActif)
+                {
+                    _correctionEnAttente = false;
+                    return;
+                }
+                if (PresentationSource.FromVisual(_owner) == null) return;
+                bool termine = CorrigerPosition(p, _owner.PointToScreen(new Point(0, 0)));
+                _correctionEnAttente = !termine;
+                if (!termine) PlanifierReverification();
+            }));
     }
 
     private void SuivreCible(object? sender, EventArgs e)
@@ -385,6 +432,9 @@ internal sealed class PopupFollowHelper
         {
             _dernierePosition = position;
             _derniereTaille = taille;
+            // Déplacement : la chaîne de revérification est
+            // réarmée (DPI-01).
+            _chaineRestante = 12;
             if (tailleChangee)
             {
                 // Taille changée (audit v59, équipe A) : l'écart
@@ -418,29 +468,31 @@ internal sealed class PopupFollowHelper
                                 source3);
                             _ecartCapture = true;
                         }
-                        CorrigerPosition(p3, _owner.PointToScreen(new Point(0, 0)));
+                        bool termine3 = CorrigerPosition(p3, _owner.PointToScreen(new Point(0, 0)));
+                        _correctionEnAttente = !termine3;
+                        if (!termine3) PlanifierReverification();
                     }));
                 return;
             }
-            CorrigerPosition(popup, position);
+            bool termine = CorrigerPosition(popup, position);
+            _correctionEnAttente = !termine;
             // Le repositionnement du Popup peut n'appliquer qu'une
-            // partie du déplacement (L2A-05) et ne redéclenche pas
-            // LayoutUpdated chez le propriétaire : on revérifie
-            // l'écart au cycle suivant et on corrige le résidu.
-            // Coalescé : la revérification relit l'état courant,
-            // une seule en attente suffit.
-            if (_reverificationPlanifiee) return;
-            _reverificationPlanifiee = true;
-            _owner.Dispatcher.BeginInvoke(
-                System.Windows.Threading.DispatcherPriority.Background,
-                new Action(() =>
-                {
-                    _reverificationPlanifiee = false;
-                    Popup? p2 = _getPopup?.Invoke();
-                    if (p2 == null || !p2.IsOpen || !_suiviActif) return;
-                    if (PresentationSource.FromVisual(_owner) == null) return;
-                    CorrigerPosition(p2, _owner.PointToScreen(new Point(0, 0)));
-                }));
+            // partie du déplacement (L2A-05), sa complétion native
+            // peut arriver après une revérification unique
+            // (DPI-01) et il ne redéclenche pas LayoutUpdated chez
+            // le propriétaire : la chaîne bornée revérifie
+            // l'écart jusqu'à convergence.
+            if (!termine) PlanifierReverification();
+            return;
+        }
+        // Propriétaire immobile mais correction en attente de
+        // complétion native (DPI-01) : re-contrôler à chaque
+        // LayoutUpdated tant que la chaîne n'est pas épuisée.
+        if (_correctionEnAttente && _chaineRestante > 0)
+        {
+            bool termine = CorrigerPosition(popup, position);
+            _correctionEnAttente = !termine;
+            if (!termine) PlanifierReverification();
         }
     }
 }

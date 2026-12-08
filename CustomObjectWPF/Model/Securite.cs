@@ -335,6 +335,32 @@ internal static class BornesSecurite
     internal static double AttenduPopupPx(double positionPx, double ecartDip, double echelle)
         => positionPx + ecartDip * (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
 
+    /// <summary>
+    /// Convergence d'un popup suivi (DPI-01) : l'erreur
+    /// mesurée (pixels physiques) est finie et sous le
+    /// seuil d'un demi-pixel sur les deux axes. Logique
+    /// pure, extraite en console.
+    /// </summary>
+    internal static bool ConvergencePopup(double erreurX, double erreurY)
+        => double.IsFinite(erreurX) && double.IsFinite(erreurY)
+           && Math.Abs(erreurX) < 0.5 && Math.Abs(erreurY) < 0.5;
+
+    /// <summary>
+    /// Correction d'offset (DIP) à appliquer à un popup
+    /// suivi (DPI-01) : erreur physique convertie à
+    /// l'échelle courante, bornée à ±100 000 DIP ; erreur
+    /// ou échelle non finie : 0 (aucune écriture).
+    /// Logique pure, extraite en console.
+    /// </summary>
+    internal static double CorrectionPopupDip(double erreurPx, double echelle)
+    {
+        if (!double.IsFinite(erreurPx)) return 0;
+        double e = double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0;
+        double correction = erreurPx / e;
+        if (!double.IsFinite(correction)) return 0;
+        return Math.Clamp(correction, -100000.0, 100000.0);
+    }
+
     internal static int NombreAExpulser(int compte, int plafond)
     {
         if (plafond < 0) return 0;
