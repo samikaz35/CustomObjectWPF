@@ -670,8 +670,83 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         ctx.Journal("UIA-08 diag témoin natif : lien avant="
             + (enfantsNatifAvant != null && enfantsNatifAvant.Any(e => e.GetAutomationControlType() == AutomationControlType.Hyperlink))
             + " après=" + (enfantsNatifApres != null && enfantsNatifApres.Any(e => e.GetAutomationControlType() == AutomationControlType.Hyperlink)));
+        // Fournisseurs de plage (UIA-08, journal 76) :
+        // DocumentRange.GetChildren rend des fournisseurs
+        // ElementProxy (ProviderFromPeer → StaticWrap) ; un
+        // peer non connecté à une racine d'automatisation
+        // donne un fournisseur null (ValidateConnected,
+        // sources WPF AutomationPeer.cs) — le RichTextBox
+        // natif rend le même null tant qu'aucun client UIA
+        // n'a connecté l'arbre. Lire (int)GetPropertyValue
+        // sans garde plantait donc le scénario (Crash
+        // journal 76, ligne 684) alors que le comportement
+        // librairie est conforme. On connecte d'abord
+        // l'arbre par le chemin client réel (AutomationElement,
+        // comme la section événements plus bas), puis les
+        // lectures fournisseur sont gardées : un fournisseur
+        // null ou un type illisible donne une Anomalie
+        // nommée, jamais un Crash. Assertions inchangées.
+        string DiagFournisseurs(IRawElementProviderSimple[]? fournisseurs)
+        {
+            if (fournisseurs == null) return "tableau null";
+            var types = new List<string>();
+            foreach (IRawElementProviderSimple? f in fournisseurs)
+            {
+                if (f == null) { types.Add("null"); continue; }
+                try
+                {
+                    types.Add(f.GetPropertyValue(
+                        AutomationElementIdentifiers.ControlTypeProperty.Id) is int id
+                        ? ((ControlType)ControlType.LookupById(id)).ProgrammaticName
+                        : "type illisible");
+                }
+                catch (Exception ex) { types.Add(ex.GetType().Name); }
+            }
+            return $"{fournisseurs.Length} fournisseur(s) [{string.Join(", ", types)}]";
+        }
+        bool EstLien(IRawElementProviderSimple? f)
+        {
+            try
+            {
+                return f != null
+                    && f.GetPropertyValue(AutomationElementIdentifiers.ControlTypeProperty.Id) is int id
+                    && id == ControlType.Hyperlink.Id;
+            }
+            catch { return false; }
+        }
+        IRawElementProviderSimple FournisseurLien(ITextRangeProvider plage, string quoi)
+        {
+            IRawElementProviderSimple[]? fournisseurs = plage.GetChildren();
+            ctx.Journal($"UIA-08 diag fournisseurs {quoi} : {DiagFournisseurs(fournisseurs)}");
+            IRawElementProviderSimple? lien = fournisseurs?.FirstOrDefault(EstLien);
+            return lien ?? throw new AnomalieException(
+                $"RichTextBox {quoi} : fournisseur Hyperlink absent de DocumentRange.GetChildren "
+                + $"({DiagFournisseurs(fournisseurs)})");
+        }
+        // Parité native, journal seulement : mêmes lectures
+        // sur le témoin natif avant connexion client.
+        var texteNatifDiag = UiaAide.MotifClient<ITextProvider>(
+            peerNatif, PatternInterface.Text, "RichTextBox natif diag");
+        ctx.Journal("UIA-08 diag fournisseurs témoin natif avant connexion : "
+            + DiagFournisseurs(texteNatifDiag.DocumentRange!.GetChildren()));
+        ctx.Journal("UIA-08 diag fournisseurs avant connexion : "
+            + DiagFournisseurs(texte.DocumentRange!.GetChildren()));
         ctx.Zone.Children.Remove(natif);
         await ctx.PomperAsync();
+        // Connexion par le chemin client réel : crée la
+        // racine d'automatisation, l'arbre se connecte
+        // (parent + hwnd), les fournisseurs deviennent
+        // valides comme chez un lecteur d'écran.
+        AutomationProperties.SetAutomationId(rtb, "UIA08-RTB");
+        await ctx.PomperAsync();
+        var elementConnexion = AutomationElement.RootElement.FindFirst(
+            TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA08-RTB"));
+        ctx.Verifier(elementConnexion != null,
+            "RichTextBox : élément UIA introuvable par AutomationId (connexion client)");
+        await ctx.PomperAsync();
+        ctx.Journal("UIA-08 diag fournisseurs après connexion : "
+            + DiagFournisseurs(texte.DocumentRange!.GetChildren()));
         ctx.Verifier(enfantsRtb != null
             && enfantsRtb.All(e => e.GetClassName() != "RichTextBox"),
             "RichTextBox : un RichTextBox interne paraît comme enfant UIA (Document imbriqué)");
@@ -680,9 +755,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         var enfantsPlage = texte.DocumentRange!.GetChildren();
         ctx.Verifier(enfantsPlage != null && enfantsPlage.Length > 0,
             "RichTextBox : DocumentRange.GetChildren vide malgré un lien");
-        var fournisseurLien = enfantsPlage!.First(f =>
-            (int)f.GetPropertyValue(AutomationElementIdentifiers.ControlTypeProperty.Id)
-                == ControlType.Hyperlink.Id);
+        var fournisseurLien = FournisseurLien(texte.DocumentRange!, "lien");
         var plageLien = texte.RangeFromChild(fournisseurLien);
         ctx.Verifier(plageLien.GetText(-1).Contains("lien externe"),
             $"RichTextBox RangeFromChild(lien) : [{plageLien.GetText(-1)}] sans le texte du lien");
@@ -701,9 +774,7 @@ public sealed class UiaValeursEtDocument : ScenarioBase
         await ctx.PomperAsync();
         var texteAutre = UiaAide.MotifClient<ITextProvider>(
             UiaAide.PeerDe(autreRtb), PatternInterface.Text, "RichTextBox étranger");
-        var fournisseurEtranger = texteAutre.DocumentRange!.GetChildren()!.First(f =>
-            (int)f.GetPropertyValue(AutomationElementIdentifiers.ControlTypeProperty.Id)
-                == ControlType.Hyperlink.Id);
+        var fournisseurEtranger = FournisseurLien(texteAutre.DocumentRange!, "lien étranger");
         UiaAide.ExigerLeve<InvalidOperationException>(
             () => texte.RangeFromChild(fournisseurEtranger),
             "RichTextBox RangeFromChild(lien d'un autre document)");
@@ -799,9 +870,8 @@ public sealed class UiaValeursEtDocument : ScenarioBase
             (bool)texte.DocumentRange!.GetAttributeValue(TextPatternIdentifiers.IsReadOnlyAttribute.Id),
             "RichTextBox aperçu : attribut IsReadOnly");
         var enfantsApercu = texte.DocumentRange!.GetChildren();
-        ctx.Verifier(enfantsApercu != null && enfantsApercu.Any(f =>
-            (int)f.GetPropertyValue(AutomationElementIdentifiers.ControlTypeProperty.Id)
-                == ControlType.Hyperlink.Id),
+        ctx.Journal("UIA-08 diag fournisseurs aperçu : " + DiagFournisseurs(enfantsApercu));
+        ctx.Verifier(enfantsApercu != null && enfantsApercu.Any(EstLien),
             "RichTextBox aperçu : lien du rendu absent des enfants de la plage");
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
