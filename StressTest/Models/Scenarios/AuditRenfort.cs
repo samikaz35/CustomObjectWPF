@@ -615,8 +615,19 @@ public sealed class ValListBoxDisplayMemberPathGarde : ScenarioBase
                 string hauteur = conteneur is FrameworkElement fe ? fe.ActualHeight.ToString("0.0") : "-";
                 morceaux.Add($"[{i}:{typeItem}={(conteneur == null ? "absent" : "h=" + hauteur)}]");
             }
+            var defilement60 = ValAide.TrouverTous<ScrollViewer>(listeNue).FirstOrDefault();
+            var panneau60 = ValAide.TrouverTous<VirtualizingStackPanel>(listeNue).FirstOrDefault();
             ctx.Journal($"DIAG-VAL60 : statut={listeNue.ItemContainerGenerator.Status} "
-                + $"items={listeNue.Items.Count} {string.Join(" ", morceaux)}");
+                + $"items={listeNue.Items.Count} viewportH={defilement60?.ViewportHeight} extentH={defilement60?.ExtentHeight} "
+                + $"cache={VirtualizingStackPanel.GetCacheLength(listeNue)} unite={VirtualizingStackPanel.GetCacheLengthUnit(listeNue)} "
+                + $"enfantsPanneau={panneau60?.Children.Count} {string.Join(" ", morceaux)}");
+            await ctx.PomperAsync();
+            listeNue.UpdateLayout();
+            await ctx.PomperAsync();
+            int generes60b = 0;
+            for (int i = 0; i < listeNue.Items.Count; i++)
+                if (listeNue.ItemContainerGenerator.ContainerFromIndex(i) != null) generes60b++;
+            ctx.Journal($"DIAG-VAL60 recomptage après 2 pompes + UpdateLayout : {generes60b}/{listeNue.Items.Count} enfantsPanneau={panneau60?.Children.Count}");
         }
         catch (Exception ex) { ctx.Journal($"DIAG-VAL60 illisible: {ex.GetType().Name}"); }
         ctx.Verifier(conteneursNus == 7,
@@ -1104,6 +1115,9 @@ public sealed class ValTracesDataPropres : ScenarioBase
                     + $"content={presentateur?.Content} dcPresentateur={presentateur?.DataContext} "
                     + $"enfant={enfant?.GetType().Name ?? "null"} dcEnfant={(enfant as FrameworkElement)?.DataContext} "
                     + $"accesTexte=[{acces?.Text}] recognizes={presentateur?.RecognizesAccessKey}");
+                var detailsTb62 = ValAide.TrouverTous<TextBlock>(bouton).Select(tb =>
+                    $"tb[Text={tb.Text} inlines={tb.Inlines.Count} plage={new System.Windows.Documents.TextRange(tb.ContentStart, tb.ContentEnd).Text}]");
+                ctx.Journal($"DIAG-VAL62 textblocks : {string.Join(" ", detailsTb62)}");
             }
             catch (Exception ex) { ctx.Journal($"DIAG-VAL62 illisible: {ex.GetType().Name}"); }
             List<string> textesBouton2 = ValAide.TrouverTous<TextBlock>(bouton).Select(x => x.Text).ToList();

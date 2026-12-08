@@ -1582,7 +1582,10 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         {
             var c0 = onglets.ItemContainerGenerator.ContainerFromIndex(0) as TabItem;
             var c1 = onglets.ItemContainerGenerator.ContainerFromIndex(1) as TabItem;
-            ctx.Journal($"DIAG-UIA11 Tab : SelectedIndex={onglets.SelectedIndex} "
+            object? localTab = onglets.ReadLocalValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty);
+            object? interneTab = typeof(System.Windows.Controls.Primitives.Selector).GetProperty("InternalSelectedIndex",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(onglets);
+            ctx.Journal($"DIAG-UIA11 Tab : SelectedIndex={onglets.SelectedIndex} interne={interneTab} local={localTab?.GetType().Name}:{localTab} "
                 + $"SelectedItem={(onglets.SelectedItem as TabItem)?.Header} "
                 + $"c0.IsSelected={c0?.IsSelected} c1.IsSelected={c1?.IsSelected} "
                 + $"devisePos={onglets.Items.CurrentPosition} syncDP={onglets.IsSynchronizedWithCurrentItem}");

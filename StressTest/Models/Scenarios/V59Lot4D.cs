@@ -230,6 +230,9 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
         Exiger(clique, "Clic simulé impossible (source de présentation absente).");
         await ctx.PomperAsync();
         ctx.Journal($"DIAG-L4D02 clic : {DiagSelection(liste)}");
+        liste.UpdateLayout();
+        await ctx.PomperAsync();
+        ctx.Journal($"DIAG-L4D02 clic-2e-pompe : {DiagSelection(liste)}");
         Exiger(ReferenceEquals(liste.SelectedItem, items[2]) && liste.SelectedIndex == 2 && c2.IsSelected,
             $"Après clic ligne 2 : SelectedIndex={liste.SelectedIndex}, IsSelected={c2.IsSelected}, attendu 2 / vrai");
         Border? fondLigne2 = Lot4DAide.PartieLigne<Border>(c2, "itemBorder");
@@ -275,7 +278,7 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
                     if (e == null) continue;
                     var typeE = e.GetType();
                     object? idx = typeE.GetField("_propertyIndex", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e);
-                    if (idx is int i && i == global)
+                    if (idx != null && Convert.ToInt32(idx) == global)
                     {
                         object? valeur = typeE.GetField("_value", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e);
                         object? differe = typeE.GetField("_isDeferredReference", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e);
@@ -307,7 +310,10 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
                     stockage = string.Join(",", morceaux);
                 }
             }
-            return $"SelectedIndex={liste.SelectedIndex} SelectedItem={liste.SelectedItem} "
+            object? local = liste.ReadLocalValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty);
+            object? interne = typeof(System.Windows.Controls.Primitives.Selector).GetProperty("InternalSelectedIndex",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(liste);
+            return $"SelectedIndex={liste.SelectedIndex} interne={interne} local={local?.GetType().Name}:{local} SelectedItem={liste.SelectedItem} "
                 + $"SelectedItems={liste.SelectedItems.Count} devisePos={liste.Items.CurrentPosition} "
                 + $"deviseItem={liste.Items.CurrentItem} syncDP={liste.IsSynchronizedWithCurrentItem} "
                 + $"entree[{entree}] stockage[{stockage}]";
