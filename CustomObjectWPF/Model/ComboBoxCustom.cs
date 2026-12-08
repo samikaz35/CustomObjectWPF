@@ -92,6 +92,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_FieldButton", Type = typeof(Button))]
 [TemplatePart(Name = "PART_FieldButtonBorder", Type = typeof(Border))]
 [TemplatePart(Name = "PART_DisplayText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_DisplayAccess", Type = typeof(AccessText))]
 [TemplatePart(Name = "PART_EditBox", Type = typeof(TextBox))]
 [TemplatePart(Name = "PART_EditWatermark", Type = typeof(TextBlock))]
 [TemplatePart(Name = "PART_Popup", Type = typeof(Popup))]

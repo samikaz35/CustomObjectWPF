@@ -908,6 +908,7 @@ internal static class SelectionSelectorGarde
         internal VueSure(ListeSure liste) : base(liste)
         {
             _liste = liste;
+            _descriptionsGroupe.CollectionChanged += SurDescriptionsGroupeChangees;
             // VAL-09 : VueSure remplace la vue par défaut
             // (une vue consommateur ICollectionView est
             // préservée telle quelle, jamais enveloppée) —
@@ -954,12 +955,43 @@ internal static class SelectionSelectorGarde
         internal static string DiagGroupes = "aucun";
         internal static int DiagGroupesPasses;
 
+        // UIA-11 (journal 72) : CollectionView.GroupDescriptions
+        // de base rend toujours null (doc Microsoft : la
+        // CollectionView de base ne supporte pas le
+        // groupement, ListCollectionView la redéfinit) —
+        // sans override, ReconstruireGroupes lisait null à
+        // chaque passe et Groups restait vide malgré
+        // CanGroup. Collection propre, comme
+        // ListCollectionView : tout changement reconstruit
+        // les groupes par Refresh (coalescence de
+        // réentrance incluse, AssainirDescriptionsGroupe
+        // remplace les descriptions pendant la passe).
+        private readonly ObservableCollection<GroupDescription> _descriptionsGroupe = new();
+
+        public override ObservableCollection<GroupDescription> GroupDescriptions
+            => _descriptionsGroupe;
+
+        private void SurDescriptionsGroupeChangees(object? sender,
+            System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+        {
+            try { RefreshOrDefer(); }
+            catch { /* Refresh au mieux : la prochaine passe reconstruira. */ }
+        }
+
         private readonly ObservableCollection<object> _groupes = new();
         private ReadOnlyObservableCollection<object>? _groupesLecture;
         private bool _groupementActif;
 
+        // Parité ListCollectionView : Groups null sans
+        // groupement actif — PrepareGrouping du générateur
+        // retombe alors sur la vue (items), là où une
+        // collection vide non null basculerait en mode
+        // groupes avec zéro conteneur (liste blanche sous
+        // GroupStyle sans descriptions).
         public override ReadOnlyObservableCollection<object> Groups
-            => _groupesLecture ??= new ReadOnlyObservableCollection<object>(_groupes);
+            => _groupementActif
+                ? (_groupesLecture ??= new ReadOnlyObservableCollection<object>(_groupes))
+                : null!;
 
         // Aucun IsGrouping à poser : CollectionView n'en
         // expose pas (métadonnées de l'assembly de
@@ -1037,9 +1069,16 @@ internal static class SelectionSelectorGarde
         private void ReconstruireGroupes()
         {
             System.Collections.ObjectModel.ObservableCollection<GroupDescription>? descriptions = null;
+            string? nomExceptionGetter = null;
             try { descriptions = GroupDescriptions; }
-            catch { /* Descriptions illisibles : aucun groupement. */ }
+            catch (Exception exDescriptions)
+            {
+                // Journal-seulement : nommer l'exception du
+                // getter sans écraser le reste de l'état.
+                nomExceptionGetter = exDescriptions.GetType().Name;
+            }
             DiagGroupes = "descriptions=" + (descriptions?.Count.ToString() ?? "null")
+                + (nomExceptionGetter != null ? " getter=" + nomExceptionGetter : "")
                 + " instantane=" + _instantane.Count + " passe=" + (++DiagGroupesPasses);
             if (descriptions == null || descriptions.Count == 0)
             {

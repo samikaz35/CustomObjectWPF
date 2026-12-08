@@ -1294,6 +1294,42 @@ public class ListBoxCustom : Controls.ListBox
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         base.PrepareContainerForItemOverride(element, item);
+        // UIA-11 (journal 72) : au Realize, un conteneur
+        // est mesuré avec le template ListBoxItem par
+        // défaut et un ContentPresenter nu (sélecteur
+        // null) alors que PrepareContentControl vient de
+        // poser Content=item hostile — ApplyItemContainer-
+        // Style n'a pas posé le style librairie sur ce
+        // conteneur (compteurs présentateur gardé à zéro
+        // défaut, aucune frame Grid dans la pile). La
+        // branche exacte n'est pas nommée : le piège
+        // ci-dessous enregistre l'état laissé par
+        // ApplyItemContainerStyle sur tout item hostile
+        // (journal-seulement), et la ceinture réapplique
+        // le style en vigueur — le présentateur gardé
+        // substitue le DefaultTemplate sans condition,
+        // donc aucun conteneur préparé ne peut plus
+        // mesurer un item hostile en présentateur nu.
+        // ItemContainerStyle null (sélecteur consommateur
+        // seul) : aucun toucher, parité native.
+        if (element is ListBoxItem conteneurDiag
+            && item != null && item.GetType().Name.Contains("Hostile"))
+        {
+            PresentateurContenuGarde.DiagPreparationHostile =
+                "styleLibrairie=" + ReferenceEquals(conteneurDiag.Style, ItemContainerStyle)
+                + " styleLocal=" + (conteneurDiag.ReadLocalValue(FrameworkElement.StyleProperty) != DependencyProperty.UnsetValue)
+                + " icsNull=" + (ItemContainerStyle == null)
+                + " its=" + (ItemTemplateSelector?.GetType().Name ?? "null")
+                + " selecteur=" + (conteneurDiag.ContentTemplateSelector?.GetType().Name ?? "null")
+                + " contenu=" + (conteneurDiag.Content?.GetType().Name ?? "null");
+        }
+        if (element is ListBoxItem conteneurStyle
+            && ItemContainerStyle != null
+            && !ReferenceEquals(conteneurStyle.Style, ItemContainerStyle))
+        {
+            try { conteneurStyle.Style = ItemContainerStyle; }
+            catch { /* Style au mieux : le template par défaut reste. */ }
+        }
         // R-03 : le LayoutUpdated natif (AdjustNewContainers
         // → EqualsEx hostile) est retiré, refresh gardé armé.
         SelectionSelectorGarde.ApresPreparationConteneur(this);
@@ -5101,6 +5137,14 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     internal static int DiagMesureDefaut;
     internal static string DiagMesureDefautDernier = "aucun";
     private bool _ceintureTemplateEnCours;
+
+    // Journal-seulement (UIA-11, journal 72) : état du
+    // conteneur d'un item hostile juste après
+    // PrepareContentControl, avant la ceinture style de
+    // PrepareContainerForItemOverride — nomme la branche
+    // d'ApplyItemContainerStyle qui a laissé le template
+    // par défaut (lu par réflexion par les scénarios).
+    internal static string DiagPreparationHostile = "aucun";
 
     /// <inheritdoc/>
     protected override DataTemplate ChooseTemplate()

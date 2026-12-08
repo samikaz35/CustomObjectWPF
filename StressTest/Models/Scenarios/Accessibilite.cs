@@ -1761,7 +1761,14 @@ public sealed class UiaListesEtOnglets : ScenarioBase
                 {
                     object? templateP = presP.GetType().GetProperty("Template",
                         System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(presP);
-                    presentateurs.Add($"{presP.GetType().Name}[contenu={presP.Content?.GetType().Name ?? "null"},template={templateP?.GetType().Name ?? "null"},selecteur={presP.ContentTemplateSelector?.GetType().Name ?? "null"}]");
+                    string chaineP = presP.GetType().Name;
+                    DependencyObject? ancetreP = VisualTreeHelper.GetParent(presP);
+                    for (int niveauP = 0; niveauP < 5 && ancetreP != null; niveauP++)
+                    {
+                        chaineP += "<" + ancetreP.GetType().Name;
+                        ancetreP = VisualTreeHelper.GetParent(ancetreP);
+                    }
+                    presentateurs.Add($"{chaineP}[contenu={presP.Content?.GetType().Name ?? "null"},template={templateP?.GetType().Name ?? "null"},selecteur={presP.ContentTemplateSelector?.GetType().Name ?? "null"}]");
                 }
                 int nbP = VisualTreeHelper.GetChildrenCount(noeudP);
                 for (int iP = nbP - 1; iP >= 0; iP--) pileP.Push(VisualTreeHelper.GetChild(noeudP, iP));
@@ -1772,6 +1779,37 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Etape("UIA-11 : Realize de l'item 36 après l'hostile");
         realiseApres!.Realize();
         await ctx.PomperAsync();
+        // DIAG journal 73 (journal-seulement) : même
+        // marche après Realize — le conteneur fautif naît
+        // pendant le Realize, la marche d'avant ne le voit
+        // pas ; la chaîne d'ancêtres nomme son template.
+        try
+        {
+            var presentateursApres = new List<string>();
+            var pileA = new Stack<DependencyObject>();
+            pileA.Push(listeStockage);
+            while (pileA.Count > 0 && presentateursApres.Count < 24)
+            {
+                DependencyObject noeudA = pileA.Pop();
+                if (noeudA is ContentPresenter presA)
+                {
+                    object? templateA = presA.GetType().GetProperty("Template",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(presA);
+                    string chaineA = presA.GetType().Name;
+                    DependencyObject? ancetreA = VisualTreeHelper.GetParent(presA);
+                    for (int niveauA = 0; niveauA < 5 && ancetreA != null; niveauA++)
+                    {
+                        chaineA += "<" + ancetreA.GetType().Name;
+                        ancetreA = VisualTreeHelper.GetParent(ancetreA);
+                    }
+                    presentateursApres.Add($"{chaineA}[contenu={presA.Content?.GetType().Name ?? "null"},template={templateA?.GetType().Name ?? "null"},selecteur={presA.ContentTemplateSelector?.GetType().Name ?? "null"}]");
+                }
+                int nbA = VisualTreeHelper.GetChildrenCount(noeudA);
+                for (int iA = nbA - 1; iA >= 0; iA--) pileA.Push(VisualTreeHelper.GetChild(noeudA, iA));
+            }
+            ctx.Journal($"DIAG-UIA11 presentateurs après Realize : {string.Join(" ", presentateursApres)}");
+        }
+        catch (Exception exA) { ctx.Journal($"DIAG-UIA11 presentateurs après Realize illisible : {exA.GetType().Name}"); }
         ctx.VerifierEgal(string.Empty, peerApresHostile.GetItemStatus(),
             "ListBox stockage hostile : ItemStatus de l'item après l'hostile");
         ctx.Verifier(!peerApresHostile.IsRequiredForForm(),
@@ -1830,6 +1868,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             ctx.Journal($"DIAG-UIA11 choix : total={LireChamp("DiagChoixTotal")} baseDefaut={LireChamp("DiagChoixBaseDefaut")} substitue={LireChamp("DiagChoixSubstitue")} preApplyDefaut={LireChamp("DiagPreApplyDefaut")} dernier=[{LireChamp("DiagDernierChoix")}]");
             ctx.Journal($"DIAG-UIA11 hostile : choix=[{LireChamp("DiagChoixHostile")}] mesure=[{LireChamp("DiagMesureHostile")}]");
             ctx.Journal($"DIAG-UIA11 defaut : ceinture=[{LireChamp("DiagCeintureDernier")}] mesureDefaut={LireChamp("DiagMesureDefaut")} dernier=[{LireChamp("DiagMesureDefautDernier")}]");
+            ctx.Journal($"DIAG-UIA11 preparation : [{LireChamp("DiagPreparationHostile")}]");
         }
         catch (Exception exChoix) { ctx.Journal($"DIAG-UIA11 choix illisible : {exChoix.GetType().Name}"); }
         }
