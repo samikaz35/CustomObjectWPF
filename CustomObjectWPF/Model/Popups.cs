@@ -477,6 +477,23 @@ internal sealed class PopupFollowHelper
     private void SurAttenteNative(object? sender, EventArgs e)
     {
         _minuteurAttente?.Stop();
+        // DPI-01 (journal 63) : la complétion native du
+        // repositionnement exige un passage de layout du
+        // PopupRoot ; les pompes Background du scénario ne
+        // le déclenchaient pas toujours (convergence
+        // prouvée au journal 62, gelée à 43 px au journal
+        // 63, même code — complétion native livrée ou non
+        // selon le runner). Forcer le layout du contenu
+        // du popup avant de relire le réel : le
+        // repositionnement en attente se complète
+        // synchronement, la revérification converge ou
+        // progresse au lieu d'attendre l'échéance.
+        try
+        {
+            Popup? popup = _getPopup?.Invoke();
+            (popup?.Child as FrameworkElement)?.UpdateLayout();
+        }
+        catch { /* Layout au mieux : la revérification relit l'état courant. */ }
         PlanifierReverification();
     }
 

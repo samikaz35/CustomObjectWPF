@@ -1273,6 +1273,10 @@ public class ListBoxCustom : Controls.ListBox
         // fonctionnalité texte-vide est inchangée.
         if (Items.Count > 0)
         {
+            // L4D-01 (journal 63) : détaché mais Visibility
+            // restait Visible (état de la liste vide) — le
+            // part reste lisible par GetTemplateChild.
+            _emptyText.Visibility = Visibility.Collapsed;
             if (_emptyText.Parent is Controls.Panel parent)
             {
                 _emptyTextParent = parent;
@@ -4643,39 +4647,25 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     private bool _repliActif;
     private DataTemplate? _templateSauve;
     private bool _restaurationEnCours;
-    private bool _gardeSelecteurEnCours;
-
-    // Sélecteurs gardés partagés du présentateur (UIA-11,
-    // journal 62) : posés dès la construction et reposés si
-    // un binding met le sélecteur à null, pour que
-    // ContentPresenter ne choisisse jamais son
-    // DefaultTemplate natif sur un contenu non visuel —
-    // l'expansion native appelle ToString() sans garde
-    // pendant Measure (item hostile réalisé par le
-    // défilement de Realize). Les bindings du template
-    // (TemplatedParent) remplacent cette valeur dès leur
-    // activation ; un ContentTemplate consommateur gagne
-    // toujours sur le sélecteur (ChooseTemplate natif).
-    private static readonly SelecteurTexteAfficheGarde SelecteurContenuPartage = new(false);
-    private static readonly SelecteurTexteAfficheGarde SelecteurItemPartage = new(true);
-
     /// <summary>PresentateurContenuGarde().</summary>
     public PresentateurContenuGarde()
     {
-        SetValue(ContentTemplateSelectorProperty, SelecteurContenuPartage);
-        // AK-01 (journal 62) : aucun maillon ne posait
+        // AK-01 (journaux 62-63) : aucun maillon ne posait
         // AccessKeyPressedEventArgs.Target sur la chaîne
-        // AccessText -> présentateur -> conteneur (le
+        // AccessText -> présentateur -> ListBoxItem (le
         // ListBoxItem natif n'enregistre aucun handler
         // AccessKeyPressed — source ListBoxItem.cs relue ;
-        // TabItem/ButtonBase posent Target par handler de
-        // classe, ListBoxItem non). Le présentateur pose
-        // la cible : premier ancêtre visuel focusable et
-        // activé (conteneur d'item, bouton, onglet...),
-        // même contrat que les handlers natifs
-        // (Target seulement si aucun handler en amont ne
-        // l'a posé, portée non définie, événement non
-        // traité).
+        // TabItem/ButtonBase/ComboBoxItem posent Target par
+        // handler de classe, ListBoxItem non). Le
+        // présentateur pose Target = ListBoxItem ancêtre,
+        // et seulement lui : poser Target avant le handler
+        // TabItem casse sa logique de portée (source
+        // TabItem.OnAccessKeyPressed : Target déjà posé +
+        // onglet non sélectionné -> Scope = TabItem,
+        // Handled = true — la touche P sortait de la
+        // portée fenêtre au journal 63). Tout autre
+        // ancêtre focusable a son handler natif : ne pas
+        // préempter.
         AddHandler(AccessKeyManager.AccessKeyPressedEvent,
             new AccessKeyPressedEventHandler(SurAccessKeyPressed));
     }
@@ -4686,23 +4676,19 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         DependencyObject? noeud = ParentVisuel(this) ?? TemplatedParent;
         while (noeud != null)
         {
-            if (noeud is UIElement element && element.Focusable && element.IsEnabled)
+            if (noeud is Controls.ListBoxItem item && item.Focusable && item.IsEnabled)
             {
-                e.Target = element;
+                e.Target = item;
                 return;
             }
+            if (noeud is UIElement focusable && focusable.Focusable)
+                return;
             noeud = ParentVisuel(noeud) ?? (noeud as FrameworkElement)?.TemplatedParent;
         }
     }
 
     private static DependencyObject? ParentVisuel(DependencyObject noeud)
         => noeud is Visual visuel ? VisualTreeHelper.GetParent(visuel) : null;
-
-    private SelecteurTexteAfficheGarde SelecteurGardePourMode()
-        => TemplatedParent is FrameworkElement parent
-            && ItemsControl.ItemsControlFromItemContainer(parent) != null
-            ? SelecteurItemPartage
-            : SelecteurContenuPartage;
 
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -4713,14 +4699,6 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             || e.Property == ContentTemplateSelectorProperty
             || e.Property == DataContextProperty)
         {
-            if (_gardeSelecteurEnCours)
-            {
-                try { base.OnPropertyChanged(e); }
-                catch { Replier(); return; }
-                try { ApplyTemplate(); }
-                catch { Replier(); }
-                return;
-            }
             if (_restaurationEnCours || _repliEnCours || _rechoixEnCours)
             {
                 // Pose interne (restauration ou repli) :
@@ -4747,21 +4725,31 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                 finally { _restaurationEnCours = false; }
                 _repliActif = false;
             }
-            // Sélecteur mis à null par un binding (fenêtre
-            // d'activation des bindings du template, ou pose
-            // consommateur null) sur contenu non visuel sans
-            // template : reposer le sélecteur gardé du mode
-            // courant au lieu de laisser ChooseTemplate
-            // choisir le DefaultTemplate natif (UIA-11).
-            if (e.Property == ContentTemplateSelectorProperty && e.NewValue == null
-                && ContentTemplate == null && Content != null
+            // Fenêtre sélecteur null (UIA-11, journal 62 ;
+            // mécanisme corrigé au journal 63) : pendant
+            // l'activation des bindings du template, Content
+            // peut arriver avant ContentTemplateSelector —
+            // ChooseTemplate choisirait alors le
+            // DefaultTemplate natif, dont l'expansion appelle
+            // ToString() sans garde pendant Measure. Repli
+            // préemptif sur le template texte gardé via
+            // ContentTemplate (mécanisme Replier existant :
+            // _repliActif + _templateSauve, restauration dès
+            // que le sélecteur ou un template consommateur
+            // arrive). Ne jamais écrire ContentTemplate-
+            // Selector ici : le SetCurrentValue du push 63
+            // pendant l'activation du binding TemplatedParent
+            // cassait la livraison du sélecteur (journal 63 :
+            // présentateurs figés en mode contenu —
+            // DisplayMemberPath/ItemStringFormat/sélecteur
+            // consommateur ignorés, UIA-11/VAL-60/61/62,
+            // UIA-12). Le binding du sélecteur reste intact ;
+            // sa livraison restaure le choix normal.
+            if (ContentTemplate == null && ContentTemplateSelector == null
+                && Content != null
                 && Content is not FrameworkElement && Content is not FrameworkContentElement)
             {
-                _gardeSelecteurEnCours = true;
-                try { SetCurrentValue(ContentTemplateSelectorProperty, SelecteurGardePourMode()); }
-                catch { /* Repose au mieux. */ }
-                finally { _gardeSelecteurEnCours = false; }
-                return;
+                Replier();
             }
             try
             {
