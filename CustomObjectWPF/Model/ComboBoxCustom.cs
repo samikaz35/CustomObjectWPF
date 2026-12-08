@@ -6787,16 +6787,33 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         return peer;
     }
 
+    // Fournisseur connecté d'un peer d'item virtuel
+    // (UIA-06, même trou que Segmented) : ProviderFromPeer
+    // rendait null avant toute navigation d'arbre —
+    // GetSelection rendait [null] et les événements de
+    // sélection portaient [null]. Connexion en escalade
+    // (FournisseurConnecte : TrySetParentInfo, puis
+    // GetChildren qui pose _parent/_hwnd), repli tableau
+    // vide — jamais [null].
+    private IRawElementProviderSimple[] FournisseurItemUIA(int index)
+    {
+        IRawElementProviderSimple? fournisseur = UiaHelper.FournisseurConnecte(
+            PeerItemUIA(index), this, ProviderFromPeer, () => GetChildren());
+        return fournisseur != null
+            ? new IRawElementProviderSimple[] { fournisseur }
+            : Array.Empty<IRawElementProviderSimple>();
+    }
+
     internal void LeverChangementSelectionUIA(int ancienIndex, int nouvelIndex)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         try
         {
             IRawElementProviderSimple[] anciens = ancienIndex >= 0
-                ? new IRawElementProviderSimple[] { ProviderFromPeer(PeerItemUIA(ancienIndex)) }
+                ? FournisseurItemUIA(ancienIndex)
                 : Array.Empty<IRawElementProviderSimple>();
             IRawElementProviderSimple[] nouveaux = nouvelIndex >= 0
-                ? new IRawElementProviderSimple[] { ProviderFromPeer(PeerItemUIA(nouvelIndex)) }
+                ? FournisseurItemUIA(nouvelIndex)
                 : Array.Empty<IRawElementProviderSimple>();
             RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, anciens, nouveaux);
             if (ancienIndex >= 0 && ancienIndex != nouvelIndex)
@@ -6831,7 +6848,8 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         int index = Controle.SelectedIndex;
         if (index < 0 || Controle.ItemUIA(index) == null)
             return Array.Empty<IRawElementProviderSimple>();
-        return new IRawElementProviderSimple[] { ProviderFromPeer(PeerItemUIA(index)) };
+        // Jamais [null] (UIA-06) : fournisseur connecté.
+        return FournisseurItemUIA(index);
     }
 
     // Motif ItemContainer (re-vérification 2026-12-06) :
@@ -6877,7 +6895,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             int index = visibles[v];
             if (Controle.IndexEgaliteUIA(index) != index) continue;
             ComboBoxItemCustomAutomationPeer peer = PeerItemUIA(index);
-            if (propertyId == 0) return UiaHelper.FournisseurGarde(peer, ProviderFromPeer);
+            if (propertyId == 0) return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
             object? valeurActuelle;
             try
             {
@@ -6900,18 +6918,18 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 if (value is not string cherche) continue;
                 string actuel = valeurActuelle as string ?? string.Empty;
                 if (string.Equals(actuel, cherche, StringComparison.Ordinal))
-                    return UiaHelper.FournisseurGarde(peer, ProviderFromPeer);
+                    return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
                 continue;
             }
             if (value == null || valeurActuelle == null)
             {
-                if (value == null && valeurActuelle == null) return UiaHelper.FournisseurGarde(peer, ProviderFromPeer);
+                if (value == null && valeurActuelle == null) return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
                 continue;
             }
             bool egal;
             try { egal = value.Equals(valeurActuelle); }
             catch { egal = false; }
-            if (egal) return UiaHelper.FournisseurGarde(peer, ProviderFromPeer);
+            if (egal) return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
         }
         return null;
     }
@@ -7246,7 +7264,13 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     }
 
     /// <inheritdoc/>
-    public IRawElementProviderSimple SelectionContainer => ProviderFromPeer(_peerParent);
+    // Conteneur connecté (UIA-06) : ProviderFromPeer rend
+    // null tant que le peer du ComboBox n'est pas connecté
+    // à l'arbre ; hors arbre, ElementNotAvailable plutôt
+    // qu'un null qui casse le client.
+    public IRawElementProviderSimple SelectionContainer =>
+        UiaHelper.FournisseurConnecte(_peerParent, _peerParent, ProviderFromPeer, () => _peerParent.GetChildren())
+        ?? throw new ElementNotAvailableException();
 
     /// <inheritdoc/>
     public void Select()

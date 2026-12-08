@@ -1064,10 +1064,21 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
     {
         get
         {
-            if (ItemHostile()) return _conteneur();
+            if (ItemHostile()) return ConteneurConnecte();
             try { return Base.SelectionContainer; }
-            catch { return _conteneur(); }
+            catch { return ConteneurConnecte(); }
         }
+    }
+
+    // Conteneur connecté (UIA-06) : ProviderFromPeer du
+    // peer de contrôle rend null tant qu'il n'est pas
+    // connecté à l'arbre ; un SelectionContainer null
+    // casse le client. Peer hors arbre (contrôle détaché) :
+    // ElementNotAvailable, la réponse UIA légitime.
+    private IRawElementProviderSimple ConteneurConnecte()
+    {
+        IRawElementProviderSimple? conteneur = _conteneur();
+        return conteneur ?? throw new ElementNotAvailableException();
     }
 
     /// <inheritdoc/>
@@ -1670,8 +1681,19 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     }
 
     /// <inheritdoc/>
-    protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
-        new ItemListeSuggestionsAutomationPeer(item, this);
+    protected override ItemAutomationPeer CreateItemAutomationPeer(object item)
+    {
+        ItemAutomationPeer peer = new ItemListeSuggestionsAutomationPeer(item, this);
+        // Neutralisation dès la création (UIA-15) : la base
+        // appelle GetWrapperPeer dès le retour de
+        // CreateItemAutomationPeer (FindOrCreateItemAutomationPeer
+        // et GetChildrenCore, sources WPF), avant tout retour
+        // de notre FindOrCreateItemAutomationPeer — le wrapper
+        // doit déjà être inerte pour un item Equals-hostile.
+        // Idempotent avec la neutralisation du constructeur.
+        UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
+        return peer;
+    }
 
     // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
     // B) : la base lit ItemPeers[item] — le stockage hache ou
@@ -1724,6 +1746,14 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             // sans elle, le walk UpdateSubtree du layout lève
             // l'Equals consommateur vers le Dispatcher.
             UiaHelper.NeutraliserWrapperHostile(parReference, this, ProviderFromPeer);
+            // Wrapper branché par index à chaque retour
+            // (UIA-15) : la base pose EventsSource à chaque
+            // FindOrCreateItemAutomationPeer (sources WPF) ;
+            // sans branchement, le peer du conteneur réalisé
+            // gardait un EventsSource périmé et les lectures
+            // client du conteneur ne rejoignaient pas le peer
+            // d'item. ContainerFromIndex ne compare aucun item.
+            BrancherWrapperParIndex(parReference, item);
             return parReference;
         }
         try
@@ -1753,7 +1783,18 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             // (contrat ItemsControlAutomationPeer) ; les
             // exceptions partent au catch ci-dessous.
             if (peerBase != null)
+            {
                 UiaHelper.NeutraliserWrapperHostile(peerBase, this, ProviderFromPeer);
+                // Nouvel essai de connexion (UIA-11/15) : la
+                // base ne tente TrySetParentInfo qu'à la
+                // création ; un peer réutilisé créé avant la
+                // connexion du peer de contrôle restait hors
+                // arbre et ProviderFromPeer rendait null.
+                UiaHelper.ConnecterPeerItem(peerBase, this);
+                // Wrapper branché par index (UIA-15, voir
+                // branche parReference).
+                BrancherWrapperParIndex(peerBase, item);
+            }
             return peerBase!;
         }
         catch
@@ -1917,8 +1958,17 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     {
         // Parité base : ResetChildrenCache d'abord (UIA-11/15).
         ResetChildrenCache();
+        // Fournisseur connecté au retour (UIA-15) : le peer
+        // d'un item virtualisé n'est pas dans le cache
+        // d'enfants, la marche des racines ne le trouve pas
+        // et TrySetParentInfo a échoué tant que le peer de
+        // contrôle n'avait pas de HWND — connexion en
+        // escalade (FournisseurConnecte), sinon
+        // FindItemByProperty(nom vide) rendait null pour
+        // l'item hostile pourtant apparié.
         return UiaHelper.ChercherItem(Liste, FindOrCreateItemAutomationPeer, ProviderFromPeer,
-            fournisseur => PeerFromProvider(fournisseur), startAfter, propertyId, value);
+            fournisseur => PeerFromProvider(fournisseur), this, () => ResetChildrenCache(),
+            startAfter, propertyId, value);
     }
 
     private IRawElementProviderSimple[] SelectionGardee()
@@ -1931,7 +1981,12 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
                 try
                 {
                     AutomationPeer? peer = FindOrCreateItemAutomationPeer(item);
-                    if (peer != null && UiaHelper.FournisseurGarde(peer, ProviderFromPeer) is { } fournisseur)
+                    // Fournisseur connecté (UIA-11) : avant
+                    // toute navigation d'arbre, le peer
+                    // sélectionné n'est pas connecté et
+                    // GetSelection rendait une sélection vide.
+                    if (peer != null && UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer,
+                        () => ResetChildrenCache()) is { } fournisseur)
                         fournisseurs.Add(fournisseur);
                 }
                 catch
@@ -2235,7 +2290,8 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
             // Parent réel conservé : ItemsControlAutomationPeer
             // rend le peer inerte après neutralisation du
             // wrapper d'un item hostile.
-            () => ProviderFromPeer(_peerListe),
+            () => UiaHelper.FournisseurConnecte(_peerListe, _peerListe, ProviderFromPeer,
+                () => _peerListe.GetChildren())!,
             () => UiaHelper.RealiserItemParIndex(_liste, Item),
             mode => UiaHelper.SelectionnerItemParIndex(_liste, Item, mode));
 
@@ -3373,6 +3429,68 @@ internal static class UiaHelper
         catch { /* Connexion au mieux : l'arbre connectera via GetChildren. */ }
     }
 
+    // Connexion d'un peer quelconque (segment, item virtuel
+    // ComboBox) : même TrySetParentInfo que ConnecterPeerItem
+    // (UIA-06 : ProviderFromPeer rend null tant que _parent/
+    // _hwnd ne sont pas posés — ValidateConnected, sources
+    // WPF). Sans effet si le parent n'a pas encore de HWND
+    // (TrySetParentInfo rend faux, sources WPF).
+    internal static void ConnecterPeer(AutomationPeer peer, AutomationPeer parent)
+    {
+        if (ReferenceEquals(peer, parent)) return;
+        try { MethodeTrySetParentInfo?.Invoke(peer, new object[] { parent }); }
+        catch { /* Connexion au mieux : l'arbre connectera via GetChildren. */ }
+    }
+
+    /// <summary>
+    /// Fournisseur connecté (UIA-06/11/15) : ProviderFromPeer
+    /// rend null tant que le peer n'est pas connecté à l'arbre
+    /// d'automatisation (ElementProxy.StaticWrap ->
+    /// ValidateConnected : _parent/_hwnd posés, ou peer trouvé
+    /// par la marche des racines via GetChildren). Un client
+    /// qui lit GetSelection ou FindItemByProperty avant toute
+    /// navigation d'arbre recevait [null] (Segmented, crash
+    /// UIA-06), une sélection vide (UIA-11) ou « introuvable »
+    /// (UIA-15, item virtualisé hors cache d'enfants).
+    /// Connexion en escalade, chaque étape gardée :
+    /// fournisseur direct, TrySetParentInfo, connexion du
+    /// parent (la marche des racines de ValidateConnected
+    /// pose _parent/_hwnd sur toute la chaîne), réinitialisation
+    /// des enfants du parent (ResetChildrenCache/GetChildren :
+    /// EnsureChildren pose _parent/_hwnd et peuple le cache
+    /// que la marche lit), dernier TrySetParentInfo. Null
+    /// seulement si le peer reste hors arbre (contrôle
+    /// détaché) : l'appelant rend alors une sélection vide
+    /// ou ElementNotAvailable, jamais [null].
+    /// </summary>
+    internal static IRawElementProviderSimple? FournisseurConnecte(
+        AutomationPeer peer,
+        AutomationPeer parent,
+        Func<AutomationPeer, IRawElementProviderSimple> fournisseur,
+        Action? reinitialiserEnfants = null)
+    {
+        IRawElementProviderSimple? resultat = FournisseurGarde(peer, fournisseur);
+        if (resultat != null) return resultat;
+        ConnecterPeer(peer, parent);
+        resultat = FournisseurGarde(peer, fournisseur);
+        if (resultat != null) return resultat;
+        // Parent pas encore connecté (HWND absent) : son
+        // propre fournisseur force la marche des racines,
+        // qui connecte la chaîne d'ancêtres.
+        _ = FournisseurGarde(parent, fournisseur);
+        ConnecterPeer(peer, parent);
+        resultat = FournisseurGarde(peer, fournisseur);
+        if (resultat != null) return resultat;
+        if (reinitialiserEnfants != null)
+        {
+            try { reinitialiserEnfants(); }
+            catch { /* Réinitialisation au mieux. */ }
+            ConnecterPeer(peer, parent);
+            resultat = FournisseurGarde(peer, fournisseur);
+        }
+        return resultat;
+    }
+
     // Neutralisation des stockages natifs de peers d'items
     // (UIA-11/15 round 2, run 0f2d321) : ItemPeersStorage
     // (ItemsControlAutomationPeer, sources WPF) hache les
@@ -3650,8 +3768,10 @@ internal static class UiaHelper
     }
 
     /// <summary>
-    /// Pré-insertion du proxy d'un item hostile dans
-    /// WeakRefElementProxyStorage, par identité : sans
+    /// Pré-insertion du proxy d'un item hostile dans les
+    /// WeakRefElementProxyStorage du peer de contrôle et du
+    /// peer inerte (double stockage UIA-15), par identité :
+    /// sans
     /// elle, AddProxyToWeakRefStorage (appelé par
     /// ElementProxy.StaticWrap, y compris depuis les
     /// appels internes de la base) repasse par SetWeak,
@@ -3676,27 +3796,21 @@ internal static class UiaHelper
             if (proxy == null) return;
             WeakReference? refProxy = ProprieteProxyFaible?.GetValue(peerItem) as WeakReference;
             if (refProxy == null) return;
-            object? stockage = ChampPrive(typeof(ItemsControlAutomationPeer),
-                "_WeakRefElementProxyStorage")?.GetValue(peerControle);
-            if (stockage == null) return;
-            NeutraliserStockage(stockage);
-            System.Collections.Hashtable? table = TableStockage(stockage);
-            if (table == null) return;
-            // Wrapper EqualityWeakReference construit sans
-            // son constructeur (qui hache l'item) : hash
-            // d'identité + WeakReference posés par réflexion.
-            Type? typeWrapper = table.GetType().GetNestedType("EqualityWeakReference",
-                System.Reflection.BindingFlags.NonPublic);
-            if (typeWrapper == null) return;
-            object wrapper = RuntimeHelpers.GetUninitializedObject(typeWrapper);
-            ChampPrive(typeWrapper, "_hashCode")?.SetValue(wrapper, RuntimeHelpers.GetHashCode(item));
-            ChampPrive(typeWrapper, "_weakRef")?.SetValue(wrapper, new WeakReference(item));
-            if (!table.ContainsKey(wrapper))
+            InsererProxyDansStockage(peerControle, item, refProxy);
+            // Double stockage (UIA-15) : après neutralisation
+            // du wrapper, AddToParentProxyWeakRefCache
+            // (ItemAutomationPeer, sources WPF) consulte
+            // ItemsControlAutomationPeer — le peer INERTE,
+            // pas le peer réel. Pré-insérer seulement dans le
+            // stockage réel laissait le setter natif du
+            // stockage inerte hacher l'item hostile
+            // (EqualityWeakReference appelle GetHashCode à la
+            // construction) depuis les StaticWrap internes de
+            // la base. Les deux stockages portent le proxy.
+            if (ItemEqualsHostile(item))
             {
-                table[wrapper] = refProxy;
-                System.Reflection.FieldInfo? champCompte = ChampPrive(stockage.GetType(), "_count");
-                if (champCompte?.GetValue(stockage) is int compte)
-                    champCompte.SetValue(stockage, compte + 1);
+                InsererProxyDansStockage(PeerInerte(), item, refProxy);
+                PurgerStockageInerteSiSeuil();
             }
         }
         catch
@@ -3705,6 +3819,72 @@ internal static class UiaHelper
             // sur nos chemins ; les appels internes de la
             // base restent couverts par le comparateur
             // identité pour les lectures.
+        }
+    }
+
+    // Insertion directe d'un proxy déjà créé dans un
+    // stockage WeakRefElementProxyStorage, par identité de
+    // référence (aucun hachage d'item) ; _count maintenu
+    // comme le setter natif.
+    private static void InsererProxyDansStockage(
+        ItemsControlAutomationPeer proprietaire, object item, WeakReference refProxy)
+    {
+        object? stockage = ChampPrive(typeof(ItemsControlAutomationPeer),
+            "_WeakRefElementProxyStorage")?.GetValue(proprietaire);
+        if (stockage == null) return;
+        NeutraliserStockage(stockage);
+        System.Collections.Hashtable? table = TableStockage(stockage);
+        if (table == null) return;
+        object? wrapper = CreerWrapperIdentite(table, item);
+        if (wrapper == null) return;
+        if (!table.ContainsKey(wrapper))
+        {
+            table[wrapper] = refProxy;
+            System.Reflection.FieldInfo? champCompte = ChampPrive(stockage.GetType(), "_count");
+            if (champCompte?.GetValue(stockage) is int compte)
+                champCompte.SetValue(stockage, compte + 1);
+        }
+    }
+
+    // Purge du stockage inerte (UIA-15) : le peer inerte
+    // partagé accumule une entrée par item Equals-hostile
+    // vu par tous les contrôles, et son PurgeWeakRefCollection
+    // natif (UpdateChildrenInternal) ne tourne jamais. Passé
+    // 32 entrées, les entrées mortes (item ou proxy collecté)
+    // sont retirées par reconstruction de la table — les
+    // vivantes sont réinsérées par identité, aucun hachage
+    // d'item, _count recalculé.
+    private static void PurgerStockageInerteSiSeuil()
+    {
+        try
+        {
+            object? stockage = ChampPrive(typeof(ItemsControlAutomationPeer),
+                "_WeakRefElementProxyStorage")?.GetValue(PeerInerte());
+            if (stockage == null) return;
+            System.Reflection.FieldInfo? champCompte = ChampPrive(stockage.GetType(), "_count");
+            if (champCompte?.GetValue(stockage) is not int compte || compte <= 32) return;
+            System.Collections.Hashtable? table = TableStockage(stockage);
+            if (table == null) return;
+            var vivantes = new List<KeyValuePair<object, WeakReference>>();
+            foreach (System.Collections.DictionaryEntry entree in table)
+            {
+                object? cible = DeballerCle(entree.Key);
+                if (cible != null && entree.Value is WeakReference reference && reference.IsAlive)
+                    vivantes.Add(new KeyValuePair<object, WeakReference>(cible, reference));
+            }
+            if (vivantes.Count == compte) return;
+            table.Clear();
+            foreach (KeyValuePair<object, WeakReference> vivante in vivantes)
+            {
+                object? wrapper = CreerWrapperIdentite(table, vivante.Key);
+                if (wrapper != null) table[wrapper] = vivante.Value;
+            }
+            champCompte.SetValue(stockage, vivantes.Count);
+        }
+        catch
+        {
+            // Purge au mieux : les références faibles bornent
+            // déjà la rétention des items et des proxys.
         }
     }
 
@@ -3821,7 +4001,23 @@ internal static class UiaHelper
     private static ItemsControlAutomationPeer? _peerInerte;
 
     private static ItemsControlAutomationPeer PeerInerte()
-        => _peerInerte ??= new ListBoxAutomationPeer(new ListBox());
+    {
+        if (_peerInerte == null)
+        {
+            _peerInerte = new ListBoxAutomationPeer(new ListBox());
+            // Stockages du peer inerte en identité dès sa
+            // création (UIA-15) : AddToParentProxyWeakRefCache
+            // (ItemAutomationPeer, sources WPF) consulte
+            // ItemsControlAutomationPeer — donc le peer inerte
+            // après neutralisation du wrapper — et
+            // AddProxyToWeakRefStorage y hachait l'item hostile
+            // (EqualityWeakReference appelle GetHashCode à la
+            // construction), y compris depuis les StaticWrap
+            // internes de la base, hors de toute garde.
+            NeutraliserStockages(_peerInerte);
+        }
+        return _peerInerte;
+    }
 
     /// <summary>Neutralise le wrapper natif du peer si son item est Equals-hostile (voir ItemEqualsHostile).</summary>
     internal static void NeutraliserWrapperHostile(
@@ -3836,6 +4032,10 @@ internal static class UiaHelper
                 ChampPrive(typeof(ItemAutomationPeer), "_itemsControlAutomationPeer");
             if (champ == null) return;
             if (ReferenceEquals(champ.GetValue(peer), PeerInerte())) return;
+            // Stockages inertes en identité avant le swap
+            // (UIA-15) : _reusablePeers peut apparaître après
+            // la création du peer inerte.
+            NeutraliserStockages(PeerInerte());
             champ.SetValue(peer, PeerInerte());
             // Proxy pré-inséré avant tout StaticWrap natif (un
             // item Equals-hostile peut aussi être hash-hostile).
@@ -3982,6 +4182,8 @@ internal static class UiaHelper
         Func<object, ItemAutomationPeer?> trouverPeer,
         Func<AutomationPeer, IRawElementProviderSimple> fournisseur,
         Func<IRawElementProviderSimple?, AutomationPeer?> peerDeFournisseur,
+        AutomationPeer peerControle,
+        Action reinitialiserEnfants,
         IRawElementProviderSimple? startAfter, int propertyId, object? value)
     {
         if (propertyId != 0
@@ -4028,7 +4230,7 @@ internal static class UiaHelper
             catch { continue; }
             if (peer == null) continue;
 
-            if (propertyId == 0) return FournisseurGarde(peer, fournisseur);
+            if (propertyId == 0) return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
 
             object? valeurActuelle;
             try
@@ -4076,20 +4278,20 @@ internal static class UiaHelper
                 if (value is not string cherche) continue;
                 string actuel = valeurActuelle as string ?? string.Empty;
                 if (string.Equals(actuel, cherche, StringComparison.Ordinal))
-                    return FournisseurGarde(peer, fournisseur);
+                    return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
                 continue;
             }
 
             if (value == null || valeurActuelle == null)
             {
-                if (value == null && valeurActuelle == null) return FournisseurGarde(peer, fournisseur);
+                if (value == null && valeurActuelle == null) return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
                 continue;
             }
 
             bool egal;
             try { egal = value.Equals(valeurActuelle); }
             catch { egal = false; }
-            if (egal) return FournisseurGarde(peer, fournisseur);
+            if (egal) return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
         }
         return null;
     }

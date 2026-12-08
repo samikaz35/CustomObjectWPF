@@ -2379,8 +2379,19 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     }
 
     /// <inheritdoc/>
-    protected override ItemAutomationPeer CreateItemAutomationPeer(object item) =>
-        new ListBoxItemCustomAutomationPeer(item, this);
+    protected override ItemAutomationPeer CreateItemAutomationPeer(object item)
+    {
+        ItemAutomationPeer peer = new ListBoxItemCustomAutomationPeer(item, this);
+        // Neutralisation dès la création (UIA-15) : la base
+        // appelle GetWrapperPeer dès le retour de
+        // CreateItemAutomationPeer (FindOrCreateItemAutomationPeer
+        // et GetChildrenCore, sources WPF), avant tout retour
+        // de notre FindOrCreateItemAutomationPeer — le wrapper
+        // doit déjà être inerte pour un item Equals-hostile.
+        // Idempotent avec la neutralisation du constructeur.
+        UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
+        return peer;
+    }
 
     // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
     // B ; UIA-11/TPL-05, round 5) : la base lit
@@ -2444,6 +2455,14 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // sans elle, le walk UpdateSubtree du layout lève
             // l'Equals consommateur vers le Dispatcher.
             UiaHelper.NeutraliserWrapperHostile(parReference, this, ProviderFromPeer);
+            // Wrapper branché par index à chaque retour
+            // (UIA-15) : la base pose EventsSource à chaque
+            // FindOrCreateItemAutomationPeer (sources WPF) ;
+            // sans branchement, le peer du conteneur réalisé
+            // gardait un EventsSource périmé et les lectures
+            // client du conteneur ne rejoignaient pas le peer
+            // d'item. ContainerFromIndex ne compare aucun item.
+            BrancherWrapperParIndex(parReference, item);
             return parReference;
         }
         try
@@ -2473,7 +2492,18 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // (contrat ItemsControlAutomationPeer) ; les
             // exceptions partent au catch ci-dessous.
             if (peerBase != null)
+            {
                 UiaHelper.NeutraliserWrapperHostile(peerBase, this, ProviderFromPeer);
+                // Nouvel essai de connexion (UIA-11/15) : la
+                // base ne tente TrySetParentInfo qu'à la
+                // création ; un peer réutilisé créé avant la
+                // connexion du peer de contrôle restait hors
+                // arbre et ProviderFromPeer rendait null.
+                UiaHelper.ConnecterPeerItem(peerBase, this);
+                // Wrapper branché par index (UIA-15, voir
+                // branche parReference).
+                BrancherWrapperParIndex(peerBase, item);
+            }
             return peerBase!;
         }
         catch
@@ -2670,8 +2700,17 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         // hostile reste « valide » et ValidateConnected ne
         // trouve jamais le peer dans l'arbre (UIA-11/15).
         ResetChildrenCache();
+        // Fournisseur connecté au retour (UIA-15) : le peer
+        // d'un item virtualisé n'est pas dans le cache
+        // d'enfants, la marche des racines ne le trouve pas
+        // et TrySetParentInfo a échoué tant que le peer de
+        // contrôle n'avait pas de HWND — connexion en
+        // escalade (FournisseurConnecte), sinon
+        // FindItemByProperty(nom vide) rendait null pour
+        // l'item hostile pourtant apparié.
         return UiaHelper.ChercherItem(Controle, FindOrCreateItemAutomationPeer, ProviderFromPeer,
-            fournisseur => PeerFromProvider(fournisseur), startAfter, propertyId, value);
+            fournisseur => PeerFromProvider(fournisseur), this, () => ResetChildrenCache(),
+            startAfter, propertyId, value);
     }
 
     private IRawElementProviderSimple[] SelectionGardee()
@@ -2684,7 +2723,12 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
                 try
                 {
                     AutomationPeer? peer = FindOrCreateItemAutomationPeer(item);
-                    if (peer != null && UiaHelper.FournisseurGarde(peer, ProviderFromPeer) is { } fournisseur)
+                    // Fournisseur connecté (UIA-11) : avant
+                    // toute navigation d'arbre, le peer
+                    // sélectionné n'est pas connecté et
+                    // GetSelection rendait une sélection vide.
+                    if (peer != null && UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer,
+                        () => ResetChildrenCache()) is { } fournisseur)
                         fournisseurs.Add(fournisseur);
                 }
                 catch
@@ -3031,7 +3075,8 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
             // Parent réel conservé : ItemsControlAutomationPeer
             // rend le peer inerte après neutralisation du
             // wrapper d'un item hostile.
-            () => ProviderFromPeer(_peerListe),
+            () => UiaHelper.FournisseurConnecte(_peerListe, _peerListe, ProviderFromPeer,
+                () => _peerListe.GetChildren())!,
             () => UiaHelper.RealiserItemParIndex(_liste, Item),
             mode => UiaHelper.SelectionnerItemParIndex(_liste, Item, mode));
 

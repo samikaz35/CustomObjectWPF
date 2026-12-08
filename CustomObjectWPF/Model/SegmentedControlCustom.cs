@@ -1628,10 +1628,14 @@ public class SegmentedControlCustom : Control
         {
             if (FrameworkElementAutomationPeer.FromElement(this) is SegmentedControlCustomAutomationPeer peer)
             {
+                // Tableaux jamais [null] (UIA-06) : fournisseur
+                // connecté, repli tableau vide.
                 peer.RaisePropertyChangedEvent(
                     SelectionPatternIdentifiers.SelectionProperty,
-                    ancien != null ? new IRawElementProviderSimple[] { peer.FournisseurDe(ancien) } : Array.Empty<IRawElementProviderSimple>(),
-                    nouveau != null ? new IRawElementProviderSimple[] { peer.FournisseurDe(nouveau) } : Array.Empty<IRawElementProviderSimple>());
+                    ancien != null && peer.FournisseurDe(ancien) is { } ancienFournisseur
+                        ? new IRawElementProviderSimple[] { ancienFournisseur } : Array.Empty<IRawElementProviderSimple>(),
+                    nouveau != null && peer.FournisseurDe(nouveau) is { } nouveauFournisseur
+                        ? new IRawElementProviderSimple[] { nouveauFournisseur } : Array.Empty<IRawElementProviderSimple>());
             }
             ancien?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
             nouveau?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
@@ -2395,8 +2399,15 @@ public class SegmentedControlCustomAutomationPeer : FrameworkElementAutomationPe
     // ProviderFromPeer est protégé : ce relais interne donne au
     // contrôle le IRawElementProviderSimple d'un peer d'item sans
     // cast direct (un AutomationPeer ne se caste pas en provider).
-    internal IRawElementProviderSimple FournisseurDe(AutomationPeer peer) =>
-        ProviderFromPeer(peer);
+    // Fournisseur connecté (UIA-06) : ProviderFromPeer rend null
+    // tant que le peer de segment n'est pas connecté à l'arbre
+    // d'automatisation (ValidateConnected, sources WPF) —
+    // GetSelection rendait [null] et le client plantait sur
+    // GetPatternProvider. Connexion en escalade
+    // (FournisseurConnecte : TrySetParentInfo, puis GetChildren
+    // qui pose _parent/_hwnd) ; null seulement hors arbre.
+    internal IRawElementProviderSimple? FournisseurDe(AutomationPeer peer) =>
+        UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
 
     /// <summary>Retourne le peer du segment sélectionné (Selection).</summary>
     public IRawElementProviderSimple[] GetSelection()
@@ -2406,8 +2417,12 @@ public class SegmentedControlCustomAutomationPeer : FrameworkElementAutomationPe
         // IRawElementProviderSimple lui-même ; c'est le provider
         // enveloppé qu'attendent les clients UIA (cast direct =
         // InvalidCastException, crashs UIA-06/VIE-09/VAL-19).
-        return peer != null
-            ? new IRawElementProviderSimple[] { ProviderFromPeer(peer) }
+        // Jamais [null] (UIA-06) : fournisseur connecté, repli
+        // sélection vide si le segment reste hors arbre.
+        if (peer == null) return Array.Empty<IRawElementProviderSimple>();
+        IRawElementProviderSimple? fournisseur = FournisseurDe(peer);
+        return fournisseur != null
+            ? new IRawElementProviderSimple[] { fournisseur }
             : Array.Empty<IRawElementProviderSimple>();
     }
 }
@@ -2646,7 +2661,13 @@ public class SegmentedItemAutomationPeer : FrameworkElementAutomationPeer, ISele
             // rendue par ProviderFromPeer.
             AutomationPeer peer = FrameworkElementAutomationPeer.FromElement(_owner)
                 ?? UIElementAutomationPeer.CreatePeerForElement(_owner);
-            return ProviderFromPeer(peer);
+            // Conteneur connecté (UIA-06) : ProviderFromPeer
+            // rend null tant que le peer du contrôle n'est pas
+            // connecté à l'arbre ; hors arbre,
+            // ElementNotAvailable plutôt qu'un null qui casse
+            // le client.
+            return UiaHelper.FournisseurConnecte(peer, peer, ProviderFromPeer, () => peer.GetChildren())
+                ?? throw new ElementNotAvailableException();
         }
     }
 
