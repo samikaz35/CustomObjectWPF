@@ -1493,7 +1493,13 @@ public class SegmentedControlCustom : Control
     // un élément muet. Voir SegmentedControlCustomAutomationPeer
     // et SegmentedItemAutomationPeer en fin de fichier.
     /// <inheritdoc/>
-    protected override AutomationPeer OnCreateAutomationPeer() => new SegmentedControlCustomAutomationPeer(this);
+    protected override AutomationPeer OnCreateAutomationPeer()
+    {
+        _peerUiaCree = true;
+        return new SegmentedControlCustomAutomationPeer(this);
+    }
+
+    private bool _peerUiaCree;
 
     // Segment visuel (v59, UIA) : Border dédiée pour porter le
     // peer d'item (SelectionItem + Invoke). Aucun changement
@@ -1661,6 +1667,17 @@ public class SegmentedControlCustom : Control
     // (même chemin que la base).
     private void LeverStructureUia()
     {
+        // Cache d'enfants du peer (UIA-06, journal 50) : sans
+        // écouteur UIA, InvalidatePeer ne part pas et
+        // UpdateSubtree ne rafraîchit pas les enfants — le
+        // cache gardait les anciens segments après
+        // remplacement d'ItemsSource. Réinitialisation
+        // directe si le peer existe déjà (jamais créé ici).
+        if (_peerUiaCree)
+        {
+            try { FrameworkElementAutomationPeer.FromElement(this)?.ResetChildrenCache(); }
+            catch { /* Cache au mieux : GetChildren recalcule. */ }
+        }
         if (!AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)
             && !AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         FrameworkElementAutomationPeer.FromElement(this)?.InvalidatePeer();

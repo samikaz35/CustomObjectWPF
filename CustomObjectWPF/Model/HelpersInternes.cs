@@ -1549,6 +1549,14 @@ internal sealed class ListeSuggestions : Controls.ListBox
                 SelectionSelectorGarde.ReparerApresSource(this);
             }
         }
+        // Cache d'enfants UIA : même raison que ListBoxCustom
+        // (UIA-15, journal 50) — réinitialisation si le peer
+        // existe déjà (jamais créé ici).
+        if (_peerUiaCree)
+        {
+            try { FrameworkElementAutomationPeer.FromElement(this)?.ResetChildrenCache(); }
+            catch { /* Cache au mieux : GetChildren recalcule. */ }
+        }
         SelectionSelectorGarde.MaterialiserIndex(this);
         SelectionSelectorGarde.ReparerValeur(this);
         SelectionSelectorGarde.VerifierSelection(this);
@@ -1649,8 +1657,13 @@ internal sealed class ListeSuggestions : Controls.ListBox
     }
 
     /// <inheritdoc/>
-    protected override AutomationPeer OnCreateAutomationPeer() =>
-        new ListeSuggestionsAutomationPeer(this);
+    protected override AutomationPeer OnCreateAutomationPeer()
+    {
+        _peerUiaCree = true;
+        return new ListeSuggestionsAutomationPeer(this);
+    }
+
+    private bool _peerUiaCree;
 }
 
 /// <summary>

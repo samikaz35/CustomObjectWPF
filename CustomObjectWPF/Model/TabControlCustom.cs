@@ -173,7 +173,13 @@ public class TabControlCustom : Controls.TabControl
             && FreezableHelper.EstEtranger(objet));
 
     /// <inheritdoc/>
-    protected override AutomationPeer OnCreateAutomationPeer() => new TabControlCustomAutomationPeer(this);
+    protected override AutomationPeer OnCreateAutomationPeer()
+    {
+        _peerUiaCree = true;
+        return new TabControlCustomAutomationPeer(this);
+    }
+
+    private bool _peerUiaCree;
 
     // Hôte du contenu sélectionné (UIA, audit équipe B) : le
     // repli gardé de TabItemCustomAutomationPeer.GetChildrenCore
@@ -382,6 +388,15 @@ public class TabControlCustom : Controls.TabControl
             {
                 SelectionSelectorGarde.ReparerApresSource(this);
             }
+        }
+        // Cache d'enfants UIA : même raison que ListBoxCustom
+        // (UIA-15, journal 50) — sans écouteur, le cache
+        // gardait les anciens onglets après changement
+        // d'items. Réinitialisation si le peer existe déjà.
+        if (_peerUiaCree)
+        {
+            try { FrameworkElementAutomationPeer.FromElement(this)?.ResetChildrenCache(); }
+            catch { /* Cache au mieux : GetChildren recalcule. */ }
         }
         SelectionSelectorGarde.MaterialiserIndex(this);
         SelectionSelectorGarde.ReparerValeur(this);

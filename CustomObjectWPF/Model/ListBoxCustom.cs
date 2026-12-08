@@ -58,7 +58,13 @@ public class ListBoxCustom : Controls.ListBox
             && FreezableHelper.EstEtranger(objet));
 
     /// <inheritdoc/>
-    protected override AutomationPeer OnCreateAutomationPeer() => new ListBoxCustomAutomationPeer(this);
+    protected override AutomationPeer OnCreateAutomationPeer()
+    {
+        _peerUiaCree = true;
+        return new ListBoxCustomAutomationPeer(this);
+    }
+
+    private bool _peerUiaCree;
     // v59 : le template vit en XAML (Model/ListBoxCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur ListBoxCustom pour que WPF trouve le style par défaut
@@ -1056,7 +1062,21 @@ public class ListBoxCustom : Controls.ListBox
     private void ItemContainerGenerator_StatusChanged(object? sender, EventArgs e)
     {
         if (ItemContainerGenerator.Status == GeneratorStatus.ContainersGenerated)
+        {
             RefreshItemBadges(relier: false);
+            // Cache d'enfants UIA (UIA-15, journal 50) : un
+            // conteneur réalisé (Realize, défilement) doit
+            // rejoindre les enfants au prochain GetChildren —
+            // sans écouteur, UpdateSubtree ne rafraîchit pas
+            // le cache et la chaîne d'ancêtres du panneau
+            // n'atteint pas ce peer. Réinitialisation directe
+            // si le peer existe déjà (jamais créé ici).
+            if (_peerUiaCree)
+            {
+                try { FrameworkElementAutomationPeer.FromElement(this)?.ResetChildrenCache(); }
+                catch { /* Cache au mieux : GetChildren recalcule. */ }
+            }
+        }
     }
 
     /// <summary>OnApplyTemplate().</summary>
