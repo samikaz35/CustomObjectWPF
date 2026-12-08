@@ -290,10 +290,33 @@ public sealed class ContexteScenario
             object? ElementDe(object? entree)
             {
                 if (entree == null) return null;
+                if (entree is FrameworkElement direct) return direct;
                 var t = entree.GetType();
-                return t.GetProperty("Element", flags)?.GetValue(entree)
+                object? parNom = t.GetProperty("Element", flags)?.GetValue(entree)
                     ?? t.GetField("Element", flags)?.GetValue(entree)
                     ?? t.GetField("_element", flags)?.GetValue(entree);
+                if (parNom != null) return parNom;
+                // Repli v9.1 : tout champ/propriété de type
+                // UIElement de l'entrée (structure interne
+                // LayoutQueue.Entry non supposée).
+                foreach (var champ in t.GetFields(flags))
+                {
+                    try
+                    {
+                        if (champ.GetValue(entree) is FrameworkElement fe) return fe;
+                    }
+                    catch { /* champ illisible : suivant */ }
+                }
+                foreach (var prop in t.GetProperties(flags))
+                {
+                    try
+                    {
+                        if (prop.GetIndexParameters().Length == 0
+                            && prop.GetValue(entree) is FrameworkElement fe) return fe;
+                    }
+                    catch { /* propriété illisible : suivante */ }
+                }
+                return null;
             }
             try
             {
@@ -317,23 +340,51 @@ public sealed class ContexteScenario
                     foreach (object? entree in enumerable)
                         if (ElementDe(entree) is FrameworkElement fe) resultats.Add(fe);
                 }
+                if (resultats.Count > 0) return resultats;
+                // Repli v9.1 : balayer tous les champs de la
+                // file — tout champ énumérable d'entrées ou
+                // champ UIElement direct compte.
+                foreach (var champ in typeFile.GetFields(flags))
+                {
+                    object? valeur;
+                    try { valeur = champ.GetValue(file); }
+                    catch { continue; }
+                    if (valeur is FrameworkElement direct) { resultats.Add(direct); continue; }
+                    if (valeur is System.Collections.IEnumerable entrees)
+                    {
+                        foreach (object? entree in entrees)
+                            if (ElementDe(entree) is FrameworkElement fe) resultats.Add(fe);
+                    }
+                }
             }
             catch { /* Sonde au mieux : journal seulement. */ }
             return resultats;
         }
+        string? echecSondeFiles = null;
         void SonderFilesLayout()
         {
+            sondesFiles++;
             try
             {
+                // Type réel (sources WPF, journal 40 : la
+                // sonde v9 visait « System.Windows.Media.
+                // LayoutManager », inexistant — 0 sonde sur
+                // 373 fenêtres) : System.Windows.
+                // ContextLayoutManager, From(Dispatcher)
+                // interne statique, champs _measureQueue /
+                // _arrangeQueue.
                 var typeLM = typeof(System.Windows.Media.Visual).Assembly
-                    .GetType("System.Windows.Media.LayoutManager");
+                    .GetType("System.Windows.ContextLayoutManager");
                 var methodeFrom = typeLM?.GetMethod("From",
                     System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
                 object? lm = methodeFrom?.Invoke(null, new object[] { dispatcher });
-                if (lm == null || typeLM == null) return;
+                if (lm == null || typeLM == null)
+                {
+                    echecSondeFiles ??= $"type={typeLM?.FullName ?? "null"} from={(methodeFrom == null ? "null" : "ok")} lm={(lm == null ? "null" : "ok")}";
+                    return;
+                }
                 var flags = System.Reflection.BindingFlags.NonPublic
                     | System.Reflection.BindingFlags.Instance;
-                sondesFiles++;
                 foreach (FrameworkElement fe in ResidentsFile(
                     typeLM.GetField("_measureQueue", flags)?.GetValue(lm)))
                 {
@@ -618,7 +669,7 @@ public sealed class ContexteScenario
                     _journal($"    🔎 invalideurs entre passes DataBind ({echantillonsDataBind} échantillons, top 8) : {(compteursDataBind.Count == 0 ? "aucune source entre passes DataBind" : string.Join(" ; ", sourcesDataBind))}");
                     var filesM = compteursFilesMesure.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-mesure ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
-                    _journal($"    🔎 résidents file mesure au rendu ({sondesFiles} sondes, top 8) : {(compteursFilesMesure.Count == 0 ? "file mesure vide au rendu" : string.Join(" ; ", filesM))}");
+                    _journal($"    🔎 résidents file mesure au rendu ({sondesFiles} sondes{(echecSondeFiles == null ? "" : $", échec sonde : {echecSondeFiles}")}, top 8) : {(compteursFilesMesure.Count == 0 ? "file mesure vide au rendu" : string.Join(" ; ", filesM))}");
                     var filesA = compteursFilesArrange.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-arrange ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 résidents file arrange au rendu ({sondesFiles} sondes, top 8) : {(compteursFilesArrange.Count == 0 ? "file arrange vide au rendu" : string.Join(" ; ", filesA))}");
