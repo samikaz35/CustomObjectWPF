@@ -5643,7 +5643,9 @@ public class RichTextBoxCustom : Control
         // rectangle du caractère (correctif 2026-12-04) :
         // Paragraph.BringIntoView ne défilait pas de façon fiable
         // dans le ScrollViewer interne (offset resté à 0, TXT-16).
-        AmenerOccurrenceEnVue(boite, debut);
+        // Le défilement est planifié, pas synchrone (TXT-05,
+        // journal 83) : voir PlanifierAmenerOccurrenceEnVue.
+        PlanifierAmenerOccurrenceEnVue(boite, debut);
         if (focus && !boite.IsKeyboardFocusWithin) boite.Focus();
         return true;
     }
@@ -5668,9 +5670,73 @@ public class RichTextBoxCustom : Control
     private bool _ameneParagrapheVisible;
     private double _ameneZoom; // clé du cache d'occurrence visible (audit 2026-12-05, équipe 3)
 
+    // Défilement d'occurrence planifié et coalescé (TXT-05,
+    // journal 83 : GEL, rafale 206 145 ms). Mécanisme prouvé :
+    // AmenerOccurrenceEnVue lisait la géométrie en synchrone à
+    // chaque FindNext (GetCharacterRect, offsets du
+    // ScrollViewer). Or GetCharacterRect lève
+    // InvalidOperationException quand le layout du TextView
+    // est invalide (garde IsValid de TextDocumentView /
+    // DocumentPageTextView, sources WPF), et
+    // ScrollToVerticalOffset invalide l'arrange sans qu'aucune
+    // passe de layout ne tourne entre deux FindNext d'une
+    // rafale synchrone : chaque appel retombait sur le repli
+    // BringIntoView du catch, qui force un layout complet
+    // synchrone (Measure/Arrange, formatage PtsHost du
+    // paragraphe) et ré-invalide — un layout complet par
+    // FindNext (~41 ms mesurés, 5 000 appels). Le cache de
+    // paragraphe visible ne sauvait rien : un paragraphe plus
+    // haut que le viewport n'est jamais « entièrement
+    // visible » (MemoriserParagrapheVisible). Correctif :
+    // même patron que RefreshBarreOutils — le défilement est
+    // planifié une seule fois par cycle Dispatcher, à
+    // priorité Render (après la passe de layout, géométrie
+    // valide) ; une rafale ne paie qu'un défilement, vers la
+    // dernière occurrence. La sélection, elle, reste posée
+    // en synchrone par SelectionnerOccurrence : seul le
+    // défilement attend le prochain rendu, comme tout
+    // BringIntoView WPF. Gardes à l'exécution différée :
+    // texte inchangé (version de carte), même document,
+    // sélection toujours égale à l'occurrence planifiée (un
+    // clic ou une frappe entre-temps annule le défilement au
+    // lieu de ramener la vue sur une occurrence périmée),
+    // boîte chargée.
+    private bool _vueOccurrencePlanifiee;
+    private Controls.RichTextBox? _vueOccurrenceBoite;
+    private TextPointer? _vueOccurrenceDebut;
+    private int _vueOccurrenceVersion = -1;
+
+    private void PlanifierAmenerOccurrenceEnVue(Controls.RichTextBox boite, TextPointer debut)
+    {
+        _vueOccurrenceBoite = boite;
+        _vueOccurrenceDebut = debut;
+        _vueOccurrenceVersion = _carteVersion;
+        if (_vueOccurrencePlanifiee) return;
+        _vueOccurrencePlanifiee = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () =>
+        {
+            _vueOccurrencePlanifiee = false;
+            Controls.RichTextBox? boiteVue = _vueOccurrenceBoite;
+            TextPointer? debutVue = _vueOccurrenceDebut;
+            int versionVue = _vueOccurrenceVersion;
+            _vueOccurrenceBoite = null;
+            _vueOccurrenceDebut = null;
+            if (boiteVue == null || debutVue == null || !boiteVue.IsLoaded) return;
+            if (versionVue != _carteVersion) return;
+            if (!ReferenceEquals(boiteVue.Document, _documentOccurrenceRecherche)) return;
+            if (_debutOccurrenceRecherche == null || _finOccurrenceRecherche == null) return;
+            if (boiteVue.Selection.Start.CompareTo(_debutOccurrenceRecherche) != 0
+                || boiteVue.Selection.End.CompareTo(_finOccurrenceRecherche) != 0) return;
+            AmenerOccurrenceEnVue(boiteVue, debutVue);
+        });
+    }
+
     // Fait défiler le ScrollViewer interne pour amener le
     // caractère visé dans le tiers supérieur de la vue. Repli
     // sur BringIntoView si la géométrie n'est pas encore prête.
+    // Appelé seulement depuis l'action différée ci-dessus
+    // (layout valide) : aucun appel synchrone depuis
+    // FindNext / FindPrevious (TXT-05, journal 83).
     private void AmenerOccurrenceEnVue(Controls.RichTextBox boite, TextPointer debut)
     {
         try
