@@ -803,7 +803,19 @@ public sealed class Dpi01SuiviPopup : ScenarioBase
 
         Canvas.SetLeft(combo, 170);
         Canvas.SetTop(combo, 100);
-        await ctx.PomperAsync();
+        // DIAG-DPI01 (journal-seulement, run 58 écart
+        // 43,34 intermittent) : écart et offsets à
+        // chaque pompe après le déplacement — nomme si
+        // la chaîne de revérification converge, attend
+        // la complétion native, ou s'épuise.
+        for (int pasDpi = 0; pasDpi < 8; pasDpi++)
+        {
+            await ctx.PomperAsync();
+            Point pDpi = contenu.PointToScreen(new Point(0, 0));
+            Point cDpi = combo.PointToScreen(new Point(0, 0));
+            double echelleDpi = PresentationSource.FromVisual(contenu)?.CompositionTarget?.TransformToDevice.M11 ?? 0;
+            ctx.Journal($"DIAG-DPI01 pas {pasDpi} : ecartX={pDpi.X - cDpi.X:0.##} ecartY={pDpi.Y - cDpi.Y:0.##} offsetH={popup!.HorizontalOffset:0.##} offsetV={popup!.VerticalOffset:0.##} echelle={echelleDpi:0.##}");
+        }
         await ctx.AttendreAsync(200);
         Point apresPopup = contenu.PointToScreen(new Point(0, 0));
         Point apresChamp = combo.PointToScreen(new Point(0, 0));

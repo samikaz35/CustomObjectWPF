@@ -1337,9 +1337,23 @@ internal static class SelectionSelectorGarde
     {
         if (d is not Selector s) return baseValue;
         if (EtatPour(s).PoseEnCours || ChangementEtrangerActif(s)) return baseValue;
-        int index;
-        try { index = (int)baseValue!; }
-        catch { return DependencyProperty.UnsetValue; }
+        // Référence différée native (DeferredSelected-
+        // IndexReference, posée par UpdatePublicSelection-
+        // Properties via SetCurrentDeferredValue) : le
+        // moteur passe la référence elle-même à la
+        // coercition (coerceWithDeferredReference, sources
+        // DependencyObject/DeferredReference) ; la
+        // coercition native la laisse passer telle quelle
+        // (non-int -> retour valeur). Notre cast échouait
+        // -> UnsetValue -> entrée effacée -> SelectedIndex
+        // public figé au défaut -1 malgré une sélection
+        // interne correcte (journal 58 : interne=2,
+        // local=UnsetValue, entrée absente ; famille
+        // L4D-02/UIA-11/AK-01). Passthrough : l'entrée
+        // différée est stockée, MaterialiserIndex la
+        // matérialise ensuite par identité.
+        if (baseValue is not int index)
+            return baseValue ?? DependencyProperty.UnsetValue;
         int compte = CompteItems(s);
         if (compte < 0) return DependencyProperty.UnsetValue;
         if (index < -1 || index >= compte)

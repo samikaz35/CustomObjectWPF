@@ -233,6 +233,32 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
         liste.UpdateLayout();
         await ctx.PomperAsync();
         ctx.Journal($"DIAG-L4D02 clic-2e-pompe : {DiagSelection(liste)}");
+        try
+        {
+            var champValeursDiag = typeof(DependencyObject).GetField("_effectiveValues",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            var propGlobalDiag = typeof(DependencyProperty).GetProperty("GlobalIndex",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            object? globalDiag = propGlobalDiag?.GetValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty);
+            var indicesDiag = new List<string>();
+            if (champValeursDiag?.GetValue(liste) is Array entreesDiag)
+            {
+                foreach (object? e in entreesDiag)
+                {
+                    if (e == null) { indicesDiag.Add("null"); continue; }
+                    var typeE = e.GetType();
+                    object? idx = typeE.GetField("_propertyIndex", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e);
+                    object? val = typeE.GetField("_value", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(e);
+                    indicesDiag.Add($"{idx}={val?.GetType().Name}:{val}");
+                }
+            }
+            ctx.Journal($"DIAG-L4D02 entrees global={globalDiag} [{string.Join(",", indicesDiag)}]");
+            liste.CoerceValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty);
+            ctx.Journal($"DIAG-L4D02 après CoerceValue : {DiagSelection(liste)}");
+            liste.SetCurrentValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty, 2);
+            ctx.Journal($"DIAG-L4D02 après SetCurrentValue(2) : {DiagSelection(liste)}");
+        }
+        catch (Exception ex) { ctx.Journal($"DIAG-L4D02 experience illisible: {ex.GetType().Name} {ex.Message}"); }
         Exiger(ReferenceEquals(liste.SelectedItem, items[2]) && liste.SelectedIndex == 2 && c2.IsSelected,
             $"Après clic ligne 2 : SelectedIndex={liste.SelectedIndex}, IsSelected={c2.IsSelected}, attendu 2 / vrai");
         Border? fondLigne2 = Lot4DAide.PartieLigne<Border>(c2, "itemBorder");

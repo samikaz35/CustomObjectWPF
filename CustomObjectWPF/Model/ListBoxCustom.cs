@@ -4160,7 +4160,8 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
             && FreezableHelper.EstEtranger(objetEtranger))
         {
             bool accesEtranger = container is ContentPresenter presentateurEtranger
-                && presentateurEtranger.RecognizesAccessKey;
+                && presentateurEtranger.RecognizesAccessKey
+                && TexteContientMarqueurAcces(item, container, null, _cheminItemsControl);
             return _cheminItemsControl
                 ? (accesEtranger ? TemplateItemAcces : TemplateItem)
                 : (accesEtranger ? TemplateContenuAcces : TemplateContenu);
@@ -4204,10 +4205,44 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         // présentateur RecognizesAccessKey (items de liste,
         // libellés de boutons/cases) affiche un AccessText
         // pour garder les mnémoniques (_X) fonctionnels.
-        bool acces = container is ContentPresenter presentateur && presentateur.RecognizesAccessKey;
+        bool acces = container is ContentPresenter presentateur && presentateur.RecognizesAccessKey
+            && TexteContientMarqueurAcces(item, container, controle, _cheminItemsControl);
         return _cheminItemsControl
             ? (acces ? TemplateItemAcces : TemplateItem)
             : (acces ? TemplateContenuAcces : TemplateContenu);
+    }
+
+    // VAL-62 : AccessText ne sert que si le texte affiché
+    // porte un marqueur d'accès — sans marqueur, aucun
+    // mnémonique n'est enregistré et le rendu est un texte
+    // plain, mais le TextBlock interne d'AccessText garde
+    // Text="" (ses inlines portent le texte, journal 58 :
+    // tb[Text= inlines=1 plage=texte]). Sans marqueur, le
+    // template TextBlock rend le même texte visible et le
+    // même nom UIA, avec Text synchronisé. Résolution
+    // miroir du convertisseur (ResoudreValeurAffiche +
+    // format) ; échec/hostile -> AccessText (défaut sûr,
+    // comportement antérieur).
+    internal static bool TexteContientMarqueurAcces(
+        object? item, DependencyObject container, ItemsControl? controle, bool cheminItemsControl)
+    {
+        try
+        {
+            string? chemin = cheminItemsControl ? controle?.DisplayMemberPath : null;
+            string? format = cheminItemsControl
+                ? controle?.ItemStringFormat
+                : (container as ContentPresenter)?.ContentStringFormat;
+            object? valeur = ComboBoxCustom.ResoudreValeurAffiche(item, chemin);
+            if (valeur == null) return true;
+            string? texte = !string.IsNullOrEmpty(format)
+                ? string.Format(CultureInfo.CurrentCulture, format, valeur)
+                : valeur.ToString();
+            return texte != null && UiaHelper.CleMnemoniqueAcces(texte) != null;
+        }
+        catch
+        {
+            return true;
+        }
     }
 
     private static bool TemplateImpliciteExiste(FrameworkElement element, Type type)
@@ -4657,7 +4692,14 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             }
             catch { /* Détection au mieux : repli contenu. */ }
             bool acces = false;
-            try { acces = RecognizesAccessKey; }
+            try
+            {
+                acces = RecognizesAccessKey
+                    && SelecteurTexteAfficheGarde.TexteContientMarqueurAcces(
+                        Content, this,
+                        item ? ItemsControl.ItemsControlFromItemContainer(TemplatedParent as FrameworkElement) : null,
+                        item);
+            }
             catch { /* Repli sans accès ci-dessous. */ }
             DataTemplate repli = item
                 ? (acces ? RepliItemAcces : RepliItem)
