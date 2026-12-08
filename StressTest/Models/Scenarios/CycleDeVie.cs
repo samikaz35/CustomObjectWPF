@@ -489,6 +489,55 @@ public sealed class VieNavigation50 : ScenarioBase
                 pariteProuvee = retentrices.Count == 0
                     && PagesNatives("mixtes sans thème") <= maxNatives;
             }
+            // Piège mémoire (préparation fuites 2026-12-08,
+            // journal-seulement, aucun verdict touché) :
+            // croissance nette sans instance vivante
+            // (journal 75 : +57 261 Kio, 0/1650). Deux
+            // causes possibles, discriminées ici : (1)
+            // fragmentation du tas GC (FragmentedBytes
+            // ≈ croissance : les objets sont morts, le
+            // tas garde l'espace — parité de mesure, pas
+            // une rétention librairie) ; (2) objets
+            // vivants retenus hors du graphe de page
+            // (HeapSizeBytes croît, FragmentedBytes
+            // faible — caches). Les variantes nomment
+            // ensuite la famille : sans thème, sans
+            // RichTextBox, conteneurs seuls.
+            if (apres - base0 > FabriqueStress.SeuilFuiteOctets)
+            {
+                var infosGc = GC.GetGCMemoryInfo();
+                ctx.Journal($"Piège mémoire VIE-01 : croissance {FabriqueStress.Kio(apres - base0)} ; tas GC {FabriqueStress.Kio(infosGc.HeapSizeBytes)}, fragmenté {FabriqueStress.Kio(infosGc.FragmentedBytes)}, engagé {FabriqueStress.Kio(infosGc.TotalCommittedBytes)}");
+                var variantesMemoire = new (string Nom, Func<List<FrameworkElement>> Fabrique, string? Theme)[]
+                {
+                    ("mixtes sans thème", () =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++) liste.Add(FabriqueStress.CreerControleMixte(k));
+                        return liste;
+                    }, null),
+                    ("mixtes sans RichTextBox", () =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++)
+                            liste.Add(k % 28 == 27
+                                ? new ButtonCustom { Content = "sans RTB", Width = 160 }
+                                : FabriqueStress.CreerControleMixte(k));
+                        return liste;
+                    }, null),
+                    ("conteneurs seuls", () => new List<FrameworkElement>(), null),
+                };
+                foreach (var (nomVariante, fabrique, themeVariante) in variantesMemoire)
+                {
+                    long baseVariante = ctx.MemoireApresCollecte();
+                    var refsVariante = new List<WeakReference<FrameworkElement>>();
+                    for (int nav = 0; nav < 20; nav++)
+                        await NaviguerVarianteAsync(ctx, refsVariante, fabrique, themeVariante);
+                    await ctx.AttendreAsync(300);
+                    long apresVariante = ctx.MemoireApresCollecte();
+                    var infosVariante = GC.GetGCMemoryInfo();
+                    ctx.Journal($"Piège mémoire [{nomVariante}] : 20 navigations, Δ {FabriqueStress.Kio(apresVariante - baseVariante)}, fragmenté {FabriqueStress.Kio(infosVariante.FragmentedBytes)}, vivantes {FabriqueStress.CompterVivantes(refsVariante)}/{refsVariante.Count}");
+                }
+            }
             ctx.Verifier(vivantes == 0 || pariteProuvee,
                 $"{vivantes} instance(s) de pages détruites encore vivante(s) après 50 navigations + GC forcé (fuite d'abonnement probable).{resumeBissection}");
             FabriqueStress.VerifierCroissance(ctx, base0, apres, FabriqueStress.SeuilFuiteOctets, "50 navigations");
