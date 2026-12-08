@@ -244,6 +244,20 @@ public sealed class ContexteScenario
         // ses ancêtres.
         var compteursSources = new Dictionary<FrameworkElement, long>();
         var compteursSourcesRendu = new Dictionary<FrameworkElement, long>();
+        // v9.4 (journal 43 : files vides à LayoutUpdated
+        // par construction — fireLayoutUpdateEvent ne
+        // part que sur itération propre, sources
+        // ContextLayoutManager.UpdateLayout ; la saleté
+        // naît entre passes et se draine dans la passe
+        // suivante). Échantillon aux frontières
+        // d'opérations Dispatcher : au début de chaque
+        // opération, les invalides présents sont ceux
+        // créés depuis le dernier drainage (tick
+        // d'animation, rendu, automation, bindings,
+        // minuteurs).
+        var compteursOpStart = new Dictionary<FrameworkElement, long>();
+        var compteursFilesOpStart = new Dictionary<FrameworkElement, long>();
+        long echantillonsOpStart = 0;
         long framesRenduEchantillonnees = 0;
         // Échantillonneur v6 (it.4, Gel FUZZ-01 runs
         // 31-33) : v5 échantillonnait seulement en fin
@@ -680,6 +694,30 @@ public sealed class ContexteScenario
         Zone.LayoutUpdated += surLayout;
         if (fenetre != null) fenetre.LayoutUpdated += surLayout;
         System.Windows.Media.CompositionTarget.Rendering += surRendu;
+        System.Windows.Threading.DispatcherHookEventHandler surOperation = (_, _) =>
+        {
+            if (!compteursArmes || pompeTerminee) return;
+            echantillonsOpStart++;
+            CompterSources(InvalidesVisibles(), compteursOpStart);
+            try
+            {
+                if (lmCache != null)
+                {
+                    foreach (FrameworkElement fe in ResidentsFile(champMesureCache?.GetValue(lmCache)))
+                    {
+                        compteursFilesOpStart.TryGetValue(fe, out long n);
+                        compteursFilesOpStart[fe] = n + 1;
+                    }
+                    foreach (FrameworkElement fe in ResidentsFile(champArrangeCache?.GetValue(lmCache)))
+                    {
+                        compteursFilesOpStart.TryGetValue(fe, out long n);
+                        compteursFilesOpStart[fe] = n + 1;
+                    }
+                }
+            }
+            catch { /* sonde au mieux */ }
+        };
+        dispatcher.Hooks.OperationStarted += surOperation;
         // v7 : armement immédiat (le contrôle de la pompe
         // est encore dans l'arbre ou vient d'en sortir ;
         // l'ensemble persistant retient son sous-arbre).
@@ -771,6 +809,12 @@ public sealed class ContexteScenario
                     var filesA = compteursFilesArrange.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-arrange ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 résidents file arrange au rendu ({sondesFiles} sondes, top 8) : {(compteursFilesArrange.Count == 0 ? "file arrange vide au rendu" : string.Join(" ; ", filesA))}");
+                    var sourcesOp = compteursOpStart.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 invalideurs aux frontières d'opérations ({echantillonsOpStart} opérations, top 8) : {(compteursOpStart.Count == 0 ? "aucune source aux frontières" : string.Join(" ; ", sourcesOp))}");
+                    var filesOp = compteursFilesOpStart.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 résidents files aux frontières d'opérations (top 8) : {(compteursFilesOpStart.Count == 0 ? "files vides aux frontières" : string.Join(" ; ", filesOp))}");
                     var oscTop = oscillations.Where(kv => kv.Value.Changements > 0).OrderByDescending(kv => kv.Value.Bascules).ThenByDescending(kv => kv.Value.Changements).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} Desired {kv.Value.W:0.##}x{kv.Value.H:0.##} changements ×{kv.Value.Changements} bascules ×{kv.Value.Bascules} ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 oscillations DesiredSize (top 8) : {(oscillations.Any(kv => kv.Value.Changements > 0) ? string.Join(" ; ", oscTop) : "aucune oscillation DesiredSize")}");
@@ -784,6 +828,9 @@ public sealed class ContexteScenario
                     compteursDataBind.Clear();
                     compteursFilesMesure.Clear();
                     compteursFilesArrange.Clear();
+                    compteursOpStart.Clear();
+                    compteursFilesOpStart.Clear();
+                    echantillonsOpStart = 0;
                     sondesFiles = 0;
                     compteursSizeChanged.Clear();
                     foreach (var cle in oscillations.Keys.ToList())
@@ -801,6 +848,7 @@ public sealed class ContexteScenario
         finally
         {
             pompeTerminee = true;
+            dispatcher.Hooks.OperationStarted -= surOperation;
             Zone.LayoutUpdated -= surLayout;
             if (fenetre != null) fenetre.LayoutUpdated -= surLayout;
             System.Windows.Media.CompositionTarget.Rendering -= surRendu;
@@ -818,6 +866,8 @@ public sealed class ContexteScenario
             compteursDataBind.Clear();
             compteursFilesMesure.Clear();
             compteursFilesArrange.Clear();
+            compteursOpStart.Clear();
+            compteursFilesOpStart.Clear();
             oscillations.Clear();
             compteursSizeChanged.Clear();
             abonnesSizeChanged.Clear();
