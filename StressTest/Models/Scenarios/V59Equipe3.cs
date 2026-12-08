@@ -634,6 +634,16 @@ public sealed class Ak01AccessKeys : ScenarioBase
             ctx.Journal($"DIAG-AK01-B illisible : {exBeta.GetType().Name}");
         }
         Activer("B");
+        // DIAG-AK01-B2 (journal 66, journal-seulement) :
+        // Alt+B enregistré, cible ListBoxItem, mais
+        // SelectedIndex resté 0 — nommer focus/sélection
+        // après activation (assertions inchangées).
+        try
+        {
+            var conteneurBeta2 = liste.ItemContainerGenerator.ContainerFromIndex(1) as ListBoxItem;
+            ctx.Journal($"DIAG-AK01-B2 : focusClavier={Keyboard.FocusedElement?.GetType().Name ?? "null"} betaFocus={conteneurBeta2?.IsKeyboardFocused} betaSelectionne={conteneurBeta2?.IsSelected} listeFocus={liste.IsKeyboardFocusWithin} index={liste.SelectedIndex}");
+        }
+        catch (Exception exB2) { ctx.Journal($"DIAG-AK01-B2 illisible : {exB2.GetType().Name}"); }
         ctx.Verifier(liste.SelectedIndex == 1,
             $"AK-01 : Alt+B n'a pas sélectionné l'item Beta (SelectedIndex={liste.SelectedIndex})");
         // Champ ComboBox fermé : Alt+D (élément choisi

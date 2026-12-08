@@ -4834,7 +4834,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             // Réimposer l'invariant après chaque base :
             // contenu non visuel sans template ni sélecteur
             // -> repli texte gardé, jamais DefaultTemplate.
-            AssurerRepliSiFenetreNull();
+            AssurerRepliSiFenetreNull(sonderToujours: true);
         }
         else if (e.Property == RecognizesAccessKeyProperty)
         {
@@ -4962,16 +4962,48 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     // inchangées.
     internal static string? DiagDernierInvariant;
 
-    private void AssurerRepliSiFenetreNull()
+    private void AssurerRepliSiFenetreNull(bool sonderToujours = false)
     {
         if (_repliEnCours || _restaurationEnCours || _rechoixEnCours) return;
-        if (ContentTemplate == null && ContentTemplateSelector == null
+        if (ContentTemplate == null
             && Content != null
             && Content is not FrameworkElement && Content is not FrameworkContentElement)
         {
-            DiagDernierInvariant =
-                $"invariant rompu : content={Content.GetType().Name} parent={TemplatedParent?.GetType().Name ?? "null"} charge={IsLoaded} enfants={VisualTreeHelper.GetChildrenCount(this)} repliActif={_repliActif}";
-            Replier();
+            // Sonde bornée : post-base (choix de template
+            // imminent) toujours ; aux autres points
+            // d'entrée, seulement sans enfant construit
+            // (cache pas encore choisi) — la sonde relance
+            // SelectTemplate (marches de ressources) et ne
+            // doit pas coûter à chaque Measure.
+            if (!sonderToujours && VisualTreeHelper.GetChildrenCount(this) > 0
+                && ContentTemplateSelector != null)
+                return;
+            // Sonde sélecteur (UIA-11, journal 66) :
+            // l'invariant « template et sélecteur null »
+            // n'a jamais été vu rompu (DIAG aucun) alors que
+            // le cache DefaultTemplate se posait — le
+            // sélecteur présent rendait null (ou levait, le
+            // cadre retombant sur DefaultTemplate). Sonder
+            // le sélecteur : résultat null du sélecteur
+            // gardé sur contenu non visuel -> repli (le
+            // gardé ne rend null que pour item null/visuel,
+            // exclus ici) ; résultat null d'un sélecteur
+            // consommateur -> DIAG seulement (parité
+            // implicite native préservée).
+            DataTemplateSelector? selecteur = ContentTemplateSelector;
+            bool selecteurRendNull = selecteur == null;
+            if (selecteur != null)
+            {
+                try { selecteurRendNull = selecteur.SelectTemplate(Content, this) == null; }
+                catch { selecteurRendNull = true; }
+            }
+            if (selecteurRendNull)
+            {
+                DiagDernierInvariant =
+                    $"invariant rompu : content={Content.GetType().Name} selecteur={selecteur?.GetType().Name ?? "null"} parent={TemplatedParent?.GetType().Name ?? "null"} charge={IsLoaded} enfants={VisualTreeHelper.GetChildrenCount(this)} repliActif={_repliActif}";
+                if (selecteur == null || selecteur is SelecteurTexteAfficheGarde)
+                    Replier();
+            }
         }
     }
 
