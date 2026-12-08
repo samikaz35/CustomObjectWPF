@@ -7411,13 +7411,105 @@ public class RichTextBoxCustom : Control
         /// </summary>
         internal static (long Borne, long Plafond) EstimerTexteRtfBornes(
             string rtf, long plafond)
+            => EstimerTexteRtfCore(rtf, plafond, false, out _, out _);
+
+        /// <summary>
+        /// Compte réel exact du texte qu'un RTF insère, par
+        /// balayage pur du RTF (SEC-40 A3/D, 2026-12-08) :
+        /// littéraux, \'xx (paires DBCS = 1 caractère),
+        /// \uN, \tab = 1, \cell = 1, \row/\sect/\page/
+        /// \column = 2, \- = 1, \par/\line comme la borne ;
+        /// le texte \pntextb/\pntexta et \listtext ne sont
+        /// pas du texte de document (définitions de
+        /// marqueur, absents du TextRange.Text) : 0. Sert
+        /// d'arbitre quand la mesure détachée par Load
+        /// échoue ou sous-compte (le convertisseur RTF de
+        /// WPF lève ou perd les tabulations sur ces
+        /// entrées : A3 refusait en silence sans événement,
+        /// D refusait à tort sur la borne). Rend aussi le
+        /// texte extrait (secours d'insertion quand Load
+        /// échoue mais que le réel tient dans le plafond),
+        /// ou null si l'extraction dépasse plafond + 8.
+        /// Fonction pure, testée en console.
+        /// </summary>
+        internal static long EstimerTexteRtfReel(
+            string rtf, long plafond, out string? texteExtrait)
         {
+            EstimerTexteRtfCore(rtf, plafond, true,
+                out long reel, out texteExtrait);
+            return reel;
+        }
+
+        // Décode un octet \'xx selon la page de code du RTF
+        // (\ansicpg, défaut 1252). Repli identité Latin1 si
+        // la page est inconnue du runtime (le fournisseur
+        // de pages de code peut être absent hors WPF) : le
+        // compte réel ne dépend pas du décodage, seul le
+        // texte de secours peut différer — borné par le
+        // plafond avant insertion.
+        private static string DecoderOctetRtf(int page, byte octet)
+        {
+            try
+            {
+                return System.Text.Encoding.GetEncoding(page)
+                    .GetString(new[] { octet });
+            }
+            catch (Exception)
+            {
+                return ((char)octet).ToString();
+            }
+        }
+
+        private static string DecoderPaireRtf(int page, byte haut, byte bas)
+        {
+            try
+            {
+                return System.Text.Encoding.GetEncoding(page)
+                    .GetString(new[] { haut, bas });
+            }
+            catch (Exception)
+            {
+                return ((char)haut).ToString() + (char)bas;
+            }
+        }
+
+        private static (long Borne, long Plafond) EstimerTexteRtfCore(
+            string rtf, long plafond, bool complet,
+            out long reel, out string? texteExtrait)
+        {
+            reel = 0;
+            texteExtrait = null;
             long compte = 0;
             long nbPar = 0;
             long nbLine = 0;
             long residus = 0;
             long nbLs = 0;
             long pnTexteChars = 0;
+            // Compte réel (SEC-40 A3/D) : composantes que la
+            // borne laisse aux résidus ou surcompte.
+            long nbTab = 0;
+            long nbCell = 0;
+            long nbSauts = 0;
+            long nbSoft = 0;
+            long nbDbcsTrails = 0;
+            int pageCode = 1252;
+            bool pageDbcs = false;
+            bool dbcsAttente = false;
+            byte dbcsHaut = 0;
+            System.Text.StringBuilder? extrait = complet
+                ? new System.Text.StringBuilder() : null;
+            bool extraitDepasse = false;
+            long plafondExtrait = plafond + 8;
+            void AjouterExtrait(string morceau)
+            {
+                if (extrait == null || extraitDepasse) return;
+                if (extrait.Length + morceau.Length > plafondExtrait)
+                {
+                    extraitDepasse = true;
+                    return;
+                }
+                extrait.Append(morceau);
+            }
             long BorneCourante() => compte + 2 * nbLine
                 + (nbPar <= 1 ? 0 : 2 * nbPar - 2);
             var pile = new System.Collections.Generic.List<GroupeEstimation>
@@ -7459,8 +7551,29 @@ public class RichTextBoxCustom : Control
                             {
                                 compte++;
                                 if (courant.PnTexte) pnTexteChars++;
+                                byte octet = (byte)(ValeurHex(rtf[i + 2]) * 16
+                                    + ValeurHex(rtf[i + 3]));
+                                if (pageDbcs && dbcsAttente)
+                                {
+                                    nbDbcsTrails++;
+                                    dbcsAttente = false;
+                                    if (!courant.PnTexte)
+                                        AjouterExtrait(DecoderPaireRtf(
+                                            pageCode, dbcsHaut, octet));
+                                }
+                                else if (pageDbcs
+                                    && octet >= 0x81 && octet <= 0xFE)
+                                {
+                                    dbcsAttente = true;
+                                    dbcsHaut = octet;
+                                }
+                                else if (!courant.PnTexte)
+                                {
+                                    AjouterExtrait(DecoderOctetRtf(
+                                        pageCode, octet));
+                                }
                                 long b = BorneCourante();
-                                if (b > plafond) return (b, b);
+                                if (!complet && b > plafond) return (b, b);
                             }
                         }
                         courant.PremierJetonVu = true;
@@ -7471,6 +7584,7 @@ public class RichTextBoxCustom : Control
                     char suivant = rtf[i + 1];
                     if (!EstLettre(suivant))
                     {
+                        dbcsAttente = false;
                         if (!courant.PremierJetonVu && suivant == '*')
                         {
                             // Destination ignorable : le lecteur
@@ -7487,8 +7601,11 @@ public class RichTextBoxCustom : Control
                             {
                                 compte++;
                                 if (courant.PnTexte) pnTexteChars++;
+                                else AjouterExtrait(suivant == '~' ? "\u00A0"
+                                    : suivant == '_' ? "\u2011"
+                                    : suivant.ToString());
                                 long b = BorneCourante();
-                                if (b > plafond) return (b, b);
+                                if (!complet && b > plafond) return (b, b);
                             }
                         }
                         else if (!courant.Ignore && suivant == '-')
@@ -7497,6 +7614,11 @@ public class RichTextBoxCustom : Control
                             // au plus un caractère (U+00AD),
                             // compté au plafond seulement.
                             residus++;
+                            if (!courant.ListeTexte && !courant.PnTexte)
+                            {
+                                nbSoft++;
+                                AjouterExtrait("\u00AD");
+                            }
                         }
                         courant.PremierJetonVu = true;
                         i += 2;
@@ -7525,6 +7647,7 @@ public class RichTextBoxCustom : Control
                     if (negatif) parametre = -parametre;
                     if (k < rtf.Length && rtf[k] == ' ') k++;
                     i = k;
+                    dbcsAttente = false;
                     if (!courant.PremierJetonVu)
                     {
                         courant.PremierJetonVu = true;
@@ -7547,6 +7670,12 @@ public class RichTextBoxCustom : Control
                         continue;
                     }
                     if (courant.Ignore) continue;
+                    if (mot == "ansicpg" && aParametre)
+                    {
+                        pageCode = (int)Math.Min(Math.Max(parametre, 0), 65535);
+                        pageDbcs = pageCode is 932 or 936 or 949
+                            or 950 or 1361;
+                    }
                     if (courant.ListeTexte)
                     {
                         // Marqueur : seule la tabulation du
@@ -7557,19 +7686,45 @@ public class RichTextBoxCustom : Control
                     if (mot == "par")
                     {
                         nbPar++;
+                        if (!courant.PnTexte) AjouterExtrait("\r\n");
                         long b = BorneCourante();
-                        if (b > plafond) return (b, b);
+                        if (!complet && b > plafond) return (b, b);
                     }
                     else if (mot == "line")
                     {
                         nbLine++;
+                        if (!courant.PnTexte) AjouterExtrait("\r\n");
                         long b = BorneCourante();
-                        if (b > plafond) return (b, b);
+                        if (!complet && b > plafond) return (b, b);
                     }
-                    else if (mot == "tab") residus += 1;
-                    else if (mot == "cell" || mot == "row"
-                        || mot == "sect" || mot == "page"
-                        || mot == "column") residus += 2;
+                    else if (mot == "tab")
+                    {
+                        residus += 1;
+                        if (!courant.PnTexte)
+                        {
+                            nbTab++;
+                            AjouterExtrait("\t");
+                        }
+                    }
+                    else if (mot == "cell")
+                    {
+                        residus += 2;
+                        if (!courant.PnTexte)
+                        {
+                            nbCell++;
+                            AjouterExtrait("\t");
+                        }
+                    }
+                    else if (mot == "row" || mot == "sect"
+                        || mot == "page" || mot == "column")
+                    {
+                        residus += 2;
+                        if (!courant.PnTexte)
+                        {
+                            nbSauts++;
+                            AjouterExtrait("\r\n");
+                        }
+                    }
                     else if (mot == "ls") nbLs++;
                     else if (mot == "uc" && aParametre)
                     {
@@ -7582,8 +7737,10 @@ public class RichTextBoxCustom : Control
                         {
                             compte++;
                             if (courant.PnTexte) pnTexteChars++;
+                            else AjouterExtrait(
+                                ((char)(ushort)parametre).ToString());
                             long b = BorneCourante();
-                            if (b > plafond) return (b, b);
+                            if (!complet && b > plafond) return (b, b);
                         }
                         int sauts = courant.Uc;
                         while (sauts > 0 && i < rtf.Length)
@@ -7612,6 +7769,7 @@ public class RichTextBoxCustom : Control
                 // Caractère littéral : texte, sauf les retours de
                 // ligne de la source RTF (ignorés par le format).
                 courant.PremierJetonVu = true;
+                dbcsAttente = false;
                 if (!courant.Ignore && c != '\r' && c != '\n')
                 {
                     if (courant.ListeTexte) residus++;
@@ -7619,8 +7777,9 @@ public class RichTextBoxCustom : Control
                     {
                         compte++;
                         if (courant.PnTexte) pnTexteChars++;
+                        else AjouterExtrait(c.ToString());
                         long b = BorneCourante();
-                        if (b > plafond) return (b, b);
+                        if (!complet && b > plafond) return (b, b);
                     }
                 }
                 i++;
@@ -7629,6 +7788,12 @@ public class RichTextBoxCustom : Control
             long plafondU = borne + (nbPar > 0 ? 2 : 0) + residus
                 + nbLs * nbLs / 2000 + 16 * nbLs
                 + pnTexteChars * nbLs;
+            reel = compte - pnTexteChars - nbDbcsTrails
+                + 2 * nbLine
+                + (nbPar <= 1 ? 0 : 2 * nbPar - 2)
+                + nbTab + nbCell + 2 * nbSauts + nbSoft;
+            texteExtrait = complet && !extraitDepasse && extrait != null
+                ? extrait.ToString() : null;
             return (borne, plafondU);
         }
 
@@ -7939,11 +8104,25 @@ public class RichTextBoxCustom : Control
             // l'insertion minimale estimée dépasse le
             // plafond ; la mesure différée reste le filet
             // des cas restants (édition intercalée comprise).
-            if (RefusPlafondInstance(payload, formatPrefere, out long tenteInstance))
+            if (RefusPlafondInstance(payload, formatPrefere,
+                    out long tenteInstance, out string? secoursInstance))
             {
                 e.CancelCommand();
                 LeverPasteRefused(PasteRefusedReason.GlobalLimit,
                     tenteInstance, MaxPasteTextChars, e.IsDragDrop);
+                return;
+            }
+            if (secoursInstance != null)
+            {
+                // Secours SEC-40 A3/D : le Load détaché a
+                // échoué (le Load natif échouerait aussi et
+                // le collage disparaîtrait en silence), mais
+                // le compte réel pur tient dans le plafond :
+                // insertion du texte extrait du RTF, avant
+                // tout formatage, une seule unité
+                // d'annulation comme le collage natif.
+                e.CancelCommand();
+                cible.Selection.Text = secoursInstance;
                 return;
             }
             if (decision.KeepBitmap && payload.Bitmap != null
@@ -7981,6 +8160,7 @@ public class RichTextBoxCustom : Control
                 // le filet (audit 2026-12-05, équipe 3).
                 var formatsRefuses = new System.Collections.Generic.HashSet<string>();
                 long tenteRefus = -1;
+                string? secoursRtf = null;
                 foreach (string format in new[]
                 {
                     DataFormats.XamlPackage, DataFormats.Xaml, DataFormats.Rtf
@@ -7991,10 +8171,16 @@ public class RichTextBoxCustom : Control
                         : format == DataFormats.Xaml
                         ? decision.KeepXaml && payload.Xaml != null
                         : decision.KeepRtf && payload.Rtf != null;
-                    if (garde && RefusPlafondInstance(payload, format, out long tenteFormat))
+                    string? secoursFormat = null;
+                    if (garde && RefusPlafondInstance(payload, format,
+                            out long tenteFormat, out secoursFormat))
                     {
                         formatsRefuses.Add(format);
                         if (tenteRefus < 0) tenteRefus = tenteFormat;
+                    }
+                    else if (garde && format == DataFormats.Rtf)
+                    {
+                        secoursRtf = secoursFormat;
                     }
                 }
                 bool richeGarde = (decision.KeepXamlPackage && payload.XamlPackage != null
@@ -8020,6 +8206,16 @@ public class RichTextBoxCustom : Control
                     formatsRefuses, MaxPasteTextChars);
                 int insereManuel = LongueurTexteCible(cible)
                     - avantManuel + supprimesManuel;
+                if (insereManuel == 0 && secoursRtf != null)
+                {
+                    // Secours SEC-40 A3/D : aucun format n'a
+                    // pu s'insérer (Load RTF en échec des deux
+                    // côtés) mais le compte réel pur tient
+                    // dans le plafond : texte extrait du RTF.
+                    cible.Selection.Text = secoursRtf;
+                    insereManuel = LongueurTexteCible(cible)
+                        - avantManuel + supprimesManuel;
+                }
                 if (insereManuel > MaxPasteTextChars && cible.CanUndo)
                 {
                     cible.Undo();
@@ -8109,21 +8305,22 @@ public class RichTextBoxCustom : Control
             : (0, 0);
 
     // Refus au plafond d'instance MaxPasteTextChars pour un
-    // format (SEC-40 A2/B, 2026-12-06) : longueur exacte des
-    // formats texte, borne inférieure des formats riches,
-    // puis mesure détachée quand le plafond d'estimation
-    // laisse le réel possiblement au-dessus du plafond — et
-    // en arbitre quand la borne dépasse le plafond (R-10 :
-    // la borne surcompte \pntextb sans item, les paires
-    // DBCS et certains blancs XAML ; la mesure tranche).
-    // Vrai + taille tentée = refus entier avant insertion.
-    // Jamais de refus à tort : la mesure détachée ne refuse
-    // que si même l'insertion minimale estimée
-    // (estimation - 2) dépasse le plafond.
+    // format (SEC-40 A2/B, 2026-12-06 ; arbitrage réel pur
+    // A3/D, 2026-12-08) : longueur exacte des formats
+    // texte ; formats riches acceptés quand le plafond
+    // d'estimation tient dans le plafond, sinon arbitrage
+    // (mesure détachée plancherée par le compte réel pur
+    // du RTF, compte réel pur seul si Load échoue, texte
+    // de secours extrait si le réel tient). Vrai + taille
+    // tentée = refus entier avant insertion. Jamais de
+    // refus à tort : refus seulement si même l'insertion
+    // minimale estimée (estimation - 2) dépasse le
+    // plafond.
     private bool RefusPlafondInstance(PastePayload payload, string format,
-        out long tente)
+        out long tente, out string? texteSecours)
     {
         tente = -1;
+        texteSecours = null;
         int plafond = MaxPasteTextChars;
         if (format == DataFormats.UnicodeText && payload.UnicodeText != null)
         {
@@ -8138,36 +8335,65 @@ public class RichTextBoxCustom : Control
             return true;
         }
         (long borne, long plafondU) = BornesFormat(payload, format, plafond);
-        if (borne > plafond)
+        if (plafondU <= plafond) return false;
+        // Arbitrage (R-10, re-vérification adverse
+        // 2026-12-07 ; SEC-40 A3/D, 2026-12-08) : la borne
+        // peut surcompter (texte \pntextb sans item de
+        // numérotation, paires \'xx DBCS comptées double,
+        // blancs XAML écartés par le lecteur) et le plafond
+        // d'estimation peut sous-compter le réel (\tab) —
+        // ni l'un ni l'autre ne tranche seul. La mesure
+        // détachée par Load tranche quand elle réussit,
+        // plancherée par le compte réel pur du RTF : le
+        // convertisseur WPF lève ou perd les tabulations
+        // sur ces entrées (A3 : Load en échec des deux
+        // côtés, collage annulé en silence sans
+        // PasteRefused ; D : refus à tort sur la borne).
+        // Mesure impossible : le compte réel pur tranche —
+        // refus si même l'insertion minimale estimée
+        // dépasse le plafond ; sinon texte de secours
+        // extrait du RTF (le Load natif échouerait aussi :
+        // sans secours, un collage légitime disparaît en
+        // silence). Le refus reste avant insertion, sans
+        // formatage ; la mesure différée reste le filet.
+        bool estRtf = format == DataFormats.Rtf && payload.Rtf != null;
+        long reel = -1;
+        string? extrait = null;
+        if (estRtf)
+            reel = PastePolicy.EstimerTexteRtfReel(
+                payload.Rtf!, plafond, out extrait);
+        if (MesurerTexteDetache(payload, format, out long mesure))
         {
-            // Arbitre (R-10, re-vérification adverse
-            // 2026-12-07) : la borne peut surcompter (texte
-            // \pntextb sans item de numérotation, paires
-            // \'xx DBCS comptées double, blancs XAML écartés
-            // par le lecteur) — un refus sur la seule borne
-            // serait un refus à tort. La mesure détachée
-            // tranche : refus seulement si même l'insertion
-            // minimale estimée dépasse le plafond ; mesure
-            // impossible (Load qui lève : le chemin natif
-            // échouerait aussi) = refus sur la borne. Le
-            // refus reste avant insertion, sans formatage.
-            if (MesurerTexteDetache(payload, format, out long mesureArb))
+            long reelEffectif = estRtf ? Math.Max(mesure, reel) : mesure;
+            if (reelEffectif - 2 > plafond)
             {
-                if (mesureArb - 2 > plafond)
-                {
-                    tente = mesureArb;
-                    return true;
-                }
+                tente = reelEffectif;
+                return true;
+            }
+            return false;
+        }
+        if (estRtf)
+        {
+            if (reel - 2 > plafond)
+            {
+                tente = reel;
+                return true;
+            }
+            if (extrait != null && extrait.Length <= plafond)
+            {
+                texteSecours = extrait;
                 return false;
             }
-            tente = borne;
-            return true;
+            if (borne > plafond)
+            {
+                tente = borne;
+                return true;
+            }
+            return false;
         }
-        if (plafondU > plafond
-            && MesurerTexteDetache(payload, format, out long insereDetache)
-            && insereDetache - 2 > plafond)
+        if (borne > plafond)
         {
-            tente = insereDetache;
+            tente = borne;
             return true;
         }
         return false;
@@ -8518,7 +8744,8 @@ public class RichTextBoxCustom : Control
             && decision.Action != PasteAction.Reject
             && payloadDepot != null
             && RefusPlafondInstance(payloadDepot,
-                PastePolicy.PreferredFormat(decision), out tenteDepot);
+                PastePolicy.PreferredFormat(decision), out tenteDepot,
+                out _);
         if (refusInstanceDepot)
         {
             e.Effects = DragDropEffects.None;

@@ -787,6 +787,48 @@ public static class TestsPastePolicy
             "{\\rtf1 aaaaaaaaaa}", 5);
         Cadre.Verifier(bDep > 5 && uDep == bDep,
             "Plafond : sortie anticipée, plafond = borne au-delà");
+        // Compte réel pur (SEC-40 A3/D, 2026-12-08) :
+        // arbitre quand la mesure détachée par Load échoue.
+        long Reel(string rtf, long plafond, out string? extrait)
+            => PastePolicy.EstimerTexteRtfReel(rtf, plafond, out extrait);
+        Cadre.VerifierEgal(110000L,
+            Reel("{\\rtf1\\ansi\\deff0 "
+                + string.Concat(Enumerable.Repeat("\\tab ", 110_000)) + "}",
+                100_000, out string? extraitTab),
+            "Réel A3 : \\tab = 1 tabulation, réel 110 000 > plafond 100 000");
+        Cadre.Verifier(extraitTab == null,
+            "Réel A3 : extraction abandonnée au-delà du plafond (refus, pas de secours)");
+        Cadre.VerifierEgal(3L,
+            Reel("{\\rtf1\\ansi\\deff0 {\\pntextb (}abc}", 3,
+                out string? extraitPn),
+            "Réel D : \\pntextb sans item = 0, réel 3 = plafond 3 (borne 4 surcompte)");
+        Cadre.VerifierEgal("abc", extraitPn,
+            "Réel D : texte de secours extrait « abc »");
+        Cadre.VerifierEgal(2L,
+            Reel("{\\rtf1\\ansi\\ansicpg932\\deff0 \\'82\\'a0\\'82\\'a2}", 2,
+                out string? extraitDbcs),
+            "Réel D DBCS : 2 paires \\'xx = 2 caractères (borne 4 surcompte)");
+        Cadre.Verifier(extraitDbcs != null && extraitDbcs.Length <= 4,
+            "Réel D DBCS : extraction bornée (décodée ou repli Latin1)");
+        Cadre.VerifierEgal(100000L,
+            Reel("{\\rtf1\\ansi\\deff0 "
+                + string.Concat(Enumerable.Repeat(
+                    new string('a', 19) + "\\par ", 4761))
+                + new string('a', 18) + "\\par c}", 100_000,
+                out string? extraitPar),
+            "Réel B : 90 478 littéraux + 2x4762-2 = 100 000 (la mesure différée tranche le +2)");
+        Cadre.Verifier(extraitPar != null && extraitPar.Length == 100002,
+            "Réel B : extraction = 90 478 + 4762x2 (\\r\\n par \\par)");
+        Cadre.VerifierEgal(5L,
+            Reel("{\\rtf1 a\\tab b\\-c}", 100, out string? extraitMixte),
+            "Réel mixte : \\tab et \\- comptent 1 chacun");
+        Cadre.VerifierEgal("a\tb\u00ADc", extraitMixte,
+            "Réel mixte : extraction tabulation + trait d'union optionnel");
+        Cadre.VerifierEgal(0L,
+            Reel("{\\rtf1\\ansi\\deff0\\b }", 0, out string? extraitVide),
+            "Réel plafond 0 : RTF sans texte = 0");
+        Cadre.VerifierEgal("", extraitVide,
+            "Réel plafond 0 : extraction vide");
     }
 
     public static void Test_EstimationXaml_ParagraphesEtPlafonds()

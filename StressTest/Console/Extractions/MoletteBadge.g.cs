@@ -10,8 +10,8 @@
 // Extrait de Common.cs:2646 le 2026-12-08 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
 // Extrait de ScrollViewerCustom.cs:802 le 2026-12-08 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
 // Extrait de ScrollViewerCustom.cs:832 le 2026-12-08 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
-// Extrait de ComboBoxCustom.cs:4873 le 2026-12-08 — adaptations : verbatim sauf visibilité (molette fermé + focusé, décision 17 : bas = suivant (sans sélection : premier), haut = précédent (sans sélection : rien), borné, Delta 0 = rien).
-// Extrait de ComboBoxCustom.cs:4887 le 2026-12-08 — adaptations : verbatim sauf visibilité (saut des non-sélectionnables, parité SelectItemHelper : marche bornée jusqu'au premier sélectionnable, re-vérification adverse 2026-12-06).
+// Extrait de ComboBoxCustom.cs:4914 le 2026-12-08 — adaptations : verbatim sauf visibilité (molette fermé + focusé, décision 17 : bas = suivant (sans sélection : premier), haut = précédent (sans sélection : rien), borné, Delta 0 = rien).
+// Extrait de ComboBoxCustom.cs:4928 le 2026-12-08 — adaptations : verbatim sauf visibilité (saut des non-sélectionnables, parité SelectItemHelper : marche bornée jusqu'au premier sélectionnable, re-vérification adverse 2026-12-06).
 
 #nullable enable
 

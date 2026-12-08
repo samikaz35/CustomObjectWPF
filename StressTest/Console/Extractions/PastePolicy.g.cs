@@ -1,15 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Securite.cs:3888 le 2026-12-08 — adaptations : verbatim (raison publique du refus, événement PasteRefused v59).
-// Extrait de RichTextBoxCustom.cs:6482 le 2026-12-08 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
-// Extrait de RichTextBoxCustom.cs:6499 le 2026-12-08 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
-// Extrait de RichTextBoxCustom.cs:6543 le 2026-12-08 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
-// Extrait de RichTextBoxCustom.cs:6595 le 2026-12-08 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
+// Extrait de Securite.cs:4342 le 2026-12-08 — adaptations : verbatim (raison publique du refus, événement PasteRefused v59).
+// Extrait de RichTextBoxCustom.cs:6558 le 2026-12-08 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
+// Extrait de RichTextBoxCustom.cs:6575 le 2026-12-08 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
+// Extrait de RichTextBoxCustom.cs:6619 le 2026-12-08 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
+// Extrait de RichTextBoxCustom.cs:6671 le 2026-12-08 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
 
 #nullable enable
 
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Text;
 using System.Xml;
 
 namespace StressConsole.Extractions;
@@ -873,13 +874,105 @@ public static class PastePolicy
         /// </summary>
         public static (long Borne, long Plafond) EstimerTexteRtfBornes(
             string rtf, long plafond)
+            => EstimerTexteRtfCore(rtf, plafond, false, out _, out _);
+
+        /// <summary>
+        /// Compte réel exact du texte qu'un RTF insère, par
+        /// balayage pur du RTF (SEC-40 A3/D, 2026-12-08) :
+        /// littéraux, \'xx (paires DBCS = 1 caractère),
+        /// \uN, \tab = 1, \cell = 1, \row/\sect/\page/
+        /// \column = 2, \- = 1, \par/\line comme la borne ;
+        /// le texte \pntextb/\pntexta et \listtext ne sont
+        /// pas du texte de document (définitions de
+        /// marqueur, absents du TextRange.Text) : 0. Sert
+        /// d'arbitre quand la mesure détachée par Load
+        /// échoue ou sous-compte (le convertisseur RTF de
+        /// WPF lève ou perd les tabulations sur ces
+        /// entrées : A3 refusait en silence sans événement,
+        /// D refusait à tort sur la borne). Rend aussi le
+        /// texte extrait (secours d'insertion quand Load
+        /// échoue mais que le réel tient dans le plafond),
+        /// ou null si l'extraction dépasse plafond + 8.
+        /// Fonction pure, testée en console.
+        /// </summary>
+        public static long EstimerTexteRtfReel(
+            string rtf, long plafond, out string? texteExtrait)
         {
+            EstimerTexteRtfCore(rtf, plafond, true,
+                out long reel, out texteExtrait);
+            return reel;
+        }
+
+        // Décode un octet \'xx selon la page de code du RTF
+        // (\ansicpg, défaut 1252). Repli identité Latin1 si
+        // la page est inconnue du runtime (le fournisseur
+        // de pages de code peut être absent hors WPF) : le
+        // compte réel ne dépend pas du décodage, seul le
+        // texte de secours peut différer — borné par le
+        // plafond avant insertion.
+        private static string DecoderOctetRtf(int page, byte octet)
+        {
+            try
+            {
+                return System.Text.Encoding.GetEncoding(page)
+                    .GetString(new[] { octet });
+            }
+            catch (Exception)
+            {
+                return ((char)octet).ToString();
+            }
+        }
+
+        private static string DecoderPaireRtf(int page, byte haut, byte bas)
+        {
+            try
+            {
+                return System.Text.Encoding.GetEncoding(page)
+                    .GetString(new[] { haut, bas });
+            }
+            catch (Exception)
+            {
+                return ((char)haut).ToString() + (char)bas;
+            }
+        }
+
+        private static (long Borne, long Plafond) EstimerTexteRtfCore(
+            string rtf, long plafond, bool complet,
+            out long reel, out string? texteExtrait)
+        {
+            reel = 0;
+            texteExtrait = null;
             long compte = 0;
             long nbPar = 0;
             long nbLine = 0;
             long residus = 0;
             long nbLs = 0;
             long pnTexteChars = 0;
+            // Compte réel (SEC-40 A3/D) : composantes que la
+            // borne laisse aux résidus ou surcompte.
+            long nbTab = 0;
+            long nbCell = 0;
+            long nbSauts = 0;
+            long nbSoft = 0;
+            long nbDbcsTrails = 0;
+            int pageCode = 1252;
+            bool pageDbcs = false;
+            bool dbcsAttente = false;
+            byte dbcsHaut = 0;
+            System.Text.StringBuilder? extrait = complet
+                ? new System.Text.StringBuilder() : null;
+            bool extraitDepasse = false;
+            long plafondExtrait = plafond + 8;
+            void AjouterExtrait(string morceau)
+            {
+                if (extrait == null || extraitDepasse) return;
+                if (extrait.Length + morceau.Length > plafondExtrait)
+                {
+                    extraitDepasse = true;
+                    return;
+                }
+                extrait.Append(morceau);
+            }
             long BorneCourante() => compte + 2 * nbLine
                 + (nbPar <= 1 ? 0 : 2 * nbPar - 2);
             var pile = new System.Collections.Generic.List<GroupeEstimation>
@@ -921,8 +1014,29 @@ public static class PastePolicy
                             {
                                 compte++;
                                 if (courant.PnTexte) pnTexteChars++;
+                                byte octet = (byte)(ValeurHex(rtf[i + 2]) * 16
+                                    + ValeurHex(rtf[i + 3]));
+                                if (pageDbcs && dbcsAttente)
+                                {
+                                    nbDbcsTrails++;
+                                    dbcsAttente = false;
+                                    if (!courant.PnTexte)
+                                        AjouterExtrait(DecoderPaireRtf(
+                                            pageCode, dbcsHaut, octet));
+                                }
+                                else if (pageDbcs
+                                    && octet >= 0x81 && octet <= 0xFE)
+                                {
+                                    dbcsAttente = true;
+                                    dbcsHaut = octet;
+                                }
+                                else if (!courant.PnTexte)
+                                {
+                                    AjouterExtrait(DecoderOctetRtf(
+                                        pageCode, octet));
+                                }
                                 long b = BorneCourante();
-                                if (b > plafond) return (b, b);
+                                if (!complet && b > plafond) return (b, b);
                             }
                         }
                         courant.PremierJetonVu = true;
@@ -933,6 +1047,7 @@ public static class PastePolicy
                     char suivant = rtf[i + 1];
                     if (!EstLettre(suivant))
                     {
+                        dbcsAttente = false;
                         if (!courant.PremierJetonVu && suivant == '*')
                         {
                             // Destination ignorable : le lecteur
@@ -949,8 +1064,11 @@ public static class PastePolicy
                             {
                                 compte++;
                                 if (courant.PnTexte) pnTexteChars++;
+                                else AjouterExtrait(suivant == '~' ? "\u00A0"
+                                    : suivant == '_' ? "\u2011"
+                                    : suivant.ToString());
                                 long b = BorneCourante();
-                                if (b > plafond) return (b, b);
+                                if (!complet && b > plafond) return (b, b);
                             }
                         }
                         else if (!courant.Ignore && suivant == '-')
@@ -959,6 +1077,11 @@ public static class PastePolicy
                             // au plus un caractère (U+00AD),
                             // compté au plafond seulement.
                             residus++;
+                            if (!courant.ListeTexte && !courant.PnTexte)
+                            {
+                                nbSoft++;
+                                AjouterExtrait("\u00AD");
+                            }
                         }
                         courant.PremierJetonVu = true;
                         i += 2;
@@ -987,6 +1110,7 @@ public static class PastePolicy
                     if (negatif) parametre = -parametre;
                     if (k < rtf.Length && rtf[k] == ' ') k++;
                     i = k;
+                    dbcsAttente = false;
                     if (!courant.PremierJetonVu)
                     {
                         courant.PremierJetonVu = true;
@@ -1009,6 +1133,12 @@ public static class PastePolicy
                         continue;
                     }
                     if (courant.Ignore) continue;
+                    if (mot == "ansicpg" && aParametre)
+                    {
+                        pageCode = (int)Math.Min(Math.Max(parametre, 0), 65535);
+                        pageDbcs = pageCode is 932 or 936 or 949
+                            or 950 or 1361;
+                    }
                     if (courant.ListeTexte)
                     {
                         // Marqueur : seule la tabulation du
@@ -1019,19 +1149,45 @@ public static class PastePolicy
                     if (mot == "par")
                     {
                         nbPar++;
+                        if (!courant.PnTexte) AjouterExtrait("\r\n");
                         long b = BorneCourante();
-                        if (b > plafond) return (b, b);
+                        if (!complet && b > plafond) return (b, b);
                     }
                     else if (mot == "line")
                     {
                         nbLine++;
+                        if (!courant.PnTexte) AjouterExtrait("\r\n");
                         long b = BorneCourante();
-                        if (b > plafond) return (b, b);
+                        if (!complet && b > plafond) return (b, b);
                     }
-                    else if (mot == "tab") residus += 1;
-                    else if (mot == "cell" || mot == "row"
-                        || mot == "sect" || mot == "page"
-                        || mot == "column") residus += 2;
+                    else if (mot == "tab")
+                    {
+                        residus += 1;
+                        if (!courant.PnTexte)
+                        {
+                            nbTab++;
+                            AjouterExtrait("\t");
+                        }
+                    }
+                    else if (mot == "cell")
+                    {
+                        residus += 2;
+                        if (!courant.PnTexte)
+                        {
+                            nbCell++;
+                            AjouterExtrait("\t");
+                        }
+                    }
+                    else if (mot == "row" || mot == "sect"
+                        || mot == "page" || mot == "column")
+                    {
+                        residus += 2;
+                        if (!courant.PnTexte)
+                        {
+                            nbSauts++;
+                            AjouterExtrait("\r\n");
+                        }
+                    }
                     else if (mot == "ls") nbLs++;
                     else if (mot == "uc" && aParametre)
                     {
@@ -1044,8 +1200,10 @@ public static class PastePolicy
                         {
                             compte++;
                             if (courant.PnTexte) pnTexteChars++;
+                            else AjouterExtrait(
+                                ((char)(ushort)parametre).ToString());
                             long b = BorneCourante();
-                            if (b > plafond) return (b, b);
+                            if (!complet && b > plafond) return (b, b);
                         }
                         int sauts = courant.Uc;
                         while (sauts > 0 && i < rtf.Length)
@@ -1074,6 +1232,7 @@ public static class PastePolicy
                 // Caractère littéral : texte, sauf les retours de
                 // ligne de la source RTF (ignorés par le format).
                 courant.PremierJetonVu = true;
+                dbcsAttente = false;
                 if (!courant.Ignore && c != '\r' && c != '\n')
                 {
                     if (courant.ListeTexte) residus++;
@@ -1081,8 +1240,9 @@ public static class PastePolicy
                     {
                         compte++;
                         if (courant.PnTexte) pnTexteChars++;
+                        else AjouterExtrait(c.ToString());
                         long b = BorneCourante();
-                        if (b > plafond) return (b, b);
+                        if (!complet && b > plafond) return (b, b);
                     }
                 }
                 i++;
@@ -1091,6 +1251,12 @@ public static class PastePolicy
             long plafondU = borne + (nbPar > 0 ? 2 : 0) + residus
                 + nbLs * nbLs / 2000 + 16 * nbLs
                 + pnTexteChars * nbLs;
+            reel = compte - pnTexteChars - nbDbcsTrails
+                + 2 * nbLine
+                + (nbPar <= 1 ? 0 : 2 * nbPar - 2)
+                + nbTab + nbCell + 2 * nbSauts + nbSoft;
+            texteExtrait = complet && !extraitDepasse && extrait != null
+                ? extrait.ToString() : null;
             return (borne, plafondU);
         }
 

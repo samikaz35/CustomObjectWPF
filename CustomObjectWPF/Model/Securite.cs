@@ -4541,20 +4541,30 @@ internal static class CollageTextePlain
         // garde que DescendantTexte_Pasting du RichTextBox).
         if (e.CommandCancelled) return;
         string? texte = LireTexteBrut(e.DataObject);
-        if (texte == null || texte.Length > BornesSecurite.MaxCaracteresCollage)
+        // Refus entier (SEC-40 C, 2026-12-08) : plafond global
+        // ET capacité MaxLength du champ, sélection remplacée
+        // déduite — même contrat que les surfaces plain du
+        // RichTextBox (Refuse). Avant, seuls le plafond global
+        // et le texte illisible refusaient : un collage
+        // sur-capacité était tronqué en silence par le natif
+        // (« abc » + 20 caractères dans MaxLength=5 donnait
+        // « abczz », insertion partielle sans PasteRefused —
+        // perte de données silencieuse, classe crash selon la
+        // règle Samuel). La parité troncature du TextBox natif
+        // est abandonnée sur les champs gardés.
+        if (sender is Controls.TextBox champ)
         {
-            Trace.TraceWarning(
-                "CollageTextePlain : collage refusé ({0} caractères > plafond global {1}).",
-                texte?.Length ?? -1, BornesSecurite.MaxCaracteresCollage);
-            e.CancelCommand();
-            if (sender is Controls.TextBox champ)
+            if (Refuse(champ, texte, remplaceSelection: true,
+                    out RefusCollage refus))
             {
-                LeverRefus(champ,
-                    texte == null
-                        ? new RefusCollage(PasteRefusedReason.FormatRefused, -1, -1)
-                        : new RefusCollage(PasteRefusedReason.GlobalLimit, texte.Length, BornesSecurite.MaxCaracteresCollage),
-                    e.IsDragDrop);
+                e.CancelCommand();
+                LeverRefus(champ, refus, e.IsDragDrop);
             }
+        }
+        else if (texte == null
+            || texte.Length > BornesSecurite.MaxCaracteresCollage)
+        {
+            e.CancelCommand();
         }
     }
 
@@ -4597,14 +4607,14 @@ internal static class CollageTextePlain
         }
     }
 
-    // Refus complet des surfaces plain du RichTextBox
-    // (SEC-25) : plafond global + capacité MaxLength
-    // refusée en entier. Les champs plain autonomes
-    // (TextBoxCustom et famille) gardent la troncature
-    // native sous le plafond global (parité TextBox,
-    // voir Garder) ; les surfaces du RichTextBox
-    // refusent en entier (contrat SEC-25 du run
-    // 0f2d321). Refus tracé : sans trace, le
+    // Refus complet des surfaces plain (SEC-25, étendu
+    // aux champs autonomes par SEC-40 C, 2026-12-08) :
+    // plafond global + capacité MaxLength refusée en
+    // entier, sur les surfaces du RichTextBox comme sur
+    // les champs gardés autonomes (TextBoxCustom,
+    // SearchBox, ComboBox, AutoCompleteBox — la
+    // troncature native silencieuse est une perte de
+    // données, plus une parité). Refus tracé : sans trace, le
     // consommateur ne distingue pas « refusé par
     // plafond » de « presse-papiers vide ».
     internal static bool Refuse(

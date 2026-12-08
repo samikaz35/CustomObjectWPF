@@ -1642,7 +1642,7 @@ travail("Compteurs.g.cs", ["System", "System.Text"], [
 # dans RichTextBoxCustom mais sans aucun type WPF (formats et
 # tailles en primitives) : extraction verbatim sauf visibilité.
 # ==================================================================
-travail("PastePolicy.g.cs", ["System", "System.Collections.Generic", "System.IO", "System.Xml"], [
+travail("PastePolicy.g.cs", ["System", "System.Collections.Generic", "System.IO", "System.Text", "System.Xml"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"),
     ("extrait_equilibre", "Securite.cs", "public enum PasteRefusedReason",
      [],
@@ -1665,6 +1665,7 @@ travail("PastePolicy.g.cs", ["System", "System.Collections.Generic", "System.IO"
       ("internal static long EstimerTexteRtfBorneInferieure", "public static long EstimerTexteRtfBorneInferieure"),
       ("internal static long EstimerTexteXamlBorneInferieure", "public static long EstimerTexteXamlBorneInferieure"),
       ("internal static (long Borne, long Plafond) EstimerTexteRtfBornes", "public static (long Borne, long Plafond) EstimerTexteRtfBornes"),
+      ("internal static long EstimerTexteRtfReel", "public static long EstimerTexteRtfReel"),
       ("internal static (long Borne, long Plafond) EstimerTexteXamlBornes", "public static (long Borne, long Plafond) EstimerTexteXamlBornes"),
       ("internal static int PlafondTexteBorne", "public static int PlafondTexteBorne")],
      None,

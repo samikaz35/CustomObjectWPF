@@ -33,9 +33,9 @@
 // Extrait de Securite.cs:335 le 2026-12-08 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
 // Extrait de Securite.cs:344 le 2026-12-08 — adaptations : verbatim sauf visibilité (convergence popup DPI-01).
 // Extrait de Securite.cs:355 le 2026-12-08 — adaptations : verbatim sauf visibilité (correction popup bornée DPI-01).
-// Extrait de HelpersInternes.cs:4816 le 2026-12-08 — adaptations : verbatim sauf visibilité (marqueur d'accès canonique, AK-01).
-// Extrait de HelpersInternes.cs:4848 le 2026-12-08 — adaptations : verbatim sauf visibilité (retrait canonique premier marqueur, AK-01).
-// Extrait de HelpersInternes.cs:4835 le 2026-12-08 — adaptations : verbatim sauf visibilité (touche mnemonique canonique, AK-01).
+// Extrait de HelpersInternes.cs:4823 le 2026-12-08 — adaptations : verbatim sauf visibilité (marqueur d'accès canonique, AK-01).
+// Extrait de HelpersInternes.cs:4855 le 2026-12-08 — adaptations : verbatim sauf visibilité (retrait canonique premier marqueur, AK-01).
+// Extrait de HelpersInternes.cs:4842 le 2026-12-08 — adaptations : verbatim sauf visibilité (touche mnemonique canonique, AK-01).
 
 #nullable enable
 
