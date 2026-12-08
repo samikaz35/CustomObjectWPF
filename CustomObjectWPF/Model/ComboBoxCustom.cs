@@ -2696,6 +2696,13 @@ public class ComboBoxCustom : Control
         {
             if (_listBox != null && _listBox.ItemsSource == null)
                 _listBox.ItemsSource = _vueDediee;
+            // Le Reset de Refresh fait passer le Selector
+            // natif interne par son stockage ItemInfo :
+            // comparateur sûr installé avant (un item
+            // hostile sélectionné ferait lever son End
+            // pendant le Refresh, R-08 dropdown ouvert).
+            if (_listBox != null)
+                SelectionSelectorGarde.InstallerStockagesSurs(_listBox);
             _vueDediee.Refresh();
         }
         finally
@@ -3904,6 +3911,9 @@ public class ComboBoxCustom : Control
         // Liste sans source (template consommateur sans
         // PART_ListBox lié) : aucun surlignage à poser.
         if (_listBox.ItemsSource == null) return;
+        // Pose d'index interne : stockage natif sûr avant
+        // (End natif sur item hostile, R-05/R-08).
+        SelectionSelectorGarde.InstallerStockagesSurs(_listBox);
         object? item = SelectedItem;
         int index = SelectedIndex;
         if (item == null || index < 0 || index >= _itemsCache.Count) return;

@@ -8,6 +8,7 @@ using System.ComponentModel;
 using System.Diagnostics;
 using System.Globalization;
 using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using System.Runtime.InteropServices;
 using System.Security;
@@ -775,6 +776,7 @@ internal static class SelectionSelectorGarde
             return existante.Vue;
         var sure = new SourceSure(source);
         SourcesSures.AddOrUpdate(s, sure);
+        InstallerStockagesSurs(s);
         return sure.Vue;
     }
 
@@ -1229,6 +1231,7 @@ internal static class SelectionSelectorGarde
     {
         Etat etat = EtatPour(s);
         if (etat.PoseEnCours) return false;
+        InstallerStockagesSurs(s);
         etat.PoseEnCours = true;
         Exception? erreur = null;
         try
@@ -1321,23 +1324,309 @@ internal static class SelectionSelectorGarde
         catch { /* Conteneur illisible : stockage reconstruit quand même. */ }
     }
 
-    // Neutralise le hachage du stockage natif quand un item
-    // stocké est hash-hostile (R-01/R-02) : ItemInfo.GetHashCode
-    // délègue à Item.GetHashCode, _set.Add lèverait. Le setter
-    // UsesItemHashCodes=false pose _set=null (sources WPF) ;
-    // les recherches natives retombent sur la liste.
+    // ---- Stockage natif sûr (lot FUZZ-03, journal 30) ----
+    // Le stockage natif InternalSelectedItemsStorage hache
+    // ItemInfo (Item.GetHashCode) et compare ItemInfo.Equals
+    // (EqualsEx) dans son Dictionary _set : un item hostile
+    // (Equals/GetHashCode qui lèvent, ObjetHostile) fait
+    // lever Contains/Add/Remove natifs (R-04 pose source,
+    // R-09 sélection par index, End après retrait). On
+    // remplace _set par un Dictionary au comparateur émis
+    // qui reproduit ItemInfo.Equals(that, matchUnresolved:
+    // false) avec Equals gardé (référence d'abord, throw =
+    // faux) et GetHashCode gardé (throw = hachage
+    // d'identité) : aucun code consommateur ne lève plus
+    // dans un chemin de stockage natif, et la déduplication
+    // bénigne (hash/Equals cohérents) est inchangée.
+    private static object? _comparateurSur;
+    private static Type? _typeDictionnaireSur;
+    private static bool _comparateurTente;
+
+    private static object? ComparateurSur()
+    {
+        if (_comparateurTente) return _comparateurSur;
+        _comparateurTente = true;
+        try
+        {
+            if (TypeItemInfo == null || PropItemInfoItem == null
+                || PropItemInfoContainer == null || PropItemInfoIndex == null)
+                return null;
+            object? Sentinelle(string fragment)
+            {
+                foreach (FieldInfo f in TypeItemInfo!.GetFields(
+                    BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Static))
+                {
+                    if (f.Name.IndexOf(fragment, StringComparison.OrdinalIgnoreCase) >= 0)
+                        return f.GetValue(null);
+                }
+                return null;
+            }
+            object? sentCle = Sentinelle("Key");
+            object? sentNonResolu = Sentinelle("Unresolved");
+            object? sentRetire = Sentinelle("Removed");
+            object? sentSentinelle = Sentinelle("Sentinel");
+            if (sentCle == null || sentNonResolu == null
+                || sentRetire == null || sentSentinelle == null)
+                return null;
+
+            Type iface = typeof(IEqualityComparer<>).MakeGenericType(TypeItemInfo);
+            AssemblyBuilder asm = AssemblyBuilder.DefineDynamicAssembly(
+                new AssemblyName("CustomObjectWPF.Dynamic"), AssemblyBuilderAccess.RunAndCollect);
+            ModuleBuilder mod = asm.DefineDynamicModule("CustomObjectWPF.Dynamic");
+            TypeBuilder tb = mod.DefineType("ComparateurItemInfoSur",
+                TypeAttributes.Public | TypeAttributes.Sealed, typeof(object), new[] { iface });
+            FieldBuilder fItem = tb.DefineField("PropItem", typeof(PropertyInfo),
+                FieldAttributes.Public | FieldAttributes.Static);
+            FieldBuilder fCont = tb.DefineField("PropContainer", typeof(PropertyInfo),
+                FieldAttributes.Public | FieldAttributes.Static);
+            FieldBuilder fIdx = tb.DefineField("PropIndex", typeof(PropertyInfo),
+                FieldAttributes.Public | FieldAttributes.Static);
+            FieldBuilder fCle = tb.DefineField("SentCle", typeof(object),
+                FieldAttributes.Public | FieldAttributes.Static);
+            FieldBuilder fNonRes = tb.DefineField("SentNonResolu", typeof(object),
+                FieldAttributes.Public | FieldAttributes.Static);
+            FieldBuilder fRet = tb.DefineField("SentRetire", typeof(object),
+                FieldAttributes.Public | FieldAttributes.Static);
+            FieldBuilder fSent = tb.DefineField("SentSentinelle", typeof(object),
+                FieldAttributes.Public | FieldAttributes.Static);
+            MethodInfo mRefEq = typeof(object).GetMethod("ReferenceEquals",
+                BindingFlags.Public | BindingFlags.Static)!;
+            MethodInfo mGetVal = typeof(PropertyInfo).GetMethod("GetValue",
+                new[] { typeof(object) })!;
+            MethodInfo mEquals = typeof(object).GetMethod("Equals",
+                new[] { typeof(object) })!;
+            MethodInfo mHash = typeof(object).GetMethod("GetHashCode", Type.EmptyTypes)!;
+            MethodInfo mHashId = typeof(RuntimeHelpers).GetMethod("GetHashCode",
+                new[] { typeof(object) })!;
+
+            // bool Equals(ItemInfo x, ItemInfo y)
+            MethodBuilder mbEq = tb.DefineMethod("Equals",
+                MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final,
+                typeof(bool), new[] { TypeItemInfo, TypeItemInfo });
+            ILGenerator il = mbEq.GetILGenerator();
+            LocalBuilder itemX = il.DeclareLocal(typeof(object));
+            LocalBuilder itemY = il.DeclareLocal(typeof(object));
+            LocalBuilder contX = il.DeclareLocal(typeof(object));
+            LocalBuilder contY = il.DeclareLocal(typeof(object));
+            LocalBuilder idxX = il.DeclareLocal(typeof(int));
+            LocalBuilder idxY = il.DeclareLocal(typeof(int));
+            LocalBuilder tmp = il.DeclareLocal(typeof(bool));
+            System.Reflection.Emit.Label lFaux = il.DefineLabel();
+            System.Reflection.Emit.Label lVrai = il.DefineLabel();
+            System.Reflection.Emit.Label lSuite = il.DefineLabel();
+            System.Reflection.Emit.Label lApresTry = il.DefineLabel();
+            System.Reflection.Emit.Label lCle = il.DefineLabel();
+            System.Reflection.Emit.Label lPasCle = il.DefineLabel();
+            System.Reflection.Emit.Label lDiff = il.DefineLabel();
+            System.Reflection.Emit.Label lContEq = il.DefineLabel();
+            System.Reflection.Emit.Label lNull = il.DefineLabel();
+            il.Emit(OpCodes.Ldarg_1); il.Emit(OpCodes.Ldarg_2);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lVrai);
+            il.Emit(OpCodes.Ldsfld, fItem); il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Callvirt, mGetVal); il.Emit(OpCodes.Stloc, itemX);
+            il.Emit(OpCodes.Ldsfld, fItem); il.Emit(OpCodes.Ldarg_2);
+            il.Emit(OpCodes.Callvirt, mGetVal); il.Emit(OpCodes.Stloc, itemY);
+            il.Emit(OpCodes.Ldloc, itemX); il.Emit(OpCodes.Ldloc, itemY);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lSuite);
+            il.Emit(OpCodes.Ldloc, itemX); il.Emit(OpCodes.Brfalse, lFaux);
+            il.Emit(OpCodes.Ldloc, itemY); il.Emit(OpCodes.Brfalse, lFaux);
+            il.BeginExceptionBlock();
+            il.Emit(OpCodes.Ldloc, itemX); il.Emit(OpCodes.Ldloc, itemY);
+            il.Emit(OpCodes.Callvirt, mEquals); il.Emit(OpCodes.Stloc, tmp);
+            il.Emit(OpCodes.Leave, lApresTry);
+            il.BeginCatchBlock(typeof(Exception));
+            il.Emit(OpCodes.Pop); il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Stloc, tmp);
+            il.Emit(OpCodes.Leave, lApresTry);
+            il.EndExceptionBlock();
+            il.MarkLabel(lApresTry);
+            il.Emit(OpCodes.Ldloc, tmp); il.Emit(OpCodes.Brfalse, lFaux);
+            il.MarkLabel(lSuite);
+            il.Emit(OpCodes.Ldsfld, fCont); il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Callvirt, mGetVal); il.Emit(OpCodes.Stloc, contX);
+            il.Emit(OpCodes.Ldsfld, fCont); il.Emit(OpCodes.Ldarg_2);
+            il.Emit(OpCodes.Callvirt, mGetVal); il.Emit(OpCodes.Stloc, contY);
+            il.Emit(OpCodes.Ldsfld, fIdx); il.Emit(OpCodes.Ldarg_1);
+            il.Emit(OpCodes.Callvirt, mGetVal); il.Emit(OpCodes.Unbox_Any, typeof(int));
+            il.Emit(OpCodes.Stloc, idxX);
+            il.Emit(OpCodes.Ldsfld, fIdx); il.Emit(OpCodes.Ldarg_2);
+            il.Emit(OpCodes.Callvirt, mGetVal); il.Emit(OpCodes.Unbox_Any, typeof(int));
+            il.Emit(OpCodes.Stloc, idxY);
+            il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Ldsfld, fRet);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lFaux);
+            il.Emit(OpCodes.Ldloc, contY); il.Emit(OpCodes.Ldsfld, fRet);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lFaux);
+            il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Ldsfld, fCle);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lCle);
+            il.Emit(OpCodes.Ldloc, contY); il.Emit(OpCodes.Ldsfld, fCle);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brfalse, lPasCle);
+            il.MarkLabel(lCle);
+            il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Ldsfld, fNonRes);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lFaux);
+            il.Emit(OpCodes.Ldloc, contY); il.Emit(OpCodes.Ldsfld, fNonRes);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lFaux);
+            il.Emit(OpCodes.Br, lVrai);
+            il.MarkLabel(lPasCle);
+            il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Ldsfld, fNonRes);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lFaux);
+            il.Emit(OpCodes.Ldloc, contY); il.Emit(OpCodes.Ldsfld, fNonRes);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lFaux);
+            il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Ldloc, contY);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brfalse, lDiff);
+            il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Ldsfld, fSent);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brfalse, lContEq);
+            il.Emit(OpCodes.Ldloc, idxX); il.Emit(OpCodes.Ldloc, idxY);
+            il.Emit(OpCodes.Ceq); il.Emit(OpCodes.Ret);
+            il.MarkLabel(lContEq);
+            il.Emit(OpCodes.Ldloc, idxX); il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Clt); il.Emit(OpCodes.Brtrue, lVrai);
+            il.Emit(OpCodes.Ldloc, idxY); il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Clt); il.Emit(OpCodes.Brtrue, lVrai);
+            il.Emit(OpCodes.Ldloc, idxX); il.Emit(OpCodes.Ldloc, idxY);
+            il.Emit(OpCodes.Ceq); il.Emit(OpCodes.Ret);
+            il.MarkLabel(lDiff);
+            il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Ldsfld, fSent);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lVrai);
+            il.Emit(OpCodes.Ldloc, contY); il.Emit(OpCodes.Ldsfld, fSent);
+            il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lVrai);
+            il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Brfalse, lNull);
+            il.Emit(OpCodes.Ldloc, contY); il.Emit(OpCodes.Brfalse, lNull);
+            il.Emit(OpCodes.Br, lFaux);
+            il.MarkLabel(lNull);
+            il.Emit(OpCodes.Ldloc, idxX); il.Emit(OpCodes.Ldloc, idxY);
+            il.Emit(OpCodes.Ceq); il.Emit(OpCodes.Brtrue, lVrai);
+            il.Emit(OpCodes.Ldloc, idxX); il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Clt); il.Emit(OpCodes.Brtrue, lVrai);
+            il.Emit(OpCodes.Ldloc, idxY); il.Emit(OpCodes.Ldc_I4_0);
+            il.Emit(OpCodes.Clt); il.Emit(OpCodes.Brtrue, lVrai);
+            il.Emit(OpCodes.Br, lFaux);
+            il.MarkLabel(lVrai);
+            il.Emit(OpCodes.Ldc_I4_1); il.Emit(OpCodes.Ret);
+            il.MarkLabel(lFaux);
+            il.Emit(OpCodes.Ldc_I4_0); il.Emit(OpCodes.Ret);
+            tb.DefineMethodOverride(mbEq, iface.GetMethod("Equals")!);
+
+            // int GetHashCode(ItemInfo x)
+            MethodBuilder mbHash = tb.DefineMethod("GetHashCode",
+                MethodAttributes.Public | MethodAttributes.Virtual | MethodAttributes.Final,
+                typeof(int), new[] { TypeItemInfo });
+            ILGenerator ih = mbHash.GetILGenerator();
+            LocalBuilder itemH = ih.DeclareLocal(typeof(object));
+            LocalBuilder h = ih.DeclareLocal(typeof(int));
+            System.Reflection.Emit.Label lhRet = ih.DefineLabel();
+            System.Reflection.Emit.Label lhZero = ih.DefineLabel();
+            ih.Emit(OpCodes.Ldsfld, fItem); ih.Emit(OpCodes.Ldarg_1);
+            ih.Emit(OpCodes.Callvirt, mGetVal); ih.Emit(OpCodes.Stloc, itemH);
+            ih.Emit(OpCodes.Ldloc, itemH); ih.Emit(OpCodes.Brfalse, lhZero);
+            ih.BeginExceptionBlock();
+            ih.Emit(OpCodes.Ldloc, itemH); ih.Emit(OpCodes.Callvirt, mHash);
+            ih.Emit(OpCodes.Stloc, h); ih.Emit(OpCodes.Leave, lhRet);
+            ih.BeginCatchBlock(typeof(Exception));
+            ih.Emit(OpCodes.Pop);
+            ih.Emit(OpCodes.Ldloc, itemH); ih.Emit(OpCodes.Call, mHashId);
+            ih.Emit(OpCodes.Stloc, h); ih.Emit(OpCodes.Leave, lhRet);
+            ih.EndExceptionBlock();
+            ih.MarkLabel(lhRet);
+            ih.Emit(OpCodes.Ldloc, h); ih.Emit(OpCodes.Ret);
+            ih.MarkLabel(lhZero);
+            ih.Emit(OpCodes.Ldc_I4_0); ih.Emit(OpCodes.Ret);
+            tb.DefineMethodOverride(mbHash, iface.GetMethod("GetHashCode")!);
+
+            Type typeComp = tb.CreateType()!;
+            typeComp.GetField("PropItem")!.SetValue(null, PropItemInfoItem);
+            typeComp.GetField("PropContainer")!.SetValue(null, PropItemInfoContainer);
+            typeComp.GetField("PropIndex")!.SetValue(null, PropItemInfoIndex);
+            typeComp.GetField("SentCle")!.SetValue(null, sentCle);
+            typeComp.GetField("SentNonResolu")!.SetValue(null, sentNonResolu);
+            typeComp.GetField("SentRetire")!.SetValue(null, sentRetire);
+            typeComp.GetField("SentSentinelle")!.SetValue(null, sentSentinelle);
+            _typeDictionnaireSur = typeof(Dictionary<,>).MakeGenericType(TypeItemInfo, TypeItemInfo);
+            _comparateurSur = Activator.CreateInstance(typeComp);
+            return _comparateurSur;
+        }
+        catch
+        {
+            return null;
+        }
+    }
+
+    private static void InstallerStockageSur(object? stockage, object comparateur, bool forcer)
+    {
+        if (stockage == null || TypeItemInfo == null || _typeDictionnaireSur == null) return;
+        FieldInfo? champSet = stockage.GetType().GetField(
+            "_set", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (champSet == null) return;
+        if (!forcer)
+        {
+            object? actuel = champSet.GetValue(stockage);
+            if (actuel != null)
+            {
+                object? compActuel = actuel.GetType().GetProperty("Comparer")?.GetValue(actuel);
+                if (ReferenceEquals(compActuel, comparateur)) return;
+            }
+        }
+        FieldInfo? champListe = stockage.GetType().GetField(
+            "_list", BindingFlags.NonPublic | BindingFlags.Instance);
+        if (champListe?.GetValue(stockage) is not IList liste) return;
+        object dico = Activator.CreateInstance(_typeDictionnaireSur, comparateur)!;
+        MethodInfo? add = _typeDictionnaireSur.GetMethod("Add",
+            new[] { TypeItemInfo, TypeItemInfo });
+        if (add == null) return;
+        for (int i = 0; i < liste.Count; i++)
+        {
+            object? info = liste[i];
+            if (info == null) continue;
+            try { add.Invoke(dico, new[] { info, info }); }
+            catch { /* Doublon dédupliqué par le comparateur sûr. */ }
+        }
+        champSet.SetValue(stockage, dico);
+        foreach (FieldInfo f in stockage.GetType().GetFields(
+            BindingFlags.NonPublic | BindingFlags.Instance))
+        {
+            if (f.FieldType == typeof(bool)
+                && f.Name.IndexOf("usesItemHashCodes", StringComparison.OrdinalIgnoreCase) >= 0)
+                f.SetValue(stockage, true);
+        }
+    }
+
+    /// <summary>Installe le comparateur sûr sur les stockages natifs du Selector (principal + fenêtre SelectionChange). Repli : UsesItemHashCodes=false si l'émission est indisponible.</summary>
+    internal static void InstallerStockagesSurs(Selector s, bool forcer = false)
+    {
+        try
+        {
+            object? comparateur = ComparateurSur();
+            if (comparateur == null)
+            {
+                object? stockageRepli = ChampStockage?.GetValue(s);
+                PropertyInfo? prop = stockageRepli?.GetType().GetProperty(
+                    "UsesItemHashCodes", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
+                if (prop != null && prop.CanWrite) prop.SetValue(stockageRepli, false);
+                return;
+            }
+            InstallerStockageSur(ChampStockage?.GetValue(s), comparateur, forcer);
+            object? changement = PropChangement?.GetValue(s);
+            if (changement == null) return;
+            foreach (string nom in new[] { "_toSelect", "_toUnselect", "_toDeferSelect" })
+            {
+                FieldInfo? f = changement.GetType().GetField(
+                    nom, BindingFlags.NonPublic | BindingFlags.Instance);
+                InstallerStockageSur(f?.GetValue(changement), comparateur, forcer);
+            }
+        }
+        catch { /* Au mieux : les gardes par index restent. */ }
+    }
+
     private static void NeutraliserHashSiHostile(Selector s, List<object?> items)
     {
         try
         {
-            bool hostile = false;
             foreach (object? item in items)
-                if (UiaHelper.HashHostile(item)) { hostile = true; break; }
-            if (!hostile) return;
-            object? stockage = ChampStockage?.GetValue(s);
-            PropertyInfo? prop = stockage?.GetType().GetProperty(
-                "UsesItemHashCodes", BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance);
-            if (prop != null && prop.CanWrite) prop.SetValue(stockage, false);
+            {
+                if (ItemHostileSelection(item))
+                {
+                    InstallerStockagesSurs(s);
+                    return;
+                }
+            }
         }
         catch { /* Au mieux : Add ci-dessous a son repli liste. */ }
     }
@@ -1407,6 +1696,9 @@ internal static class SelectionSelectorGarde
                     catch { /* Entrée perdue : la matérialisation le montrera. */ }
                 }
             }
+            // Repli direct dans _list : _set resynchronisé
+            // depuis _list (comparateur sûr, déduplication).
+            InstallerStockagesSurs(s, forcer: true);
         }
         catch { /* Stockage inaccessible : les DP posées restent cohérentes. */ }
     }
@@ -1651,23 +1943,70 @@ internal static class SelectionSelectorGarde
         s.SetCurrentValue(Selector.SelectedIndexProperty, index);
     }
 
+    private static FieldInfo? ChampDrivesSelection;
+    private static bool _drivesCherche;
+
+    private static FieldInfo? TrouverChampDrives()
+    {
+        if (_drivesCherche) return ChampDrivesSelection;
+        _drivesCherche = true;
+        foreach (FieldInfo f in typeof(Selector).GetFields(
+            BindingFlags.NonPublic | BindingFlags.Instance))
+        {
+            if (f.FieldType == typeof(bool)
+                && f.Name.IndexOf("DrivesSelection", StringComparison.OrdinalIgnoreCase) >= 0)
+            {
+                ChampDrivesSelection = f;
+                break;
+            }
+        }
+        return ChampDrivesSelection;
+    }
+
     private static void PoserValeur(Selector s, object? valeur)
     {
         object? actuel = null;
         try { actuel = s.SelectedValue; }
         catch { /* Lecture DP sûre en principe. */ }
         if (ReferenceEquals(actuel, valeur)) return;
-        if (EcrireEntree(s, Selector.SelectedValueProperty, valeur))
+        // OnSelectedValueChanged natif n'a pas de garde
+        // IsActive : il appelle SelectItemWithValue, dont
+        // FindItemIndexByValue compare Object.Equals sur
+        // les items (lève sur un doublon hostile, R-09).
+        // Notre sélection est déjà appliquée : le drapeau
+        // natif SelectedValueDrivesSelection fait retourner
+        // le callback sans re-sélectionner (les bindings
+        // restent notifiés par NotifyPropertyChange).
+        FieldInfo? champDrives = TrouverChampDrives();
+        object? drivesAvant = null;
+        try
         {
-            Notifier(s, Selector.SelectedValueProperty, actuel, valeur);
-            return;
+            if (champDrives != null)
+            {
+                drivesAvant = champDrives.GetValue(s);
+                champDrives.SetValue(s, true);
+            }
         }
-        if (actuel != null)
+        catch { champDrives = null; }
+        try
         {
-            try { s.SetCurrentValue(Selector.SelectedValueProperty, null); }
-            catch { /* Repli : pose directe ci-dessous. */ }
+            if (EcrireEntree(s, Selector.SelectedValueProperty, valeur))
+            {
+                Notifier(s, Selector.SelectedValueProperty, actuel, valeur);
+                return;
+            }
+            if (actuel != null)
+            {
+                try { s.SetCurrentValue(Selector.SelectedValueProperty, null); }
+                catch { /* Repli : pose directe ci-dessous. */ }
+            }
+            s.SetCurrentValue(Selector.SelectedValueProperty, valeur);
         }
-        s.SetCurrentValue(Selector.SelectedValueProperty, valeur);
+        finally
+        {
+            try { champDrives?.SetValue(s, drivesAvant ?? false); }
+            catch { /* Drapeau illisible : rien à restaurer. */ }
+        }
     }
 
     private static void ReparerValeurInterne(Selector s, List<object?> cibles)
@@ -1744,6 +2083,112 @@ internal static class SelectionSelectorGarde
             if (EstImplique(s, null, null)) MaterialiserIndex(s);
         }
         catch { /* Préparation au mieux. */ }
+    }
+
+    private static bool ListeContientHostile(System.Collections.IList? liste)
+    {
+        if (liste == null) return false;
+        try
+        {
+            foreach (object? candidat in liste)
+                if (ItemHostileSelection(candidat)) return true;
+        }
+        catch { return true; }
+        return false;
+    }
+
+    // Un chemin natif de OnItemsChanged peut-il exécuter
+    // Equals/GetHashCode hostile ? Stockage/SelectedItem/
+    // SelectedValue hostiles, items du changement hostiles,
+    // comparaison stockée qui lève (R-04 : « C » cherchée
+    // parmi hostileR), ou Reset sur des items hostiles
+    // (R-09 : pose source [h1, h2, x], stockage vide).
+    private static bool HostileImpliqueCollection(
+        Selector s, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        try
+        {
+            object? sel = null;
+            try { sel = s.SelectedItem; } catch { /* DP sûre en principe. */ }
+            if (ItemHostileSelection(sel)) return true;
+            object? val = null;
+            try { val = s.SelectedValue; } catch { /* DP sûre en principe. */ }
+            if (ItemHostileSelection(val)) return true;
+            foreach (object? stocke in LireStockage(s))
+            {
+                if (ItemHostileSelection(stocke)) return true;
+                IndexEgal(s, stocke, out bool leve);
+                if (leve) return true;
+            }
+            if (ListeContientHostile(e.NewItems) || ListeContientHostile(e.OldItems))
+                return true;
+            if (e.Action == System.Collections.Specialized.NotifyCollectionChangedAction.Reset)
+            {
+                int compte = CompteItems(s);
+                if (compte < 0) return true;
+                for (int i = 0; i < compte; i++)
+                {
+                    object? candidat = ItemAIndex(s, i, out bool ok);
+                    if (ok && ItemHostileSelection(candidat)) return true;
+                }
+            }
+            return false;
+        }
+        catch { return true; }
+    }
+
+    /// <summary>
+    /// Changement de collection impliquant un hostile :
+    /// le OnItemsChanged natif Selector est sauté (ses
+    /// LocateSelectedItems/SetSelectedToCurrent/End
+    /// exécutent Equals/GetHashCode consommateur — throw
+    /// à la pose source R-04, sélection doublon R-09) et
+    /// remplacé par la réconciliation gardée par
+    /// référence (ReparerApresItems : présents par
+    /// référence, instance égale bénigne, hostile absent
+    /// = effacé, décision 5). Les infos focale/sélection
+    /// sont déjà ajustées par OnItemCollectionChanged1
+    /// avant OnItemsChanged. Retourne faux si aucun
+    /// hostile n'est impliqué (chemin natif inchangé).
+    /// </summary>
+    internal static bool TraiterItemsChangedGarde(
+        Selector s, System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        if (!HostileImpliqueCollection(s, e)) return false;
+        try
+        {
+            InstallerStockagesSurs(s);
+            if (EtatPour(s).PoseEnCours)
+            {
+                // Réconciliation différée après la pose en
+                // cours (mutation de source depuis un
+                // handler SelectionChanged).
+                s.Dispatcher.BeginInvoke(new Action(() =>
+                {
+                    ReparerApresItems(s);
+                    VerifierSelection(s);
+                }));
+                return true;
+            }
+            ReparerApresItems(s);
+            if (s is TabControl)
+            {
+                // Contrat TabControl : un onglet reste
+                // sélectionné tant qu'il y a des items
+                // (transfert par index = design natif).
+                int compte = CompteItems(s);
+                if (LireStockage(s).Count == 0 && compte > 0)
+                {
+                    int index = e.OldStartingIndex >= 0 ? e.OldStartingIndex : 0;
+                    index = Math.Clamp(index, 0, compte - 1);
+                    object? item = ItemAIndex(s, index, out bool ok);
+                    if (ok)
+                        AppliquerSelection(s, new List<object?> { item }, propager: false);
+                }
+            }
+        }
+        catch { /* Réconciliation au mieux : VerifierSelection suit dans l'appelant. */ }
+        return true;
     }
 
     /// <summary>Après un OnItemsChanged natif qui a levé : sélection ramenée aux items présents (par référence, puis instance égale), SelectedValue réessayée.</summary>
@@ -1833,7 +2278,14 @@ internal static class SelectionSelectorGarde
                 catch { continue; }
                 if (!selectionne) continue;
                 object? item = ItemAIndex(s, i, out bool ok);
-                if (ok && !ContientReference(cibles, item))
+                if (!ok) continue;
+                // Conteneur recyclé au IsSelected périmé :
+                // son DataContext réel n'est pas l'item de
+                // l'index — il ne transfère pas la sélection
+                // à l'item suivant (défense en profondeur).
+                object? contexte = (conteneur as FrameworkElement)?.DataContext;
+                if (!ReferenceEquals(contexte, item)) continue;
+                if (!ContientReference(cibles, item))
                     cibles.Add(item);
             }
             bool memeStockage = cibles.Count == stockage.Count;
@@ -2388,6 +2840,17 @@ internal static class SelectionSelectorGarde
             try { synchronise = s.IsSynchronizedWithCurrentItem == true; }
             catch { return; }
             if (!synchronise) return;
+            // Décision 5 : un hostile sélectionné retiré de
+            // la source efface la sélection — la devise qui
+            // glisse sur l'item suivant ne la transfère pas.
+            foreach (object? stocke in LireStockage(s))
+            {
+                if (ItemHostileSelection(stocke) && IndexReference(s, stocke) < 0)
+                {
+                    AppliquerSelection(s, new List<object?>(), propager: false);
+                    return;
+                }
+            }
             int position;
             try { position = s.Items.CurrentPosition; }
             catch { return; }

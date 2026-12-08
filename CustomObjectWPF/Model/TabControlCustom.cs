@@ -372,13 +372,16 @@ public class TabControlCustom : Controls.TabControl
     {
         // FUZZ-03 : voir ListBoxCustom.OnItemsChanged.
         SelectionSelectorGarde.PreparerItemsChanged(this);
-        try
+        if (!SelectionSelectorGarde.TraiterItemsChangedGarde(this, e))
         {
-            base.OnItemsChanged(e);
-        }
-        catch
-        {
-            SelectionSelectorGarde.ReparerApresItems(this);
+            try
+            {
+                base.OnItemsChanged(e);
+            }
+            catch
+            {
+                SelectionSelectorGarde.ReparerApresItems(this);
+            }
         }
         SelectionSelectorGarde.MaterialiserIndex(this);
         SelectionSelectorGarde.ReparerValeur(this);

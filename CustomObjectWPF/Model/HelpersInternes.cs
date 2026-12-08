@@ -1474,16 +1474,20 @@ internal sealed class ListeSuggestions : Controls.ListBox
     protected override void OnItemsChanged(System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
     {
         SelectionSelectorGarde.PreparerItemsChanged(this);
-        try
+        if (!SelectionSelectorGarde.TraiterItemsChangedGarde(this, e))
         {
-            base.OnItemsChanged(e);
-        }
-        catch
-        {
-            SelectionSelectorGarde.ReparerApresItems(this);
+            try
+            {
+                base.OnItemsChanged(e);
+            }
+            catch
+            {
+                SelectionSelectorGarde.ReparerApresItems(this);
+            }
         }
         SelectionSelectorGarde.MaterialiserIndex(this);
         SelectionSelectorGarde.ReparerValeur(this);
+        SelectionSelectorGarde.VerifierSelection(this);
     }
 
     /// <inheritdoc/>

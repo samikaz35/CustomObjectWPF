@@ -1101,13 +1101,16 @@ public class ListBoxCustom : Controls.ListBox
         // comportement établi signalé : l'exception
         // consommateur est absorbée après réparation).
         SelectionSelectorGarde.PreparerItemsChanged(this);
-        try
+        if (!SelectionSelectorGarde.TraiterItemsChangedGarde(this, e))
         {
-            base.OnItemsChanged(e);
-        }
-        catch
-        {
-            SelectionSelectorGarde.ReparerApresItems(this);
+            try
+            {
+                base.OnItemsChanged(e);
+            }
+            catch
+            {
+                SelectionSelectorGarde.ReparerApresItems(this);
+            }
         }
         SelectionSelectorGarde.MaterialiserIndex(this);
         SelectionSelectorGarde.ReparerValeur(this);

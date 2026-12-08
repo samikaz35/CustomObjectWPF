@@ -1322,11 +1322,20 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
                 await ctx.PomperAsync();
             }
             catch (InvalidOperationException ex)
-                when (ex.StackTrace?.Contains("ListenForFreezableChanges") == true)
+                when (ex.StackTrace?.Contains("ListenForFreezableChanges") == true
+                    || (ex.StackTrace?.Contains("ResourceReferenceExpression.GetRawValue") == true
+                        && ex.StackTrace?.Contains("SetResourceReference") == true))
             {
+                // Signature élargie (journal 30) : le même
+                // refus natif arrive parfois plus tôt, dans
+                // GetRawValue, sans cadre
+                // ListenForFreezableChanges. Discrimination
+                // inchangée : refus documenté seulement si
+                // l'original étranger n'est pas installé
+                // (fautes ci-dessous inchangées).
                 refusRessource = true;
             }
-            ctx.Journal($"FUZZ-01 diag DynamicResource : refus documenté (ListenForFreezableChanges)={refusRessource}");
+            ctx.Journal($"FUZZ-01 diag DynamicResource : refus documenté (ListenForFreezableChanges/GetRawValue)={refusRessource}");
             if (ReferenceEquals(boutonXt.Background, pinceauRessource))
                 fautes.Add("Background inter-thread via DynamicResource : original étranger installé");
             else if (!refusRessource && boutonXt.Background is not { IsFrozen: true })
@@ -1947,6 +1956,20 @@ public sealed class FuzzSequencesListes : ScenarioBase
             }
             catch (Exception ex) { ctx.Journal($"DIAG-R {etape} : lecture levée {ex.GetType().Name}"); }
         }
+        // Retrait par index de référence (journal 30) :
+        // Remove(valeur) sur la collection consommateur
+        // plain lève dans son IndexOf (Equals hostile)
+        // avant tout CollectionChanged — le retrait
+        // n'avait jamais lieu et la sélection restait
+        // légitimement sur l'item présent. RemoveAt à
+        // l'index de référence exerce le retrait réel ;
+        // assertions décision 5 inchangées.
+        int IndexReferenceR(System.Collections.IList liste, object? item)
+        {
+            for (int i = 0; i < liste.Count; i++)
+                if (ReferenceEquals(liste[i], item)) return i;
+            return -1;
+        }
         void DiagCombo(ComboBoxCustom c, string etape)
         {
             try
@@ -1974,7 +1997,7 @@ public sealed class FuzzSequencesListes : ScenarioBase
         {
             listeR.SelectedItem = hostileR;
             DiagR(listeR, "R-01 après re-pose hostile, avant retrait");
-            sourceR.Remove(hostileR);
+            sourceR.RemoveAt(IndexReferenceR(sourceR, hostileR));
             DiagR(listeR, "R-01 après retrait, avant pompe");
         });
         await ctx.PomperAsync();
@@ -2117,7 +2140,7 @@ public sealed class FuzzSequencesListes : ScenarioBase
         DiagCombo(comboR2, "R-07 hostile sélectionné");
         if (comboR2.SelectedIndex != 0)
             fautes.Add($"R-07 : ComboBox index {comboR2.SelectedIndex} après pose hostile, attendu 0");
-        Op("R-07 ComboBox : retrait de l'hostile sélectionné", () => sourceComboR.Remove(hostileR));
+        Op("R-07 ComboBox : retrait de l'hostile sélectionné", () => sourceComboR.RemoveAt(IndexReferenceR(sourceComboR, hostileR)));
         await ctx.PomperAsync();
         DiagCombo(comboR2, "R-07 après retrait hostile");
         if (comboR2.SelectedIndex != -1 || comboR2.SelectedItem != null)
@@ -2130,7 +2153,7 @@ public sealed class FuzzSequencesListes : ScenarioBase
             comboR2.UpdateLayout();
         });
         await ctx.PomperAsync();
-        Op("R-08 ComboBox dropdown : retrait hostile dropdown ouvert", () => sourceComboR.Remove(hostileR));
+        Op("R-08 ComboBox dropdown : retrait hostile dropdown ouvert", () => sourceComboR.RemoveAt(IndexReferenceR(sourceComboR, hostileR)));
         await ctx.PomperAsync();
         DiagCombo(comboR2, "R-08 après retrait dropdown ouvert");
         if (comboR2.SelectedIndex != -1 || comboR2.SelectedItem != null)
@@ -2152,7 +2175,7 @@ public sealed class FuzzSequencesListes : ScenarioBase
         if (listeDoublons.SelectedIndex != 1 || listeDoublons.SelectedItems.Count != 1
             || !ReferenceEquals(listeDoublons.SelectedItems[0], h2))
             fautes.Add($"R-09 : doublons index {listeDoublons.SelectedIndex} compte {listeDoublons.SelectedItems.Count}, attendu 1/h2");
-        Op("R-09 doublons hostiles : retrait du sélectionné", () => sourceDoublons.Remove(h2));
+        Op("R-09 doublons hostiles : retrait du sélectionné", () => sourceDoublons.RemoveAt(IndexReferenceR(sourceDoublons, h2)));
         await ctx.PomperAsync();
         DiagR(listeDoublons, "R-09 après retrait h2");
         if (listeDoublons.SelectedIndex != -1 || listeDoublons.SelectedItems.Count != 0)
@@ -2180,7 +2203,7 @@ public sealed class FuzzSequencesListes : ScenarioBase
             segR.SelectedIndex = 0;
         });
         await ctx.PomperAsync();
-        Op("R-10 Segmented : retrait de l'hostile sélectionné", () => sourceSeg.Remove(hostileR));
+        Op("R-10 Segmented : retrait de l'hostile sélectionné", () => sourceSeg.RemoveAt(IndexReferenceR(sourceSeg, hostileR)));
         await ctx.PomperAsync();
         ctx.Journal($"DIAG-R R-10 Segmented après retrait : index={segR.SelectedIndex} item={TagR(segR.SelectedItem)}");
         if (segR.SelectedIndex < 0 || segR.SelectedIndex >= sourceSeg.Count
