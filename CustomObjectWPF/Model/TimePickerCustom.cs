@@ -1809,12 +1809,28 @@ public class TimePickerCustom : Control
         IInputElement? capture = Mouse.Captured;
         if (capture == null)
         {
+            // Capture tombée à null pendant que le focus
+            // clavier vit dans un Popup frère (HORM-02) :
+            // le focus différé du frère active sa fenêtre,
+            // la nôtre se désactive et la capture Win32
+            // tombe — fermer ici punissait l'ouverture
+            // simultanée entre fenêtres. Exemption +
+            // réarmement : le frère fermé, la réévaluation
+            // recapture ou ferme sur l'état courant. Un
+            // focus en contenu principal (modale, Alt+Tab)
+            // ne passe pas ce test et ferme comme avant.
+            if (Keyboard.FocusedElement is DependencyObject focusFrere
+                && !(_timePopup?.Child is UIElement contenuPropre && contenuPropre.IsKeyboardFocusWithin)
+                && PopupFocusHelper.FocusDansPopupFrere(focusFrere, this))
+            {
+                ArmerExemptionCapture(focusFrere);
+            }
             // Fenêtre active exigée (re-vérification
             // 2026-12-06) : DirectlyOver non nul vaut aussi
             // souris sur une boîte modale ou fenêtre
             // inactive (Alt+Tab) — recapturer là gardait la
             // Popup ouverte derrière la modale.
-            if (Mouse.PrimaryDevice.DirectlyOver != null
+            else if (Mouse.PrimaryDevice.DirectlyOver != null
                 && PresentationSource.FromVisual(this) != null
                 && Window.GetWindow(this)?.IsActive != false)
             {
@@ -1960,6 +1976,18 @@ public class TimePickerCustom : Control
                 DispatcherPriority.Background,
                 new Action(() => { if (_captureExemptee) TraiterCapturePerdue(); }));
             frere.Closed += _surFermetureFrere;
+            // Frère encore en ouverture (IsOpen pas encore
+            // transféré) : s'il se referme avant d'avoir
+            // ouvert, Closed ne partira jamais et une
+            // relâche de capture dans une autre fenêtre
+            // ne bulle pas à notre racine — une
+            // réévaluation Background tranche alors sur
+            // l'état courant (le transfert de liaison a
+            // eu lieu, ou le frère est refermé).
+            if (!frere.IsOpen)
+                Dispatcher.BeginInvoke(
+                    DispatcherPriority.Background,
+                    new Action(() => { if (_captureExemptee) TraiterCapturePerdue(); }));
         }
     }
 
@@ -2041,7 +2069,7 @@ public class TimePickerCustom : Control
         {
             DependencyObject courant = pile.Pop();
             visites++;
-            if (courant is Popup popup && popup.IsOpen
+            if (courant is Popup popup && (popup.IsOpen || ProprietaireEnOuverture(proprietaire))
                 && !ReferenceEquals(popup, _timePopup)
                 && (ReferenceEquals(popup.TemplatedParent, proprietaire)
                     || (popup.TemplatedParent == null
@@ -2053,6 +2081,30 @@ public class TimePickerCustom : Control
         }
         return null;
     }
+
+    // Frère en cours d'ouverture (HORM-19, MAX-03,
+    // HORM-02 ; sources WPF ComboBox.
+    // OnIsDropDownOpenChanged) : le frère pose sa capture
+    // SubTree dans son callback IsDropDownOpen, avant
+    // que le binding TwoWay transfère IsOpen à sa Popup
+    // (« Popup.IsOpen is databound to IsDropDownOpen.
+    // We can't know if IsDropDownOpen will be
+    // invalidated before Popup.IsOpen »). Exiger IsOpen
+    // classait cette capture « extérieure » et fermait
+    // le premier popup. Un propriétaire dont
+    // IsDropDownOpen est vrai est en ouverture : même
+    // exemption, le réarmement (Closed du frère +
+    // réévaluation Background) tranche ensuite.
+    private static bool ProprietaireEnOuverture(Visual proprietaire) => proprietaire switch
+    {
+        ComboBoxCustom c => c.IsDropDownOpen,
+        DatePickerCustom d => d.IsDropDownOpen,
+        ColorPickerCustom cp => cp.IsDropDownOpen,
+        TimePickerCustom t => t.IsDropDownOpen,
+        AutoCompleteBoxCustom a => a.IsDropDownOpen,
+        SearchBoxCustom s => s.IsDropDownOpen,
+        _ => false
+    };
 
     private static Visual? VersVisuel(DependencyObject noeud)
     {

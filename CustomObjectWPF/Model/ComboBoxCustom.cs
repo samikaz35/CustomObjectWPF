@@ -1268,6 +1268,28 @@ public class ComboBoxCustom : Control
     private MouseEventHandler? _surCaptureChangee;
     private Popup? _popupFrereSurveille;
     private EventHandler? _surFermetureFrere;
+    // Exemption focus frère (MAX-03, HORM-09, HORM-02) :
+    // le focus accueilli par l'épisode d'un dropdown
+    // frère ouvert (son Popup ou son champ) ne ferme pas
+    // la liste — le natif ferme, mais le contrat
+    // simultané de la librairie (exemption capture
+    // ci-dessus, exemption focus AutoComplete/SearchBox)
+    // exige la même tolérance côté clavier, sinon le
+    // focus différé du frère fermait la liste que la
+    // capture venait d'exempter. Surveillance de la
+    // suite : focus revenu chez nous = désarmement ;
+    // focus dans un autre épisode frère = on reste armé ;
+    // frère fermé et focus rendu à son champ = retour
+    // consommé une fois (la capture nous est rendue par
+    // le réarmement souris, HORM-19) ; tout autre focus
+    // en contenu principal = fermeture (VAL-63).
+    private bool _surveillanceFocusArmee;
+    private UIElement? _racineFocus;
+    private KeyboardFocusChangedEventHandler? _surFocusFrere;
+    private Popup? _popupFrereFocus;
+    private EventHandler? _surFermetureFrereFocus;
+    private DependencyObject? _proprietaireFrereFocus;
+    private bool _retourFrereEnAttente;
     private Controls.ListBox? _listBox;
     private Controls.TextBlock? _displayText;
     // AccessText superposé (AK-01, journal 71) : porte
@@ -3617,6 +3639,7 @@ public class ComboBoxCustom : Control
                 // frère exemptée n'est jamais touchée (hors
                 // sous-arbre).
                 c.DesarmerExemptionCapture();
+                c.DesarmerSurveillanceFocus();
                 c.RelacherCaptureNotre();
                 // Focus orphelin (PERSO-09 round 5) : focus
                 // clavier null à la fermeture (tentative
@@ -5558,12 +5581,28 @@ public class ComboBoxCustom : Control
         IInputElement? capture = Mouse.Captured;
         if (capture == null)
         {
+            // Capture tombée à null pendant que le focus
+            // clavier vit dans un Popup frère (HORM-02) :
+            // le focus différé du frère active sa fenêtre,
+            // la nôtre se désactive et la capture Win32
+            // tombe — fermer ici punissait l'ouverture
+            // simultanée entre fenêtres. Exemption +
+            // réarmement : le frère fermé, la réévaluation
+            // recapture ou ferme sur l'état courant. Un
+            // focus en contenu principal (modale, Alt+Tab)
+            // ne passe pas ce test et ferme comme avant.
+            if (Keyboard.FocusedElement is DependencyObject focusFrere
+                && !(_popup?.Child is UIElement contenuPropre && contenuPropre.IsKeyboardFocusWithin)
+                && PopupFocusHelper.FocusDansPopupFrere(focusFrere, this))
+            {
+                ArmerExemptionCapture(focusFrere);
+            }
             // Fenêtre active exigée (re-vérification
             // 2026-12-06) : DirectlyOver non nul vaut aussi
             // souris sur une boîte modale ou fenêtre
             // inactive (Alt+Tab) — recapturer là gardait la
             // Popup ouverte derrière la modale.
-            if (Mouse.PrimaryDevice.DirectlyOver != null
+            else if (Mouse.PrimaryDevice.DirectlyOver != null
                 && PresentationSource.FromVisual(this) != null
                 && Window.GetWindow(this)?.IsActive != false)
             {
@@ -5705,6 +5744,18 @@ public class ComboBoxCustom : Control
                 System.Windows.Threading.DispatcherPriority.Background,
                 new Action(() => { if (_captureExemptee) TraiterCapturePerdue(); }));
             frere.Closed += _surFermetureFrere;
+            // Frère encore en ouverture (IsOpen pas encore
+            // transféré) : s'il se referme avant d'avoir
+            // ouvert, Closed ne partira jamais et une
+            // relâche de capture dans une autre fenêtre
+            // ne bulle pas à notre racine — une
+            // réévaluation Background tranche alors sur
+            // l'état courant (le transfert de liaison a
+            // eu lieu, ou le frère est refermé).
+            if (!frere.IsOpen)
+                Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(() => { if (_captureExemptee) TraiterCapturePerdue(); }));
         }
     }
 
@@ -5786,7 +5837,7 @@ public class ComboBoxCustom : Control
         {
             DependencyObject courant = pile.Pop();
             visites++;
-            if (courant is Popup popup && popup.IsOpen
+            if (courant is Popup popup && (popup.IsOpen || ProprietaireEnOuverture(proprietaire))
                 && !ReferenceEquals(popup, _popup)
                 && (ReferenceEquals(popup.TemplatedParent, proprietaire)
                     || (popup.TemplatedParent == null
@@ -5798,6 +5849,30 @@ public class ComboBoxCustom : Control
         }
         return null;
     }
+
+    // Frère en cours d'ouverture (HORM-19, MAX-03,
+    // HORM-02 ; sources WPF ComboBox.
+    // OnIsDropDownOpenChanged) : le frère pose sa capture
+    // SubTree dans son callback IsDropDownOpen, avant
+    // que le binding TwoWay transfère IsOpen à sa Popup
+    // (« Popup.IsOpen is databound to IsDropDownOpen.
+    // We can't know if IsDropDownOpen will be
+    // invalidated before Popup.IsOpen »). Exiger IsOpen
+    // classait cette capture « extérieure » et fermait
+    // le premier popup. Un propriétaire dont
+    // IsDropDownOpen est vrai est en ouverture : même
+    // exemption, le réarmement (Closed du frère +
+    // réévaluation Background) tranche ensuite.
+    private static bool ProprietaireEnOuverture(Visual proprietaire) => proprietaire switch
+    {
+        ComboBoxCustom c => c.IsDropDownOpen,
+        DatePickerCustom d => d.IsDropDownOpen,
+        ColorPickerCustom cp => cp.IsDropDownOpen,
+        TimePickerCustom t => t.IsDropDownOpen,
+        AutoCompleteBoxCustom a => a.IsDropDownOpen,
+        SearchBoxCustom s => s.IsDropDownOpen,
+        _ => false
+    };
 
     private static Visual? VersVisuel(DependencyObject noeud)
     {
@@ -6121,6 +6196,182 @@ public class ComboBoxCustom : Control
         if (_popup?.Child is UIElement contenuPopup && contenuPopup.IsKeyboardFocusWithin) return;
         if (Keyboard.FocusedElement is DependencyObject focus
             && EstDansMenuContextuelDuControle(focus)) return;
+        // Focus accueilli par l'épisode d'un dropdown
+        // frère ouvert (MAX-03, HORM-09) : le focus
+        // différé du frère (Popup_Opened) faisait retomber
+        // IsKeyboardFocusWithin et fermait la liste que
+        // l'exemption capture venait de garder ouverte.
+        // Exemption + surveillance de la suite, comme
+        // AutoCompleteBoxCustom.OnLostKeyboardFocus —
+        // avec le retour au champ du frère consommé une
+        // fois à sa fermeture (HORM-19 : la capture nous
+        // est rendue, la liste reste ouverte).
+        if (Keyboard.FocusedElement is DependencyObject focusFrere
+            && FocusDansEpisodeFrere(focusFrere, out Popup? popupFrere, out DependencyObject? proprietaireFrere))
+        {
+            ArmerSurveillanceFocus(popupFrere, proprietaireFrere);
+            return;
+        }
+        SetCurrentValue(IsDropDownOpenProperty, false);
+    }
+
+    // Le focus est-il accueilli par l'épisode d'un
+    // dropdown frère ouvert ? Deux formes : contenu de
+    // son Popup (PopupFocusHelper), ou son champ
+    // principal pendant que son dropdown est ouvert
+    // (HORM-09 : le focus différé d'AutoComplete/
+    // SearchBox vit dans leur TextBox, pas dans leur
+    // Popup). Un frère fermé ne compte pas : un Focus()
+    // programmatique sur son champ ferme comme le natif
+    // (VAL-63).
+    private bool FocusDansEpisodeFrere(DependencyObject focus,
+        out Popup? popupFrere, out DependencyObject? proprietaireFrere)
+    {
+        popupFrere = null;
+        proprietaireFrere = null;
+        if (PopupFocusHelper.FocusDansPopupFrere(focus, this))
+        {
+            popupFrere = TrouverPopup(focus);
+            proprietaireFrere = popupFrere?.TemplatedParent ?? popupFrere?.PlacementTarget;
+            return true;
+        }
+        DependencyObject? courant = focus;
+        for (int i = 0; i < 10000 && courant != null; i++)
+        {
+            if (courant is Window) return false;
+            if (!ReferenceEquals(courant, this) && courant is Visual visuel
+                && ProprietaireEnOuverture(visuel))
+            {
+                proprietaireFrere = courant;
+                popupFrere = ChercherPopupFrereOuvert(visuel);
+                return true;
+            }
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
+    }
+
+    private bool FocusChezNous(DependencyObject cible)
+    {
+        if (ReferenceEquals(cible, this) || IsAncestorOf(cible)) return true;
+        if (_listBox != null && (ReferenceEquals(_listBox, cible) || _listBox.IsAncestorOf(cible))) return true;
+        if (_popup?.Child is DependencyObject contenu
+            && (ReferenceEquals(contenu, cible)
+                || (contenu is Visual visuel && visuel.IsAncestorOf(cible)))) return true;
+        return EstDansMenuContextuelDuControle(cible);
+    }
+
+    private static bool EstDansSousArbre(DependencyObject racine, DependencyObject cible)
+    {
+        DependencyObject? courant = cible;
+        for (int i = 0; i < 10000 && courant != null; i++)
+        {
+            if (ReferenceEquals(courant, racine)) return true;
+            courant = courant is Visual || courant is Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(courant)
+                : LogicalTreeHelper.GetParent(courant);
+        }
+        return false;
+    }
+
+    private void ArmerSurveillanceFocus(Popup? popupFrere, DependencyObject? proprietaireFrere)
+    {
+        MettreAJourFrereFocus(popupFrere, proprietaireFrere);
+        if (_surveillanceFocusArmee) return;
+        _surveillanceFocusArmee = true;
+        _racineFocus = FenetreHote(this) as UIElement
+            ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
+        _surFocusFrere = (_, e) => EvaluerFocusFrere(e.NewFocus as DependencyObject);
+        if (_racineFocus != null)
+            _racineFocus.AddHandler(Keyboard.GotKeyboardFocusEvent, _surFocusFrere, true);
+    }
+
+    private void MettreAJourFrereFocus(Popup? popupFrere, DependencyObject? proprietaireFrere)
+    {
+        if (proprietaireFrere != null) _proprietaireFrereFocus = proprietaireFrere;
+        if (ReferenceEquals(popupFrere, _popupFrereFocus)) return;
+        if (_popupFrereFocus != null && _surFermetureFrereFocus != null)
+            _popupFrereFocus.Closed -= _surFermetureFrereFocus;
+        _popupFrereFocus = popupFrere;
+        _surFermetureFrereFocus = null;
+        if (popupFrere != null)
+        {
+            _surFermetureFrereFocus = (_, _) => Dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background,
+                new Action(() =>
+                {
+                    if (_surveillanceFocusArmee)
+                        EvaluerFocusFrere(Keyboard.FocusedElement as DependencyObject);
+                }));
+            popupFrere.Closed += _surFermetureFrereFocus;
+        }
+    }
+
+    private void DesarmerSurveillanceFocus()
+    {
+        if (!_surveillanceFocusArmee) return;
+        _surveillanceFocusArmee = false;
+        if (_racineFocus != null && _surFocusFrere != null)
+            _racineFocus.RemoveHandler(Keyboard.GotKeyboardFocusEvent, _surFocusFrere);
+        _racineFocus = null;
+        _surFocusFrere = null;
+        if (_popupFrereFocus != null && _surFermetureFrereFocus != null)
+            _popupFrereFocus.Closed -= _surFermetureFrereFocus;
+        _popupFrereFocus = null;
+        _surFermetureFrereFocus = null;
+        _proprietaireFrereFocus = null;
+        _retourFrereEnAttente = false;
+    }
+
+    // Tranche sur le focus courant pendant une exemption
+    // focus frère : chez nous = désarmement ; autre
+    // épisode frère = on reste armé ; retour au champ du
+    // frère qui se ferme = consommé une fois (sa
+    // fermeture nous rend la capture, HORM-19) ; tout
+    // autre focus en contenu principal, ou focus null
+    // persistant = fermeture (VAL-63, parité native).
+    private void EvaluerFocusFrere(DependencyObject? focus)
+    {
+        if (!IsDropDownOpen)
+        {
+            DesarmerSurveillanceFocus();
+            return;
+        }
+        if (focus != null && FocusChezNous(focus))
+        {
+            DesarmerSurveillanceFocus();
+            return;
+        }
+        if (focus != null
+            && FocusDansEpisodeFrere(focus, out Popup? popupFrere, out DependencyObject? proprietaireFrere))
+        {
+            MettreAJourFrereFocus(popupFrere, proprietaireFrere);
+            _retourFrereEnAttente = false;
+            return;
+        }
+        if (focus != null && _proprietaireFrereFocus != null
+            && EstDansSousArbre(_proprietaireFrereFocus, focus))
+        {
+            // Retour au champ du frère : pendant sa
+            // fermeture (Popup encore IsOpen, callback de
+            // restauration déjà passé) on arme le retour ;
+            // à la réévaluation Background qui suit Closed,
+            // on le consomme et on reste ouvert — le
+            // prochain départ de focus fermera.
+            if (_popupFrereFocus?.IsOpen == true)
+            {
+                _retourFrereEnAttente = true;
+                return;
+            }
+            if (_retourFrereEnAttente)
+            {
+                _retourFrereEnAttente = false;
+                return;
+            }
+        }
+        DesarmerSurveillanceFocus();
         SetCurrentValue(IsDropDownOpenProperty, false);
     }
 
