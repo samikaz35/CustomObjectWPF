@@ -118,6 +118,16 @@ internal sealed class PopupFollowHelper
     // déplacement/redimensionnement).
     private int _chaineRestante;
     private bool _correctionEnAttente;
+    // Échéance de la chaîne (DPI-01, journal 61) : les
+    // attentes de complétion native ne consomment plus le
+    // budget d'écritures — elles revérifient par minuteur
+    // (30 ms) jusqu'à l'échéance, réarmée par tout progrès
+    // mesuré. Avant, 12 itérations Background se
+    // consommaient en ~10 ms pendant que le Popup n'avait
+    // pas encore bougé, et le résidu restait figé.
+    private long _chaineEcheanceMs;
+    private double _derniereErreurNorme = double.NaN;
+    private System.Windows.Threading.DispatcherTimer? _minuteurAttente;
     // Garde anti-boucle dure (gel L5F-04 round 3) : le suivi
     // écrit des offsets depuis LayoutUpdated, qui part après
     // CHAQUE passe de layout du Dispatcher (UIElement.cs:344,
@@ -210,6 +220,9 @@ internal sealed class PopupFollowHelper
         _correctionPosee = false;
         _chaineRestante = 0;
         _correctionEnAttente = false;
+        _chaineEcheanceMs = 0;
+        _derniereErreurNorme = double.NaN;
+        _minuteurAttente?.Stop();
         _actionsFenetre = 0;
         _fenetreDebutMs = 0;
         _suiviGele = false;
@@ -240,6 +253,9 @@ internal sealed class PopupFollowHelper
         _correctionPosee = false;
         _chaineRestante = 0;
         _correctionEnAttente = false;
+        _chaineEcheanceMs = 0;
+        _derniereErreurNorme = double.NaN;
+        _minuteurAttente?.Stop();
         _suiviGele = false;
         _owner.LayoutUpdated -= SuivreCible;
         return true;
@@ -316,8 +332,9 @@ internal sealed class PopupFollowHelper
     // suivi gelé, repli nudge appliqué) ; faux = correction
     // en attente de complétion native (correction écrite
     // ou popup pas encore bougé, anti-dérive conservée).
-    private bool CorrigerPosition(Popup popup, Point positionProprietaire)
+    private bool CorrigerPosition(Popup popup, Point positionProprietaire, out bool attenteNative)
     {
+        attenteNative = false;
         if (_ecartCapture && popup.Child is FrameworkElement contenu
             && PresentationSource.FromVisual(contenu) is PresentationSource source)
         {
@@ -340,7 +357,26 @@ internal sealed class PopupFollowHelper
             if (BornesSecurite.ConvergencePopup(erreur.X, erreur.Y))
             {
                 _correctionPosee = false;
+                _derniereErreurNorme = double.NaN;
                 return true;
+            }
+            // Progrès mesuré (DPI-01, journal 61) : le réel a
+            // bougé et l'erreur a reculé de plus de 2 px —
+            // la complétion native avance par pas ; la garde
+            // anti-boucle (6 actions/2 s) gelait cette
+            // convergence légitime et la chaîne mourait avec
+            // un résidu de 43 px. Un progrès réarme la fenêtre
+            // d'actions et l'échéance ; l'oscillation d'1 px
+            // du gel L5F-04 ne produit aucun progrès > 2 px
+            // et reste gelée comme avant.
+            double normeErreur = Math.Max(Math.Abs(erreur.X), Math.Abs(erreur.Y));
+            if (_correctionPosee && reel != _dernierReel
+                && double.IsFinite(_derniereErreurNorme)
+                && normeErreur < _derniereErreurNorme - 2)
+            {
+                _actionsFenetre = 0;
+                _fenetreDebutMs = 0;
+                _chaineEcheanceMs = Environment.TickCount64 + 2000;
             }
             // Même attendu et même réel qu'à la correction
             // précédente : le Popup n'a pas bougé (coincé par
@@ -349,7 +385,10 @@ internal sealed class PopupFollowHelper
             // On attend que le propriétaire ou le Popup bouge.
             if (_correctionPosee
                 && attendu == _dernierAttendu && reel == _dernierReel)
+            {
+                attenteNative = true;
                 return false;
+            }
             // CompositionTarget peut être null sur une source en
             // cours de déconnexion (fenêtre qui se ferme pendant
             // un LayoutUpdated) : repli échelle 1 plutôt qu'une
@@ -373,6 +412,7 @@ internal sealed class PopupFollowHelper
                 popup.VerticalOffset = nouvelY;
             _dernierAttendu = attendu;
             _dernierReel = reel;
+            _derniereErreurNorme = normeErreur;
             _correctionPosee = true;
             return false;
         }
@@ -391,13 +431,13 @@ internal sealed class PopupFollowHelper
     private void PlanifierReverification()
     {
         if (_reverificationPlanifiee || _chaineRestante <= 0) return;
+        if (Environment.TickCount64 > _chaineEcheanceMs) return;
         _reverificationPlanifiee = true;
         _owner.Dispatcher.BeginInvoke(
             System.Windows.Threading.DispatcherPriority.Background,
             new Action(() =>
             {
                 _reverificationPlanifiee = false;
-                _chaineRestante--;
                 Popup? p = _getPopup?.Invoke();
                 if (p == null || !p.IsOpen || !_suiviActif)
                 {
@@ -405,10 +445,39 @@ internal sealed class PopupFollowHelper
                     return;
                 }
                 if (PresentationSource.FromVisual(_owner) == null) return;
-                bool termine = CorrigerPosition(p, _owner.PointToScreen(new Point(0, 0)));
+                bool termine = CorrigerPosition(p, _owner.PointToScreen(new Point(0, 0)), out bool attenteNative);
                 _correctionEnAttente = !termine;
-                if (!termine) PlanifierReverification();
+                if (termine) return;
+                if (attenteNative)
+                {
+                    PlanifierAttenteNative();
+                    return;
+                }
+                _chaineRestante--;
+                PlanifierReverification();
             }));
+    }
+
+    // Attente de complétion native (DPI-01) : le Popup n'a
+    // pas encore bougé après une correction — revérifier
+    // après un délai réel (30 ms) sans consommer le budget
+    // d'écritures, borné par l'échéance de la chaîne.
+    private void PlanifierAttenteNative()
+    {
+        if (_chaineRestante <= 0 || Environment.TickCount64 > _chaineEcheanceMs) return;
+        _minuteurAttente ??= new System.Windows.Threading.DispatcherTimer(
+            System.Windows.Threading.DispatcherPriority.Background, _owner.Dispatcher)
+        { Interval = TimeSpan.FromMilliseconds(30) };
+        _minuteurAttente.Stop();
+        _minuteurAttente.Tick -= SurAttenteNative;
+        _minuteurAttente.Tick += SurAttenteNative;
+        _minuteurAttente.Start();
+    }
+
+    private void SurAttenteNative(object? sender, EventArgs e)
+    {
+        _minuteurAttente?.Stop();
+        PlanifierReverification();
     }
 
     private void SuivreCible(object? sender, EventArgs e)
@@ -435,6 +504,8 @@ internal sealed class PopupFollowHelper
             // Déplacement : la chaîne de revérification est
             // réarmée (DPI-01).
             _chaineRestante = 12;
+            _chaineEcheanceMs = Environment.TickCount64 + 2000;
+            _derniereErreurNorme = double.NaN;
             if (tailleChangee)
             {
                 // Taille changée (audit v59, équipe A) : l'écart
@@ -468,13 +539,17 @@ internal sealed class PopupFollowHelper
                                 source3);
                             _ecartCapture = true;
                         }
-                        bool termine3 = CorrigerPosition(p3, _owner.PointToScreen(new Point(0, 0)));
+                        bool termine3 = CorrigerPosition(p3, _owner.PointToScreen(new Point(0, 0)), out bool attente3);
                         _correctionEnAttente = !termine3;
-                        if (!termine3) PlanifierReverification();
+                        if (!termine3)
+                        {
+                            if (attente3) PlanifierAttenteNative();
+                            else { _chaineRestante--; PlanifierReverification(); }
+                        }
                     }));
                 return;
             }
-            bool termine = CorrigerPosition(popup, position);
+            bool termine = CorrigerPosition(popup, position, out bool attenteNative);
             _correctionEnAttente = !termine;
             // Le repositionnement du Popup peut n'appliquer qu'une
             // partie du déplacement (L2A-05), sa complétion native
@@ -482,17 +557,26 @@ internal sealed class PopupFollowHelper
             // (DPI-01) et il ne redéclenche pas LayoutUpdated chez
             // le propriétaire : la chaîne bornée revérifie
             // l'écart jusqu'à convergence.
-            if (!termine) PlanifierReverification();
+            if (!termine)
+            {
+                if (attenteNative) PlanifierAttenteNative();
+                else { _chaineRestante--; PlanifierReverification(); }
+            }
             return;
         }
         // Propriétaire immobile mais correction en attente de
         // complétion native (DPI-01) : re-contrôler à chaque
         // LayoutUpdated tant que la chaîne n'est pas épuisée.
-        if (_correctionEnAttente && _chaineRestante > 0)
+        if (_correctionEnAttente && _chaineRestante > 0
+            && Environment.TickCount64 <= _chaineEcheanceMs)
         {
-            bool termine = CorrigerPosition(popup, position);
+            bool termine = CorrigerPosition(popup, position, out bool attenteNative);
             _correctionEnAttente = !termine;
-            if (!termine) PlanifierReverification();
+            if (!termine)
+            {
+                if (attenteNative) PlanifierAttenteNative();
+                else { _chaineRestante--; PlanifierReverification(); }
+            }
         }
     }
 }

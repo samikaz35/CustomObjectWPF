@@ -2889,10 +2889,17 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     // Items.IndexOf(item) (Equals) : hostile = exception
     // quand le lecteur d'écran annonce « 3 sur 10 ». Repli :
     // balayage par index/référence, sans comparaison d'item.
+    // Peer sain d'un contrôle contenant un hostile : son
+    // wrapper est neutralisé (parent inerte, journal 52) et
+    // la base répond -1 depuis le parent inerte au lieu de
+    // lever (UIA-11 journal 61 : Beta attendu 1, obtenu -1)
+    // — même repli par référence.
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
-        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PositionItemReference(_liste, Item);
+        if (UiaHelper.ItemEqualsHostile(Item)
+            || UiaHelper.ContientItemEqualsHostile(_peerListe, _liste))
+            return UiaHelper.PositionItemReference(_liste, Item);
         try { return base.GetPositionInSetCore(); }
         catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.PositionItemReference(_liste, Item); }
         catch { return UiaHelper.PositionItemReference(_liste, Item); }
@@ -2901,7 +2908,9 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
-        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.TailleEnsembleGardee(_liste);
+        if (UiaHelper.ItemEqualsHostile(Item)
+            || UiaHelper.ContientItemEqualsHostile(_peerListe, _liste))
+            return UiaHelper.TailleEnsembleGardee(_liste);
         try { return base.GetSizeOfSetCore(); }
         catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.TailleEnsembleGardee(_liste); }
         catch { return UiaHelper.TailleEnsembleGardee(_liste); }
@@ -4110,11 +4119,14 @@ internal static class TexteAfficheGarde
             throw new InvalidOperationException(
                 "ItemTemplateSelector ne peut pas être défini quand DisplayMemberPath est défini.");
         }
-        if (EstTemplateDefiniLocal(controle))
-        {
-            throw new InvalidOperationException(
-                "DisplayMemberPath et ItemTemplate ne peuvent pas être définis en même temps.");
-        }
+        // DisplayMemberPath + ItemTemplate local : le natif
+        // ne lève pas (CheckTemplateSource ne refuse que le
+        // sélecteur consommateur sous DisplayMemberPath) —
+        // le template gagne le rendu. Notre sélecteur gardé
+        // rend l'enveloppe du template (SelectTemplate),
+        // donc aucun refus ici : l'ancien throw cassait la
+        // pose légitime DMP + ItemTemplate (VAL-62 bloc 14,
+        // journal 61).
     }
 }
 

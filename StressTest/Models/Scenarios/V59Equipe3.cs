@@ -584,6 +584,44 @@ public sealed class Ak01AccessKeys : ScenarioBase
             $"AK-01 : Alt+P n'a pas sélectionné l'onglet (SelectedIndex={onglets.SelectedIndex})");
         // Item de liste : le mnemonic du texte d'item focalise
         // le conteneur, la sélection suit (parité ListBox natif).
+        // DIAG-AK01-B (journal 62, journal-seulement) : la
+        // touche B n'était pas enregistrée au journal 61 —
+        // nommer le maillon (AccessText absent, texte sans
+        // marqueur, cible/portée de l'événement) avant tout
+        // correctif. Aucune assertion touchée.
+        try
+        {
+            var conteneurBeta = liste.ItemContainerGenerator.ContainerFromIndex(1) as ListBoxItem;
+            AccessText? texteBeta = conteneurBeta != null ? TrouverAccessText(conteneurBeta) : null;
+            string detailBeta = "aucun conteneur";
+            if (conteneurBeta != null)
+            {
+                var typesBeta = new List<string>();
+                var pileBeta = new Stack<DependencyObject>();
+                pileBeta.Push(conteneurBeta);
+                while (pileBeta.Count > 0 && typesBeta.Count < 14)
+                {
+                    DependencyObject noeudBeta = pileBeta.Pop();
+                    typesBeta.Add(noeudBeta.GetType().Name);
+                    int enfantsBeta = VisualTreeHelper.GetChildrenCount(noeudBeta);
+                    for (int iBeta = enfantsBeta - 1; iBeta >= 0; iBeta--)
+                        pileBeta.Push(VisualTreeHelper.GetChild(noeudBeta, iBeta));
+                }
+                detailBeta = string.Join(">", typesBeta);
+            }
+            string cibleBeta = "aucun AccessText";
+            if (texteBeta != null)
+            {
+                var argsBeta = new AccessKeyPressedEventArgs("B");
+                texteBeta.RaiseEvent(argsBeta);
+                cibleBeta = $"cible={argsBeta.Target?.GetType().Name ?? "null"} portee={argsBeta.Scope?.GetType().Name ?? "null"}";
+            }
+            ctx.Journal($"DIAG-AK01-B : conteneur={conteneurBeta != null} focusable={conteneurBeta?.Focusable} accessText={texteBeta != null} touche={texteBeta?.AccessKey} texte=[{texteBeta?.Text}] enregistreeB={AccessKeyManager.IsKeyRegistered(source, "B")} {cibleBeta} arbre={detailBeta}");
+        }
+        catch (Exception exBeta)
+        {
+            ctx.Journal($"DIAG-AK01-B illisible : {exBeta.GetType().Name}");
+        }
         Activer("B");
         ctx.Verifier(liste.SelectedIndex == 1,
             $"AK-01 : Alt+B n'a pas sélectionné l'item Beta (SelectedIndex={liste.SelectedIndex})");

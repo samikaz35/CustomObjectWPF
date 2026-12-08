@@ -2127,7 +2127,13 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
-        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.PositionItemReference(_liste, Item);
+        // Peer sain d'un contrôle contenant un hostile :
+        // wrapper neutralisé, la base répond -1 depuis le
+        // parent inerte (UIA-11 journal 61) — repli par
+        // référence, comme ListBoxItemCustomAutomationPeer.
+        if (UiaHelper.ItemEqualsHostile(Item)
+            || UiaHelper.ContientItemEqualsHostile(_peerListe, _liste))
+            return UiaHelper.PositionItemReference(_liste, Item);
         try { return base.GetPositionInSetCore(); }
         catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.PositionItemReference(_liste, Item); }
         catch { return UiaHelper.PositionItemReference(_liste, Item); }
@@ -2136,7 +2142,9 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override int GetSizeOfSetCore()
     {
-        if (UiaHelper.ItemEqualsHostile(Item)) return UiaHelper.TailleEnsembleGardee(_liste);
+        if (UiaHelper.ItemEqualsHostile(Item)
+            || UiaHelper.ContientItemEqualsHostile(_peerListe, _liste))
+            return UiaHelper.TailleEnsembleGardee(_liste);
         try { return base.GetSizeOfSetCore(); }
         catch (ElementNotAvailableException) { if (!UiaHelper.ConteneurRealiseParIndex(_liste, Item)) throw; return UiaHelper.TailleEnsembleGardee(_liste); }
         catch { return UiaHelper.TailleEnsembleGardee(_liste); }
