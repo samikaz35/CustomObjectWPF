@@ -1993,6 +1993,53 @@ public sealed class FuzzSequencesListes : ScenarioBase
             }
             catch (Exception ex) { ctx.Journal($"DIAG-R {etape} : lecture levée {ex.GetType().Name}"); }
         }
+        // DIAG R-08 (it.6) : cache combo et stockage interne
+        // par réflexion, journal seulement — nomme le maillon
+        // exact si la réparation est refusée au journal 36.
+        void DiagStockageR08(ComboBoxCustom c, string etape)
+        {
+            try
+            {
+                int cacheCompte = -1;
+                string cacheItems = "?";
+                var champCache = typeof(ComboBoxCustom).GetField("_itemsCache",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (champCache?.GetValue(c) is System.Collections.IList cache)
+                {
+                    cacheCompte = cache.Count;
+                    var tagsCache = new List<string>();
+                    foreach (object? it in cache) tagsCache.Add(TagR(it));
+                    cacheItems = string.Join(",", tagsCache);
+                }
+                int stockCompte = -1;
+                string stockItems = "?";
+                int selItems = -1;
+                string sync = "?";
+                if (c.Template?.FindName("PART_ListBox", c) is System.Windows.Controls.ListBox interne)
+                {
+                    selItems = interne.SelectedItems.Count;
+                    sync = interne.IsSynchronizedWithCurrentItem?.ToString() ?? "null";
+                    var champStock = typeof(System.Windows.Controls.Primitives.Selector).GetField("_selectedItems",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    object? stock = champStock?.GetValue(interne);
+                    var champListe = stock?.GetType().GetField("_list",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                    if (champListe?.GetValue(stock) is System.Collections.IList listeStock)
+                    {
+                        stockCompte = listeStock.Count;
+                        var tagsStock = new List<string>();
+                        foreach (object? entree in listeStock)
+                        {
+                            object? it = entree?.GetType().GetProperty("Item")?.GetValue(entree);
+                            tagsStock.Add(TagR(it));
+                        }
+                        stockItems = string.Join(",", tagsStock);
+                    }
+                }
+                ctx.Journal($"DIAG-R R-08 stockage/cache {etape} : stockage={stockCompte}[{stockItems}] SelectedItems={selItems} cache={cacheCompte}[{cacheItems}] sync={sync}");
+            }
+            catch (Exception ex) { ctx.Journal($"DIAG-R R-08 stockage/cache {etape} : lecture levée {ex.GetType().Name}"); }
+        }
         Op("R-01 pose source + SelectedItem hostile", () =>
         {
             listeR.ItemsSource = sourceR;
@@ -2176,10 +2223,12 @@ public sealed class FuzzSequencesListes : ScenarioBase
         DiagCombo(comboR2, "R-08 après retrait, avant pompe");
         if (comboR2.Template?.FindName("PART_ListBox", comboR2) is System.Windows.Controls.ListBox listeInterneR08)
             ctx.Journal($"DIAG-R R-08 liste interne après retrait, avant pompe : index={listeInterneR08.SelectedIndex} item={TagR(listeInterneR08.SelectedItem)} compte={listeInterneR08.Items.Count} source={(listeInterneR08.ItemsSource?.GetType().Name ?? "null")}");
+        DiagStockageR08(comboR2, "après retrait, avant pompe");
         await ctx.PomperAsync();
         DiagCombo(comboR2, "R-08 après retrait dropdown ouvert");
         if (comboR2.Template?.FindName("PART_ListBox", comboR2) is System.Windows.Controls.ListBox listeInterneR08b)
             ctx.Journal($"DIAG-R R-08 liste interne après pompe : index={listeInterneR08b.SelectedIndex} item={TagR(listeInterneR08b.SelectedItem)} compte={listeInterneR08b.Items.Count} source={(listeInterneR08b.ItemsSource?.GetType().Name ?? "null")}");
+        DiagStockageR08(comboR2, "après pompe");
         if (comboR2.SelectedIndex != -1 || comboR2.SelectedItem != null)
             fautes.Add($"R-08 : ComboBox dropdown ouvert après retrait hostile index {comboR2.SelectedIndex} item {TagR(comboR2.SelectedItem)}, attendu -1/null");
         Op("R-08 ComboBox dropdown : fermeture", () => comboR2.IsDropDownOpen = false);

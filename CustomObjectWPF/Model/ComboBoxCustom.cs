@@ -2266,12 +2266,14 @@ public class ComboBoxCustom : Control
                 _pendingItemOrValue = current;
                 _selectionAbsenteSansEgal = true;
             }
+            ReparerSelectionPerimeeCombo();
             return;
         }
 
         if (oldCount == 0)
         {
             ResolveOnGrowth();
+            ReparerSelectionPerimeeCombo();
             return;
         }
 
@@ -2279,16 +2281,19 @@ public class ComboBoxCustom : Control
         {
             ResoudreApresIncremental(e.Action, e.NewStartingIndex, e.OldStartingIndex,
                 newCount, oldItemsCount, currentAvant, selIdxAvant, oldCache);
+            ReparerSelectionPerimeeCombo();
             return;
         }
 
         if (_pendingKind == SelectionRequestKind.Index || _pendingKind == SelectionRequestKind.Value)
         {
             TryResolvePendingLenient();
+            ReparerSelectionPerimeeCombo();
             return;
         }
 
         RevalidateCurrentSelection(oldCache!);
+        ReparerSelectionPerimeeCombo();
     }
 
     // Déduplication de la double livraison du manager faible
@@ -2709,6 +2714,14 @@ public class ComboBoxCustom : Control
         {
             _isSyncingSelection = etaitEnSynchro;
         }
+        // Sélection interne périmée après Refresh (R-08) :
+        // le Reset laisse un changement natif pendant
+        // (Deselect de nettoyage de conteneur) dont l'End
+        // re-poserait l'index stocké de l'item retiré —
+        // réparation explicite par référence avant toute
+        // lecture ultérieure.
+        if (_listBox != null)
+            SelectionSelectorGarde.ReparerSelectionPerimeeApresRefresh(_listBox);
         // Le Reset de la vue fait passer le Selector natif par
         // OnItemsChanged → SelectionChanger.End, qui peut poser la
         // référence d'index différée (VAL-63) : matérialisée ici,
@@ -3022,6 +3035,27 @@ public class ComboBoxCustom : Control
             SyncSelection(current, current, -1, GetPathValue(current, SelectedValuePath));
             _selectionAbsenteSansEgal = true;
         }
+    }
+
+    // Filet R-08 : après toute résolution de collection,
+    // une sélection qui était dans le cache (index
+    // synchronisé >= 0) et dont l'item n'y est plus (ni
+    // référence ni égal bénin, EgalSur) est un retrait —
+    // effacée, jamais transférée (décision 5). Couvre les
+    // chemins où le Refresh de la vue (dropdown ouvert)
+    // court-circuite la résolution : le journal 35
+    // montrait combo et liste interne périmés sur
+    // l'hostile retiré, avant et après pompe.
+    private void ReparerSelectionPerimeeCombo()
+    {
+        try
+        {
+            object? current = SelectedItem;
+            if (current == null || _dernierIndexSynchronise < 0) return;
+            if (IndexOfItem(current) >= 0) return;
+            SyncSelection(null, current, -1, null);
+        }
+        catch { /* Filet au mieux : la prochaine résolution réessaiera. */ }
     }
 
     // Matérialise ItemsSource dans le cache. Une énumération qui
@@ -3916,7 +3950,17 @@ public class ComboBoxCustom : Control
         SelectionSelectorGarde.InstallerStockagesSurs(_listBox);
         object? item = SelectedItem;
         int index = SelectedIndex;
-        if (item == null || index < 0 || index >= _itemsCache.Count) return;
+        if (item == null || index < 0)
+        {
+            // Sélection combo vide : le surlignage interne
+            // doit l'être aussi (R-08 : l'ancien retour
+            // laissait l'index stocké périmé de la liste
+            // interne après retrait de l'item choisi,
+            // dropdown ouvert).
+            SelectionSelectorGarde.EffacerSelectionInterne(_listBox);
+            return;
+        }
+        if (index >= _itemsCache.Count) return;
 
         // Vue sans mise en forme (re-vérification INCC faible) :
         // sans filtre, tri ni groupe, ListCollectionView sert

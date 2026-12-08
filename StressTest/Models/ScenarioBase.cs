@@ -197,7 +197,17 @@ public sealed class ContexteScenario
     // éléments armés d'une pompe à l'autre (ensemble
     // persistant du scénario), et échantillonne sans
     // filtre IsVisible (les détachés sont marqués).
-    private readonly HashSet<FrameworkElement> _elementsArmesPersistants = new();
+    // v8 (it.6, rétention journal 35) : les persistants
+    // sont des références FAIBLES — l'ensemble fort v7
+    // retenait chaque élément armé entre pompes et
+    // fabriquait les fuites VIE-01/04/11/13/16,
+    // PERF-10/12 et FUZZ-03 (un sous-arbre détaché qui
+    // entretient une famine est nécessairement raciné
+    // ailleurs : file LayoutManager, horloges, bindings
+    // — la référence faible le voit encore ; un élément
+    // raciné par le seul échantillonneur ne peut pas
+    // piloter le layout).
+    private readonly List<WeakReference<FrameworkElement>> _elementsArmesPersistants = new();
 
     public async Task PomperAsync()
     {
@@ -215,7 +225,13 @@ public sealed class ContexteScenario
         bool compteursArmes = false;
         long framesEchantillonnees = 0;
         var compteursElements = new Dictionary<FrameworkElement, long>();
-        var elementsArmes = new List<FrameworkElement>(_elementsArmesPersistants);
+        // v8 : élagage des références mortes, matérialisation
+        // forte pour cette pompe seulement.
+        _elementsArmesPersistants.RemoveAll(r => !r.TryGetTarget(out _));
+        var elementsArmes = new List<FrameworkElement>();
+        var armesVus = new HashSet<FrameworkElement>();
+        foreach (WeakReference<FrameworkElement> r in _elementsArmesPersistants)
+            if (r.TryGetTarget(out FrameworkElement? fe) && armesVus.Add(fe)) elementsArmes.Add(fe);
         foreach (FrameworkElement fe in elementsArmes) compteursElements[fe] = 0;
         // Premier invalideur (lot FUZZ-03 it.2, Gel
         // FUZZ-01 run 31) : à chaque passe échantillonnée,
@@ -251,6 +267,7 @@ public sealed class ContexteScenario
         var compteursSizeChanged = new Dictionary<FrameworkElement, long>();
         var abonnesSizeChanged = new HashSet<FrameworkElement>();
         bool echantillonNormalEnAttente = false, echantillonDataBindEnAttente = false;
+        bool pompeTerminee = false;
         long framesDepuisEchantillon = 0;
         void SurSizeChanged(object? sender, SizeChangedEventArgs e)
         {
@@ -259,6 +276,11 @@ public sealed class ContexteScenario
                 compteursSizeChanged.TryGetValue(fe, out long n);
                 compteursSizeChanged[fe] = n + 1;
             }
+        }
+        void MemoriserArmesFaibles(List<FrameworkElement> armes, HashSet<FrameworkElement> vus)
+        {
+            foreach (FrameworkElement fe in armes)
+                if (vus.Add(fe)) _elementsArmesPersistants.Add(new WeakReference<FrameworkElement>(fe));
         }
         void SuivreOscillations()
         {
@@ -384,6 +406,7 @@ public sealed class ContexteScenario
                         dispatcher.BeginInvoke(new Action(() =>
                         {
                             echantillonNormalEnAttente = false;
+                            if (pompeTerminee) return;
                             echantillonsNormal++;
                             CompterSources(InvalidesVisibles(), compteursNormal);
                             SuivreOscillations();
@@ -395,6 +418,7 @@ public sealed class ContexteScenario
                         dispatcher.BeginInvoke(new Action(() =>
                         {
                             echantillonDataBindEnAttente = false;
+                            if (pompeTerminee) return;
                             echantillonsDataBind++;
                             CompterSources(InvalidesVisibles(), compteursDataBind);
                         }), DispatcherPriority.DataBind);
@@ -411,7 +435,7 @@ public sealed class ContexteScenario
         // l'ensemble persistant retient son sous-arbre).
         compteursArmes = true;
         ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, elementsArmes);
-        foreach (FrameworkElement fe in elementsArmes) _elementsArmesPersistants.Add(fe);
+        MemoriserArmesFaibles(elementsArmes, armesVus);
         foreach (FrameworkElement fe in elementsArmes)
             if (abonnesSizeChanged.Add(fe)) fe.SizeChanged += SurSizeChanged;
         try
@@ -446,7 +470,7 @@ public sealed class ContexteScenario
                 {
                     compteursArmes = true;
                     ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, elementsArmes);
-                    foreach (FrameworkElement fe in elementsArmes) _elementsArmesPersistants.Add(fe);
+                    MemoriserArmesFaibles(elementsArmes, armesVus);
                     foreach (FrameworkElement fe in elementsArmes)
                         if (abonnesSizeChanged.Add(fe)) fe.SizeChanged += SurSizeChanged;
                     _journal($"    🔎 échantillon d'invalides par frame armé sur {elementsArmes.Count} élément(s) ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0}, enfants zone : {string.Join(", ", Zone.Children.OfType<FrameworkElement>().Select(e => e.GetType().Name))}");
@@ -458,7 +482,7 @@ public sealed class ContexteScenario
                     // (conteneurs réalisés pendant le cycle,
                     // racines Popup) entrent dans l'échantillon.
                     ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, elementsArmes);
-                    foreach (FrameworkElement fe in elementsArmes) _elementsArmesPersistants.Add(fe);
+                    MemoriserArmesFaibles(elementsArmes, armesVus);
                     foreach (FrameworkElement fe in elementsArmes)
                         if (abonnesSizeChanged.Add(fe)) fe.SizeChanged += SurSizeChanged;
                     // Discriminant v4 (run 20) : aucune
@@ -517,12 +541,27 @@ public sealed class ContexteScenario
         }
         finally
         {
+            pompeTerminee = true;
             Zone.LayoutUpdated -= surLayout;
             if (fenetre != null) fenetre.LayoutUpdated -= surLayout;
             System.Windows.Media.CompositionTarget.Rendering -= surRendu;
             foreach (FrameworkElement fe in abonnesSizeChanged) fe.SizeChanged -= SurSizeChanged;
             // Aucun abonnement par élément en v4 : le
             // handler Rendering global est retiré ci-dessus.
+            // v8 : aucune rétention forte ne survit à la
+            // pompe (dictionnaires vidés explicitement,
+            // sans dépendre de la collecte de la machine
+            // à états async).
+            compteursElements.Clear();
+            compteursSources.Clear();
+            compteursSourcesRendu.Clear();
+            compteursNormal.Clear();
+            compteursDataBind.Clear();
+            oscillations.Clear();
+            compteursSizeChanged.Clear();
+            abonnesSizeChanged.Clear();
+            elementsArmes.Clear();
+            armesVus.Clear();
         }
         await Task.Yield();
     }

@@ -1700,18 +1700,49 @@ internal static class SelectionSelectorGarde
     // dans un chemin de stockage natif, et la déduplication
     // bénigne (hash/Equals cohérents) est inchangée.
     private static object? _comparateurSur;
+    private static object? _comparateurSurNonResolu;
     private static Type? _typeDictionnaireSur;
     private static bool _comparateurTente;
+    private static FieldInfo? _champEgaliteStockage;
+    private static bool _champEgaliteCherche;
 
     private static object? ComparateurSur()
     {
-        if (_comparateurTente) return _comparateurSur;
+        ComparateursSurs();
+        return _comparateurSur;
+    }
+
+    private static object? ComparateurSurNonResolu()
+    {
+        ComparateursSurs();
+        return _comparateurSurNonResolu;
+    }
+
+    // Deux instances du comparateur sûr (it.6, R-09) : le
+    // stockage natif porte son comparateur dans le champ
+    // _equalityComparer, pas seulement dans le Dictionary
+    // _set — la copie ApplyCanSelectMultiple
+    // (_toUnselect = new Storage(_selectedItems)) hérite du
+    // champ, et Remove/Contains/IndexInList passent par
+    // lui. Poser le seul Dictionary laissait le champ
+    // natif (GetHashCode hostile dans Dictionary.FindValue,
+    // pile journal 35). Le natif distingue deux modes :
+    // MatchExplicitEqualityComparer (matchUnresolved
+    // faux, _selectedItems) et
+    // MatchUnresolvedEqualityComparer (vrai, fenêtre
+    // SelectionChange) — seule différence : Key contre
+    // Unresolved vaut vrai. Les deux modes sont émis
+    // (champ d'instance MatchNonResolu) pour garder la
+    // parité native sur les chemins liste.
+    private static void ComparateursSurs()
+    {
+        if (_comparateurTente) return;
         _comparateurTente = true;
         try
         {
             if (TypeItemInfo == null || PropItemInfoItem == null
                 || PropItemInfoContainer == null || PropItemInfoIndex == null)
-                return null;
+                return;
             object? Sentinelle(string fragment)
             {
                 foreach (FieldInfo f in TypeItemInfo!.GetFields(
@@ -1728,7 +1759,7 @@ internal static class SelectionSelectorGarde
             object? sentSentinelle = Sentinelle("Sentinel");
             if (sentCle == null || sentNonResolu == null
                 || sentRetire == null || sentSentinelle == null)
-                return null;
+                return;
 
             Type iface = typeof(IEqualityComparer<>).MakeGenericType(TypeItemInfo);
             AssemblyBuilder asm = AssemblyBuilder.DefineDynamicAssembly(
@@ -1750,6 +1781,8 @@ internal static class SelectionSelectorGarde
                 FieldAttributes.Public | FieldAttributes.Static);
             FieldBuilder fSent = tb.DefineField("SentSentinelle", typeof(object),
                 FieldAttributes.Public | FieldAttributes.Static);
+            FieldBuilder fMatch = tb.DefineField("MatchNonResolu", typeof(bool),
+                FieldAttributes.Public);
             MethodInfo mRefEq = typeof(object).GetMethod("ReferenceEquals",
                 BindingFlags.Public | BindingFlags.Static)!;
             MethodInfo mGetVal = typeof(PropertyInfo).GetMethod("GetValue",
@@ -1821,6 +1854,10 @@ internal static class SelectionSelectorGarde
             il.Emit(OpCodes.Ldloc, contY); il.Emit(OpCodes.Ldsfld, fCle);
             il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brfalse, lPasCle);
             il.MarkLabel(lCle);
+            // Mode non-résolu (parité MatchUnresolved) :
+            // Key contre Unresolved vaut vrai.
+            il.Emit(OpCodes.Ldarg_0); il.Emit(OpCodes.Ldfld, fMatch);
+            il.Emit(OpCodes.Brtrue, lVrai);
             il.Emit(OpCodes.Ldloc, contX); il.Emit(OpCodes.Ldsfld, fNonRes);
             il.Emit(OpCodes.Call, mRefEq); il.Emit(OpCodes.Brtrue, lFaux);
             il.Emit(OpCodes.Ldloc, contY); il.Emit(OpCodes.Ldsfld, fNonRes);
@@ -1902,28 +1939,66 @@ internal static class SelectionSelectorGarde
             typeComp.GetField("SentSentinelle")!.SetValue(null, sentSentinelle);
             _typeDictionnaireSur = typeof(Dictionary<,>).MakeGenericType(TypeItemInfo, TypeItemInfo);
             _comparateurSur = Activator.CreateInstance(typeComp);
-            return _comparateurSur;
+            _comparateurSurNonResolu = Activator.CreateInstance(typeComp);
+            typeComp.GetField("MatchNonResolu")!.SetValue(_comparateurSurNonResolu, true);
         }
         catch
         {
-            return null;
+            _comparateurSur = null;
+            _comparateurSurNonResolu = null;
         }
     }
 
-    private static void InstallerStockageSur(object? stockage, object comparateur, bool forcer)
+    private static FieldInfo? ChampEgaliteStockage(object stockage)
+    {
+        if (!_champEgaliteCherche)
+        {
+            _champEgaliteCherche = true;
+            _champEgaliteStockage = stockage.GetType().GetField(
+                "_equalityComparer", BindingFlags.NonPublic | BindingFlags.Instance);
+        }
+        return _champEgaliteStockage;
+    }
+
+    // Mode du comparateur natif en place : champ privé
+    // _matchUnresolved du comparateur natif, repli sur
+    // l'indice d'appelant (_selectedItems explicite,
+    // fenêtre SelectionChange non-résolue).
+    private static bool ModeNonResolu(object? comparateurActuel, bool indice)
+    {
+        if (comparateurActuel == null) return indice;
+        if (ReferenceEquals(comparateurActuel, _comparateurSur)) return false;
+        if (ReferenceEquals(comparateurActuel, _comparateurSurNonResolu)) return true;
+        try
+        {
+            FieldInfo? champ = comparateurActuel.GetType().GetField(
+                "_matchUnresolved", BindingFlags.NonPublic | BindingFlags.Instance);
+            if (champ?.GetValue(comparateurActuel) is bool mode) return mode;
+        }
+        catch { /* Indice ci-dessous. */ }
+        return indice;
+    }
+
+    private static void InstallerStockageSur(object? stockage, bool indiceNonResolu, bool forcer)
     {
         if (stockage == null || TypeItemInfo == null || _typeDictionnaireSur == null) return;
         FieldInfo? champSet = stockage.GetType().GetField(
             "_set", BindingFlags.NonPublic | BindingFlags.Instance);
         if (champSet == null) return;
+        FieldInfo? champEgalite = ChampEgaliteStockage(stockage);
+        object? comparateurActuel = null;
+        try { comparateurActuel = champEgalite?.GetValue(stockage); }
+        catch { /* Mode par indice. */ }
+        object? comparateur = ModeNonResolu(comparateurActuel, indiceNonResolu)
+            ? ComparateurSurNonResolu()
+            : ComparateurSur();
+        if (comparateur == null) return;
         if (!forcer)
         {
             object? actuel = champSet.GetValue(stockage);
-            if (actuel != null)
-            {
-                object? compActuel = actuel.GetType().GetProperty("Comparer")?.GetValue(actuel);
-                if (ReferenceEquals(compActuel, comparateur)) return;
-            }
+            object? compDico = actuel?.GetType().GetProperty("Comparer")?.GetValue(actuel);
+            if (ReferenceEquals(compDico, comparateur)
+                && ReferenceEquals(comparateurActuel, comparateur)) return;
         }
         FieldInfo? champListe = stockage.GetType().GetField(
             "_list", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -1940,6 +2015,13 @@ internal static class SelectionSelectorGarde
             catch { /* Doublon dédupliqué par le comparateur sûr. */ }
         }
         champSet.SetValue(stockage, dico);
+        // Le champ _equalityComparer est la source des
+        // copies natives (ApplyCanSelectMultiple) et des
+        // chemins liste (IndexInList) : posé avec le
+        // Dictionary, sinon la copie ré-hache hostile
+        // (R-09, journal 35).
+        try { champEgalite?.SetValue(stockage, comparateur); }
+        catch { /* Dictionary sûr posé : copies couvertes par l'installateur de PreparerItemsChanged. */ }
         foreach (FieldInfo f in stockage.GetType().GetFields(
             BindingFlags.NonPublic | BindingFlags.Instance))
         {
@@ -1963,14 +2045,14 @@ internal static class SelectionSelectorGarde
                 if (prop != null && prop.CanWrite) prop.SetValue(stockageRepli, false);
                 return;
             }
-            InstallerStockageSur(ChampStockage?.GetValue(s), comparateur, forcer);
+            InstallerStockageSur(ChampStockage?.GetValue(s), indiceNonResolu: false, forcer);
             object? changement = PropChangement?.GetValue(s);
             if (changement == null) return;
             foreach (string nom in new[] { "_toSelect", "_toUnselect", "_toDeferSelect" })
             {
                 FieldInfo? f = changement.GetType().GetField(
                     nom, BindingFlags.NonPublic | BindingFlags.Instance);
-                InstallerStockageSur(f?.GetValue(changement), comparateur, forcer);
+                InstallerStockageSur(f?.GetValue(changement), indiceNonResolu: true, forcer);
             }
         }
         catch { /* Au mieux : les gardes par index restent. */ }
@@ -2150,13 +2232,52 @@ internal static class SelectionSelectorGarde
         }
     }
 
+    // Parité native SetSynchronizationWithCurrentItem :
+    // synchronisation active si la DP vaut vrai, ou si
+    // elle est null avec mode Single et vue non par
+    // défaut (VueSure n'est pas la vue par défaut : la
+    // devise suit la sélection posée, sinon une
+    // activation tardive de la synchronisation
+    // comparerait devise hostile et sélection hostile
+    // distinctes dans SelectJustThisItem natif). Le bit
+    // privé 0x04, calculé par le natif, fait foi quand
+    // il est lisible. Le déplacement de devise se fait
+    // sous le bit SyncingSelectionAndCurrency (0x01),
+    // comme SetCurrentToSelected natif : le
+    // OnCurrentChanged natif retourne sans End réentrant.
+    private static bool SynchronisationDeviseActive(Selector s)
+    {
+        try
+        {
+            if (LireBitCache(s, BitSyncPrivee)) return true;
+            bool? dp = s.IsSynchronizedWithCurrentItem;
+            if (dp.HasValue) return dp.Value;
+            SelectionMode mode = SelectionMode.Single;
+            try { mode = (SelectionMode)s.GetValue(ListBox.SelectionModeProperty); }
+            catch { /* Mode par défaut Single. */ }
+            // Items.CollectionView est interne : la vue
+            // effective publique est GetDefaultView sur la
+            // source (VueSure/vue consommateur rendues
+            // telles quelles, vue par défaut détectée).
+            System.ComponentModel.ICollectionView? vue =
+                System.Windows.Data.CollectionViewSource.GetDefaultView(s.ItemsSource);
+            return mode == SelectionMode.Single
+                && vue != null
+                && !System.Windows.Data.CollectionViewSource.IsDefaultView(vue);
+        }
+        catch { return false; }
+    }
+
     private static void SynchroniserDevise(Selector s, int index)
     {
         try
         {
-            if (s.IsSynchronizedWithCurrentItem != true) return;
+            if (!SynchronisationDeviseActive(s)) return;
+            bool syncAvant = LireBitCache(s, BitSyncingDevise);
+            PoserBitCache(s, BitSyncingDevise, true);
             try { s.Items.MoveCurrentToPosition(index); }
             catch { /* Devise au mieux : la sélection fait foi. */ }
+            finally { PoserBitCache(s, BitSyncingDevise, syncAvant); }
         }
         catch { /* Devise illisible : ignorée. */ }
     }
@@ -2315,8 +2436,15 @@ internal static class SelectionSelectorGarde
     private static FieldInfo? ChampCacheValid;
     private static bool _cacheValidCherche;
     private const int BitDrivesSelection = 0x10;
+    // CacheBits natifs (sources WPF, Selector.CacheBits) :
+    // SyncingSelectionAndCurrency 0x01 (garde de
+    // réentrance devise<->sélection), bit privé de
+    // synchronisation 0x04 (calculé par
+    // SetSynchronizationWithCurrentItem natif).
+    private const int BitSyncingDevise = 0x01;
+    private const int BitSyncPrivee = 0x04;
 
-    private static bool LireBitDrives(Selector s)
+    private static bool LireBitCache(Selector s, int bit)
     {
         try
         {
@@ -2327,25 +2455,29 @@ internal static class SelectionSelectorGarde
                     "_cacheValid", BindingFlags.NonPublic | BindingFlags.Instance);
             }
             if (ChampCacheValid?.GetValue(s) is System.Collections.Specialized.BitVector32 bv)
-                return bv[BitDrivesSelection];
+                return bv[bit];
         }
         catch { /* Bit illisible : pose sans protection. */ }
         return false;
     }
 
-    private static void PoserBitDrives(Selector s, bool valeur)
+    private static void PoserBitCache(Selector s, int bit, bool valeur)
     {
         try
         {
-            if (!_cacheValidCherche) LireBitDrives(s);
+            if (!_cacheValidCherche) LireBitCache(s, bit);
             if (ChampCacheValid?.GetValue(s) is System.Collections.Specialized.BitVector32 bv)
             {
-                bv[BitDrivesSelection] = valeur;
+                bv[bit] = valeur;
                 ChampCacheValid.SetValue(s, bv);
             }
         }
         catch { /* Bit illisible : pose sans protection. */ }
     }
+
+    private static bool LireBitDrives(Selector s) => LireBitCache(s, BitDrivesSelection);
+
+    private static void PoserBitDrives(Selector s, bool valeur) => PoserBitCache(s, BitDrivesSelection, valeur);
 
     private static void PoserValeur(Selector s, object? valeur)
     {
@@ -2454,6 +2586,13 @@ internal static class SelectionSelectorGarde
     {
         try
         {
+            // Filet R-09 : une copie _toUnselect créée par
+            // un End natif précédent hérite du champ
+            // _equalityComparer du stockage principal —
+            // réinstaller avant le OnItemsChanged natif
+            // couvre tout timing de copie, indépendamment
+            // de la coercition ItemsSource.
+            InstallerStockagesSurs(s);
             if (EstImplique(s, null, null)) MaterialiserIndex(s);
         }
         catch { /* Préparation au mieux. */ }
@@ -2643,6 +2782,72 @@ internal static class SelectionSelectorGarde
             catch { /* Réessai au mieux. */ }
         }
         catch { /* Réparation au mieux. */ }
+    }
+
+    /// <summary>
+    /// Réparation explicite de la sélection périmée après
+    /// un Refresh de vue (R-08, dropdown ouvert) : le
+    /// Reset laisse un changement natif pendant (Deselect
+    /// du nettoyage de conteneur, fenêtre différée) dont
+    /// l'End re-poserait l'index stocké périmé
+    /// (LocateSelectedItems natif fait confiance aux
+    /// Index >= 0). Le changement pendant est jeté
+    /// (Cleanup, jamais End), puis la sélection est
+    /// ré-appliquée par référence : présents gardés,
+    /// instance égale bénigne survivante gardée
+    /// (décision 5), hostile absent effacé.
+    /// </summary>
+    internal static void ReparerSelectionPerimeeApresRefresh(Selector s)
+    {
+        try
+        {
+            if (EtatPour(s).PoseEnCours) return;
+            InstallerStockagesSurs(s);
+            EtatPour(s).DiffereActif = false;
+            NettoyerChangement(s);
+            var cibles = new List<object?>();
+            foreach (object? item in LireStockage(s))
+            {
+                if (IndexReference(s, item) >= 0)
+                {
+                    if (!ContientReference(cibles, item)) cibles.Add(item);
+                }
+                else
+                {
+                    int indexEgal = IndexEgal(s, item, out bool leve);
+                    if (indexEgal >= 0 && !leve)
+                    {
+                        object? instance = ItemAIndex(s, indexEgal, out bool ok);
+                        if (ok && !ContientReference(cibles, instance)) cibles.Add(instance);
+                    }
+                }
+            }
+            AppliquerSelection(s, cibles, propager: false);
+            MaterialiserIndex(s);
+            VerifierSelection(s);
+        }
+        catch { /* Réparation au mieux : le prochain passage réessaiera. */ }
+    }
+
+    /// <summary>
+    /// Efface la sélection d'un Selector gardé sans End
+    /// natif (surlignage interne d'un ComboBox dont la
+    /// sélection est vide, R-08) : changement natif
+    /// pendant jeté, sélection vide appliquée par le
+    /// contournement gardé.
+    /// </summary>
+    internal static void EffacerSelectionInterne(Selector s)
+    {
+        try
+        {
+            if (EtatPour(s).PoseEnCours) return;
+            InstallerStockagesSurs(s);
+            EtatPour(s).DiffereActif = false;
+            NettoyerChangement(s);
+            AppliquerSelection(s, new List<object?>(), propager: false);
+            MaterialiserIndex(s);
+        }
+        catch { /* Effacement au mieux : le prochain passage réessaiera. */ }
     }
 
     /// <summary>
