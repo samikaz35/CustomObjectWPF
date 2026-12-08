@@ -2079,20 +2079,19 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
         if (patternInterface == PatternInterface.VirtualizedItem
             || patternInterface == PatternInterface.ScrollItem)
         {
-            // Wrapper neutralisé (item Equals-hostile) : la base
-            // répond depuis le parent inerte (VirtualizedItem
-            // toujours offert, GetWrapperPeer null) — l'offre se
-            // décide par index : VirtualizedItem seulement si le
-            // conteneur n'est pas réalisé (parité base :
-            // GetWrapperPeer() == null), ScrollItem toujours
-            // (défilement par index du fournisseur gardé).
+            // Wrapper neutralisé (item Equals-hostile) : le
+            // GetWrapperPeer de base rend null (parent inerte),
+            // donc la logique de base (ItemAutomationPeer.
+            // GetPattern, sources WPF) offre VirtualizedItem —
+            // le motif est offert même conteneur réalisé, et
+            // Realize du fournisseur gardé répond par index
+            // (ElementNotAvailable honnête après retrait de la
+            // source, R UIA-11 journal 73 : le retour null sur
+            // conteneur réalisé rendait le motif invisible aux
+            // clients UIA). ScrollItem toujours (défilement
+            // par index du fournisseur gardé).
             if (UiaHelper.ItemEqualsHostile(Item))
-            {
-                if (patternInterface == PatternInterface.VirtualizedItem
-                    && UiaHelper.ConteneurParBalayage(_controle, Item) != null)
-                    return null;
                 return FournisseurItemGarde();
-            }
             object? motifBase;
             try { motifBase = base.GetPattern(patternInterface); }
             catch { return FournisseurItemGarde(); }
