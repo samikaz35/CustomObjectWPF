@@ -3827,7 +3827,15 @@ public sealed class UiaBadgeLangue : ScenarioBase
         "AddAutomationPropertyChangedEventHandler).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
-    // Nouveau scénario : seuil sans mesure, chronos journalisés.
+    // Plafond absolu documenté (audit plafonds
+    // 2026-12-07) : coût dominant mesuré = chemin client
+    // UIA réel (AutomationElement + événements ItemStatus
+    // sur 3 contrôles, bascules de langue) ; durées OK
+    // 2 237-2 836 ms (3 runs OK sur 18-31, les autres
+    // Gel de la famille famine). Plafond 30 000 = filet
+    // anti-gel du chemin client externe (latence hors
+    // processus), pas un coût librairie ; resserrement à
+    // décider sur runs OK répétés.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

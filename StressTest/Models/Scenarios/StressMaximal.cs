@@ -496,14 +496,18 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // gel ou une régression quadratique (un re-parse
         // complet par bascule dépasserait la borne des
         // bascules répétées, inchangée à 15 000).
-        // Seuil échelonné par le facteur machine (run
-        // 87032df : 57 092 ms sur machine ×3,2 ≈ 17 800 ms
-        // équivalent machine en forme — le coût dominant
-        // est le formatage natif ~15 µs/caractère, pas un
-        // défaut librairie ; c'est le seuil qui s'ajuste).
-        long seuilRendu = EtalonnageMachine.SeuilEffectif(30000, EtalonnageMachine.Facteur);
+        // Plafond de segment absolu (audit plafonds
+        // 2026-12-07) : base 30 000 auditée sur les maxima
+        // machine en forme (19 393 ms round 5), × facteur
+        // retiré. Le rendu de 57 092 ms du run 87032df
+        // venait d'une machine ×3,2 (≈ 17 800 ms
+        // équivalent forme, coût dominant = formatage
+        // natif ~15 µs/caractère) : sous plafonds absolus
+        // il dépasserait — signe assumé du modèle, la
+        // durée normalisée au journal nomme la machine.
+        long seuilRendu = 30000;
         ctx.Verifier(rendu < seuilRendu,
-            $"Rendu initial (froid) : {rendu} ms, attendu < {seuilRendu} (30000 × facteur {EtalonnageMachine.Facteur:F2})");
+            $"Rendu initial (froid) : {rendu} ms, attendu < {seuilRendu} (plafond absolu 30000 ms)");
 
         // Les blocs rendus vivent dans l'APERÇU (PART_PreviewBox),
         // pas dans l'éditeur : le document source de l'éditeur
@@ -606,21 +610,20 @@ public sealed class MaxMarkdownGeant : ScenarioBase
                 await ctx.PomperAsync();
                 rtb.UpdateLayout();
             });
-            // Seuils échelonnés par le facteur machine (T3,
-            // 2026-12-06 soir) : à 1,0 les bases sont
-            // inchangées ; bascules répétées forme
-            // 14 002-14 641 ms -> ×3,2 = 44 806-46 851, sous
-            // le seuil échelonné 48 000 (la marge
-            // proportionnelle est conservée aux bornes).
+            // Plafonds de segment absolus (audit plafonds
+            // 2026-12-07) : bases du 2026-12-06 inchangées
+            // (froide 30 000, répétées 15 000 — bascules
+            // forme mesurées 14 002-14 641 ms), × facteur
+            // retiré.
             if (i == 0)
             {
-                long seuilBasculeFroide = EtalonnageMachine.SeuilEffectif(30000, EtalonnageMachine.Facteur);
-                ctx.Verifier(bascule < seuilBasculeFroide, $"Bascule 1 (froide) : {bascule} ms, attendu < {seuilBasculeFroide} (30000 × facteur {EtalonnageMachine.Facteur:F2})");
+                long seuilBasculeFroide = 30000;
+                ctx.Verifier(bascule < seuilBasculeFroide, $"Bascule 1 (froide) : {bascule} ms, attendu < {seuilBasculeFroide} (plafond absolu 30000 ms)");
             }
             else
             {
-                long seuilBascule = EtalonnageMachine.SeuilEffectif(15000, EtalonnageMachine.Facteur);
-                ctx.Verifier(bascule < seuilBascule, $"Bascule {i + 1} (répétée, cache) : {bascule} ms, attendu < {seuilBascule} (15000 × facteur {EtalonnageMachine.Facteur:F2})");
+                long seuilBascule = 15000;
+                ctx.Verifier(bascule < seuilBascule, $"Bascule {i + 1} (répétée, cache) : {bascule} ms, attendu < {seuilBascule} (plafond absolu 15000 ms)");
             }
         }
 
@@ -640,8 +643,8 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // Borne froide 30 000, comme la bascule
         // 1 ; les preuves de plafond (blocs, longueur) sont
         // inchangées ci-dessous.
-        long seuilSurplafond = EtalonnageMachine.SeuilEffectif(30000, EtalonnageMachine.Facteur);
-        ctx.Verifier(renduSur < seuilSurplafond, $"Rendu surplafond (froid) : {renduSur} ms, attendu < {seuilSurplafond} (30000 × facteur {EtalonnageMachine.Facteur:F2})");
+        long seuilSurplafond = 30000;
+        ctx.Verifier(renduSur < seuilSurplafond, $"Rendu surplafond (froid) : {renduSur} ms, attendu < {seuilSurplafond} (plafond absolu 30000 ms)");
         int blocsSur = apercu.Document.Blocks.Count;
         string texteRendu = new TextRange(apercu.Document.ContentStart, apercu.Document.ContentEnd).Text;
         ctx.Journal($"Surplafond : {blocsSur} blocs, texte rendu {texteRendu.Length} caractères (source {surplafond.Length})");
@@ -676,8 +679,8 @@ public sealed class MaxMarkdownGeant : ScenarioBase
             await ctx.PomperAsync();
             rtbDoc.UpdateLayout();
         });
-        long seuilPoseDoc = EtalonnageMachine.SeuilEffectif(30000, EtalonnageMachine.Facteur);
-        ctx.Verifier(poseDoc < seuilPoseDoc, $"MAX-04 Document : pose+layout {poseDoc} ms, attendu < {seuilPoseDoc} (30000 × facteur {EtalonnageMachine.Facteur:F2} ; un seul formatage)");
+        long seuilPoseDoc = 30000;
+        ctx.Verifier(poseDoc < seuilPoseDoc, $"MAX-04 Document : pose+layout {poseDoc} ms, attendu < {seuilPoseDoc} (plafond absolu 30000 ms ; un seul formatage)");
         ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc!.VerticalScrollBarVisibility,
             "MAX-04 Document : barre non restaurée en Auto après le layout");
         // Premier affichage (Document posé avant l'ajout à
@@ -1491,20 +1494,22 @@ public sealed class MaxCollageMassif : ScenarioBase
         "100 collages en rotation de 4 charges (XAML hostile, RTF ~200k, texte 500k, image) avec " +
         "AllowXamlPaste=false : le XAML doit être refusé à chaque fois (aucun marqueur XAML-SECRET, aucun " +
         "bouton instancié), les autres charges acceptées, et aucun collage ne doit dépasser son seuil de " +
-        "gel documenté par charge (RTF 5 s, autres 3 s — coûts inhérents mesurés). SEC-22..26 vérifient un collage par cas ; ici c'est la répétition massive et le " +
+        "plafond par collage documenté par charge (RTF 2,5 s, texte 1,5 s, image 1 s, XAML 0,5 s — maxima mesurés × ~1,5, audit plafonds 2026-12-07). SEC-22..26 vérifient un collage par cas ; ici c'est la répétition massive et le " +
         "temps par collage qui sont stressés. Document réinitialisé tous les 10 collages.";
     public override bool Dangereux => true;
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
-    // Audit SeuilLentMs 2026-12-06 : durées max par charge
-    // mesurées (journal 20261206-084834) : RTF énorme
-    // 2 578 ms, texte 500k 1 411 ms, image 1 156 ms, XAML
-    // hostile 686 ms ; blocs de 20 collages ~21 s. Totaux :
-    // 59 010 ms (round 4) à 113 576 ms. Dominant : les 100
-    // collages lourds eux-mêmes. Seuil 60 000 = mesure du
-    // round 4, conservé : les Lent récents suivent le
-    // facteur machine (max par collage ×2), à re-mesurer
-    // sur machine normale avant tout recalage.
-    public override long SeuilLentMs => 60000;
+    // Plafond absolu (audit plafonds 2026-12-07) : coût
+    // dominant = les 100 collages lourds eux-mêmes.
+    // Maxima par charge mesurés (journaux 18-28) : RTF
+    // 1 060-1 637 ms, texte 500k 496-1 089 ms, image
+    // 371-676 ms, XAML 93-186 ms. Plafond total =
+    // 25 × (2 000 + 1 200 + 800 + 300) ≈ 107 500 →
+    // 110 000. L'ancien seuil 60 000 (mesure du round 4)
+    // était sous le coût des 100 collages : les Lent
+    // suivaient le facteur, pas un coût librairie. Le
+    // « pas aussi long que ça » vit aux plafonds par
+    // collage resserrés ci-dessous (max mesuré × ~1,5).
+    public override long SeuilLentMs => 110000;
 
     private static string RtfEnorme(int repetitions)
     {
@@ -1633,15 +1638,25 @@ public sealed class MaxCollageMassif : ScenarioBase
                 // insertion d'un conteneur — maxima mesurés
                 // au run 507d5b1 sous 1 919 ms toutes charges
                 // confondues avant le collage 53).
-                // Seuils de gel échelonnés par le facteur
-                // machine (run 87032df : RTF énorme 5 770 ms
-                // sur machine ×3,2 ≈ 1 800 ms machine en
-                // forme — coût dominant = reconstruction RTF
-                // native, pas un gel librairie).
-                long seuilGel = (long)((nomCharge == "RTF énorme" ? 5000 : 3000)
-                    * EtalonnageMachine.Facteur);
+                // Plafonds par collage absolus resserrés
+                // (audit plafonds 2026-12-07) : maxima mesurés
+                // journaux 18-28 (RTF 1 637, texte 1 089,
+                // image 676, XAML 186) × ~1,5 — c'est là que
+                // vit le « pas aussi long que ça » de Samuel.
+                // Le RTF de 5 770 ms du run 87032df venait
+                // d'une machine ×3,2 (≈ 1 800 ms forme) :
+                // sous plafonds absolus il dépasserait —
+                // signe assumé, la normalisée au journal
+                // nomme la machine.
+                long seuilGel = nomCharge switch
+                {
+                    "RTF énorme" => 2500,
+                    "texte 500k" => 1500,
+                    "image" => 1000,
+                    _ => 500,
+                };
                 ctx.Verifier(sw.ElapsedMilliseconds < seuilGel,
-                    $"Collage {i} ({nomCharge}) : {sw.ElapsedMilliseconds} ms ≥ seuil de gel documenté {seuilGel} ms");
+                    $"Collage {i} ({nomCharge}) : {sw.ElapsedMilliseconds} ms ≥ plafond par collage {seuilGel} ms (plafond absolu, audit 2026-12-07)");
 
                 string texteDoc = new TextRange(interne.Document.ContentStart, interne.Document.ContentEnd).Text;
                 if (charge == 0)

@@ -1174,7 +1174,8 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
     // plafond réduit (~100 000 caractères, ~1,5-3 s machine
     // en forme à l'échelle MAX-04) + parse RTF de A1 (scan
     // de borne seulement, 232 ms mesurés). Seuils par phase
-    // échelonnés par EtalonnageMachine.Facteur.
+    // absolus de 30 000 ms (audit plafonds 2026-12-07 :
+    // base du 2026-12-06 inchangée, × facteur retiré).
     public override long SeuilLentMs => 90000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1222,7 +1223,7 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             // ~132 000 bords de carte fusionnés en linéaire.
             string rtfCarte = "{\\rtf1\\ansi\\deff0 "
                 + string.Concat(Enumerable.Repeat("a\\par ", 33_000)) + "}";
-            double seuilPhase = 30000 * EtalonnageMachine.Facteur;
+            long seuilPhase = 30000;
 
             // ---- A1. Pré-refus : borne 11M > plafond, refusé
             // avant insertion (aucun formatage natif payé).
@@ -1305,7 +1306,7 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             Exiger(selectionsA <= 20 && textesA <= 20,
                 $"A2 : compteurs SelectionChanged {selectionsA} / TextChanged {textesA}, attendus bornés (<= 20, pas proportionnels aux 4 762 paragraphes)");
             Exiger(dureeA2 < seuilPhase,
-                $"A2 : durée {dureeA2} ms, attendu < {seuilPhase:F0} (30000 x facteur {EtalonnageMachine.Facteur:F2} ; coût dominant : formatage PTS de 100 000 caractères)");
+                $"A2 : durée {dureeA2} ms, attendu < {seuilPhase} (plafond absolu 30000 ms ; coût dominant : formatage PTS de 100 000 caractères)");
             ctx.Zone.Children.Remove(rtbA);
             ChronoAudit("A2 édition intercalée");
 
@@ -1339,7 +1340,7 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             Exiger(selectionsB <= 20 && textesB <= 20,
                 $"B : compteurs SelectionChanged {selectionsB} / TextChanged {textesB}, attendus bornés (<= 20)");
             Exiger(dureeB < seuilPhase,
-                $"B : durée {dureeB} ms, attendu < {seuilPhase:F0} (mesure Normal avant formatage de layout)");
+                $"B : durée {dureeB} ms, attendu < {seuilPhase} (plafond absolu 30000 ms ; mesure Normal avant formatage de layout)");
             ctx.Zone.Children.Remove(rtbB);
             ChronoAudit("B contrôle mesure différée");
 
@@ -1375,7 +1376,7 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             Exiger(selectionsA3 <= 20 && textesA3 <= 20,
                 $"A3 : compteurs SelectionChanged {selectionsA3} / TextChanged {textesA3}, attendus bornés (<= 20)");
             Exiger(dureeA3 < seuilPhase,
-                $"A3 : durée {dureeA3} ms, attendu < {seuilPhase:F0} (parse détaché seul, aucun formatage)");
+                $"A3 : durée {dureeA3} ms, attendu < {seuilPhase} (plafond absolu 30000 ms ; parse détaché seul, aucun formatage)");
             ctx.Zone.Children.Remove(rtbA3);
             ChronoAudit("A3 mesure détachée");
 
@@ -1411,7 +1412,7 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             Exiger(selectionsA4 <= 20 && textesA4 <= 20,
                 $"A4 : compteurs SelectionChanged {selectionsA4} / TextChanged {textesA4}, attendus bornés (<= 20)");
             Exiger(dureeA4 < seuilPhase,
-                $"A4 : durée {dureeA4} ms, attendu < {seuilPhase:F0} (coût dominant : formatage PTS de 99 000 caractères ; fusion de carte linéaire prouvée en console)");
+                $"A4 : durée {dureeA4} ms, attendu < {seuilPhase} (plafond absolu 30000 ms ; coût dominant : formatage PTS de 99 000 caractères ; fusion de carte linéaire prouvée en console)");
             ctx.Zone.Children.Remove(rtbA4);
             ChronoAudit("A4 carte linéaire");
 

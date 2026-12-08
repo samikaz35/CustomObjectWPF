@@ -1527,6 +1527,14 @@ public sealed class FuzzSuspectsCibles : ScenarioBase
         "sans ArgumentException au redimensionnement, TabSpacing 1e308 borné, ItemBadgeTextPath " +
         "géant ignoré, Watermarks tronqués à 256, Pagination int.MaxValue stable.";
     public override TimeSpan Timeout => TimeSpan.FromMinutes(3);
+    // Plafond absolu documenté (audit plafonds
+    // 2026-12-07) : coût dominant mesuré = filets H1-H13
+    // sur 13 contrôles (mesures extrêmes bornées) ;
+    // durées OK 123-133 ms (2 runs OK sur 18-31, les
+    // autres Gel de la famille famine). Plafond 30 000 =
+    // filet anti-gel des mesures hostiles, pas un coût
+    // librairie ; resserrement à décider sur runs OK
+    // répétés.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1767,6 +1775,14 @@ public sealed class FuzzSequencesListes : ScenarioBase
         "Assert : aucun throw, sélection cohérente (index dans les bornes ou -1, item = source[index] " +
         "quand index ≥ 0), pas de fuite de conteneurs après nettoyage du cadre.";
     public override TimeSpan Timeout => TimeSpan.FromMinutes(5);
+    // Plafond absolu documenté (audit plafonds
+    // 2026-12-07) : coût dominant = séquences seedées
+    // sur 6 contrôles à listes hostiles (poses,
+    // sélections, filtrages, dropdowns pompés). Aucun
+    // run OK complet sur 18-31 (fermeture FUZZ-03 en
+    // cours) : plafond 60 000 = filet en attente du
+    // premier bilan OK, à recalibrer sur mesure à la
+    // fermeture — jamais inventé.
     public override long SeuilLentMs => 60000;
 
     private sealed class ItemInpcHostile : INotifyPropertyChanged
@@ -2342,6 +2358,13 @@ public sealed class FuzzTexte : ScenarioBase
         "surrogates) ; compteurs WordCount/CharacterCount comparés à un comptage indépendant. " +
         "TextBox/SearchBox : poses de texte hostiles + layout.";
     public override TimeSpan Timeout => TimeSpan.FromMinutes(5);
+    // Plafond absolu documenté (audit plafonds
+    // 2026-12-07) : coût dominant mesuré = fuzz texte
+    // seedé (insertions, collages hostiles, Undo/Redo,
+    // recherches pathologiques) ; durées 2 616-3 345 ms
+    // sur 14 runs OK (18-31). Plafond 60 000 = filet
+    // anti-gel des motifs pathologiques ; resserrement
+    // à décider (max mesuré × ~3 ≈ 10 000).
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -2491,6 +2514,12 @@ public sealed class FuzzThemesDates : ScenarioBase
         "MinuteStep/MillisecondStep extrêmes en rafale. Assert : aucun throw propagé, thème final " +
         "cohérent, dates relues dans les bornes du calendrier.";
     public override TimeSpan Timeout => TimeSpan.FromMinutes(3);
+    // Plafond absolu documenté (audit plafonds
+    // 2026-12-07) : coût dominant mesuré = bascules de
+    // thème en rafale + ouvertures de calendrier ;
+    // durées OK 446-1 251 ms (7 runs OK sur 18-31).
+    // Plafond 30 000 = filet anti-gel ; resserrement à
+    // décider sur runs OK répétés.
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

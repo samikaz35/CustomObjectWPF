@@ -859,15 +859,16 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
 
-    // Audit SeuilLentMs 2026-12-06 (partie B) : seuil par défaut
-    // conservé et explicité. Lent au journal 20261206-084834 :
-    // 2 431 ms. Horodatages : premier cycle (pose, aperçu,
-    // clic réel, ouverture) ~1 820 ms, clic false ~420 ms,
-    // passage à false ~310 ms, clic interligne ~310 ms.
-    // Dominant = premier layout de l'aperçu + premier clic
-    // (one-time) ; chronos par cycle ci-dessous pour le
-    // confirmer au prochain run.
-    public override long SeuilLentMs => 2000;
+    // Plafond absolu (audit plafonds 2026-12-07) : coût
+    // dominant = 4 clics souris réels dont les attentes
+    // pompe/input varient de 117 à 1 750 ms par étape
+    // (latence d'entrée, pas calcul librairie ; ratio
+    // shard récent/base 0,99 — pas un runner lent).
+    // Budget 4 × 750 ms = 3 000. L'ancien plafond 2 000
+    // rendait Lent stable les durées saines mesurées
+    // (2 216 / 2 434 / 2 047 ms, runs 26-28) : le plafond
+    // suit le budget d'étapes, pas la médiane.
+    public override long SeuilLentMs => 3000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1248,8 +1249,8 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
             $"Collage 3×3 : champ relu « {saisie.Text} », attendu le doublon refusé « g5 » resté pour correction");
 
         // Collage 1000 tags : durée bornée (rebuild unique).
-        // Seuil échelonné par le facteur machine (T3,
-        // 2026-12-06 soir) : même coût dominant que le lot
+        // Plafond de segment absolu (audit plafonds
+        // 2026-12-07) : même coût dominant que le lot
         // VAL-14 (layout des 1 000 pastilles ; mesuré
         // 3 824 ms ici et 5 026 ms en VAL-14 le même soir,
         // historique lot jusqu'à 6 379 ms) — base 8 000 =
@@ -1264,8 +1265,11 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
         });
         ctx.Journal($"Collage 1000 : {tb.Tags.Count} tags en {duree} ms");
         Exiger(tb.Tags.Count == 1000, $"Collage 1000 : {tb.Tags.Count} tags, attendu 1000");
-        long seuilCollage = EtalonnageMachine.SeuilEffectif(8000, EtalonnageMachine.Facteur);
-        Exiger(duree < seuilCollage, $"Collage 1000 tags : {duree} ms, attendu < {seuilCollage} ms (8000 × facteur {EtalonnageMachine.Facteur:0.00} ; un seul rebuild perceptible)");
+        // Plafond de segment absolu (audit plafonds
+        // 2026-12-07) : base 8 000 du 2026-12-06 inchangée,
+        // × facteur retiré.
+        long seuilCollage = 8000;
+        Exiger(duree < seuilCollage, $"Collage 1000 tags : {duree} ms, attendu < {seuilCollage} ms (plafond absolu 8000 ms ; un seul rebuild perceptible)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -1286,6 +1290,15 @@ public sealed class Vie12ToastEmpilement : ScenarioBase
         "fermeture du toast du milieu : la pile redescend proprement.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    // Plafond absolu (audit plafonds 2026-12-07) : coût
+    // dominant = attentes de repos des toasts (150 + 400 +
+    // 200 + 300 + 150 = 1 200 ms délibérés) + ouvertures,
+    // déplacements d'hôte et fermetures pompés ; médiane
+    // mesurée 2 007 ms (l'ancienne base par défaut 2 000
+    // ratée de 7 ms — la source des flips), max 2 759 ms
+    // (journaux 18-28).
+    public override long SeuilLentMs => 2800;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

@@ -1062,12 +1062,24 @@ public sealed class ContexteScenario
         await PomperAsync();
     }
 
+    // Mesures de segment (plafonds absolus 2026-12-07) :
+    // chaque Chronometrer/ChronometrerAsync enregistre
+    // (nom, durée) — le runner évalue les GardesSegments
+    // du scénario sur ces mesures (et les étapes) : un
+    // segment au-delà de son plafond rend le scénario
+    // Lent nommé par segment, même sous le plafond total.
+    private readonly List<(string Nom, long DureeMs)> _mesures = new();
+
+    /// <summary>Mesures de segment enregistrées (nom, durée), pour les gardes de segment du runner.</summary>
+    public IReadOnlyList<(string Nom, long DureeMs)> Mesures => _mesures;
+
     /// <summary>Chronomètre une action synchrone et journalise la durée.</summary>
     public long Chronometrer(string nom, Action action)
     {
         var sw = Stopwatch.StartNew();
         action();
         sw.Stop();
+        _mesures.Add((nom, sw.ElapsedMilliseconds));
         Journal($"⏱ {nom} : {sw.ElapsedMilliseconds} ms");
         return sw.ElapsedMilliseconds;
     }
@@ -1078,6 +1090,7 @@ public sealed class ContexteScenario
         var sw = Stopwatch.StartNew();
         await action();
         sw.Stop();
+        _mesures.Add((nom, sw.ElapsedMilliseconds));
         Journal($"⏱ {nom} : {sw.ElapsedMilliseconds} ms");
         return sw.ElapsedMilliseconds;
     }
@@ -1287,11 +1300,36 @@ public abstract class ScenarioBase
     /// </summary>
     public virtual bool Dangereux => false;
 
-    /// <summary>Durée maximale avant statut Gel.</summary>
+    /// <summary>Durée maximale avant statut Gel (timeout absolu, sans échelonnage par le facteur machine).</summary>
     public virtual TimeSpan Timeout => TimeSpan.FromSeconds(30);
 
-    /// <summary>Au-delà de cette durée (mais terminé) : statut Lent.</summary>
+    /// <summary>
+    /// Plafond Lent absolu (ms) : au-delà de cette durée
+    /// (mais terminé) : statut Lent. Plafond audité par
+    /// scénario, sans échelonnage par le facteur machine
+    /// (modèle plafonds absolus, audit corrigé
+    /// 2026-12-07) — aucun verdict ne flippe à durée
+    /// égale d'un run à l'autre. Au-delà de 3 000 ms
+    /// (1,5× la base par défaut), la justification par
+    /// coût dominant mesuré est obligatoire en
+    /// commentaire à côté du plafond (règle Samuel
+    /// 2026-12-05) ; le runner journalise le coût
+    /// dominant mesuré à chaque Lent.
+    /// </summary>
     public virtual long SeuilLentMs => 2000;
+
+    /// <summary>
+    /// Gardes de segment (plafonds absolus 2026-12-07) :
+    /// (nom de mesure Chronometrer/ChronometrerAsync ou
+    /// d'étape, plafond ms). Un segment mesuré au-delà de
+    /// son plafond rend le scénario Lent nommé par
+    /// segment, même sous le plafond total — le coût
+    /// librairie d'un segment ne se noie pas dans un
+    /// total sain. Chaque garde porte sa justification
+    /// par coût dominant mesuré en commentaire.
+    /// </summary>
+    public virtual IReadOnlyList<(string Etape, long PlafondMs)> GardesSegments
+        => Array.Empty<(string, long)>();
 
     /// <summary>Corps du scénario. Lever AnomalieException via ctx.Verifier pour un résultat faux.</summary>
     public abstract Task ExecuterAsync(ContexteScenario ctx);

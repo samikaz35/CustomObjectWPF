@@ -1037,6 +1037,21 @@ public sealed class PerfBindings10000 : ScenarioBase
     // 507d5b1 + marge 11 % ; la régression fine se lit sur le
     // chrono interne des poses comparé aux témoins du run.
     public override long SeuilLentMs => 21000;
+    // Gardes de segment (audit plafonds 2026-12-07) :
+    // régime sain ≈ 5,9 s (poses 4 157 + texte 1 617 au
+    // journal 28) ; régime B (runs 26-27) : poses 11 348,
+    // texte 19 435 (× 12 sur le segment texte seul — pas
+    // un runner uniformément lent, à investiguer à
+    // l'item Lents). Le plafond total 21 000 attrape déjà
+    // le régime B ; les gardes nomment le segment
+    // coupable et attrapent une dérive d'un segment sous
+    // le total. Plafond 21 000 inchangé.
+    public override IReadOnlyList<(string Etape, long PlafondMs)> GardesSegments =>
+        new (string, long)[]
+        {
+            ("10 000 poses source → contrôles", 8000),
+            ("10 000 poses texte source → TextBox", 4000),
+        };
     public override string Groupe => "Performance";
     public override string Titre => "Bindings TwoWay ×10 000 : Slider, Rating, NumericUpDown, TextBox";
     public override string Controle => "SliderCustom, RatingCustom, NumericUpDownCustom, TextBoxCustom";

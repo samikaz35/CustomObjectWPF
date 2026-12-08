@@ -1168,7 +1168,10 @@ public sealed class Perso12DataHelperPersonnalisation : ScenarioBase
     // de 200 ButtonCustom (application des templates),
     // nommé par le chrono ci-dessous. La mémoïsation du
     // parse (SEC-37, 132a8a1) rend les lectures suivantes
-    // O(1) par élément.
+    // O(1) par élément. Plafond absolu (audit plafonds
+    // 2026-12-07, valeur inchangée) : durées mesurées
+    // 91-297 ms sur 14 runs (18-31) — le plafond reste
+    // un filet sur le premier layout des 200 boutons.
     public override long SeuilLentMs => 7000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

@@ -3311,6 +3311,14 @@ public sealed class Vie17MinuteurColorPicker : ScenarioBase
         "Loaded restaure « Copier » (RefreshLangueUi). Témoin : sans retrait, le Tick restaure " +
         "« Copier » après 1,2 s (fonctionnalité préservée).";
 
+    // Plafond absolu (audit plafonds 2026-12-07) : coût
+    // dominant délibéré — 2 attentes de 1 600 ms (Tick
+    // « Copié ! » de 1,2 s : témoin puis retrait) =
+    // 3 200 ms imposés par le scénario ; durées mesurées
+    // 3 345-3 718 ms (journaux 18-28). Le pic de 4 718 ms
+    // du run 23 reste Lent : le plafond attrape le pic.
+    public override long SeuilLentMs => 4200;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var picker = new ColorPickerCustom { Width = 260, SelectedColor = Colors.Teal };

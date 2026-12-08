@@ -261,7 +261,7 @@ public sealed class MainViewModel : ViewModelBase
         if (_zoneTest == null) return;
         TexteStatut = "Étalonnage machine en cours…";
         await EtalonnageMachine.MesurerAsync(_zoneTest, _journal.Journaliser);
-        TexteStatut = $"Facteur machine : {EtalonnageMachine.Facteur:0.00}× — seuils échelonnés pour la session.";
+        TexteStatut = $"Facteur machine : {EtalonnageMachine.Facteur:0.00}× (diagnostic) — plafonds Lent absolus pour la session.";
         TitreFenetre = $"StressTest — facteur machine {EtalonnageMachine.Facteur:0.00}×";
     }
 

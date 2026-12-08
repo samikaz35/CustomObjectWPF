@@ -248,6 +248,12 @@ public sealed class DemarrageChaineExceptions : ScenarioBase
         "les deux messages internes et les informations XAML dans le texte ; ExceptionLaPlusInterne doit rendre la " +
         "racine. Filet du trou du filet durci 353bed6 (pile externe seule au journal du crash du 2026-12-06).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(30);
+    // Plafond absolu documenté (audit plafonds
+    // 2026-12-07) : coût dominant mesuré = formatage de
+    // la chaîne d'exceptions (texte seul, aucun layout) ;
+    // durées 1-2 ms sur 14 runs (18-31). Plafond 5 000 =
+    // filet de démarrage (le scénario prouve le journal,
+    // pas une performance).
     public override long SeuilLentMs => 5000;
 
     public override Task ExecuterAsync(ContexteScenario ctx)
@@ -300,6 +306,11 @@ public sealed class DemarrageRegistreResilient : ScenarioBase
         "et saute ScenarioTypeCasse lui-même. Le registre réel écarte les types imbriqués " +
         "(fixtures) et doit afficher zéro rejet.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(30);
+    // Plafond absolu documenté (audit plafonds
+    // 2026-12-07) : coût dominant mesuré = réflexion et
+    // chargement des types du registre ; durées 8-19 ms
+    // sur 14 runs (18-31). Plafond 5 000 = filet de
+    // démarrage, comme DEM-02.
     public override long SeuilLentMs => 5000;
 
     // Types cassés imbriqués : sur .NET moderne,

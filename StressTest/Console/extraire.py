@@ -2950,15 +2950,18 @@ travail("Fuzz.g.cs", ["System"], [
 # ==================================================================
 
 # ==================================================================
-# Étalonnage machine (T3, 2026-12-06 soir) — logique pure du
-# harnais (StressTest/Services/EtalonnageMachine.cs) :
-# normalisation par unité, médiane, facteur borné ancré sur
-# les bruts du 2026-12-06 (3/7/18 ms/unité), seuils
-# échelonnés, fenêtre sans progression. La mesure WPF
-# (MesurerAsync) n'est pas extraite : seule l'arithmétique
-# qui décide des verdicts est prouvée en console.
+# Étalonnage machine (T3, 2026-12-06 soir ; modèle
+# plafonds absolus, audit corrigé 2026-12-07) — logique
+# pure du harnais (StressTest/Services/EtalonnageMachine.cs) :
+# normalisation par unité, médiane, facteur diagnostic
+# borné ancré sur les bruts du 2026-12-06 (3/7/18
+# ms/unité), verdict Lent sous plafonds absolus, gardes
+# de segment, fenêtre gel bornée, durée normalisée et
+# alerte de régression. La mesure WPF (MesurerAsync)
+# n'est pas extraite : seule l'arithmétique qui décide
+# des verdicts est prouvée en console.
 # ==================================================================
-travail("Etalonnage.g.cs", ["System"], [
+travail("Etalonnage.g.cs", ["System", "System.Collections.Generic"], [
     ("texte", "namespace StressConsole.Extractions;\n\n"
               "public static class EtalonnageExtrait\n{\n"),
     ("extrait", "StressTest/Services/EtalonnageMachine.cs",
@@ -2991,21 +2994,41 @@ travail("Etalonnage.g.cs", ["System"], [
      [("internal static double FacteurDepuisParUnite", "public static double FacteurDepuisParUnite")],
      None,
      "facteur borné depuis les trois charges, verbatim sauf visibilité.", 4),
+    ("extrait", "StressTest/Services/EtalonnageMachine.cs",
+     "internal const long PlafondBaseDefautMs = 2000;",
+     "internal const long PlafondBaseDefautMs = 2000;",
+     [("internal const", "public const")], None,
+     "base par défaut des plafonds (justification au-delà de 1,5×), verbatim sauf visibilité.", 4),
     ("expression", "StressTest/Services/EtalonnageMachine.cs",
-     "internal static long SeuilEffectif(long seuilBaseMs, double facteur)",
-     [("internal static long SeuilEffectif", "public static long SeuilEffectif")],
-     None,
-     "seuil effectif échelonné, verbatim sauf visibilité.", 4),
-    ("expression", "StressTest/Services/EtalonnageMachine.cs",
-     "internal static bool EstLent(long dureeMs, long seuilBaseMs, double facteur)",
+     "internal static bool EstLent(long dureeMs, long plafondMs)",
      [("internal static bool EstLent", "public static bool EstLent")],
      None,
-     "verdict Lent échelonné, verbatim sauf visibilité.", 4),
+     "verdict Lent sous plafond absolu, verbatim sauf visibilité.", 4),
     ("expression", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static bool JustificationCoutDominantRequise(long plafondMs)",
+     [("internal static bool JustificationCoutDominantRequise", "public static bool JustificationCoutDominantRequise")],
+     None,
+     "justification par coût dominant au-delà de 1,5× la base, verbatim sauf visibilité.", 4),
+    ("expression", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static long DureeNormaliseeMs(long dureeMs, double facteur)",
+     [("internal static long DureeNormaliseeMs", "public static long DureeNormaliseeMs")],
+     None,
+     "durée normalisée diagnostic (÷ facteur), verbatim sauf visibilité.", 4),
+    ("expression", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static bool RegressionNormalisee(double dureeNormaliseeMs, double medianeSaineNormaliseeMs)",
+     [("internal static bool RegressionNormalisee", "public static bool RegressionNormalisee")],
+     None,
+     "alerte de régression du comparatif (× 1,3), verbatim sauf visibilité.", 4),
+    ("methode", "StressTest/Services/EtalonnageMachine.cs",
+     "internal static (string Nom, long DureeMs, long PlafondMs)? EvaluerGardesSegments(",
+     [("internal static", "public static")],
+     None,
+     "gardes de segment (Lent nommé par segment), verbatim sauf visibilité.", 4),
+    ("methode", "StressTest/Services/EtalonnageMachine.cs",
      "internal static long FenetreSansProgressionMs(double facteur)",
      [("internal static long FenetreSansProgressionMs", "public static long FenetreSansProgressionMs")],
      None,
-     "fenêtre gel sans progression, verbatim sauf visibilité.", 4),
+     "fenêtre gel bornée [1,0 ; 1,5], verbatim sauf visibilité.", 4),
     ("texte", "}\n"),
 ])
 

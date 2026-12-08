@@ -112,12 +112,13 @@ public sealed class Sec18TagBoxPlafonds : ScenarioBase
                 tb.AddTagsFromText(string.Join(",", Enumerable.Range(lotCourant * 1000, 1000).Select(i => "u" + i)));
                 await ctx.PomperAsync();
             });
-            // Seuil échelonné par le facteur machine (T3,
-            // 2026-12-06 soir) : base inchangée à 1,0 ;
-            // coût dominant = layout WrapPanel du panneau
-            // croissant (lot 5 : 5 000 pastilles).
-            long seuilLot = EtalonnageMachine.SeuilEffectif(20000, EtalonnageMachine.Facteur);
-            Exiger(dureeLot < seuilLot, $"Lot {lotCourant} : {dureeLot} ms, attendu < {seuilLot} ms (20000 × facteur {EtalonnageMachine.Facteur:0.00} ; rebuild complet + layout WrapPanel)");
+            // Plafond de segment absolu (audit plafonds
+            // 2026-12-07) : base 20 000 du 2026-12-06
+            // inchangée, × facteur retiré ; coût dominant =
+            // layout WrapPanel du panneau croissant (lot 5 :
+            // 5 000 pastilles).
+            long seuilLot = 20000;
+            Exiger(dureeLot < seuilLot, $"Lot {lotCourant} : {dureeLot} ms, attendu < {seuilLot} ms (plafond absolu 20000 ms ; rebuild complet + layout WrapPanel)");
         }
         Exiger(tb.Tags.Count == 5000,
             $"6 lots de 1000 : {tb.Tags.Count} tags, attendu 5000 (plafond total)");
@@ -146,8 +147,8 @@ public sealed class Sec18TagBoxPlafonds : ScenarioBase
         ctx.Journal($"Binding 6000 : {tb.Tags.Count} tags, {pastilles} pastilles dessinées en {dureeRendu} ms");
         Exiger(tb.Tags.Count == 6000, $"Binding hostile : {tb.Tags.Count} tags, attendu 6000 (données intactes)");
         Exiger(pastilles == 5000, $"Binding hostile : {pastilles} pastilles, attendu 5000 (rendu borné)");
-        long seuilRendu = EtalonnageMachine.SeuilEffectif(25000, EtalonnageMachine.Facteur);
-        Exiger(dureeRendu < seuilRendu, $"Binding hostile : {dureeRendu} ms, attendu < {seuilRendu} ms (25000 × facteur {EtalonnageMachine.Facteur:0.00} ; construction 5000 pastilles + layout)");
+        long seuilRendu = 25000;
+        Exiger(dureeRendu < seuilRendu, $"Binding hostile : {dureeRendu} ms, attendu < {seuilRendu} ms (plafond absolu 25000 ms ; construction 5000 pastilles + layout)");
         Exiger(double.IsFinite(tb.DesiredSize.Width) && double.IsFinite(tb.DesiredSize.Height),
             "Binding hostile : DesiredSize non finie");
 

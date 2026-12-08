@@ -484,7 +484,12 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
     // ouverture sur 10 000 lignes + insertion pendant
     // l'ouverture — la même phase d'ouverture que L2A-04
     // (mandat VAL-08). Les chronos ci-dessous nomment
-    // chaque phase au prochain run.
+    // chaque phase au prochain run. Plafond absolu
+    // (audit plafonds 2026-12-07, valeur inchangée) :
+    // coût dominant mesuré = ouverture sur 10 000 lignes
+    // (les Add restent à 153 ms) ; durées OK 522-975 ms
+    // sur 10 runs (18-31), très sous le plafond — filet
+    // anti-quadratique conservé.
     public override long SeuilLentMs => 18000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)

@@ -7,11 +7,19 @@ using CustomObjectWPF.Model;
 namespace StressTest.Services;
 
 /// <summary>
-/// Étalonnage machine (demande de Samuel, 2026-12-06) :
+/// Étalonnage machine (demande de Samuel, 2026-12-06 ;
+/// modèle plafonds absolus, audit corrigé 2026-12-07) :
 /// mesure la vitesse du PC au démarrage de l'application
-/// et en déduit un facteur qui échelonne les seuils Lent
-/// et les timeouts de coût de toute la session — y
-/// compris les relances individuelles, sans re-mesurer.
+/// et en déduit un facteur de session. Depuis le modèle
+/// plafonds absolus, le facteur n'échelonne plus aucun
+/// verdict : le verdict Lent compare la durée au plafond
+/// absolu audité du scénario (SeuilLentMs), le Timeout de
+/// gel est absolu, et seule la fenêtre sans progression
+/// garde un échelonnage borné [1,0 ; 1,5] (lent ≠ gel).
+/// Le facteur reste mesuré et journalisé comme diagnostic
+/// (durée normalisée au journal, alerte de régression du
+/// comparatif) — y compris pour les relances
+/// individuelles, sans re-mesurer.
 ///
 /// Charges fixes et représentatives du travail des
 /// scénarios : passes de layout WPF sur un arbre de
@@ -40,14 +48,16 @@ namespace StressTest.Services;
 /// valeurs dans les constantes.
 ///
 /// Facteur = (somme des ms/unité mesurés) / référence
-/// totale, borné [0,5 ; 4,0] : en dessous de 0,5 les
-/// seuils deviendraient absurdes sur machine très
-/// rapide, au-dessus de 4,0 un vrai gel passerait pour
-/// de la lenteur. Échec ou mesure dégénérée : facteur
-/// 1,0, journalisé. L'étalonnage au démarrage ne capte
-/// pas un ralentissement ultérieur de la machine : les
-/// Lents d'un run reflètent alors la machine du moment,
-/// le facteur 1,0 reste l'ancrage de référence.
+/// totale, borné [0,5 ; 4,0] (bornes conservées : le
+/// diagnostic normalisé et la fenêtre gel bornée en
+/// dépendent ; hors bornes, la mesure serait du bruit).
+/// Échec ou mesure dégénérée : facteur 1,0, journalisé.
+/// L'étalonnage au démarrage ne capte pas un
+/// ralentissement ultérieur de la machine : les Lents
+/// d'un run reflètent alors la machine du moment, la
+/// durée normalisée au journal dit laquelle des deux
+/// (machine ou librairie) a bougé, et le facteur 1,0
+/// reste l'ancrage de référence.
 /// </summary>
 public static class EtalonnageMachine
 {
@@ -124,22 +134,112 @@ public static class EtalonnageMachine
             layoutMsParUnite + allocationsMsParUnite + collectionsMsParUnite, ReferenceTotaleParUniteMs);
     }
 
-    /// <summary>Seuil Lent effectif = seuil de base × facteur (fonction pure).</summary>
-    internal static long SeuilEffectif(long seuilBaseMs, double facteur)
-        => (long)Math.Round(seuilBaseMs * facteur);
+    /// <summary>
+    /// Base par défaut des plafonds Lent (ms) : au-delà de
+    /// 1,5× cette base, une justification par coût
+    /// dominant mesuré est obligatoire à côté du
+    /// SeuilLentMs (règle Samuel 2026-12-05 ; modèle
+    /// plafonds absolus 2026-12-07).
+    /// </summary>
+    internal const long PlafondBaseDefautMs = 2000;
 
-    /// <summary>Verdict Lent échelonné (fonction pure).</summary>
-    internal static bool EstLent(long dureeMs, long seuilBaseMs, double facteur)
-        => dureeMs > SeuilEffectif(seuilBaseMs, facteur);
+    /// <summary>
+    /// Verdict Lent sous plafonds absolus (fonction pure,
+    /// modèle corrigé 2026-12-07) : la durée dépasse le
+    /// plafond audité du scénario (SeuilLentMs), sans
+    /// échelonnage par le facteur machine. L'échelonnage
+    /// retournait des verdicts à durée égale d'un run à
+    /// l'autre ; simulé seul, son retrait ne retourne que
+    /// 10 verdicts sur 3 322 (journaux 18-28) — les bases
+    /// auditées du 2026-12-06 étaient déjà des plafonds
+    /// réalistes, seul le facteur créait les flips. Le
+    /// facteur reste un diagnostic (DureeNormaliseeMs).
+    /// </summary>
+    internal static bool EstLent(long dureeMs, long plafondMs)
+        => dureeMs > plafondMs;
+
+    /// <summary>
+    /// Vrai quand un plafond exige sa justification par
+    /// coût dominant mesuré écrite à côté du SeuilLentMs
+    /// (fonction pure) : plafond > 1,5 × base par défaut
+    /// (3 000 ms). Sans coût dominant prouvé, un Lent se
+    /// corrige au lieu de se bénir (règle Samuel
+    /// 2026-12-05) ; le runner journalise le coût
+    /// dominant mesuré à chaque Lent.
+    /// </summary>
+    internal static bool JustificationCoutDominantRequise(long plafondMs)
+        => plafondMs > PlafondBaseDefautMs * 3 / 2;
+
+    /// <summary>
+    /// Durée normalisée diagnostic (fonction pure) :
+    /// durée ÷ facteur machine, affichée à côté de la
+    /// durée brute au journal pour le comparatif de runs.
+    /// N'entre dans aucun verdict. Facteur dégénéré
+    /// (non fini ou ≤ 0) : la durée brute.
+    /// </summary>
+    internal static long DureeNormaliseeMs(long dureeMs, double facteur)
+        => double.IsFinite(facteur) && facteur > 0
+            ? (long)Math.Round(dureeMs / facteur)
+            : dureeMs;
+
+    /// <summary>
+    /// Alerte de régression du comparatif (fonction pure,
+    /// pas un verdict) : durée normalisée > médiane saine
+    /// normalisée × 1,3. Le comparatif de journaux nomme
+    /// la régression quand elle tient sur 2 runs
+    /// consécutifs, même sous le plafond absolu — le
+    /// masquage d'une dérive lente se ferme sans
+    /// re-créer de flips de verdict. Médiane dégénérée
+    /// (≤ 0 ou non finie) : pas d'alerte.
+    /// </summary>
+    internal static bool RegressionNormalisee(double dureeNormaliseeMs, double medianeSaineNormaliseeMs)
+        => double.IsFinite(dureeNormaliseeMs) && double.IsFinite(medianeSaineNormaliseeMs)
+            && medianeSaineNormaliseeMs > 0
+            && dureeNormaliseeMs > medianeSaineNormaliseeMs * 1.3;
+
+    /// <summary>
+    /// Garde de segment (fonction pure) : retourne le
+    /// premier segment mesuré qui dépasse son plafond de
+    /// segment (nom, durée, plafond), ou null. Un segment
+    /// au-delà de son plafond rend le scénario Lent nommé
+    /// par segment même sous le plafond total — le coût
+    /// librairie réel d'un segment ne se noie pas dans un
+    /// total sain (VAL-57 TagBox, PERF-09 poses/texte,
+    /// audit 2026-12-07). Correspondance par nom exact
+    /// avec les mesures Chronometrer/ChronometrerAsync et
+    /// les étapes du contexte ; segment absent : ignoré
+    /// (la garde ne juge que ce qui a été mesuré).
+    /// </summary>
+    internal static (string Nom, long DureeMs, long PlafondMs)? EvaluerGardesSegments(
+        IReadOnlyList<(string Nom, long DureeMs)> mesures,
+        IReadOnlyList<(string Etape, long PlafondMs)> gardes)
+    {
+        foreach (var garde in gardes)
+        {
+            long max = -1;
+            foreach (var mesure in mesures)
+                if (mesure.Nom == garde.Etape && mesure.DureeMs > max) max = mesure.DureeMs;
+            if (max > garde.PlafondMs) return (garde.Etape, max, garde.PlafondMs);
+        }
+        return null;
+    }
 
     /// <summary>
     /// Fenêtre sans progression avant de conclure à un gel
-    /// (fonction pure) : 45 s échelonnées par le facteur,
-    /// plancher 45 s — un scénario qui progresse lentement
-    /// sur machine lente n'est pas un gel.
+    /// (fonction pure, modèle corrigé 2026-12-07) : 45 s
+    /// × facteur borné à [1,0 ; 1,5] — à facteur 1,44
+    /// observé en CI, 64,8 s couvre la phase synchrone
+    /// légitime de HORM-08 (39 s à facteur ~1) sans
+    /// rouvrir la porte aux gels d'artefact ; le bornage
+    /// empêche l'ancien × 4 d'attendre 180 s. Le Timeout
+    /// du scénario, lui, est absolu (ScenarioRunner).
+    /// Facteur dégénéré : 45 s.
     /// </summary>
     internal static long FenetreSansProgressionMs(double facteur)
-        => Math.Max(45000, (long)Math.Round(45000 * facteur));
+    {
+        double borne = double.IsFinite(facteur) ? Math.Clamp(facteur, 1.0, 1.5) : 1.0;
+        return (long)Math.Round(45000 * borne);
+    }
 
     /// <summary>
     /// Mesure au démarrage : pose un panneau temporaire
@@ -225,7 +325,7 @@ public static class EtalonnageMachine
             Facteur = FacteurDepuisParUnite(layout.MsParUnite, allocations.MsParUnite, collections.MsParUnite);
             MesureFaite = true;
             journal($"Étalonnage machine : layout {layout.MsParUnite:0.00} ms/unité (réf {ReferenceLayoutParUniteMs:0.00} ; {layout.Unites} unités/run), allocations {allocations.MsParUnite:0.00} ms/unité (réf {ReferenceAllocationsParUniteMs:0.00} ; {allocations.Unites} unités/run), collections {collections.MsParUnite:0.00} ms/unité (réf {ReferenceCollectionsParUniteMs:0.00} ; {collections.Unites} unités/run) — total {totale:0.00} ms/unité / réf {ReferenceTotaleParUniteMs:0.00} ms/unité (médiane de 3 runs ≥ {CibleRunMs:0} ms).");
-            journal($"Facteur machine : {Facteur:0.00}× (borné [{FacteurMin:0.0} ; {FacteurMax:0.0}]) — seuils Lent et timeouts de coût échelonnés pour la session.");
+            journal($"Facteur machine : {Facteur:0.00}× (borné [{FacteurMin:0.0} ; {FacteurMax:0.0}]) — diagnostic seulement : plafonds Lent et timeouts absolus, fenêtre gel bornée [45 s ; 67,5 s] (modèle plafonds absolus 2026-12-07).");
         }
         catch (Exception ex)
         {

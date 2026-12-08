@@ -4,7 +4,8 @@ namespace StressTest.Models.Scenarios;
 
 // =====================================================================
 // CAL-01 — Filet de l'étalonnage machine (demande de Samuel,
-// 2026-12-06 ; recalibration T3, 2026-12-06 soir).
+// 2026-12-06 ; recalibration T3, 2026-12-06 soir ; modèle
+// plafonds absolus, audit corrigé 2026-12-07).
 //
 // L'étalonnage lui-même vit au démarrage de l'application
 // (EtalonnageMachine.MesurerAsync, une fois par session) :
@@ -14,26 +15,34 @@ namespace StressTest.Models.Scenarios;
 // facteur = total mesuré / référence (bruts du
 // 2026-12-06 : 3/7/18 ms/unité, total 28 — machine de
 // Samuel en forme = 1,0 par construction) borné
-// [0,5 ; 4,0]. Les seuils Lent, les timeouts de coût et
-// les seuils internes échelonnés (VAL-14, MAX-04) de la
-// session sont multipliés par ce facteur ; les gels se
-// concluent sur l'absence de progression (heartbeat des
-// étapes), pas sur le seul temps mural. CAL-01 prouve le
-// calcul, l'ancrage et l'application des seuils — il ne
-// re-mesure pas. La logique pure est aussi prouvée en
-// console (TestsEtalonnage, extraction Etalonnage.g.cs).
+// [0,5 ; 4,0]. Depuis le modèle plafonds absolus, le
+// facteur n'échelonne plus aucun verdict : le verdict
+// Lent compare la durée au plafond absolu audité du
+// scénario (SeuilLentMs) et les seuils internes sont
+// des plafonds de segment absolus à valeur inchangée
+// (VAL-14, MAX-04, MAX-09…) ; le Timeout de gel est
+// absolu et seule la fenêtre sans progression garde un
+// échelonnage borné [1,0 ; 1,5]. Le facteur reste un
+// diagnostic : durée normalisée au journal, alerte de
+// régression du comparatif. CAL-01 prouve le calcul,
+// l'ancrage, les plafonds, les gardes de segment et la
+// fenêtre bornée — il ne re-mesure pas. La logique pure
+// est aussi prouvée en console (TestsEtalonnage,
+// extraction Etalonnage.g.cs).
 // =====================================================================
 public sealed class Cal01Etalonnage : ScenarioBase
 {
     public override string Id => "CAL-01";
     public override string Groupe => "Harnais";
-    public override string Titre => "Étalonnage machine : facteur borné, seuils échelonnés, journal complet";
+    public override string Titre => "Étalonnage machine : facteur diagnostic borné, plafonds absolus, fenêtre gel bornée";
     public override string Controle => "Harnais (EtalonnageMachine, ScenarioRunner)";
     public override string Description =>
-        "Prouve le mécanisme d'étalonnage recalibré : facteur borné [0,5 ; 4,0] depuis la mesure de démarrage " +
+        "Prouve le modèle plafonds absolus (audit corrigé 2026-12-07) : facteur borné [0,5 ; 4,0] depuis la mesure de démarrage " +
         "en ms/unité (runs ≥ 200 ms, médiane de 3), ancrage sur les bruts du 2026-12-06 (3/7/18 ms/unité → 1,0), " +
-        "seuil Lent effectif = seuil de base × facteur (témoins HORM-09, VAL-14 et MAX-04), " +
-        "fenêtre sans progression échelonnée pour les gels, repli 1,0 sur mesure dégénérée, et journal complet (ms/unité et unités/run). " +
+        "verdict Lent = durée > plafond absolu du scénario sans facteur (témoins des flips fermés : VIE-12, TXT-17, VAL-57, VIE-17, CLV-03, MAX-09, VAL-14, MAX-04), " +
+        "gardes de segment nommées (VAL-57 TagBox, PERF-09 poses/texte), fenêtre sans progression bornée [45 s ; 67,5 s], " +
+        "durée normalisée et alerte de régression du comparatif (diagnostic, pas un verdict), justification par coût dominant exigée au-delà de 3 000 ms, " +
+        "repli 1,0 sur mesure dégénérée, et journal complet (ms/unité et unités/run). " +
         "La mesure vit au démarrage de l'app : les relances individuelles utilisent le facteur de session.";
 
     public override Task ExecuterAsync(ContexteScenario ctx)
@@ -82,48 +91,90 @@ public sealed class Cal01Etalonnage : ScenarioBase
         ctx.VerifierEgal(2.0, EtalonnageMachine.Mediane3(3, 1, 2), "Médiane (3,1,2)");
         ctx.VerifierEgal(5.0, EtalonnageMachine.Mediane3(5, 5, 9), "Médiane (5,5,9)");
 
-        ctx.Etape("Seuils échelonnés");
-        // Témoin à coût dominant mesuré (patron HORM-09 :
-        // 85 754 ms machine en forme, seuil base 300 000 ;
-        // machine lente ×3,2 -> ~274 000 ms, toujours sous
-        // le seuil échelonné 960 000, mais un coût ×4,5
-        // (386 000 ms) serait Lent à facteur 1,0 et OK à
-        // facteur 3,2 — c'est exactement le faux Lent que
-        // l'étalonnage retire).
-        ctx.VerifierEgal(300000L, EtalonnageMachine.SeuilEffectif(300000, 1.0), "Seuil effectif facteur 1");
-        ctx.VerifierEgal(960000L, EtalonnageMachine.SeuilEffectif(300000, 3.2), "Seuil effectif facteur 3,2");
-        ctx.Verifier(EtalonnageMachine.EstLent(386000, 300000, 1.0), "386 s à facteur 1,0 : Lent attendu");
-        ctx.Verifier(!EtalonnageMachine.EstLent(386000, 300000, 3.2), "386 s à facteur 3,2 : pas Lent (machine lente)");
-        ctx.Verifier(EtalonnageMachine.EstLent(970000, 300000, 3.2), "970 s à facteur 3,2 : Lent (vrai dépassement)");
-        // Témoin VAL-14 (2026-12-06 soir : pose 1000 tags
-        // 7 029 ms, base recalibrée 9 000, coût dominant =
-        // layout des pastilles) : à 1,0 la pose du soir
-        // passe ; à 0,5 (machine 2× plus rapide que la
-        // forme) la même durée serait une vraie régression ;
-        // à 4,0 le seuil 36 000 attrape toujours le gel
-        // historique de 63 106 ms.
-        ctx.Verifier(!EtalonnageMachine.EstLent(7029, 9000, 1.0), "Pose VAL-14 du 2026-12-06 à facteur 1,0 : sous la base 9 000");
-        ctx.Verifier(EtalonnageMachine.EstLent(7029, 9000, 0.5), "Pose VAL-14 à facteur 0,5 : Lent (machine rapide, vraie régression)");
-        ctx.VerifierEgal(36000L, EtalonnageMachine.SeuilEffectif(9000, 4.0), "Pose VAL-14 seuil facteur 4,0");
-        ctx.Verifier(EtalonnageMachine.EstLent(63106, 9000, 4.0), "Gel historique VAL-14 (63 106 ms) attrapé même à facteur 4,0");
-        // Témoin MAX-04 (run 87032df : rendu froid 57 092 ms
-        // sur machine ×3,2 ≈ 17 841 ms équivalent forme,
-        // base 30 000) : à 3,2 le seuil 96 000 laisse
-        // passer le coût natif ; à 1,0, 57 092 ms serait un
-        // vrai dépassement ; bascules répétées forme
-        // 14 641 ms -> ×3,2 = 46 851 < 48 000 échelonné.
-        ctx.Verifier(!EtalonnageMachine.EstLent(57092, 30000, 3.2), "Rendu MAX-04 57 092 ms à facteur 3,2 : pas Lent");
-        ctx.Verifier(EtalonnageMachine.EstLent(57092, 30000, 1.0), "Rendu MAX-04 57 092 ms à facteur 1,0 : Lent (vrai dépassement)");
-        ctx.Verifier(57092 / 3.2 < 30000, "Équivalent forme MAX-04 (17 841 ms) sous la base 30 000");
-        ctx.VerifierEgal(48000L, EtalonnageMachine.SeuilEffectif(15000, 3.2), "Bascules MAX-04 seuil facteur 3,2");
-        ctx.Verifier(14641 * 3.2 < 48000, "Bascules forme 14 641 ms ×3,2 sous le seuil échelonné");
-        ctx.VerifierEgal(7500L, EtalonnageMachine.SeuilEffectif(15000, 0.5), "Bascules MAX-04 seuil facteur 0,5");
+        ctx.Etape("Plafonds absolus");
+        // Le verdict Lent ne dépend plus du facteur : même
+        // durée, même plafond, même verdict à tout facteur
+        // (le facteur n'entre plus dans EstLent). Témoins
+        // des flips fermés par l'audit 2026-12-07 — les
+        // durées sont celles des journaux 18-28.
+        ctx.Verifier(EtalonnageMachine.EstLent(386000, 300000), "386 s > plafond 300 s : Lent");
+        ctx.Verifier(!EtalonnageMachine.EstLent(300000, 300000), "Durée = plafond : pas Lent (dépassement strict)");
+        // VIE-12 : médiane 2 007, max 2 759 — OK sous le
+        // plafond 2 800 ; l'ancienne base 2 000 était
+        // impossible (ratée de 7 ms par la médiane).
+        ctx.Verifier(!EtalonnageMachine.EstLent(2759, 2800), "VIE-12 max 2 759 < plafond 2 800 : OK stable");
+        ctx.Verifier(EtalonnageMachine.EstLent(2007, 2000), "VIE-12 médiane 2 007 > ancienne base 2 000 : la base était impossible");
+        // TXT-17 : durées saines 2 216/2 434/2 047 sous le
+        // budget 4 clics × 750 ms.
+        ctx.Verifier(!EtalonnageMachine.EstLent(2434, 3000), "TXT-17 2 434 < plafond 3 000 : OK stable");
+        ctx.Verifier(!EtalonnageMachine.EstLent(2047, 3000), "TXT-17 2 047 < plafond 3 000 : OK stable");
+        // VAL-57 : run 28 à 4 246 sous le plafond par
+        // segments 4 500.
+        ctx.Verifier(!EtalonnageMachine.EstLent(4246, 4500), "VAL-57 run 28 (4 246) < plafond 4 500 : OK");
+        // VIE-17 : régime sain sous 4 200, pic du run 23
+        // attrapé.
+        ctx.Verifier(!EtalonnageMachine.EstLent(3718, 4200), "VIE-17 régime sain 3 718 < 4 200 : OK");
+        ctx.Verifier(EtalonnageMachine.EstLent(4718, 4200), "VIE-17 pic 4 718 > plafond 4 200 : Lent (le plafond attrape le pic)");
+        // CLV-03 et MAX-09 : coûts délibérés sous leurs
+        // plafonds par segments.
+        ctx.Verifier(!EtalonnageMachine.EstLent(3641, 4000), "CLV-03 max sain 3 641 < 4 000 : OK");
+        ctx.Verifier(!EtalonnageMachine.EstLent(107500, 110000), "MAX-09 somme des budgets 107 500 < 110 000 : OK");
+        // Témoin VAL-14 : plafond de segment absolu 9 000 —
+        // la pose saine passe, le gel historique est
+        // attrapé sans aucun facteur.
+        ctx.Verifier(!EtalonnageMachine.EstLent(7029, 9000), "Pose VAL-14 7 029 < plafond absolu 9 000 : OK");
+        ctx.Verifier(EtalonnageMachine.EstLent(63106, 9000), "Gel historique VAL-14 (63 106 ms) attrapé par le plafond absolu 9 000");
+        // Témoin MAX-04 : base 30 000 auditée sur les
+        // maxima machine en forme (19 393 ms round 5) ; le
+        // rendu de la machine ×3,2 historique (57 092 ms)
+        // dépasserait — signe assumé du modèle, la durée
+        // normalisée au journal nomme la machine.
+        ctx.Verifier(!EtalonnageMachine.EstLent(19393, 30000), "Rendu MAX-04 machine en forme 19 393 < 30 000 : OK");
+        ctx.Verifier(EtalonnageMachine.EstLent(57092, 30000), "Rendu MAX-04 57 092 > plafond absolu 30 000 : dépassement nommé, normalisée au journal");
+        ctx.Verifier(57092 / 3.2 < 30000, "Équivalent forme MAX-04 (17 841 ms) sous le plafond 30 000 : la normalisée discrimine machine et librairie");
 
-        ctx.Etape("Fenêtre sans progression");
-        ctx.VerifierEgal(45000L, EtalonnageMachine.FenetreSansProgressionMs(0.5), "Fenêtre plancher 45 s");
+        ctx.Etape("Gardes de segment");
+        // VAL-57 : segments sains du journal 28 (TagBox
+        // 1 620, ajouts 307) sous la garde 2 500 ; une
+        // dérive TagBox à 2 800 est Lent nommé par segment
+        // même sous le plafond total 4 500.
+        var mesuresSaines = new List<(string, long)> { ("TagBox pose 6000 tags", 1620), ("TagBox 2000 ajouts directs au-delà du plafond", 307) };
+        var gardesVal57 = new List<(string, long)> { ("TagBox pose 6000 tags", 2500) };
+        ctx.Verifier(EtalonnageMachine.EvaluerGardesSegments(mesuresSaines, gardesVal57) == null, "VAL-57 segments sains : aucune garde dépassée");
+        var mesuresDerive = new List<(string, long)> { ("TagBox pose 6000 tags", 2800) };
+        ctx.Verifier(EtalonnageMachine.EvaluerGardesSegments(mesuresDerive, gardesVal57) is ("TagBox pose 6000 tags", 2800, 2500),
+            "VAL-57 TagBox 2 800 > 2 500 : garde dépassée nommée");
+        // PERF-09 régime B (runs 26-27) : poses 11 348 et
+        // texte 19 435 — la première garde dépassée nomme
+        // le segment coupable.
+        var mesuresPerfB = new List<(string, long)> { ("10 000 poses source → contrôles", 11348), ("10 000 poses texte source → TextBox", 19435) };
+        var gardesPerf = new List<(string, long)> { ("10 000 poses source → contrôles", 8000), ("10 000 poses texte source → TextBox", 4000) };
+        ctx.Verifier(EtalonnageMachine.EvaluerGardesSegments(mesuresPerfB, gardesPerf) is ("10 000 poses source → contrôles", 11348, 8000),
+            "PERF-09 régime B : garde poses dépassée (11 348 > 8 000), segment coupable nommé");
+        // Segment absent : ignoré — la garde ne juge que
+        // ce qui a été mesuré, pas de faux Lent.
+        ctx.Verifier(EtalonnageMachine.EvaluerGardesSegments(new List<(string, long)>(), gardesPerf) == null, "Aucune mesure : aucune garde dépassée");
+
+        ctx.Etape("Diagnostic : normalisée, régression, justification");
+        ctx.VerifierEgal(120625L, EtalonnageMachine.DureeNormaliseeMs(386000, 3.2), "Normalisée 386 000 / 3,2");
+        ctx.VerifierEgal(386000L, EtalonnageMachine.DureeNormaliseeMs(386000, 1.0), "Normalisée à facteur 1,0 = brute");
+        ctx.VerifierEgal(5000L, EtalonnageMachine.DureeNormaliseeMs(5000, 0), "Facteur 0 -> brute");
+        ctx.VerifierEgal(5000L, EtalonnageMachine.DureeNormaliseeMs(5000, double.NaN), "Facteur NaN -> brute");
+        ctx.Verifier(EtalonnageMachine.RegressionNormalisee(1301, 1000), "Normalisée 1 301 > médiane saine × 1,3 : alerte comparatif");
+        ctx.Verifier(!EtalonnageMachine.RegressionNormalisee(1300, 1000), "Normalisée = médiane × 1,3 : pas d'alerte (strict)");
+        ctx.Verifier(!EtalonnageMachine.RegressionNormalisee(5000, 0), "Médiane dégénérée : pas d'alerte");
+        ctx.Verifier(!EtalonnageMachine.JustificationCoutDominantRequise(3000), "Plafond 3 000 = 1,5 × base : justification non exigée");
+        ctx.Verifier(EtalonnageMachine.JustificationCoutDominantRequise(3001), "Plafond 3 001 > 1,5 × base : justification par coût dominant exigée");
+        ctx.Verifier(EtalonnageMachine.JustificationCoutDominantRequise(4500), "VAL-57 (4 500) : justification exigée et écrite au scénario");
+
+        ctx.Etape("Fenêtre sans progression bornée");
+        ctx.VerifierEgal(45000L, EtalonnageMachine.FenetreSansProgressionMs(0.5), "Fenêtre facteur 0,5 = plancher 45 s");
         ctx.VerifierEgal(45000L, EtalonnageMachine.FenetreSansProgressionMs(1.0), "Fenêtre facteur 1,0");
-        ctx.VerifierEgal(144000L, EtalonnageMachine.FenetreSansProgressionMs(3.2), "Fenêtre échelonnée 3,2");
-        ctx.VerifierEgal(180000L, EtalonnageMachine.FenetreSansProgressionMs(4.0), "Fenêtre plafond 4,0");
+        ctx.VerifierEgal(64800L, EtalonnageMachine.FenetreSansProgressionMs(1.44), "Fenêtre facteur 1,44 (CI observé) = 64,8 s");
+        ctx.VerifierEgal(67500L, EtalonnageMachine.FenetreSansProgressionMs(1.5), "Fenêtre facteur 1,5 = borne haute 67,5 s");
+        ctx.VerifierEgal(67500L, EtalonnageMachine.FenetreSansProgressionMs(3.2), "Fenêtre facteur 3,2 bornée à 67,5 s (pas 144 s)");
+        ctx.VerifierEgal(67500L, EtalonnageMachine.FenetreSansProgressionMs(4.0), "Fenêtre facteur 4,0 bornée à 67,5 s (pas 180 s)");
+        ctx.VerifierEgal(45000L, EtalonnageMachine.FenetreSansProgressionMs(double.NaN), "Fenêtre facteur NaN -> 45 s");
 
         ctx.Etape("État de session");
         double facteur = EtalonnageMachine.Facteur;
@@ -146,7 +197,7 @@ public sealed class Cal01Etalonnage : ScenarioBase
             ctx.Journal("Étalonnage de session absent (échec au démarrage) : facteur 1,00× par défaut, journalisé au démarrage.");
             ctx.VerifierEgal(1.0, facteur, "Facteur par défaut sans mesure");
         }
-        ctx.Journal($"CAL-01 : ancrage 3/7/18 -> 1,0 prouvé, facteur borné, seuils échelonnés (HORM-09, VAL-14, MAX-04), fenêtre gel échelonnée ; facteur de session {facteur:0.00}×.");
+        ctx.Journal($"CAL-01 : ancrage 3/7/18 -> 1,0 prouvé, facteur diagnostic borné, plafonds absolus (flips VIE-12/TXT-17/VAL-57 fermés, pic VIE-17 attrapé), gardes de segment (VAL-57, PERF-09), fenêtre gel bornée [45 s ; 67,5 s] ; facteur de session {facteur:0.00}×.");
         return Task.CompletedTask;
     }
 }

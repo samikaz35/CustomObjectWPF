@@ -367,6 +367,15 @@ public sealed class Clv03RechercheFrappe : ScenarioBase
         "Comparaison culture (voir CUL-02 pour tr-TR).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
+    // Plafond absolu (audit plafonds 2026-12-07) : coût
+    // dominant délibéré — 3 pauses de 1 100 ms (reset
+    // TextSearch entre frappes) = 3 300 ms imposés par le
+    // scénario + 4 frappes pompées ; durées mesurées
+    // 3 341-3 641 ms (journaux 18-28), très stables. La
+    // base par défaut 2 000 était impossible par
+    // construction.
+    public override long SeuilLentMs => 4000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var panneau = new StackPanel();

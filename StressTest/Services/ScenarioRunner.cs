@@ -203,17 +203,20 @@ public sealed class ScenarioRunner
         Task tache = CapturerTache(() => s.ExecuterAsync(ctx));
 
         // Gel fondé sur la progression (étalonnage +
-        // étapes, demandes de Samuel 2026-12-06) : le
-        // timeout de coût est échelonné par le facteur
-        // machine, mais un gel ne se conclut que si le
-        // scénario ne progresse plus (heartbeat : étape,
-        // journal ou progression) depuis la fenêtre sans
-        // progression — un scénario qui avance lentement
-        // sur machine lente n'est pas un gel. Plafond dur :
-        // 4× le timeout échelonné (progression perpétuelle
-        // = boucle qui journalise, gel quand même).
+        // étapes, demandes de Samuel 2026-12-06 ; modèle
+        // plafonds absolus, audit corrigé 2026-12-07) : le
+        // Timeout du scénario est absolu (valeur auditée
+        // du code, sans × facteur), mais un gel ne se
+        // conclut que si le scénario ne progresse plus
+        // (heartbeat : étape, journal ou progression)
+        // depuis la fenêtre sans progression (45 s ×
+        // facteur borné [1,0 ; 1,5]) — un scénario qui
+        // avance lentement sur machine lente n'est pas un
+        // gel. Plafond dur : 4× le timeout absolu
+        // (progression perpétuelle = boucle qui
+        // journalise, gel quand même).
         double facteur = EtalonnageMachine.Facteur;
-        long timeoutEffectifMs = (long)Math.Round(s.Timeout.TotalMilliseconds * facteur);
+        long timeoutMs = (long)s.Timeout.TotalMilliseconds;
         long fenetreMs = EtalonnageMachine.FenetreSansProgressionMs(facteur);
         bool gel = false;
         while (!tache.IsCompleted)
@@ -222,12 +225,12 @@ public sealed class ScenarioRunner
             if (await Task.WhenAny(tache, tick) == tache) break;
             long ecoule = sw.ElapsedMilliseconds;
             long sansProgression = ctx.MsDepuisDerniereProgression;
-            if (ecoule > timeoutEffectifMs && sansProgression > fenetreMs)
+            if (ecoule > timeoutMs && sansProgression > fenetreMs)
             {
                 gel = true;
                 break;
             }
-            if (ecoule > timeoutEffectifMs * 4)
+            if (ecoule > timeoutMs * 4)
             {
                 gel = true;
                 break;
@@ -248,7 +251,7 @@ public sealed class ScenarioRunner
             _tachesAbandonnees.Add(tache);
             cts.Cancel();
             s.Statut = StatutScenario.Gel;
-            detail = $"Gel à l'étape « {ctx.DerniereEtape} » : {ctx.MsDepuisDerniereProgression} ms sans progression (timeout échelonné {timeoutEffectifMs} ms = {s.Timeout.TotalMilliseconds:0} × {facteur:0.00}, fenêtre {fenetreMs} ms), tâche abandonnée";
+            detail = $"Gel à l'étape « {ctx.DerniereEtape} » : {ctx.MsDepuisDerniereProgression} ms sans progression (timeout absolu {timeoutMs} ms, fenêtre {fenetreMs} ms = 45 s × facteur borné [1,0 ; 1,5], facteur {facteur:0.00} diagnostic), tâche abandonnée";
             _journal.Journaliser($"✗ {s.Id} : GEL — {detail}");
             JournaliserEtapes(ctx);
             _ = tache.ContinueWith(t =>
@@ -261,22 +264,40 @@ public sealed class ScenarioRunner
             try
             {
                 await tache;
-                if (s.DureeMs > timeoutEffectifMs * 4)
+                // Plafonds absolus (audit corrigé 2026-12-07) :
+                // le verdict Lent compare la durée au plafond
+                // audité du scénario, sans facteur — aucun
+                // verdict ne flippe à durée égale d'un run à
+                // l'autre. Les gardes de segment nomment le
+                // segment coupable (PERF-09 régime B) et
+                // attrapent un segment librairie au-delà de
+                // son plafond sous un total sain (VAL-57).
+                // La durée normalisée (÷ facteur) est
+                // journalisée comme diagnostic du comparatif.
+                long normaliseeMs = EtalonnageMachine.DureeNormaliseeMs(s.DureeMs, facteur);
+                var mesuresSegments = ctx.Mesures
+                    .Concat(ctx.Etapes.Select(e => (e.Nom, e.DureeMs))).ToList();
+                var gardeDepassee = EtalonnageMachine.EvaluerGardesSegments(mesuresSegments, s.GardesSegments);
+                if (s.DureeMs > timeoutMs * 4)
                 {
                     s.Statut = StatutScenario.Gel;
-                    detail = $"Terminé après {s.DureeMs} ms (plafond {timeoutEffectifMs * 4} ms = timeout {s.Timeout.TotalMilliseconds:0} × {facteur:0.00} × 4) — gel synchrone probable, étape « {ctx.DerniereEtape} »";
+                    detail = $"Terminé après {s.DureeMs} ms (plafond dur {timeoutMs * 4} ms = timeout absolu {timeoutMs} ms × 4) — gel synchrone probable, étape « {ctx.DerniereEtape} »";
                 }
-                else if (EtalonnageMachine.EstLent(s.DureeMs, s.SeuilLentMs, facteur))
+                else if (EtalonnageMachine.EstLent(s.DureeMs, s.SeuilLentMs) || gardeDepassee != null)
                 {
                     s.Statut = StatutScenario.Lent;
-                    long seuilEffectif = EtalonnageMachine.SeuilEffectif(s.SeuilLentMs, facteur);
-                    detail = $"{s.DureeMs} ms (seuil {s.SeuilLentMs} ms × {facteur:0.00} = {seuilEffectif} ms)";
+                    if (gardeDepassee is { } garde && EtalonnageMachine.EstLent(s.DureeMs, s.SeuilLentMs))
+                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms ; segment coupable « {garde.Nom} » : {garde.DureeMs} ms > plafond de segment {garde.PlafondMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
+                    else if (gardeDepassee is { } gardeSeule)
+                        detail = $"Segment « {gardeSeule.Nom} » : {gardeSeule.DureeMs} ms > plafond de segment {gardeSeule.PlafondMs} ms (total {s.DureeMs} ms sous le plafond absolu {s.SeuilLentMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
+                    else
+                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
                     JournaliserEtapes(ctx);
                 }
                 else
                 {
                     s.Statut = StatutScenario.OK;
-                    detail = $"{s.DureeMs} ms";
+                    detail = $"{s.DureeMs} ms (normalisée {normaliseeMs} ms, facteur {facteur:0.00})";
                 }
             }
             catch (AnomalieException ex)

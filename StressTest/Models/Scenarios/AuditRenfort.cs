@@ -2241,6 +2241,21 @@ public sealed class ValComboCountHostileUia : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
 
+    // Plafond absolu (audit plafonds 2026-12-07) :
+    // segments mesurés au journal 28 — Count hostile/UIA
+    // ≈ 1 940 ms, TagBox 6 000 tags 1 620 ms, 2 000
+    // ajouts 307 ms, overhead du reste. Plafond 4 500 =
+    // somme des segments + marge ; l'ancienne base par
+    // défaut 2 000 était impossible par construction
+    // (run 28 : 4 246 ms). Garde de segment : la pose
+    // TagBox 6 000 tags est le coût librairie réel à
+    // surveiller — au-delà de 2 500 ms le scénario est
+    // Lent nommé par segment même sous le plafond total.
+    public override long SeuilLentMs => 4500;
+
+    public override IReadOnlyList<(string Etape, long PlafondMs)> GardesSegments =>
+        new (string, long)[] { ("TagBox pose 6000 tags", 2500) };
+
     /// <summary>IList dont Count grandit à chaque lecture (3, 4, 5...).</summary>
     private sealed class ListeCountCroissant : IList
     {
@@ -2375,9 +2390,17 @@ public sealed class ValComboCountHostileUia : ScenarioBase
             Width = 300,
             Tags = new System.Collections.ObjectModel.ObservableCollection<string>(grosse.Take(6000)),
         };
-        ctx.Zone.Children.Add(tagsGros);
-        long dureeTags = ctx.Chronometrer("TagBox pose 6000 tags", () => tagsGros.UpdateLayout());
-        await ctx.PomperAsync();
+        // Segment gardé (audit plafonds 2026-12-07) : la
+        // mesure couvre pose + pompe + layout — le coût
+        // complet du segment, pas le seul UpdateLayout
+        // synchrone ; plafond de segment 2 500 ms (voir
+        // GardesSegments).
+        long dureeTags = await ctx.ChronometrerAsync("TagBox pose 6000 tags", async () =>
+        {
+            ctx.Zone.Children.Add(tagsGros);
+            await ctx.PomperAsync();
+            tagsGros.UpdateLayout();
+        });
         WrapPanel? panneauGros = ValAide.Partie<WrapPanel>(tagsGros, "PART_TagsPanel");
         int pastilles = panneauGros?.Children.OfType<Border>().Count() ?? -1;
         ctx.Verifier(pastilles >= 1 && pastilles <= 5000,
