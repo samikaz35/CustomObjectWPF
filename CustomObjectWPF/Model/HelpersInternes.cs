@@ -1468,6 +1468,7 @@ internal sealed class ListeSuggestions : Controls.ListBox
         // Handlers natifs de génération/devise remplacés
         // par les répliques par index (R-05).
         SelectionSelectorGarde.RemplacerHandlersNatifs(this);
+        SelectionSelectorGarde.RemplacerHandlerSelectedItems(this);
     }
 
     /// <inheritdoc/>

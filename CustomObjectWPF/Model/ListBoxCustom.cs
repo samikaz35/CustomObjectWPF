@@ -968,6 +968,7 @@ public class ListBoxCustom : Controls.ListBox
         // Handlers natifs de génération/devise remplacés
         // par les répliques gardées (FUZZ-03, T2).
         SelectionSelectorGarde.RemplacerHandlersNatifs(this);
+        SelectionSelectorGarde.RemplacerHandlerSelectedItems(this);
         // Fond blanc + texte noir par défaut : sans ça, la liste héritait
         // la couleur claire de la fenêtre et ses lignes devenaient
         // illisibles sur fond blanc (texte clair sur fond clair).

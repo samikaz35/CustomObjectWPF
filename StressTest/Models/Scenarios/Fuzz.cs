@@ -1970,6 +1970,20 @@ public sealed class FuzzSequencesListes : ScenarioBase
                 if (ReferenceEquals(liste[i], item)) return i;
             return -1;
         }
+        // Piège piles (lot it.2) : nomme le site du throw
+        // R-04/R-09/R-11 (pose ItemsSource / sélection)
+        // sans toucher aux assertions — l'Op enregistre
+        // toujours le refus après journalisation.
+        void JournaliserPile(string etiquette, Exception ex)
+        {
+            try
+            {
+                string[] cadres = (ex.StackTrace ?? "").Split('\n');
+                string extrait = string.Join(" <- ", cadres.Take(10).Select(c => c.Trim()));
+                ctx.Journal($"DIAG-R pile {etiquette} : {ex.GetType().Name} {ex.Message} :: {extrait}");
+            }
+            catch { /* Journalisation au mieux. */ }
+        }
         void DiagCombo(ComboBoxCustom c, string etape)
         {
             try
@@ -2036,6 +2050,8 @@ public sealed class FuzzSequencesListes : ScenarioBase
 
         Op("R-04 IsSelected posé sur conteneur hostile", () =>
         {
+          try
+          {
             listeR.ItemsSource = new ObservableCollection<object> { hostileR, "b" };
             DiagR(listeR, "R-04 après pose source, avant layout");
             listeR.UpdateLayout();
@@ -2047,6 +2063,8 @@ public sealed class FuzzSequencesListes : ScenarioBase
             }
             else ctx.Journal("DIAG-R R-04 conteneur0 = null (pose impossible)");
             DiagR(listeR, "R-04 après pose IsSelected, avant pompe");
+          }
+          catch (Exception ex) { JournaliserPile("R-04", ex); throw; }
         });
         await ctx.PomperAsync();
         DiagR(listeR, "R-04 après pompe");
@@ -2168,8 +2186,12 @@ public sealed class FuzzSequencesListes : ScenarioBase
         ctx.Zone.Children.Add(listeDoublons);
         Op("R-09 doublons hostiles : sélection du second par index", () =>
         {
-            listeDoublons.ItemsSource = sourceDoublons;
-            listeDoublons.SelectedIndex = 1;
+            try
+            {
+                listeDoublons.ItemsSource = sourceDoublons;
+                listeDoublons.SelectedIndex = 1;
+            }
+            catch (Exception ex) { JournaliserPile("R-09", ex); throw; }
         });
         await ctx.PomperAsync();
         if (listeDoublons.SelectedIndex != 1 || listeDoublons.SelectedItems.Count != 1
@@ -2183,8 +2205,12 @@ public sealed class FuzzSequencesListes : ScenarioBase
 
         Op("R-11 remplacement de source : hostile sélectionné puis nouvelle source", () =>
         {
-            listeR.ItemsSource = new ObservableCollection<object> { hostileR, "b" };
-            listeR.SelectedItem = hostileR;
+            try
+            {
+                listeR.ItemsSource = new ObservableCollection<object> { hostileR, "b" };
+                listeR.SelectedItem = hostileR;
+            }
+            catch (Exception ex) { JournaliserPile("R-11", ex); throw; }
         });
         await ctx.PomperAsync();
         Op("R-11 remplacement de source : nouvelle source sans l'hostile", () =>

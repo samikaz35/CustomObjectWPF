@@ -204,6 +204,16 @@ public sealed class ContexteScenario
         long framesEchantillonnees = 0;
         var compteursElements = new Dictionary<FrameworkElement, long>();
         var elementsArmes = new List<FrameworkElement>();
+        // Premier invalideur (lot FUZZ-03 it.2, Gel
+        // FUZZ-01 run 31) : à chaque passe échantillonnée,
+        // les invalides visibles dont aucun descendant
+        // visuel n'est invalide sont les sources
+        // d'invalidation (l'invalidation remonte aux
+        // ancêtres, la source est la plus profonde).
+        // Comptées par élément, journalisées par fenêtre :
+        // le moteur du cycle est nommé, pas seulement
+        // ses ancêtres.
+        var compteursSources = new Dictionary<FrameworkElement, long>();
         EventHandler surLayout = (_, _) =>
         {
             layouts++;
@@ -220,11 +230,36 @@ public sealed class ContexteScenario
             if (compteursArmes && layouts % 25 == 0)
             {
                 framesEchantillonnees++;
+                var invalides = new List<FrameworkElement>();
                 foreach (FrameworkElement fe in elementsArmes)
                 {
                     if (fe.Visibility == Visibility.Visible && fe.IsVisible
                         && (!fe.IsMeasureValid || !fe.IsArrangeValid))
+                    {
                         compteursElements[fe]++;
+                        invalides.Add(fe);
+                    }
+                }
+                if (invalides.Count > 0)
+                {
+                    var avecDescendantInvalide = new HashSet<FrameworkElement>();
+                    foreach (FrameworkElement fe in invalides)
+                    {
+                        DependencyObject? parent = System.Windows.Media.VisualTreeHelper.GetParent(fe);
+                        while (parent is FrameworkElement pf)
+                        {
+                            if (!avecDescendantInvalide.Add(pf)) break;
+                            parent = System.Windows.Media.VisualTreeHelper.GetParent(pf);
+                        }
+                    }
+                    foreach (FrameworkElement fe in invalides)
+                    {
+                        if (!avecDescendantInvalide.Contains(fe))
+                        {
+                            compteursSources.TryGetValue(fe, out long n);
+                            compteursSources[fe] = n + 1;
+                        }
+                    }
                 }
             }
         };
@@ -284,7 +319,11 @@ public sealed class ContexteScenario
                     var top = compteursElements.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} invalide fin-de-passe {kv.Value}/{framesEchantillonnees} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 invalides fin-de-passe (top 8, {framesEchantillonnees} passes échantillonnées) : {string.Join(" ; ", top)} ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0}");
+                    var sources = compteursSources.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 premier invalideur (sources les plus profondes, top 8) : {(compteursSources.Count == 0 ? "aucune source échantillonnée" : string.Join(" ; ", sources))}");
                     foreach (var cle in compteursElements.Keys.ToList()) compteursElements[cle] = 0;
+                    compteursSources.Clear();
                     framesEchantillonnees = 0;
                 }
             }
