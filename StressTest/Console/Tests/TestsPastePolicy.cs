@@ -829,6 +829,37 @@ public static class TestsPastePolicy
             "Réel plafond 0 : RTF sans texte = 0");
         Cadre.VerifierEgal("", extraitVide,
             "Réel plafond 0 : extraction vide");
+        // Arbitrage mesure/réel (SEC-40 D it.2, journal
+        // 85) : le Load matérialise \pntextb (mesure 4),
+        // réel pur 3, plafond 3 -> secours borné, pas le
+        // Load natif (la mesure différée annulerait).
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Secours,
+            PastePolicy.ArbitrerMesureRtf(4, 3, 3, 3),
+            "Arbitrage D : mesure 4 > plafond 3, réel 3, extrait 3 -> secours");
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Secours,
+            PastePolicy.ArbitrerMesureRtf(13, 3, 3, 3),
+            "Arbitrage D long : \\pntextb 10 caractères matérialisés -> secours");
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Refuser,
+            PastePolicy.ArbitrerMesureRtf(5, 110000, -1, 100000),
+            "Arbitrage A3 : Load sous-compte les \\tab, réel 110 000 plancherise -> refus");
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Natif,
+            PastePolicy.ArbitrerMesureRtf(100002, 100000, 100002, 100000),
+            "Arbitrage B : extrait 100 002 > plafond bloque le secours, différée tranche");
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Natif,
+            PastePolicy.ArbitrerMesureRtf(1, 1, 1, 0),
+            "Arbitrage D plafond 0 : 1 caractère, marge -2 -> natif puis refus différé");
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Natif,
+            PastePolicy.ArbitrerMesureRtf(2, 2, 4, 2),
+            "Arbitrage D DBCS décodé : mesure 2 = plafond -> natif");
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Natif,
+            PastePolicy.ArbitrerMesureRtf(4, 2, 4, 2),
+            "Arbitrage D DBCS repli : extrait 4 > plafond, marge -2 -> natif, refus différé propre");
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Refuser,
+            PastePolicy.ArbitrerMesureRtf(3, 10, 10, 5),
+            "Arbitrage sous-compte : réel 10 > plafond 5 -> refus malgré mesure 3");
+        Cadre.VerifierEgal(PastePolicy.ArbitrageRtf.Natif,
+            PastePolicy.ArbitrerMesureRtf(5, 3, 5, 3),
+            "Arbitrage \\par : extrait 5 > plafond 3 bloque le secours, différée tranche");
     }
 
     public static void Test_EstimationXaml_ParagraphesEtPlafonds()

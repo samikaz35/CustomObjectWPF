@@ -903,6 +903,43 @@ public static class PastePolicy
             return reel;
         }
 
+        /// <summary>
+        /// Arbitrage mesure détachée / compte réel pur
+        /// (SEC-40 D itération 2, journal 85) : la mesure
+        /// par Load et le réel pur peuvent diverger dans
+        /// les deux sens. Load sous-compte (A3 : les
+        /// \tab perdus) : le réel plancherise, refus si
+        /// même l'insertion minimale estimée (max - 2)
+        /// dépasse le plafond. Load surcompte (D : le
+        /// convertisseur matérialise le texte \pntextb
+        /// « ( » — mesure 4 pour un réel pur de 3,
+        /// plafond 3) : laisser le Load natif insérer
+        /// 4 caractères ferait annuler le collage par la
+        /// mesure différée (journal 85 : refus 1, texte
+        /// vide, alors que le réel tient) — le texte
+        /// pur extrait, borné au plafond, est inséré en
+        /// secours à la place du Load. La garde sur la
+        /// longueur extraite bloque le secours quand
+        /// l'extraction dépasse le plafond (B : extrait
+        /// 100 002 pour un plafond de 100 000 — le natif
+        /// passe et la mesure différée tranche, A2/B
+        /// inchangés). Fonction pure, testée en console.
+        /// </summary>
+        public enum ArbitrageRtf { Natif, Secours, Refuser }
+
+        public static ArbitrageRtf ArbitrerMesureRtf(
+            long mesure, long reel, long extraitLongueur, long plafond)
+        {
+            bool secoursUtilisable = reel <= plafond
+                && extraitLongueur >= 0 && extraitLongueur <= plafond;
+            if (mesure > plafond && secoursUtilisable)
+                return ArbitrageRtf.Secours;
+            long effectif = Math.Max(mesure, reel);
+            if (effectif - 2 > plafond)
+                return ArbitrageRtf.Refuser;
+            return ArbitrageRtf.Natif;
+        }
+
         // Décode un octet \'xx selon la page de code du RTF
         // (\ansicpg, défaut 1252). Repli identité Latin1 si
         // la page est inconnue du runtime (le fournisseur

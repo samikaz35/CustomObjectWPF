@@ -7440,6 +7440,43 @@ public class RichTextBoxCustom : Control
             return reel;
         }
 
+        /// <summary>
+        /// Arbitrage mesure détachée / compte réel pur
+        /// (SEC-40 D itération 2, journal 85) : la mesure
+        /// par Load et le réel pur peuvent diverger dans
+        /// les deux sens. Load sous-compte (A3 : les
+        /// \tab perdus) : le réel plancherise, refus si
+        /// même l'insertion minimale estimée (max - 2)
+        /// dépasse le plafond. Load surcompte (D : le
+        /// convertisseur matérialise le texte \pntextb
+        /// « ( » — mesure 4 pour un réel pur de 3,
+        /// plafond 3) : laisser le Load natif insérer
+        /// 4 caractères ferait annuler le collage par la
+        /// mesure différée (journal 85 : refus 1, texte
+        /// vide, alors que le réel tient) — le texte
+        /// pur extrait, borné au plafond, est inséré en
+        /// secours à la place du Load. La garde sur la
+        /// longueur extraite bloque le secours quand
+        /// l'extraction dépasse le plafond (B : extrait
+        /// 100 002 pour un plafond de 100 000 — le natif
+        /// passe et la mesure différée tranche, A2/B
+        /// inchangés). Fonction pure, testée en console.
+        /// </summary>
+        internal enum ArbitrageRtf { Natif, Secours, Refuser }
+
+        internal static ArbitrageRtf ArbitrerMesureRtf(
+            long mesure, long reel, long extraitLongueur, long plafond)
+        {
+            bool secoursUtilisable = reel <= plafond
+                && extraitLongueur >= 0 && extraitLongueur <= plafond;
+            if (mesure > plafond && secoursUtilisable)
+                return ArbitrageRtf.Secours;
+            long effectif = Math.Max(mesure, reel);
+            if (effectif - 2 > plafond)
+                return ArbitrageRtf.Refuser;
+            return ArbitrageRtf.Natif;
+        }
+
         // Décode un octet \'xx selon la page de code du RTF
         // (\ansicpg, défaut 1252). Repli identité Latin1 si
         // la page est inconnue du runtime (le fournisseur
@@ -8181,6 +8218,17 @@ public class RichTextBoxCustom : Control
                     else if (garde && format == DataFormats.Rtf)
                     {
                         secoursRtf = secoursFormat;
+                        if (secoursRtf != null)
+                        {
+                            // Secours présent (D it.2) : le
+                            // Load RTF insérerait le
+                            // surcompte du convertisseur
+                            // (\pntextb) et le contrôle
+                            // après insertion annulerait —
+                            // on saute le Load, le secours
+                            // borné s'insère à la place.
+                            formatsRefuses.Add(format);
+                        }
                     }
                 }
                 bool richeGarde = (decision.KeepXamlPackage && payload.XamlPackage != null
@@ -8194,7 +8242,8 @@ public class RichTextBoxCustom : Control
                     || (decision.KeepText && payload.Text != null
                         && payload.Text.Length <= MaxPasteTextChars);
                 bool imageGardee = decision.KeepBitmap && payload.Bitmap != null;
-                if (!richeGarde && !texteGarde && !imageGardee)
+                if (!richeGarde && !texteGarde && !imageGardee
+                    && secoursRtf == null)
                 {
                     LeverPasteRefused(PasteRefusedReason.GlobalLimit,
                         tenteRefus, MaxPasteTextChars, e.IsDragDrop);
@@ -8364,10 +8413,33 @@ public class RichTextBoxCustom : Control
                 payload.Rtf!, plafond, out extrait);
         if (MesurerTexteDetache(payload, format, out long mesure))
         {
-            long reelEffectif = estRtf ? Math.Max(mesure, reel) : mesure;
-            if (reelEffectif - 2 > plafond)
+            if (estRtf)
             {
-                tente = reelEffectif;
+                // Arbitrage D itération 2 (journal 85) :
+                // mesure Load 4 (\pntextb matérialisé),
+                // réel pur 3, plafond 3 — le natif
+                // insérerait 4 et la mesure différée
+                // annulerait (refus à tort). Le secours
+                // insère le texte pur extrait (« abc »),
+                // borné au plafond. Plancher A3 et marge
+                // -2 (A2/B, D plafond 0) inchangés :
+                // voir ArbitrerMesureRtf.
+                switch (PastePolicy.ArbitrerMesureRtf(
+                    mesure, reel, extrait?.Length ?? -1, plafond))
+                {
+                    case PastePolicy.ArbitrageRtf.Secours:
+                        texteSecours = extrait;
+                        return false;
+                    case PastePolicy.ArbitrageRtf.Refuser:
+                        tente = Math.Max(mesure, reel);
+                        return true;
+                    default:
+                        return false;
+                }
+            }
+            if (mesure - 2 > plafond)
+            {
+                tente = mesure;
                 return true;
             }
             return false;
