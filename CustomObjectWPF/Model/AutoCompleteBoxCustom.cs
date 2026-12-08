@@ -2273,6 +2273,12 @@ public class AutoCompleteBoxCustom : Controls.TextBox
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        // Parité ListBoxCustom (triage run 97c6278, AK-01) :
+        // marqueur d'accès reconnu dans les suggestions
+        // (affichage sans souligné, Alt+touche sélectionne).
+        presenter.SetValue(
+            Controls.ContentPresenter.RecognizesAccessKeyProperty,
+            true);
         presenter.SetBinding(
             Controls.ContentPresenter.ContentProperty,
             new WPF.Data.Binding("Content") { RelativeSource = templatedParent });
@@ -2288,12 +2294,6 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         presenter.SetValue(
             Controls.ContentPresenter.VerticalAlignmentProperty,
             VerticalAlignment.Center);
-        // Parité ListBoxCustom (triage run 97c6278, AK-01) :
-        // marqueur d'accès reconnu dans les suggestions
-        // (affichage sans souligné, Alt+touche sélectionne).
-        presenter.SetValue(
-            Controls.ContentPresenter.RecognizesAccessKeyProperty,
-            true);
 
         itemBorder.AppendChild(presenter);
         itemTemplate.VisualTree = itemBorder;

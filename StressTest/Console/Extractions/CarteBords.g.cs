@@ -1,5 +1,5 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RichTextBoxCustom.cs:2886 le 2026-12-07 — adaptations : verbatim sauf visibilité (fusion linéaire des bords du splice, SEC-40 A2/B).
+// Extrait de RichTextBoxCustom.cs:2971 le 2026-12-08 — adaptations : verbatim sauf visibilité (fusion linéaire des bords du splice, SEC-40 A2/B).
 
 #nullable enable
 

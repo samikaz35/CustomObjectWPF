@@ -63,11 +63,11 @@
                                      HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
                         </Border>
                         <local:PresentateurContenuGarde x:Name="PART_ContentPresenter" Grid.Column="1"
+                                          RecognizesAccessKey="True"
                                           Content="{TemplateBinding Content}"
                                           ContentTemplate="{TemplateBinding ContentTemplate}"
                                           ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
                                           ContentStringFormat="{TemplateBinding ContentStringFormat}"
-                                          RecognizesAccessKey="True"
                                           Margin="{Binding BoxSpacing, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource DoubleToLeftMargin}}"
                                           VerticalAlignment="Center"/>
                     </Grid>

@@ -2206,6 +2206,13 @@ public class ListBoxCustom : Controls.ListBox
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory presenter = new(typeof(PresentateurContenuGarde));
+        // Parité template ListBoxItem natif (re-vérification
+        // 2026-12-06) : sans RecognizesAccessKey, le
+        // sélecteur gardé rendait le template TextBlock et
+        // « _Fichier » s'affichait avec son marqueur.
+        presenter.SetValue(
+            Controls.ContentPresenter.RecognizesAccessKeyProperty,
+            true);
         presenter.SetBinding(
             Controls.ContentPresenter.ContentProperty,
             new WPF.Data.Binding("Content") { RelativeSource = templatedParent });
@@ -2221,13 +2228,6 @@ public class ListBoxCustom : Controls.ListBox
         presenter.SetValue(
             Controls.ContentPresenter.VerticalAlignmentProperty,
             VerticalAlignment.Center);
-        // Parité template ListBoxItem natif (re-vérification
-        // 2026-12-06) : sans RecognizesAccessKey, le
-        // sélecteur gardé rendait le template TextBlock et
-        // « _Fichier » s'affichait avec son marqueur.
-        presenter.SetValue(
-            Controls.ContentPresenter.RecognizesAccessKeyProperty,
-            true);
 
         itemBorder.AppendChild(presenter);
 
@@ -4267,14 +4267,17 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         if (Enveloppes.TryGetValue(templateConsommateur, out DataTemplate? existante))
             return existante;
         var presentateur = new FrameworkElementFactory(typeof(PresentateurContenuGarde));
-        presentateur.SetBinding(ContentPresenter.ContentProperty, new Binding());
-        presentateur.SetValue(ContentPresenter.ContentTemplateProperty, templateConsommateur);
+        // AK-01 : RecognizesAccessKey avant le contenu, le
+        // choix AccessText/TextBlock se fait à la création
+        // de l'enfant du présentateur.
         presentateur.SetBinding(ContentPresenter.RecognizesAccessKeyProperty,
             new Binding("RecognizesAccessKey")
             {
                 RelativeSource = new RelativeSource(
                     RelativeSourceMode.FindAncestor, typeof(ContentPresenter), 1)
             });
+        presentateur.SetBinding(ContentPresenter.ContentProperty, new Binding());
+        presentateur.SetValue(ContentPresenter.ContentTemplateProperty, templateConsommateur);
         var enveloppe = new DataTemplate { VisualTree = presentateur };
         enveloppe.Seal();
         Enveloppes.Add(templateConsommateur, enveloppe);
@@ -4513,6 +4516,10 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         SelecteurTexteAfficheGarde.CreerTemplate(acces: false, chemin: true);
     private static readonly DataTemplate RepliContenu =
         SelecteurTexteAfficheGarde.CreerTemplate(acces: false, chemin: false);
+    private static readonly DataTemplate RepliItemAcces =
+        SelecteurTexteAfficheGarde.CreerTemplate(acces: true, chemin: true);
+    private static readonly DataTemplate RepliContenuAcces =
+        SelecteurTexteAfficheGarde.CreerTemplate(acces: true, chemin: false);
 
     private bool _repliEnCours;
     // Repli par contenu (R-07) : le repli ne doit pas
@@ -4567,13 +4574,25 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                 Replier();
                 return;
             }
-            try
+            // AK-01 : forcer ApplyTemplate pendant
+            // l'instanciation du template figeait le choix
+            // AccessText/TextBlock avant la pose
+            // RecognizesAccessKey (SelecteurTexteAfficheGarde
+            // lit la propriété à la création de l'enfant,
+            // aucun callback de re-choix). Avant le
+            // chargement, l'enfant naît à la première mesure
+            // (poses terminées) et le filet MeasureOverride
+            // garde la protection VAL-62.
+            if (IsLoaded)
             {
-                ApplyTemplate();
-            }
-            catch
-            {
-                Replier();
+                try
+                {
+                    ApplyTemplate();
+                }
+                catch
+                {
+                    Replier();
+                }
             }
         }
         else
@@ -4637,7 +4656,12 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                         && ItemsControl.ItemsControlFromItemContainer(parent) != null);
             }
             catch { /* Détection au mieux : repli contenu. */ }
-            DataTemplate repli = item ? RepliItem : RepliContenu;
+            bool acces = false;
+            try { acces = RecognizesAccessKey; }
+            catch { /* Repli sans accès ci-dessous. */ }
+            DataTemplate repli = item
+                ? (acces ? RepliItemAcces : RepliItem)
+                : (acces ? RepliContenuAcces : RepliContenu);
             if (!ReferenceEquals(ContentTemplate, repli))
                 SetCurrentValue(ContentTemplateProperty, repli);
             try { ApplyTemplate(); }

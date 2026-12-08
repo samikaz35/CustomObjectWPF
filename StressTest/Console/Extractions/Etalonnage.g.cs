@@ -1,13 +1,13 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:61 le 2026-12-07 — adaptations : constantes d'ancrage 2026-12-06 (3/7/18 ms/unité, bornes [0,5 ; 4,0]), verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:70 le 2026-12-07 — adaptations : cible de run ≥ 200 ms, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:90 le 2026-12-07 — adaptations : normalisation ms/unité, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:94 le 2026-12-07 — adaptations : médiane de 3 runs, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:106 le 2026-12-07 — adaptations : facteur borné depuis un total, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:118 le 2026-12-07 — adaptations : facteur borné depuis les trois charges, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:128 le 2026-12-07 — adaptations : seuil effectif échelonné, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:132 le 2026-12-07 — adaptations : verdict Lent échelonné, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:141 le 2026-12-07 — adaptations : fenêtre gel sans progression, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:61 le 2026-12-08 — adaptations : constantes d'ancrage 2026-12-06 (3/7/18 ms/unité, bornes [0,5 ; 4,0]), verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:70 le 2026-12-08 — adaptations : cible de run ≥ 200 ms, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:90 le 2026-12-08 — adaptations : normalisation ms/unité, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:94 le 2026-12-08 — adaptations : médiane de 3 runs, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:106 le 2026-12-08 — adaptations : facteur borné depuis un total, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:118 le 2026-12-08 — adaptations : facteur borné depuis les trois charges, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:128 le 2026-12-08 — adaptations : seuil effectif échelonné, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:132 le 2026-12-08 — adaptations : verdict Lent échelonné, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:141 le 2026-12-08 — adaptations : fenêtre gel sans progression, verbatim sauf visibilité.
 
 #nullable enable
 

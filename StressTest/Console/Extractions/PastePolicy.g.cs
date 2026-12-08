@@ -1,9 +1,9 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Securite.cs:2165 le 2026-12-07 — adaptations : verbatim (raison publique du refus, événement PasteRefused v59).
-// Extrait de RichTextBoxCustom.cs:6396 le 2026-12-07 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
-// Extrait de RichTextBoxCustom.cs:6413 le 2026-12-07 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
-// Extrait de RichTextBoxCustom.cs:6457 le 2026-12-07 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
-// Extrait de RichTextBoxCustom.cs:6509 le 2026-12-07 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
+// Extrait de Securite.cs:3888 le 2026-12-08 — adaptations : verbatim (raison publique du refus, événement PasteRefused v59).
+// Extrait de RichTextBoxCustom.cs:6482 le 2026-12-08 — adaptations : verbatim sauf visibilité (actions de collage, v59 Lot 2E).
+// Extrait de RichTextBoxCustom.cs:6499 le 2026-12-08 — adaptations : verbatim sauf visibilité (entrée pure : formats présents + tailles estimées).
+// Extrait de RichTextBoxCustom.cs:6543 le 2026-12-08 — adaptations : verbatim sauf visibilité (décision pure : formats retenus + raisons de refus).
+// Extrait de RichTextBoxCustom.cs:6595 le 2026-12-08 — adaptations : verbatim sauf visibilité (XAML refusé par défaut, plafonds texte/RTF/image/XAML, repli RTF géant -> texte brut).
 
 #nullable enable
 

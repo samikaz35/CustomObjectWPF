@@ -1571,11 +1571,11 @@ public class SegmentedControlCustom : Control
     {
         if (index < 0 || index >= _items.Count) return string.Empty;
         string? texte = index < _segmentTexts.Count ? _segmentTexts[index]?.Text : null;
-        if (!string.IsNullOrEmpty(texte)) return texte;
+        if (!string.IsNullOrEmpty(texte)) return UiaHelper.RetirerMarqueursAcces(texte);
         // Segment image sans texte : aucun nom à annoncer (le
         // ToString d'une ImageSource ne rend qu'un nom de type).
         if (_items[index] is ImageSource) return string.Empty;
-        return GetDisplayText(_items[index]);
+        return UiaHelper.RetirerMarqueursAcces(GetDisplayText(_items[index]));
     }
 
     // Peer du segment visuel d'un index (v59, UIA), null si

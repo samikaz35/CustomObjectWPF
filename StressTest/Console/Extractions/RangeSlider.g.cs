@@ -1,16 +1,16 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de RangeSliderCustom.cs:1096 le 2026-12-07 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
-// Extrait de RangeSliderCustom.cs:1084 le 2026-12-07 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
-// Extrait de RangeSliderCustom.cs:1111 le 2026-12-07 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1122 le 2026-12-07 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1178 le 2026-12-07 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
-// Extrait de RangeSliderCustom.cs:1757 le 2026-12-07 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
-// Extrait de RangeSliderCustom.cs:1198 le 2026-12-07 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
-// Extrait de RangeSliderCustom.cs:1245 le 2026-12-07 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1251 le 2026-12-07 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1212 le 2026-12-07 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de RangeSliderCustom.cs:1234 le 2026-12-07 — adaptations : garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; plafond central BornesExtrait.TailleLayoutMax (fuzz équipe 4). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.
-// Extrait de RangeSliderCustom.cs:1827 le 2026-12-07 — adaptations : delta de glissement (v59, lot 5B) : visibilité public ; corps inchangé (delta NaN -> null, delta infini conservé pour bornage par coercition).
+// Extrait de RangeSliderCustom.cs:1096 le 2026-12-08 — adaptations : borne effective haute (v57, C6) : DP Maximum -> paramètre ; corps inchangé (NaN -> défaut 100).
+// Extrait de RangeSliderCustom.cs:1084 le 2026-12-08 — adaptations : borne effective basse (v57, C6) : DP Minimum -> paramètre, l'appel EffectiveMaximum() reçoit le paramètre maximum ; corps inchangé (NaN -> 0, inversion -> borne haute).
+// Extrait de RangeSliderCustom.cs:1111 le 2026-12-08 — adaptations : DP Minimum/UpperValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1122 le 2026-12-08 — adaptations : DP Minimum/LowerValue/Maximum -> paramètres, passés aux bornes effectives v57 ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1178 le 2026-12-08 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule) est retiré, c.Maximum devient le paramètre maximum (v57, C6 : Minimum +infini borné à Maximum).
+// Extrait de RangeSliderCustom.cs:1758 le 2026-12-08 — adaptations : ratio géométrique borné (v57, C6) : DP Minimum/Maximum -> paramètres ; corps inchangé (range non positif ou NaN -> 0, ratio NaN -> 1 à Maximum sinon 0).
+// Extrait de RangeSliderCustom.cs:1198 le 2026-12-08 — adaptations : callback DP -> fonction pure ; le test 'd is RangeSliderCustom c' (toujours vrai quand le callback roule sur le contrôle) est retiré, c.Minimum devient le paramètre minimum.
+// Extrait de RangeSliderCustom.cs:1245 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1251 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1212 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de RangeSliderCustom.cs:1234 le 2026-12-08 — adaptations : garde géométrique des rayons (v59, lot 5B — même garde que SliderCustom W8) : visibilité public ; plafond central BornesExtrait.TailleLayoutMax (fuzz équipe 4). La reconstruction CornerRadius de CoerceCornerRadius est de la colle WPF vérifiée par compilation.
+// Extrait de RangeSliderCustom.cs:1828 le 2026-12-08 — adaptations : delta de glissement (v59, lot 5B) : visibilité public ; corps inchangé (delta NaN -> null, delta infini conservé pour bornage par coercition).
 
 #nullable enable
 

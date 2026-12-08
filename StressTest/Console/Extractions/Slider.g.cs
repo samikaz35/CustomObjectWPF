@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de SliderCustom.cs:1150 le 2026-12-07 — adaptations : propriétés héritées de Slider/RangeBase (IsSnapToTickEnabled, TickFrequency, Minimum, Maximum) -> paramètres ; les gardes v57 (valeur NaN -> Minimum, fréquence non finie/nulle/négative -> valeur, snap NaN -> valeur, borne NaN -> valeur) sont dans le corps verbatim. Le bornage [Minimum, Maximum] vit depuis le 2026-12-05 dans CoerceValueSlider (reproduction de ConstrainToRange + réécriture TwoWay différée) : non extrait, prouvé par le harnais (VAL-44), la partie pure est le clamp ci-dessus.
-// Extrait de SliderCustom.cs:913 le 2026-12-07 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de SliderCustom.cs:919 le 2026-12-07 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de SliderCustom.cs:943 le 2026-12-07 — adaptations : garde géométrique des rayons (v58, W8) : visibilité public ; plafond central BornesExtrait.TailleLayoutMax (fuzz équipe 4). La reconstruction CornerRadius de CoerceCornerRadius (Slider/TabControl/Divider) est de la colle WPF vérifiée par compilation.
+// Extrait de SliderCustom.cs:1151 le 2026-12-08 — adaptations : propriétés héritées de Slider/RangeBase (IsSnapToTickEnabled, TickFrequency, Minimum, Maximum) -> paramètres ; les gardes v57 (valeur NaN -> Minimum, fréquence non finie/nulle/négative -> valeur, snap NaN -> valeur, borne NaN -> valeur) sont dans le corps verbatim. Le bornage [Minimum, Maximum] vit depuis le 2026-12-05 dans CoerceValueSlider (reproduction de ConstrainToRange + réécriture TwoWay différée) : non extrait, prouvé par le harnais (VAL-44), la partie pure est le clamp ci-dessus.
+// Extrait de SliderCustom.cs:914 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de SliderCustom.cs:920 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de SliderCustom.cs:944 le 2026-12-08 — adaptations : garde géométrique des rayons (v58, W8) : visibilité public ; plafond central BornesExtrait.TailleLayoutMax (fuzz équipe 4). La reconstruction CornerRadius de CoerceCornerRadius (Slider/TabControl/Divider) est de la colle WPF vérifiée par compilation.
 
 #nullable enable
 

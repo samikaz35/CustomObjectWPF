@@ -3178,16 +3178,43 @@ internal static class UiaHelper
         return string.Empty;
     }
 
-    /// <summary>AccessKey de repli d'un item hostile : celui posé sur son conteneur réalisé, sinon vide.</summary>
+    /// <summary>AccessKey de repli d'un item hostile : celui posé sur son conteneur réalisé, sinon la touche du premier AccessText du conteneur (parité sonde AccessKeyPressed de la base), sinon vide.</summary>
     internal static string CleAccesConteneurGarde(ItemsControl controle, object? item)
     {
         try
         {
             if (ConteneurParBalayage(controle, item) is UIElement conteneur)
-                return AutomationProperties.GetAccessKey(conteneur) ?? string.Empty;
+            {
+                string? pose = AutomationProperties.GetAccessKey(conteneur);
+                if (!string.IsNullOrEmpty(pose)) return pose;
+                return CleAccesTexteVisuel(conteneur, 0, new int[1]) ?? string.Empty;
+            }
         }
         catch { /* Repli vide ci-dessous. */ }
         return string.Empty;
+    }
+
+    private static string? CleAccesTexteVisuel(DependencyObject noeud, int profondeur, int[] budget)
+    {
+        if (profondeur > 12 || ++budget[0] > 512) return null;
+        if (noeud is AccessText acces)
+        {
+            try { return CleMnemoniqueAcces(acces.Text); }
+            catch { return null; }
+        }
+        int enfants = 0;
+        try { enfants = VisualTreeHelper.GetChildrenCount(noeud); }
+        catch { return null; }
+        for (int i = 0; i < enfants; i++)
+        {
+            DependencyObject? enfant = null;
+            try { enfant = VisualTreeHelper.GetChild(noeud, i); }
+            catch { /* Enfant illisible : on continue. */ }
+            if (enfant == null) continue;
+            string? cle = CleAccesTexteVisuel(enfant, profondeur + 1, budget);
+            if (cle != null) return cle;
+        }
+        return null;
     }
 
     /// <summary>Motif de repli d'un item hostile : celui de son conteneur réalisé, sinon null.</summary>
@@ -4712,7 +4739,7 @@ internal static class UiaHelper
         catch { /* Format illisible : texte brut ci-dessous. */ }
         if (!string.IsNullOrEmpty(format))
         {
-            try { return string.Format(CultureInfo.CurrentCulture, format, valeur) ?? string.Empty; }
+            try { return RetirerMarqueursAcces(string.Format(CultureInfo.CurrentCulture, format, valeur) ?? string.Empty); }
             catch { /* Format invalide/hostile : texte brut ci-dessous. */ }
         }
         try { return RetirerMarqueursAcces(valeur.ToString() ?? string.Empty); }
@@ -4813,20 +4840,17 @@ internal static class UiaHelper
         return char.ToUpperInvariant(texte[index + 1]).ToString();
     }
 
+    // Forme canonique (miroir AccessText.
+    // RemoveAccessKeyMarker, AK-01) : seul le PREMIER
+    // marqueur simple est retiré, puis « __ » devient un
+    // « _ » littéral (« a_b_c » -> « ab_c »). La version
+    // précédente retirait tous les marqueurs simples.
     internal static string RetirerMarqueursAcces(string texte)
     {
-        if (texte.IndexOf('_') < 0) return texte;
-        var sb = new System.Text.StringBuilder(texte.Length);
-        for (int i = 0; i < texte.Length; i++)
-        {
-            if (texte[i] == '_' && i + 1 < texte.Length)
-            {
-                if (texte[i + 1] == '_') { sb.Append('_'); i++; continue; }
-                continue;
-            }
-            sb.Append(texte[i]);
-        }
-        return sb.ToString();
+        int index = TrouverMarqueurAcces(texte);
+        if (index >= 0 && index < texte.Length - 1)
+            texte = texte.Remove(index, 1);
+        return texte.Replace("__", "_");
     }
 
     private static string? PremierTexte(DependencyObject noeud, int profondeur)

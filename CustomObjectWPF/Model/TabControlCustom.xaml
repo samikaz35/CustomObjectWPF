@@ -153,10 +153,10 @@
                         <!-- Le TITRE de l'onglet (Header), pas le
                              contenu de la page : le contenu, c'est
                              PART_SelectedContentHost. -->
-                        <local:PresentateurContenuGarde Content="{TemplateBinding Header}"
+                        <local:PresentateurContenuGarde RecognizesAccessKey="True"
+                                          Content="{TemplateBinding Header}"
                                           ContentTemplate="{TemplateBinding HeaderTemplate}"
                                           ContentTemplateSelector="{TemplateBinding HeaderTemplateSelector}"
-                                          RecognizesAccessKey="True"
                                           HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
                                           VerticalAlignment="Center"/>
                     </Border>

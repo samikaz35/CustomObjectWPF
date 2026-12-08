@@ -1,17 +1,17 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:843 le 2026-12-07 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
-// Extrait de Common.cs:193 le 2026-12-07 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage -1 -> -1 page (C8), autre <=0 -> 3 lignes, garde int.MinValue v57 W1).
-// Extrait de Common.cs:216 le 2026-12-07 — adaptations : verbatim sauf visibilité (test de direction du relais).
-// Extrait de Common.cs:438 le 2026-12-07 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré ; page sans viewport -> bout).
-// Extrait de Common.cs:245 le 2026-12-07 — adaptations : verbatim sauf visibilité (arbitrage Shift+molette, inversion RTL, C5).
-// Extrait de Common.cs:401 le 2026-12-07 — adaptations : verbatim sauf visibilité (accumulateur haute résolution par cran de 120, C9).
-// Extrait de Common.cs:465 le 2026-12-07 — adaptations : verbatim sauf visibilité (modèle page : crans x viewport borné, C8).
-// Extrait de Common.cs:1147 le 2026-12-07 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
-// Extrait de Common.cs:1174 le 2026-12-07 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
-// Extrait de ScrollViewerCustom.cs:795 le 2026-12-07 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
-// Extrait de ScrollViewerCustom.cs:825 le 2026-12-07 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
-// Extrait de ComboBoxCustom.cs:4712 le 2026-12-07 — adaptations : verbatim sauf visibilité (molette fermé + focusé, décision 17 : bas = suivant (sans sélection : premier), haut = précédent (sans sélection : rien), borné, Delta 0 = rien).
-// Extrait de ComboBoxCustom.cs:4726 le 2026-12-07 — adaptations : verbatim sauf visibilité (saut des non-sélectionnables, parité SelectItemHelper : marche bornée jusqu'au premier sélectionnable, re-vérification adverse 2026-12-06).
+// Extrait de Common.cs:2315 le 2026-12-08 — adaptations : verbatim (enum pur, aucun type WPF) : les 4 coins du badge.
+// Extrait de Common.cs:193 le 2026-12-08 — adaptations : verbatim sauf visibilité (cran=120, haute résolution=1 cran min, réglage -1 -> -1 page (C8), autre <=0 -> 3 lignes, garde int.MinValue v57 W1).
+// Extrait de Common.cs:216 le 2026-12-08 — adaptations : verbatim sauf visibilité (test de direction du relais).
+// Extrait de Common.cs:438 le 2026-12-08 — adaptations : verbatim sauf visibilité (modèle pur de la boucle LineUp/LineDown : cible bornée, pas de ligne paramétré ; page sans viewport -> bout).
+// Extrait de Common.cs:245 le 2026-12-08 — adaptations : verbatim sauf visibilité (arbitrage Shift+molette, inversion RTL, C5).
+// Extrait de Common.cs:401 le 2026-12-08 — adaptations : verbatim sauf visibilité (accumulateur haute résolution par cran de 120, C9).
+// Extrait de Common.cs:465 le 2026-12-08 — adaptations : verbatim sauf visibilité (modèle page : crans x viewport borné, C8).
+// Extrait de Common.cs:2619 le 2026-12-08 — adaptations : verbatim sauf visibilité (côtés + marges des 4 coins, dépassement 10 px + extraOffset).
+// Extrait de Common.cs:2646 le 2026-12-08 — adaptations : verbatim sauf visibilité (coin haut-gauche de la pastille dans sa cellule : cellule pleine = correctif v58, rangée 0 = ancien bug).
+// Extrait de ScrollViewerCustom.cs:802 le 2026-12-08 — adaptations : verbatim sauf visibilité (bornage des rayons du détourage).
+// Extrait de ScrollViewerCustom.cs:832 le 2026-12-08 — adaptations : verbatim sauf visibilité (spécifique ScrollBar* posé gagne, sinon CornerRadius du viewer).
+// Extrait de ComboBoxCustom.cs:4873 le 2026-12-08 — adaptations : verbatim sauf visibilité (molette fermé + focusé, décision 17 : bas = suivant (sans sélection : premier), haut = précédent (sans sélection : rien), borné, Delta 0 = rien).
+// Extrait de ComboBoxCustom.cs:4887 le 2026-12-08 — adaptations : verbatim sauf visibilité (saut des non-sélectionnables, parité SelectItemHelper : marche bornée jusqu'au premier sélectionnable, re-vérification adverse 2026-12-06).
 
 #nullable enable
 

@@ -61,11 +61,11 @@
                                 </Grid>
                             </Border>
                             <local:PresentateurContenuGarde x:Name="PART_ContentPresenter"
+                                              RecognizesAccessKey="True"
                                               Content="{TemplateBinding Content}"
                                               ContentTemplate="{TemplateBinding ContentTemplate}"
                                               ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
                                               ContentStringFormat="{TemplateBinding ContentStringFormat}"
-                                              RecognizesAccessKey="True"
                                               Margin="{Binding BoxSpacing, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource DoubleToLeftMargin}}"
                                               VerticalAlignment="Center"/>
                         </StackPanel>

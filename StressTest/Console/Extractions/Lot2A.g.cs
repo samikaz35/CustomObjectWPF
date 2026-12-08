@@ -1,36 +1,41 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Langues.cs:162 le 2026-12-07 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
-// Extrait de Langues.cs:238 le 2026-12-07 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
-// Extrait de Langues.cs:314 le 2026-12-07 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
-// Extrait de Langues.cs:390 le 2026-12-07 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
-// Extrait de Langues.cs:471 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Langues.cs:489 le 2026-12-07 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
-// Extrait de Langues.cs:499 le 2026-12-07 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
-// Extrait de Securite.cs:47 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:50 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:53 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:56 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:59 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:62 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:70 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:79 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:92 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:179 le 2026-12-07 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
-// Extrait de Securite.cs:111 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:125 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:337 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:353 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:370 le 2026-12-07 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
-// Extrait de Securite.cs:378 le 2026-12-07 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
-// Extrait de Securite.cs:390 le 2026-12-07 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
-// Extrait de Securite.cs:434 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:453 le 2026-12-07 — adaptations : verbatim sauf visibilité.
-// Extrait de Securite.cs:248 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:260 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:271 le 2026-12-07 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
-// Extrait de Securite.cs:290 le 2026-12-07 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
-// Extrait de Securite.cs:325 le 2026-12-07 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
-// Extrait de Securite.cs:334 le 2026-12-07 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
+// Extrait de Langues.cs:162 le 2026-12-08 — adaptations : verbatim sauf visibilité (table FR fusionnée v59).
+// Extrait de Langues.cs:238 le 2026-12-08 — adaptations : verbatim sauf visibilité (table EN fusionnée v59).
+// Extrait de Langues.cs:314 le 2026-12-08 — adaptations : verbatim sauf visibilité (table DE fusionnée v59).
+// Extrait de Langues.cs:390 le 2026-12-08 — adaptations : verbatim sauf visibilité (table ES fusionnée v59).
+// Extrait de Langues.cs:471 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Langues.cs:489 le 2026-12-08 — adaptations : verbatim sauf visibilité (clé absente -> repli du site d'appel).
+// Extrait de Langues.cs:499 le 2026-12-08 — adaptations : verbatim sauf visibilité ; LanguageResolver -> LangueExtrait (même extraction, Langue.g.cs).
+// Extrait de Securite.cs:48 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:51 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:54 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:57 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:60 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:63 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:71 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:80 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:93 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:180 le 2026-12-08 — adaptations : verbatim sauf visibilité (chiffres natifs équipe 3, 2026-12-06).
+// Extrait de Securite.cs:112 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:126 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:364 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:380 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:397 le 2026-12-08 — adaptations : verbatim sauf visibilité (plafond des tailles de layout, re-vérification 2026-12-06).
+// Extrait de Securite.cs:405 le 2026-12-08 — adaptations : verbatim sauf visibilité (re-vérification 2026-12-06).
+// Extrait de Securite.cs:417 le 2026-12-08 — adaptations : verbatim sauf visibilité (plafond de collage plain, re-vérification 2026-12-06).
+// Extrait de Securite.cs:461 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:480 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de Securite.cs:249 le 2026-12-08 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:261 le 2026-12-08 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:272 le 2026-12-08 — adaptations : verbatim sauf visibilité (parité TextSearch, équipe 3).
+// Extrait de Securite.cs:291 le 2026-12-08 — adaptations : verbatim sauf visibilité (sonde DIB sans OverflowException, équipe 3).
+// Extrait de Securite.cs:326 le 2026-12-08 — adaptations : verbatim sauf visibilité (écart popup DIP, équipe 3).
+// Extrait de Securite.cs:335 le 2026-12-08 — adaptations : verbatim sauf visibilité (attendu popup DPI, équipe 3).
+// Extrait de Securite.cs:344 le 2026-12-08 — adaptations : verbatim sauf visibilité (convergence popup DPI-01).
+// Extrait de Securite.cs:355 le 2026-12-08 — adaptations : verbatim sauf visibilité (correction popup bornée DPI-01).
+// Extrait de HelpersInternes.cs:4816 le 2026-12-08 — adaptations : verbatim sauf visibilité (marqueur d'accès canonique, AK-01).
+// Extrait de HelpersInternes.cs:4848 le 2026-12-08 — adaptations : verbatim sauf visibilité (retrait canonique premier marqueur, AK-01).
+// Extrait de HelpersInternes.cs:4835 le 2026-12-08 — adaptations : verbatim sauf visibilité (touche mnemonique canonique, AK-01).
 
 #nullable enable
 
@@ -542,4 +547,41 @@ public static class BornesExtrait
         => ecartPx / (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
     public static double AttenduPopupPx(double positionPx, double ecartDip, double echelle)
         => positionPx + ecartDip * (double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0);
+    public static bool ConvergencePopup(double erreurX, double erreurY)
+        => double.IsFinite(erreurX) && double.IsFinite(erreurY)
+           && Math.Abs(erreurX) < 0.5 && Math.Abs(erreurY) < 0.5;
+    public static double CorrectionPopupDip(double erreurPx, double echelle)
+    {
+        if (!double.IsFinite(erreurPx)) return 0;
+        double e = double.IsFinite(echelle) && echelle > 0 ? echelle : 1.0;
+        double correction = erreurPx / e;
+        if (!double.IsFinite(correction)) return 0;
+        return Math.Clamp(correction, -100000.0, 100000.0);
+    }
+    public static int TrouverMarqueurAcces(string texte)
+    {
+        int debut = 0;
+        while (debut < texte.Length)
+        {
+            int index = texte.IndexOf('_', debut);
+            if (index == -1) return -1;
+            if (index + 1 < texte.Length && texte[index + 1] != '_') return index;
+            debut = index + 2;
+        }
+        return -1;
+    }
+    public static string RetirerMarqueursAcces(string texte)
+    {
+        int index = TrouverMarqueurAcces(texte);
+        if (index >= 0 && index < texte.Length - 1)
+            texte = texte.Remove(index, 1);
+        return texte.Replace("__", "_");
+    }
+    public static string? CleMnemoniqueAcces(string? texte)
+    {
+        if (string.IsNullOrEmpty(texte)) return null;
+        int index = TrouverMarqueurAcces(texte);
+        if (index < 0 || index + 1 >= texte.Length) return null;
+        return char.ToUpperInvariant(texte[index + 1]).ToString();
+    }
 }

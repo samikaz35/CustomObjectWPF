@@ -3788,34 +3788,15 @@ public class ComboBoxCustom : Control
     // « A » ; « __ » est un souligné littéral, sauté ;
     // souligné final ou suivi d'un blanc : aucune touche).
     private static string? CleMnemoniqueDepuisTexte(string? texte)
-    {
-        if (string.IsNullOrEmpty(texte)) return null;
-        for (int i = 0; i < texte.Length; i++)
-        {
-            if (texte[i] != '_') continue;
-            if (i + 1 >= texte.Length) return null;
-            char c = texte[i + 1];
-            if (c == '_') { i++; continue; }
-            if (char.IsWhiteSpace(c) || char.IsControl(c)) return null;
-            return char.ToUpperInvariant(c).ToString();
-        }
-        return null;
-    }
+        => UiaHelper.CleMnemoniqueAcces(texte);
 
     // Texte affiché sans marqueur d'accès (même algorithme
     // qu'AccessText.RemoveAccessKeyMarker : le premier
     // « _ » simple est retiré, « __ » devient « _ »).
     private static string TexteSansMarqueurAcces(string? texte)
-    {
-        if (string.IsNullOrEmpty(texte)) return string.Empty;
-        int index = -1;
-        for (int i = 0; i < texte.Length - 1; i++)
-        {
-            if (texte[i] == '_' && texte[i + 1] != '_') { index = i; break; }
-        }
-        if (index >= 0) texte = texte.Remove(index, 1);
-        return texte.Replace("__", "_");
-    }
+        => string.IsNullOrEmpty(texte)
+            ? string.Empty
+            : UiaHelper.RetirerMarqueursAcces(texte);
 
     /// <summary>
     /// Met à jour le texte du champ : le Placeholder (en gris) si rien
@@ -5978,6 +5959,15 @@ public class ComboBoxCustom : Control
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
+        // Parité ListBoxCustom / ListBoxItem natif (triage
+        // run 97c6278, AK-01) : sans RecognizesAccessKey,
+        // « _Fichier » s'affichait avec son marqueur dans la
+        // liste ; avec, l'AccessText retire le souligné et
+        // Alt+touche sélectionne la ligne (ListBoxItem
+        // natif gère AccessKeyPressed).
+        presenter.SetValue(
+            Controls.ContentPresenter.RecognizesAccessKeyProperty,
+            true);
         presenter.SetBinding(
             Controls.ContentPresenter.ContentProperty,
             new WPF.Data.Binding("Content") { RelativeSource = templatedParent });
@@ -5993,15 +5983,6 @@ public class ComboBoxCustom : Control
         presenter.SetValue(
             Controls.ContentPresenter.VerticalAlignmentProperty,
             VerticalAlignment.Center);
-        // Parité ListBoxCustom / ListBoxItem natif (triage
-        // run 97c6278, AK-01) : sans RecognizesAccessKey,
-        // « _Fichier » s'affichait avec son marqueur dans la
-        // liste ; avec, l'AccessText retire le souligné et
-        // Alt+touche sélectionne la ligne (ListBoxItem
-        // natif gère AccessKeyPressed).
-        presenter.SetValue(
-            Controls.ContentPresenter.RecognizesAccessKeyProperty,
-            true);
 
         itemBorder.AppendChild(presenter);
         itemTemplate.VisualTree = itemBorder;

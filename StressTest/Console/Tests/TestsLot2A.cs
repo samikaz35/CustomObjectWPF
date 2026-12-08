@@ -237,4 +237,40 @@ public static class TestsLot2A
         BornesExtrait.PurgerSiPlein(cache, 10);
         Cadre.VerifierEgal(0, cache.Count, "Au seuil : cache purgé");
     }
+
+    public static void Test_Popup_ConvergenceEtCorrection()
+    {
+        Cadre.Verifier(BornesExtrait.ConvergencePopup(0.0, 0.0), "Erreur nulle : convergé");
+        Cadre.Verifier(BornesExtrait.ConvergencePopup(0.49, -0.49), "Sous 0,5 px : convergé");
+        Cadre.Verifier(!BornesExtrait.ConvergencePopup(0.5, 0.0), "0,5 px pile : pas convergé");
+        Cadre.Verifier(!BornesExtrait.ConvergencePopup(43.34, 0.0), "Résidu DPI-01 : pas convergé");
+        Cadre.Verifier(!BornesExtrait.ConvergencePopup(double.NaN, 0.0), "NaN : pas convergé");
+        Cadre.Verifier(!BornesExtrait.ConvergencePopup(0.0, double.PositiveInfinity), "Infini : pas convergé");
+
+        Cadre.VerifierEgal(43.34, BornesExtrait.CorrectionPopupDip(43.34, 1.0), "Correction échelle 1");
+        Cadre.VerifierEgal(21.67, BornesExtrait.CorrectionPopupDip(43.34, 2.0), "Correction échelle 2");
+        Cadre.VerifierEgal(43.34, BornesExtrait.CorrectionPopupDip(43.34, 0.0), "Échelle 0 : repli 1");
+        Cadre.VerifierEgal(43.34, BornesExtrait.CorrectionPopupDip(43.34, double.NaN), "Échelle NaN : repli 1");
+        Cadre.VerifierEgal(0.0, BornesExtrait.CorrectionPopupDip(double.NaN, 1.0), "Erreur NaN : aucune écriture");
+        Cadre.VerifierEgal(100000.0, BornesExtrait.CorrectionPopupDip(1e9, 1.0), "Correction bornée +100 000");
+        Cadre.VerifierEgal(-100000.0, BornesExtrait.CorrectionPopupDip(-1e9, 1.0), "Correction bornée -100 000");
+    }
+
+    public static void Test_Acces_RetraitEtToucheCanoniques()
+    {
+        Cadre.VerifierEgal("Fichier", BornesExtrait.RetirerMarqueursAcces("_Fichier"), "Premier marqueur retiré");
+        Cadre.VerifierEgal("_Fichier", BornesExtrait.RetirerMarqueursAcces("__Fichier"), "Double souligné littéral");
+        Cadre.VerifierEgal("ab_c", BornesExtrait.RetirerMarqueursAcces("a_b_c"), "Seul le premier marqueur simple part");
+        Cadre.VerifierEgal("Fichier_", BornesExtrait.RetirerMarqueursAcces("Fichier_"), "Souligné final conservé");
+        Cadre.VerifierEgal("_Fichier", BornesExtrait.RetirerMarqueursAcces("___Fichier"), "Triple souligné : littéral + marqueur");
+        Cadre.VerifierEgal("a_bc", BornesExtrait.RetirerMarqueursAcces("a__b_c"), "Littéral puis marqueur simple");
+        Cadre.VerifierEgal("Fichier", BornesExtrait.RetirerMarqueursAcces("Fichier"), "Sans marqueur : inchangé");
+
+        Cadre.VerifierEgal("F", BornesExtrait.CleMnemoniqueAcces("_Fichier"), "Touche F");
+        Cadre.VerifierEgal("U", BornesExtrait.CleMnemoniqueAcces("__x_U"), "Littéral sauté, touche U");
+        Cadre.VerifierEgal(" ", BornesExtrait.CleMnemoniqueAcces("_ texte"), "Blanc après marqueur : touche espace (parité native)");
+        Cadre.Verifier(BornesExtrait.CleMnemoniqueAcces("Fichier_") == null, "Souligné final : aucune touche");
+        Cadre.Verifier(BornesExtrait.CleMnemoniqueAcces("Fichier") == null, "Sans marqueur : aucune touche");
+        Cadre.Verifier(BornesExtrait.CleMnemoniqueAcces(null) == null, "Null : aucune touche");
+    }
 }

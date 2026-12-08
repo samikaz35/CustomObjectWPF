@@ -1980,7 +1980,11 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
             string? nomPose = null;
             try { nomPose = AutomationProperties.GetName(onglet); }
             catch { /* Nom posé illisible : en-tête ci-dessous. */ }
-            if (!string.IsNullOrEmpty(nomPose)) return RetirerMarqueursAcces(nomPose);
+            // Name posé rendu verbatim (parité native,
+            // AK-01) : notre pose interne MettreAJourNomUia
+            // est déjà sans marqueur ; un Name consommateur
+            // « _X » reste « _X » comme la base.
+            if (!string.IsNullOrEmpty(nomPose)) return nomPose;
             object? header = null;
             try { header = onglet.Header; }
             catch { /* En-tête illisible : nom vide ci-dessous. */ }
@@ -1991,7 +1995,7 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
                 string visuel = UiaHelper.TexteVisuelGarde(headerVisuel);
                 if (!string.IsNullOrEmpty(visuel)) return visuel;
             }
-            return ComboBoxCustom.ResoudreTexteAffiche(header, null);
+            return RetirerMarqueursAcces(ComboBoxCustom.ResoudreTexteAffiche(header, null));
         }
         return UiaHelper.NomItemGarde(_controle, Item, _controle.DisplayMemberPath);
     }
@@ -2310,23 +2314,5 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     // version précédente retirait tous les « _ » simples :
     // « a_b_c » devenait « abc » au lieu de « ab_c ».
     internal static string RetirerMarqueursAcces(string texte)
-    {
-        int index = TrouverMarqueurAcces(texte);
-        if (index >= 0 && index < texte.Length - 1)
-            texte = texte.Remove(index, 1);
-        return texte.Replace("__", "_");
-    }
-
-    private static int TrouverMarqueurAcces(string texte)
-    {
-        int debut = 0;
-        while (debut < texte.Length)
-        {
-            int index = texte.IndexOf('_', debut);
-            if (index == -1) return -1;
-            if (index + 1 < texte.Length && texte[index + 1] != '_') return index;
-            debut = index + 2;
-        }
-        return -1;
-    }
+        => UiaHelper.RetirerMarqueursAcces(texte);
 }

@@ -863,9 +863,9 @@ public class ExpanderCustom : ContentControl
         }
         object? header = Header;
         if (header == null) return string.Empty;
-        return header is string texte
-            ? RetirerMarqueursAcces(texte)
-            : ComboBoxCustom.ResoudreTexteAffiche(header, null);
+        return RetirerMarqueursAcces(header is string texte
+            ? texte
+            : ComboBoxCustom.ResoudreTexteAffiche(header, null));
     }
 
     // Nomme le bouton d'en-tête focalisé (audit UIA, équipe
@@ -905,24 +905,7 @@ public class ExpanderCustom : ContentControl
     // marqueur d'accès simple est retiré, puis « __ »
     // devient un « _ » littéral.
     private static string RetirerMarqueursAcces(string texte)
-    {
-        int debut = 0;
-        int index = -1;
-        while (debut < texte.Length)
-        {
-            int candidat = texte.IndexOf('_', debut);
-            if (candidat == -1) break;
-            if (candidat + 1 < texte.Length && texte[candidat + 1] != '_')
-            {
-                index = candidat;
-                break;
-            }
-            debut = candidat + 2;
-        }
-        if (index >= 0 && index < texte.Length - 1)
-            texte = texte.Remove(index, 1);
-        return texte.Replace("__", "_");
-    }
+        => UiaHelper.RetirerMarqueursAcces(texte);
 
 
     // Retrait préventif du sélecteur gardé avant
