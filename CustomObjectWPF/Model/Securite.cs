@@ -732,17 +732,20 @@ internal static class SelectionSelectorGarde
     }
 
     // FUZZ-03 : enveloppe la source consommateur dans
-    // une ListeSure synchronisée — la vue native ne
-    // voit que la ListeSure (Contains/IndexOf gardés).
+    // une ListeSure synchronisée, affichée par une
+    // VueSure (voir ci-dessous) — le natif ne voit que
+    // la VueSure (Contains/IndexOf gardés).
     // Déviation documentée : la valeur effective
-    // d'ItemsSource est la ListeSure (IList notifiant) ;
-    // les mutations de la collection consommateur sont
-    // reflétées (INotifyCollectionChanged, abonnement
-    // faible), les mutations via la ListeSure ne
-    // remontent pas (le consommateur mute sa collection).
+    // d'ItemsSource est la VueSure (vue sur la
+    // ListeSure notifiante) ; les mutations de la
+    // collection consommateur sont reflétées
+    // (INotifyCollectionChanged, abonnement faible),
+    // les mutations via la ListeSure ne remontent pas
+    // (le consommateur mute sa collection).
     private sealed class SourceSure : System.Windows.IWeakEventListener
     {
         internal readonly ListeSure Vue = new(silencieuse: false);
+        internal readonly VueSure VueAffichee;
         internal readonly System.Collections.IEnumerable Source;
         private readonly System.Collections.IEnumerable _source;
 
@@ -751,6 +754,7 @@ internal static class SelectionSelectorGarde
             _source = source;
             Source = source;
             Reconstruire();
+            VueAffichee = new VueSure(Vue);
             if (source is System.Collections.Specialized.INotifyCollectionChanged notifiante)
                 System.Windows.WeakEventManager<System.Collections.Specialized.INotifyCollectionChanged, System.Collections.Specialized.NotifyCollectionChangedEventArgs>
                     .AddHandler(notifiante, nameof(System.Collections.Specialized.INotifyCollectionChanged.CollectionChanged), SurChangement);
@@ -772,24 +776,263 @@ internal static class SelectionSelectorGarde
         }
     }
 
+    // FUZZ-03 it.4 : vue sûre. Le Refresh de
+    // SetCollectionView (OnItemsSourceChanged natif)
+    // ajuste la devise par ListCollectionView.
+    // InternalIndexOf -> List.IndexOf -> Equals
+    // consommateur (pile journal 33, R-04/R-09) AVANT
+    // tout OnItemsChanged : ni la devise avant-premier
+    // (it.3) ni une réparation post-source ne peuvent
+    // intercepter ce chemin, et InternalIndexOf n'est
+    // pas virtuel sur ListCollectionView (CS0506).
+    // VueSure est donc une CollectionView maison sur
+    // la ListeSure : instantané reconstruit sans aucun
+    // Equals/GetHashCode consommateur (filtre et tri
+    // gardés), devise restaurée par POSITION (jamais
+    // par IndexOf d'item : le Refresh natif ne peut
+    // plus lever sur un item hostile), IndexOf/
+    // Contains par identité de référence d'abord puis
+    // Equals gardé élément-d'abord (parité
+    // List.IndexOf, jamais levant). Déviations
+    // documentées : devise par position (un
+    // réordonnancement ne suit pas l'item, parité
+    // native sur retrait : position bornée) ;
+    // groupement non supporté sur cette vue (les vues
+    // consommateur groupées/triées/filtrées passent
+    // par la branche ICollectionView de la coercition,
+    // qui les préserve) ; prédicat de filtre ou
+    // getter de tri qui lève : item exclu / clé nulle
+    // (le natif propage).
+    private sealed class VueSure : CollectionView
+    {
+        private readonly ListeSure _liste;
+        private List<object?> _instantane = new();
+
+        internal VueSure(ListeSure liste) : base(liste)
+        {
+            _liste = liste;
+            ReconstruireInstantane();
+            // Devise initiale cohérente (parité vue par
+            // défaut : premier item, ou avant-premier si
+            // vide) sans aucun IndexOf d'item.
+            try { MoveCurrentToPosition(Count > 0 ? 0 : -1); }
+            catch { /* Le Refresh de SetCollectionView établira la devise. */ }
+        }
+
+        public override bool CanSort => true;
+
+        public override bool CanFilter => true;
+
+        public override int Count => _instantane.Count;
+
+        public override object GetItemAt(int index)
+        {
+            if (index < 0 || index >= _instantane.Count)
+                throw new ArgumentOutOfRangeException(nameof(index));
+            return _instantane[index]!;
+        }
+
+        public override bool Contains(object item) => IndexSure(item) >= 0;
+
+        public override int IndexOf(object item) => IndexSure(item);
+
+        protected override IEnumerator GetEnumerator()
+            => new List<object?>(_instantane).GetEnumerator();
+
+        private int IndexSure(object item)
+        {
+            for (int i = 0; i < _instantane.Count; i++)
+                if (ReferenceEquals(_instantane[i], item)) return i;
+            if (item == null) return -1;
+            for (int i = 0; i < _instantane.Count; i++)
+            {
+                object? candidat = _instantane[i];
+                if (candidat == null) continue;
+                try { if (candidat.Equals(item)) return i; }
+                catch { /* Equals hostile : pas égal, on continue. */ }
+            }
+            return -1;
+        }
+
+        protected override void ProcessCollectionChanged(
+            System.Collections.Specialized.NotifyCollectionChangedEventArgs args)
+            => RefreshOrDefer();
+
+        protected override void RefreshOverride()
+        {
+            int position = CurrentPosition;
+            bool avantPremier = IsCurrentBeforeFirst;
+            bool apresDernier = IsCurrentAfterLast;
+            ReconstruireInstantane();
+            if (Count == 0 || avantPremier)
+                MoveCurrentToPosition(-1);
+            else if (apresDernier)
+                MoveCurrentToPosition(Count);
+            else
+                MoveCurrentToPosition(Math.Clamp(position, 0, Count - 1));
+        }
+
+        private void ReconstruireInstantane()
+        {
+            var items = new List<object?>();
+            try
+            {
+                foreach (object? item in _liste) items.Add(item);
+            }
+            catch { /* Liste illisible : instantané partiel, le Refresh suivant réessaiera. */ }
+
+            Predicate<object>? filtre = null;
+            try { filtre = Filter; }
+            catch { /* Filtre illisible : aucun filtrage. */ }
+            if (filtre != null)
+            {
+                var gardes = new List<object?>(items.Count);
+                foreach (object? item in items)
+                {
+                    bool garde;
+                    try { garde = item != null && filtre(item); }
+                    catch { garde = false; }
+                    if (garde) gardes.Add(item);
+                }
+                items = gardes;
+            }
+
+            SortDescriptionCollection? tris = null;
+            try { tris = SortDescriptions; }
+            catch { /* Tris illisibles : ordre source. */ }
+            if (tris != null && tris.Count > 0)
+                items = Trier(items, tris);
+
+            _instantane = items;
+        }
+
+        // Tri stable gardé : clés par réflexion gardée
+        // (getter qui lève ou propriété absente = clé
+        // nulle), comparaison gardée (CompareTo hostile
+        // = égalité), départage par index d'origine.
+        private static List<object?> Trier(List<object?> items, SortDescriptionCollection tris)
+        {
+            var decores = new List<(object? Item, int Index, object?[] Cles)>(items.Count);
+            for (int i = 0; i < items.Count; i++)
+            {
+                object? item = items[i];
+                var cles = new object?[tris.Count];
+                for (int k = 0; k < tris.Count; k++)
+                {
+                    string? propriete = tris[k].PropertyName;
+                    if (item == null || string.IsNullOrEmpty(propriete))
+                    {
+                        cles[k] = item;
+                        continue;
+                    }
+                    try
+                    {
+                        PropertyInfo? info = item.GetType().GetProperty(propriete);
+                        cles[k] = info?.GetValue(item);
+                    }
+                    catch { cles[k] = null; }
+                }
+                decores.Add((item, i, cles));
+            }
+            decores.Sort((a, b) =>
+            {
+                for (int k = 0; k < tris.Count; k++)
+                {
+                    int cmp;
+                    try { cmp = System.Collections.Comparer.Default.Compare(a.Cles[k], b.Cles[k]); }
+                    catch { cmp = 0; }
+                    if (cmp != 0)
+                        return tris[k].Direction == ListSortDirection.Descending ? -cmp : cmp;
+                }
+                return a.Index.CompareTo(b.Index);
+            });
+            var resultat = new List<object?>(items.Count);
+            foreach ((object? item, _, _) in decores) resultat.Add(item);
+            return resultat;
+        }
+    }
+
+    private static readonly ConditionalWeakTable<Selector, VueSure> VuesSures = new();
+
+    // Vue consommateur (ICollectionView groupée/triée/
+    // filtrée) : préservée telle quelle (groupement et
+    // mise en forme consommateur intacts), devise
+    // neutralisée avant le Refresh de SetCollectionView
+    // si un item hostile y figure. Preuve embarquée :
+    // notre propre Refresh doit réussir ici, avant le
+    // chemin natif ; sinon repli sur l'enveloppement
+    // VueSure (groupement perdu, jamais de throw).
+    private static bool NeutraliserVueConsommateur(ICollectionView vue)
+    {
+        try
+        {
+            bool hostile = false;
+            int compteur = 0;
+            foreach (object? item in vue)
+            {
+                if (TypeHostileSelection(item)) { hostile = true; break; }
+                if (++compteur >= 100000) break;
+            }
+            if (!hostile) return true;
+            if (vue is not CollectionView cv) return false;
+            try
+            {
+                cv.MoveCurrentToPosition(-1);
+                cv.Refresh();
+                return true;
+            }
+            catch { /* Forçage des champs devise ci-dessous. */ }
+            try
+            {
+                typeof(CollectionView).GetField("_currentItem",
+                    BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(cv, null);
+                typeof(CollectionView).GetField("_currentPosition",
+                    BindingFlags.NonPublic | BindingFlags.Instance)?.SetValue(cv, -1);
+                cv.Refresh();
+                return true;
+            }
+            catch { return false; }
+        }
+        catch { return false; }
+    }
+
     private static readonly ConditionalWeakTable<Selector, SourceSure> SourcesSures = new();
 
     private static object? CoerceItemsSource(DependencyObject d, object? baseValue)
     {
         if (d is not Selector s) return baseValue;
-        if (baseValue == null || baseValue is ListeSure) return baseValue;
+        if (baseValue == null || baseValue is VueSure) return baseValue;
+        if (baseValue is ListeSure liste)
+        {
+            // ListeSure interne (suggestions) : même vue
+            // sûre, sans double enveloppement.
+            if (VuesSures.TryGetValue(s, out VueSure? vueExistante)
+                && ReferenceEquals(vueExistante.SourceCollection, liste))
+                return vueExistante;
+            var vue = new VueSure(liste);
+            VuesSures.AddOrUpdate(s, vue);
+            InstallerStockagesSurs(s);
+            return vue;
+        }
+        if (baseValue is ICollectionView vueConsommateur)
+        {
+            if (NeutraliserVueConsommateur(vueConsommateur))
+            {
+                InstallerStockagesSurs(s);
+                return baseValue;
+            }
+            // Repli : enveloppement VueSure ci-dessous.
+        }
         if (baseValue is not System.Collections.IEnumerable source) return baseValue;
         if (SourcesSures.TryGetValue(s, out SourceSure? existante)
             && ReferenceEquals(existante.Source, baseValue))
         {
-            PreparerVueSure(existante.Vue);
-            return existante.Vue;
+            return existante.VueAffichee;
         }
         var sure = new SourceSure(source);
         SourcesSures.AddOrUpdate(s, sure);
         InstallerStockagesSurs(s);
-        PreparerVueSure(sure.Vue);
-        return sure.Vue;
+        return sure.VueAffichee;
     }
 
     // Consomme la fenêtre différée (voir Etat.DiffereActif) :
@@ -832,33 +1075,6 @@ internal static class SelectionSelectorGarde
         catch { /* Fenêtre au mieux : le filet Dispatcher reste. */ }
     }
 
-    // Pré-crée la vue par défaut de la ListeSure et, si
-    // un item hostile y figure, ramène sa devise
-    // avant-premier : le Refresh de SetCollectionView
-    // (OnItemsSourceChanged natif, avant OnItemsChanged)
-    // ajuste la devise par InternalIndexOf sur sa liste
-    // interne plain — Equals hostile lève et la pose
-    // ItemsSource échoue (pile journal 32, R-04/R-09).
-    // Devise null = aucun InternalIndexOf au Refresh ;
-    // la réconciliation gardée pose ensuite la sélection
-    // (et la devise synchronisée le cas échéant).
-    private static void PreparerVueSure(ListeSure vue)
-    {
-        try
-        {
-            bool hostile = false;
-            for (int i = 0; i < vue.Count; i++)
-            {
-                if (TypeHostileSelection(vue[i])) { hostile = true; break; }
-            }
-            if (!hostile) return;
-            System.Windows.Data.CollectionView? vueDefaut =
-                System.Windows.Data.CollectionViewSource.GetDefaultView(vue)
-                    as System.Windows.Data.CollectionView;
-            vueDefaut?.MoveCurrentToPosition(-1);
-        }
-        catch { /* Au mieux : ReparerApresSource rattrapera. */ }
-    }
 
     private static object? CoerceSelectedItem(DependencyObject d, object? baseValue)
     {
@@ -1430,6 +1646,12 @@ internal static class SelectionSelectorGarde
             if (index < 0) return;
             DependencyObject? conteneur = s.ItemContainerGenerator.ContainerFromIndex(index);
             if (conteneur == null) return;
+            // Pose no-op évitée : réécrire IsSelected à la
+            // même valeur depuis LayoutUpdated invalide la
+            // mesure du conteneur et peut entretenir un
+            // cycle layout/rendu (famine Background).
+            try { if (Selector.GetIsSelected(conteneur) == valeur) return; }
+            catch { /* Lecture illisible : poser comme avant. */ }
             try { Selector.SetIsSelected(conteneur, valeur); }
             catch { /* Notify hostile : le stockage reconstruit fait foi. */ }
         }

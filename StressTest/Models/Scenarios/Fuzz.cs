@@ -1470,6 +1470,7 @@ public sealed class FuzzPosesGeneriques : ScenarioBase
             ctx.Zone.Children.Clear();
             ctx.Zone.Children.Add(controle);
             await ctx.PomperAsync();
+            ctx.Etape($"FUZZ-01 : poses {nom}");
             ctx.Progression($"FUZZ-01 : {nom} ({ci + 1}/31)");
 
             var dps = controle.GetType()

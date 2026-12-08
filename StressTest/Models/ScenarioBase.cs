@@ -216,6 +216,66 @@ public sealed class ContexteScenario
         var compteursSources = new Dictionary<FrameworkElement, long>();
         var compteursSourcesRendu = new Dictionary<FrameworkElement, long>();
         long framesRenduEchantillonnees = 0;
+        // Échantillonneur v6 (it.4, Gel FUZZ-01 runs
+        // 31-33) : v5 échantillonnait seulement en fin
+        // de passe (LayoutUpdated) et au rendu — deux
+        // moments où le layout vient de se terminer,
+        // donc où tout est valide si l'invalidateur agit
+        // ENTRE les passes (horloge, binding, BeginInvoke
+        // Normal/DataBind) : « aucune source
+        // échantillonnée » sur toutes les fenêtres.
+        // v6 échantillonne aussi entre les passes, à
+        // priorité Normal et DataBind (postées depuis le
+        // rendu, coalescées), suit les oscillations de
+        // DesiredSize et les SizeChanged par élément, et
+        // re-balaie l'arbre à chaque fenêtre (éléments
+        // créés après l'armement, racines Popup via
+        // PresentationSource.CurrentSources).
+        var compteursNormal = new Dictionary<FrameworkElement, long>();
+        var compteursDataBind = new Dictionary<FrameworkElement, long>();
+        long echantillonsNormal = 0, echantillonsDataBind = 0;
+        var oscillations = new Dictionary<FrameworkElement, (double W, double H, long Changements, long Bascules, int SensW, int SensH)>();
+        var compteursSizeChanged = new Dictionary<FrameworkElement, long>();
+        var abonnesSizeChanged = new HashSet<FrameworkElement>();
+        bool echantillonNormalEnAttente = false, echantillonDataBindEnAttente = false;
+        long framesDepuisEchantillon = 0;
+        void SurSizeChanged(object? sender, SizeChangedEventArgs e)
+        {
+            if (sender is FrameworkElement fe)
+            {
+                compteursSizeChanged.TryGetValue(fe, out long n);
+                compteursSizeChanged[fe] = n + 1;
+            }
+        }
+        void SuivreOscillations()
+        {
+            foreach (FrameworkElement fe in elementsArmes)
+            {
+                double w, h;
+                try { w = fe.DesiredSize.Width; h = fe.DesiredSize.Height; }
+                catch { continue; }
+                if (!oscillations.TryGetValue(fe, out var etat))
+                {
+                    oscillations[fe] = (w, h, 0, 0, 0, 0);
+                    continue;
+                }
+                int sensW = Math.Sign(w - etat.W), sensH = Math.Sign(h - etat.H);
+                long bascules = etat.Bascules
+                    + (sensW != 0 && etat.SensW != 0 && sensW != etat.SensW ? 1 : 0)
+                    + (sensH != 0 && etat.SensH != 0 && sensH != etat.SensH ? 1 : 0);
+                long changements = etat.Changements + (sensW != 0 || sensH != 0 ? 1 : 0);
+                oscillations[fe] = (w, h, changements, bascules,
+                    sensW != 0 ? sensW : etat.SensW, sensH != 0 ? sensH : etat.SensH);
+            }
+        }
+        string InstantaneDP(FrameworkElement fe)
+        {
+            try
+            {
+                return $"{fe.GetType().Name}{(string.IsNullOrEmpty(fe.Name) ? "" : $"({fe.Name})")} Desired={fe.DesiredSize.Width:0.##}x{fe.DesiredSize.Height:0.##} Render={fe.RenderSize.Width:0.##}x{fe.RenderSize.Height:0.##} W={fe.Width:0.##} H={fe.Height:0.##} MinW={fe.MinWidth:0.##} MaxW={fe.MaxWidth:0.##} mesureValide={fe.IsMeasureValid} arrangeValide={fe.IsArrangeValid} ← {ChaineParents(fe)}";
+            }
+            catch { return $"{fe.GetType().Name} (instantané illisible)"; }
+        }
         void CompterSources(List<FrameworkElement> invalides, Dictionary<FrameworkElement, long> compteurs)
         {
             if (invalides.Count == 0) return;
@@ -270,8 +330,13 @@ public sealed class ContexteScenario
                 // à l'échantillon 1/25 (0 source au run 32).
                 framesEchantillonnees++;
                 List<FrameworkElement> invalides = InvalidesVisibles();
-                foreach (FrameworkElement fe in invalides) compteursElements[fe]++;
+                foreach (FrameworkElement fe in invalides)
+                {
+                    compteursElements.TryGetValue(fe, out long n);
+                    compteursElements[fe] = n + 1;
+                }
                 CompterSources(invalides, compteursSources);
+                SuivreOscillations();
             }
         };
         EventHandler surRendu = (_, _) =>
@@ -285,6 +350,36 @@ public sealed class ContexteScenario
             {
                 framesRenduEchantillonnees++;
                 CompterSources(InvalidesVisibles(), compteursSourcesRendu);
+                // v6 : échantillons entre passes à Normal
+                // et DataBind (1 frame sur 4, coalescés) —
+                // un invalideur qui agit entre les passes
+                // y est visible, contrairement aux
+                // échantillons fin-de-passe/rendu.
+                if (++framesDepuisEchantillon >= 4)
+                {
+                    framesDepuisEchantillon = 0;
+                    if (!echantillonNormalEnAttente)
+                    {
+                        echantillonNormalEnAttente = true;
+                        dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            echantillonNormalEnAttente = false;
+                            echantillonsNormal++;
+                            CompterSources(InvalidesVisibles(), compteursNormal);
+                            SuivreOscillations();
+                        }), DispatcherPriority.Normal);
+                    }
+                    if (!echantillonDataBindEnAttente)
+                    {
+                        echantillonDataBindEnAttente = true;
+                        dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            echantillonDataBindEnAttente = false;
+                            echantillonsDataBind++;
+                            CompterSources(InvalidesVisibles(), compteursDataBind);
+                        }), DispatcherPriority.DataBind);
+                    }
+                }
             }
         };
         Window? fenetre = Window.GetWindow(Zone);
@@ -323,10 +418,19 @@ public sealed class ContexteScenario
                 {
                     compteursArmes = true;
                     ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, elementsArmes);
+                    foreach (FrameworkElement fe in elementsArmes)
+                        if (abonnesSizeChanged.Add(fe)) fe.SizeChanged += SurSizeChanged;
                     _journal($"    🔎 échantillon d'invalides par frame armé sur {elementsArmes.Count} élément(s) ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0}, enfants zone : {string.Join(", ", Zone.Children.OfType<FrameworkElement>().Select(e => e.GetType().Name))}");
                 }
                 else
                 {
+                    // v6 : re-balayage par fenêtre — les
+                    // éléments créés après l'armement
+                    // (conteneurs réalisés pendant le cycle,
+                    // racines Popup) entrent dans l'échantillon.
+                    ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, elementsArmes);
+                    foreach (FrameworkElement fe in elementsArmes)
+                        if (abonnesSizeChanged.Add(fe)) fe.SizeChanged += SurSizeChanged;
                     // Discriminant v4 (run 20) : aucune
                     // oscillation DesiredSize/SizeChanged
                     // (top +1 = scrollbar du journal qui
@@ -348,9 +452,33 @@ public sealed class ContexteScenario
                     var sourcesRendu = compteursSourcesRendu.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 invalideurs au rendu ({framesRenduEchantillonnees} frames, top 8) : {(compteursSourcesRendu.Count == 0 ? "aucune source au rendu" : string.Join(" ; ", sourcesRendu))}");
+                    var sourcesNormal = compteursNormal.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 invalideurs entre passes Normal ({echantillonsNormal} échantillons, top 8) : {(compteursNormal.Count == 0 ? "aucune source entre passes Normal" : string.Join(" ; ", sourcesNormal))}");
+                    if (compteursNormal.Count > 0)
+                        _journal($"    🔎 instantané DP première source Normal : {InstantaneDP(compteursNormal.OrderByDescending(kv => kv.Value).First().Key)}");
+                    var sourcesDataBind = compteursDataBind.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 invalideurs entre passes DataBind ({echantillonsDataBind} échantillons, top 8) : {(compteursDataBind.Count == 0 ? "aucune source entre passes DataBind" : string.Join(" ; ", sourcesDataBind))}");
+                    var oscTop = oscillations.Where(kv => kv.Value.Changements > 0).OrderByDescending(kv => kv.Value.Bascules).ThenByDescending(kv => kv.Value.Changements).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} Desired {kv.Value.W:0.##}x{kv.Value.H:0.##} changements ×{kv.Value.Changements} bascules ×{kv.Value.Bascules} ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 oscillations DesiredSize (top 8) : {(oscillations.Any(kv => kv.Value.Changements > 0) ? string.Join(" ; ", oscTop) : "aucune oscillation DesiredSize")}");
+                    var scTop = compteursSizeChanged.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} SizeChanged ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 SizeChanged par élément (top 8) : {(compteursSizeChanged.Count == 0 ? "aucun SizeChanged" : string.Join(" ; ", scTop))}");
                     foreach (var cle in compteursElements.Keys.ToList()) compteursElements[cle] = 0;
                     compteursSources.Clear();
                     compteursSourcesRendu.Clear();
+                    compteursNormal.Clear();
+                    compteursDataBind.Clear();
+                    compteursSizeChanged.Clear();
+                    foreach (var cle in oscillations.Keys.ToList())
+                    {
+                        var etat = oscillations[cle];
+                        oscillations[cle] = (etat.W, etat.H, 0, 0, etat.SensW, etat.SensH);
+                    }
+                    echantillonsNormal = 0;
+                    echantillonsDataBind = 0;
                     framesEchantillonnees = 0;
                     framesRenduEchantillonnees = 0;
                 }
@@ -361,6 +489,7 @@ public sealed class ContexteScenario
             Zone.LayoutUpdated -= surLayout;
             if (fenetre != null) fenetre.LayoutUpdated -= surLayout;
             System.Windows.Media.CompositionTarget.Rendering -= surRendu;
+            foreach (FrameworkElement fe in abonnesSizeChanged) fe.SizeChanged -= SurSizeChanged;
             // Aucun abonnement par élément en v4 : le
             // handler Rendering global est retiré ci-dessus.
         }
@@ -378,6 +507,20 @@ public sealed class ContexteScenario
         {
             var pile = new Stack<DependencyObject>();
             pile.Push(racine);
+            // v6 : racines des fenêtres Popup (HwndSource
+            // séparées, hors arbre de la fenêtre) — un
+            // moteur de cycle dans un popup orphelin
+            // échappait à l'échantillon v5.
+            try
+            {
+                foreach (PresentationSource source in PresentationSource.CurrentSources)
+                {
+                    if (source.RootVisual is DependencyObject racinePopup
+                        && !ReferenceEquals(racinePopup, racine))
+                        pile.Push(racinePopup);
+                }
+            }
+            catch { /* Racines popup au mieux. */ }
             while (pile.Count > 0 && elements.Count < 1200)
             {
                 DependencyObject courant = pile.Pop();
