@@ -156,8 +156,14 @@
                                     <ColumnDefinition Width="*"/>
                                     <ColumnDefinition Width="Auto"/>
                                 </Grid.ColumnDefinitions>
-                                <!-- Texte affiché : posé en code (RefreshDisplayText). -->
-                                <TextBlock x:Name="PART_DisplayText" Grid.Column="0" VerticalAlignment="Center"
+                                <!-- Texte affiché : posé en code (RefreshDisplayText).
+                                     AccessText (AK-01, journal 68) : comme la boîte
+                                     de sélection native, le marqueur de l'élément
+                                     choisi enregistre son mnemonic et Alt+touche
+                                     focalise le champ (handler AccessKeyPressed du
+                                     ComboBox de base). L'enregistrement manuel
+                                     (AccessKeyManager.Register) ne tenait pas. -->
+                                <AccessText x:Name="PART_DisplayText" Grid.Column="0" VerticalAlignment="Center"
                                            Foreground="{TemplateBinding Foreground}"/>
                                 <TextBlock Grid.Column="1" Text="▼" FontSize="10" VerticalAlignment="Center"
                                            Margin="6,0,2,0" Foreground="{TemplateBinding Foreground}"/>

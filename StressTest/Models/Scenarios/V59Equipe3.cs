@@ -649,6 +649,13 @@ public sealed class Ak01AccessKeys : ScenarioBase
         // Champ ComboBox fermé : Alt+D (élément choisi
         // « _Delta ») focalise le champ, liste toujours
         // fermée, sélection inchangée.
+        // DIAG journal 68 (journal-seulement) : état
+        // d'enregistrement de la touche D avant activation.
+        try
+        {
+            ctx.Journal($"DIAG-AK01-D : enregistreeD={AccessKeyManager.IsKeyRegistered(source, "D")} comboCharge={combo.IsLoaded} index={combo.SelectedIndex} focus={Keyboard.FocusedElement?.GetType().Name ?? "null"}");
+        }
+        catch (Exception exD) { ctx.Journal($"DIAG-AK01-D illisible : {exD.GetType().Name}"); }
         Activer("D");
         ctx.Verifier(combo.IsKeyboardFocused && !combo.IsDropDownOpen && combo.SelectedIndex == 1,
             $"AK-01 ComboBox : Alt+D focus={combo.IsKeyboardFocused}, ouverte={combo.IsDropDownOpen}, index={combo.SelectedIndex} (attendu focus vrai, fermée, 1)");

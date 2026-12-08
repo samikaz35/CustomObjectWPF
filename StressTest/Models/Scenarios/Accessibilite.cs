@@ -1792,6 +1792,20 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             var champDiag = typeof(ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.PresentateurContenuGarde")
                 ?.GetField("DiagDernierInvariant", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
             ctx.Journal($"DIAG-UIA11 invariant : {champDiag?.GetValue(null) ?? "aucun"}");
+        // DIAG journal 68 (journal-seulement) : compteurs
+        // ChooseTemplate/OnPreApplyTemplate du présentateur
+        // gardé — le DefaultTemplate a construit malgré
+        // l'override au journal 68, nommer le chemin.
+        try
+        {
+            var typePresentateur = typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
+                .GetType("CustomObjectWPF.Model.PresentateurContenuGarde");
+            object? LireChamp(string nom) => typePresentateur?
+                .GetField(nom, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                ?.GetValue(null);
+            ctx.Journal($"DIAG-UIA11 choix : total={LireChamp("DiagChoixTotal")} baseDefaut={LireChamp("DiagChoixBaseDefaut")} substitue={LireChamp("DiagChoixSubstitue")} preApplyDefaut={LireChamp("DiagPreApplyDefaut")} dernier=[{LireChamp("DiagDernierChoix")}]");
+        }
+        catch (Exception exChoix) { ctx.Journal($"DIAG-UIA11 choix illisible : {exChoix.GetType().Name}"); }
         }
         catch (Exception ex) { ctx.Journal($"DIAG-UIA11 illisible: {ex.GetType().Name}"); }
         listeStockage.SelectedIndex = 35;
@@ -1967,6 +1981,18 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             "ListBox groupée hostile : GroupDescriptions absent (filet groupement invalide)");
         AutomationPeer peerGroupe = UiaAide.PeerDe(listeGroupee);
         List<AutomationPeer> enfantsGroupes = peerGroupe.GetChildren();
+        // DIAG journal 68 (journal-seulement) : état de la
+        // branche groupement du peer (base/exception).
+        try
+        {
+            var typePeer = typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
+                .GetType("CustomObjectWPF.Model.ListBoxAutomationPeerCustom");
+            object? etatGroupe = typePeer?
+                .GetField("DiagGroupeEnfants", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                ?.GetValue(null);
+            ctx.Journal($"DIAG-UIA11-G : enfants={enfantsGroupes.Count} etat=[{etatGroupe}] conteneurs={listeGroupee.ItemContainerGenerator.Status}");
+        }
+        catch (Exception exG) { ctx.Journal($"DIAG-UIA11-G illisible : {exG.GetType().Name}"); }
         ctx.Verifier(enfantsGroupes.Count >= 2,
             $"ListBox groupée hostile : GetChildren rend {enfantsGroupes.Count} enfant(s), attendu les peers de groupe (repli vide = trou)");
         AutomationPeer? peerBetaGroupe = null;

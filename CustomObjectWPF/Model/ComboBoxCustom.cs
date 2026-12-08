@@ -1275,8 +1275,6 @@ public class ComboBoxCustom : Control
     // contrôle est chargé — le champ est un TextBlock dans
     // un Button (un AccessText y ouvrirait la liste au
     // lieu de focaliser, parité ComboBox natif rompue).
-    private string? _cleMnemoniqueChamp;
-    private bool _mnemoniqueChampActif;
     private Controls.TextBox? _editBox;
     private Controls.TextBlock? _editWatermark;
     private bool _isUpdatingEditBox;
@@ -1462,8 +1460,9 @@ public class ComboBoxCustom : Control
         // (la collection a pu changer hors arbre).
         Loaded += OnLoadedReabonnerCollection;
         Unloaded += OnUnloadedDesabonnerCollection;
-        Loaded += OnLoadedMnemoniqueChamp;
-        Unloaded += OnUnloadedMnemoniqueChamp;
+        // Mnemonic du champ : porté par l'AccessText
+        // d'affichage (AK-01, journal 68), plus
+        // d'enregistrement manuel.
 
         // Molette fermé + focusé (nouveau v59, décision 17) :
         // handler bulle avec handledEventsToo = true, même patron
@@ -3730,49 +3729,6 @@ public class ComboBoxCustom : Control
     // hors arbre, la portée PresentationSource filtre de
     // toute façon, le désenregistrement au Unloaded garde
     // la table propre.
-    private void OnLoadedMnemoniqueChamp(object sender, RoutedEventArgs e)
-        => MajMnemoniqueChamp();
-
-    private void OnUnloadedMnemoniqueChamp(object sender, RoutedEventArgs e)
-        => DesenregistrerMnemoniqueChamp();
-
-    private void MajMnemoniqueChamp(string? texteAffiche = null)
-    {
-        string? nouvelle = !IsEditable && SelectedItem != null
-            ? CleMnemoniqueDepuisTexte(texteAffiche ?? GetDisplayText(SelectedItem))
-            : null;
-        if (!string.Equals(nouvelle, _cleMnemoniqueChamp, StringComparison.Ordinal))
-        {
-            DesenregistrerMnemoniqueChamp();
-            _cleMnemoniqueChamp = nouvelle;
-        }
-        if (_cleMnemoniqueChamp != null && IsLoaded && !_mnemoniqueChampActif)
-        {
-            try
-            {
-                AccessKeyManager.Register(_cleMnemoniqueChamp, this);
-                _mnemoniqueChampActif = true;
-            }
-            catch
-            {
-                // Enregistrement refusé : le champ reste
-                // utilisable au clavier, seul le mnemonic
-                // manque — jamais d'exception dans un
-                // rafraîchissement d'affichage.
-            }
-        }
-    }
-
-    private void DesenregistrerMnemoniqueChamp()
-    {
-        if (_mnemoniqueChampActif && _cleMnemoniqueChamp != null)
-        {
-            try { AccessKeyManager.Unregister(_cleMnemoniqueChamp, this); }
-            catch { /* désenregistrement hostile ignoré */ }
-        }
-        _mnemoniqueChampActif = false;
-    }
-
     /// <inheritdoc/>
     protected override void OnAccessKey(AccessKeyEventArgs e)
     {
@@ -3805,19 +3761,31 @@ public class ComboBoxCustom : Control
     private void RefreshDisplayText()
     {
         string? texteChoisi = SelectedItem == null ? null : GetDisplayText(SelectedItem);
-        MajMnemoniqueChamp(texteChoisi);
         if (_displayText == null) return;
         if (SelectedItem == null)
         {
-            _displayText.Text = Placeholder;
+            // Placeholder : marqueurs échappés (« _ » ->
+            // « __ ») pour que l'AccessText n'enregistre
+            // aucun mnemonic de placeholder (affichage
+            // identique).
+            _displayText.Text = (Placeholder ?? string.Empty).Replace("_", "__");
             _displayText.Foreground = PlaceholderColor;
+        }
+        else if (IsEditable)
+        {
+            // Mode éditable : le champ de frappe porte le
+            // focus, aucun mnemonic de sélection (parité
+            // native : la boîte de sélection est masquée).
+            _displayText.Text = TexteSansMarqueurAcces(texteChoisi);
+            _displayText.Foreground = Foreground;
         }
         else
         {
-            // Affichage sans marqueur (AK-01) : le champ
-            // montre « Alpha » pour l'item « _Alpha », comme
-            // la boîte de sélection native (AccessText).
-            _displayText.Text = TexteSansMarqueurAcces(texteChoisi);
+            // Marqueur conservé (AK-01, journal 68) :
+            // l'AccessText affiche « Alpha » pour l'item
+            // « _Alpha » et enregistre la touche, comme la
+            // boîte de sélection native.
+            _displayText.Text = texteChoisi ?? string.Empty;
             _displayText.Foreground = Foreground;
         }
         // En mode éditable, le champ de frappe suit la sélection — sauf

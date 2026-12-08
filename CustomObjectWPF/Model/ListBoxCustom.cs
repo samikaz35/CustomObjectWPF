@@ -2814,6 +2814,11 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
     }
 
+    // Journal-seulement (journal 68) : dernier état de
+    // la branche groupement de GetChildrenCore, lu par
+    // réflexion par les scénarios (DIAG-UIA11-G).
+    internal static string DiagGroupeEnfants = "aucun";
+
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
@@ -2846,12 +2851,23 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         }
         try
         {
+            List<AutomationPeer> baseEnfants = base.GetChildrenCore();
+            DiagGroupeEnfants = "base=" + baseEnfants.Count
+                + " generateur=" + Controle.ItemContainerGenerator.Status
+                + " groupesVue=" + (Controle.Items.Groups?.Count.ToString() ?? "null");
             return UiaHelper.ReneutraliserEnfants(
                 UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Controle,
-                    base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item))),
+                    baseEnfants, item => FindOrCreateItemAutomationPeer(item))),
                 this, ProviderFromPeer);
         }
-        catch { return new List<AutomationPeer>(); }
+        catch (Exception ex)
+        {
+            // Journal 68 : 0 enfant sans nom — enregistrer
+            // la cause (journal-seulement, DIAG-UIA11-G)
+            // au lieu de l'avaler.
+            DiagGroupeEnfants = "exception=" + ex.GetType().Name;
+            return new List<AutomationPeer>();
+        }
     }
 
     /// <inheritdoc/>
@@ -4858,6 +4874,34 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        // Ceinture (journal 68) : OnPreApplyTemplate
+        // n'est pas virtuel (interne au cadre, CS0115) —
+        // le dernier point avant BuildVisualTree est le
+        // changement de Template lui-même : EnsureTemplate
+        // pose Template (déclenche ce callback) AVANT
+        // ApplyTemplateContent dans le même ApplyTemplate
+        // (sources WPF). Si la valeur posée est le
+        // DefaultTemplate natif — choix contourné, cycle
+        // « current », binding tardif — elle est remplacée
+        // ici par le repli gardé, avant toute construction.
+        // TemplateProperty est interne au cadre : la
+        // propriété est reconnue par son nom, et la pose
+        // passe par e.Property lui-même.
+        if (e.Property.Name == "Template"
+            && e.NewValue is DataTemplate nouveauTemplate
+            && EstTemplateDefautNatif(nouveauTemplate)
+            && !_ceintureTemplateEnCours)
+        {
+            DiagPreApplyDefaut++;
+            _ceintureTemplateEnCours = true;
+            try
+            {
+                SetCurrentValue(e.Property,
+                    ChoisirRepliTemplate(pariteDefautNatif: SelecteurConsommateurPresent()));
+            }
+            catch { /* Jamais d'exception dans un callback DP. */ }
+            finally { _ceintureTemplateEnCours = false; }
+        }
         FreezableHelper.TransfertHeriteSurChangement(this, e);
         if (e.Property == ContentProperty
             || e.Property == ContentTemplateProperty
@@ -5028,9 +5072,23 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     // contenu non visuel, remplacés par le template
     // texte gardé. Un sélecteur qui lève replie aussi
     // (aucun throw ne doit sortir de Measure).
+    // Compteurs journal-seulement (journal 68 : le
+    // DefaultTemplate a encore construit malgré
+    // l'override — nommer le chemin : choix jamais
+    // appelé, base non-défaut, ou Template posé hors
+    // choix). Lus par réflexion par les scénarios
+    // (DIAG-UIA11), jamais par le produit.
+    internal static int DiagChoixTotal;
+    internal static int DiagChoixBaseDefaut;
+    internal static int DiagChoixSubstitue;
+    internal static int DiagPreApplyDefaut;
+    internal static string DiagDernierChoix = "aucun";
+    private bool _ceintureTemplateEnCours;
+
     /// <inheritdoc/>
     protected override DataTemplate ChooseTemplate()
     {
+        DiagChoixTotal++;
         DataTemplate? choisi;
         try
         {
@@ -5038,13 +5096,37 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         }
         catch
         {
+            DiagChoixSubstitue++;
+            DiagDernierChoix = "selecteur-leve";
             return ChoisirRepliTemplate();
         }
+        DiagDernierChoix = "base=" + (choisi?.GetType().Name ?? "null")
+            + " selecteur=" + (ContentTemplateSelector?.GetType().Name ?? "null")
+            + " contenu=" + (Content?.GetType().Name ?? "null");
         if (Content == null || Content is FrameworkElement || Content is FrameworkContentElement)
             return choisi!;
         if (choisi == null || EstTemplateDefautNatif(choisi))
-            return ChoisirRepliTemplate();
+        {
+            if (choisi != null) DiagChoixBaseDefaut++;
+            DiagChoixSubstitue++;
+            return ChoisirRepliTemplate(pariteDefautNatif: SelecteurConsommateurPresent());
+        }
         return choisi;
+    }
+
+    // Un sélecteur consommateur est-il en place (ni le
+    // gardé, ni le DisplayMember natif) ? Son null
+    // retombe nativement sur le DefaultTemplate :
+    // ToString SANS DisplayMemberPath ni
+    // ItemStringFormat (VAL-60, journal 68 : le repli
+    // formaté rendait « Juliett ! » là où le natif
+    // rend « Juliett »).
+    private bool SelecteurConsommateurPresent()
+    {
+        DataTemplateSelector? selecteur = ContentTemplateSelector;
+        return selecteur != null
+            && selecteur is not SelecteurTexteAfficheGarde
+            && !TexteAfficheGarde.EstSelecteurNatif(selecteur);
     }
 
     private static bool EstTemplateDefautNatif(DataTemplate template)
@@ -5183,8 +5265,17 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     // EnsureTemplate pose Template lui-même, et
     // l'arrivée ultérieure d'un sélecteur re-choisit par
     // le canal natif _templateIsCurrent).
-    private DataTemplate ChoisirRepliTemplate()
+    private DataTemplate ChoisirRepliTemplate(bool pariteDefautNatif = false)
     {
+        // Parité DefaultTemplate (VAL-60, journal 68) :
+        // le sélecteur consommateur a rendu null, le
+        // cadre retomberait sur son expansion ToString
+        // nue — ni DisplayMemberPath ni ItemStringFormat
+        // ne s'y appliquent. Le repli contenu (chemin
+        // null) rend le même texte, gardé, avec
+        // AccessText si marqueur (DoDefaultExpansion
+        // crée aussi un AccessText quand
+        // RecognizesAccessKey).
         bool item = false;
         try
         {
@@ -5194,6 +5285,7 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                     && ItemsControl.ItemsControlFromItemContainer(parent) != null);
         }
         catch { /* Détection au mieux : repli contenu. */ }
+        if (pariteDefautNatif) item = false;
         bool acces = false;
         try
         {
