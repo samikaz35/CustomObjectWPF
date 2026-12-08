@@ -262,6 +262,93 @@ public sealed class ContexteScenario
         // PresentationSource.CurrentSources).
         var compteursNormal = new Dictionary<FrameworkElement, long>();
         var compteursDataBind = new Dictionary<FrameworkElement, long>();
+        // Échantillonneur v9 (gels famine, journal 37) : les
+        // sources v8 sont noyées sous les feuilles Collapsed
+        // (badges masqués, mesure jamais valide, aucun rôle
+        // moteur). Le moteur invalide entre les frames et
+        // est re-mesuré dans la frame : invisible aux
+        // échantillons fin-de-passe/rendu/Normal/DataBind.
+        // v9 sonde les files LayoutManager à priorité
+        // Render (postée depuis le rendu, elle roule avant
+        // l'opération de layout de la frame suivante) :
+        // les résidents des files mesure/arrange à cet
+        // instant sont les éléments invalidés par le tick
+        // (horloge, timer, binding) — le moteur est nommé,
+        // pas ses ancêtres. Journal seulement.
+        var compteursFilesMesure = new Dictionary<FrameworkElement, long>();
+        var compteursFilesArrange = new Dictionary<FrameworkElement, long>();
+        long sondesFiles = 0;
+        bool sondeFilesEnAttente = false;
+        static IEnumerable<FrameworkElement> ResidentsFile(object? file)
+        {
+            var resultats = new List<FrameworkElement>();
+            if (file == null) return resultats;
+            var typeFile = file.GetType();
+            var flags = System.Reflection.BindingFlags.NonPublic
+                | System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.Instance;
+            object? ElementDe(object? entree)
+            {
+                if (entree == null) return null;
+                var t = entree.GetType();
+                return t.GetProperty("Element", flags)?.GetValue(entree)
+                    ?? t.GetField("Element", flags)?.GetValue(entree)
+                    ?? t.GetField("_element", flags)?.GetValue(entree);
+            }
+            try
+            {
+                if (typeFile.GetField("_items", flags)?.GetValue(file) is System.Collections.IEnumerable items)
+                {
+                    foreach (object? entree in items)
+                        if (ElementDe(entree) is FrameworkElement fe) resultats.Add(fe);
+                    return resultats;
+                }
+                object? noeud = typeFile.GetField("_head", flags)?.GetValue(file);
+                int garde = 0;
+                while (noeud != null && garde++ < 10000)
+                {
+                    if (ElementDe(noeud) is FrameworkElement fe) resultats.Add(fe);
+                    noeud = noeud.GetType().GetField("Next", flags)?.GetValue(noeud)
+                        ?? noeud.GetType().GetProperty("Next", flags)?.GetValue(noeud);
+                }
+                if (resultats.Count > 0) return resultats;
+                if (file is System.Collections.IEnumerable enumerable)
+                {
+                    foreach (object? entree in enumerable)
+                        if (ElementDe(entree) is FrameworkElement fe) resultats.Add(fe);
+                }
+            }
+            catch { /* Sonde au mieux : journal seulement. */ }
+            return resultats;
+        }
+        void SonderFilesLayout()
+        {
+            try
+            {
+                var typeLM = typeof(System.Windows.Media.Visual).Assembly
+                    .GetType("System.Windows.Media.LayoutManager");
+                var methodeFrom = typeLM?.GetMethod("From",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                object? lm = methodeFrom?.Invoke(null, new object[] { dispatcher });
+                if (lm == null || typeLM == null) return;
+                var flags = System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Instance;
+                sondesFiles++;
+                foreach (FrameworkElement fe in ResidentsFile(
+                    typeLM.GetField("_measureQueue", flags)?.GetValue(lm)))
+                {
+                    compteursFilesMesure.TryGetValue(fe, out long n);
+                    compteursFilesMesure[fe] = n + 1;
+                }
+                foreach (FrameworkElement fe in ResidentsFile(
+                    typeLM.GetField("_arrangeQueue", flags)?.GetValue(lm)))
+                {
+                    compteursFilesArrange.TryGetValue(fe, out long n);
+                    compteursFilesArrange[fe] = n + 1;
+                }
+            }
+            catch { /* Sonde au mieux. */ }
+        }
         long echantillonsNormal = 0, echantillonsDataBind = 0;
         var oscillations = new Dictionary<FrameworkElement, (double W, double H, long Changements, long Bascules, int SensW, int SensH)>();
         var compteursSizeChanged = new Dictionary<FrameworkElement, long>();
@@ -423,6 +510,20 @@ public sealed class ContexteScenario
                             CompterSources(InvalidesVisibles(), compteursDataBind);
                         }), DispatcherPriority.DataBind);
                     }
+                    // v9 : sonde des files LayoutManager à
+                    // Render — roule avant l'opération de
+                    // layout de la frame suivante, donc voit
+                    // les éléments invalidés par le tick.
+                    if (!sondeFilesEnAttente)
+                    {
+                        sondeFilesEnAttente = true;
+                        dispatcher.BeginInvoke(new Action(() =>
+                        {
+                            sondeFilesEnAttente = false;
+                            if (pompeTerminee) return;
+                            SonderFilesLayout();
+                        }), DispatcherPriority.Render);
+                    }
                 }
             }
         };
@@ -515,6 +616,12 @@ public sealed class ContexteScenario
                     var sourcesDataBind = compteursDataBind.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 invalideurs entre passes DataBind ({echantillonsDataBind} échantillons, top 8) : {(compteursDataBind.Count == 0 ? "aucune source entre passes DataBind" : string.Join(" ; ", sourcesDataBind))}");
+                    var filesM = compteursFilesMesure.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-mesure ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 résidents file mesure au rendu ({sondesFiles} sondes, top 8) : {(compteursFilesMesure.Count == 0 ? "file mesure vide au rendu" : string.Join(" ; ", filesM))}");
+                    var filesA = compteursFilesArrange.OrderByDescending(kv => kv.Value).Take(8)
+                        .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-arrange ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
+                    _journal($"    🔎 résidents file arrange au rendu ({sondesFiles} sondes, top 8) : {(compteursFilesArrange.Count == 0 ? "file arrange vide au rendu" : string.Join(" ; ", filesA))}");
                     var oscTop = oscillations.Where(kv => kv.Value.Changements > 0).OrderByDescending(kv => kv.Value.Bascules).ThenByDescending(kv => kv.Value.Changements).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} Desired {kv.Value.W:0.##}x{kv.Value.H:0.##} changements ×{kv.Value.Changements} bascules ×{kv.Value.Bascules} ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 oscillations DesiredSize (top 8) : {(oscillations.Any(kv => kv.Value.Changements > 0) ? string.Join(" ; ", oscTop) : "aucune oscillation DesiredSize")}");
@@ -526,6 +633,9 @@ public sealed class ContexteScenario
                     compteursSourcesRendu.Clear();
                     compteursNormal.Clear();
                     compteursDataBind.Clear();
+                    compteursFilesMesure.Clear();
+                    compteursFilesArrange.Clear();
+                    sondesFiles = 0;
                     compteursSizeChanged.Clear();
                     foreach (var cle in oscillations.Keys.ToList())
                     {
@@ -557,6 +667,8 @@ public sealed class ContexteScenario
             compteursSourcesRendu.Clear();
             compteursNormal.Clear();
             compteursDataBind.Clear();
+            compteursFilesMesure.Clear();
+            compteursFilesArrange.Clear();
             oscillations.Clear();
             compteursSizeChanged.Clear();
             abonnesSizeChanged.Clear();
