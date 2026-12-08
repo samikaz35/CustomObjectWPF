@@ -2193,8 +2193,22 @@ internal static class FreezableHelper
             ? dp.GetMetadata(type.BaseType)
             : dp.GetMetadata(dp.OwnerType);
         CoerceValueCallback? existante = actuel.CoerceValueCallback;
-        CoerceValueCallback composee =
-            (d, v) => RefusSur(dp, coercion(d, existante != null ? existante(d, v) : v), d);
+        // ItemsSource (it.5, cause R-04/R-09 prouvée
+        // par décompilation DependencyProperty.
+        // ProcessOverrideMetadata) : OverrideMetadata
+        // lève TypeMetadataAlreadyRegistered après
+        // l'AddOwner ci-dessous, donc le Remplacer de
+        // SelectionSelectorGarde ne pouvait jamais
+        // installer CoerceItemsSource sur
+        // ListBoxCustom/TabControlCustom (catch
+        // silencieux) — le natif gardait son
+        // ListCollectionView et son IndexOf hostile.
+        // La composition se fait donc ici, au premier
+        // enregistrement : transfert CoercerContenu
+        // d'abord, enveloppement VueSure ensuite.
+        CoerceValueCallback composee = dp == Controls.ItemsControl.ItemsSourceProperty
+            ? (d, v) => RefusSur(dp, SelectionSelectorGarde.CoerceItemsSource(d, coercion(d, existante != null ? existante(d, v) : v)), d)
+            : (d, v) => RefusSur(dp, coercion(d, existante != null ? existante(d, v) : v), d);
         // PropertyChangedCallback null (itération 7a) :
         // le filet PC composé de l'itération 5 est
         // retiré — A/B propre runs 7/8/9 (sans = 0 GEL,

@@ -187,6 +187,18 @@ public sealed class ContexteScenario
     /// progression) : Render/Normal terminées +
     /// Background en attente = famine Background nommée.
     /// </summary>
+    // Échantillonneur v7 (it.5, Gel FUZZ-01 journal 34) :
+    // le moteur de famine vivait dans le sous-arbre
+    // détaché du contrôle retiré (AutoCompleteBoxCustom
+    // ci=0) — invisible pour v6 : armement seulement à
+    // la famine (arbre fenêtre sans le contrôle retiré)
+    // et filtre IsVisible (faux hors arbre). v7 arme
+    // dès le début de chaque pompe, retient les
+    // éléments armés d'une pompe à l'autre (ensemble
+    // persistant du scénario), et échantillonne sans
+    // filtre IsVisible (les détachés sont marqués).
+    private readonly HashSet<FrameworkElement> _elementsArmesPersistants = new();
+
     public async Task PomperAsync()
     {
         Dispatcher dispatcher = Zone.Dispatcher;
@@ -203,7 +215,8 @@ public sealed class ContexteScenario
         bool compteursArmes = false;
         long framesEchantillonnees = 0;
         var compteursElements = new Dictionary<FrameworkElement, long>();
-        var elementsArmes = new List<FrameworkElement>();
+        var elementsArmes = new List<FrameworkElement>(_elementsArmesPersistants);
+        foreach (FrameworkElement fe in elementsArmes) compteursElements[fe] = 0;
         // Premier invalideur (lot FUZZ-03 it.2, Gel
         // FUZZ-01 run 31) : à chaque passe échantillonnée,
         // les invalides visibles dont aucun descendant
@@ -303,9 +316,16 @@ public sealed class ContexteScenario
             var invalides = new List<FrameworkElement>();
             foreach (FrameworkElement fe in elementsArmes)
             {
-                if (fe.Visibility == Visibility.Visible && fe.IsVisible
-                    && (!fe.IsMeasureValid || !fe.IsArrangeValid))
-                    invalides.Add(fe);
+                // v7 : aucun filtre IsVisible/Visibility —
+                // un sous-arbre détaché peut boucler le
+                // layout du Dispatcher (file LayoutManager
+                // par Dispatcher) tout en étant invisible.
+                try
+                {
+                    if (!fe.IsMeasureValid || !fe.IsArrangeValid)
+                        invalides.Add(fe);
+                }
+                catch { /* élément illisible : ignoré */ }
             }
             return invalides;
         }
@@ -386,6 +406,14 @@ public sealed class ContexteScenario
         Zone.LayoutUpdated += surLayout;
         if (fenetre != null) fenetre.LayoutUpdated += surLayout;
         System.Windows.Media.CompositionTarget.Rendering += surRendu;
+        // v7 : armement immédiat (le contrôle de la pompe
+        // est encore dans l'arbre ou vient d'en sortir ;
+        // l'ensemble persistant retient son sous-arbre).
+        compteursArmes = true;
+        ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, elementsArmes);
+        foreach (FrameworkElement fe in elementsArmes) _elementsArmesPersistants.Add(fe);
+        foreach (FrameworkElement fe in elementsArmes)
+            if (abonnesSizeChanged.Add(fe)) fe.SizeChanged += SurSizeChanged;
         try
         {
             while (true)
@@ -418,6 +446,7 @@ public sealed class ContexteScenario
                 {
                     compteursArmes = true;
                     ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, elementsArmes);
+                    foreach (FrameworkElement fe in elementsArmes) _elementsArmesPersistants.Add(fe);
                     foreach (FrameworkElement fe in elementsArmes)
                         if (abonnesSizeChanged.Add(fe)) fe.SizeChanged += SurSizeChanged;
                     _journal($"    🔎 échantillon d'invalides par frame armé sur {elementsArmes.Count} élément(s) ; fenêtre {fenetre?.ActualWidth:0}x{fenetre?.ActualHeight:0}, zone {Zone.ActualWidth:0}x{Zone.ActualHeight:0}, enfants zone : {string.Join(", ", Zone.Children.OfType<FrameworkElement>().Select(e => e.GetType().Name))}");
@@ -429,6 +458,7 @@ public sealed class ContexteScenario
                     // (conteneurs réalisés pendant le cycle,
                     // racines Popup) entrent dans l'échantillon.
                     ArmerCompteursElements(fenetre ?? (DependencyObject)Zone, compteursElements, elementsArmes);
+                    foreach (FrameworkElement fe in elementsArmes) _elementsArmesPersistants.Add(fe);
                     foreach (FrameworkElement fe in elementsArmes)
                         if (abonnesSizeChanged.Add(fe)) fe.SizeChanged += SurSizeChanged;
                     // Discriminant v4 (run 20) : aucune
@@ -455,6 +485,7 @@ public sealed class ContexteScenario
                     var sourcesNormal = compteursNormal.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} source ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 invalideurs entre passes Normal ({echantillonsNormal} échantillons, top 8) : {(compteursNormal.Count == 0 ? "aucune source entre passes Normal" : string.Join(" ; ", sourcesNormal))}");
+                    _journal($"    🔎 éléments armés : {elementsArmes.Count} (dont {elementsArmes.Count(fe => PresentationSource.FromVisual(fe) == null)} détaché(s))");
                     if (compteursNormal.Count > 0)
                         _journal($"    🔎 instantané DP première source Normal : {InstantaneDP(compteursNormal.OrderByDescending(kv => kv.Value).First().Key)}");
                     var sourcesDataBind = compteursDataBind.OrderByDescending(kv => kv.Value).Take(8)
@@ -521,7 +552,7 @@ public sealed class ContexteScenario
                 }
             }
             catch { /* Racines popup au mieux. */ }
-            while (pile.Count > 0 && elements.Count < 1200)
+            while (pile.Count > 0 && elements.Count < 2500)
             {
                 DependencyObject courant = pile.Pop();
                 if (courant is FrameworkElement fe && !compteurs.ContainsKey(fe))

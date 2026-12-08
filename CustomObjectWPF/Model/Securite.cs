@@ -702,18 +702,21 @@ internal static class SelectionSelectorGarde
     /// <summary>Remplace les coercitions SelectedItem/Index/Value du type (appelé des constructeurs statiques ListBoxCustom/TabControlCustom).</summary>
     internal static void AppliquerCoercitions(Type type)
     {
-        try
-        {
-            Remplacer(type, Selector.SelectedItemProperty, CoerceSelectedItem);
-            Remplacer(type, Selector.SelectedIndexProperty, CoerceSelectedIndex);
-            Remplacer(type, Selector.SelectedValueProperty, CoerceSelectedValue);
-            Remplacer(type, ItemsControl.ItemsSourceProperty, CoerceItemsSource);
-        }
-        catch
-        {
-            // Au mieux : les filets OnItemsChanged/clavier/
-            // souris et la matérialisation restent.
-        }
+        // Remplacer par appel (it.5) : OverrideMetadata
+        // lève TypeMetadataAlreadyRegistered quand les
+        // métadonnées du type sont déjà enregistrées
+        // (AddOwner de CoercerHeriteeAvec pour
+        // ItemsSource) — un échec ne doit pas empêcher
+        // les autres coercitions. ItemsSource : la
+        // composition vit dans CoercerHeriteeAvec
+        // (CoerceItemsSource chaînée après
+        // CoercerContenu) ; ici, Remplacer ne réussit
+        // que sans enregistrement préalable
+        // (ListeSuggestions).
+        try { Remplacer(type, Selector.SelectedItemProperty, CoerceSelectedItem); } catch { /* filet OnItemsChanged */ }
+        try { Remplacer(type, Selector.SelectedIndexProperty, CoerceSelectedIndex); } catch { /* filet OnItemsChanged */ }
+        try { Remplacer(type, Selector.SelectedValueProperty, CoerceSelectedValue); } catch { /* filet OnItemsChanged */ }
+        try { Remplacer(type, ItemsControl.ItemsSourceProperty, CoerceItemsSource); } catch { /* composition CoercerHeriteeAvec */ }
     }
 
     private static void Remplacer(Type type, DependencyProperty dp, CoerceValueCallback coercition)
@@ -794,9 +797,9 @@ internal static class SelectionSelectorGarde
     // Contains par identité de référence d'abord puis
     // Equals gardé élément-d'abord (parité
     // List.IndexOf, jamais levant). Déviations
-    // documentées : devise par position (un
-    // réordonnancement ne suit pas l'item, parité
-    // native sur retrait : position bornée) ;
+    // documentées : devise suit l'item par
+    // IndexSure gardé (parité AdjustCurrency
+    // natif), repli position bornée sur retrait ;
     // groupement non supporté sur cette vue (les vues
     // consommateur groupées/triées/filtrées passent
     // par la branche ICollectionView de la coercition,
@@ -863,13 +866,37 @@ internal static class SelectionSelectorGarde
             int position = CurrentPosition;
             bool avantPremier = IsCurrentBeforeFirst;
             bool apresDernier = IsCurrentAfterLast;
+            object? itemCourant = CurrentItem;
             ReconstruireInstantane();
             if (Count == 0 || avantPremier)
                 MoveCurrentToPosition(-1);
             else if (apresDernier)
                 MoveCurrentToPosition(Count);
             else
-                MoveCurrentToPosition(Math.Clamp(position, 0, Count - 1));
+            {
+                // Devise suit l'item (parité
+                // ListCollectionView.AdjustCurrency,
+                // it.5) : IndexSure (référence puis
+                // Equals gardé) ne lève jamais ; repli
+                // position bornée si l'item a disparu.
+                // La devise par position seule décalait
+                // la surbrillance des suggestions quand
+                // un Selector synchronisé suit la devise.
+                int indexItem = itemCourant != null ? IndexSure(itemCourant) : -1;
+                MoveCurrentToPosition(indexItem >= 0
+                    ? indexItem
+                    : Math.Clamp(position, 0, Count - 1));
+            }
+            // Notification Reset (it.5, régressions
+            // L4C-02/VAL-10 au journal 34) : le
+            // RefreshOverride de base lève
+            // OnCollectionChanged(Reset) après
+            // l'ajustement de devise — sans elle,
+            // ItemCollection/Selector ne réparent ni
+            // conteneurs ni stockage (SelectedItem
+            // périmé sous le même index).
+            OnCollectionChanged(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
+                System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
         }
 
         private void ReconstruireInstantane()
@@ -998,7 +1025,7 @@ internal static class SelectionSelectorGarde
 
     private static readonly ConditionalWeakTable<Selector, SourceSure> SourcesSures = new();
 
-    private static object? CoerceItemsSource(DependencyObject d, object? baseValue)
+    internal static object? CoerceItemsSource(DependencyObject d, object? baseValue)
     {
         if (d is not Selector s) return baseValue;
         if (baseValue == null || baseValue is VueSure) return baseValue;

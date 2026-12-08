@@ -2173,8 +2173,13 @@ public sealed class FuzzSequencesListes : ScenarioBase
         });
         await ctx.PomperAsync();
         Op("R-08 ComboBox dropdown : retrait hostile dropdown ouvert", () => sourceComboR.RemoveAt(IndexReferenceR(sourceComboR, hostileR)));
+        DiagCombo(comboR2, "R-08 après retrait, avant pompe");
+        if (comboR2.Template?.FindName("PART_ListBox", comboR2) is System.Windows.Controls.ListBox listeInterneR08)
+            ctx.Journal($"DIAG-R R-08 liste interne après retrait, avant pompe : index={listeInterneR08.SelectedIndex} item={TagR(listeInterneR08.SelectedItem)} compte={listeInterneR08.Items.Count} source={(listeInterneR08.ItemsSource?.GetType().Name ?? "null")}");
         await ctx.PomperAsync();
         DiagCombo(comboR2, "R-08 après retrait dropdown ouvert");
+        if (comboR2.Template?.FindName("PART_ListBox", comboR2) is System.Windows.Controls.ListBox listeInterneR08b)
+            ctx.Journal($"DIAG-R R-08 liste interne après pompe : index={listeInterneR08b.SelectedIndex} item={TagR(listeInterneR08b.SelectedItem)} compte={listeInterneR08b.Items.Count} source={(listeInterneR08b.ItemsSource?.GetType().Name ?? "null")}");
         if (comboR2.SelectedIndex != -1 || comboR2.SelectedItem != null)
             fautes.Add($"R-08 : ComboBox dropdown ouvert après retrait hostile index {comboR2.SelectedIndex} item {TagR(comboR2.SelectedItem)}, attendu -1/null");
         Op("R-08 ComboBox dropdown : fermeture", () => comboR2.IsDropDownOpen = false);
