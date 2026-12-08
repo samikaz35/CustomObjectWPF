@@ -4636,6 +4636,33 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         }
     }
 
+    // VAL-62 (journal 59, Crash) : l'application du
+    // template consommateur se fait dans
+    // FrameworkElement.MeasureCore (ApplyTemplate ->
+    // OnApplyTemplate), AVANT MeasureOverride — le
+    // filet MeasureOverride ne voyait jamais
+    // l'exception d'activation des bindings
+    // (PropertyPathWorker -> EnumerableCollectionView
+    // sur item énumérable hostile) quand le
+    // présentateur naissait non chargé pendant une
+    // passe de layout (IsLoaded faux, ApplyTemplate
+    // forcé sauté dans OnPropertyChanged). Garde sur
+    // le canal que le cadre appelle directement :
+    // échec d'application -> repli texte gardé, puis
+    // le repli s'applique dans le même MeasureCore.
+    /// <inheritdoc/>
+    public override void OnApplyTemplate()
+    {
+        try
+        {
+            base.OnApplyTemplate();
+        }
+        catch
+        {
+            Replier();
+        }
+    }
+
     /// <inheritdoc/>
     protected override Size MeasureOverride(Size constraint)
     {

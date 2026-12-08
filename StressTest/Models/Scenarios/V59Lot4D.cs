@@ -288,6 +288,22 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
     // devise) pour nommer pourquoi SelectedIndex reste
     // -1 alors que conteneurs et SelectedItem suivent.
     // Assertions inchangées.
+
+    // DIAG v3 (journal-seulement) : journal d'écriture
+    // SelectedIndex de la librairie (qui écrit/efface).
+    private static string DiagEcriture(object selecteur)
+    {
+        try
+        {
+            var type = typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
+                .GetType("CustomObjectWPF.Model.SelectionSelectorGarde");
+            var methode = type?.GetMethod("DiagEcritureIndex",
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            return methode?.Invoke(null, new[] { selecteur }) as string ?? "ecriture[absente]";
+        }
+        catch { return "ecriture[illisible]"; }
+    }
+
     private static string DiagSelection(ListBoxCustom liste)
     {
         try
@@ -342,7 +358,7 @@ public sealed class L4d02LignesBadgeSelection : ScenarioBase
             return $"SelectedIndex={liste.SelectedIndex} interne={interne} local={local?.GetType().Name}:{local} SelectedItem={liste.SelectedItem} "
                 + $"SelectedItems={liste.SelectedItems.Count} devisePos={liste.Items.CurrentPosition} "
                 + $"deviseItem={liste.Items.CurrentItem} syncDP={liste.IsSynchronizedWithCurrentItem} "
-                + $"entree[{entree}] stockage[{stockage}]";
+                + $"entree[{entree}] stockage[{stockage}] {DiagEcriture(liste)}";
         }
         catch (Exception ex) { return $"diag illisible: {ex.GetType().Name}"; }
     }

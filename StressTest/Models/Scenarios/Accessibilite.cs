@@ -1585,10 +1585,20 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             object? localTab = onglets.ReadLocalValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty);
             object? interneTab = typeof(System.Windows.Controls.Primitives.Selector).GetProperty("InternalSelectedIndex",
                 System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(onglets);
+            string ecritureTab = "ecriture[absente]";
+            try
+            {
+                var typeGarde = typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
+                    .GetType("CustomObjectWPF.Model.SelectionSelectorGarde");
+                var methodeEcriture = typeGarde?.GetMethod("DiagEcritureIndex",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                ecritureTab = methodeEcriture?.Invoke(null, new object[] { onglets }) as string ?? ecritureTab;
+            }
+            catch { ecritureTab = "ecriture[illisible]"; }
             ctx.Journal($"DIAG-UIA11 Tab : SelectedIndex={onglets.SelectedIndex} interne={interneTab} local={localTab?.GetType().Name}:{localTab} "
                 + $"SelectedItem={(onglets.SelectedItem as TabItem)?.Header} "
                 + $"c0.IsSelected={c0?.IsSelected} c1.IsSelected={c1?.IsSelected} "
-                + $"devisePos={onglets.Items.CurrentPosition} syncDP={onglets.IsSynchronizedWithCurrentItem}");
+                + $"devisePos={onglets.Items.CurrentPosition} syncDP={onglets.IsSynchronizedWithCurrentItem} {ecritureTab}");
         }
         catch (Exception ex) { ctx.Journal($"DIAG-UIA11 illisible: {ex.GetType().Name}"); }
         ctx.VerifierEgal(1, onglets.SelectedIndex, "TabControl : SelectedIndex après Select UIA");

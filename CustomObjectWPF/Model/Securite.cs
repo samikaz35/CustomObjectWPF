@@ -1301,6 +1301,86 @@ internal static class SelectionSelectorGarde
     }
 
 
+    // DIAG v3 écriture SelectedIndex (journal 59 :
+    // famille AK-01/L4D-02/UIA-11 inchangée, local=
+    // UnsetValue, interne correct — le point
+    // d'écriture/résolution n'est pas prouvé par les
+    // sources : UpdatePublicSelectionProperties natif
+    // écrit une DeferredSelectedIndexReference
+    // (SetCurrentDeferredValue) quand l'entrée non
+    // différée contredit le stockage, la résolution
+    // rend InternalSelectedIndex, la coercition
+    // native laisse passer les non-int — aucun de ces
+    // maillons ne rend -1 sur les valeurs du journal
+    // 59). Piège journal-seulement : chaque coercition
+    // SelectedIndex, chaque matérialisation et chaque
+    // pose d'index sont journalisés avec ordre
+    // temporel, et DiagEcritureIndex dump l'entrée DP
+    // brute (_value/_baseValue/_valueSource/différé)
+    // pour nommer qui écrit, qui efface, et si la
+    // résolution différée ou la coercition à la
+    // lecture rend -1. Aucun comportement changé.
+    private static readonly ConditionalWeakTable<Selector, List<string>> JournauxEcriture = new();
+    private static int _compteurEcriture;
+
+    private static void JournaliserEcriture(Selector s, string texte)
+    {
+        try
+        {
+            List<string> journal = JournauxEcriture.GetValue(s, _ => new List<string>());
+            journal.Add($"#{++_compteurEcriture} {texte}");
+            if (journal.Count > 24) journal.RemoveRange(0, journal.Count - 24);
+        }
+        catch { /* Piège au mieux. */ }
+    }
+
+    private static string FormaterValeurDiag(object? valeur)
+    {
+        if (valeur == null) return "null";
+        if (valeur == DependencyProperty.UnsetValue) return "UnsetValue";
+        try { return $"{valeur.GetType().Name}:{valeur}"; }
+        catch { return valeur.GetType().Name; }
+    }
+
+    /// <summary>DIAG v3 (journal-seulement) : entrée DP SelectedIndex brute + journal d'écriture ordonné.</summary>
+    internal static string DiagEcritureIndex(Selector s)
+    {
+        try
+        {
+            string entree = "absente";
+            int? global = PropIndexGlobal?.GetValue(Selector.SelectedIndexProperty) as int?;
+            if (ChampValeurs?.GetValue(s) is Array entrees && global.HasValue)
+            {
+                foreach (object? e in entrees)
+                {
+                    if (e == null) continue;
+                    Type typeE = e.GetType();
+                    object? idx = typeE.GetField("_propertyIndex",
+                        BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(e);
+                    if (idx == null || Convert.ToInt32(idx) != global.Value) continue;
+                    object? valeur = typeE.GetField("_value",
+                        BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(e);
+                    object? baseValeur = typeE.GetField("_baseValue",
+                        BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(e);
+                    object? source = typeE.GetField("_valueSource",
+                        BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(e);
+                    object? differe = typeE.GetProperty("IsDeferredReference",
+                        BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)?.GetValue(e);
+                    object? coerced = typeE.GetProperty("IsCoerced",
+                        BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.Instance)?.GetValue(e);
+                    entree = $"valeur={FormaterValeurDiag(valeur)} base={FormaterValeurDiag(baseValeur)} "
+                        + $"source={source} differe={differe} coerced={coerced}";
+                    break;
+                }
+            }
+            string journal = JournauxEcriture.TryGetValue(s, out List<string>? lignes)
+                ? string.Join(" ; ", lignes) : "";
+            return $"ecriture[global={(global.HasValue ? global.Value.ToString() : "introuvable")} "
+                + $"entree={entree}] journal=[{journal}]";
+        }
+        catch { return "ecriture[illisible]"; }
+    }
+
     private static object? CoerceSelectedItem(DependencyObject d, object? baseValue)
     {
         if (d is not Selector s) return baseValue;
@@ -1336,6 +1416,15 @@ internal static class SelectionSelectorGarde
     private static object? CoerceSelectedIndex(DependencyObject d, object? baseValue)
     {
         if (d is not Selector s) return baseValue;
+        object? resultat = CoerceSelectedIndexInterne(s, baseValue);
+        JournaliserEcriture(s,
+            $"coerce base={FormaterValeurDiag(baseValue)} -> {FormaterValeurDiag(resultat)} "
+            + $"pose={EtatPour(s).PoseEnCours} actif={ChangementActif(s)}");
+        return resultat;
+    }
+
+    private static object? CoerceSelectedIndexInterne(Selector s, object? baseValue)
+    {
         if (EtatPour(s).PoseEnCours || ChangementEtrangerActif(s)) return baseValue;
         // Référence différée native (DeferredSelected-
         // IndexReference, posée par UpdatePublicSelection-
@@ -2753,9 +2842,13 @@ internal static class SelectionSelectorGarde
         {
             if (ancienIndex != index)
                 Notifier(s, Selector.SelectedIndexProperty, ancienIndex, index);
+            JournaliserEcriture(s,
+                $"poserIndex({index}) par entree, relu={s.SelectedIndex}");
             return;
         }
         s.SetCurrentValue(Selector.SelectedIndexProperty, index);
+        JournaliserEcriture(s,
+            $"poserIndex({index}) par SetCurrentValue, relu={s.SelectedIndex}");
     }
 
     // SelectedValueDrivesSelection est un bit CacheBits
@@ -2876,6 +2969,8 @@ internal static class SelectionSelectorGarde
         // quelle au lieu de l'écraser par le premier
         // match (doublon même-référence L4B-03).
         int index = IndexPourMaterialisationOccurrence(s, cibles, concret ? actuel : -1);
+        JournaliserEcriture(s,
+            $"materialiser cibles={cibles.Count} concret={concret} actuel={actuel} index={index}");
         if (concret && actuel == index) return;
         CommencerChangement(s, out bool parNous);
         try { PoserIndex(s, index, concret ? actuel : index); }

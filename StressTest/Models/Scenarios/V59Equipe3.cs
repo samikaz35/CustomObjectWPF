@@ -560,13 +560,26 @@ public sealed class Ak01AccessKeys : ScenarioBase
         Activer("R");
         ctx.Verifier(expanseur.IsExpanded,
             $"AK-01 : Alt+R n'a pas déplié l'Expander (IsExpanded={expanseur.IsExpanded})");
+        // DIAG v3 (journal-seulement) : journal d'écriture SelectedIndex librairie.
+        string DiagEcritureAk01(object selecteur)
+        {
+            try
+            {
+                var type = typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly
+                    .GetType("CustomObjectWPF.Model.SelectionSelectorGarde");
+                var methode = type?.GetMethod("DiagEcritureIndex",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                return methode?.Invoke(null, new[] { selecteur }) as string ?? "ecriture[absente]";
+            }
+            catch { return "ecriture[illisible]"; }
+        }
         Activer("P");
         ctx.Journal($"DIAG-AK01 AltP-synchrone : SelectedIndex={onglets.SelectedIndex} c0.IsSelected={(onglets.ItemContainerGenerator.ContainerFromIndex(0) as TabItem)?.IsSelected} c1.IsSelected={(onglets.ItemContainerGenerator.ContainerFromIndex(1) as TabItem)?.IsSelected} SelectedItem={(onglets.SelectedItem as TabItem)?.Header}");
         await ctx.PomperAsync();
         object? localAk = onglets.ReadLocalValue(System.Windows.Controls.Primitives.Selector.SelectedIndexProperty);
         object? interneAk = typeof(System.Windows.Controls.Primitives.Selector).GetProperty("InternalSelectedIndex",
             System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)?.GetValue(onglets);
-        ctx.Journal($"DIAG-AK01 AltP : SelectedIndex={onglets.SelectedIndex} interne={interneAk} local={localAk?.GetType().Name}:{localAk} c0.IsSelected={(onglets.ItemContainerGenerator.ContainerFromIndex(0) as TabItem)?.IsSelected} c1.IsSelected={(onglets.ItemContainerGenerator.ContainerFromIndex(1) as TabItem)?.IsSelected} SelectedItem={(onglets.SelectedItem as TabItem)?.Header} devisePos={onglets.Items.CurrentPosition}");
+        ctx.Journal($"DIAG-AK01 AltP : SelectedIndex={onglets.SelectedIndex} interne={interneAk} local={localAk?.GetType().Name}:{localAk} c0.IsSelected={(onglets.ItemContainerGenerator.ContainerFromIndex(0) as TabItem)?.IsSelected} c1.IsSelected={(onglets.ItemContainerGenerator.ContainerFromIndex(1) as TabItem)?.IsSelected} SelectedItem={(onglets.SelectedItem as TabItem)?.Header} devisePos={onglets.Items.CurrentPosition} {DiagEcritureAk01(onglets)}");
         ctx.Verifier(onglets.SelectedIndex == 1,
             $"AK-01 : Alt+P n'a pas sélectionné l'onglet (SelectedIndex={onglets.SelectedIndex})");
         // Item de liste : le mnemonic du texte d'item focalise
