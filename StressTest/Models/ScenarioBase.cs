@@ -361,9 +361,14 @@ public sealed class ContexteScenario
             return resultats;
         }
         string? echecSondeFiles = null;
-        void SonderFilesLayout()
+        object? lmCache = null;
+        System.Reflection.FieldInfo? champMesureCache = null;
+        System.Reflection.FieldInfo? champArrangeCache = null;
+        long sondesIntraPasse = 0;
+        void SonderFilesLayout(bool intraPasse = false)
         {
             sondesFiles++;
+            if (intraPasse) sondesIntraPasse++;
             try
             {
                 // Type réel (sources WPF, journal 40 : la
@@ -373,26 +378,34 @@ public sealed class ContexteScenario
                 // ContextLayoutManager, From(Dispatcher)
                 // interne statique, champs _measureQueue /
                 // _arrangeQueue.
-                var typeLM = typeof(System.Windows.Media.Visual).Assembly
-                    .GetType("System.Windows.ContextLayoutManager");
-                var methodeFrom = typeLM?.GetMethod("From",
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
-                object? lm = methodeFrom?.Invoke(null, new object[] { dispatcher });
-                if (lm == null || typeLM == null)
+                if (lmCache == null)
                 {
-                    echecSondeFiles ??= $"type={typeLM?.FullName ?? "null"} from={(methodeFrom == null ? "null" : "ok")} lm={(lm == null ? "null" : "ok")}";
-                    return;
+                    var typeLM = typeof(System.Windows.Media.Visual).Assembly
+                        .GetType("System.Windows.ContextLayoutManager");
+                    var methodeFrom = typeLM?.GetMethod("From",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                    lmCache = methodeFrom?.Invoke(null, new object[] { dispatcher });
+                    if (lmCache == null || typeLM == null)
+                    {
+                        echecSondeFiles ??= $"type={typeLM?.FullName ?? "null"} from={(methodeFrom == null ? "null" : "ok")} lm={(lmCache == null ? "null" : "ok")}";
+                        return;
+                    }
+                    var flagsInit = System.Reflection.BindingFlags.NonPublic
+                        | System.Reflection.BindingFlags.Instance;
+                    champMesureCache = typeLM.GetField("_measureQueue", flagsInit);
+                    champArrangeCache = typeLM.GetField("_arrangeQueue", flagsInit);
                 }
+                object? lm = lmCache;
                 var flags = System.Reflection.BindingFlags.NonPublic
                     | System.Reflection.BindingFlags.Instance;
                 foreach (FrameworkElement fe in ResidentsFile(
-                    typeLM.GetField("_measureQueue", flags)?.GetValue(lm)))
+                    champMesureCache?.GetValue(lm)))
                 {
                     compteursFilesMesure.TryGetValue(fe, out long n);
                     compteursFilesMesure[fe] = n + 1;
                 }
                 foreach (FrameworkElement fe in ResidentsFile(
-                    typeLM.GetField("_arrangeQueue", flags)?.GetValue(lm)))
+                    champArrangeCache?.GetValue(lm)))
                 {
                     compteursFilesArrange.TryGetValue(fe, out long n);
                     compteursFilesArrange[fe] = n + 1;
@@ -489,9 +502,41 @@ public sealed class ContexteScenario
             }
             return invalides;
         }
-        EventHandler surLayout = (_, _) =>
+        bool reabonneFinChaine = false;
+        EventHandler surLayout = null!;
+        surLayout = (_, _) =>
         {
             layouts++;
+            // v9.2 (journal 41 : sondes Render > 0 mais
+            // files vides — la sonde Render roule après
+            // la passe qui a drainé les files ; le moteur
+            // salit pendant la passe même). Sonde
+            // synchrone intra-passe : LayoutUpdated part
+            // dans la boucle UpdateLayout, après les
+            // boucles mesure/arrange de l'itération et
+            // avant la réévaluation de saleté. Réabonnement
+            // unique en fin de chaîne _layoutEvents pour
+            // passer après les handlers librairie abonnés
+            // pendant l'application du template : les
+            // files contiennent alors la saleté qu'ils
+            // viennent de créer.
+            if (!reabonneFinChaine)
+            {
+                reabonneFinChaine = true;
+                try
+                {
+                    Zone.LayoutUpdated -= surLayout;
+                    Zone.LayoutUpdated += surLayout;
+                    Window? fenetreReab = Window.GetWindow(Zone);
+                    if (fenetreReab != null)
+                    {
+                        fenetreReab.LayoutUpdated -= surLayout;
+                        fenetreReab.LayoutUpdated += surLayout;
+                    }
+                }
+                catch { /* réabonnement au mieux */ }
+            }
+            SonderFilesLayout(intraPasse: true);
             // Échantillon d'invalides en fin de passe
             // (v4) : LayoutUpdated de la fenêtre part
             // après la passe de layout, avant le rendu.
@@ -669,7 +714,7 @@ public sealed class ContexteScenario
                     _journal($"    🔎 invalideurs entre passes DataBind ({echantillonsDataBind} échantillons, top 8) : {(compteursDataBind.Count == 0 ? "aucune source entre passes DataBind" : string.Join(" ; ", sourcesDataBind))}");
                     var filesM = compteursFilesMesure.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-mesure ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
-                    _journal($"    🔎 résidents file mesure au rendu ({sondesFiles} sondes{(echecSondeFiles == null ? "" : $", échec sonde : {echecSondeFiles}")}, top 8) : {(compteursFilesMesure.Count == 0 ? "file mesure vide au rendu" : string.Join(" ; ", filesM))}");
+                    _journal($"    🔎 résidents file mesure au rendu ({sondesFiles} sondes dont {sondesIntraPasse} intra-passe{(echecSondeFiles == null ? "" : $", échec sonde : {echecSondeFiles}")}, top 8) : {(compteursFilesMesure.Count == 0 ? "file mesure vide au rendu" : string.Join(" ; ", filesM))}");
                     var filesA = compteursFilesArrange.OrderByDescending(kv => kv.Value).Take(8)
                         .Select(kv => $"{kv.Key.GetType().Name}{(string.IsNullOrEmpty(kv.Key.Name) ? "" : $"({kv.Key.Name})")} file-arrange ×{kv.Value} [{kv.Key.ActualWidth:0}x{kv.Key.ActualHeight:0}] ← {ChaineParents(kv.Key)}");
                     _journal($"    🔎 résidents file arrange au rendu ({sondesFiles} sondes, top 8) : {(compteursFilesArrange.Count == 0 ? "file arrange vide au rendu" : string.Join(" ; ", filesA))}");
