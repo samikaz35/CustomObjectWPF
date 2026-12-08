@@ -756,6 +756,14 @@ internal sealed class PopupFollowHelper
 // déplacement de focus).
 internal static class PopupFocusHelper
 {
+    // Piège journal-seulement (itération popup #3,
+    // HORM-09 journal 82) : dernière branche prise par
+    // une surveillance de réarmement (focus courant,
+    // frère surveillé, épisode vivant, capture). Relu
+    // par réflexion si le filet réarmement retombe ;
+    // aucun effet de bord sur le comportement.
+    internal static string DiagSurveillance = "aucune";
+
     internal static bool FocusDansPopupFrere(DependencyObject nouveau, DependencyObject soi)
     {
         // Un focus sur un ContentElement (Hyperlink d'un
@@ -890,18 +898,33 @@ internal static class PopupFocusHelper
         Action fermer,
         Action surDesarmement)
     {
-        UIElement? racine = FenetreHote(soi) as UIElement
-            ?? PresentationSource.FromVisual(soi)?.RootVisual as UIElement;
+        UIElement? racine = null;
+        bool signauxBranches = false;
         Popup? frereSurveille = null;
         bool desarme = false;
         KeyboardFocusChangedEventHandler? surFocus = null;
         KeyboardFocusChangedEventHandler? surPerteFocus = null;
         EventHandler? surFermeture = null;
 
+        // Piège journal-seulement (itération popup #3) :
+        // nomme la branche prise, le focus courant, le
+        // frère surveillé et son épisode, la capture.
+        void Diag(string branche)
+        {
+            DiagSurveillance =
+                $"{soi.GetType().Name} : {branche} ; focus="
+                + $"{Keyboard.FocusedElement?.GetType().Name ?? "null"}"
+                + $", frereSurveille={(frereSurveille != null ? "oui" : "non")}"
+                + $", episodeVivant={(frereSurveille != null ? EpisodeFrereVivant(frereSurveille, soi).ToString() : "n/a")}"
+                + $", capture={Mouse.Captured?.GetType().Name ?? "null"}";
+            Trace.WriteLine("[POPUP83] " + DiagSurveillance);
+        }
+
         void Desarmer()
         {
             if (desarme) return;
             desarme = true;
+            Diag("desarmement");
             if (racine != null && surFocus != null)
                 racine.RemoveHandler(Keyboard.GotKeyboardFocusEvent, surFocus);
             if (racine != null && surPerteFocus != null)
@@ -910,6 +933,7 @@ internal static class PopupFocusHelper
                 frereSurveille.Closed -= surFermeture;
             frereSurveille = null;
             surFermeture = null;
+            signauxBranches = false;
             surDesarmement();
         }
 
@@ -931,43 +955,49 @@ internal static class PopupFocusHelper
 
         void Reevaluer()
         {
-            if (desarme) return;
-            if (!estOuvert()) { Desarmer(); return; }
+            if (desarme) { Diag("reevaluer: deja desarme"); return; }
+            if (!estOuvert()) { Diag("reevaluer: liste fermee"); Desarmer(); return; }
             if (Keyboard.FocusedElement is DependencyObject focus)
             {
-                if (focusChezNous(focus)) { Desarmer(); return; }
+                if (focusChezNous(focus)) { Diag("reevaluer: focus chez nous"); Desarmer(); return; }
                 if (FocusDansPopupFrere(focus, soi))
                 {
+                    Diag("reevaluer: focus frere vivant");
                     SurveillerFrere(TrouverPopup(focus));
                     return;
                 }
             }
+            Diag("reevaluer: fermeture (focus principal ou null)");
             Desarmer();
             fermer();
         }
 
         surFocus = (_, e) =>
         {
-            if (!estOuvert()) { Desarmer(); return; }
+            if (!estOuvert()) { Diag("gotfocus: liste fermee"); Desarmer(); return; }
             if (e.NewFocus is not DependencyObject cible) return;
-            if (focusChezNous(cible)) { Desarmer(); return; }
+            if (focusChezNous(cible)) { Diag("gotfocus: focus chez nous"); Desarmer(); return; }
             if (FocusDansPopupFrere(cible, soi))
             {
+                Diag("gotfocus: focus frere vivant");
                 SurveillerFrere(TrouverPopup(cible));
                 return;
             }
+            Diag("gotfocus: fermeture (focus principal)");
             Desarmer();
             fermer();
         };
         surPerteFocus = (_, e) =>
         {
-            if (!estOuvert()) { Desarmer(); return; }
+            if (!estOuvert()) { Diag("lostfocus: liste fermee"); Desarmer(); return; }
             if (e.NewFocus is DependencyObject cible)
             {
+                Diag("lostfocus: nouveau focus nomme");
                 if (FocusDansPopupFrere(cible, soi))
                     SurveillerFrere(TrouverPopup(cible));
                 return;
             }
+            Diag("lostfocus: chute a null, reevaluation differee");
             // Chute de focus à null depuis le contenu
             // principal : aucun GotKeyboardFocus ne
             // suivra ; la réévaluation différée tranche
@@ -982,20 +1012,61 @@ internal static class PopupFocusHelper
         // pas exister encore — chaque réattribution
         // (exemption, Popup_Opened) retente la
         // résolution et branche les signaux focus.
+        // Branchement des signaux focus (correctif
+        // itération popup #3, HORM-09 journal 82) : la
+        // racine était résolue avant l'appel et le garde
+        // « racine != null » rendait la main sans jamais
+        // brancher Got/LostKeyboardFocus — dans le cas
+        // normal (fenêtre hôte trouvée dès l'armement),
+        // la surveillance ne tenait que par le Closed
+        // du frère attribué, et le retour de focus au
+        // contenu principal ne fermait plus la liste
+        // exemptée. On branche une fois, dès que la
+        // racine existe, et chaque réattribution retente.
         void AssurerRacine()
         {
-            if (racine != null || desarme) return;
-            racine = FenetreHote(soi) as UIElement
+            if (signauxBranches || desarme) return;
+            racine ??= FenetreHote(soi) as UIElement
                 ?? PresentationSource.FromVisual(soi)?.RootVisual as UIElement;
             if (racine == null) return;
             racine.AddHandler(Keyboard.GotKeyboardFocusEvent, surFocus, true);
             racine.AddHandler(Keyboard.LostKeyboardFocusEvent, surPerteFocus, true);
+            signauxBranches = true;
+            Diag("signaux focus branches");
+        }
+
+        // Focus accueilli par le contenu d'un Popup
+        // frère dont l'épisode est déjà terminé (le
+        // frère s'est fermé, son Closed a pu passer
+        // avant l'attribution) : aucun Closed ne
+        // viendra plus trancher — réévaluation différée
+        // sur le focus stabilisé.
+        void AttribuerFocus(DependencyObject? focus)
+        {
+            if (focus == null) return;
+            if (FocusDansPopupFrere(focus, soi))
+            {
+                Diag("attribution: frere vivant");
+                SurveillerFrere(TrouverPopup(focus));
+                return;
+            }
+            Visual? visuel = VersVisuel(focus);
+            Visual? racineFocus = visuel != null
+                ? PresentationSource.FromVisual(visuel)?.RootVisual
+                : null;
+            if (racineFocus != null && racineFocus.GetType().Name == "PopupRoot"
+                && TrouverPopup(focus) is Popup frereMort
+                && !EpisodeFrereVivant(frereMort, soi))
+            {
+                Diag("attribution: episode frere termine, reevaluation differee");
+                soi.Dispatcher.BeginInvoke(
+                    System.Windows.Threading.DispatcherPriority.Background,
+                    new Action(Reevaluer));
+            }
         }
 
         AssurerRacine();
-
-        if (nouveau != null && FocusDansPopupFrere(nouveau, soi))
-            SurveillerFrere(TrouverPopup(nouveau));
+        AttribuerFocus(nouveau);
 
         return new SurveillanceExemption
         {
@@ -1004,9 +1075,7 @@ internal static class PopupFocusHelper
             {
                 if (desarme) return;
                 AssurerRacine();
-                if (focus == null) return;
-                if (FocusDansPopupFrere(focus, soi))
-                    SurveillerFrere(TrouverPopup(focus));
+                AttribuerFocus(focus);
             }
         };
     }

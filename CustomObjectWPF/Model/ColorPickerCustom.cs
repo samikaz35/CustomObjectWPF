@@ -1301,6 +1301,10 @@ public class ColorPickerCustom : Control
             // réellement ouverte et connectée.
             picker.Dispatcher.BeginInvoke(DispatcherPriority.Background,
                 new Action(picker.ResynchroniserPopup));
+            // Échap racine armé dès l'ouverture
+            // (itération popup #3) : voir
+            // ArmerEchapRacine.
+            picker.ArmerEchapRacine();
             if (!SilentUpdate.IsSilent) picker.RaiseEvent(new RoutedEventArgs(DropDownOpenedEvent, picker));
         }
         else
@@ -1329,6 +1333,7 @@ public class ColorPickerCustom : Control
             // Popup fermée (re-vérification 2026-12-06).
             // Une capture frère exemptée n'est jamais
             // touchée (hors sous-arbre).
+            picker.DesarmerEchapRacine();
             picker.DesarmerExemptionCapture();
             picker.RelacherCaptureNotre();
             bool confirme = !picker._annulation
@@ -2260,6 +2265,10 @@ public class ColorPickerCustom : Control
         // inopérant, aucun LostMouseCapture à venir).
         if (IsDropDownOpen && Mouse.Captured == null)
             Mouse.Capture(this, CaptureMode.SubTree);
+        // Échap racine : réessayer l'armement à
+        // l'ouverture réelle (fenêtre hôte absente au
+        // callback DP d'une liste ouverte en XAML).
+        ArmerEchapRacine();
         RecrocheterContenuPopup();
         // Flush synchrone d'une reconstruction planifiée
         // (coalescence des CollectionChanged) : la
@@ -2369,10 +2378,70 @@ public class ColorPickerCustom : Control
     //   PopupChild_LostMouseCapture ignorait toute
     //   capture non nulle) ;
     // - capture hors de tout Popup -> fermeture.
+
+    // Échap à la racine de la fenêtre hôte (itération
+    // popup #3, déviation bornée du push 78, même
+    // patron que ComboBoxCustom) : liste ouverte par
+    // exemption frère, frère fermé, focus revenu à
+    // son champ — l'Échap part du champ frère et
+    // n'atteint aucun de nos gestionnaires. Le signal
+    // racine ferme notre liste sans marquer
+    // l'événement traité : le frère focalisé traite
+    // aussi son Échap (annulation préservée). Focus
+    // chez nous = nos propres gestionnaires gardent
+    // la main ; focus dans un Popup frère = la route
+    // part de son PopupRoot, son Échap ferme le
+    // frère et le réarmement tranche ensuite.
+    private UIElement? _racineEchap;
+    private KeyEventHandler? _surEchapRacine;
+
+    private bool FocusChezNousEchap()
+        => IsKeyboardFocusWithin
+            || (_popup?.Child is UIElement contenuEchap && contenuEchap.IsKeyboardFocusWithin);
+
+    private void ArmerEchapRacine()
+    {
+        if (_surEchapRacine != null) return;
+        _racineEchap = FenetreHote(this) as UIElement
+            ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
+        if (_racineEchap == null) return;
+        _surEchapRacine = (_, e) =>
+        {
+            if (!IsDropDownOpen) return;
+            Key touche = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (touche != Key.Escape) return;
+            if (FocusChezNousEchap()) return;
+            SetCurrentValue(IsDropDownOpenProperty, false);
+        };
+        _racineEchap.AddHandler(Keyboard.PreviewKeyDownEvent, _surEchapRacine, true);
+    }
+
+    private void DesarmerEchapRacine()
+    {
+        if (_racineEchap != null && _surEchapRacine != null)
+            _racineEchap.RemoveHandler(Keyboard.PreviewKeyDownEvent, _surEchapRacine);
+        _racineEchap = null;
+        _surEchapRacine = null;
+    }
+    // Piège journal-seulement (itération popup #3) :
+    // dernière branche de TraiterCapturePerdue, relue
+    // par réflexion si un réarmement retombe.
+    internal static string DiagCapture = "aucune";
+
+    private void DiagCaptureBranche(string branche)
+    {
+        DiagCapture =
+            $"ColorPickerCustom : {branche} ; capture={Mouse.Captured?.GetType().Name ?? "null"}"
+            + $", focus={Keyboard.FocusedElement?.GetType().Name ?? "null"}"
+            + $", exemptee={_captureExemptee}";
+        System.Diagnostics.Trace.WriteLine("[POPUP83] " + DiagCapture);
+    }
+
     private void TraiterCapturePerdue()
     {
         if (!IsDropDownOpen)
         {
+            DiagCaptureBranche("ferme: desarmement");
             DesarmerExemptionCapture();
             return;
         }
@@ -2393,6 +2462,7 @@ public class ColorPickerCustom : Control
                 && !(_popup?.Child is UIElement contenuPropre && contenuPropre.IsKeyboardFocusWithin)
                 && PopupFocusHelper.FocusDansPopupFrere(focusFrere, this))
             {
+                DiagCaptureBranche("capture null: exemption focus frere");
                 ArmerExemptionCapture(focusFrere);
             }
             // Fenêtre active exigée (re-vérification
@@ -2404,6 +2474,7 @@ public class ColorPickerCustom : Control
                 && PresentationSource.FromVisual(this) != null
                 && Window.GetWindow(this)?.IsActive != false)
             {
+                DiagCaptureBranche("capture null: recapture");
                 DesarmerExemptionCapture();
                 // Échec de recapture (itération popup #2) :
                 // rester ouvert sans capture laisserait le
@@ -2414,19 +2485,23 @@ public class ColorPickerCustom : Control
             }
             else
             {
+                DiagCaptureBranche("capture null: fermeture");
                 SetCurrentValue(IsDropDownOpenProperty, false);
             }
         }
         else if (EstDescendantCapture(capture as DependencyObject))
         {
+            DiagCaptureBranche("capture chez nous: desarmement");
             DesarmerExemptionCapture();
         }
         else if (CaptureFrerePopup(capture as DependencyObject))
         {
+            DiagCaptureBranche("capture frere: exemption");
             ArmerExemptionCapture(capture as DependencyObject);
         }
         else
         {
+            DiagCaptureBranche("capture exterieure: fermeture");
             SetCurrentValue(IsDropDownOpenProperty, false);
         }
     }

@@ -1068,6 +1068,10 @@ public class DatePickerCustom : Control
                 // réellement ouverte et connectée.
                 c.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
                     new Action(c.ResynchroniserPopup));
+                // Échap racine armé dès l'ouverture
+                // (itération popup #3) : voir
+                // ArmerEchapRacine.
+                c.ArmerEchapRacine();
             }
             // Fermeture (round 2, PERSO-09) : si le focus clavier
             // est dans le calendrier (Popup_Opened l'y met), il
@@ -1090,6 +1094,7 @@ public class DatePickerCustom : Control
                     if (c._dateTextBox != null) c._dateTextBox.Focus();
                     else c.Focus();
                 }
+            if (!(bool)e.NewValue) c.DesarmerEchapRacine();
             if (!SilentUpdate.IsSilent)
             {
                 c.RaiseEvent(new RoutedEventArgs(
@@ -1675,6 +1680,10 @@ public class DatePickerCustom : Control
         // réarmement la lui rend à notre fermeture.
         if (IsDropDownOpen)
             Mouse.Capture(this, CaptureMode.SubTree);
+        // Échap racine : réessayer l'armement à
+        // l'ouverture réelle (fenêtre hôte absente au
+        // callback DP d'une liste ouverte en XAML).
+        ArmerEchapRacine();
         RecrocheterContenuPopup();
         _suiviPopup.DemarrerSuivi();
         // Focus différé façon native (renfort round 5,
@@ -1708,10 +1717,70 @@ public class DatePickerCustom : Control
     // capture prise par un Popup frère ouvert (toute
     // fenêtre, HORM-02) = exemption + réarmement ;
     // sinon fermeture.
+
+    // Échap à la racine de la fenêtre hôte (itération
+    // popup #3, déviation bornée du push 78, même
+    // patron que ComboBoxCustom) : liste ouverte par
+    // exemption frère, frère fermé, focus revenu à
+    // son champ — l'Échap part du champ frère et
+    // n'atteint aucun de nos gestionnaires. Le signal
+    // racine ferme notre liste sans marquer
+    // l'événement traité : le frère focalisé traite
+    // aussi son Échap (annulation préservée). Focus
+    // chez nous = nos propres gestionnaires gardent
+    // la main ; focus dans un Popup frère = la route
+    // part de son PopupRoot, son Échap ferme le
+    // frère et le réarmement tranche ensuite.
+    private UIElement? _racineEchap;
+    private KeyEventHandler? _surEchapRacine;
+
+    private bool FocusChezNousEchap()
+        => IsKeyboardFocusWithin
+            || (_calendarPopup?.Child is UIElement contenuEchap && contenuEchap.IsKeyboardFocusWithin);
+
+    private void ArmerEchapRacine()
+    {
+        if (_surEchapRacine != null) return;
+        _racineEchap = FenetreHote(this) as UIElement
+            ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
+        if (_racineEchap == null) return;
+        _surEchapRacine = (_, e) =>
+        {
+            if (!IsDropDownOpen) return;
+            Key touche = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (touche != Key.Escape) return;
+            if (FocusChezNousEchap()) return;
+            SetCurrentValue(IsDropDownOpenProperty, false);
+        };
+        _racineEchap.AddHandler(Keyboard.PreviewKeyDownEvent, _surEchapRacine, true);
+    }
+
+    private void DesarmerEchapRacine()
+    {
+        if (_racineEchap != null && _surEchapRacine != null)
+            _racineEchap.RemoveHandler(Keyboard.PreviewKeyDownEvent, _surEchapRacine);
+        _racineEchap = null;
+        _surEchapRacine = null;
+    }
+    // Piège journal-seulement (itération popup #3) :
+    // dernière branche de TraiterCapturePerdue, relue
+    // par réflexion si un réarmement retombe.
+    internal static string DiagCapture = "aucune";
+
+    private void DiagCaptureBranche(string branche)
+    {
+        DiagCapture =
+            $"DatePickerCustom : {branche} ; capture={Mouse.Captured?.GetType().Name ?? "null"}"
+            + $", focus={Keyboard.FocusedElement?.GetType().Name ?? "null"}"
+            + $", exemptee={_captureExemptee}";
+        System.Diagnostics.Trace.WriteLine("[POPUP83] " + DiagCapture);
+    }
+
     private void TraiterCapturePerdue()
     {
         if (!IsDropDownOpen)
         {
+            DiagCaptureBranche("ferme: desarmement");
             DesarmerExemptionCapture();
             return;
         }
@@ -1732,12 +1801,14 @@ public class DatePickerCustom : Control
                 && !(_calendarPopup?.Child is UIElement contenuPropre && contenuPropre.IsKeyboardFocusWithin)
                 && PopupFocusHelper.FocusDansPopupFrere(focusFrere, this))
             {
+                DiagCaptureBranche("capture null: exemption focus frere");
                 ArmerExemptionCapture(focusFrere);
             }
             else if (Mouse.PrimaryDevice.DirectlyOver != null
                 && PresentationSource.FromVisual(this) != null
                 && Window.GetWindow(this)?.IsActive != false)
             {
+                DiagCaptureBranche("capture null: recapture");
                 DesarmerExemptionCapture();
                 // Échec de recapture (itération popup #2) :
                 // rester ouvert sans capture laisserait le
@@ -1748,19 +1819,23 @@ public class DatePickerCustom : Control
             }
             else
             {
+                DiagCaptureBranche("capture null: fermeture");
                 SetCurrentValue(IsDropDownOpenProperty, false);
             }
         }
         else if (EstDescendantCapture(capture as DependencyObject))
         {
+            DiagCaptureBranche("capture chez nous: desarmement");
             DesarmerExemptionCapture();
         }
         else if (CaptureFrerePopup(capture as DependencyObject))
         {
+            DiagCaptureBranche("capture frere: exemption");
             ArmerExemptionCapture(capture as DependencyObject);
         }
         else
         {
+            DiagCaptureBranche("capture exterieure: fermeture");
             SetCurrentValue(IsDropDownOpenProperty, false);
         }
     }

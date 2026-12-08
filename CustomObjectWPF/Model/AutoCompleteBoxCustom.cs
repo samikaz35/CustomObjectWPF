@@ -284,6 +284,16 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         // la phase simultanée, même trou ici).
         if (d is AutoCompleteBoxCustom champSurveillance)
         {
+            // Piège journal-seulement (itération popup
+            // #3, HORM-09 journal 82) : état de la liste
+            // à chaque bascule, relu par réflexion si
+            // le filet réarmement retombe.
+            DiagEtat =
+                $"AutoComplete : IsDropDownOpen={(bool)e.NewValue}"
+                + $", focus={Keyboard.FocusedElement?.GetType().Name ?? "null"}"
+                + $", surveillance={(champSurveillance._surveillanceFocus != null ? "armee" : "desarmee")}"
+                + $", capture={Mouse.Captured?.GetType().Name ?? "null"}";
+            System.Diagnostics.Trace.WriteLine("[POPUP83] " + DiagEtat);
             if ((bool)e.NewValue)
                 champSurveillance.ArmerSurveillanceFocus(
                     Keyboard.FocusedElement as DependencyObject);
@@ -2243,9 +2253,17 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         ArmerSurveillanceFocus(Keyboard.FocusedElement as DependencyObject);
     }
 
+    // Piège journal-seulement (itération popup #3) :
+    // dernier état journalisé de la liste.
+    internal static string DiagEtat = "aucun";
+
     private void Popup_Closed(object? sender, EventArgs e)
     {
         _suiviPopup.ArreterSuivi();
+        DiagEtat =
+            $"AutoComplete Popup_Closed : focus={Keyboard.FocusedElement?.GetType().Name ?? "null"}"
+            + $", choixEnCours={_isChoosing}, capture={Mouse.Captured?.GetType().Name ?? "null"}";
+        System.Diagnostics.Trace.WriteLine("[POPUP83] " + DiagEtat);
         // Focus orphelin (2026-12-04, VAL-25) : si le focus
         // clavier était dans la Popup (item sélectionné) quand
         // elle se ferme, l'élément focalisé est déconnecté et

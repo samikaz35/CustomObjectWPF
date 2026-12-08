@@ -3632,6 +3632,18 @@ public class ComboBoxCustom : Control
                 if (Keyboard.FocusedElement is DependencyObject focusEpisode
                     && c.FocusDansEpisodeFrere(focusEpisode, out Popup? popupEpisode, out DependencyObject? proprietaireEpisode))
                     c.ArmerSurveillanceFocus(popupEpisode, proprietaireEpisode);
+                // Échap à la racine armé dès l'ouverture
+                // (itération popup #3) : après le retour
+                // au champ d'un frère fermé (retour
+                // consommé une fois par la surveillance
+                // focus), le focus vit hors de notre
+                // sous-arbre et notre Échap ne partait
+                // plus — la liste restait ouverte sans
+                // aucun chemin Échap. Le signal racine
+                // ferme sans marquer l'événement traité :
+                // le frère focalisé traite aussi son
+                // Échap (annulation préservée).
+                c.ArmerEchapRacine();
                 // Resync Popup différée (même filet que
                 // Color/Time) : DP ouverte mais Popup
                 // déconnectée = état résiduel recréé.
@@ -3653,6 +3665,7 @@ public class ComboBoxCustom : Control
                 // sous-arbre).
                 c.DesarmerExemptionCapture();
                 c.DesarmerSurveillanceFocus();
+                c.DesarmerEchapRacine();
                 c.RelacherCaptureNotre();
                 // Focus orphelin (PERSO-09 round 5) : focus
                 // clavier null à la fermeture (tentative
@@ -5481,6 +5494,10 @@ public class ComboBoxCustom : Control
         // l'ouverture (voir ColorPickerCustom).
         if (IsDropDownOpen && Mouse.Captured == null)
             Mouse.Capture(this, CaptureMode.SubTree);
+        // Échap racine : réessayer l'armement à
+        // l'ouverture réelle (fenêtre hôte absente au
+        // callback DP d'une liste ouverte en XAML).
+        ArmerEchapRacine();
         RecrocheterContenuPopup();
         // En mode éditable, le focus reste sur le champ de frappe (sinon
         // l'utilisateur ne pourrait pas taper) ; sinon, il va à la liste
@@ -5584,10 +5601,25 @@ public class ComboBoxCustom : Control
     //   OnLostMouseCapture fermait sur tout vol, sans
     //   crochet contenu pour la relâche de drag) ;
     // - capture hors de tout Popup -> fermeture.
+    // Piège journal-seulement (itération popup #3) :
+    // dernière branche de TraiterCapturePerdue, relue
+    // par réflexion si un réarmement retombe.
+    internal static string DiagCapture = "aucune";
+
+    private void DiagCaptureBranche(string branche)
+    {
+        DiagCapture =
+            $"ComboBoxCustom : {branche} ; capture={Mouse.Captured?.GetType().Name ?? "null"}"
+            + $", focus={Keyboard.FocusedElement?.GetType().Name ?? "null"}"
+            + $", exemptee={_captureExemptee}";
+        System.Diagnostics.Trace.WriteLine("[POPUP83] " + DiagCapture);
+    }
+
     private void TraiterCapturePerdue()
     {
         if (!IsDropDownOpen)
         {
+            DiagCaptureBranche("ferme: desarmement");
             DesarmerExemptionCapture();
             return;
         }
@@ -5608,6 +5640,7 @@ public class ComboBoxCustom : Control
                 && !(_popup?.Child is UIElement contenuPropre && contenuPropre.IsKeyboardFocusWithin)
                 && PopupFocusHelper.FocusDansPopupFrere(focusFrere, this))
             {
+                DiagCaptureBranche("capture null: exemption focus frere");
                 ArmerExemptionCapture(focusFrere);
             }
             // Fenêtre active exigée (re-vérification
@@ -5619,6 +5652,7 @@ public class ComboBoxCustom : Control
                 && PresentationSource.FromVisual(this) != null
                 && Window.GetWindow(this)?.IsActive != false)
             {
+                DiagCaptureBranche("capture null: recapture");
                 DesarmerExemptionCapture();
                 // Échec de recapture (itération popup #2) :
                 // rester ouvert sans capture laisserait le
@@ -5629,19 +5663,23 @@ public class ComboBoxCustom : Control
             }
             else
             {
+                DiagCaptureBranche("capture null: fermeture");
                 SetCurrentValue(IsDropDownOpenProperty, false);
             }
         }
         else if (EstDescendantCapture(capture as DependencyObject))
         {
+            DiagCaptureBranche("capture chez nous: desarmement");
             DesarmerExemptionCapture();
         }
         else if (CaptureFrerePopup(capture as DependencyObject))
         {
+            DiagCaptureBranche("capture frere: exemption");
             ArmerExemptionCapture(capture as DependencyObject);
         }
         else
         {
+            DiagCaptureBranche("capture exterieure: fermeture");
             SetCurrentValue(IsDropDownOpenProperty, false);
         }
     }
@@ -6477,6 +6515,77 @@ public class ComboBoxCustom : Control
     // de frappe restent au TextBox (il les marque traitées,
     // elles n'arrivent pas ici) ; Bas liste fermée y est
     // géré par EditBox_KeyDown.
+    // Échap en PreviewKeyDown (itération popup #3,
+    // HORM-19 journal 82) : l'Échap de la liste ne
+    // vivait qu'en KeyDown (ListBox_KeyDown,
+    // OnKeyDown) — un Échap routé en Preview seul
+    // (événement synthétique des filets, certains
+    // chemins d'automatisation) ne fermait jamais la
+    // liste éditable, alors que les cinq contrôles
+    // frères traitent Échap en Preview sur leur
+    // contenu (RA5.8). Depuis la liste ou le contrôle,
+    // Échap ferme en Preview et marque l'événement
+    // traité (le KeyDown ne le rejoue pas). Depuis le
+    // champ de frappe éditable, on laisse passer :
+    // EditBox_KeyDown annule la frappe (restaure le
+    // texte sélectionné) avant de fermer — fermer en
+    // Preview court-circuiterait l'annulation.
+    /// <summary>OnPreviewKeyDown(KeyEventArgs).</summary>
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        base.OnPreviewKeyDown(e);
+        if (!IsEnabled || e.Handled || !IsDropDownOpen) return;
+        Key touche = e.Key == Key.System ? e.SystemKey : e.Key;
+        if (touche != Key.Escape) return;
+        if (IsEditable && _editBox != null && _editBox.IsKeyboardFocusWithin) return;
+        if (Keyboard.FocusedElement is DependencyObject focusMenu
+            && EstDansMenuContextuelDuControle(focusMenu)) return;
+        SetCurrentValue(IsDropDownOpenProperty, false);
+        e.Handled = true;
+    }
+
+    // Échap à la racine de la fenêtre hôte (itération
+    // popup #3, déviation bornée du push 78) : liste
+    // ouverte par exemption frère, frère fermé, focus
+    // revenu à son champ (retour consommé une fois) —
+    // l'Échap de l'utilisateur part du champ frère et
+    // n'atteint aucun de nos gestionnaires. Le signal
+    // racine ferme notre liste sans marquer
+    // l'événement traité : le frère focalisé traite
+    // aussi son Échap. Focus chez nous = nos propres
+    // gestionnaires (Preview ci-dessus, champ
+    // éditable) gardent la main ; focus dans un Popup
+    // frère = la route part de son PopupRoot et ne
+    // passe pas par la fenêtre, son Échap ferme le
+    // frère et le réarmement tranche ensuite.
+    private UIElement? _racineEchap;
+    private KeyEventHandler? _surEchapRacine;
+
+    private void ArmerEchapRacine()
+    {
+        if (_surEchapRacine != null) return;
+        _racineEchap = FenetreHote(this) as UIElement
+            ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
+        if (_racineEchap == null) return;
+        _surEchapRacine = (_, e) =>
+        {
+            if (!IsDropDownOpen) return;
+            Key touche = e.Key == Key.System ? e.SystemKey : e.Key;
+            if (touche != Key.Escape) return;
+            if (Keyboard.FocusedElement is DependencyObject focus && FocusChezNous(focus)) return;
+            SetCurrentValue(IsDropDownOpenProperty, false);
+        };
+        _racineEchap.AddHandler(Keyboard.PreviewKeyDownEvent, _surEchapRacine, true);
+    }
+
+    private void DesarmerEchapRacine()
+    {
+        if (_racineEchap != null && _surEchapRacine != null)
+            _racineEchap.RemoveHandler(Keyboard.PreviewKeyDownEvent, _surEchapRacine);
+        _racineEchap = null;
+        _surEchapRacine = null;
+    }
+
     /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
