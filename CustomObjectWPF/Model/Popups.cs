@@ -386,8 +386,49 @@ internal sealed class PopupFollowHelper
             if (_correctionPosee
                 && attendu == _dernierAttendu && reel == _dernierReel)
             {
-                attenteNative = true;
-                return false;
+                // DPI-01 (journaux 63/65) : la complétion
+                // native ne livrait pas toujours le
+                // repositionnement dans la fenêtre du
+                // scénario (convergé aux journaux 62/64,
+                // gelé à 43 px aux journaux 63/65, même
+                // code). Forcer la complétion avant
+                // d'attendre : layout du contenu du popup +
+                // nudge d'offset à somme nulle (déclenche le
+                // pipeline de repositionnement natif sans
+                // dérive), puis relire le réel — s'il a
+                // bougé, la correction continue ci-dessous
+                // au lieu d'attendre l'échéance.
+                try
+                {
+                    (contenu as FrameworkElement)?.UpdateLayout();
+                    if (Math.Abs(erreur.X) > 1e-9)
+                    {
+                        popup.HorizontalOffset += 1;
+                        popup.HorizontalOffset -= 1;
+                    }
+                    (contenu as FrameworkElement)?.UpdateLayout();
+                    Point reelApres = contenu.PointToScreen(new Point(0, 0));
+                    if (reelApres == reel)
+                    {
+                        attenteNative = true;
+                        return false;
+                    }
+                    reel = reelApres;
+                    erreur = attendu - reel;
+                    if (!double.IsFinite(erreur.X) || !double.IsFinite(erreur.Y)) return true;
+                    if (BornesSecurite.ConvergencePopup(erreur.X, erreur.Y))
+                    {
+                        _correctionPosee = false;
+                        _derniereErreurNorme = double.NaN;
+                        return true;
+                    }
+                    normeErreur = Math.Max(Math.Abs(erreur.X), Math.Abs(erreur.Y));
+                }
+                catch
+                {
+                    attenteNative = true;
+                    return false;
+                }
             }
             // CompositionTarget peut être null sur une source en
             // cours de déconnexion (fenêtre qui se ferme pendant

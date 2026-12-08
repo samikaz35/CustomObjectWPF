@@ -3394,7 +3394,15 @@ internal static class TexteAfficheGarde
 
     private static void AppliquerSelecteurContenu(ContentPresenter presentateur)
     {
-        if (presentateur.ContentTemplate != null)
+        // AK-01 (journal 65) : le repli texte gardé du
+        // présentateur (ContentTemplate interne, fenêtre
+        // sélecteur null) n'est pas un template
+        // consommateur — il ne doit pas bloquer la pose du
+        // sélecteur gardé (sa livraison restaure le choix
+        // normal, AccessText compris).
+        if (presentateur.ContentTemplate != null
+            && !(presentateur is PresentateurContenuGarde
+                && PresentateurContenuGarde.EstTemplateRepli(presentateur.ContentTemplate)))
         {
             if (presentateur.ContentTemplateSelector is SelecteurTexteAfficheGarde)
                 presentateur.SetCurrentValue(
@@ -4658,6 +4666,12 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
 /// <summary>Présentateur de contenu gardé : applique le template sous garde et replie sur un texte gardé si l'activation des bindings lève (item hostile).</summary>
 public sealed class PresentateurContenuGarde : ContentPresenter
 {
+    internal static bool EstTemplateRepli(DataTemplate? template)
+        => ReferenceEquals(template, RepliItem)
+            || ReferenceEquals(template, RepliContenu)
+            || ReferenceEquals(template, RepliItemAcces)
+            || ReferenceEquals(template, RepliContenuAcces);
+
     private static readonly DataTemplate RepliItem =
         SelecteurTexteAfficheGarde.CreerTemplate(acces: false, chemin: true);
     private static readonly DataTemplate RepliContenu =
@@ -4825,6 +4839,15 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         else if (e.Property == RecognizesAccessKeyProperty)
         {
             base.OnPropertyChanged(e);
+            // AK-01 (journal 65, DIAG-AK01-CB) : repli posé
+            // avant la résolution de RecognizesAccessKey
+            // (TextBlock figé, recognizes=True ensuite) — le
+            // re-choix sélecteur ci-dessous exige
+            // ContentTemplate == null et ne voyait pas le
+            // repli. Re-choisir le repli avec la valeur
+            // résolue (AccessText si marqueur).
+            if (_repliActif && !_repliEnCours)
+                Replier();
             // Re-choix AK-01 : le template a pu être
             // appliqué (forcé ci-dessus) avant la
             // résolution de RecognizesAccessKey ; si un
@@ -4931,6 +4954,14 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     // qui peut appeler ChooseTemplate
     // (OnPropertyChanged, OnApplyTemplate,
     // MeasureOverride, ArrangeOverride).
+    // Piège journal-seulement (UIA-11, journal 65) :
+    // dernier état d'invariant rompu vu par un point
+    // d'entrée du cadre, lu par le scénario après Realize
+    // pour nommer la fenêtre exacte où le cache
+    // DefaultTemplate a pu se poser. Assertions
+    // inchangées.
+    internal static string? DiagDernierInvariant;
+
     private void AssurerRepliSiFenetreNull()
     {
         if (_repliEnCours || _restaurationEnCours || _rechoixEnCours) return;
@@ -4938,6 +4969,8 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             && Content != null
             && Content is not FrameworkElement && Content is not FrameworkContentElement)
         {
+            DiagDernierInvariant =
+                $"invariant rompu : content={Content.GetType().Name} parent={TemplatedParent?.GetType().Name ?? "null"} charge={IsLoaded} enfants={VisualTreeHelper.GetChildrenCount(this)} repliActif={_repliActif}";
             Replier();
         }
     }

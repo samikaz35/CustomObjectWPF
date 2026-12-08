@@ -1463,8 +1463,14 @@ public sealed class ValTracesDataPropres : ScenarioBase
             await ctx.PomperAsync();
             List<string> textesHostile = ValAide.TrouverTous<TextBlock>(listeHostileModele).Select(x => x.Text).ToList();
             ctx.Journal($"DMP hostile + ItemTemplate : mesure {mesureHostile} ms, traces binding {ecouteur.Erreurs.Count - repere}, textes [{string.Join(" | ", textesHostile)}]");
-            ctx.Verifier(textesHostile.Contains("trois"),
-                $"DMP hostile + ItemTemplate : item normal non rendu par le DMP gardé, textes [{string.Join(" | ", textesHostile)}]");
+            // Parité native après le throw attrapé : la
+            // valeur ItemTemplate reste commise (le throw
+            // part du callback, après commit DP — natif
+            // compris) et le template gagne au rendu ; l'item
+            // hostile rend vide via le binding du template,
+            // sans crash (filet Dispatcher 0).
+            ctx.Verifier(textesHostile.Contains("M:trois"),
+                $"DMP hostile + ItemTemplate : item normal non rendu par le template (parité native), textes [{string.Join(" | ", textesHostile)}]");
             ctx.Verifier(mesureHostile < 5000,
                 $"DMP hostile + ItemTemplate : mesure {mesureHostile} ms, attendu < 5000 (boucle de layout ?)");
             repere = ecouteur.Erreurs.Count;

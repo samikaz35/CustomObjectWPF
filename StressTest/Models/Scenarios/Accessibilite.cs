@@ -1784,6 +1784,16 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             "Témoin natif : ContainerFromItem natif n'exécute pas l'Equals hostile (parité à revoir)");
         ctx.Zone.Children.Remove(listeNative);
         await ctx.PomperAsync();
+        // Piège journal-seulement (UIA-11, journal 65) :
+        // dernier invariant présentateur rompu vu par la
+        // librairie pendant Realize (assertions inchangées).
+        try
+        {
+            var champDiag = typeof(ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.PresentateurContenuGarde")
+                ?.GetField("DiagDernierInvariant", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            ctx.Journal($"DIAG-UIA11 invariant : {champDiag?.GetValue(null) ?? "aucun"}");
+        }
+        catch (Exception ex) { ctx.Journal($"DIAG-UIA11 illisible: {ex.GetType().Name}"); }
         listeStockage.SelectedIndex = 35;
         await ctx.PomperAsync();
         var selectionStockage = UiaAide.MotifClient<ISelectionProvider>(
