@@ -1831,6 +1831,20 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         // sur item hostile réalisé est une parité cadre
         // documentée, prouvée ici sans Dispatcher.
         var listeNative = new System.Windows.Controls.ListBox { Width = 260, Height = 120 };
+        // Gabarit texte fixe (journal 73, verdict Samuel
+        // 2026-12-08) : sans lui, le présentateur natif
+        // construit son DefaultTemplate sur l'item hostile
+        // pendant le PomperAsync et appelle ToString —
+        // crash de parité cadre compté par le filet
+        // librairie, qu'aucun code librairie ne peut
+        // intercepter. Le témoin prouve l'Equals de
+        // ContainerFromItem, pas l'expansion ToString :
+        // assertions inchangées.
+        var gabaritTemoin = new DataTemplate();
+        var texteTemoin = new FrameworkElementFactory(typeof(TextBlock));
+        texteTemoin.SetValue(TextBlock.TextProperty, "temoin");
+        gabaritTemoin.VisualTree = texteTemoin;
+        listeNative.ItemTemplate = gabaritTemoin;
         var hostileNatif = new ObjetHostile();
         listeNative.Items.Add("Beta");
         listeNative.Items.Add(hostileNatif);
