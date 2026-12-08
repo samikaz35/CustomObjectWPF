@@ -3487,8 +3487,74 @@ internal static class UiaHelper
             catch { /* Réinitialisation au mieux. */ }
             ConnecterPeer(peer, parent);
             resultat = FournisseurGarde(peer, fournisseur);
+            if (resultat != null) return resultat;
         }
+        // Racine HWND (UIA-06/11/13/15, journal 49) : en
+        // processus, aucun client UIA n'a interrogé le HWND
+        // (pas de WM_GETOBJECT, donc pas de
+        // GenericRootAutomationPeer) et la liste des racines
+        // de ValidateConnected (AutomationEvents) est vide au
+        // repos — fireAutomationEvents la vide à chaque passe
+        // de layout (LayoutManager, sources WPF). Le _hwnd
+        // racine n'existe alors nulle part : TrySetParentInfo
+        // rend faux sur toute la chaîne et ProviderFromPeer
+        // rend null. Un vrai client connecte la racine par
+        // GenericRootAutomationPeer (Hwnd = handle de la
+        // PresentationSource, enfants connectés par
+        // EnsureChildren) : même établissement ici, par
+        // réflexion gardée sur le setter interne Hwnd, puis
+        // GetChildren de haut en bas (EnsureChildren pose
+        // _parent/_hwnd/_index sur chaque niveau).
+        ConnecterChaineRacine(parent);
+        ConnecterPeer(peer, parent);
+        resultat = FournisseurGarde(peer, fournisseur);
         return resultat;
+    }
+
+    private static readonly System.Reflection.PropertyInfo? ProprieteHwndPeer =
+        typeof(AutomationPeer).GetProperty("Hwnd",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    // Établit le HWND racine et connecte la chaîne d'ancêtres
+    // du parent (voir FournisseurConnecte). Gardé de bout en
+    // bout : un échec laisse le comportement précédent
+    // (fournisseur null, sélection vide ou
+    // ElementNotAvailable chez l'appelant).
+    private static void ConnecterChaineRacine(AutomationPeer parent)
+    {
+        try
+        {
+            var chaine = new List<AutomationPeer> { parent };
+            AutomationPeer? courant = parent;
+            while (courant != null && chaine.Count < 64)
+            {
+                AutomationPeer? dessus;
+                try { dessus = courant.GetParent(); }
+                catch { break; }
+                if (dessus == null || chaine.Contains(dessus)) break;
+                chaine.Add(dessus);
+                courant = dessus;
+            }
+            AutomationPeer racine = chaine[chaine.Count - 1];
+            if (racine is FrameworkElementAutomationPeer peerRacine
+                && peerRacine.Owner is System.Windows.Media.Visual visuel)
+            {
+                System.Windows.Interop.HwndSource? source =
+                    System.Windows.PresentationSource.FromVisual(visuel)
+                        as System.Windows.Interop.HwndSource;
+                if (source != null && source.Handle != IntPtr.Zero)
+                {
+                    try { ProprieteHwndPeer?.SetValue(racine, source.Handle); }
+                    catch { /* HWND au mieux : la marche des racines reste. */ }
+                }
+            }
+            for (int i = chaine.Count - 1; i >= 0; i--)
+            {
+                try { chaine[i].GetChildren(); }
+                catch { /* Niveau au mieux : TrySetParentInfo suit. */ }
+            }
+        }
+        catch { /* Connexion au mieux. */ }
     }
 
     // Neutralisation des stockages natifs de peers d'items
