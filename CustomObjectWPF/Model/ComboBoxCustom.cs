@@ -1873,6 +1873,7 @@ public class ComboBoxCustom : Control
 
     private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)
     {
+        DiagE($"SyncSelection newIndex={newIndex} poseur={PoseurDiag()}");
         int ancienIndex = _dernierIndexSynchronise;
         _isSyncingSelection = true;
         try
@@ -4930,6 +4931,7 @@ public class ComboBoxCustom : Control
         _budgetRealisation = PlafondRealisationsParGeste;
         int cible = IndexCibleMoletteSelectable(
             SelectedIndex, _itemsCache.Count, e.Delta, EstSelectionnable);
+        DiagE($"molette delta={e.Delta} courant={SelectedIndex} cible={cible}");
         // Molette fermée = validation (VAL-63 it.2) : la
         // pose écrit le texte du nouvel index dans le champ
         // focalisé, comme une pose programme.
@@ -4959,6 +4961,67 @@ public class ComboBoxCustom : Control
     // handler d'entrée).
     private const int PlafondRealisationsParGeste = 32;
     private int _budgetRealisation;
+
+    // Piège VAL-65 it.3 (journal 106 : E refusée à
+    // l'identique, mécanisme carte de l'it.2 réfuté) :
+    // journal-seulement, aucun comportement touché.
+    // Nomme, pour chaque verdict EstSelectionnable des
+    // index 5-7 et chaque pose, l'état du conteneur au
+    // moment du geste (réalisé ou non, IsEnabled,
+    // DataContext, réalisation bornée, exception) — lu
+    // par le scénario VAL-65 (PIEGE-VAL65-E) par
+    // réflexion, patron DiagGroupes.
+    internal static string DiagVal65E = "aucun";
+    private static readonly System.Collections.Generic.List<string> _diagVal65ELignes = new();
+
+    internal static void EffacerDiagVal65E()
+    {
+        _diagVal65ELignes.Clear();
+        DiagVal65E = "efface";
+    }
+
+    private void DiagE(string ligne)
+    {
+        try
+        {
+            _diagVal65ELignes.Add(ligne);
+            if (_diagVal65ELignes.Count > 80) _diagVal65ELignes.RemoveAt(0);
+            DiagVal65E = string.Join(" || ", _diagVal65ELignes);
+        }
+        catch { /* Un piège ne doit jamais lever. */ }
+    }
+
+    private int IndexCacheParReferenceDiag(object? cible)
+    {
+        if (cible == null) return -1;
+        for (int i = 0; i < _itemsCache.Count; i++)
+            if (ReferenceEquals(_itemsCache[i], cible)) return i;
+        return -1;
+    }
+
+    private string EtatConteneurDiag(UIElement? conteneur)
+    {
+        if (conteneur == null) return "null";
+        object? dc = (conteneur as FrameworkElement)?.DataContext;
+        return $"IsEnabled={conteneur.IsEnabled} dcCache={IndexCacheParReferenceDiag(dc)}";
+    }
+
+    private static string PoseurDiag()
+    {
+        try
+        {
+            var noms = new System.Collections.Generic.List<string>();
+            foreach (System.Diagnostics.StackFrame cadre in new System.Diagnostics.StackTrace().GetFrames() ?? System.Array.Empty<System.Diagnostics.StackFrame>())
+            {
+                string nom = cadre.GetMethod()?.Name ?? "?";
+                if (nom is "PoseurDiag" or "DiagE" or "SyncSelection") continue;
+                noms.Add(nom);
+                if (noms.Count >= 3) break;
+            }
+            return string.Join(">", noms);
+        }
+        catch { return "?"; }
+    }
 
     // Carte index cache -> index vue sous filtre (R-11) :
     // le générateur de la liste interne indexe la VUE
@@ -5144,7 +5207,9 @@ public class ComboBoxCustom : Control
             // actuelle — une carte figée sur un état
             // transitoire ne peut plus convertir un
             // conteneur désactivé en sélectionnable.
-            int indexVue = VueSansForme() ? index : IndexVueParCache(index);
+            bool diag = index >= 5 && index <= 7;
+            bool sansForme = VueSansForme();
+            int indexVue = sansForme ? index : IndexVueParCache(index);
             if (indexVue >= 0 && _listBox != null
                 && (indexVue >= _listBox.Items.Count
                     || !ReferenceEquals(_listBox.Items[indexVue], _itemsCache[index])))
@@ -5153,15 +5218,21 @@ public class ComboBoxCustom : Control
             // Item filtré hors de la vue : pas de conteneur
             // à interroger (le verdict item ci-dessus tient,
             // repli sélectionnable comme avant).
-            if (indexVue < 0) return true;
-            UIElement? conteneur = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement
-                ?? RealiserConteneur(indexVue);
-            if (conteneur != null && !conteneur.IsEnabled)
-                return false;
-            return true;
+            if (indexVue < 0)
+            {
+                if (diag) DiagE($"EstSelectionnable({index}) sansForme={sansForme} indexVue=-1 compteVue={_listBox?.Items.Count} -> vrai (hors vue)");
+                return true;
+            }
+            UIElement? conteneurBrut = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
+            if (diag) DiagE($"EstSelectionnable({index}) sansForme={sansForme} indexVue={indexVue} compteVue={_listBox?.Items.Count} conteneurBrut={EtatConteneurDiag(conteneurBrut)} budget={_budgetRealisation} statutGen={_listBox?.ItemContainerGenerator.Status}");
+            UIElement? conteneur = conteneurBrut ?? RealiserConteneur(indexVue);
+            bool verdict = conteneur == null || conteneur.IsEnabled;
+            if (diag) DiagE($"EstSelectionnable({index}) conteneurFinal={EtatConteneurDiag(conteneur)} -> {(verdict ? "vrai" : "faux")}");
+            return verdict;
         }
-        catch
+        catch (Exception ex)
         {
+            DiagE($"EstSelectionnable({index}) EXCEPTION {ex.GetType().Name} -> vrai");
             return true;
         }
     }
@@ -5175,7 +5246,13 @@ public class ComboBoxCustom : Control
     // échec : null (sélectionnable par repli).
     private UIElement? RealiserConteneur(int index)
     {
-        if (_listBox == null || _budgetRealisation <= 0) return null;
+        if (_listBox == null) return null;
+        if (_budgetRealisation <= 0)
+        {
+            DiagE($"Realiser({index}) budget epuise");
+            return null;
+        }
+        int budgetAvant = _budgetRealisation;
         try
         {
             // StartAt/GenerateNext/PrepareItemContainer sont
@@ -5188,13 +5265,16 @@ public class ComboBoxCustom : Control
             {
                 _budgetRealisation--;
                 DependencyObject? conteneur = generateur.GenerateNext(out bool nouvellementRealise);
+                string avantPrepare = conteneur is UIElement u ? $"IsEnabled={u.IsEnabled}" : "null";
                 if (conteneur != null && nouvellementRealise)
                     generateur.PrepareItemContainer(conteneur);
+                DiagE($"Realiser({index}) budget={budgetAvant}->{_budgetRealisation} nouvellement={nouvellementRealise} avantPrepare={avantPrepare} apresPrepare={EtatConteneurDiag(conteneur as UIElement)}");
                 return conteneur as UIElement;
             }
         }
-        catch
+        catch (Exception ex)
         {
+            DiagE($"Realiser({index}) EXCEPTION {ex.GetType().Name}");
             return null;
         }
     }
@@ -7193,6 +7273,7 @@ public class ComboBoxCustom : Control
             : delta == int.MaxValue ? PremierSelectionnable(_itemsCache.Count - 1, -1)
             : courant < 0 ? (delta > 0 ? PremierSelectionnable(0, 1) : PremierSelectionnable(_itemsCache.Count - 1, -1))
             : PremierSelectionnable(courant + delta, delta > 0 ? 1 : -1);
+        DiagE($"clavier delta={delta} courant={courant} cible={cible} ouvert={IsDropDownOpen}");
         if (cible < 0) return;
         if (IsDropDownOpen && _listBox != null)
         {
@@ -7400,6 +7481,7 @@ public class ComboBoxCustom : Control
             return;
         }
         _budgetRealisation = PlafondRealisationsParGeste;
+        DiagE($"frappe prefixe={_prefixeRecherche} courant={courant}");
         for (int pas = 1; pas <= _itemsCache.Count; pas++)
         {
             int i = (courant + pas) % _itemsCache.Count;
@@ -7414,6 +7496,7 @@ public class ComboBoxCustom : Control
                     TexteSansMarqueurAcces(GetDisplayText(_itemsCache[i])), _prefixeRecherche,
                     CultureInfo.CurrentCulture))
             {
+                DiagE($"frappe pose={i} ouvert={IsDropDownOpen}");
                 if (IsDropDownOpen && _listBox != null)
                 {
                     int vue = IndexVueParCache(i);

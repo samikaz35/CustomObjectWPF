@@ -1097,21 +1097,75 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
         // générateur (parité SelectItemHelper natif) décide.
         var conteneur6 = listeE?.ItemContainerGenerator.ContainerFromIndex(6) as UIElement;
         ctx.Journal($"E conteneur 6 après fermeture : {(conteneur6 == null ? "non réalisé (réalisation bornée attendue)" : "réalisé, IsEnabled=" + conteneur6.IsEnabled)}");
+        // Piège VAL-65 it.3 (journal 106 : E refusée à
+        // l'identique, mécanisme carte réfuté) : journal-
+        // seulement, assertions inchangées. Nomme, avant
+        // et après chaque geste E, l'état des conteneurs
+        // 5/6/7 (réalisé, IsEnabled, DataContext, statut
+        // du générateur) et le diag bibliothèque
+        // (EstSelectionnable, réalisation, poseur).
+        void EffacerDiagE()
+        {
+            try
+            {
+                typeof(ComboBoxCustom).GetMethod("EffacerDiagVal65E",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.Invoke(null, null);
+            }
+            catch { /* diag au mieux */ }
+        }
+        string LireDiagE()
+        {
+            try
+            {
+                return typeof(ComboBoxCustom).GetField("DiagVal65E",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) as string ?? "diag indisponible";
+            }
+            catch { return "diag en échec"; }
+        }
+        string EtatConteneurE(int idx)
+        {
+            try
+            {
+                var c = listeE?.ItemContainerGenerator.ContainerFromIndex(idx) as FrameworkElement;
+                if (c == null) return "null";
+                string dc;
+                try { dc = c.DataContext?.ToString() ?? "dc-null"; } catch { dc = "dc-illisible"; }
+                return $"IsEnabled={c.IsEnabled} dc={dc}";
+            }
+            catch (Exception ex) { return $"EXCEPTION {ex.GetType().Name}"; }
+        }
+        void PiegeE(string moment)
+        {
+            string statut;
+            try { statut = listeE?.ItemContainerGenerator.Status.ToString() ?? "liste-null"; } catch { statut = "statut-illisible"; }
+            int compteVue;
+            try { compteVue = listeE?.Items.Count ?? -1; } catch { compteVue = -2; }
+            int indexListe;
+            try { indexListe = listeE?.SelectedIndex ?? -1; } catch { indexListe = -2; }
+            ctx.Journal($"PIEGE-VAL65-E {moment} : comboIndex={combo.SelectedIndex} listeIndex={indexListe} compteVue={compteVue} statutGen={statut} c5=[{EtatConteneurE(5)}] c6=[{EtatConteneurE(6)}] c7=[{EtatConteneurE(7)}]");
+            ctx.Journal($"PIEGE-VAL65-E {moment} diag : {LireDiagE()}");
+        }
+        EffacerDiagE();
+        PiegeE("apres-fermeture");
         {
             combo.SelectedIndex = 5;
             await ctx.PomperAsync();
             Exiger(MoletteAide.FocaliserCombo(combo), "E : focus impossible");
+            PiegeE("avant-molette");
             MoletteAide.LeverGeste(combo, -120);
             await ctx.PomperAsync();
+            PiegeE("apres-molette-bas");
             Exiger(combo.SelectedIndex == 7,
                 $"E conteneur désactivé : index {combo.SelectedIndex}, attendu 7 (6 sauté, parité SelectItemHelper)");
             MoletteAide.LeverGeste(combo, 120);
             await ctx.PomperAsync();
+            PiegeE("apres-molette-haut");
             Exiger(combo.SelectedIndex == 5,
                 $"E conteneur désactivé retour : index {combo.SelectedIndex}, attendu 5 (6 sauté en remontant)");
             // Clavier : même saut (flèches, Début, Fin).
             ValAide.LeverTouche(combo, Key.Down);
             await ctx.PomperAsync();
+            PiegeE("apres-clavier-bas");
             Exiger(combo.SelectedIndex == 7,
                 $"E clavier Bas : index {combo.SelectedIndex}, attendu 7 (6 sauté)");
             ValAide.LeverTouche(combo, Key.Up);
@@ -1138,11 +1192,13 @@ public sealed class Val65MoletteImbriquee : ScenarioBase
             }
             Frapper("Choix 6");
             await ctx.PomperAsync();
+            PiegeE("apres-frappe-6");
             Exiger(combo.SelectedIndex != 6,
                 $"E frappe « Choix 6 » : index {combo.SelectedIndex}, attendu pas 6 (désactivé sauté)");
             await ctx.AttendreAsync(1100);
             Frapper("Choix 7");
             await ctx.PomperAsync();
+            PiegeE("apres-frappe-7");
             Exiger(combo.SelectedIndex == 7,
                 $"E frappe « Choix 7 » : index {combo.SelectedIndex}, attendu 7");
         }
