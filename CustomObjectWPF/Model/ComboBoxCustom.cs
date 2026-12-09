@@ -5568,7 +5568,14 @@ public class ComboBoxCustom : Control
     private void InvaliderEnfantsUIA()
     {
         if (FrameworkElementAutomationPeer.FromElement(this) is ComboBoxCustomAutomationPeer peer)
+        {
             peer.ReinitialiserEnfantsSiMaterialises();
+            // Élagage proactif des peers d'items retirés
+            // (réserve ComboBox 2026-12-09) : borné au
+            // premier tick Background après le
+            // changement, sans attendre une demande UIA.
+            peer.PlanifierElagagePeersItems();
+        }
     }
 
     // Accessibilité (UIA) : partie exposée comme enfant
@@ -8157,8 +8164,25 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // fonctionnel par sa propre résolution d'index).
     // Aucun hachage d'objet consommateur : clé par
     // identité de référence seulement.
-    private readonly Dictionary<object, ComboBoxItemCustomAutomationPeer?[]> _peersParItem =
-        new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+    // Table épheméron (réserve ComboBox 2026-12-09,
+    // même patron que CachePeersParReference du
+    // correctif UIA-11) : la clé est l'item (faible,
+    // identité), la valeur est le tableau des peers
+    // par occurrence de référence — l'épheméron ne
+    // distingue pas les occurrences, le tableau les
+    // porte, comme l'ancien dictionnaire : le slot
+    // (item, occurrence) et l'identité par
+    // occurrence sont inchangés. Le tableau (donc les
+    // peers, qui retiennent leur item par ItemRef)
+    // vit tant que l'item vit — un item présent est
+    // tenu par _itemsCache, ses peers survivent donc
+    // aux lectures UIA ; un item retiré puis
+    // abandonné par le consommateur meurt et son
+    // entrée disparaît, là où la clé forte du
+    // dictionnaire le retenait jusqu'à la prochaine
+    // demande UIA. Aucun code consommateur :
+    // hachage d'identité interne seulement.
+    private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, ComboBoxItemCustomAutomationPeer?[]> _peersParItem = new();
     private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersItemsNuls = new();
     // Peers demandés hors plage (push 140) : un index
     // périmé (ancien index de sélection après un
@@ -8170,12 +8194,19 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersHorsPlage = new();
     private int _versionPeersItems = -1;
 
-    private void ElaguerPeersItemsSiVersionChangee()
+    // Rend vrai si l'élagage a retiré ou tronqué au
+    // moins une entrée (l'élagage proactif s'en sert
+    // pour décider de lâcher le cache d'enfants).
+    private bool ElaguerPeersItemsSiVersionChangee()
     {
         int version = Controle.VersionCacheUIA;
-        if (_versionPeersItems == version) return;
+        if (_versionPeersItems == version) return false;
         _versionPeersItems = version;
-        if (_peersParItem.Count == 0 && _peersItemsNuls.Count == 0 && _peersHorsPlage.Count == 0) return;
+        // Instantané de l'épheméron (les clés mortes n'y
+        // figurent déjà plus) : l'énumération ne doit
+        // pas courir pendant les Remove/Add ci-dessous.
+        var entrees = new List<KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]>>(_peersParItem);
+        if (entrees.Count == 0 && _peersItemsNuls.Count == 0 && _peersHorsPlage.Count == 0) return false;
         // Items encore présents (références) et compte
         // d'occurrences par item, en un balayage.
         var comptes = new Dictionary<object, int>(
@@ -8190,7 +8221,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         }
         var disparus = new List<object>();
         var tronques = new List<KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]>>();
-        foreach (KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]> entree in _peersParItem)
+        foreach (KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]> entree in entrees)
         {
             if (!comptes.TryGetValue(entree.Key, out int compte))
             {
@@ -8206,7 +8237,14 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         }
         foreach (object item in disparus) _peersParItem.Remove(item);
         foreach (KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]> tronque in tronques)
-            _peersParItem[tronque.Key] = tronque.Value;
+        {
+            // Remplacement d'emplacement épheméron :
+            // Remove+Add sans rappel entre les deux
+            // (aucun code consommateur), atomique face
+            // à la réentrance.
+            _peersParItem.Remove(tronque.Key);
+            _peersParItem.Add(tronque.Key, tronque.Value);
+        }
         var nulsDisparus = new List<int>();
         foreach (int occurrence in _peersItemsNuls.Keys)
             if (occurrence >= compteNuls) nulsDisparus.Add(occurrence);
@@ -8215,6 +8253,79 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         foreach (int index in _peersHorsPlage.Keys)
             if (index >= 0 && index < Controle.NombreItemsUIA) horsPlageValides.Add(index);
         foreach (int index in horsPlageValides) _peersHorsPlage.Remove(index);
+        return disparus.Count > 0 || tronques.Count > 0
+            || nulsDisparus.Count > 0 || horsPlageValides.Count > 0;
+    }
+
+    // Élagage proactif (réserve ComboBox 2026-12-09) :
+    // l'élagage par version ne partait qu'au premier
+    // PeerItemUIA suivant un changement — sans demande
+    // UIA après un retrait, les peers d'items retirés
+    // (et leurs items, par la clé forte puis par
+    // ItemRef) restaient retenus sans borne. Planifié
+    // aux points d'Invalidation des enfants (mêmes
+    // points que les bumps de _versionCacheUIA des
+    // mutations ; les re-poses de version après
+    // Refresh suivent une invalidation dans la même
+    // opération et le tick lit la version finale),
+    // différé d'un tick Dispatcher Background coalescé :
+    // LeverChangementSelectionUIA, synchrone pendant la
+    // dispatch du retrait, passe avant le tick et garde
+    // son comportement actuel (son PeerItemUIA élague à
+    // la demande comme avant). Au tick, si l'élagage a
+    // retiré quelque chose et qu'un client a matérialisé
+    // les enfants, ResetChildrenCache lâche la liste
+    // d'enfants cachée qui tenait encore les peers
+    // retirés — sans lui, l'item retiré restait
+    // incollectable jusqu'à la prochaine relecture
+    // client (même découverte que le correctif UIA-11).
+    // Aucun handler ne lève vers le Dispatcher : un
+    // échec d'élagage réarme la version pour un réessai
+    // à la prochaine demande ou au prochain tick, et
+    // l'épheméron borne la rétention entre-temps.
+    private bool _elagagePlanifie;
+
+    internal void PlanifierElagagePeersItems()
+    {
+        if (_elagagePlanifie) return;
+        try
+        {
+            System.Windows.Threading.Dispatcher? dispatcher = Controle.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                ElaguerProactivement();
+                return;
+            }
+            _elagagePlanifie = true;
+            dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            {
+                _elagagePlanifie = false;
+                ElaguerProactivement();
+            }));
+        }
+        catch
+        {
+            _elagagePlanifie = false;
+            ElaguerProactivement();
+        }
+    }
+
+    private void ElaguerProactivement()
+    {
+        try
+        {
+            if (ElaguerPeersItemsSiVersionChangee() && _enfantsMaterialises)
+            {
+                try { ResetChildrenCache(); }
+                catch { /* Au mieux : la relecture client reconstruit. */ }
+            }
+        }
+        catch
+        {
+            // Réessai à la prochaine demande UIA ou au
+            // prochain tick planifié.
+            _versionPeersItems = -1;
+        }
     }
 
     // Enfants déjà matérialisés par un client UIA
@@ -8316,12 +8427,13 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         if (peers == null)
         {
             peers = new ComboBoxItemCustomAutomationPeer?[occurrence + 1];
-            _peersParItem[item] = peers;
+            _peersParItem.Add(item, peers);
         }
         else if (occurrence >= peers.Length)
         {
             Array.Resize(ref peers, occurrence + 1);
-            _peersParItem[item] = peers;
+            _peersParItem.Remove(item);
+            _peersParItem.Add(item, peers);
         }
         peers[occurrence] = nouveau;
         return nouveau;

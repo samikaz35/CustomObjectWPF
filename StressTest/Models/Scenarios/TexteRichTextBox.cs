@@ -3009,6 +3009,40 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
     // et journalisation inchangés : le coût natif reste nommé
     // et chiffré à chaque journal, pas caché.
     public override long SeuilLentMs => 12500;
+    // Garde normalisée (décision Samuel 2026-12-09 16:40
+    // EST, même patron G1 que UIA-13) : Lent seulement si
+    // jugée > 12 500 ET normalisée (jugée / facteur) >
+    // 12 000. Justification par coût dominant mesuré :
+    // l'attente du correcteur natif (1 090-7 700 ms sur
+    // les journaux 125-141) et le facteur machine portent
+    // les dépassements — journal 140 : jugée 17 409 à
+    // facteur 1,47, normalisée 11 804, attente native
+    // 7 700 ms (2,35× le max historique) = épisode
+    // machine, pas une régression librairie ; journal
+    // 141 : jugée 8 498, normalisée 12 493 (7 ms sous le
+    // plafond en normalisée). Le plafond absolu seul
+    // flippe dès que le runner ralentit (à facteur ≥
+    // 1,29, 11/14 historiques passeraient Lent).
+    // Rejeu des journaux 125-141 (push 143) : vs le
+    // plafond absolu 12 500 seul, seul le 140 change
+    // (Lent → épisode machine nommé) ; aucun verdict
+    // propre ne change. Régression librairie réelle de
+    // +800 ms sur poseSync : détectée Lent à facteur
+    // 1,47 (profil 140 : jugée 18 209, normalisée
+    // 12 347 ; profil 141 transporté : jugée 19 165,
+    // normalisée 13 037) et dès facteur 0,94 sur le
+    // profil haut du 141. Limite nommée : à facteur
+    // 0,68, la porte jugée reste aveugle (jugée 9 298
+    // sous le plafond malgré normalisée 13 674) — la
+    // garde de segment poseSync (option 2 du dossier
+    // prep140, normalisée > 600) couvrirait ce cas ;
+    // non appliquée sans décision. Seuil normalisé
+    // 12 000 = plafond 12 500 − marge nommée 500 ms. Plafond 12 500 inchangé et affiché ; le
+    // runner journalise jugée, normalisée et facteur à
+    // chaque verdict (mention G1) et nomme l'épisode
+    // machine — le coût reste mesuré et visible, jamais
+    // caché. Assertions d'intention inchangées.
+    public override long? SeuilNormaliseG1Ms => 12000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

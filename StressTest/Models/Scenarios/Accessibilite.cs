@@ -2256,6 +2256,8 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         // inchangés par le correctif du cache ; discrimination
         // par premier cadre librairie, voir la classe).
         ctx.Journal($"FILET-CACHE compteurs hostiles : hashNonGardé={ObjetHashHostileCompteur.HashNonGarde} equalsNonGardé={ObjetHashHostileCompteur.EqualsNonGarde} toStringNonGardé={ObjetHashHostileCompteur.ToStringNonGarde} hashGardé={ObjetHashHostileCompteur.HashGarde} equalsGardé={ObjetHashHostileCompteur.EqualsGarde} toStringGardé={ObjetHashHostileCompteur.ToStringGarde}");
+        for (int iPile = 0; iPile < ObjetHashHostileCompteur.PilesEqualsNonGarde.Count; iPile++)
+            ctx.Journal($"PIEGE-EQUALS-142 pile {iPile + 1} : {ObjetHashHostileCompteur.PilesEqualsNonGarde[iPile]}");
         ctx.Verifier(ObjetHashHostileCompteur.HashGarde > 0 && ObjetHashHostileCompteur.EqualsGarde > 0,
             "Cache churn : sondes gardées jamais exercées (filet compteurs sans valeur)");
         ctx.VerifierEgal(0, ObjetHashHostileCompteur.HashNonGarde,
@@ -2575,6 +2577,38 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             HashGarde = 0;
             EqualsGarde = 0;
             ToStringGarde = 0;
+            PilesEqualsNonGarde.Clear();
+        }
+
+        // Piège discriminant journal 142 (push 143,
+        // journal-seul) : le journal 142 a compté 45 Equals
+        // non gardés pendant le churn sans aucune pile —
+        // mécanisme non prouvé (appelant librairie hors
+        // helper gardé, ou machinerie native WPF classée
+        // non gardée par le premier cadre librairie). On
+        // capture la pile des 6 premiers appels Equals non
+        // gardés (cadre direct + chaîne), journalisée par
+        // le bloc cache-churn. Aucun verdict changé :
+        // Equals lève toujours, compteurs et assertion
+        // inchangés.
+        public static readonly System.Collections.Generic.List<string> PilesEqualsNonGarde = new();
+
+        private static void CapturerPileEqualsNonGarde()
+        {
+            if (PilesEqualsNonGarde.Count >= 6) return;
+            System.Diagnostics.StackFrame[]? cadres = new System.Diagnostics.StackTrace().GetFrames();
+            if (cadres == null) { PilesEqualsNonGarde.Add("(pile illisible)"); return; }
+            var morceaux = new System.Collections.Generic.List<string>();
+            foreach (System.Diagnostics.StackFrame cadre in cadres)
+            {
+                System.Reflection.MethodBase? methode = cadre.GetMethod();
+                if (methode == null) continue;
+                string nom = (methode.DeclaringType?.FullName ?? "?") + "." + methode.Name;
+                if (nom.Contains("ObjetHashHostileCompteur")) continue;
+                morceaux.Add(nom);
+                if (morceaux.Count >= 14) break;
+            }
+            PilesEqualsNonGarde.Add(string.Join(" <- ", morceaux));
         }
 
         private static bool DepuisHelperGarde()
@@ -2601,7 +2635,8 @@ public sealed class UiaListesEtOnglets : ScenarioBase
 
         public override bool Equals(object? obj)
         {
-            if (DepuisHelperGarde()) EqualsGarde++; else EqualsNonGarde++;
+            if (DepuisHelperGarde()) EqualsGarde++;
+            else { EqualsNonGarde++; CapturerPileEqualsNonGarde(); }
             throw new InvalidOperationException("Equals hostile compteur");
         }
 
@@ -3186,6 +3221,67 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         public string Code { get; }
     }
 
+    // Hostile compteur du filet cache ComboBox (réserve
+    // 2026-12-09) : même discrimination par premier
+    // cadre librairie que le filet cache-churn UIA-11
+    // (helpers gardés UiaHelper/BornesSecurite/
+    // TexteAfficheGarde contre appels non gardés) —
+    // copie locale, la classe UIA-11 est privée à son
+    // scénario.
+    private sealed class ObjetHashHostileCompteur
+    {
+        public static int HashNonGarde;
+        public static int EqualsNonGarde;
+        public static int ToStringNonGarde;
+        public static int HashGarde;
+        public static int EqualsGarde;
+        public static int ToStringGarde;
+
+        public static void ReinitialiserCompteurs()
+        {
+            HashNonGarde = 0;
+            EqualsNonGarde = 0;
+            ToStringNonGarde = 0;
+            HashGarde = 0;
+            EqualsGarde = 0;
+            ToStringGarde = 0;
+        }
+
+        private static bool DepuisHelperGarde()
+        {
+            System.Diagnostics.StackFrame[]? cadres = new System.Diagnostics.StackTrace().GetFrames();
+            if (cadres == null) return false;
+            foreach (System.Diagnostics.StackFrame cadre in cadres)
+            {
+                System.Reflection.MethodBase? methode = cadre.GetMethod();
+                Type? type = methode?.DeclaringType;
+                if (type?.Namespace != "CustomObjectWPF.Model") continue;
+                return type.Name == "UiaHelper"
+                    || type.Name == "BornesSecurite"
+                    || type.Name == "TexteAfficheGarde";
+            }
+            return false;
+        }
+
+        public override int GetHashCode()
+        {
+            if (DepuisHelperGarde()) HashGarde++; else HashNonGarde++;
+            throw new InvalidOperationException("GetHashCode hostile compteur");
+        }
+
+        public override bool Equals(object? obj)
+        {
+            if (DepuisHelperGarde()) EqualsGarde++; else EqualsNonGarde++;
+            throw new InvalidOperationException("Equals hostile compteur");
+        }
+
+        public override string ToString()
+        {
+            if (DepuisHelperGarde()) ToStringGarde++; else ToStringNonGarde++;
+            throw new InvalidOperationException("ToString hostile compteur");
+        }
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         // Piège PIEGE-UIA13 (2026-12-09, journal-seul) :
@@ -3478,6 +3574,166 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         ctx.Verifier(selectionPreservee,
             "Filet identité (c) : sélection perdue ou déplacée après retrait d'un voisin");
         MarquerPiege("filetIdentite");
+
+        // --- Filet cache ComboBox sous churn (réserve
+        // ComboBox 2026-12-09, mission B) : l'élagage
+        // des peers d'items retirés doit venir du
+        // changement de collection (tick Background),
+        // sans demande UIA après le retrait — seul
+        // PomperAsync sépare le retrait de la lecture
+        // du compteur par réflexion. Ancien code :
+        // élagage seulement au premier PeerItemUIA
+        // après bump de version, clé forte — compteur
+        // figé à 51 après retrait et témoin retenu :
+        // le filet échoue sur l'ancien code par
+        // construction. Matérialisation des lots par
+        // PeerItemUIA (réflexion) : aucun enfant
+        // matérialisé, donc aucune reconstruction
+        // d'enfants ne peut masquer l'absence
+        // d'élagage proactif ; un lot GetChildren
+        // couvre le chemin réaliste (enfants cachés
+        // lâchés par l'élagage proactif). Identité par
+        // occurrence : doublon même référence x2 +
+        // égal distinct, sélection du 2e doublon par
+        // occurrence (VAL-65), identité et RuntimeId
+        // stables à travers le churn. Filet Dispatcher :
+        // celui du runner (0 exigé, ScenarioRunner).
+        ObjetHashHostileCompteur.ReinitialiserCompteurs();
+        ctx.Journal("FILET-CACHE-COMBO seuils pré-enregistrés : permanents=11 slots (8 + doublonRef x2 + égalDistinct) lots=3x40 hostiles + 1x20 GetChildren borneAprèsRetraitSansUia<=11 identitéOccurrence=ReferenceEquals+RuntimeId collectable=WeakReferenceMorte hashEqualsNonGardés=0");
+        var comboCache = new ComboBoxCustom();
+        AutomationProperties.SetAutomationId(comboCache, "UIA13-CACHE-COMBO");
+        var sourceCacheCombo = new System.Collections.ObjectModel.ObservableCollection<object>();
+        for (int pCombo = 0; pCombo < 8; pCombo++) sourceCacheCombo.Add("combo-perma-" + pCombo);
+        string doublonRefCombo = string.Concat("doublon", "-ref");
+        string doublonEgalCombo = string.Concat("doublon", "-ref");
+        sourceCacheCombo.Add(doublonRefCombo);
+        sourceCacheCombo.Add(doublonRefCombo);
+        sourceCacheCombo.Add(doublonEgalCombo);
+        comboCache.ItemsSource = sourceCacheCombo;
+        ctx.Zone.Children.Add(comboCache);
+        await ctx.PomperAsync();
+        AutomationPeer peerCacheCombo = UiaAide.PeerDe(comboCache);
+        var methodePeerCombo = peerCacheCombo.GetType().GetMethod("PeerItemUIA",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(methodePeerCombo != null, "Cache ComboBox : PeerItemUIA introuvable");
+        AutomationPeer PeerComboDe(int indexCombo) => (AutomationPeer)methodePeerCombo!.Invoke(peerCacheCombo, new object[] { indexCombo })!;
+        var champPeersCombo = peerCacheCombo.GetType().GetField("_peersParItem",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var champNulsCombo = peerCacheCombo.GetType().GetField("_peersItemsNuls",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        var champHorsCombo = peerCacheCombo.GetType().GetField("_peersHorsPlage",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(champPeersCombo != null && champNulsCombo != null && champHorsCombo != null,
+            "Cache ComboBox : champs du cache de peers introuvables");
+        // Slots de peers vivants, par réflexion seule
+        // (aucune demande UIA) : dictionnaire ancien ou
+        // épheméron nouveau, même lecture — entrées
+        // énumérées, slots non nuls des tableaux
+        // d'occurrences, plus nuls et hors-plage.
+        int CompterSlotsCombo()
+        {
+            int totalSlots = 0;
+            object tableCombo = champPeersCombo!.GetValue(peerCacheCombo)!;
+            foreach (object entreeCombo in (System.Collections.IEnumerable)tableCombo)
+            {
+                object? valeurCombo = entreeCombo.GetType().GetProperty("Value")!.GetValue(entreeCombo);
+                if (valeurCombo is System.Collections.IEnumerable slotsCombo)
+                    foreach (object? slotCombo in slotsCombo)
+                        if (slotCombo != null) totalSlots++;
+            }
+            totalSlots += ((System.Collections.ICollection)champNulsCombo!.GetValue(peerCacheCombo)!).Count;
+            totalSlots += ((System.Collections.ICollection)champHorsCombo!.GetValue(peerCacheCombo)!).Count;
+            return totalSlots;
+        }
+        for (int iPerma = 0; iPerma < 11; iPerma++) PeerComboDe(iPerma);
+        ctx.VerifierEgal(11, CompterSlotsCombo(), "Cache ComboBox : slots permanents matérialisés");
+        AutomationPeer peerOcc0 = PeerComboDe(8);
+        AutomationPeer peerOcc1 = PeerComboDe(9);
+        AutomationPeer peerEgal = PeerComboDe(10);
+        ctx.Verifier(!ReferenceEquals(peerOcc0, peerOcc1),
+            "Cache ComboBox : occurrences 0 et 1 du même item confondues (un seul peer)");
+        ctx.Verifier(!ReferenceEquals(peerOcc0, peerEgal) && !ReferenceEquals(peerOcc1, peerEgal),
+            "Cache ComboBox : doublon égal distinct confondu avec les occurrences de référence");
+        var selectionOcc1 = UiaAide.MotifClient<ISelectionItemProvider>(
+            peerOcc1, PatternInterface.SelectionItem, "Cache ComboBox occurrence 1");
+        selectionOcc1.Select();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(9, comboCache.SelectedIndex,
+            "Cache ComboBox : Select de l'occurrence 1 ne sélectionne pas le 2e doublon (VAL-65)");
+        var selectionEgal = UiaAide.MotifClient<ISelectionItemProvider>(
+            peerEgal, PatternInterface.SelectionItem, "Cache ComboBox égal distinct");
+        selectionEgal.Select();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(10, comboCache.SelectedIndex,
+            "Cache ComboBox : Select de l'égal distinct ne sélectionne pas son index");
+        ctx.Verifier(ReferenceEquals(comboCache.SelectedItem, doublonEgalCombo),
+            "Cache ComboBox : SelectedItem n'est pas l'instance égale distincte sélectionnée");
+        int[] runtimeOcc1Avant = ((IRawElementProviderSimple)peerOcc1).GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("Cache ComboBox : RuntimeId occurrence 1 illisible avant churn");
+        WeakReference<object>? faibleTemoinCombo = null;
+        for (int lotCombo = 0; lotCombo < 3; lotCombo++)
+        {
+            for (int iLotCombo = 0; iLotCombo < 40; iLotCombo++)
+            {
+                var hostileLotCombo = new ObjetHashHostileCompteur();
+                if (lotCombo == 0 && iLotCombo == 7) faibleTemoinCombo = new WeakReference<object>(hostileLotCombo);
+                sourceCacheCombo.Add(hostileLotCombo);
+            }
+            await ctx.PomperAsync();
+            for (int iMatCombo = 11; iMatCombo < 51; iMatCombo++) PeerComboDe(iMatCombo);
+            ctx.Journal($"FILET-CACHE-COMBO lot {lotCombo} après matérialisation : slots={CompterSlotsCombo()}");
+            ctx.VerifierEgal(51, CompterSlotsCombo(),
+                $"Cache ComboBox lot {lotCombo} : cache non alimenté (le filet ne prouve rien)");
+            for (int iRetraitCombo = 0; iRetraitCombo < 40; iRetraitCombo++) sourceCacheCombo.RemoveAt(11);
+            await ctx.PomperAsync();
+            int slotsApresRetrait = CompterSlotsCombo();
+            ctx.Journal($"FILET-CACHE-COMBO lot {lotCombo} après retrait sans demande UIA : slots={slotsApresRetrait}");
+            ctx.Verifier(slotsApresRetrait <= 11,
+                $"Cache ComboBox lot {lotCombo} : cache non borné après retrait sans demande UIA ({slotsApresRetrait} slots, attendu <= 11)");
+        }
+        // Lot réaliste GetChildren : enfants matérialisés
+        // puis retirés — l'élagage proactif doit aussi
+        // lâcher la liste d'enfants cachée.
+        for (int iEnfant = 0; iEnfant < 20; iEnfant++) sourceCacheCombo.Add(new object());
+        await ctx.PomperAsync();
+        var enfantsCacheCombo = peerCacheCombo.GetChildren()
+            .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+        ctx.VerifierEgal(31, enfantsCacheCombo.Count, "Cache ComboBox : enfants matérialisés du lot GetChildren");
+        ctx.VerifierEgal(31, CompterSlotsCombo(), "Cache ComboBox : slots du lot GetChildren");
+        for (int iRetraitEnfant = 0; iRetraitEnfant < 20; iRetraitEnfant++) sourceCacheCombo.RemoveAt(11);
+        await ctx.PomperAsync();
+        int slotsApresEnfants = CompterSlotsCombo();
+        ctx.Journal($"FILET-CACHE-COMBO lot GetChildren après retrait sans demande UIA : slots={slotsApresEnfants}");
+        ctx.Verifier(slotsApresEnfants <= 11,
+            $"Cache ComboBox lot GetChildren : cache non borné après retrait ({slotsApresEnfants} slots, attendu <= 11)");
+        // Item retiré collectable : GC forcé sans aucune
+        // relecture UIA préalable.
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        ctx.Verifier(faibleTemoinCombo != null && !faibleTemoinCombo.TryGetTarget(out _),
+            "Cache ComboBox : item hostile retiré encore retenu après élagage et GC (WeakReference vivante)");
+        // Identité par occurrence et sélection à travers
+        // le churn.
+        AutomationPeer peerOcc1Apres = PeerComboDe(9);
+        ctx.Verifier(ReferenceEquals(peerOcc1, peerOcc1Apres),
+            "Cache ComboBox : identité du peer d'occurrence 1 rompue à travers le churn");
+        int[] runtimeOcc1Apres = ((IRawElementProviderSimple)peerOcc1Apres).GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("Cache ComboBox : RuntimeId occurrence 1 illisible après churn");
+        ctx.Verifier(runtimeOcc1Avant.SequenceEqual(runtimeOcc1Apres),
+            "Cache ComboBox : RuntimeId du peer d'occurrence 1 changé à travers le churn");
+        ctx.VerifierEgal(10, comboCache.SelectedIndex,
+            "Cache ComboBox : sélection déplacée par le churn après les permanents");
+        ctx.Verifier(ReferenceEquals(comboCache.SelectedItem, doublonEgalCombo),
+            "Cache ComboBox : SelectedItem changé par le churn");
+        ctx.Journal($"FILET-CACHE-COMBO compteurs hostiles : hashNonGardé={ObjetHashHostileCompteur.HashNonGarde} equalsNonGardé={ObjetHashHostileCompteur.EqualsNonGarde} hashGardé={ObjetHashHostileCompteur.HashGarde} equalsGardé={ObjetHashHostileCompteur.EqualsGarde}");
+        ctx.VerifierEgal(0, ObjetHashHostileCompteur.HashNonGarde,
+            "Cache ComboBox : GetHashCode consommateur appelé hors helper gardé (FUZZ-03)");
+        ctx.VerifierEgal(0, ObjetHashHostileCompteur.EqualsNonGarde,
+            "Cache ComboBox : Equals consommateur appelé hors helper gardé (FUZZ-03)");
+        ctx.Zone.Children.Remove(comboCache);
+        await ctx.PomperAsync();
+        MarquerPiege("filetCacheCombo");
 
         // --- FilePicker : bouton Parcourir atteignable (non invoqué).
         var fichier = new FilePickerCustom();

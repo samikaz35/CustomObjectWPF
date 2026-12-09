@@ -13705,16 +13705,78 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         try
         {
             if (boite != null)
-                UIElementAutomationPeer.FromElement(boite)?.ResetChildrenCache();
+                InvaliderCacheEnfantsPeer(
+                    UIElementAutomationPeer.FromElement(boite));
             if (controle != null
                 && UIElementAutomationPeer.FromElement(controle)
                     is RichTextBoxCustomAutomationPeer peer)
-                peer.ResetChildrenCache();
+                InvaliderCacheEnfantsPeer(peer);
         }
         catch
         {
             // Repli : caches conservés ; la prochaine
             // invalidation visuelle les rafraîchira.
+        }
+    }
+
+    // Invalidation du cache d'enfants d'un peer (TXT-08,
+    // journal 140) : ResetChildrenCache recompute les enfants
+    // de façon synchrone (AutomationPeer.UpdateChildrenInternal
+    // -> EnsureChildren -> GetChildrenCore) puis ne lève
+    // StructureChanged que si un auditeur est enregistré
+    // (AutomationPeer.cs, UpdateChildrenInternal : retour
+    // immédiat après le recompute quand
+    // HasRegisteredEvent(StructureChanged) est faux). Pour le
+    // peer de la boîte, GetChildrenCore marche tout le
+    // conteneur (RichTextBoxAutomationPeer.cs:69-73 ->
+    // TextContainerHelper.GetAutomationPeersFromRange) et le
+    // saut de contexte parcourt les nœuds de texte un par un
+    // (TextPointer.GetNextNodeAndEdge, boucle
+    // startedAdjacentToTextNode/endedAdjacentToTextNode) :
+    // les poses incrémentales fragmentent les nœuds (le
+    // pointeur d'insertion référence le bord AfterEnd, le
+    // compteur de références fuit faute de finaliseur —
+    // TextPointer.cs, REFCOUNT_DEAD_TEXTPOINTERS désactivé —
+    // et InsertTextInternal ne réutilise plus le nœud), donc
+    // chaque recompute coûte O(nœuds) et les poses coûtent
+    // O(L) sans aucun auditeur à servir. Sans auditeur
+    // StructureChanged, on invalide paresseusement
+    // (ChildrenValid=false, même sémantique que
+    // AutomationPeer.InvalidatePeer) : le prochain GetChildren
+    // recompute des enfants frais, résultat identique, et
+    // aucun événement n'était levé de toute façon. Avec un
+    // auditeur, le chemin synchrone d'origine est conservé
+    // tel quel (diff + StructureChanged immédiats).
+    private static void InvaliderCacheEnfantsPeer(AutomationPeer? peer)
+    {
+        if (peer == null) return;
+        if (AutomationPeer.ListenerExists(AutomationEvents.StructureChanged))
+        {
+            peer.ResetChildrenCache();
+            return;
+        }
+        if (!EssayerInvaliderEnfantsParesseusement(peer))
+            peer.ResetChildrenCache();
+    }
+
+    // ChildrenValid est interne à AutomationPeer : pose
+    // gardée par réflexion, repli ResetChildrenCache si la
+    // propriété est absente ou non inscriptible (autre
+    // version de WPF) — même patron que ChampTextPattern.
+    private static bool EssayerInvaliderEnfantsParesseusement(AutomationPeer peer)
+    {
+        try
+        {
+            PropertyInfo? propriete = typeof(AutomationPeer).GetProperty(
+                "ChildrenValid",
+                BindingFlags.Instance | BindingFlags.NonPublic);
+            if (propriete == null || !propriete.CanWrite) return false;
+            propriete.SetValue(peer, false);
+            return true;
+        }
+        catch
+        {
+            return false;
         }
     }
 
