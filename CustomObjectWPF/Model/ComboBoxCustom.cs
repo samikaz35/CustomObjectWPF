@@ -4926,6 +4926,13 @@ public class ComboBoxCustom : Control
     // UIA (filtre et items bumpent _versionCacheUIA),
     // bornée à un balayage de la vue par version.
     private System.Collections.Generic.Dictionary<object, int>? _carteVueFiltre;
+    // Carte index cache -> index vue par occurrence
+    // (VAL-65, option B) : résolution O(1) du conteneur
+    // d'un item pour la délégation d'enfants du peer
+    // virtuel, doublons internés distingués (la carte
+    // référence -> première vue ci-dessus les confond).
+    // Construite avec _carteVueFiltre, même version.
+    private int[]? _indexVueParCache;
     private int _versionCarteVue = -1;
 
     private int IndexVueFiltre(int indexCache)
@@ -4935,16 +4942,47 @@ public class ComboBoxCustom : Control
         {
             _carteVueFiltre = new System.Collections.Generic.Dictionary<object, int>(
                 System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            var filesVue = new System.Collections.Generic.Dictionary<object, System.Collections.Generic.Queue<int>>(
+                System.Collections.Generic.ReferenceEqualityComparer.Instance);
             for (int i = 0; i < _listBox.Items.Count; i++)
             {
                 object? item = _listBox.Items[i];
-                if (item != null && !_carteVueFiltre.ContainsKey(item))
+                if (item == null) continue;
+                if (!_carteVueFiltre.ContainsKey(item))
                     _carteVueFiltre[item] = i;
+                if (!filesVue.TryGetValue(item, out System.Collections.Generic.Queue<int>? file))
+                {
+                    file = new System.Collections.Generic.Queue<int>();
+                    filesVue[item] = file;
+                }
+                file.Enqueue(i);
+            }
+            _indexVueParCache = new int[_itemsCache.Count];
+            for (int i = 0; i < _itemsCache.Count; i++)
+            {
+                _indexVueParCache[i] = -1;
+                object? item = _itemsCache[i];
+                if (item != null && filesVue.TryGetValue(item, out System.Collections.Generic.Queue<int>? file)
+                    && file.Count > 0)
+                    _indexVueParCache[i] = file.Dequeue();
             }
             _versionCarteVue = _versionCacheUIA;
         }
         object? cible = _itemsCache[indexCache];
         return cible != null && _carteVueFiltre.TryGetValue(cible, out int vue) ? vue : -1;
+    }
+
+    // Index vue d'un index cache, par occurrence (VAL-65,
+    // option B) : -1 si l'item est filtré hors vue ou si
+    // la liste est absente. O(1) amorti (cartes cachées
+    // par version, voir IndexVueFiltre).
+    private int IndexVueParCache(int indexCache)
+    {
+        if (_listBox == null || indexCache < 0 || indexCache >= _itemsCache.Count) return -1;
+        _ = IndexVueFiltre(indexCache);
+        return _indexVueParCache != null && indexCache < _indexVueParCache.Length
+            ? _indexVueParCache[indexCache]
+            : -1;
     }
 
     private bool EstSelectionnable(int index)
@@ -4954,7 +4992,14 @@ public class ComboBoxCustom : Control
             if (index < 0 || index >= _itemsCache.Count) return false;
             if (_itemsCache[index] is UIElement element && !element.IsEnabled)
                 return false;
-            int indexVue = _vueDediee.Filter == null ? index : IndexVueFiltre(index);
+            // Carte par occurrence (VAL-65, option B) :
+            // la carte première-occurrence lisait le
+            // conteneur du premier doublon égal pour les
+            // suivants (verdict d'un autre conteneur si
+            // l'état diffère par occurrence, ex. style
+            // d'alternance) — même famille cache↔vue que
+            // R-11, fermée par la carte par occurrence.
+            int indexVue = IndexVueParCache(index);
             // Item filtré hors de la vue : pas de conteneur
             // à interroger (le verdict item ci-dessus tient,
             // repli sélectionnable comme avant).
@@ -5101,9 +5146,12 @@ public class ComboBoxCustom : Control
             peer.ReinitialiserEnfantsSiMaterialises();
     }
 
-    // Accessibilité (UIA) : parties exposées comme enfants
-    // du peer (champ d'édition en mode éditable, liste
-    // ouverte) — voir GetChildrenCore du peer.
+    // Accessibilité (UIA) : partie exposée comme enfant
+    // du peer (champ d'édition en mode éditable) — voir
+    // GetChildrenCore du peer. La liste interne n'est plus
+    // un enfant UIA (VAL-65, option B) : ses items sont
+    // exposés par les peers virtuels directs du ComboBox,
+    // liste fermée comme ouverte.
     internal UIElement? PartieEditionUIA => _editBox;
     internal UIElement? PartieListeUIA => _listBox;
     // Bouton du champ (balayage anomalies latentes
@@ -5391,6 +5439,154 @@ public class ComboBoxCustom : Control
     internal AutomationPeer? PeerListeUIA()
         => _listBox == null ? null : UIElementAutomationPeer.CreatePeerForElement(_listBox);
 
+    // Peer du ScrollViewer de la liste (VAL-65, option B) :
+    // le motif Scroll du ComboBox délègue au ScrollViewer
+    // interne dans les deux états, EventsSource rattaché au
+    // peer du ComboBox (précédent ItemsControlAutomationPeer :
+    // scrollPeer.EventsSource = this) — la liste interne
+    // n'étant plus un enfant UIA, ses événements de
+    // défilement doivent partir du peer visible.
+    internal AutomationPeer? PeerDefilementUIA()
+    {
+        if (_listBox == null) return null;
+        try
+        {
+            ScrollViewer? defilement = WheelScrollHelper.FindInnerScrollViewer(_listBox);
+            return defilement == null ? null : UIElementAutomationPeer.CreatePeerForElement(defilement);
+        }
+        catch { return null; }
+    }
+
+    // Enfants UIA du conteneur réalisé d'un item (VAL-65,
+    // option B) : le peer virtuel délègue au peer du
+    // conteneur réalisé, comme ItemAutomationPeer de base
+    // délègue à son wrapper — le contenu d'un ItemTemplate
+    // riche (contrôles dans la ligne) reste atteignable
+    // liste ouverte. Conteneur non réalisé : aucun enfant
+    // (parité liste fermée). Marche gardée enfant par
+    // enfant en repli (un OnCreateAutomationPeer
+    // consommateur qui lève dans le template ne casse pas
+    // la lecture d'arbre).
+    internal List<AutomationPeer> EnfantsConteneurUIA(int index)
+    {
+        // Conteneur par index vue O(1) (cartes par version)
+        // plutôt que le balayage d'occurrence de
+        // ConteneurItemUIA : la marche d'arbre d'un client
+        // descend dans chaque peer d'item, un balayage O(n)
+        // par item rendrait la marche quadratique sur un
+        // gros ComboBox ouvert.
+        int indexVue = IndexVueParCache(index);
+        UIElement? conteneur = indexVue < 0 || _listBox == null
+            ? null
+            : _listBox.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
+        if (conteneur == null) return new List<AutomationPeer>();
+        try
+        {
+            if (UIElementAutomationPeer.CreatePeerForElement(conteneur) is AutomationPeer wrapper)
+                return UiaHelper.SansPastillesBadge(wrapper.GetChildren());
+        }
+        catch
+        {
+            // Repli gardé ci-dessous.
+        }
+        return _listBox == null
+            ? new List<AutomationPeer>()
+            : UiaHelper.EnfantsConteneurGardes(_listBox, ItemUIA(index));
+    }
+
+    // Branchement des wrappers réalisés sur les peers
+    // virtuels (VAL-65, option B) : miroir du branchement
+    // natif d'ItemsControlAutomationPeer.GetChildrenCore
+    // (wrapperPeer.EventsSource = peer d'item), par index
+    // de vue sans comparaison d'items. Couvre les
+    // conteneurs réalisés par le layout sans passer par
+    // FindOrCreateItemAutomationPeer de la liste (le
+    // branchement hôte de BrancherWrapperParIndex couvre
+    // les chemins de sélection) : sans lui, un événement
+    // de focus du conteneur partirait d'un peer hors
+    // arbre. Correspondance vue → cache par référence et
+    // occurrence (doublons internés distingués, comme
+    // ConteneurItemUIA), files construites en O(n) par
+    // appel (même ordre que l'énumération des enfants) ;
+    // chaque branchement est gardé.
+    internal void BrancherWrappersItemsUIA(ComboBoxCustomAutomationPeer peerCombo)
+    {
+        if (_listBox == null || !IsDropDownOpen) return;
+        try
+        {
+            var files = new System.Collections.Generic.Dictionary<object, System.Collections.Generic.Queue<int>>(
+                System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            for (int i = 0; i < _itemsCache.Count; i++)
+            {
+                object? item = _itemsCache[i];
+                if (item == null) continue;
+                if (!files.TryGetValue(item, out System.Collections.Generic.Queue<int>? file))
+                {
+                    file = new System.Collections.Generic.Queue<int>();
+                    files[item] = file;
+                }
+                file.Enqueue(i);
+            }
+            for (int v = 0; v < _listBox.Items.Count; v++)
+            {
+                try
+                {
+                    object? item = _listBox.Items[v];
+                    if (item == null || !files.TryGetValue(item, out System.Collections.Generic.Queue<int>? file)
+                        || file.Count == 0) continue;
+                    int indexCache = file.Dequeue();
+                    if (_listBox.ItemContainerGenerator.ContainerFromIndex(v) is UIElement conteneur
+                        && UIElementAutomationPeer.CreatePeerForElement(conteneur) is AutomationPeer wrapper)
+                    {
+                        ComboBoxItemCustomAutomationPeer peerVirtuel = peerCombo.PeerItemUIA(indexCache);
+                        wrapper.EventsSource = peerVirtuel;
+                        // Enfants délégués frais (VAL-65,
+                        // option B) : le cache d'enfants du
+                        // peer virtuel ne voit ni la
+                        // réalisation ni le recyclage du
+                        // conteneur (aucune invalidation
+                        // d'ancêtre ne le traverse depuis le
+                        // wrapper hors arbre) — réinitialisé
+                        // à chaque branchement, la prochaine
+                        // lecture relit le conteneur réalisé.
+                        peerVirtuel.ResetChildrenCache();
+                    }
+                }
+                catch
+                {
+                    // Branchement au mieux, item par item.
+                }
+            }
+        }
+        catch
+        {
+            // Un branchement ne doit jamais faire échouer
+            // GetChildrenCore (UpdateSubtree sans filet).
+        }
+    }
+
+    // Peer virtuel d'un item pour le branchement hôte de
+    // la liste interne (VAL-65, option B) : résolution par
+    // référence et occurrence (1-based, doublons internés
+    // distingués comme ConteneurItemUIA), null si le peer
+    // du ComboBox n'existe pas encore ou si l'occurrence a
+    // disparu — la liste retombe alors sur son peer réel.
+    internal AutomationPeer? PeerVirtuelItemUIA(object item, int occurrence)
+    {
+        int vue = 0;
+        int index = -1;
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            if (!ReferenceEquals(_itemsCache[i], item)) continue;
+            vue++;
+            if (vue == occurrence) { index = i; break; }
+        }
+        if (index < 0) return null;
+        return FrameworkElementAutomationPeer.FromElement(this) is ComboBoxCustomAutomationPeer peerCombo
+            ? peerCombo.PeerItemUIA(index)
+            : null;
+    }
+
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
@@ -5502,7 +5698,14 @@ public class ComboBoxCustom : Control
             // ListeSuggestions dont le peer replie sur le
             // texte affiché résolu.
             if (_listBox is ListeSuggestions listeSuggestions)
+            {
                 listeSuggestions.CheminAffichage = DisplayMemberPath;
+                // Branchement hôte des wrappers (VAL-65,
+                // option B) : les événements des conteneurs
+                // réalisés partent des peers virtuels du
+                // ComboBox, seuls peers d'items dans l'arbre.
+                listeSuggestions.EventsSourceItemUIA = PeerVirtuelItemUIA;
+            }
             // Template de la liste (scrollbar custom) : gardé en
             // code (BuildDropDownListTemplate, bindings
             // Source = ce contrôle — voir son résumé). Posé
@@ -7194,19 +7397,29 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             return this;
         if (patternInterface == PatternInterface.Scroll)
         {
-            // Scroll délégué à la liste interne (précédent
-            // ComboBoxAutomationPeer : Scroll offert quand la
-            // liste est fermée ; la liste ouverte porte son
-            // propre peer Scroll dans l'arbre).
-            if (Controle.IsDropDownOpen) return null;
+            // Scroll délégué au ScrollViewer de la liste
+            // interne, liste fermée comme ouverte (VAL-65,
+            // option B : la liste n'est plus un enfant UIA,
+            // le ComboBox porte Scroll dans les deux états,
+            // précédent ItemsControlAutomationPeer — le peer
+            // du ScrollViewer reçoit EventsSource = ce peer
+            // pour que ses événements partent du peer
+            // visible).
             // Scroll gardé (balayage anomalies latentes
-            // 2026-12-05) : le peer de la liste rend son
-            // ScrollViewer tel quel — SetScrollPercent y
+            // 2026-12-05) : le peer du ScrollViewer rend son
+            // fournisseur tel quel — SetScrollPercent y
             // laisse passer NaN (voir FournisseurScrollGarde).
             try
             {
-                return Controle.PeerListeUIA()?.GetPattern(PatternInterface.Scroll) is IScrollProvider interne
-                    ? new FournisseurScrollGarde(interne)
+                AutomationPeer? peerDefilement = Controle.PeerDefilementUIA();
+                if (peerDefilement != null)
+                {
+                    peerDefilement.EventsSource = this;
+                    if (peerDefilement.GetPattern(PatternInterface.Scroll) is IScrollProvider interne)
+                        return new FournisseurScrollGarde(interne);
+                }
+                return Controle.PeerListeUIA()?.GetPattern(PatternInterface.Scroll) is IScrollProvider repli
+                    ? new FournisseurScrollGarde(repli)
                     : null;
             }
             catch { return null; }
@@ -7328,6 +7541,15 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 PeerItemUIA(ancienIndex).LeverIsSelectedUIA(false);
             if (nouvelIndex >= 0 && ancienIndex != nouvelIndex)
                 PeerItemUIA(nouvelIndex).LeverIsSelectedUIA(true);
+            // Enfants délégués frais après navigation
+            // (VAL-65, option B) : la sélection déplace la
+            // réalisation (défilement) ; les caches
+            // d'enfants des deux peers reliront leurs
+            // conteneurs à la prochaine lecture d'arbre.
+            if (ancienIndex >= 0)
+                PeerItemUIA(ancienIndex).ResetChildrenCache();
+            if (nouvelIndex >= 0 && nouvelIndex != ancienIndex)
+                PeerItemUIA(nouvelIndex).ResetChildrenCache();
         }
         catch
         {
@@ -7345,14 +7567,11 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <inheritdoc/>
     public IRawElementProviderSimple[] GetSelection()
     {
-        // Liste ouverte : l'arbre UIA montre les items reels de
-        // la ListeSuggestions ; GetSelection rend LEUR peer pour
-        // que l'identite coincide avec l'arbre (un seul
-        // fournisseur Selection visible, audit 2026-12-05).
-        // Liste fermee : le peer virtuel par index.
-        if (Controle.IsDropDownOpen
-            && Controle.PeerListeUIA()?.GetPattern(PatternInterface.Selection) is ISelectionProvider selectionListe)
-            return selectionListe.GetSelection();
+        // Un seul fournisseur Selection visible, liste
+        // fermée comme ouverte (VAL-65, option B) : le peer
+        // virtuel par index, même identité que les enfants
+        // directs de l'arbre et que les événements de
+        // sélection (LeverChangementSelectionUIA).
         int index = Controle.SelectedIndex;
         if (index < 0 || Controle.ItemUIA(index) == null)
             return Array.Empty<IRawElementProviderSimple>();
@@ -7466,35 +7685,37 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // Enfants réels (audit 2026-12-05) : le champ
-        // d'édition en mode éditable (précédent
-        // ComboBoxAutomationPeer.GetChildrenCore) et la
-        // liste quand elle est ouverte — son peer porte
-        // Selection et ses items portent SelectionItem,
-        // ce que le motif Value seul ne donne pas (sélection
-        // entre doublons de même texte, navigation item par
-        // item). Sans ces enfants, le focus clavier
-        // atterrissait sur des peers orphelins sans étiquette.
+        // Enfants (audit 2026-12-05 ; forme fermé/ouvert
+        // unifiée VAL-65, option B) : le champ d'édition en
+        // mode éditable (précédent
+        // ComboBoxAutomationPeer.GetChildrenCore, qui insère
+        // le TextBox avant les items de base), puis les
+        // peers d'items virtuels directs — liste fermée
+        // comme ouverte, comme les ItemAutomationPeer du
+        // Selector de base (le ComboBox natif n'expose
+        // aucun nœud List : ses items sont les enfants
+        // directs du peer ComboBox). Un seul fournisseur
+        // Selection visible (ce peer), une seule identité
+        // par item dans les deux états : GetSelection,
+        // FindItemByProperty et les événements de sélection
+        // rendent ces mêmes peers. La liste interne reste
+        // hors arbre ; ses conteneurs réalisés délèguent
+        // leurs enfants et leurs événements aux peers
+        // virtuels (EnfantsConteneurUIA,
+        // BrancherWrappersItemsUIA).
         var enfants = new List<AutomationPeer>();
         // Créations de peers gardées (balayage anomalies
         // latentes 2026-12-05) : GetChildrenCore tourne
         // pendant UpdateSubtree sans filet d'exception.
         if (Controle.IsEditable)
             UiaHelper.AjouterEnfantGarde(enfants, Controle.PartieEditionUIA);
-        if (Controle.IsDropDownOpen)
-            UiaHelper.AjouterEnfantGarde(enfants, Controle.PartieListeUIA);
-        else if (!Controle.IsDropDownOpen)
-        {
-            // Liste fermée (audit UIA 2026-12-05, équipe D) :
-            // les peers d'items virtuels du motif Selection,
-            // comme les ItemAutomationPeer du Selector de
-            // base — le lecteur d'écran peut parcourir et
-            // choisir les items sans ouvrir la liste. Liste
-            // ouverte, les items réels de la ListeSuggestions
-            // prennent le relais (pas de doublon d'items).
-            foreach (int index in Controle.IndicesVisiblesUIA())
-                enfants.Add(PeerItemUIA(index));
-        }
+        foreach (int index in Controle.IndicesVisiblesUIA())
+            enfants.Add(PeerItemUIA(index));
+        // Branchement des wrappers réalisés sur les peers
+        // virtuels (VAL-65, option B) : les événements de
+        // focus des conteneurs ouverts partent des peers
+        // présents dans l'arbre.
+        Controle.BrancherWrappersItemsUIA(this);
         // Bouton du champ (balayage anomalies latentes
         // 2026-12-05, famille « enfants UIA manquants ») :
         // en mode non éditable, c'est l'arrêt Tab — ses
@@ -7588,10 +7809,12 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
 
 /// <summary>
 /// Peer UIA d'un item de <see cref="ComboBoxCustom"/>
-/// (audit UIA 2026-12-05, équipe D) : SelectionItem +
-/// Invoke + ScrollItem sur un item de données sans élément
-/// visuel propre (même rôle que ListBoxItemAutomationPeer
-/// pour le ComboBox de base). Le peer est virtuel : il
+/// (audit UIA 2026-12-05, équipe D ; enfant direct liste
+/// fermée comme ouverte, VAL-65 option B) : SelectionItem +
+/// Invoke + ScrollItem sur un item de données (même rôle
+/// que ListBoxItemAutomationPeer pour le ComboBox de
+/// base ; les enfants du conteneur réalisé sont délégués,
+/// comme le wrapper natif). Le peer est virtuel : il
 /// retient la référence de l'item et son index connu, et
 /// re-résout l'index par référence à chaque appel — un
 /// item retiré de la source rend le peer périmé
@@ -7694,8 +7917,17 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     /// <inheritdoc/>
     protected override bool IsRequiredForFormCore() => false;
 
+    // Enfants du conteneur réalisé (VAL-65, option B) :
+    // délégation au peer du conteneur, comme
+    // ItemAutomationPeer de base délègue à son wrapper —
+    // le contenu d'un ItemTemplate riche reste atteignable
+    // liste ouverte. Non réalisé : aucun enfant.
     /// <inheritdoc/>
-    protected override List<AutomationPeer> GetChildrenCore() => new List<AutomationPeer>();
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        int index = Index;
+        return index < 0 ? new List<AutomationPeer>() : _owner.EnfantsConteneurUIA(index);
+    }
 
     /// <inheritdoc/>
     protected override AutomationPeer GetLabeledByCore() => null!;

@@ -1527,6 +1527,23 @@ internal sealed class ListeSuggestions : Controls.ListBox
     /// <summary>DisplayMemberPath de l'hôte, pour le repli de nom UIA des items.</summary>
     internal string? CheminAffichage;
 
+    // Cible EventsSource des wrappers d'items (VAL-65,
+    // option B) : quand l'hôte expose ses propres peers
+    // d'items dans l'arbre UIA (ComboBoxCustom : peers
+    // virtuels directs, liste fermée comme ouverte), les
+    // événements du conteneur réalisé (focus clavier)
+    // doivent partir du peer hôte présent dans l'arbre,
+    // pas du peer réel de cette liste (hors arbre). Posé
+    // par l'hôte (ComboBoxCustom.OnApplyTemplate) ; null
+    // pour SearchBox/AutoCompleteBox, dont le peer de
+    // liste reste l'enfant UIA visible — branchement
+    // inchangé. Le fournisseur reçoit l'item et son
+    // occurrence (1-based) parmi les références égales de
+    // la vue (doublons internés : la référence seule
+    // confondrait les occurrences) et rend le peer cible,
+    // ou null pour le branchement par défaut.
+    internal System.Func<object, int, AutomationPeer?>? EventsSourceItemUIA;
+
     // Constructeur public : le compilateur XAML exige un
     // constructeur sans parametre public pour un element
     // nomme (MC3054), meme pour un type interne.
@@ -1904,6 +1921,14 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     // (EqualsEx) et un Equals hostile y levait ;
     // ContainerFromIndex ne compare rien. Sans conteneur
     // réalisé, rien à brancher.
+    // Hôte ComboBoxCustom (VAL-65, option B) : le peer
+    // d'item visible dans l'arbre est le peer virtuel du
+    // ComboBox, pas ce peer réel — le fournisseur hôte
+    // (Liste.EventsSourceItemUIA) donne la cible pour que
+    // les événements de focus du conteneur réalisé
+    // partent du peer présent dans l'arbre. Sans
+    // fournisseur (SearchBox/AutoCompleteBox), branchement
+    // inchangé sur ce peer.
     private void BrancherWrapperParIndex(ItemAutomationPeer peer, object item)
     {
         try
@@ -1912,7 +1937,27 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             if (index < 0) return;
             if (Liste.ItemContainerGenerator.ContainerFromIndex(index) is UIElement conteneur
                 && UIElementAutomationPeer.CreatePeerForElement(conteneur) is AutomationPeer wrapper)
-                wrapper.EventsSource = peer;
+            {
+                AutomationPeer source = peer;
+                try
+                {
+                    // Occurrence (1-based) de la référence
+                    // dans la vue jusqu'à l'index branché :
+                    // les doublons égaux (chaînes internées)
+                    // gardent chacun leur peer hôte.
+                    int occurrence = 0;
+                    for (int v = 0; v <= index; v++)
+                        if (ReferenceEquals(Liste.Items[v], item)) occurrence++;
+                    if (Liste.EventsSourceItemUIA?.Invoke(item, occurrence) is AutomationPeer cible)
+                        source = cible;
+                }
+                catch
+                {
+                    // Fournisseur hôte en échec : repli sur ce
+                    // peer, comme sans fournisseur.
+                }
+                wrapper.EventsSource = source;
+            }
         }
         catch
         {

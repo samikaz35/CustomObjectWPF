@@ -1222,8 +1222,11 @@ public sealed class UiaContratsValeurRange : ScenarioBase
             Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireTags);
         }
 
-        // --- ComboBox : la liste ouverte expose un enfant
-        // Selection ; Expand UIA préserve un Binding TwoWay.
+        // --- ComboBox : liste ouverte, items directs sous
+        // le peer ComboBox (VAL-65, option B : un seul
+        // fournisseur Selection, le ComboBox lui-même, comme
+        // le ComboBox natif — aucun nœud List enfant) ;
+        // Expand UIA préserve un Binding TwoWay.
         var source = new SourceOuverture();
         var combo = new ComboBoxCustom { ItemsSource = new[] { "Pomme", "Poire", "Pomme" } };
         combo.SetBinding(ComboBoxCustom.IsDropDownOpenProperty,
@@ -1238,9 +1241,33 @@ public sealed class UiaContratsValeurRange : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(source.Ouvert, "ComboBox : Expand UIA n'a pas poussé la source du Binding");
         bool enfantSelection = false;
+        var itemsOuverts = new List<AutomationPeer>();
         foreach (AutomationPeer enfant in peerCombo.GetChildren())
+        {
             if (enfant.GetPattern(PatternInterface.Selection) != null) enfantSelection = true;
-        ctx.Verifier(enfantSelection, "ComboBox ouvert : aucun enfant UIA avec le motif Selection");
+            if (enfant.GetPattern(PatternInterface.SelectionItem) != null) itemsOuverts.Add(enfant);
+        }
+        ctx.Verifier(!enfantSelection,
+            "ComboBox ouvert : un enfant porte Selection (second fournisseur, forme List rejetée VAL-65 B)");
+        ctx.VerifierEgal(3, itemsOuverts.Count,
+            "ComboBox ouvert : peers d'items directs absents (un lecteur d'écran ne voit aucun choix)");
+        ctx.VerifierEgal("Pomme", itemsOuverts[0].GetName(), "ComboBox ouvert : nom du 1er item direct");
+        ctx.VerifierEgal(3, itemsOuverts[2].GetPositionInSet(), "ComboBox ouvert : PositionInSet du 3e item direct");
+        var selectionOuverte = UiaAide.MotifClient<ISelectionProvider>(
+            peerCombo, PatternInterface.Selection, "ComboBox ouvert");
+        ctx.VerifierEgal(0, selectionOuverte.GetSelection().Length,
+            "ComboBox ouvert : GetSelection non vide sans sélection");
+        var itemOuvert = UiaAide.MotifClient<ISelectionItemProvider>(
+            itemsOuverts[2], PatternInterface.SelectionItem, "ComboBox ouvert item 3");
+        itemOuvert.Select();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, combo.SelectedIndex,
+            "ComboBox ouvert : Select du 2e « Pomme » direct n'a pas choisi l'index 2 (doublon confondu)");
+        ctx.VerifierEgal(1, selectionOuverte.GetSelection().Length,
+            "ComboBox ouvert : GetSelection après Select direct");
+        ctx.Verifier(itemsOuverts[2].GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider siOuvert && siOuvert.IsSelected,
+            "ComboBox ouvert : IsSelected faux sur le peer direct du 3e item après Select");
+        ctx.Verifier(combo.IsDropDownOpen, "ComboBox ouvert : Select direct a fermé la liste");
         source.Ouvert = false;
         await ctx.PomperAsync();
         ctx.Verifier(!combo.IsDropDownOpen, "ComboBox : le Binding IsDropDownOpen est mort après Expand UIA");
