@@ -3698,7 +3698,9 @@ public class ComboBoxCustom : Control
                 // retrait du filtre (VAL-65 it.4) : le Refresh
                 // et le démontage dé-réalisent le panneau
                 // virtualisant, les verdicts IsEnabled lus
-                // réalisés doivent survivre liste fermée.
+                // réalisés doivent survivre liste fermée (le
+                // re-tampon en fin de ClearFilter les garde
+                // lisibles après ses bumps, UIA-13 durci).
                 c.SnapshotConteneursRealises();
                 c.ClearFilter();
                 // Relâche de capture à la fermeture : toute
@@ -4786,6 +4788,9 @@ public class ComboBoxCustom : Control
         // Filter=null inconditionnel + RafraichirVueDediee
         // re-salissait la vue à chaque fermeture.
         if (_vueDediee.Filter == null) return;
+        // Version des verdicts à l'entrée (UIA-13 durci,
+        // 2026-12-09) : sert au re-tampon en fin de méthode.
+        int versionAvantRetrait = _versionCacheUIA;
         _filtreApplique = string.Empty;
         _versionCacheUIA++;
         InvaliderEnfantsUIA();
@@ -4814,6 +4819,18 @@ public class ComboBoxCustom : Control
         _vueSale = false; // le setter Filter a rafraîchi la vue
         _versionCacheUIA++; // re-pose après Refresh (VAL-65 it.2)
         ReparerInterneApresRefresh();
+        // Re-tampon des verdicts (UIA-13 durci, 2026-12-09) :
+        // retirer le filtre ne change aucun verdict IsEnabled
+        // (ni items, ni ItemContainerStyle/sélecteur, ni
+        // IsEnabled — seuls l'appartenance à la vue et la
+        // sélection réparée bougent) : des verdicts courants
+        // à l'entrée — dont l'instantané de fermeture pris
+        // juste avant l'appel (VAL-65 it.4) — restent valides
+        // après les deux bumps ci-dessus et sont re-tamponnés
+        // à la version courante. Des verdicts déjà périmés à
+        // l'entrée le restent (mutation entre-temps).
+        if (_versionVerdicts == versionAvantRetrait)
+            _versionVerdicts = _versionCacheUIA;
     }
 
     #endregion
@@ -5175,6 +5192,24 @@ public class ComboBoxCustom : Control
             // repli sélectionnable comme avant).
             if (indexVue < 0) return true;
             UIElement? conteneurBrut = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
+            // Cache de verdicts avant réalisation
+            // (UIA-13, préparation 2026-12-09) : une
+            // marche d'arbre UIA lit IsEnabled sur
+            // chaque peer d'item ; réaliser un
+            // conteneur par lecture (budget reposé à
+            // 1 par EstSelectionnableUIA) créait 5 000
+            // conteneurs pour des lectures. Le cache
+            // (validité : références style/sélecteur +
+            // item à l'index + version du cache UIA)
+            // rend le même verdict sans réalisation.
+            // Item INotifyPropertyChanged exclu : sa
+            // propriété peut changer et ré-évaluer un
+            // DataTrigger de style — le chemin
+            // réalisation/sonde reste autoritaire.
+            if (conteneurBrut == null
+                && _itemsCache[index] is not System.ComponentModel.INotifyPropertyChanged
+                && LireVerdictCache(index) is bool verdictCache)
+                return verdictCache;
             UIElement? conteneur = conteneurBrut ?? RealiserConteneur(indexVue);
             if (conteneur != null)
             {
@@ -5227,12 +5262,38 @@ public class ComboBoxCustom : Control
     private object?[]? _itemsVerdicts;
     private Style? _styleVerdicts;
     private StyleSelector? _selecteurVerdicts;
+    // Version du cache UIA au moment du dernier
+    // enregistrement (UIA-13, 2026-12-09) : une
+    // mutation/Refresh (bump de _versionCacheUIA)
+    // invalide les verdicts lus avant réalisation —
+    // un verdict périmé retombe sur réalisation/
+    // sonde, jamais sur un verdict faux. Seul
+    // ClearFilter re-tamponne (retrait de filtre
+    // neutre pour IsEnabled, verdicts courants à
+    // l'entrée seulement) ; tout autre bump exige
+    // un nouvel enregistrement, qui efface d'abord
+    // le tableau périmé.
+    private int _versionVerdicts = -1;
 
     private void EnregistrerVerdictConteneur(int indexCache, bool verdict)
     {
         try
         {
             if (indexCache < 0 || indexCache >= _itemsCache.Count) return;
+            // Bump intervenu depuis le dernier enregistrement
+            // (UIA-13 durci, 2026-12-09) : effacer le tableau
+            // avant d'enregistrer — sans cela, ce seul
+            // enregistrement re-tamponnait la version scalaire
+            // et revalidait tous les verdicts antérieurs au
+            // bump (mutation ou Refresh entre-temps). Après
+            // l'effacement, toutes les entrées du tableau ont
+            // été enregistrées à la version courante.
+            if (_versionVerdicts != _versionCacheUIA)
+            {
+                _verdictsConteneur = null;
+                _itemsVerdicts = null;
+                _versionVerdicts = _versionCacheUIA;
+            }
             if (_verdictsConteneur == null || _itemsVerdicts == null
                 || _verdictsConteneur.Length != _itemsCache.Count)
             {
@@ -5266,6 +5327,7 @@ public class ComboBoxCustom : Control
             if (!ReferenceEquals(_styleVerdicts, _listBox?.ItemContainerStyle)) return null;
             if (!ReferenceEquals(_selecteurVerdicts, _listBox?.ItemContainerStyleSelector)) return null;
             if (!ReferenceEquals(_itemsVerdicts[indexCache], _itemsCache[indexCache])) return null;
+            if (_versionVerdicts != _versionCacheUIA) return null;
             return _verdictsConteneur[indexCache];
         }
         catch { return null; }
@@ -5739,6 +5801,22 @@ public class ComboBoxCustom : Control
         if (_listBox == null) return null;
         object? item = ItemUIA(index);
         if (item == null) return null;
+        // Résolution O(1) par les cartes par version
+        // (UIA-13, préparation 2026-12-09) : même
+        // sémantique référence + occurrence que le
+        // balayage ci-dessous (cartes construites par
+        // files d'occurrence, IndexVueFiltre) et même
+        // chemin que EnfantsConteneurUIA. Le balayage
+        // O(n) par appel rendait quadratique toute
+        // lecture de rectangle sur un gros ComboBox
+        // (5 000 lectures × ~5 000 comparaisons).
+        // Référence vérifiée : un écart (état
+        // transitoire de la vue) retombe sur le
+        // balayage autoritaire, verdict identique.
+        int indexVue = IndexVueParCache(index);
+        if (indexVue >= 0 && indexVue < _listBox.Items.Count
+            && ReferenceEquals(_listBox.Items[indexVue], item))
+            return _listBox.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
         // Position dans la vue : comptage par référence
         // (les doublons égaux gardent leur occurrence).
         int occurrenceCible = 0;
