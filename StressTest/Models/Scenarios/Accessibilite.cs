@@ -3189,7 +3189,8 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // combo trouvé par AutomationId, item par nom +
         // ListItem dans son sous-arbre. Élément introuvable
         // = chemin client indisponible, journalisé, repli
-        // sur le RuntimeId du peer (jamais un OK silencieux).
+        // sur le RuntimeId du fournisseur connecté (jamais
+        // un OK silencieux).
         int[]? RuntimeClientIdentite(string nom)
         {
             AutomationElement? elementCombo = AutomationElement.RootElement.FindFirst(
@@ -3203,6 +3204,42 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
                     new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)));
             return elementItem?.GetRuntimeId();
         }
+        // RuntimeId par le fournisseur connecté (push 141) :
+        // AutomationPeer n'implémente pas
+        // IRawElementProviderSimple (DispatcherObject seul,
+        // sources WPF) — le cast direct du push 140 levait
+        // InvalidCastException avant RemoveAt(0). Le chemin
+        // client réel : ISelectionProvider.GetSelection()
+        // sur le peer du combo rend le fournisseur connecté
+        // de l'item sélectionné (FournisseurItemUIA ->
+        // UiaHelper.FournisseurConnecte -> ProviderFromPeer,
+        // ComboBoxCustom.cs), l'item suivi des deux côtés du
+        // retrait. Stabilité prouvée par sources : le
+        // RuntimeId du fournisseur délègue au peer
+        // (ElementProxy.GetPropertyValue -> GetRuntimeId du
+        // peer = {7, pid, peer.GetHashCode()}), donc même
+        // peer = même RuntimeId et peer recréé = RuntimeId
+        // différent — le filet (b) discrimine toujours.
+        // Fournisseur absent ou multiple = null (illisible,
+        // jamais un OK silencieux).
+        int[]? RuntimeFournisseurIdentite()
+        {
+            var selection = UiaAide.MotifClient<ISelectionProvider>(
+                peerIdentite, PatternInterface.Selection, "Filet identité sélection");
+            IRawElementProviderSimple[] choisis = selection.GetSelection();
+            if (choisis.Length != 1)
+            {
+                ctx.Journal($"FILET-IDENTITE (b) GetSelection rend {choisis.Length} fournisseur(s), 1 attendu : RuntimeId fournisseur illisible");
+                return null;
+            }
+            string nomChoisi = choisis[0].GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string ?? string.Empty;
+            if (nomChoisi != "identite-2")
+            {
+                ctx.Journal($"FILET-IDENTITE (b) GetSelection désigne « {nomChoisi} », pas l'item suivi identite-2 : RuntimeId fournisseur illisible");
+                return null;
+            }
+            return choisis[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[];
+        }
         var peersAvant = PeersIdentite();
         ctx.VerifierEgal(5, peersAvant.Count, "Filet identité : peers d'items avant retrait");
         AutomationPeer peerAvant = peersAvant[2];
@@ -3214,7 +3251,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         await ctx.PomperAsync();
         ctx.VerifierEgal(2, comboIdentite.SelectedIndex, "Filet identité : Select de l'item suivi avant retrait");
         int[]? runtimeClientAvant = RuntimeClientIdentite("identite-2");
-        int[]? runtimePeerAvant = ((IRawElementProviderSimple)peerAvant).GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[];
+        int[]? runtimeFournisseurAvant = RuntimeFournisseurIdentite();
         itemsIdentite.RemoveAt(0);
         await ctx.PomperAsync();
         var peersApres = PeersIdentite();
@@ -3225,14 +3262,15 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // (a) Même objet peer avant/après décalage.
         bool identitePeer = ReferenceEquals(peerAvant, peerApres);
         // (b) RuntimeId stable : client si disponible,
-        // peer en corroboration (repli si client absent).
+        // fournisseur connecté en corroboration (repli si
+        // client absent).
         int[]? runtimeClientApres = RuntimeClientIdentite("identite-2");
-        int[]? runtimePeerApres = ((IRawElementProviderSimple)peerApres).GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[];
+        int[]? runtimeFournisseurApres = RuntimeFournisseurIdentite();
         bool clientDisponible = runtimeClientAvant != null && runtimeClientApres != null;
         bool runtimeClientStable = clientDisponible && runtimeClientAvant!.SequenceEqual(runtimeClientApres!);
-        bool runtimePeerLisible = runtimePeerAvant != null && runtimePeerApres != null;
-        bool runtimePeerStable = runtimePeerLisible && runtimePeerAvant!.SequenceEqual(runtimePeerApres!);
-        bool runtimeStable = clientDisponible ? runtimeClientStable && runtimePeerStable : runtimePeerStable;
+        bool runtimeFournisseurLisible = runtimeFournisseurAvant != null && runtimeFournisseurApres != null;
+        bool runtimeFournisseurStable = runtimeFournisseurLisible && runtimeFournisseurAvant!.SequenceEqual(runtimeFournisseurApres!);
+        bool runtimeStable = clientDisponible ? runtimeClientStable && runtimeFournisseurStable : runtimeFournisseurStable;
         // (c) Sélection préservée sur l'item suivi.
         var selectionApres = UiaAide.MotifClient<ISelectionItemProvider>(
             peerApres, PatternInterface.SelectionItem, "Filet identité item décalé");
@@ -3243,13 +3281,13 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // (a) ne doit pas cacher l'état de (b) et (c).
         ctx.Journal($"FILET-IDENTITE (a) ReferenceEquals(peerAvant, peerApres)={identitePeer} (item identite-2, index 2 -> 1 après RemoveAt(0))");
         ctx.Journal(clientDisponible
-            ? $"FILET-IDENTITE (b) RuntimeId client stable={runtimeClientStable} (avant=[{string.Join(",", runtimeClientAvant!)}] après=[{string.Join(",", runtimeClientApres!)}]), RuntimeId peer stable={runtimePeerStable}"
-            : $"FILET-IDENTITE (b) chemin client indisponible (élément AutomationElement introuvable) : repli RuntimeId peer stable={runtimePeerStable} lisible={runtimePeerLisible}");
+            ? $"FILET-IDENTITE (b) RuntimeId client stable={runtimeClientStable} (avant=[{string.Join(",", runtimeClientAvant!)}] après=[{string.Join(",", runtimeClientApres!)}]), RuntimeId fournisseur stable={runtimeFournisseurStable}"
+            : $"FILET-IDENTITE (b) chemin client indisponible (élément AutomationElement introuvable) : repli RuntimeId fournisseur stable={runtimeFournisseurStable} lisible={runtimeFournisseurLisible}");
         ctx.Journal($"FILET-IDENTITE (c) sélection préservée={selectionPreservee} (SelectedIndex={comboIdentite.SelectedIndex}, SelectedItem={(comboIdentite.SelectedItem as string) ?? "null"}, IsSelected={selectionApres.IsSelected})");
         ctx.Verifier(identitePeer,
             "Filet identité (a) : peer recréé après RemoveAt(0) — l'identité suit l'index, pas l'item (cache par index)");
-        ctx.Verifier(runtimePeerLisible,
-            "Filet identité (b) : RuntimeId du peer illisible avant ou après retrait");
+        ctx.Verifier(runtimeFournisseurLisible,
+            "Filet identité (b) : RuntimeId du fournisseur illisible avant ou après retrait");
         ctx.Verifier(runtimeStable,
             "Filet identité (b) : RuntimeId changé après RemoveAt(0) — le client UIA perd l'élément tenu");
         ctx.Verifier(selectionPreservee,
