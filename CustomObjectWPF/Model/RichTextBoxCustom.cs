@@ -2640,6 +2640,16 @@ public class RichTextBoxCustom : Control
     {
         suffixe = string.Empty;
         if (ancien.Length == 0) return false;
+        // Préfixe ordinal exact : la marche à retours près
+        // ci-dessous consommerait tout « ancien » et rendrait
+        // le même suffixe — StartsWith vectorisé d'abord
+        // (TXT-08 : 4 000 poses, marche O(n) par pose).
+        if (nouveau.Length > ancien.Length
+            && nouveau.StartsWith(ancien, StringComparison.Ordinal))
+        {
+            suffixe = nouveau[ancien.Length..];
+            return suffixe.Length > 0;
+        }
         int i = 0, j = 0;
         while (i < ancien.Length && j < nouveau.Length)
         {
@@ -3219,8 +3229,18 @@ public class RichTextBoxCustom : Control
         // texte au caractère près) évite les deux normalisations
         // (allocations) ; la comparaison à retours près ne sert
         // qu'au re-push TwoWay en \n contre \r\n (W10).
+        // Prolongement strict (TXT-08, journal 105) : si le
+        // nouveau texte prolonge l'ancien au caractère près,
+        // ils ne peuvent pas être égaux à retours près (le
+        // suffixe ajoute au moins un jeton normalisé, la
+        // garde !EndsWith('\r') exclut la paire \r\n à la
+        // frontière) — StartsWith vectorisé remplace la
+        // marche caractère par caractère O(n) à chaque pose.
+        bool prolongeStrict = texte.Length > actuel.Length
+            && !actuel.EndsWith('\r')
+            && texte.StartsWith(actuel, StringComparison.Ordinal);
         if (actuel == texte
-            || TextesEgauxARetoursPres(actuel, texte))
+            || (!prolongeStrict && TextesEgauxARetoursPres(actuel, texte)))
         {
             if (_editionEnCours)
             {
@@ -3241,6 +3261,7 @@ public class RichTextBoxCustom : Control
         // correspondent plus au nouveau texte, l'édition en cours
         // est abandonnée (le changement externe gagne) et l'aperçu
         // est re-rendu plus bas.
+        bool editionAbandonnee = _editionEnCours;
         if (_editionEnCours)
         {
             _editionEnCours = false;
@@ -3260,7 +3281,7 @@ public class RichTextBoxCustom : Control
         // à la fin. Dès qu'il existe un historique Undo/Redo
         // ou une mise en forme, le remplacement complet
         // ci-dessous s'applique comme avant.
-        if (EssayerAjoutIncremental(texte))
+        if (EssayerAjoutIncremental(texte, editionAbandonnee))
         {
             RefreshWatermark();
             if (MarkdownPreview) RendreApercu();
@@ -3387,7 +3408,7 @@ public class RichTextBoxCustom : Control
     // les ajouts suivants restent incrémentaux (le
     // journal de 200 Ko du round 3 ne repaie pas un
     // remplacement complet à chaque ligne).
-    private bool EssayerAjoutIncremental(string texte)
+    private bool EssayerAjoutIncremental(string texte, bool editionAbandonnee = false)
     {
         if (_innerBox == null || !_documentTexteBrut) return false;
         FlowDocument doc = _innerBox.Document;
@@ -3399,7 +3420,35 @@ public class RichTextBoxCustom : Control
         // (même contenu que run.Text sur ce chemin : document
         // texte brut intact) — run.Text reconstruisait la
         // chaîne complète à chaque pose.
-        if (!EssayerSuffixeAjout(_texteCache ?? run.Text, texte, out string suffixe)) return false;
+        string ancien = _texteCache ?? run.Text;
+        if (!EssayerSuffixeAjout(ancien, texte, out string suffixe)) return false;
+        // Carte des bords capturée avant insertion (TXT-08,
+        // journal 105 : 19 133 ms pour 4 000 poses, attendu
+        // < 15 000) : le handler imbriqué invalide la carte
+        // pendant InsertTextInRun, et ReconstruireCarteBords
+        // marchait ensuite tout le document à chaque pose —
+        // marche par nœuds de texte (GetNextContextPosition)
+        // dont le nombre de pas croît avec les insertions,
+        // soit un coût par pose croissant avec le document.
+        // L'ajout est du texte pur dans le Run existant :
+        // aucun bord nouveau, les bords au point d'insertion
+        // et après décalent de suffixe.Length symboles, le
+        // total aussi — exactement le résultat de la marche,
+        // en O(bords). Le préfixe est copié (InvaliderCarteBords
+        // le vide) ; la liste des bords survit (référence
+        // seulement mise à null). Carte absente ou marche
+        // d'après-Run non triviale : repli marche complète.
+        List<(int Symbole, int Delta)>? bordsAvant =
+            _spliceAutorise ? _carteBords : null;
+        List<int>? prefixeAvant = bordsAvant != null
+            ? new List<int>(_carteBordsPrefixe) : null;
+        int totalAvant = _totalSymbolesCache;
+        int symbolesInsertion = -1;
+        if (bordsAvant != null)
+        {
+            int apres = CompterSymbolesApres(run.ContentEnd, doc.ContentEnd);
+            if (apres >= 0) symbolesInsertion = totalAvant - apres;
+        }
         // UIA-08 : insertion pilotée par le contrôle —
         // adaptateur détaché avant, une seule levée par
         // LeverTextChanged (le natif lèverait aussi, et
@@ -3422,7 +3471,29 @@ public class RichTextBoxCustom : Control
             FinRemplacementPilote(_innerBox);
         }
         _texteCache = texte;
-        ReconstruireCarteBords();
+        if (bordsAvant != null && prefixeAvant != null && symbolesInsertion >= 0)
+        {
+            for (int i = 0; i < bordsAvant.Count; i++)
+            {
+                if (bordsAvant[i].Symbole >= symbolesInsertion)
+                    bordsAvant[i] = (bordsAvant[i].Symbole + suffixe.Length, bordsAvant[i].Delta);
+            }
+            _carteBords = bordsAvant;
+            _carteBordsPrefixe.Clear();
+            _carteBordsPrefixe.AddRange(prefixeAvant);
+            _totalSymbolesCache = totalAvant + suffixe.Length;
+            _spliceAutorise = true;
+            // L'ancre du dernier splice pointe dans l'ancien
+            // espace symboles : invalidée, le prochain splice
+            // repart de ContentStart (fenêtres de contrôle
+            // inchangées, repli lecture complète au doute).
+            _ancreSplice = null;
+            _ancreSpliceDoc = null;
+        }
+        else
+        {
+            ReconstruireCarteBords();
+        }
         // Le document reste le texte brut (un Run etendu) :
         // InnerBox_TextChanged imbrique a pu retomber
         // _documentTexteBrut pendant l'insertion (audit C).
@@ -3430,8 +3501,68 @@ public class RichTextBoxCustom : Control
         // Même instance : OnDocumentChanged ne fait rien, mais
         // la pose garde le même contrat que le remplacement.
         SetCurrentValue(DocumentProperty, _innerBox.Document);
-        RefreshCounts();
+        // Compteurs par delta sur la fenêtre (dernier
+        // caractère + suffixe) au lieu du comptage complet
+        // O(n) par pose (TXT-08) : même fenêtre que
+        // CompterMotsIncremental, base = WordCount courant
+        // (invariant : compteurs appliqués à chaque pose).
+        // Édition de bloc abandonnée : WordCount porte le
+        // compte provisoire du bloc, pas celui de « ancien »
+        // — comptage complet, comme avant.
+        if (editionAbandonnee) RefreshCounts();
+        else AppliquerCompteursAjout(ancien, texte, suffixe);
         return true;
+    }
+
+    // Symboles entre deux pointeurs (marche bornée, contextes
+    // triviaux seulement) : sert à situer le point
+    // d'insertion de l'ajout incrémental dans l'espace
+    // symboles de la carte des bords. -1 = contexte non
+    // trivial ou borne dépassée (repli marche complète).
+    private static int CompterSymbolesApres(TextPointer debut, TextPointer fin)
+    {
+        int symboles = 0;
+        TextPointer pointeur = debut;
+        for (int pas = 0; pas < 10000; pas++)
+        {
+            if (pointeur.CompareTo(fin) >= 0) return symboles;
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) return symboles;
+            if (contexte == TextPointerContext.Text)
+            {
+                int run = pointeur.GetTextRunLength(LogicalDirection.Forward);
+                if (run <= 0) return -1;
+                symboles += run;
+            }
+            else
+            {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward))
+                    return -1;
+                symboles++;
+            }
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) return -1;
+            pointeur = suivant;
+        }
+        return -1;
+    }
+
+    // Compteurs après un ajout de suffixe en fin de texte :
+    // CharacterCount = longueur, WordCount par delta sur la
+    // fenêtre (dernier caractère de l'ancien texte +
+    // suffixe) — l'état « dans un mot » à la frontière ne
+    // dépend que de ce dernier caractère, donc le delta de
+    // fenêtre égale le delta du comptage complet.
+    private void AppliquerCompteursAjout(string ancien, string texte, string suffixe)
+    {
+        CharacterCount = texte.Length;
+        string gauche = ancien.Length > 0 ? ancien[^1..] : string.Empty;
+        int delta = CompterMots(gauche + suffixe) - CompterMots(gauche);
+        int mots = WordCount + delta;
+        WordCount = mots >= 0 ? mots : CompterMots(texte);
+        RefreshStatusBar();
     }
 
     private void InnerBox_TextChanged(object sender, TextChangedEventArgs e)

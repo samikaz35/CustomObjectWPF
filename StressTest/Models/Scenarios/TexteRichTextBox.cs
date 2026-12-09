@@ -1546,16 +1546,69 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         rtb.TextChanged += (s, e) => changements++;
 
         var sb = new StringBuilder();
+        // Piège TXT-08 poses (journal 105 : 19 133 ms,
+        // attendu < 15 000 ; la phase poses n'avait aucun
+        // compteur par bloc, contrairement à la frappe).
+        // Journal-seulement, assertions inchangées : par bloc
+        // de 500 poses, temps synchrone des poses vs temps
+        // des pompes, layouts, Δ GC ; après les poses, nombre
+        // de pas de contexte du document (nœuds de texte :
+        // la marche de carte librairie coûte par pas) ;
+        // témoin natif en fin de scénario (InsertTextInRun
+        // sur RichTextBox nu) pour séparer coût natif
+        // d'insertion et surcoût librairie.
+        RichTextBox? boitePoses = TxtAide.BoiteInterne(rtb);
+        long layoutsPoses = 0, layoutsBoitePoses = 0;
+        EventHandler compteurPoses = (_, _) => layoutsPoses++;
+        EventHandler compteurBoitePoses = (_, _) => layoutsBoitePoses++;
+        rtb.LayoutUpdated += compteurPoses;
+        if (boitePoses != null) boitePoses.LayoutUpdated += compteurBoitePoses;
+        var blocsPoses = new List<string>();
+        int gc0Poses = GC.CollectionCount(0);
         long dureePoses = await ctx.ChronometrerAsync("4000 poses incrémentales", async () =>
         {
+            var chronoPoses = System.Diagnostics.Stopwatch.StartNew();
+            long precedentPoses = 0, pompesPoses = 0, precedentPompes = 0;
+            int gcPrecedent = GC.CollectionCount(0);
             for (int i = 0; i < 4000; i++)
             {
                 sb.Append("mot ");
                 rtb.Text = sb.ToString();
-                if (i % 100 == 0) { await ctx.PomperAsync(); ctx.Annulation.ThrowIfCancellationRequested(); }
+                if (i % 100 == 0)
+                {
+                    long avantPompe = chronoPoses.ElapsedMilliseconds;
+                    await ctx.PomperAsync();
+                    pompesPoses += chronoPoses.ElapsedMilliseconds - avantPompe;
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                }
+                if ((i + 1) % 500 == 0)
+                {
+                    long maintenantPoses = chronoPoses.ElapsedMilliseconds;
+                    blocsPoses.Add($"bloc {(i + 1) / 500} : poses {maintenantPoses - precedentPoses - (pompesPoses - precedentPompes)} ms, pompes {pompesPoses - precedentPompes} ms, layouts rtb={layoutsPoses} boite={layoutsBoitePoses}, GC0 +{GC.CollectionCount(0) - gcPrecedent}, longueur {sb.Length}");
+                    precedentPoses = maintenantPoses;
+                    precedentPompes = pompesPoses;
+                    gcPrecedent = GC.CollectionCount(0);
+                }
             }
             await ctx.PomperAsync();
         });
+        rtb.LayoutUpdated -= compteurPoses;
+        if (boitePoses != null) boitePoses.LayoutUpdated -= compteurBoitePoses;
+        foreach (string blocPose in blocsPoses) ctx.Journal($"PIEGE-TXT08-POSES {blocPose}");
+        if (boitePoses != null)
+        {
+            int pasContexte = 0;
+            TextPointer pointeurPas = boitePoses.Document.ContentStart;
+            while (pasContexte < 200000)
+            {
+                TextPointer? suivantPas = pointeurPas.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivantPas == null) break;
+                pointeurPas = suivantPas;
+                pasContexte++;
+            }
+            int runInitial = boitePoses.Document.ContentStart.GetTextRunLength(LogicalDirection.Forward);
+            ctx.Journal($"PIEGE-TXT08-POSES document : pasContexte={pasContexte}, premierRun={runInitial}, GC0 total +{GC.CollectionCount(0) - gc0Poses}");
+        }
         ctx.Journal($"Poses incrémentales : {dureePoses} ms, TextChanged {changements}, longueur {rtb.Text.Length}, mots {rtb.WordCount}");
         Exiger(rtb.Text.Length == 16000 && rtb.WordCount == 4000,
             $"Poses incrémentales : longueur {rtb.Text.Length}/mots {rtb.WordCount}, attendu 16000/4000");
@@ -1664,6 +1717,39 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         // le filet de régression : si elle devient
         // quadratique, la borne se rouvre même sous 55 000.
         Exiger(dureeFrappe < 55000, $"4000 frappes réelles : {dureeFrappe} ms, attendu < 55000 ms (coût TextEditor mesuré, voir courbe)");
+
+        // Piège TXT-08 poses, témoin natif (journal 105) :
+        // RichTextBox WPF nu, 2 000 ajouts InsertTextInRun
+        // en fin de Run (le geste natif de l'ajout
+        // incrémental librairie, sans notre Text DP, nos
+        // compteurs ni notre carte), pompes au même rythme.
+        // Lecture : témoin ≈ poses librairie (à 2 000 poses
+        // près, courbe par bloc) = coût natif d'insertion
+        // dominant ; témoin rapide = surcoût librairie à
+        // nommer par les blocs poses ci-dessus.
+        var natifPoses = new RichTextBox { Width = 600, Height = 300 };
+        var runNatif = new Run("mot ");
+        natifPoses.Document = new FlowDocument(new Paragraph(runNatif));
+        ctx.Zone.Children.Add(natifPoses);
+        await ctx.PomperAsync();
+        var blocsNatif = new List<string>();
+        var chronoNatif = System.Diagnostics.Stopwatch.StartNew();
+        long precedentNatif = 0;
+        for (int i = 0; i < 2000; i++)
+        {
+            runNatif.ContentEnd.InsertTextInRun("mot ");
+            if (i % 100 == 0) { await ctx.PomperAsync(); ctx.Annulation.ThrowIfCancellationRequested(); }
+            if ((i + 1) % 500 == 0)
+            {
+                long maintenantNatif = chronoNatif.ElapsedMilliseconds;
+                blocsNatif.Add($"bloc {(i + 1) / 500} : {maintenantNatif - precedentNatif} ms");
+                precedentNatif = maintenantNatif;
+            }
+        }
+        await ctx.PomperAsync();
+        ctx.Zone.Children.Remove(natifPoses);
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT08-POSES témoin natif 2000 ajouts : {chronoNatif.ElapsedMilliseconds} ms [{string.Join(", ", blocsNatif)}]");
         ctx.Journal($"Ratio poses/frappe : {(dureeFrappe > 0 ? (double)dureePoses / dureeFrappe : 0):0.0}×");
 
         // Compteurs après suppression traversant une fin de
