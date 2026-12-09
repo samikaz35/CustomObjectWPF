@@ -1,0 +1,58 @@
+# Registre des Lents justifiés — StressTest CustomObjectWPF
+
+Un Lent est classé **« Lent OK »** (justifié) seulement si les quatre critères de Samuel
+(2026-12-09) tiennent ensemble :
+
+1. **Fonctionnalités correctes** : toutes les assertions du scénario passent ; le Lent est
+   un temps, pas un comportement cassé.
+2. **Mécanisme nommé, non-bug** : le coût dominant est mesuré et attribué (coût natif,
+   coût de premier usage, stall d'environnement documenté) ; aucun maillon librairie
+   fautif. Un mécanisme librairie = bug → correctif, jamais classification.
+3. **Excès borné et stable** : amplitude mesurée, pas de tendance croissante dans
+   l'historique des journaux.
+4. **Pas d'escalade possible** : le coût ne grandit pas avec la taille des entrées
+   (pas de O(n) caché qui deviendrait un gel à plus grande échelle).
+
+Un Lent classé reste journalisé à chaque run ; la classification ne change ni le plafond
+ni les assertions. **Critère de réouverture** : tout journal où le mécanisme nommé ne
+suffit plus à expliquer l'excès (segment différent, amplitude hors borne, assertion
+fonctionnelle touchée) rouvre l'item — correctif d'abord, reclassification ensuite
+seulement sur nouvelle preuve.
+
+---
+
+## SEC-09 — Cultures (NumericUpDown, bulle Slider, Rating)
+
+- **Statut** : Lent OK justifié (classé 2026-12-09, journal 145).
+- **Plafond** : 4 500 ms (inchangé).
+- **Historique** : OK 463–894 ms aux journaux 126–144 (19 journaux) ; Lent unique au
+  journal 145 : 4 668 ms (normalisée 6 082, facteur 0,77, shard-3).
+- **Mécanisme nommé** : stall isolé de l'intervalle d'installation (création des
+  contrôles + première pompe + premier usage des cultures du processus shard-3, dont
+  SEC-09 est le seul scénario cultures). Intervalle début → premier bloc fr-FR :
+  81–110 ms aux journaux 140–144, **4 093 ms au 145** ; les quatre blocs cultures
+  eux-mêmes sont normaux (633 ms au total, contre 507–652 à l'historique) et toutes
+  les assertions aller-retour passent. Le premier usage des cultures (chargement des
+  données de globalisation ICU une fois par processus) est présent à chaque journal
+  sans produire cet excès : l'épisode du 145 est un stall d'environnement sur cet
+  intervalle, pas un coût librairie (aucun chemin librairie modifié aux pushes
+  143–145 n'est atteignable dans l'intervalle ; voisins du shard normaux).
+- **Borne** : excès observé +168 ms au-delà du plafond (jugée 4 668) ; amplitude du
+  stall ~4,0 s sur l'intervalle, épisode unique sur 20 journaux, aucune tendance.
+- **Escalade** : aucune — l'intervalle ne dépend pas de la taille des entrées.
+- **Mesure associée** : warm-up cultures en temps journal-seul préparé en réserve
+  (décision Samuel) pour retirer le premier usage du temps jugé et nommer tout
+  résidu par sous-chronos ; la classification tient sans lui.
+- **Réouverture** : Lent répété sur 2 journaux, excès localisé dans un bloc culture,
+  ou assertion aller-retour touchée.
+
+## TXT-16 — Recherche et bascule Source/Aperçu (RichTextBox)
+
+- **Statut** : candidat Lent OK, classification en attente du verdict du piège
+  PIEGE-TXT16 (journal 145+).
+- **Mécanisme candidat** : stall bimodal récurrent de la phase initiale (intervalle
+  création/attache/première pompe 152–444 ms en mode normal, 919–1 341 ms en mode
+  stall, depuis le run 94) ; aucun maillon librairie atteignable aux pushes 143–144.
+- **Réouverture / fermeture** : le piège nomme le mécanisme intra-intervalle (GC,
+  vol CPU, travail réel, layout) ; travail réel ou layout = anormal → optimisation
+  librairie d'abord ; stall environnemental borné = Lent OK selon les 4 critères.

@@ -794,12 +794,33 @@ public sealed class Sec09CulturesNumeriques : ScenarioBase
     public override string Controle => "NumericUpDownCustom, SliderCustom, RatingCustom";
     public override string Description =>
         "Cultures tr-TR, ar-EG, de-DE, fr-FR tour à tour : affichage et relecture des nombres " +
-        "(« 1,5 » vs « 1.5 », « 1 234,5 ») doivent rester cohérents en aller-retour. Culture restaurée après.";
+        "(« 1,5 » vs « 1.5 », « 1 234,5 ») doivent rester cohérents en aller-retour. Culture restaurée après. " +
+        "Lent OK justifié (journal 145, voir StressTest/LENTS-JUSTIFIES.md) : stall isolé de l'intervalle " +
+        "d'installation (premier usage des cultures du processus), blocs cultures et assertions normaux ; " +
+        "plafond inchangé, réouverture si l'excès se localise dans un bloc culture ou se répète.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         CultureInfo cultureOrigine = Thread.CurrentThread.CurrentCulture;
         CultureInfo cultureUiOrigine = Thread.CurrentThread.CurrentUICulture;
+        // Warm-up cultures (journal-seul, décision Samuel — Lent OK SEC-09,
+        // voir StressTest/LENTS-JUSTIFIES.md) : le premier usage des cultures
+        // du processus (chargement des données de globalisation ICU) et une
+        // pompe de stabilisation sortent du temps jugé, comme le settle
+        // VIE-01 (b). Assertions, ordre et chronos jugés inchangés ; les
+        // sous-chronos journalisés nomment tout résidu.
+        var chronoWarmup = System.Diagnostics.Stopwatch.StartNew();
+        foreach (string nomWarmup in new[] { "fr-FR", "de-DE", "tr-TR", "ar-EG" })
+        {
+            CultureInfo cultureWarmup = CultureInfo.GetCultureInfo(nomWarmup);
+            _ = cultureWarmup.NumberFormat.NumberDecimalSeparator;
+            _ = 1234.5.ToString(cultureWarmup);
+            _ = double.TryParse("1,5", NumberStyles.Float, cultureWarmup, out _);
+        }
+        long msCulturesWarmup = chronoWarmup.ElapsedMilliseconds;
+        await ctx.PomperAsync();
+        ctx.Journal($"Warm-up SEC-09 (journal-seul) : cultures {msCulturesWarmup} ms, total {chronoWarmup.ElapsedMilliseconds} ms.");
+        ctx.ExclureTempsJournalSeul(chronoWarmup.ElapsedMilliseconds, "warm-up cultures SEC-09 (premier usage ICU + stabilisation)");
         var panneau = new StackPanel();
         var numerique = new NumericUpDownCustom { Width = 220, Minimum = -100000, Maximum = 100000, Value = 0 };
         var slider = new SliderCustom { Width = 260, Minimum = 0, Maximum = 2000, Value = 1234.5, ValueTooltip = true };
