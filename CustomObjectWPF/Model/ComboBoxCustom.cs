@@ -1378,6 +1378,18 @@ public class ComboBoxCustom : Control
     // rouvrait la liste et consommait _textePoseFerme avant un
     // remplacement de source fermé (L4B-01).
     private string _texteEditBoxProgramme = string.Empty;
+    // Frappe utilisateur en cours dans le champ (VAL-63 it.2,
+    // journal 100) : vrai de la première frappe réelle
+    // (EditBox_TextChanged hors écho programme) jusqu'à un
+    // geste de validation (Entrée, Échap, clic/flèches liste,
+    // molette) ou une pose programme (sélection, Text,
+    // bascule, nouveau focus). RefreshDisplayText ne saute
+    // l'écriture du texte de sélection que pendant une
+    // frappe en cours : un focus restauré (transfert de
+    // bascule it.1, Tab, retour de fermeture) n'est pas une
+    // frappe — la pose programme y écrit le texte et
+    // sélectionne tout (R-09).
+    private bool _frappeEnCours;
     private string _filtreApplique = string.Empty;
 
     private INotifyCollectionChanged? _observedCollection;
@@ -3908,12 +3920,28 @@ public class ComboBoxCustom : Control
         // (SetTextInternal), donc ce cas est exactement
         // « texte posé, rien de choisi ».
         bool textePoseEnAttente = IsEditable && SelectedItem == null && _textePoseFerme;
-        if (IsEditable && _editBox != null && !_editBox.IsFocused && !_isUpdatingEditBox
+        // VAL-63 it.2 (journal 100, sélection 0/0) : la garde
+        // « champ focalisé » sautait l'écriture dès que le
+        // champ détenait le focus — or le transfert de bascule
+        // (it.1) met le focus dans le champ AVANT la pose
+        // SelectedIndex du scénario : la synchro trouvait le
+        // champ focalisé, sautait l'écriture et le champ
+        // restait vide (0/0 ; au journal 99, champ non
+        // focalisé, écriture faite, 0/7). On ne saute que
+        // pendant une frappe réelle en cours
+        // (_frappeEnCours) : une pose programme pendant un
+        // focus restauré écrit le texte et laisse la
+        // sélection totale (R-09, parité OnGotFocus natif).
+        bool frappeProtegee = _editBox != null && _editBox.IsFocused && _frappeEnCours;
+        if (IsEditable && _editBox != null && !frappeProtegee && !_isUpdatingEditBox
             && !textePoseEnAttente)
         {
             _isUpdatingEditBox = true;
             _texteEditBoxProgramme = SelectedItem == null ? string.Empty : _displayText.Text;
             _editBox.Text = _texteEditBoxProgramme;
+            // La pose TextBox.Text remet la sélection à 0 :
+            // focus restauré = tout sélectionné (R-09).
+            if (_editBox.IsFocused) _editBox.SelectAll();
             _isUpdatingEditBox = false;
         }
         // Text (nouveau v58) suit la sélection, sauf pendant la
@@ -3922,7 +3950,7 @@ public class ComboBoxCustom : Control
         // sélection. Rien de choisi = "" (le Placeholder est un
         // affichage, pas le texte du champ) — sauf texte posé
         // en attente ci-dessus, qui reste le Text.
-        if (!(IsEditable && _editBox != null && _editBox.IsFocused) && !textePoseEnAttente)
+        if (!frappeProtegee && !textePoseEnAttente)
             SetTextInternal(SelectedItem == null ? string.Empty : _displayText.Text);
         RefreshEditWatermark();
         SyncListBoxHighlight();
@@ -3982,6 +4010,9 @@ public class ComboBoxCustom : Control
                 _texteEditBoxProgramme = nouveauTexte;
                 _editBox.Text = nouveauTexte;
                 _isUpdatingEditBox = false;
+                // Pose programme : le contenu du champ n'est
+                // plus une frappe en cours (VAL-63 it.2).
+                _frappeEnCours = false;
             }
             if (IsDropDownOpen) ApplyFilter();
             else _textePoseFerme = true;
@@ -4420,6 +4451,10 @@ public class ComboBoxCustom : Control
             _texteEditBoxProgramme = SelectedItem == null ? Text : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
             _editBox.Text = _texteEditBoxProgramme;
             _isUpdatingEditBox = false;
+            // Bascule : contenu programme, aucune frappe en
+            // cours — la pose de sélection suivante écrit le
+            // texte même champ focalisé (VAL-63 it.2).
+            _frappeEnCours = false;
             // Bascule pendant focus (VAL-63, R-09) : si le
             // contrôle lui-même a déjà le focus clavier
             // (mode non éditable, seul arrêt Tab), Focus()
@@ -4442,6 +4477,7 @@ public class ComboBoxCustom : Control
             // IsEditable est déjà faux : OnGotFocus ne
             // renvoie pas le focus au champ.
             if (_editBox.IsKeyboardFocused) Focus();
+            _frappeEnCours = false;
             _editBox.Visibility = Visibility.Collapsed;
             _displayText.Visibility = Visibility.Visible;
             // Le mode non éditable consomme le texte par la
@@ -4469,6 +4505,10 @@ public class ComboBoxCustom : Control
     private void EditBox_GotFocus(object sender, RoutedEventArgs e)
     {
         if (!IsEditable || _editBox == null) return;
+        // Nouvel épisode de focus : aucune frappe n'a encore
+        // eu lieu — une pose programme avant la première
+        // frappe écrit le texte (VAL-63 it.2).
+        _frappeEnCours = false;
         // SelectAll toujours (R-09, parité native
         // OnGotFocus) : la restauration de focus (Tab via
         // OnGotFocus, retour après fermeture) sautait la
@@ -4503,6 +4543,10 @@ public class ComboBoxCustom : Control
         // valeur programmee ou tapée : elle passe toujours.
         string texteChamp = _editBox?.Text ?? string.Empty;
         if (texteChamp == _texteEditBoxProgramme) return;
+        // Frappe réelle (VAL-63 it.2) : la synchro de
+        // sélection ne doit pas écraser ce texte tant
+        // qu'aucun geste de validation n'a clos l'épisode.
+        _frappeEnCours = true;
         _texteEditBoxProgramme = texteChamp;
         // Text (nouveau v58) vaut le texte tapé pendant la frappe.
         SetTextInternal(_editBox?.Text ?? string.Empty);
@@ -4525,6 +4569,10 @@ public class ComboBoxCustom : Control
             // l'élément ne changerait pas le DP (valeur égale) et
             // l'index surligné serait perdu. SyncSelection pose
             // avec SetCurrentValue (RA2.5) et compare l'index.
+            // Validation (VAL-63 it.2) : la frappe se clôt,
+            // la synchro écrit le texte choisi et sélectionne
+            // tout avant le transfert de focus ci-dessous.
+            _frappeEnCours = false;
             if (choix != null) RequestExplicitItem(choix);
             SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
@@ -4532,6 +4580,7 @@ public class ComboBoxCustom : Control
         }
         else if (e.Key == Key.Escape)
         {
+            _frappeEnCours = false;
             _isUpdatingEditBox = true;
             _texteEditBoxProgramme = SelectedItem == null ? string.Empty : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
             _editBox.Text = _texteEditBoxProgramme;
@@ -4838,7 +4887,14 @@ public class ComboBoxCustom : Control
         _budgetRealisation = PlafondRealisationsParGeste;
         int cible = IndexCibleMoletteSelectable(
             SelectedIndex, _itemsCache.Count, e.Delta, EstSelectionnable);
-        if (cible >= 0) SetCurrentValue(SelectedIndexProperty, cible);
+        // Molette fermée = validation (VAL-63 it.2) : la
+        // pose écrit le texte du nouvel index dans le champ
+        // focalisé, comme une pose programme.
+        if (cible >= 0)
+        {
+            _frappeEnCours = false;
+            SetCurrentValue(SelectedIndexProperty, cible);
+        }
         e.Handled = true;
     }
 
@@ -6280,6 +6336,10 @@ public class ComboBoxCustom : Control
         e.Handled = true;
         if (_isSyncingSelection) return;
         if (e.AddedItems.Count == 0) return;
+        // Choix dans la liste = validation (VAL-63 it.2) :
+        // la frappe éventuelle se clôt, le texte choisi
+        // s'écrit dans le champ.
+        _frappeEnCours = false;
         // Index de la ligne cliquée, pas premier égal (v57, C19) :
         // cliquer le deuxième « a » de ["a", "a", "b"] choisit
         // l'index 1 et lève SelectionChanged, comme le Selector.
