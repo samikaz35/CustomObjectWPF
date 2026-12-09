@@ -307,26 +307,49 @@ public sealed class ScenarioRunner
                 var mesuresSegments = ctx.Mesures
                     .Concat(ctx.Etapes.Select(e => (e.Nom, e.DureeMs))).ToList();
                 var gardeDepassee = EtalonnageMachine.EvaluerGardesSegments(mesuresSegments, s.GardesSegments);
+                // Garde G1 (décision Samuel 2026-12-09
+                // 15:37 EST, dossier UIA-13 §4.3 option 1) :
+                // opt-in par scénario
+                // (SeuilNormaliseG1Ms, null par défaut =
+                // plafond absolu seul, verdict inchangé
+                // pour les autres scénarios). Sous G1,
+                // Lent exige jugée > plafond ET normalisée
+                // > seuil normalisé ; jugée > plafond avec
+                // normalisée sous le seuil = épisode
+                // machine, journalisé nommément avec
+                // plafond, jugée, normalisée et facteur.
+                // Les gardes de segment gardent leur effet
+                // propre (Lent nommé par segment) dans
+                // tous les cas.
+                bool lentTotal = s.SeuilNormaliseG1Ms is { } seuilNormaliseG1
+                    ? EtalonnageMachine.EstLentG1(dureeJugeeMs, s.SeuilLentMs, normaliseeMs, seuilNormaliseG1)
+                    : EtalonnageMachine.EstLent(dureeJugeeMs, s.SeuilLentMs);
+                bool episodeMachineG1 = s.SeuilNormaliseG1Ms is { } seuilEpisodeG1
+                    && EtalonnageMachine.EstEpisodeMachineG1(dureeJugeeMs, s.SeuilLentMs, normaliseeMs, seuilEpisodeG1);
+                string mentionG1 = s.SeuilNormaliseG1Ms is { } seuilMentionG1
+                    ? $" ; garde G1 : jugée {dureeJugeeMs} ms vs plafond {s.SeuilLentMs} ms, normalisée {normaliseeMs} ms vs seuil normalisé {seuilMentionG1} ms, facteur {facteur:0.00}"
+                        + (episodeMachineG1 ? " — épisode machine (plafond dépassé, normalisée sous le seuil : coût machine, pas une régression du scénario)" : "")
+                    : "";
                 if (s.DureeMs > timeoutMs * 4)
                 {
                     s.Statut = StatutScenario.Gel;
                     detail = $"Terminé après {s.DureeMs} ms (plafond dur {timeoutMs * 4} ms = timeout absolu {timeoutMs} ms × 4) — gel synchrone probable, étape « {ctx.DerniereEtape} »";
                 }
-                else if (EtalonnageMachine.EstLent(dureeJugeeMs, s.SeuilLentMs) || gardeDepassee != null)
+                else if (lentTotal || gardeDepassee != null)
                 {
                     s.Statut = StatutScenario.Lent;
-                    if (gardeDepassee is { } garde && EtalonnageMachine.EstLent(dureeJugeeMs, s.SeuilLentMs))
-                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms{mentionExclu} ; segment coupable « {garde.Nom} » : {garde.DureeMs} ms > plafond de segment {garde.PlafondMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
+                    if (gardeDepassee is { } garde && lentTotal)
+                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms{mentionExclu} ; segment coupable « {garde.Nom} » : {garde.DureeMs} ms > plafond de segment {garde.PlafondMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic{mentionG1})";
                     else if (gardeDepassee is { } gardeSeule)
-                        detail = $"Segment « {gardeSeule.Nom} » : {gardeSeule.DureeMs} ms > plafond de segment {gardeSeule.PlafondMs} ms (total {s.DureeMs} ms{mentionExclu} sous le plafond absolu {s.SeuilLentMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
+                        detail = $"Segment « {gardeSeule.Nom} » : {gardeSeule.DureeMs} ms > plafond de segment {gardeSeule.PlafondMs} ms (total {s.DureeMs} ms{mentionExclu} sous le plafond absolu {s.SeuilLentMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic{mentionG1})";
                     else
-                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms{mentionExclu} ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
+                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms{mentionExclu} ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic{mentionG1})";
                     JournaliserEtapes(ctx);
                 }
                 else
                 {
                     s.Statut = StatutScenario.OK;
-                    detail = $"{s.DureeMs} ms (normalisée {normaliseeMs} ms, facteur {facteur:0.00}{mentionExclu})";
+                    detail = $"{s.DureeMs} ms (normalisée {normaliseeMs} ms, facteur {facteur:0.00}{mentionExclu}{mentionG1})";
                 }
             }
             catch (AnomalieException ex)

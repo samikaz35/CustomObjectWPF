@@ -1624,6 +1624,26 @@ public abstract class ScenarioBase
     public virtual long SeuilLentMs => 2000;
 
     /// <summary>
+    /// Garde G1 (décision Samuel 2026-12-09 15:37 EST,
+    /// dossier UIA-13 §4.3 option 1) : seuil de durée
+    /// normalisée (jugée ÷ facteur machine) exigé EN PLUS
+    /// du plafond absolu pour déclarer Lent. Null (défaut)
+    /// = plafond absolu seul, verdict inchangé. Opt-in
+    /// réservé aux scénarios dont le coût dominant mesuré
+    /// est un coût natif/machine que le plafond absolu
+    /// flippe sur épisode machine (UIA-13 : trio COM de
+    /// traversée des 5 000 peers virtuels, part librairie
+    /// inférieure à 0,1 %) ; la justification par coût
+    /// dominant mesuré est obligatoire en commentaire à
+    /// côté de l'override, comme pour SeuilLentMs. Quand
+    /// la jugée dépasse le plafond mais pas le seuil
+    /// normalisé, le runner journalise « épisode
+    /// machine » avec plafond, jugée, normalisée et
+    /// facteur — nommé, jamais caché.
+    /// </summary>
+    public virtual long? SeuilNormaliseG1Ms => null;
+
+    /// <summary>
     /// Gardes de segment (plafonds absolus 2026-12-07) :
     /// (nom de mesure Chronometrer/ChronometrerAsync ou
     /// d'étape, plafond ms). Un segment mesuré au-delà de

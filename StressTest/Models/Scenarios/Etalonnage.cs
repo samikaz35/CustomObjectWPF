@@ -133,6 +133,37 @@ public sealed class Cal01Etalonnage : ScenarioBase
         ctx.Verifier(EtalonnageMachine.EstLent(57092, 30000), "Rendu MAX-04 57 092 > plafond absolu 30 000 : dépassement nommé, normalisée au journal");
         ctx.Verifier(57092 / 3.2 < 30000, "Équivalent forme MAX-04 (17 841 ms) sous le plafond 30 000 : la normalisée discrimine machine et librairie");
 
+        ctx.Etape("Garde G1 (UIA-13, opt-in)");
+        // G1 (décision Samuel 2026-12-09 15:37 EST,
+        // dossier UIA-13 §4.3 option 1) : Lent seulement
+        // si jugée > plafond ET normalisée > seuil
+        // normalisé. UIA-13 seul l'active (3 700 / 3 300) ;
+        // EstLent (plafond absolu) reste le défaut de
+        // tous les autres scénarios.
+        ctx.VerifierEgal(3017L, EtalonnageMachine.DureeNormaliseeMs(4495, 1.49), "Journal 138 : normalisée 4 495 / 1,49");
+        ctx.Verifier(!EtalonnageMachine.EstLentG1(4495, 3700, 3017, 3300), "Journal 138 : jugée 4 495 > 3 700 mais normalisée 3 017 ≤ 3 300 : pas Lent");
+        ctx.Verifier(EtalonnageMachine.EstEpisodeMachineG1(4495, 3700, 3017, 3300), "Journal 138 : épisode machine nommé");
+        ctx.Verifier(!EtalonnageMachine.EstLentG1(3787, 3700, 3105, 3300), "Journal 139 : jugée 3 787 > 3 700 mais normalisée 3 105 ≤ 3 300 : pas Lent");
+        ctx.Verifier(EtalonnageMachine.EstEpisodeMachineG1(3787, 3700, 3105, 3300), "Journal 139 : épisode machine nommé");
+        // Détection +800 ms réels (coût normalisé 3 017
+        // + 800 = 3 817) : Lent aux deux extrémités de
+        // facteur — à 1,0 la jugée vaut 3 817, à 1,49
+        // elle vaut 3 817 × 1,49 ≈ 5 687.
+        ctx.Verifier(EtalonnageMachine.EstLentG1(3817, 3700, 3817, 3300), "+800 réels à facteur 1,0 : jugée 3 817 > 3 700 et normalisée 3 817 > 3 300 : Lent");
+        ctx.Verifier(EtalonnageMachine.EstLentG1(5687, 3700, 3817, 3300), "+800 réels à facteur 1,49 : jugée 5 687 > 3 700 et normalisée 3 817 > 3 300 : Lent");
+        ctx.Verifier(!EtalonnageMachine.EstEpisodeMachineG1(5687, 3700, 3817, 3300), "+800 réels : pas un épisode machine");
+        // Bornes strictes des deux conditions.
+        ctx.Verifier(!EtalonnageMachine.EstLentG1(3700, 3700, 3700, 3300), "Jugée = plafond : pas Lent (strict)");
+        ctx.Verifier(!EtalonnageMachine.EstLentG1(3701, 3700, 3300, 3300), "Normalisée = seuil : pas Lent (strict)");
+        ctx.Verifier(EtalonnageMachine.EstEpisodeMachineG1(3701, 3700, 3300, 3300), "Normalisée = seuil : épisode machine (≤)");
+        ctx.Verifier(EtalonnageMachine.EstLentG1(3701, 3700, 3301, 3300), "Les deux dépassements stricts : Lent");
+        // Sous le plafond : ni Lent ni épisode, même à
+        // normalisée haute (limite préexistante du
+        // plafond absolu à bas facteur, inchangée par G1).
+        ctx.Verifier(!EtalonnageMachine.EstLentG1(3404, 3700, 4037, 3300), "Journal 128 : jugée 3 404 ≤ 3 700 malgré normalisée 4 037 : pas Lent (plafond absolu, inchangé)");
+        ctx.Verifier(!EtalonnageMachine.EstEpisodeMachineG1(3404, 3700, 4037, 3300), "Journal 128 : pas un épisode machine (plafond non dépassé)");
+        ctx.Verifier(!EtalonnageMachine.EstLentG1(1964, 3700, 2556, 3300), "Journal 125 : sous les deux seuils : OK");
+
         ctx.Etape("Gardes de segment");
         // VAL-57 : segments sains du journal 28 (TagBox
         // 1 620, ajouts 307) sous la garde 2 500 ; une

@@ -159,6 +159,38 @@ public static class EtalonnageMachine
         => dureeMs > plafondMs;
 
     /// <summary>
+    /// Garde G1 (fonction pure, décision Samuel
+    /// 2026-12-09 15:37 EST, dossier UIA-13 §4.3
+    /// option 1) : Lent seulement si la durée jugée
+    /// dépasse le plafond absolu ET la durée normalisée
+    /// (jugée ÷ facteur) dépasse le seuil normalisé du
+    /// scénario. Opt-in par scénario
+    /// (ScenarioBase.SeuilNormaliseG1Ms, null = EstLent
+    /// seul) : le facteur n'entre dans le seuil que pour
+    /// les scénarios dont le coût dominant mesuré est un
+    /// coût natif/machine (UIA-13). Dépassements stricts,
+    /// comme EstLent. Rejeu journaux 125-138 : seul le
+    /// 138 change (jugée 4 495 à facteur 1,49,
+    /// normalisée 3 017) ; une régression réelle de
+    /// +800 ms reste Lent à facteur 1,0 comme à 1,49
+    /// (prouvé par CAL-01 et la console).
+    /// </summary>
+    internal static bool EstLentG1(long dureeJugeeMs, long plafondMs, long dureeNormaliseeMs, long seuilNormaliseMs)
+        => dureeJugeeMs > plafondMs && dureeNormaliseeMs > seuilNormaliseMs;
+
+    /// <summary>
+    /// Épisode machine sous garde G1 (fonction pure) :
+    /// la jugée dépasse le plafond absolu mais la
+    /// normalisée reste sous le seuil normalisé — le
+    /// dépassement est porté par le facteur machine, pas
+    /// par le coût du scénario. Le runner le journalise
+    /// nommément (plafond, jugée, normalisée, facteur) :
+    /// un épisode machine se nomme, il ne se cache pas.
+    /// </summary>
+    internal static bool EstEpisodeMachineG1(long dureeJugeeMs, long plafondMs, long dureeNormaliseeMs, long seuilNormaliseMs)
+        => dureeJugeeMs > plafondMs && dureeNormaliseeMs <= seuilNormaliseMs;
+
+    /// <summary>
     /// Vrai quand un plafond exige sa justification par
     /// coût dominant mesuré écrite à côté du SeuilLentMs
     /// (fonction pure) : plafond > 1,5 × base par défaut

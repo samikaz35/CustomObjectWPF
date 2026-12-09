@@ -1,17 +1,19 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:71 le 2026-12-08 — adaptations : constantes d'ancrage 2026-12-06 (3/7/18 ms/unité, bornes [0,5 ; 4,0]), verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:80 le 2026-12-08 — adaptations : cible de run ≥ 200 ms, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:100 le 2026-12-08 — adaptations : normalisation ms/unité, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:104 le 2026-12-08 — adaptations : médiane de 3 runs, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:116 le 2026-12-08 — adaptations : facteur borné depuis un total, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:128 le 2026-12-08 — adaptations : facteur borné depuis les trois charges, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:144 le 2026-12-08 — adaptations : base par défaut des plafonds (justification au-delà de 1,5×), verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:158 le 2026-12-08 — adaptations : verdict Lent sous plafond absolu, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:170 le 2026-12-08 — adaptations : justification par coût dominant au-delà de 1,5× la base, verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:180 le 2026-12-08 — adaptations : durée normalisée diagnostic (÷ facteur), verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:195 le 2026-12-08 — adaptations : alerte de régression du comparatif (× 1,3), verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:213 le 2026-12-08 — adaptations : gardes de segment (Lent nommé par segment), verbatim sauf visibilité.
-// Extrait de StressTest/Services/EtalonnageMachine.cs:238 le 2026-12-08 — adaptations : fenêtre gel bornée [1,0 ; 1,5], verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:71 le 2026-12-09 — adaptations : constantes d'ancrage 2026-12-06 (3/7/18 ms/unité, bornes [0,5 ; 4,0]), verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:80 le 2026-12-09 — adaptations : cible de run ≥ 200 ms, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:100 le 2026-12-09 — adaptations : normalisation ms/unité, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:104 le 2026-12-09 — adaptations : médiane de 3 runs, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:116 le 2026-12-09 — adaptations : facteur borné depuis un total, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:128 le 2026-12-09 — adaptations : facteur borné depuis les trois charges, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:144 le 2026-12-09 — adaptations : base par défaut des plafonds (justification au-delà de 1,5×), verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:158 le 2026-12-09 — adaptations : verdict Lent sous plafond absolu, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:178 le 2026-12-09 — adaptations : garde G1 UIA-13 (jugée > plafond ET normalisée > seuil), verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:190 le 2026-12-09 — adaptations : épisode machine G1 (plafond dépassé, normalisée sous le seuil), verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:202 le 2026-12-09 — adaptations : justification par coût dominant au-delà de 1,5× la base, verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:212 le 2026-12-09 — adaptations : durée normalisée diagnostic (÷ facteur), verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:227 le 2026-12-09 — adaptations : alerte de régression du comparatif (× 1,3), verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:245 le 2026-12-09 — adaptations : gardes de segment (Lent nommé par segment), verbatim sauf visibilité.
+// Extrait de StressTest/Services/EtalonnageMachine.cs:270 le 2026-12-09 — adaptations : fenêtre gel bornée [1,0 ; 1,5], verbatim sauf visibilité.
 
 #nullable enable
 
@@ -55,6 +57,10 @@ public static class EtalonnageExtrait
     public const long PlafondBaseDefautMs = 2000;
     public static bool EstLent(long dureeMs, long plafondMs)
         => dureeMs > plafondMs;
+    public static bool EstLentG1(long dureeJugeeMs, long plafondMs, long dureeNormaliseeMs, long seuilNormaliseMs)
+        => dureeJugeeMs > plafondMs && dureeNormaliseeMs > seuilNormaliseMs;
+    public static bool EstEpisodeMachineG1(long dureeJugeeMs, long plafondMs, long dureeNormaliseeMs, long seuilNormaliseMs)
+        => dureeJugeeMs > plafondMs && dureeNormaliseeMs <= seuilNormaliseMs;
     public static bool JustificationCoutDominantRequise(long plafondMs)
         => plafondMs > PlafondBaseDefautMs * 3 / 2;
     public static long DureeNormaliseeMs(long dureeMs, double facteur)

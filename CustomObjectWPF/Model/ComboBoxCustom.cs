@@ -5651,18 +5651,33 @@ public class ComboBoxCustom : Control
         => index >= 0 && index < _itemsCache.Count ? _itemsCache[index] : null;
 
     /// <summary>
-    /// Index de l'item dans le cache, résolu par référence
-    /// (l'index connu est validé, sinon balayage par
-    /// référence) ; -1 si l'item a disparu (UIA).
+    /// Index de l'occurrence de référence de l'item dans
+    /// le cache, résolu par référence (l'index connu est
+    /// validé référence + occurrence, sinon balayage par
+    /// référence comptant les occurrences) ; -1 si cette
+    /// occurrence a disparu (UIA). Correction push 140 :
+    /// le balayage rendait la première occurrence, donc
+    /// un peer d'occurrence supérieure détenu par un
+    /// client rapportait l'index (et la sélection) de la
+    /// première après un décalage — et l'index mémoïsé
+    /// du peer figeait cette confusion. L'identité d'un
+    /// peer est (item, occurrence) : occurrence disparue
+    /// = peer périmé, comme un item disparu.
     /// </summary>
-    internal int IndexItemUIA(object? item, int indiceConnu)
+    internal int IndexItemUIA(object? item, int occurrence, int indiceConnu)
     {
         if (item == null) return -1;
         if (indiceConnu >= 0 && indiceConnu < _itemsCache.Count
-            && ReferenceEquals(_itemsCache[indiceConnu], item))
+            && ReferenceEquals(_itemsCache[indiceConnu], item)
+            && OccurrenceReferenceUIA(indiceConnu) == occurrence)
             return indiceConnu;
+        int vue = 0;
         for (int i = 0; i < _itemsCache.Count; i++)
-            if (ReferenceEquals(_itemsCache[i], item)) return i;
+        {
+            if (!ReferenceEquals(_itemsCache[i], item)) continue;
+            if (vue == occurrence) return i;
+            vue++;
+        }
         return -1;
     }
 
@@ -5775,6 +5790,46 @@ public class ComboBoxCustom : Control
             _versionPremieresOccurrences = _versionCacheUIA;
         }
         return _premieresOccurrencesCache;
+    }
+
+    // Occurrence de référence par index (UIA-13,
+    // préparation 2026-12-09) : rang (0-based) de la
+    // référence de l'item parmi les références égales
+    // du cache — l'identité d'un peer d'item est
+    // (item, occurrence), comme le stockage natif par
+    // item, pas le slot d'index. Carte cachée par
+    // version du cache UIA, lectures O(1). Les items
+    // nuls comptent dans leur propre file.
+    private int[]? _occurrencesReferenceCache;
+    private int _versionOccurrencesReference = -1;
+
+    /// <summary>Version du cache UIA (invalidation des cartes par version).</summary>
+    internal int VersionCacheUIA => _versionCacheUIA;
+
+    internal int OccurrenceReferenceUIA(int index)
+    {
+        if (_occurrencesReferenceCache == null
+            || _versionOccurrencesReference != _versionCacheUIA
+            || _occurrencesReferenceCache.Length != _itemsCache.Count)
+        {
+            var occurrences = new int[_itemsCache.Count];
+            var comptes = new System.Collections.Generic.Dictionary<object, int>(
+                System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            int compteNuls = 0;
+            for (int i = 0; i < _itemsCache.Count; i++)
+            {
+                object? item = _itemsCache[i];
+                if (item == null) { occurrences[i] = compteNuls++; continue; }
+                comptes.TryGetValue(item, out int compte);
+                occurrences[i] = compte;
+                comptes[item] = compte + 1;
+            }
+            _occurrencesReferenceCache = occurrences;
+            _versionOccurrencesReference = _versionCacheUIA;
+        }
+        return index >= 0 && index < _occurrencesReferenceCache.Length
+            ? _occurrencesReferenceCache[index]
+            : 0;
     }
 
     /// <summary>Texte affiché gardé de l'item à l'index donné (UIA).</summary>
@@ -8080,10 +8135,87 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // sélection par le chemin standard ni choisir entre
     // doublons de même texte (Value.SetValue prend le
     // premier). Les peers d'items sont virtuels (données
-    // sans élément visuel propre), cachés par index et
-    // validés par référence d'item.
+    // sans élément visuel propre), cachés par
+    // (item, occurrence de référence) — identité
+    // stable aux décalages de collection.
 
-    private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersItems = new();
+    // Identité des peers d'items (UIA-13, préparation
+    // 2026-12-09) : un peer par (item, occurrence de
+    // référence), comme le stockage natif par item —
+    // le cache par index créait un nouveau peer à
+    // chaque index décalé après un retrait/insertion
+    // (4 999 créations et rupture d'identité de
+    // fournisseur après RemoveAt(0) sur 5 000), et les
+    // peers orphelins détenus par un client
+    // re-résolvaient leur index par balayage à chaque
+    // lecture. La carte par item survit aux
+    // décalages : le peer suit son item, son index
+    // connu est rafraîchi à la réutilisation. Élagage
+    // par version du cache UIA : les peers d'items
+    // disparus du cache sont retirés de la carte (un
+    // peer orphelin détenu par un client reste
+    // fonctionnel par sa propre résolution d'index).
+    // Aucun hachage d'objet consommateur : clé par
+    // identité de référence seulement.
+    private readonly Dictionary<object, ComboBoxItemCustomAutomationPeer?[]> _peersParItem =
+        new(System.Collections.Generic.ReferenceEqualityComparer.Instance);
+    private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersItemsNuls = new();
+    // Peers demandés hors plage (push 140) : un index
+    // périmé (ancien index de sélection après un
+    // rétrécissement) ne doit ni emprunter le peer du
+    // premier item nul (occurrence 0 par défaut hors
+    // plage) ni polluer sa file — il reçoit un peer
+    // dédié par index, comme l'ancien cache par index,
+    // élagué dès que l'index redevient valide.
+    private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersHorsPlage = new();
+    private int _versionPeersItems = -1;
+
+    private void ElaguerPeersItemsSiVersionChangee()
+    {
+        int version = Controle.VersionCacheUIA;
+        if (_versionPeersItems == version) return;
+        _versionPeersItems = version;
+        if (_peersParItem.Count == 0 && _peersItemsNuls.Count == 0 && _peersHorsPlage.Count == 0) return;
+        // Items encore présents (références) et compte
+        // d'occurrences par item, en un balayage.
+        var comptes = new Dictionary<object, int>(
+            System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        int compteNuls = 0;
+        for (int i = 0; i < Controle.NombreItemsUIA; i++)
+        {
+            object? item = Controle.ItemUIA(i);
+            if (item == null) { compteNuls++; continue; }
+            comptes.TryGetValue(item, out int compte);
+            comptes[item] = compte + 1;
+        }
+        var disparus = new List<object>();
+        var tronques = new List<KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]>>();
+        foreach (KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]> entree in _peersParItem)
+        {
+            if (!comptes.TryGetValue(entree.Key, out int compte))
+            {
+                disparus.Add(entree.Key);
+                continue;
+            }
+            ComboBoxItemCustomAutomationPeer?[] peers = entree.Value;
+            if (peers.Length > compte)
+            {
+                Array.Resize(ref peers, compte);
+                tronques.Add(new KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]>(entree.Key, peers));
+            }
+        }
+        foreach (object item in disparus) _peersParItem.Remove(item);
+        foreach (KeyValuePair<object, ComboBoxItemCustomAutomationPeer?[]> tronque in tronques)
+            _peersParItem[tronque.Key] = tronque.Value;
+        var nulsDisparus = new List<int>();
+        foreach (int occurrence in _peersItemsNuls.Keys)
+            if (occurrence >= compteNuls) nulsDisparus.Add(occurrence);
+        foreach (int occurrence in nulsDisparus) _peersItemsNuls.Remove(occurrence);
+        var horsPlageValides = new List<int>();
+        foreach (int index in _peersHorsPlage.Keys)
+            if (index >= 0 && index < Controle.NombreItemsUIA) horsPlageValides.Add(index);
+        foreach (int index in horsPlageValides) _peersHorsPlage.Remove(index);
+    }
 
     // Enfants déjà matérialisés par un client UIA
     // (UIA-13, run 97c6278) : le cache d'enfants du peer
@@ -8139,19 +8271,60 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // de structure et que le client relise les noms.
     internal void OublierPeersItems()
     {
-        _peersItems.Clear();
+        _peersParItem.Clear();
+        _peersItemsNuls.Clear();
+        _peersHorsPlage.Clear();
+        _versionPeersItems = -1;
         ReinitialiserEnfantsSiMaterialises();
     }
 
     internal ComboBoxItemCustomAutomationPeer PeerItemUIA(int index)
     {
+        ElaguerPeersItemsSiVersionChangee();
+        if (index < 0 || index >= Controle.NombreItemsUIA)
+        {
+            // Index périmé (ancien index de sélection
+            // après rétrécissement) : peer dédié hors
+            // plage, jamais celui d'un item nul réel.
+            if (_peersHorsPlage.TryGetValue(index, out ComboBoxItemCustomAutomationPeer? peerHorsPlage))
+                return peerHorsPlage;
+            peerHorsPlage = new ComboBoxItemCustomAutomationPeer(Controle, this, null, index, 0);
+            _peersHorsPlage[index] = peerHorsPlage;
+            return peerHorsPlage;
+        }
         object? item = Controle.ItemUIA(index);
-        if (_peersItems.TryGetValue(index, out ComboBoxItemCustomAutomationPeer? peer)
-            && ReferenceEquals(peer.ItemRef, item))
+        int occurrence = Controle.OccurrenceReferenceUIA(index);
+        if (item == null)
+        {
+            if (_peersItemsNuls.TryGetValue(occurrence, out ComboBoxItemCustomAutomationPeer? peerNul))
+            {
+                peerNul.MajIndexConnu(index);
+                return peerNul;
+            }
+            peerNul = new ComboBoxItemCustomAutomationPeer(Controle, this, null, index, occurrence);
+            _peersItemsNuls[occurrence] = peerNul;
+            return peerNul;
+        }
+        if (_peersParItem.TryGetValue(item, out ComboBoxItemCustomAutomationPeer?[]? peers)
+            && occurrence < peers.Length && peers[occurrence] != null)
+        {
+            ComboBoxItemCustomAutomationPeer peer = peers[occurrence]!;
+            peer.MajIndexConnu(index);
             return peer;
-        peer = new ComboBoxItemCustomAutomationPeer(Controle, this, item, index);
-        _peersItems[index] = peer;
-        return peer;
+        }
+        var nouveau = new ComboBoxItemCustomAutomationPeer(Controle, this, item, index, occurrence);
+        if (peers == null)
+        {
+            peers = new ComboBoxItemCustomAutomationPeer?[occurrence + 1];
+            _peersParItem[item] = peers;
+        }
+        else if (occurrence >= peers.Length)
+        {
+            Array.Resize(ref peers, occurrence + 1);
+            _peersParItem[item] = peers;
+        }
+        peers[occurrence] = nouveau;
+        return nouveau;
     }
 
     // Fournisseur connecté d'un peer d'item virtuel
@@ -8478,19 +8651,44 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
 {
     private readonly ComboBoxCustom _owner;
     private readonly ComboBoxCustomAutomationPeer _peerParent;
-    private readonly int _indexConnu;
+    private int _indexConnu;
+    // Occurrence de référence de l'item (push 140) :
+    // constante pour ce peer (il occupe le slot
+    // (item, occurrence) de la carte du parent) ; la
+    // résolution d'index la valide au lieu de retomber
+    // sur la première occurrence.
+    private readonly int _occurrence;
 
-    internal ComboBoxItemCustomAutomationPeer(ComboBoxCustom owner, ComboBoxCustomAutomationPeer peerParent, object? item, int index)
+    internal ComboBoxItemCustomAutomationPeer(ComboBoxCustom owner, ComboBoxCustomAutomationPeer peerParent, object? item, int index, int occurrence)
     {
         _owner = owner;
         _peerParent = peerParent;
         ItemRef = item;
         _indexConnu = index;
+        _occurrence = occurrence;
     }
 
     internal object? ItemRef { get; }
 
-    private int Index => _owner.IndexItemUIA(ItemRef, _indexConnu);
+    // Index mémoïsé (UIA-13, préparation 2026-12-09) :
+    // après un décalage de collection, le balayage de
+    // repli de IndexItemUIA rendait le même index à
+    // chaque lecture du peer — le résultat est
+    // mémorisé et les lectures suivantes repassent
+    // par la voie rapide O(1). Sémantique inchangée :
+    // même index rendu, un item disparu rend
+    // toujours -1 sans toucher au mémo.
+    private int Index
+    {
+        get
+        {
+            int index = _owner.IndexItemUIA(ItemRef, _occurrence, _indexConnu);
+            if (index >= 0) _indexConnu = index;
+            return index;
+        }
+    }
+
+    internal void MajIndexConnu(int index) => _indexConnu = index;
 
     internal int IndexUIA => Index;
 

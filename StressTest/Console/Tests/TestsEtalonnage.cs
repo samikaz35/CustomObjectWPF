@@ -131,6 +131,37 @@ public static class TestsEtalonnage
         Cadre.Verifier(EtalonnageExtrait.EvaluerGardesSegments(mesuresEgales, gardesVal57) == null, "Segment = plafond : pas dépassé (strict)");
     }
 
+    public static void Test_Etalonnage_GardeG1()
+    {
+        // G1 (décision Samuel 2026-12-09, UIA-13 seul :
+        // plafond 3 700, seuil normalisé 3 300) : Lent
+        // seulement si jugée > plafond ET normalisée >
+        // seuil ; plafond dépassé + normalisée sous le
+        // seuil = épisode machine nommé.
+        Cadre.VerifierEgal(3017L, EtalonnageExtrait.DureeNormaliseeMs(4495, 1.49), "Journal 138 : normalisée 4 495 / 1,49");
+        Cadre.Verifier(!EtalonnageExtrait.EstLentG1(4495, 3700, 3017, 3300), "Journal 138 : pas Lent (normalisée sous le seuil)");
+        Cadre.Verifier(EtalonnageExtrait.EstEpisodeMachineG1(4495, 3700, 3017, 3300), "Journal 138 : épisode machine");
+        Cadre.Verifier(!EtalonnageExtrait.EstLentG1(3787, 3700, 3105, 3300), "Journal 139 : pas Lent");
+        Cadre.Verifier(EtalonnageExtrait.EstEpisodeMachineG1(3787, 3700, 3105, 3300), "Journal 139 : épisode machine");
+        // +800 ms réels (normalisée 3 817) : Lent à
+        // facteur 1,0 (jugée 3 817) comme à 1,49
+        // (jugée ≈ 5 687).
+        Cadre.Verifier(EtalonnageExtrait.EstLentG1(3817, 3700, 3817, 3300), "+800 à 1,0 : Lent");
+        Cadre.Verifier(EtalonnageExtrait.EstLentG1(5687, 3700, 3817, 3300), "+800 à 1,49 : Lent");
+        Cadre.Verifier(!EtalonnageExtrait.EstEpisodeMachineG1(5687, 3700, 3817, 3300), "+800 : pas un épisode");
+        // Bornes strictes.
+        Cadre.Verifier(!EtalonnageExtrait.EstLentG1(3700, 3700, 3700, 3300), "Jugée = plafond : pas Lent (strict)");
+        Cadre.Verifier(!EtalonnageExtrait.EstLentG1(3701, 3700, 3300, 3300), "Normalisée = seuil : pas Lent (strict)");
+        Cadre.Verifier(EtalonnageExtrait.EstEpisodeMachineG1(3701, 3700, 3300, 3300), "Normalisée = seuil : épisode (≤)");
+        Cadre.Verifier(EtalonnageExtrait.EstLentG1(3701, 3700, 3301, 3300), "Deux dépassements stricts : Lent");
+        // Sous le plafond : ni Lent ni épisode, même à
+        // normalisée haute (journal 128, limite
+        // préexistante du plafond absolu, inchangée).
+        Cadre.Verifier(!EtalonnageExtrait.EstLentG1(3404, 3700, 4037, 3300), "Journal 128 : jugée sous plafond : pas Lent");
+        Cadre.Verifier(!EtalonnageExtrait.EstEpisodeMachineG1(3404, 3700, 4037, 3300), "Journal 128 : pas un épisode");
+        Cadre.Verifier(!EtalonnageExtrait.EstLentG1(1964, 3700, 2556, 3300), "Journal 125 : OK");
+    }
+
     public static void Test_Etalonnage_Diagnostic()
     {
         // Durée normalisée : diagnostic du comparatif,

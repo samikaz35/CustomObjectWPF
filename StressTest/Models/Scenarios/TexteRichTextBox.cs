@@ -2453,6 +2453,10 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         rtb.LayoutUpdated += compteurPoses;
         if (boitePoses != null) boitePoses.LayoutUpdated += compteurBoitePoses;
         var blocsPoses = new List<string>();
+        // Capture numerique des memes blocs (piege discriminant
+        // TXT-08, push 140) : pente de reference de la phase
+        // principale, calculee plus bas sans relire les chaines.
+        var blocsPosesNum = new List<(long PosesMs, int Longueur)>();
         int gc0Poses = GC.CollectionCount(0);
         long dureePoses = await ctx.ChronometrerAsync("4000 poses incrémentales", async () =>
         {
@@ -2474,6 +2478,7 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
                 {
                     long maintenantPoses = chronoPoses.ElapsedMilliseconds;
                     blocsPoses.Add($"bloc {(i + 1) / 500} : poses {maintenantPoses - precedentPoses - (pompesPoses - precedentPompes)} ms, pompes {pompesPoses - precedentPompes} ms, layouts rtb={layoutsPoses} boite={layoutsBoitePoses}, GC0 +{GC.CollectionCount(0) - gcPrecedent}, longueur {sb.Length}");
+                    blocsPosesNum.Add((maintenantPoses - precedentPoses - (pompesPoses - precedentPompes), sb.Length));
                     precedentPoses = maintenantPoses;
                     precedentPompes = pompesPoses;
                     gcPrecedent = GC.CollectionCount(0);
@@ -2640,6 +2645,285 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal($"PIEGE-TXT08-POSES témoin natif 2000 ajouts : {chronoNatif.ElapsedMilliseconds} ms [{string.Join(", ", blocsNatif)}]");
         ctx.Journal($"Ratio poses/frappe : {(dureeFrappe > 0 ? (double)dureePoses / dureeFrappe : 0):0.0}×");
+
+        // =====================================================
+        // Piège discriminant TXT-08 (push 140, décision Samuel
+        // 2026-12-09 15:37 EST ; dossier MECANISME-A §9) :
+        // journal-seul, assertions inchangées, verdict TXT-08
+        // (borne 15 000 sur les 4 000 poses principales)
+        // inchangé, temps exclu de la durée jugée
+        // (ExclureTempsJournalSeul). Le coût des poses est
+        // synchrone O(L) ≈ 0,48 µs/car dans la cascade de
+        // notification native en contexte librairie, appelant
+        // exact non identifiable statiquement : une seule
+        // variable à la fois, la première variante qui
+        // reproduit la pente nomme le delta. Échelle réduite :
+        // 1 200 poses par variante, 4 blocs de 300, pente
+        // µs/car par moindres carrés sur les blocs (x =
+        // longueur au milieu du bloc, y = µs/pose du bloc,
+        // pompes soustraites). Filet par variante (patron
+        // journal 132) : un échec de mesure journalise et
+        // continue, jamais de Crash du scénario. Budget
+        // mural : variantes sautées au-delà de 25 s de piège
+        // (Timeout du scénario 120 s).
+        // =====================================================
+        {
+            var chronoPiegeDisc = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                const int posesVariante = 1200;
+                const int posesBloc = 300;
+                string Fd(double v) => v.ToString("0.000", System.Globalization.CultureInfo.InvariantCulture);
+                // Pente moindres carrés (µs/car) depuis des blocs
+                // (longueur milieu, µs/pose). NaN si indéterminée.
+                double PenteDisc(List<(double LongueurMilieu, double UsParPose)> blocs)
+                {
+                    if (blocs.Count < 2) return double.NaN;
+                    double mx = blocs.Average(b => b.LongueurMilieu);
+                    double my = blocs.Average(b => b.UsParPose);
+                    double num = blocs.Sum(b => (b.LongueurMilieu - mx) * (b.UsParPose - my));
+                    double den = blocs.Sum(b => (b.LongueurMilieu - mx) * (b.LongueurMilieu - mx));
+                    return den > 0 ? num / den : double.NaN;
+                }
+                // Pente de référence : phase principale (blocs de
+                // 500 poses, milieu = longueur finale du bloc - 1000).
+                var blocsRef = blocsPosesNum
+                    .Select(b => (LongueurMilieu: (double)b.Longueur - 1000.0, UsParPose: b.PosesMs * 1000.0 / 500.0))
+                    .ToList();
+                double penteRef = PenteDisc(blocsRef);
+                ctx.Journal($"PIEGE-TXT08-DISC référence phase principale : pente={Fd(penteRef)} µs/car (blocs 500 poses : {string.Join(", ", blocsPosesNum.Select(b => $"{b.PosesMs} ms@{b.Longueur}"))})");
+                // Seuils pré-enregistrés AVANT toute mesure du piège.
+                ctx.Journal("PIEGE-TXT08-DISC seuils pré-enregistrés : référence = pente L0 (librairie défaut, focus ailleurs) ; Reproduit = pente variante ≥ 50 % de la pente L0 (la variable reproduit le coût, mécanisme candidat nommé) ; Réfutée = pente ≤ 10 % de la pente L0 ; entre les deux = Partiel/indécis ; niveau dernier bloc journalisé en appoint (µs/pose) ; L1 (statut masqué) : pente ≤ 10 % de L0 ⇒ statut+barre = mécanisme, ≥ 50 % ⇒ réfutés ; L0 ≥ 50 % de la pente phase principale ⇒ le piège reproduit le phénomène et le focus n'est pas nécessaire (L2 tranche caret/TSF : L2 ≥ 50 % de L0 ⇒ focus réfutée comme delta, L0 < 50 % de la référence et L2 ≥ 50 % de la référence ⇒ focus = mécanisme) ; première variante Reproduit dans l'ordre W1, W2, W3 nomme le delta");
+                ctx.Journal($"PIEGE-TXT08-DISC environnement : ListenerExists(TextPatternOnTextChanged)={AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextChanged)}, ListenerExists(PropertyChanged)={AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)}, ShowToolbar défaut={rtb.ShowToolbar}, ShowStatusBar défaut={rtb.ShowStatusBar}");
+
+                // Bouton témoin de focus « ailleurs » (L0/L1/W).
+                var boutonFocusDisc = new Button { Content = "focus piège TXT-08", Width = 120, Height = 24 };
+                ctx.Zone.Children.Add(boutonFocusDisc);
+                await ctx.PomperAsync();
+
+                // Mesure d'une variante : poser(i) pose le i-ème
+                // incrément « mot », longueur() donne la longueur
+                // courante, valide() lit HasValidLayout du pointeur
+                // de fin (-1 inconnu, 0 invalide, 1 valide).
+                // Retourne la pente µs/car (NaN si échec journalisé).
+                async Task<double> MesurerVarianteDisc(string nom, Action<int> poser, Func<int> longueur, Func<int> valide, Func<long> layouts)
+                {
+                    var blocs = new List<(double LongueurMilieu, double UsParPose)>();
+                    var chrono = System.Diagnostics.Stopwatch.StartNew();
+                    long precedent = 0, pompes = 0, precedentPompes = 0, layoutsPrecedent = layouts();
+                    int longueurDebutBloc = longueur();
+                    for (int i = 0; i < posesVariante; i++)
+                    {
+                        int valideAvant = (i % posesBloc == 0) ? valide() : -2;
+                        poser(i);
+                        if (i % posesBloc == 0)
+                        {
+                            int valideApres = valide();
+                            ctx.Journal($"PIEGE-TXT08-DISC {nom} échantillon pose {i} : HasValidLayout avant={valideAvant} après={valideApres} (1=valide, 0=invalide, -1=inconnu)");
+                        }
+                        if (i % 100 == 0)
+                        {
+                            long avantPompe = chrono.ElapsedMilliseconds;
+                            await ctx.PomperAsync();
+                            pompes += chrono.ElapsedMilliseconds - avantPompe;
+                            ctx.Annulation.ThrowIfCancellationRequested();
+                        }
+                        if ((i + 1) % posesBloc == 0)
+                        {
+                            long maintenant = chrono.ElapsedMilliseconds;
+                            long msBloc = maintenant - precedent - (pompes - precedentPompes);
+                            double usParPose = msBloc * 1000.0 / posesBloc;
+                            double milieu = (longueurDebutBloc + longueur()) / 2.0;
+                            blocs.Add((milieu, usParPose));
+                            ctx.Journal($"PIEGE-TXT08-DISC {nom} bloc {(i + 1) / posesBloc} : poses {msBloc} ms, {Fd(usParPose)} µs/pose, longueur {longueur()}, layouts +{layouts() - layoutsPrecedent}");
+                            precedent = maintenant;
+                            precedentPompes = pompes;
+                            layoutsPrecedent = layouts();
+                            longueurDebutBloc = longueur();
+                        }
+                    }
+                    await ctx.PomperAsync();
+                    double pente = PenteDisc(blocs);
+                    double niveauDernier = blocs.Count > 0 ? blocs[^1].UsParPose : double.NaN;
+                    ctx.Journal($"PIEGE-TXT08-DISC {nom} synthèse : pente={Fd(pente)} µs/car, niveau dernier bloc={Fd(niveauDernier)} µs/pose, total poses+pompes={chrono.ElapsedMilliseconds} ms");
+                    return pente;
+                }
+
+                // Variante native : RichTextBox nu neuf, même geste
+                // que le témoin (InsertTextInRun en fin de Run).
+                async Task<double> VarianteNativeDisc(string nom, Action<RichTextBox, Run> preparer)
+                {
+                    if (chronoPiegeDisc.ElapsedMilliseconds > 25000)
+                    {
+                        ctx.Journal($"PIEGE-TXT08-DISC {nom} sautée : budget piège {chronoPiegeDisc.ElapsedMilliseconds} ms > 25000 (garde Timeout mural)");
+                        return double.NaN;
+                    }
+                    var boite = new RichTextBox { Width = 600, Height = 300 };
+                    var run = new Run("mot ");
+                    boite.Document = new FlowDocument(new Paragraph(run));
+                    long layoutsN = 0;
+                    EventHandler compteurN = (_, _) => layoutsN++;
+                    boite.LayoutUpdated += compteurN;
+                    ctx.Zone.Children.Add(boite);
+                    try
+                    {
+                        await ctx.PomperAsync();
+                        preparer(boite, run);
+                        await ctx.PomperAsync();
+                        int faitesN = 0;
+                        return await MesurerVarianteDisc(nom,
+                            _ => { run.ContentEnd.InsertTextInRun("mot "); faitesN++; },
+                            () => 4 + 4 * faitesN,
+                            () => { try { return run.ContentEnd.HasValidLayout ? 1 : 0; } catch { return -1; } },
+                            () => layoutsN);
+                    }
+                    finally
+                    {
+                        boite.LayoutUpdated -= compteurN;
+                        ctx.Zone.Children.Remove(boite);
+                        await ctx.PomperAsync();
+                    }
+                }
+
+                // Variante librairie : RichTextBoxCustom neuf, poses
+                // Text incrémentales comme la phase principale.
+                async Task<double> VarianteLibrairieDisc(string nom, Action<RichTextBoxCustom, RichTextBox?> preparer)
+                {
+                    if (chronoPiegeDisc.ElapsedMilliseconds > 25000)
+                    {
+                        ctx.Journal($"PIEGE-TXT08-DISC {nom} sautée : budget piège {chronoPiegeDisc.ElapsedMilliseconds} ms > 25000 (garde Timeout mural)");
+                        return double.NaN;
+                    }
+                    var controle = new RichTextBoxCustom { Width = 600, Height = 300 };
+                    long layoutsL = 0;
+                    EventHandler compteurL = (_, _) => layoutsL++;
+                    controle.LayoutUpdated += compteurL;
+                    ctx.Zone.Children.Add(controle);
+                    try
+                    {
+                        await ctx.PomperAsync();
+                        RichTextBox? boiteInterne = TxtAide.BoiteInterne(controle);
+                        if (boiteInterne != null) boiteInterne.LayoutUpdated += compteurL;
+                        preparer(controle, boiteInterne);
+                        await ctx.PomperAsync();
+                        var sbV = new StringBuilder();
+                        try
+                        {
+                            return await MesurerVarianteDisc(nom,
+                                _ => { sbV.Append("mot "); controle.Text = sbV.ToString(); },
+                                () => sbV.Length,
+                                () => { try { return boiteInterne != null && boiteInterne.Document.ContentEnd.HasValidLayout ? 1 : 0; } catch { return -1; } },
+                                () => layoutsL);
+                        }
+                        finally
+                        {
+                            if (boiteInterne != null) boiteInterne.LayoutUpdated -= compteurL;
+                        }
+                    }
+                    finally
+                    {
+                        controle.LayoutUpdated -= compteurL;
+                        ctx.Zone.Children.Remove(controle);
+                        await ctx.PomperAsync();
+                    }
+                }
+
+                async Task<double> EssayerDisc(string nom, Func<Task<double>> variante)
+                {
+                    try { return await variante(); }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        ctx.Journal($"PIEGE-TXT08-DISC {nom} échec de mesure : {ex.GetType().Name} {ex.Message} (verdict TXT-08 inchangé)");
+                        return double.NaN;
+                    }
+                }
+
+                // L0 d'abord : référence librairie du piège.
+                double penteL0 = await EssayerDisc("L0", () => VarianteLibrairieDisc("L0 librairie défaut focus ailleurs", (c, b) =>
+                {
+                    boutonFocusDisc.Focus();
+                    ctx.Journal($"PIEGE-TXT08-DISC L0 préparation : ShowToolbar={c.ShowToolbar}, ShowStatusBar={c.ShowStatusBar}, UndoLimit interne={(b != null ? b.UndoLimit.ToString() : "n/d")}, focusBoîte={(b != null && b.IsKeyboardFocusWithin)}");
+                }));
+                // W0 : témoin natif nu (re-mesure à l'échelle du piège).
+                double penteW0 = await EssayerDisc("W0", () => VarianteNativeDisc("W0 témoin natif nu", (b, r) =>
+                {
+                    boutonFocusDisc.Focus();
+                    ctx.Journal($"PIEGE-TXT08-DISC W0 préparation : UndoLimit={b.UndoLimit}, focusBoîte={b.IsKeyboardFocusWithin}");
+                }));
+                // W1 : témoin + abonné TextChanged répliquant le
+                // handler librairie (branche retour immédiat : lecture
+                // e.Changes.Count puis O(1)).
+                double penteW1 = await EssayerDisc("W1", () => VarianteNativeDisc("W1 témoin + abonné TextChanged retour immédiat", (b, r) =>
+                {
+                    int changementsW1 = 0;
+                    b.TextChanged += (s, e) => { if (e.Changes.Count > 0) changementsW1++; };
+                    boutonFocusDisc.Focus();
+                    ctx.Journal($"PIEGE-TXT08-DISC W1 préparation : abonné TextChanged posé (compteur={changementsW1}), UndoLimit={b.UndoLimit}");
+                }));
+                // W2 : témoin + peers forcés avant la boucle.
+                double penteW2 = await EssayerDisc("W2", () => VarianteNativeDisc("W2 témoin + peers forcés", (b, r) =>
+                {
+                    AutomationPeer? peerBoite = UIElementAutomationPeer.FromElement(b);
+                    AutomationPeer? peerDoc = UIElementAutomationPeer.FromElement(b);
+                    int enfantsPeerW2 = -1;
+                    try { enfantsPeerW2 = peerBoite?.GetChildren()?.Count ?? -1; } catch { enfantsPeerW2 = -2; }
+                    boutonFocusDisc.Focus();
+                    ctx.Journal($"PIEGE-TXT08-DISC W2 préparation : peer boîte={(peerBoite != null ? peerBoite.GetType().Name : "null")}, peer relu={(peerDoc != null ? peerDoc.GetType().Name : "null")}, même instance={ReferenceEquals(peerBoite, peerDoc)}, enfants peer={enfantsPeerW2}");
+                }));
+                // W3 : témoin avec UndoLimit = 1000 (défaut natif 100).
+                double penteW3 = await EssayerDisc("W3", () => VarianteNativeDisc("W3 témoin UndoLimit 1000", (b, r) =>
+                {
+                    b.UndoLimit = 1000;
+                    boutonFocusDisc.Focus();
+                    ctx.Journal($"PIEGE-TXT08-DISC W3 préparation : UndoLimit={b.UndoLimit} (plafond atteint à la pose 1000, dernier bloc inclut les trims)");
+                }));
+                // L1 : librairie, statut masqué + barre absente.
+                // ShowToolbar est faux par défaut (phase principale
+                // incluse) : le delta mesuré est la barre de statut.
+                double penteL1 = await EssayerDisc("L1", () => VarianteLibrairieDisc("L1 librairie statut masqué barre absente", (c, b) =>
+                {
+                    c.ShowStatusBar = false;
+                    c.ShowToolbar = false;
+                    boutonFocusDisc.Focus();
+                    ctx.Journal($"PIEGE-TXT08-DISC L1 préparation : ShowStatusBar={c.ShowStatusBar}, ShowToolbar={c.ShowToolbar} (barre déjà absente par défaut : delta = statut)");
+                }));
+                // L2 : librairie, focus sur la boîte interne.
+                double penteL2 = await EssayerDisc("L2", () => VarianteLibrairieDisc("L2 librairie focus sur la boîte", (c, b) =>
+                {
+                    b?.Focus();
+                    ctx.Journal($"PIEGE-TXT08-DISC L2 préparation : focusBoîte={(b != null && b.IsKeyboardFocusWithin)}, ShowStatusBar={c.ShowStatusBar}, ShowToolbar={c.ShowToolbar}");
+                }));
+
+                // Synthèse selon les seuils pré-enregistrés.
+                string VerdictDisc(double pente, double reference)
+                {
+                    if (double.IsNaN(pente) || double.IsNaN(reference) || reference <= 0) return "indéterminé (mesure absente)";
+                    double ratio = pente / reference;
+                    return ratio >= 0.5 ? $"Reproduit ({Fd(ratio * 100)} % de L0)" : ratio <= 0.10 ? $"Réfutée ({Fd(ratio * 100)} % de L0)" : $"Partiel ({Fd(ratio * 100)} % de L0)";
+                }
+                ctx.Journal($"PIEGE-TXT08-DISC synthèse seuils : L0={Fd(penteL0)} µs/car (référence phase principale={Fd(penteRef)} µs/car, ratio L0/référence={(double.IsNaN(penteL0) || double.IsNaN(penteRef) || penteRef <= 0 ? "n/d" : Fd(penteL0 / penteRef * 100) + " %")}) ; W0={Fd(penteW0)} [{VerdictDisc(penteW0, penteL0)}] ; W1 abonné={Fd(penteW1)} [{VerdictDisc(penteW1, penteL0)}] ; W2 peers={Fd(penteW2)} [{VerdictDisc(penteW2, penteL0)}] ; W3 UndoLimit={Fd(penteW3)} [{VerdictDisc(penteW3, penteL0)}] ; L1 statut={Fd(penteL1)} [{VerdictDisc(penteL1, penteL0)}] ; L2 focus={Fd(penteL2)} [{VerdictDisc(penteL2, penteL0)}]");
+                string premiereReproduite = !double.IsNaN(penteW1) && !double.IsNaN(penteL0) && penteL0 > 0 && penteW1 >= 0.5 * penteL0 ? "W1 (présence d'un abonné TextChanged)"
+                    : !double.IsNaN(penteW2) && !double.IsNaN(penteL0) && penteL0 > 0 && penteW2 >= 0.5 * penteL0 ? "W2 (peers forcés)"
+                    : !double.IsNaN(penteW3) && !double.IsNaN(penteL0) && penteL0 > 0 && penteW3 >= 0.5 * penteL0 ? "W3 (UndoLimit 1000)"
+                    : "aucune de W1/W2/W3 (delta ailleurs : L1/L2 ou cascade librairie non répliquée)";
+                ctx.Journal($"PIEGE-TXT08-DISC première variante qui reproduit la pente : {premiereReproduite} ; verdict TXT-08 inchangé (borne 15 000 sur les 4 000 poses principales : {dureePoses} ms)");
+
+                ctx.Zone.Children.Remove(boutonFocusDisc);
+                try { interne?.Focus(); } catch { }
+                await ctx.PomperAsync();
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-TXT08-DISC échec global du piège : {ex.GetType().Name} {ex.Message} (verdict TXT-08 inchangé)");
+            }
+            finally
+            {
+                ctx.ExclureTempsJournalSeul(chronoPiegeDisc.ElapsedMilliseconds, "piège discriminant TXT-08 (W0-W3, L0-L2)");
+            }
+        }
+
 
         // Compteurs après suppression traversant une fin de
         // paragraphe (re-vérification 2026-12-05) : le splice

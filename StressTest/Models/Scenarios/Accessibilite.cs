@@ -2964,6 +2964,27 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
     // durée jugée du journal 124 (≈2 500 ms) donne
     // ≈4 500 ms > 3 700 : elle échoue encore.
     public override long SeuilLentMs => 3700;
+    // Garde G1 (décision Samuel 2026-12-09 15:37 EST,
+    // dossier UIA-13 §4.3 option 1) : Lent seulement si
+    // jugée > 3 700 ET normalisée (jugée / facteur) >
+    // 3 300. Justification par coût dominant mesuré :
+    // le trio COM de traversée des 5 000 peers virtuels
+    // (prix du cœur UIA/COM par nœud, part librairie
+    // inférieure à 0,1 %) suit le facteur machine — le
+    // plafond absolu seul flippe sur épisode machine
+    // (journal 138 : jugée 4 495 à facteur 1,49,
+    // normalisée 3 017, coût central de la série).
+    // Rejeu des journaux 125-139 : seuls les épisodes
+    // machine changent (138 et 139, normalisées 3 017
+    // et 3 105) ; une régression réelle de +800 ms
+    // reste Lent à facteur 1,0 comme à 1,49 (preuves :
+    // CAL-01, console, rapport push 140). Plafond
+    // 3 700 inchangé et affiché ; l'épisode machine est
+    // nommé au journal (plafond, jugée, normalisée,
+    // facteur), jamais caché. Seuil normalisé 3 300 =
+    // coût central normalisé (≈ 3 000) + marge nommée
+    // 300 ms, sous la détection +800.
+    public override long? SeuilNormaliseG1Ms => 3300;
     public override string Description =>
         "LabeledBy prime sur le nom par défaut (NumericUpDown) ; SetFocus UIA aboutit sans lever " +
         "sur NumericUpDown, TagBox, FilePicker, RichTextBox et un segment (HasKeyboardFocus vrai) ; " +
@@ -3140,6 +3161,100 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
         ctx.VerifierEgal("Alice", enfantsNoms2[0].GetName(), "ComboBox noms : retour à DisplayMemberPath=Nom non relu");
         MarquerPiege("noms");
+
+        // --- Filet identité de peers (push 140, item A) :
+        // l'identité d'un peer d'item doit survivre à un
+        // retrait qui décale son index — un lecteur
+        // d'écran tient le fournisseur, pas le slot
+        // d'index (stockage natif par item). Le cache par
+        // index créait un nouveau peer à chaque index
+        // décalé (4 999 créations après RemoveAt(0) sur
+        // 5 000) : ce filet ÉCHOUE sur ce code et passe
+        // avec le cache par (item, occurrence). Combo
+        // dédié de 5 items distincts ; aucun verdict du
+        // gros combo ni du bloc noms n'est touché
+        // (DisplayMemberPath recrée toujours ses peers :
+        // assertion !ReferenceEquals ci-dessus inchangée).
+        var comboIdentite = new ComboBoxCustom();
+        AutomationProperties.SetAutomationId(comboIdentite, "UIA13-IDENTITE");
+        var itemsIdentite = new System.Collections.ObjectModel.ObservableCollection<string>();
+        for (int i = 0; i < 5; i++) itemsIdentite.Add($"identite-{i}");
+        comboIdentite.ItemsSource = itemsIdentite;
+        ctx.Zone.Children.Add(comboIdentite);
+        await ctx.PomperAsync();
+        AutomationPeer peerIdentite = UiaAide.PeerDe(comboIdentite);
+        List<AutomationPeer> PeersIdentite() => peerIdentite.GetChildren()
+            .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+        // RuntimeId par le chemin client (AutomationElement) :
+        // combo trouvé par AutomationId, item par nom +
+        // ListItem dans son sous-arbre. Élément introuvable
+        // = chemin client indisponible, journalisé, repli
+        // sur le RuntimeId du peer (jamais un OK silencieux).
+        int[]? RuntimeClientIdentite(string nom)
+        {
+            AutomationElement? elementCombo = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-IDENTITE"));
+            if (elementCombo == null) return null;
+            AutomationElement? elementItem = elementCombo.FindFirst(
+                TreeScope.Descendants,
+                new AndCondition(
+                    new PropertyCondition(AutomationElement.NameProperty, nom),
+                    new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)));
+            return elementItem?.GetRuntimeId();
+        }
+        var peersAvant = PeersIdentite();
+        ctx.VerifierEgal(5, peersAvant.Count, "Filet identité : peers d'items avant retrait");
+        AutomationPeer peerAvant = peersAvant[2];
+        ctx.VerifierEgal("identite-2", peerAvant.GetName(), "Filet identité : item suivi (index 2 avant retrait)");
+        string itemSuivi = itemsIdentite[2];
+        var selectionAvant = UiaAide.MotifClient<ISelectionItemProvider>(
+            peerAvant, PatternInterface.SelectionItem, "Filet identité item suivi");
+        selectionAvant.Select();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(2, comboIdentite.SelectedIndex, "Filet identité : Select de l'item suivi avant retrait");
+        int[]? runtimeClientAvant = RuntimeClientIdentite("identite-2");
+        int[]? runtimePeerAvant = ((IRawElementProviderSimple)peerAvant).GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[];
+        itemsIdentite.RemoveAt(0);
+        await ctx.PomperAsync();
+        var peersApres = PeersIdentite();
+        ctx.VerifierEgal(4, peersApres.Count, "Filet identité : peers d'items après RemoveAt(0)");
+        AutomationPeer peerApres = peersApres[1];
+        ctx.VerifierEgal("identite-2", peerApres.GetName(), "Filet identité : item suivi décalé à l'index 1");
+        ctx.VerifierEgal(2, peerApres.GetPositionInSet(), "Filet identité : PositionInSet de l'item décalé");
+        // (a) Même objet peer avant/après décalage.
+        bool identitePeer = ReferenceEquals(peerAvant, peerApres);
+        // (b) RuntimeId stable : client si disponible,
+        // peer en corroboration (repli si client absent).
+        int[]? runtimeClientApres = RuntimeClientIdentite("identite-2");
+        int[]? runtimePeerApres = ((IRawElementProviderSimple)peerApres).GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[];
+        bool clientDisponible = runtimeClientAvant != null && runtimeClientApres != null;
+        bool runtimeClientStable = clientDisponible && runtimeClientAvant!.SequenceEqual(runtimeClientApres!);
+        bool runtimePeerLisible = runtimePeerAvant != null && runtimePeerApres != null;
+        bool runtimePeerStable = runtimePeerLisible && runtimePeerAvant!.SequenceEqual(runtimePeerApres!);
+        bool runtimeStable = clientDisponible ? runtimeClientStable && runtimePeerStable : runtimePeerStable;
+        // (c) Sélection préservée sur l'item suivi.
+        var selectionApres = UiaAide.MotifClient<ISelectionItemProvider>(
+            peerApres, PatternInterface.SelectionItem, "Filet identité item décalé");
+        bool selectionPreservee = comboIdentite.SelectedIndex == 1
+            && ReferenceEquals(comboIdentite.SelectedItem, itemSuivi)
+            && selectionApres.IsSelected;
+        // Résultats nommés AVANT les assertions : un échec
+        // (a) ne doit pas cacher l'état de (b) et (c).
+        ctx.Journal($"FILET-IDENTITE (a) ReferenceEquals(peerAvant, peerApres)={identitePeer} (item identite-2, index 2 -> 1 après RemoveAt(0))");
+        ctx.Journal(clientDisponible
+            ? $"FILET-IDENTITE (b) RuntimeId client stable={runtimeClientStable} (avant=[{string.Join(",", runtimeClientAvant!)}] après=[{string.Join(",", runtimeClientApres!)}]), RuntimeId peer stable={runtimePeerStable}"
+            : $"FILET-IDENTITE (b) chemin client indisponible (élément AutomationElement introuvable) : repli RuntimeId peer stable={runtimePeerStable} lisible={runtimePeerLisible}");
+        ctx.Journal($"FILET-IDENTITE (c) sélection préservée={selectionPreservee} (SelectedIndex={comboIdentite.SelectedIndex}, SelectedItem={(comboIdentite.SelectedItem as string) ?? "null"}, IsSelected={selectionApres.IsSelected})");
+        ctx.Verifier(identitePeer,
+            "Filet identité (a) : peer recréé après RemoveAt(0) — l'identité suit l'index, pas l'item (cache par index)");
+        ctx.Verifier(runtimePeerLisible,
+            "Filet identité (b) : RuntimeId du peer illisible avant ou après retrait");
+        ctx.Verifier(runtimeStable,
+            "Filet identité (b) : RuntimeId changé après RemoveAt(0) — le client UIA perd l'élément tenu");
+        ctx.Verifier(selectionPreservee,
+            "Filet identité (c) : sélection perdue ou déplacée après retrait d'un voisin");
+        MarquerPiege("filetIdentite");
 
         // --- FilePicker : bouton Parcourir atteignable (non invoqué).
         var fichier = new FilePickerCustom();
