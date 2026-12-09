@@ -5160,7 +5160,21 @@ public class ComboBoxCustom : Control
         return carte;
     }
 
+    // Verdict de navigation (molette, clavier, frappe,
+    // surlignage, premier visible) : ordre autoritaire
+    // VAL-65 it.4 — conteneur vivant, réalisation bornée,
+    // sonde de style, cache d'occurrence, repli vrai. Le
+    // cache ne décide jamais avant la sonde sur ce chemin :
+    // un verdict enregistré avant l'évaluation du
+    // DataTrigger d'ItemContainerStyle (pose du style sur
+    // la liste interne sans bump de version, ou lecture
+    // d'un conteneur fraîchement généré) choisissait la
+    // ligne désactivée liste fermée (régression VAL-65 E
+    // du push UIA-13 9021ced, journal 117).
     private bool EstSelectionnable(int index)
+        => EstSelectionnable(index, cacheDAbord: false);
+
+    private bool EstSelectionnable(int index, bool cacheDAbord)
     {
         try
         {
@@ -5193,8 +5207,9 @@ public class ComboBoxCustom : Control
             if (indexVue < 0) return true;
             UIElement? conteneurBrut = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
             // Cache de verdicts avant réalisation
-            // (UIA-13, préparation 2026-12-09) : une
-            // marche d'arbre UIA lit IsEnabled sur
+            // (UIA-13, 2026-12-09) : chemin UIA seulement
+            // (cacheDAbord, posé par EstSelectionnableUIA).
+            // Une marche d'arbre UIA lit IsEnabled sur
             // chaque peer d'item ; réaliser un
             // conteneur par lecture (budget reposé à
             // 1 par EstSelectionnableUIA) créait 5 000
@@ -5206,7 +5221,15 @@ public class ComboBoxCustom : Control
             // propriété peut changer et ré-évaluer un
             // DataTrigger de style — le chemin
             // réalisation/sonde reste autoritaire.
-            if (conteneurBrut == null
+            // En navigation (cacheDAbord faux), ce bloc est
+            // sauté : réalisation puis sonde décident avant
+            // toute lecture du cache (ordre it.4 restauré,
+            // régression VAL-65 E du journal 117) — un
+            // verdict périmé ne peut plus court-circuiter
+            // la sonde, qui ré-évalue le DataTrigger sur un
+            // conteneur frais mesuré.
+            if (cacheDAbord
+                && conteneurBrut == null
                 && _itemsCache[index] is not System.ComponentModel.INotifyPropertyChanged
                 && LireVerdictCache(index) is bool verdictCache)
                 return verdictCache;
@@ -5280,15 +5303,31 @@ public class ComboBoxCustom : Control
         try
         {
             if (indexCache < 0 || indexCache >= _itemsCache.Count) return;
-            // Bump intervenu depuis le dernier enregistrement
-            // (UIA-13 durci, 2026-12-09) : effacer le tableau
-            // avant d'enregistrer — sans cela, ce seul
-            // enregistrement re-tamponnait la version scalaire
-            // et revalidait tous les verdicts antérieurs au
-            // bump (mutation ou Refresh entre-temps). Après
-            // l'effacement, toutes les entrées du tableau ont
-            // été enregistrées à la version courante.
-            if (_versionVerdicts != _versionCacheUIA)
+            // Époque périmée depuis le dernier enregistrement :
+            // effacer le tableau avant d'enregistrer. Deux
+            // déclencheurs, même invariant (toutes les entrées
+            // du tableau datent de l'époque courante) :
+            // - bump de _versionCacheUIA (UIA-13 durci,
+            //   2026-12-09) : sans l'effacement, ce seul
+            //   enregistrement re-tamponnait la version
+            //   scalaire et revalidait tous les verdicts
+            //   antérieurs au bump (mutation ou Refresh) ;
+            // - ItemContainerStyle/sélecteur remplacé depuis
+            //   le dernier enregistrement (régression VAL-65
+            //   E, journal 117) : la pose directe du style sur
+            //   la liste interne ne bumpe aucune version, et
+            //   le re-tampon de _styleVerdicts en fin de
+            //   méthode blanchissait des verdicts enregistrés
+            //   avant l'évaluation du DataTrigger du nouveau
+            //   style (instantané de fermeture enregistrant
+            //   les voisins réalisés, conteneur désactivé
+            //   absent de l'instantané). Le premier
+            //   enregistrement sous le nouveau style repart
+            //   d'un tableau vide ; l'instantané ré-enregistre
+            //   ensuite les conteneurs réalisés, frais.
+            if (_versionVerdicts != _versionCacheUIA
+                || !ReferenceEquals(_styleVerdicts, _listBox?.ItemContainerStyle)
+                || !ReferenceEquals(_selecteurVerdicts, _listBox?.ItemContainerStyleSelector))
             {
                 _verdictsConteneur = null;
                 _itemsVerdicts = null;
@@ -5730,7 +5769,11 @@ public class ComboBoxCustom : Control
     {
         if (index < 0) return false;
         if (_budgetRealisation <= 0) _budgetRealisation = 1;
-        return EstSelectionnable(index);
+        // Lecture UIA : cache de verdicts avant réalisation
+        // (UIA-13) — une marche d'arbre ne doit pas réaliser
+        // un conteneur par peer. La navigation garde l'ordre
+        // autoritaire it.4 (sonde avant cache, VAL-65 E).
+        return EstSelectionnable(index, cacheDAbord: true);
     }
 
     // Touche mnemonic de l'item (UIA GetAccessKey, AK-01) :
