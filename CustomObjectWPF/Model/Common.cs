@@ -1865,7 +1865,7 @@ internal static class FreezableHelper
         (Controls.Control.TemplateProperty, CoercerTemplate),
         (Controls.ContentControl.ContentProperty, CoercerContenu),
         (Controls.ContentControl.ContentTemplateProperty, CoercerTemplate),
-        (Controls.ContentControl.ContentTemplateSelectorProperty, CoercerSelecteurTemplate),
+        (Controls.ContentControl.ContentTemplateSelectorProperty, CoercerSelecteurTemplateContenu),
         (Controls.HeaderedContentControl.HeaderProperty, CoercerContenu),
         (Controls.HeaderedContentControl.HeaderTemplateProperty, CoercerTemplate),
         (Controls.HeaderedContentControl.HeaderTemplateSelectorProperty, CoercerSelecteurTemplate),
@@ -1941,7 +1941,7 @@ internal static class FreezableHelper
         CoercerHeriteeAvec(Controls.Control.TemplateProperty, type, CoercerTemplate);
         CoercerHeriteeAvec(Controls.ContentControl.ContentProperty, type, CoercerContenu);
         CoercerHeriteeAvec(Controls.ContentControl.ContentTemplateProperty, type, CoercerTemplate);
-        CoercerHeriteeAvec(Controls.ContentControl.ContentTemplateSelectorProperty, type, CoercerSelecteurTemplate);
+        CoercerHeriteeAvec(Controls.ContentControl.ContentTemplateSelectorProperty, type, CoercerSelecteurTemplateContenu);
         CoercerHeriteeAvec(Controls.HeaderedContentControl.HeaderProperty, type, CoercerContenu);
         CoercerHeriteeAvec(Controls.HeaderedContentControl.HeaderTemplateProperty, type, CoercerTemplate);
         CoercerHeriteeAvec(Controls.HeaderedContentControl.HeaderTemplateSelectorProperty, type, CoercerSelecteurTemplate);
@@ -2083,6 +2083,34 @@ internal static class FreezableHelper
     }
 
     internal static object? CoercerSelecteurTemplate(DependencyObject d, object? baseValue)
+        => CoercerSelecteurTemplateInterne(d, baseValue, emballerBase: true);
+
+    // Variante contenu (TPL-06/07, journal 75) : la DP
+    // ContentControl.ContentTemplateSelectorProperty
+    // transmet le sélecteur du contrôle au présentateur
+    // par TemplateBinding, et la parité native exige
+    // l'identité du sélecteur relu sur le présentateur
+    // (preuve sentinelle TPL-06/07 : un
+    // DataTemplateSelector de base posé sur le parent
+    // doit se relire tel quel sur le présentateur).
+    // Emballé, le type de base cassait cette identité
+    // alors que le TemplateBinding transmettait — les
+    // deux scénarios échouaient sur la même phrase.
+    // Le type de base est inerte (SelectTemplate rend
+    // toujours null, aucun état, aucune affinité
+    // Dispatcher : l'appeler sur le thread UI est sûr
+    // même créé en arrière-plan) et ses seuls risques
+    // fonctionnels (throw, retour étranger) sont
+    // impossibles sans dérivation ; les dérivés gardent
+    // le traitement ci-dessous, et
+    // PresentateurContenuGarde attrape leurs throws au
+    // site d'appel (ChooseTemplate gardé). Le proxy
+    // ReferenceEquals de FUZZ-01 reste porté par
+    // ItemTemplateSelector, qui garde l'emballage.
+    internal static object? CoercerSelecteurTemplateContenu(DependencyObject d, object? baseValue)
+        => CoercerSelecteurTemplateInterne(d, baseValue, emballerBase: false);
+
+    private static object? CoercerSelecteurTemplateInterne(DependencyObject d, object? baseValue, bool emballerBase)
     {
         if (baseValue is not DataTemplateSelector selecteur) return baseValue;
         if (selecteur is SelecteurTemplateDelegant) return baseValue;
@@ -2117,11 +2145,12 @@ internal static class FreezableHelper
         // couvre le type de base ci-dessous.
         if (selecteur.GetType() != typeof(DataTemplateSelector)) return baseValue;
         // Type de base exact : SelectTemplate rend
-        // toujours null, aucune identité fonctionnelle à
-        // préserver — emballé (contrat inter-thread
-        // FUZZ-01 : jamais stocké tel quel ; rendu
-        // identique, le Delegant délègue au null).
-        return new SelecteurTemplateDelegant(selecteur);
+        // toujours null. Emballé là où le proxy
+        // ReferenceEquals de FUZZ-01 le couvre
+        // (ItemTemplateSelector, en-têtes) ; identité
+        // préservée sur ContentTemplateSelector, où la
+        // parité native l'exige (TPL-06/07, ci-dessus).
+        return emballerBase ? new SelecteurTemplateDelegant(selecteur) : baseValue;
     }
 
     internal static object? CoercerSelecteurStyle(DependencyObject d, object? baseValue)
