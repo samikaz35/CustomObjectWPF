@@ -3695,6 +3695,12 @@ public class ComboBoxCustom : Control
                 // ClearFilter idempotent, sans toucher au
                 // drapeau.
                 c._textePoseFerme = false;
+                // Instantané des verdicts conteneurs avant le
+                // retrait du filtre (VAL-65 it.4) : le Refresh
+                // et le démontage dé-réalisent le panneau
+                // virtualisant, les verdicts IsEnabled lus
+                // réalisés doivent survivre liste fermée.
+                c.SnapshotConteneursRealises();
                 c.ClearFilter();
                 // Relâche de capture à la fermeture : toute
                 // capture de notre sous-arbre (contrôle ou
@@ -4669,7 +4675,21 @@ public class ComboBoxCustom : Control
         try
         {
             UIElement? conteneur = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
-            return conteneur == null || conteneur.IsEnabled;
+            if (conteneur != null) return conteneur.IsEnabled;
+            // VAL-65 it.4 : conteneur absent (dé-réalisé liste
+            // fermée) — même verdict complet qu'EstSelectionnable
+            // (sonde de style, puis cache d'occurrence), jamais
+            // le repli « null = sélectionnable » qui choisissait
+            // la ligne désactivée par ItemContainerStyle.
+            object? item = _listBox != null && indexVue >= 0 && indexVue < _listBox.Items.Count
+                ? _listBox.Items[indexVue]
+                : null;
+            if (item is UIElement element && !element.IsEnabled) return false;
+            bool? sonde = SondeStyleConteneur(item);
+            if (sonde.HasValue) return sonde.Value;
+            int[] carte = CarteCacheParVue();
+            int indexCache = indexVue >= 0 && indexVue < carte.Length ? carte[indexVue] : -1;
+            return LireVerdictCache(indexCache) ?? true;
         }
         catch { return true; }
     }
@@ -5226,14 +5246,179 @@ public class ComboBoxCustom : Control
             UIElement? conteneurBrut = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
             if (diag) DiagE($"EstSelectionnable({index}) sansForme={sansForme} indexVue={indexVue} compteVue={_listBox?.Items.Count} conteneurBrut={EtatConteneurDiag(conteneurBrut)} budget={_budgetRealisation} statutGen={_listBox?.ItemContainerGenerator.Status}");
             UIElement? conteneur = conteneurBrut ?? RealiserConteneur(indexVue);
-            bool verdict = conteneur == null || conteneur.IsEnabled;
-            if (diag) DiagE($"EstSelectionnable({index}) conteneurFinal={EtatConteneurDiag(conteneur)} -> {(verdict ? "vrai" : "faux")}");
-            return verdict;
+            if (conteneur != null)
+            {
+                EnregistrerVerdictConteneur(index, conteneur.IsEnabled);
+                if (diag) DiagE($"EstSelectionnable({index}) conteneurFinal={EtatConteneurDiag(conteneur)} source=conteneur -> {(conteneur.IsEnabled ? "vrai" : "faux")}");
+                return conteneur.IsEnabled;
+            }
+            // VAL-65 it.4 (journal 107) : liste fermée, le
+            // panneau virtualisant dé-réalise les conteneurs
+            // et GenerateNext rend null (générateur sans
+            // panneau) — le repli « null = vrai » choisissait
+            // l'index désactivé par le DataTrigger
+            // d'ItemContainerStyle, pourtant lu IsEnabled=False
+            // réalisé après fermeture. Parité native : le
+            // ComboBox WPF garde ses conteneurs (panneau non
+            // virtualisant) et SelectItemHelper lit leur
+            // IsEnabled ; sans conteneur il rend vrai (bug
+            // natif connu, conteneurs jamais générés). Ici le
+            // verdict sans conteneur vient de la sonde de
+            // style (génération réelle sur hôte détaché,
+            // PrepareItemContainer : style + DataContext +
+            // DataTriggers évalués), puis du cache
+            // d'occurrence pris à la fermeture ; repli vrai
+            // seulement si les deux échouent.
+            bool? sonde = SondeStyleConteneur(_itemsCache[index]);
+            if (sonde.HasValue)
+            {
+                EnregistrerVerdictConteneur(index, sonde.Value);
+                if (diag) DiagE($"EstSelectionnable({index}) conteneurFinal=null source=sonde -> {(sonde.Value ? "vrai" : "faux")}");
+                return sonde.Value;
+            }
+            bool? cache = LireVerdictCache(index);
+            if (cache.HasValue)
+            {
+                if (diag) DiagE($"EstSelectionnable({index}) conteneurFinal=null source=cache -> {(cache.Value ? "vrai" : "faux")}");
+                return cache.Value;
+            }
+            if (diag) DiagE($"EstSelectionnable({index}) conteneurFinal=null source=repli -> vrai");
+            return true;
         }
         catch (Exception ex)
         {
             DiagE($"EstSelectionnable({index}) EXCEPTION {ex.GetType().Name} -> vrai");
             return true;
+        }
+    }
+
+    // Cache de verdicts IsEnabled par occurrence (VAL-65
+    // it.4) : verdicts lus sur conteneurs réalisés (lecture
+    // live, instantané à la fermeture, sonde), par index
+    // cache. Validité par référence d'item à l'index +
+    // références de style/sélecteur de la liste : un
+    // remplacement de source, un décalage ou un changement
+    // d'ItemContainerStyle invalide l'entrée sans balayage.
+    // Les doublons égaux gardent des entrées distinctes
+    // (index cache), la sélection d'occurrence survit.
+    private bool?[]? _verdictsConteneur;
+    private object?[]? _itemsVerdicts;
+    private Style? _styleVerdicts;
+    private StyleSelector? _selecteurVerdicts;
+
+    private void EnregistrerVerdictConteneur(int indexCache, bool verdict)
+    {
+        try
+        {
+            if (indexCache < 0 || indexCache >= _itemsCache.Count) return;
+            if (_verdictsConteneur == null || _itemsVerdicts == null
+                || _verdictsConteneur.Length != _itemsCache.Count)
+            {
+                var verdicts = new bool?[_itemsCache.Count];
+                var items = new object?[_itemsCache.Count];
+                if (_verdictsConteneur != null && _itemsVerdicts != null)
+                    for (int i = 0; i < verdicts.Length && i < _verdictsConteneur.Length; i++)
+                        if (ReferenceEquals(_itemsVerdicts[i], _itemsCache[i]))
+                        {
+                            verdicts[i] = _verdictsConteneur[i];
+                            items[i] = _itemsVerdicts[i];
+                        }
+                _verdictsConteneur = verdicts;
+                _itemsVerdicts = items;
+            }
+            _verdictsConteneur[indexCache] = verdict;
+            _itemsVerdicts[indexCache] = _itemsCache[indexCache];
+            _styleVerdicts = _listBox?.ItemContainerStyle;
+            _selecteurVerdicts = _listBox?.ItemContainerStyleSelector;
+        }
+        catch { /* Un cache ne doit jamais lever. */ }
+    }
+
+    private bool? LireVerdictCache(int indexCache)
+    {
+        try
+        {
+            if (_verdictsConteneur == null || _itemsVerdicts == null) return null;
+            if (indexCache < 0 || indexCache >= _verdictsConteneur.Length
+                || indexCache >= _itemsCache.Count) return null;
+            if (!ReferenceEquals(_styleVerdicts, _listBox?.ItemContainerStyle)) return null;
+            if (!ReferenceEquals(_selecteurVerdicts, _listBox?.ItemContainerStyleSelector)) return null;
+            if (!ReferenceEquals(_itemsVerdicts[indexCache], _itemsCache[indexCache])) return null;
+            return _verdictsConteneur[indexCache];
+        }
+        catch { return null; }
+    }
+
+    // Instantané des conteneurs réalisés (VAL-65 it.4) :
+    // appelé à la fermeture, avant le retrait du filtre et
+    // le démontage qui dé-réalisent le panneau virtualisant.
+    // Ne pose que des verdicts de conteneurs présents ;
+    // un conteneur absent n'efface rien.
+    private void SnapshotConteneursRealises()
+    {
+        try
+        {
+            if (_listBox == null) return;
+            int[] carte = CarteCacheParVue();
+            int compte = _listBox.Items.Count;
+            for (int v = 0; v < compte; v++)
+            {
+                int indexCache = v < carte.Length ? carte[v] : -1;
+                if (indexCache < 0) continue;
+                UIElement? conteneur;
+                try { conteneur = _listBox.ItemContainerGenerator.ContainerFromIndex(v) as UIElement; }
+                catch { continue; }
+                if (conteneur != null)
+                    EnregistrerVerdictConteneur(indexCache, conteneur.IsEnabled);
+            }
+        }
+        catch { /* Un instantané ne doit jamais lever. */ }
+    }
+
+    // Sonde de style de conteneur (VAL-65 it.4) : génère
+    // le conteneur de l'item sur un hôte ListBox détaché
+    // portant le style et le sélecteur effectifs de la
+    // liste interne — PrepareItemContainer applique style
+    // et DataContext, les DataTriggers évaluent IsEnabled
+    // comme sur le conteneur réel (parité SelectItemHelper,
+    // qui lit le conteneur généré). Bornée par le budget
+    // de réalisation du geste ; tout échec (item hostile,
+    // sélecteur qui lève, budget épuisé) rend null et le
+    // verdict retombe sur le cache puis sur vrai, sans
+    // levée vers le Dispatcher. Jamais d'item UIElement :
+    // l'hôte l'adopterait comme son propre conteneur et le
+    // volerait à la liste — son IsEnabled est déjà lu
+    // directement, le cache couvre le style sur soi-même.
+    private Controls.ListBox? _hoteSonde;
+    private bool _sondeEnCours;
+
+    private bool? SondeStyleConteneur(object? item)
+    {
+        if (item == null || item is UIElement) return null;
+        if (_sondeEnCours || _listBox == null) return null;
+        if (_budgetRealisation <= 0) return null;
+        _budgetRealisation--;
+        _sondeEnCours = true;
+        try
+        {
+            _hoteSonde ??= new Controls.ListBox();
+            _hoteSonde.ItemContainerStyle = _listBox.ItemContainerStyle;
+            _hoteSonde.ItemContainerStyleSelector = _listBox.ItemContainerStyleSelector;
+            _hoteSonde.ItemsSource = new object?[] { item };
+            _hoteSonde.Measure(new Size(100, 100));
+            UIElement? conteneur = _hoteSonde.ItemContainerGenerator.ContainerFromIndex(0) as UIElement;
+            return conteneur?.IsEnabled;
+        }
+        catch (Exception ex)
+        {
+            DiagE($"SondeStyle EXCEPTION {ex.GetType().Name} -> cache/repli");
+            return null;
+        }
+        finally
+        {
+            _sondeEnCours = false;
+            try { if (_hoteSonde != null) _hoteSonde.ItemsSource = null; }
+            catch { /* relâche au mieux */ }
         }
     }
 
@@ -6632,7 +6817,11 @@ public class ComboBoxCustom : Control
         // légitime. ClearFilter reste en filet idempotent,
         // sauf si la liste est déjà rouverte (un démontage
         // tardif ne doit pas retirer un filtre réappliqué).
-        if (!IsDropDownOpen) ClearFilter();
+        if (!IsDropDownOpen)
+        {
+            SnapshotConteneursRealises();
+            ClearFilter();
+        }
     }
 
     // Style des lignes de la liste déroulante : même principe que
