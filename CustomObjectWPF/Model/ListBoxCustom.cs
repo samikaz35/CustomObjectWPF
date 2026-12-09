@@ -2688,8 +2688,22 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             // GetChildrenCore.
             if (peerBase != null)
             {
-                _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
-                    new WeakReference<object>(item), peerBase));
+                // Réentrance (UIA-11 local 2026-12-09) : entre
+                // le PeerParReference d'entrée et cet ajout,
+                // l'appel de base peut réentrer ici
+                // (GetWrapperPeer -> CreatePeerForElement ->
+                // neutralisation du ctor -> StaticWrap ->
+                // ValidateConnected -> GetChildren ->
+                // FindOrCreateItemAutomationPeer) et déjà
+                // inscrire un peer pour le même item — sans
+                // re-vérification, l'ajout doublait l'entrée
+                // (cache 3 entrées après churn, attendu
+                // <= 2 ; le doublon d'un item présent survit
+                // à la purge). Le peer déjà inscrit gagne :
+                // il a déjà été rendu à l'appelant réentrant.
+                ItemAutomationPeer? existant = PeerParReference(item);
+                if (existant != null && !ReferenceEquals(existant, peerBase)) peerBase = existant;
+                else if (existant == null) AjouterPeerReference(item, peerBase);
                 // La base réussit pour un item dont GetHashCode
                 // lève (lectures sans hachage à _count == 0,
                 // EqualsEx court-circuité par référence) : le
@@ -2724,8 +2738,12 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             try
             {
                 ItemAutomationPeer peer = CreateItemAutomationPeer(item);
-                _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
-                    new WeakReference<object>(item), peer));
+                // Réentrance : même re-vérification que le
+                // chemin de base (la création neutralise le
+                // wrapper dès le ctor, StaticWrap inclus).
+                ItemAutomationPeer? existant = PeerParReference(item);
+                if (existant != null && !ReferenceEquals(existant, peer)) peer = existant;
+                else if (existant == null) AjouterPeerReference(item, peer);
                 // Connexion comme la base (TrySetParentInfo,
                 // ItemsControlAutomationPeer.FindOrCreateItemAutomationPeer) :
                 // sans _parent/_hwnd, ElementProxy.StaticWrap ->
@@ -2744,6 +2762,28 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
             }
             catch { return null!; }
         }
+    }
+
+    // Inscription dédupliquée au cache par référence
+    // (UIA-11 local 2026-12-09) : retire toute entrée
+    // déjà inscrite pour la même instance d'item avant
+    // d'ajouter — un doublon né d'une réentrance
+    // (StaticWrap -> ValidateConnected -> GetChildren ->
+    // FindOrCreateItemAutomationPeer pendant l'appel de
+    // base) survivait à la purge par présence quand
+    // l'item restait dans la liste, et le cache dépassait
+    // sa borne après churn. ReferenceEquals seulement :
+    // ni GetHashCode ni Equals de l'item.
+    private void AjouterPeerReference(object item, ItemAutomationPeer peer)
+    {
+        for (int i = _peersParReference.Count - 1; i >= 0; i--)
+        {
+            if (_peersParReference[i].Key.TryGetTarget(out object? cible)
+                && ReferenceEquals(cible, item))
+                _peersParReference.RemoveAt(i);
+        }
+        _peersParReference.Add(new KeyValuePair<WeakReference<object>, ItemAutomationPeer>(
+            new WeakReference<object>(item), peer));
     }
 
     // Peer déjà créé hors stockage natif pour cet item
@@ -2888,6 +2928,14 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         try
         {
             List<AutomationPeer> baseEnfants = base.GetChildrenCore();
+            // La marche de base remplace _dataChildren par
+            // un stockage neuf non neutralisé
+            // (ItemsControlAutomationPeer.GetChildrenCore,
+            // sources WPF) : re-neutraliser avant tout
+            // retour, pour qu'aucune lecture de base
+            // ultérieure (ItemPeers[item]) ne retombe sur
+            // un stockage en mode hachage.
+            UiaHelper.NeutraliserStockages(this);
             DiagGroupeEnfants = "base=" + baseEnfants.Count
                 + " generateur=" + Controle.ItemContainerGenerator.Status
                 + " groupesVue=" + (Controle.Items.Groups?.Count.ToString() ?? "null");

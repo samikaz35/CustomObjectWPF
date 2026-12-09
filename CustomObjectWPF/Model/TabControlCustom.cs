@@ -1788,8 +1788,18 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             // GetChildrenCore.
             if (peerBase != null)
             {
-                _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
-                    new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peerBase)));
+                // Réentrance (UIA-11 local 2026-12-09, même
+                // trou que ListBox) : l'appel de base peut
+                // réentrer ici (StaticWrap ->
+                // ValidateConnected -> GetChildren ->
+                // FindOrCreateItemAutomationPeer) et déjà
+                // inscrire un peer pour le même item — sans
+                // re-vérification, l'ajout doublait l'entrée
+                // et le doublon d'un item présent survivait
+                // à la purge. Le peer déjà inscrit gagne.
+                ItemAutomationPeer? existant = PeerParReference(item);
+                if (existant != null && !ReferenceEquals(existant, peerBase)) peerBase = existant;
+                else if (existant == null) AjouterPeerReference(item, peerBase);
                 // La base réussit pour un item dont GetHashCode
                 // lève (lectures sans hachage à _count == 0,
                 // EqualsEx court-circuité par référence) : le
@@ -1824,8 +1834,12 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             try
             {
                 ItemAutomationPeer peer = CreateItemAutomationPeer(item);
-                _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
-                    new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
+                // Réentrance : même re-vérification que le
+                // chemin de base (création neutralisée dès
+                // le ctor, StaticWrap inclus).
+                ItemAutomationPeer? existant = PeerParReference(item);
+                if (existant != null && !ReferenceEquals(existant, peer)) peer = existant;
+                else if (existant == null) AjouterPeerReference(item, peer);
                 UiaHelper.ConnecterPeerItem(peer, this);
                 BrancherWrapperParIndex(peer, item);
                 // Pré-insertion du proxy (UIA-11/15 round 2) :
@@ -1838,6 +1852,25 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
             }
             catch { return null!; }
         }
+    }
+
+    // Inscription dédupliquée au cache par référence
+    // (UIA-11 local 2026-12-09, miroir ListBox) : retire
+    // toute entrée déjà inscrite pour la même instance
+    // d'item avant d'ajouter — un doublon né d'une
+    // réentrance survivait à la purge par présence quand
+    // l'item restait dans la liste. ReferenceEquals
+    // seulement : ni GetHashCode ni Equals de l'item.
+    private void AjouterPeerReference(object item, ItemAutomationPeer peer)
+    {
+        for (int i = _peersParReference.Count - 1; i >= 0; i--)
+        {
+            if (_peersParReference[i].Key.TryGetTarget(out object? cible)
+                && ReferenceEquals(cible, item))
+                _peersParReference.RemoveAt(i);
+        }
+        _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
+            new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
     }
 
     // Peer déjà créé hors stockage natif pour cet item
@@ -1953,9 +1986,16 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         }
         try
         {
+            List<AutomationPeer> baseEnfants = base.GetChildrenCore();
+            // La marche de base remplace _dataChildren par
+            // un stockage neuf non neutralisé
+            // (ItemsControlAutomationPeer.GetChildrenCore,
+            // sources WPF) : re-neutraliser avant tout
+            // retour (miroir ListBox).
+            UiaHelper.NeutraliserStockages(this);
             return UiaHelper.ReneutraliserEnfants(
                 UiaHelper.SansPastillesBadge(UiaHelper.SubstituerPeersGroupe(Controle,
-                    base.GetChildrenCore(), item => FindOrCreateItemAutomationPeer(item))),
+                    baseEnfants, item => FindOrCreateItemAutomationPeer(item))),
                 this, ProviderFromPeer);
         }
         catch { return new List<AutomationPeer>(); }
