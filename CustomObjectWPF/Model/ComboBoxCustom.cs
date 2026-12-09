@@ -1371,6 +1371,13 @@ public class ComboBoxCustom : Control
     // PAS ré-appliquer le filtre retiré par Popup_Closed
     // (L4B-01/02/06 : réouverture filtrée à tort).
     private bool _textePoseFerme;
+    // Dernier texte posé dans le champ par le code (poses sous
+    // _isUpdatingEditBox) : un TextChanged du champ livré après
+    // la pose (écho différé) compare égal et est ignoré — sans
+    // ce garde, l'écho relisait la pose comme une frappe,
+    // rouvrait la liste et consommait _textePoseFerme avant un
+    // remplacement de source fermé (L4B-01).
+    private string _texteEditBoxProgramme = string.Empty;
     private string _filtreApplique = string.Empty;
 
     private INotifyCollectionChanged? _observedCollection;
@@ -3653,6 +3660,22 @@ public class ComboBoxCustom : Control
             }
             if (!(bool)e.NewValue)
             {
+                // Fin du filtre dès le signal DP synchrone
+                // (L4B-01) : le drapeau de texte posé fermé et
+                // le filtre vivaient jusqu'à Popup_Closed,
+                // événement de démontage de la Popup dont la
+                // livraison peut suivre une pose de Text
+                // postérieure à la demande de fermeture — la
+                // pose survivait alors moins longtemps que la
+                // fermeture (drapeau effacé après coup, texte
+                // perdu au remplacement de source). Le
+                // callback DP part pendant SetValue, avant
+                // toute pose suivante : l'ordre est
+                // déterministe. Popup_Closed garde un filet
+                // ClearFilter idempotent, sans toucher au
+                // drapeau.
+                c._textePoseFerme = false;
+                c.ClearFilter();
                 // Relâche de capture à la fermeture : toute
                 // capture de notre sous-arbre (contrôle ou
                 // drag de scrollbar en cours dans la liste),
@@ -3889,7 +3912,8 @@ public class ComboBoxCustom : Control
             && !textePoseEnAttente)
         {
             _isUpdatingEditBox = true;
-            _editBox.Text = SelectedItem == null ? string.Empty : _displayText.Text;
+            _texteEditBoxProgramme = SelectedItem == null ? string.Empty : _displayText.Text;
+            _editBox.Text = _texteEditBoxProgramme;
             _isUpdatingEditBox = false;
         }
         // Text (nouveau v58) suit la sélection, sauf pendant la
@@ -3955,6 +3979,7 @@ public class ComboBoxCustom : Control
             if (_editBox != null)
             {
                 _isUpdatingEditBox = true;
+                _texteEditBoxProgramme = nouveauTexte;
                 _editBox.Text = nouveauTexte;
                 _isUpdatingEditBox = false;
             }
@@ -4392,7 +4417,8 @@ public class ComboBoxCustom : Control
             // Rien de choisi : le champ garde le Text posé par
             // l'application (nouveau v58, ex. Text="abc" en XAML
             // avant le chargement) au lieu d'être vidé.
-            _editBox.Text = SelectedItem == null ? Text : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
+            _texteEditBoxProgramme = SelectedItem == null ? Text : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
+            _editBox.Text = _texteEditBoxProgramme;
             _isUpdatingEditBox = false;
         }
         else
@@ -4450,6 +4476,15 @@ public class ComboBoxCustom : Control
     private void EditBox_TextChanged(object sender, Controls.TextChangedEventArgs e)
     {
         if (!IsEditable || _isUpdatingEditBox) return;
+        // Écho différé d'une pose programmee (L4B-01) : le
+        // TextChanged livré après la fin de la pose relisait
+        // le texte posé comme une frappe (réouverture +
+        // consommation du drapeau de filtre fermé). Une vraie
+        // frappe change le texte par rapport à la dernière
+        // valeur programmee ou tapée : elle passe toujours.
+        string texteChamp = _editBox?.Text ?? string.Empty;
+        if (texteChamp == _texteEditBoxProgramme) return;
+        _texteEditBoxProgramme = texteChamp;
         // Text (nouveau v58) vaut le texte tapé pendant la frappe.
         SetTextInternal(_editBox?.Text ?? string.Empty);
         SetCurrentValue(IsDropDownOpenProperty, true);
@@ -4479,7 +4514,8 @@ public class ComboBoxCustom : Control
         else if (e.Key == Key.Escape)
         {
             _isUpdatingEditBox = true;
-            _editBox.Text = SelectedItem == null ? string.Empty : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
+            _texteEditBoxProgramme = SelectedItem == null ? string.Empty : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
+            _editBox.Text = _texteEditBoxProgramme;
             _isUpdatingEditBox = false;
             SetTextInternal(_editBox.Text);
             SetCurrentValue(IsDropDownOpenProperty, false);
@@ -6067,13 +6103,15 @@ public class ComboBoxCustom : Control
             if (IsEditable && _editBox != null) RestaurerFocusSansRouvrir(_editBox);
             else Focus();
         }
-        // La liste se referme : on retire le filtre pour la prochaine
-        // ouverture (tous les éléments reviennent). Le texte
-        // restant dans le champ n'est pas un texte posé liste
-        // fermée : il ne doit pas ré-appliquer le filtre à la
-        // réouverture (L4B-01/02/06).
-        _textePoseFerme = false;
-        ClearFilter();
+        // Filet seulement (L4B-01) : le drapeau de texte posé
+        // fermé et le filtre sont retirés dès le callback DP
+        // de fermeture (synchrone) — toucher au drapeau ici,
+        // événement de démontage livrable après une pose de
+        // Text postérieure à la fermeture, effaçait une pose
+        // légitime. ClearFilter reste en filet idempotent,
+        // sauf si la liste est déjà rouverte (un démontage
+        // tardif ne doit pas retirer un filtre réappliqué).
+        if (!IsDropDownOpen) ClearFilter();
     }
 
     // Style des lignes de la liste déroulante : même principe que
