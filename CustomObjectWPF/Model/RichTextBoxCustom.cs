@@ -4205,18 +4205,24 @@ public class RichTextBoxCustom : Control
     // sur lignes en cache, même largeur), petit document
     // = barre masquée comme avant. État stable identique,
     // aucun changement de contrat.
-    // MAX-04 (nuit 2026-12-08) : DP attachée sentinelle du
-    // transitoire Visible. Le transitoire est posé par une
-    // liaison OneWay vers cette DP (valeur Visible) plutôt
-    // que par SetCurrentValue : un SetValue consommateur
-    // pendant la fenêtre retire la liaison, ce qui rend
-    // l'intervention détectable même à valeur égale (voir
-    // RestaurerBarre). Jamais lue ailleurs.
-    private static readonly DependencyProperty BarreTransitoireProperty =
-        DependencyProperty.RegisterAttached(
-            "BarreTransitoire", typeof(ScrollBarVisibility),
-            typeof(RichTextBoxCustom),
-            new PropertyMetadata(ScrollBarVisibility.Auto));
+    // MAX-04 (nuit 2026-12-08, it.2) : source sentinelle
+    // du transitoire Visible. La liaison OneWay vers cette
+    // source sert de discriminant : un SetValue
+    // consommateur pendant la fenêtre retire la liaison,
+    // ce qui rend l'intervention détectable même à valeur
+    // égale (voir RestaurerBarre). Chemin CLR simple
+    // (nom de propriété, mode source standard) : le
+    // chemin PropertyPath(DependencyProperty) de l'it.1
+    // est une convention cible/animation — en mode source
+    // il ne résout pas la DP attachée sur la boîte et le
+    // transfert ne poussait jamais Visible (journal 94 :
+    // barre lue Auto dès la pose synchrone du Document).
+    // Valeur constante, aucune notification : la source
+    // ne re-transfère jamais d'elle-même.
+    private sealed class SentinelleBarre
+    {
+        public ScrollBarVisibility Valeur => ScrollBarVisibility.Visible;
+    }
 
     private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite,
         FlowDocument? documentEntrant = null, string? texteEntrant = null)
@@ -4288,17 +4294,24 @@ public class RichTextBoxCustom : Control
             if (!poseParNous) interventionConsommateur = true;
         };
         descripteurBarre?.AddValueChanged(boite, surChangementBarre);
-        // Pose sentinelle (MAX-04, nuit 2026-12-08) : sans
-        // liaison consommateur préexistante, le transitoire
-        // est une liaison OneWay vers BarreTransitoire
-        // (Visible). Un SetValue consommateur pendant la
-        // fenêtre retire cette liaison : l'intervention est
-        // détectable à la restauration même quand la valeur
-        // effective ne change pas (SetValue(Visible) sur
-        // notre Visible). Avec une liaison consommateur
-        // préexistante, on ne l'écrase pas : pose
-        // SetCurrentValue comme avant, restauration par
-        // UpdateTarget (voir RestaurerBarre).
+        // Pose sentinelle (MAX-04, nuit 2026-12-08, it.2) :
+        // sans liaison consommateur préexistante, le
+        // transitoire est une liaison OneWay vers la source
+        // sentinelle (Visible), doublée d'un SetCurrentValue
+        // (Visible) qui rend la pose effective de façon
+        // synchrone dès la pose — le contrat du mécanisme
+        // (barre préparée dès la pose, avant la première
+        // mesure) ne peut pas dépendre du moment du
+        // transfert de liaison. SetCurrentValue ne retire
+        // pas la liaison : le discriminant tient. Un
+        // SetValue consommateur pendant la fenêtre retire
+        // la liaison : l'intervention est détectable à la
+        // restauration même quand la valeur effective ne
+        // change pas (SetValue(Visible) sur notre Visible).
+        // Avec une liaison consommateur préexistante, on ne
+        // l'écrase pas : pose SetCurrentValue comme avant,
+        // restauration par UpdateTarget (voir
+        // RestaurerBarre).
         bool liaisonConsommateurPreexistante =
             BindingOperations.GetBindingExpressionBase(boite,
                 ScrollViewer.VerticalScrollBarVisibilityProperty) != null;
@@ -4313,25 +4326,26 @@ public class RichTextBoxCustom : Control
             }
             else
             {
-                boite.SetValue(BarreTransitoireProperty, ScrollBarVisibility.Visible);
                 liaisonSentinelle = new Binding
                 {
-                    Source = boite,
-                    Path = new PropertyPath(BarreTransitoireProperty),
+                    Source = new SentinelleBarre(),
+                    Path = new PropertyPath(nameof(SentinelleBarre.Valeur)),
                     Mode = BindingMode.OneWay
                 };
                 BindingOperations.SetBinding(boite,
                     ScrollViewer.VerticalScrollBarVisibilityProperty, liaisonSentinelle);
-                BindingOperations.GetBindingExpression(boite,
-                    ScrollViewer.VerticalScrollBarVisibilityProperty)?.UpdateTarget();
+                boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                    ScrollBarVisibility.Visible);
             }
         }
         finally { poseParNous = false; }
 
+        EventHandler? surLayout = null;
         void RestaurerBarre()
         {
             if (restaurationFaite) return;
             restaurationFaite = true;
+            if (surLayout != null) boite.LayoutUpdated -= surLayout;
             descripteurBarre?.RemoveValueChanged(boite, surChangementBarre);
             // Le consommateur a touché la propriété pendant la
             // fenêtre (SetValue, SetCurrentValue, poussée de
@@ -4383,13 +4397,18 @@ public class RichTextBoxCustom : Control
             return;
         }
 
-        // Loaded passe après le premier layout (Render) : la
-        // mesure froide a eu lieu à largeur finale. Repli
-        // Background : si le Loaded n'a pas restauré (boîte
-        // détachée/réattachée entre-temps, cycle manqué), la
-        // restauration part quand même — l'état stable Auto
-        // est garanti, jamais un Visible transitoire oublié.
-        Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => RestaurerBarre());
+        // Restauration à la fin de la première passe de
+        // layout qui suit la pose (MAX-04 it.2) : la mesure
+        // froide a eu lieu à largeur finale (Visible
+        // effectif pendant la mesure), puis Auto est
+        // restauré — jamais avant la fin de cette passe,
+        // jamais pendant la fenêtre synchrone de pose.
+        // Repli Background : si aucun layout ne suit (boîte
+        // détachée, cycle manqué), la restauration part
+        // quand même — l'état stable Auto est garanti,
+        // jamais un Visible transitoire oublié.
+        surLayout = (_, _) => RestaurerBarre();
+        boite.LayoutUpdated += surLayout;
         Dispatcher.BeginInvoke(DispatcherPriority.Background, () => RestaurerBarre());
     }
 
