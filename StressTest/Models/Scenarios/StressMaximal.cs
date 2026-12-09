@@ -752,6 +752,15 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // que le transitoire part toujours quand le
         // document dépasse le viewport.
         var docTient = new FlowDocument();
+        // Police de référence explicite (proposition MAX-04 tenant,
+        // 2026-12-09) : le document tenant est conçu pour tenir à
+        // police 12 (estimation 5 040 <= hauteur utile ~5 935) ;
+        // sans pose, la taille héritée vaut SystemFonts.
+        // MessageFontSize du runner (16 au journal 118), où même
+        // 300 lignes minimales (6 720 estimés, 6 427 réels)
+        // dépassent le viewport de 6 000 — le document défile
+        // réellement et la prémisse « tenant » est fausse.
+        docTient.FontSize = 12;
         for (int i = 0; i < 300; i++)
             docTient.Blocks.Add(new Paragraph(new Run($"Paragraphe tenant {i} " + new string('x', 180))));
         var rtbTient = new RichTextBoxCustom { Width = 1600, Height = 6000 };
@@ -760,9 +769,28 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         rtbTient.UpdateLayout();
         Controls.RichTextBox? interneTient = TxtAide.BoiteInterne(rtbTient);
         ctx.Verifier(interneTient != null, "MAX-04 tenant : boîte interne introuvable");
+        // Piège MAX-04 tenant (journal seul, 2026-12-09) :
+        // le journal 118 ne nomme aucun compteur de la
+        // phase tenant — l'attribution (estimation
+        // librairie contre hauteur réelle) repose sur
+        // l'arithmétique des valeurs du scénario et les
+        // compteurs de la phase Document. Ces lignes
+        // journalisent l'état réel avant la pose
+        // (viewport disposé, police et famille
+        // effectives héritées, premier paragraphe) et,
+        // dès la pose, les compteurs consignés par la
+        // librairie (tient, viewport, hauteur utile,
+        // padding, hauteur estimée, blocs comptés).
+        // Aucune assertion, aucun seuil, aucun ordre
+        // d'opération modifié : lectures synchrones
+        // seulement, aucune pompe ni layout ajouté.
+        var defilementAvantTient = WheelScrollHelper.FindInnerScrollViewer(interneTient!);
+        var premierParagrapheTient = docTient.Blocks.FirstBlock as Paragraph;
+        ctx.Journal($"PIEGE-MAX04 tenant avant pose : policeControle={rtbTient.FontSize:0.0} famille={rtbTient.FontFamily} policeDocument={docTient.FontSize:0.0} policeInterne={interneTient!.FontSize:0.0} boite={interneTient.ActualWidth:0.0}x{interneTient.ActualHeight:0.0} viewport={defilementAvantTient?.ViewportWidth:0.0}x{defilementAvantTient?.ViewportHeight:0.0} extent={defilementAvantTient?.ExtentHeight:0.0} scrollable={defilementAvantTient?.ScrollableHeight:0.0} paragraphe0 police={premierParagrapheTient?.FontSize:0.0} ligne={premierParagrapheTient?.LineHeight:0.0} marge={premierParagrapheTient?.Margin}");
         long poseTient = await ctx.ChronometrerAsync("Pose Document tenant (300 paragraphes, viewport géant) + layout", async () =>
         {
             rtbTient.Document = docTient;
+            ctx.Journal($"PIEGE-MAX04 tenant pose : {TxtAide.EtatBarrePiege(interneTient!)} librairie={TxtAide.LirePiegeLibrairieMax04()}");
             ctx.VerifierEgal(ScrollBarVisibility.Auto, interneTient!.VerticalScrollBarVisibility,
                 "MAX-04 tenant : transitoire Visible posé sur un document tenant (formatage de plus à la restauration)");
             await ctx.PomperAsync();
