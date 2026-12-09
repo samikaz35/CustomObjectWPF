@@ -1407,15 +1407,75 @@ public sealed class TxtZoomExtremes : ScenarioBase
         // Zoom 3× sur gros document en aperçu.
         rtb.Text = TxtAide.ConstruireParagraphes(10000);
         rtb.Zoom = 3.0;
+        // Piège TXT-06 (lot 125, 2026-12-09, journal-seul ;
+        // dossier txt06-bimodal-2026-12-09 : segment zoom
+        // bimodal ~5,5 k vs ~11 k ms aux journaux 96-123,
+        // facteur ~2× suggérant un travail fait deux
+        // fois). Le segment chronométré garde EXACTEMENT
+        // ses opérations (pose MarkdownPreview + une
+        // pompe) : le piège y ajoute seulement deux
+        // chronomètres internes (pose seule, pompe 1) et
+        // des compteurs journalisés. La pompe 2 et la
+        // répétition à chaud vivent APRÈS les assertions
+        // du segment, et leur temps mesuré est exclu de
+        // la durée jugée (ExclureTempsJournalSeul) : le
+        // verdict TXT-06 (duree < 20000, plafond 14 500)
+        // ne peut pas bouger à cause du piège. Lecture :
+        // pompe 2 ≈ pompe 1 → deuxième passe dans la
+        // pompe ; pose ≈ tout → construction d'aperçu ;
+        // répétition ~5,5 k en régime lent → premier
+        // formatage/cache ; répétition ~11 k → double
+        // passe structurelle.
+        string CompteursPiegeTxt06(string etape)
+        {
+            RichTextBox? apercuPiege = TxtAide.BoiteApercu(rtb);
+            double extentPiege = -1;
+            if (apercuPiege != null)
+            {
+                var defilementsPiege = TxtAide.TrouverTous<ScrollViewer>(apercuPiege);
+                if (defilementsPiege.Count > 0) extentPiege = defilementsPiege[0].ExtentHeight;
+            }
+            return $"PIEGE-TXT06 {etape} : GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)} ; blocs={TxtAide.NombreBlocsApercu(rtb)} ; DesiredSize={rtb.DesiredSize.Width:0}x{rtb.DesiredSize.Height:0} ; extentVertical={(extentPiege < 0 ? "n/d" : extentPiege.ToString("0"))}";
+        }
+        ctx.Journal(CompteursPiegeTxt06("avant segment"));
+        long dureePosePiege = 0;
+        long dureePompe1Piege = 0;
         long duree = await ctx.ChronometrerAsync("Aperçu 10000 blocs à zoom 3×", async () =>
         {
+            var chronoPosePiege = System.Diagnostics.Stopwatch.StartNew();
             rtb.MarkdownPreview = true;
+            chronoPosePiege.Stop();
+            dureePosePiege = chronoPosePiege.ElapsedMilliseconds;
+            var chronoPompe1Piege = System.Diagnostics.Stopwatch.StartNew();
             await ctx.PomperAsync();
+            chronoPompe1Piege.Stop();
+            dureePompe1Piege = chronoPompe1Piege.ElapsedMilliseconds;
         });
         ctx.Journal($"Zoom 3× gros aperçu : {duree} ms");
+        ctx.Journal($"PIEGE-TXT06 segment : pose={dureePosePiege} ms ; pompe1={dureePompe1Piege} ms ; segment={duree} ms");
+        ctx.Journal(CompteursPiegeTxt06("après pompe 1"));
         Exiger(duree < 20000, $"Zoom 3× sur 10000 blocs : {duree} ms, attendu < 20000 ms");
         Exiger(TxtAide.NombreBlocsApercu(rtb) == 10000,
             $"Zoom 3× : {TxtAide.NombreBlocsApercu(rtb)} blocs, attendu 10000");
+        // Pompe 2 + répétition à chaud (journal-seul,
+        // temps exclu de la durée jugée).
+        var chronoPiegeTxt06 = System.Diagnostics.Stopwatch.StartNew();
+        var chronoPompe2Piege = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.PomperAsync();
+        chronoPompe2Piege.Stop();
+        ctx.Journal($"PIEGE-TXT06 pompe2={chronoPompe2Piege.ElapsedMilliseconds} ms (pompe1={dureePompe1Piege} ms)");
+        ctx.Journal(CompteursPiegeTxt06("après pompe 2"));
+        var chronoRepetitionPiege = System.Diagnostics.Stopwatch.StartNew();
+        rtb.MarkdownPreview = false;
+        await ctx.PomperAsync();
+        ctx.Journal(CompteursPiegeTxt06("répétition : aperçu fermé"));
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        chronoRepetitionPiege.Stop();
+        ctx.Journal($"PIEGE-TXT06 repetitionChaude={chronoRepetitionPiege.ElapsedMilliseconds} ms (segment initial={duree} ms : pose {dureePosePiege} + pompe1 {dureePompe1Piege})");
+        ctx.Journal(CompteursPiegeTxt06("après répétition"));
+        chronoPiegeTxt06.Stop();
+        ctx.ExclureTempsJournalSeul(chronoPiegeTxt06.ElapsedMilliseconds, "piège TXT-06 pompe 2 + répétition");
         rtb.Zoom = 0.5;
         await ctx.PomperAsync();
         rtb.MarkdownPreview = false;

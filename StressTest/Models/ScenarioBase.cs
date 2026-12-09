@@ -1073,6 +1073,28 @@ public sealed class ContexteScenario
     /// <summary>Mesures de segment enregistrées (nom, durée), pour les gardes de segment du runner.</summary>
     public IReadOnlyList<(string Nom, long DureeMs)> Mesures => _mesures;
 
+    // Temps journal-seul exclu de la durée jugée (lot 125,
+    // 2026-12-09) : un témoin natif ou un piège discriminant
+    // embarqué dans un scénario coûte du temps réel qui
+    // n'est pas le coût du scénario — le runner soustrait
+    // ce temps mesuré de la durée comparée au plafond
+    // absolu, et journalise les deux (brute et jugée).
+    // Aucun scénario ne peut exclure son propre coût : les
+    // appels nomment un bloc journal-seul (témoin/piège)
+    // et la ligne de journal rend l'exclusion visible.
+    private long _tempsExcluMs;
+
+    /// <summary>Temps journal-seul cumulé exclu de la durée jugée par le runner.</summary>
+    public long TempsExcluMs => _tempsExcluMs;
+
+    /// <summary>Exclut le temps mesuré d'un bloc journal-seul (témoin/piège) de la durée jugée.</summary>
+    public void ExclureTempsJournalSeul(long dureeMs, string nom)
+    {
+        if (dureeMs <= 0) return;
+        _tempsExcluMs += dureeMs;
+        Journal($"⏱ temps journal-seul exclu de la durée jugée : {dureeMs} ms ({nom}) ; total exclu {_tempsExcluMs} ms");
+    }
+
     /// <summary>Chronomètre une action synchrone et journalise la durée.</summary>
     public long Chronometrer(string nom, Action action)
     {

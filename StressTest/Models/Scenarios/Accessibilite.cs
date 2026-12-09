@@ -2847,6 +2847,28 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
     public override string Groupe => "Accessibilité";
     public override string Titre => "Transverses : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites";
     public override string Controle => "NumericUpDownCustom, ComboBoxCustom, FilePickerCustom, TagBoxCustom, SegmentedControlCustom, RichTextBoxCustom, ProgressBarCustom, CircularProgressBarCustom";
+    // Plafond A2 (lot 125, 2026-12-09 ; option A approuvée
+    // par Samuel 07:35 : témoin natif + 3 400, A1 prouvé au
+    // journal 124). La durée jugée exclut le temps du
+    // témoin natif embarqué (mesuré, journalisé, soustrait
+    // par le runner — voir ExclureTempsJournalSeul) : le
+    // plafond compare le coût librairie comparable.
+    // Calcul (plafond absolu réaliste, modèle 18:47) :
+    // trio COM (FindFirst froid + chaud + Invoke/Delay,
+    // coût cœur UIA/COM natif traversant les 5 000 peers
+    // virtuels) mesuré aux journaux 116-124 : 1 443 à
+    // 2 698 ms, médian 1 905, max 2 698 (journaux 122-123)
+    // — le plafond absorbe le max observé, sinon il
+    // flippe à comportement égal ; resteLibrairie (phases
+    // hors trio) 580 ms au journal 124, ~933 ms aux
+    // journaux 122-123 (durée jugée 3 628/3 633 − trio
+    // 2 695/2 698) ; marge nommée 422 ms = variance du
+    // reste + surcoût hors phases. Plafond =
+    // max(3 400 ; 2 698 + 580 + 422) = 3 700 ms. Une
+    // régression librairie réelle de +2 000 ms sur la
+    // durée jugée du journal 124 (≈2 500 ms) donne
+    // ≈4 500 ms > 3 700 : elle échoue encore.
+    public override long SeuilLentMs => 3700;
     public override string Description =>
         "LabeledBy prime sur le nom par défaut (NumericUpDown) ; SetFocus UIA aboutit sans lever " +
         "sur NumericUpDown, TagBox, FilePicker, RichTextBox et un segment (HasKeyboardFocus vrai) ; " +
@@ -3183,10 +3205,11 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
 
         MarquerPiege("barres");
 
-        // Témoin natif A1 (PIEGE-UIA13-NATIF, 2026-12-09,
-        // journal-seul ; dossier plafond UIA-13, option A
-        // approuvée par Samuel : A1 témoin d'abord, A2
-        // plafond après preuve) : mêmes opérations UIA que
+        // Témoin natif A2 (PIEGE-UIA13-NATIF, 2026-12-09 ;
+        // dossier plafond UIA-13, option A approuvée par
+        // Samuel : A1 témoin prouvé au journal 124, A2
+        // plafond 3 700 appliqué — voir SeuilLentMs) :
+        // mêmes opérations UIA que
         // les phases librairie ci-dessus, sur ComboBox WPF
         // natif fermé (5 000 items item-0…item-4999, même
         // collection observable) dans sa propre fenêtre —
@@ -3196,13 +3219,15 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // Delay(250) avec événement client. Placé après
         // « barres » pour ne pas chauffer les fournisseurs
         // ni déplacer les phases librairie (comparables
-        // aux journaux 116-123). Plafond 2 000 inchangé,
-        // aucune assertion, aucun seuil : le verdict
-        // UIA-13 reste Lent attendu à ce journal, et la
-        // durée totale inclut le témoin — A2 se calcule
-        // sur totalLibrairie/trioNatif journalisés, pas
-        // sur la durée brute. Si le témoin lève, la ligne
-        // EXCEPTION le nomme et le verdict ne change pas.
+        // aux journaux 116-123). Aucune assertion du
+        // scénario n'est touchée ; le temps du témoin
+        // (fenêtre + phases + nettoyage) est mesuré et
+        // exclu de la durée jugée (ExclureTempsJournalSeul,
+        // journalisé) : le plafond A2 de 3 700 ms compare
+        // le coût librairie comparable. Si le témoin
+        // lève, la ligne EXCEPTION le nomme et le verdict
+        // ne change pas.
+        var chronoTemoinTotal = System.Diagnostics.Stopwatch.StartNew();
         var chronoNatif = System.Diagnostics.Stopwatch.StartNew();
         var phasesNatif = new List<string>();
         var valeursNatif = new Dictionary<string, long>();
@@ -3244,13 +3269,28 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             comboNatif.SelectedIndex = 0;
             await ctx.PomperAsync();
             AutomationPeer peerNatif = UiaAide.PeerDe(comboNatif);
+            // Correction A2 (journal 124 : « EXCEPTION
+            // ArgumentNullException : Value cannot be null.
+            // (Parameter 'source') » juste après classePeer) :
+            // le peer du ComboBox WPF natif fermé rend
+            // GetChildren() = null (aucun enfant exposé
+            // liste fermée — le natif n'a pas de peers
+            // d'items virtuels), et Enumerable.Where(null)
+            // lève ArgumentNullException('source'). Le piège
+            // A1 supposait une liste non null, comme le peer
+            // librairie. EnfantsNatif() normalise null en
+            // liste vide : le témoin journalise alors
+            // peersItems=absents et poursuit ses phases
+            // (retrait/ré-ajout/FindFirst/Invoke) au lieu
+            // d'être interrompu à la première énumération.
+            List<AutomationPeer> EnfantsNatif() => peerNatif.GetChildren() ?? new List<AutomationPeer>();
             ctx.Journal($"PIEGE-UIA13-NATIF classePeer={peerNatif.GetClassName()} controle={comboNatif.GetType().FullName}");
             MarquerNatif("setupNatif");
             // Énumération équivalente (miroir du bloc
             // ChronometrerAsync comboGros, lectures
             // journalisées au lieu d'assertions : le natif
             // fermé peut n'exposer aucun peer d'item).
-            var enfantsNatif = peerNatif.GetChildren()
+            var enfantsNatif = EnfantsNatif()
                 .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
             ctx.Journal($"PIEGE-UIA13-NATIF enumerationNatifN={enfantsNatif.Count}"
                 + (enfantsNatif.Count > 0
@@ -3261,7 +3301,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             // Retrait puis ré-ajout (miroir retrait/reajout).
             itemsNatif.RemoveAt(0);
             await ctx.PomperAsync();
-            var enfantsNatifRetrait = peerNatif.GetChildren()
+            var enfantsNatifRetrait = EnfantsNatif()
                 .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
             ctx.Journal($"PIEGE-UIA13-NATIF retraitNatifN={enfantsNatifRetrait.Count}"
                 + (enfantsNatifRetrait.Count > 0
@@ -3270,7 +3310,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             MarquerNatif("retraitNatif");
             itemsNatif.Add("item-5000");
             await ctx.PomperAsync();
-            var enfantsNatifAjout = peerNatif.GetChildren()
+            var enfantsNatifAjout = EnfantsNatif()
                 .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
             ctx.Journal($"PIEGE-UIA13-NATIF reajoutNatifN={enfantsNatifAjout.Count}"
                 + (enfantsNatifAjout.Count > 0
@@ -3293,7 +3333,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
                 TreeScope.Descendants,
                 new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-NATIF"));
             MarquerNatif("findFirstChaudNatif");
-            int enfantsMarcheNatif = peerNatif.GetChildren().Count;
+            int enfantsMarcheNatif = EnfantsNatif().Count;
             MarquerNatif("marchePeersNatif");
             ctx.Journal($"PIEGE-UIA13-NATIF findFirstNatifTrouve={(elementNatif != null ? 1 : 0)} findFirstChaudNatifTrouve={(elementNatif2 != null ? 1 : 0)} marchePeersNatifN={enfantsMarcheNatif}");
             // Invoke + Delay(250) équivalents (miroir
@@ -3383,7 +3423,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             {
                 long trioNatif = ffN + ffcN + invN;
                 ctx.Journal($"PIEGE-UIA13-NATIF trioNatif={trioNatif} trioLibrairie={trioLibrairie} ecartTrio={trioLibrairie - trioNatif} ecartFindFirst={valeursPiege["findFirst"] - ffN} ecartFindFirstChaud={valeursPiege["findFirstChaud"] - ffcN} ecartInvokeDelay={valeursPiege["invokeDelay"] - invN}");
-                ctx.Journal($"PIEGE-UIA13-NATIF totalLibrairie={totalLibrairie} resteLibrairie={resteLibrairie} totalNatif={totalNatif} plafondA2Parite={trioNatif + resteLibrairie} plafondA2TrioPlus3400={trioNatif + 3400} plafondDossier=3400 (candidats journal-seul, aucun seuil appliqué)");
+                ctx.Journal($"PIEGE-UIA13-NATIF totalLibrairie={totalLibrairie} resteLibrairie={resteLibrairie} totalNatif={totalNatif} plafondA2Parite={trioNatif + resteLibrairie} plafondA2Applique=3700 (SeuilLentMs, calcul au commentaire du plafond)");
             }
             else
             {
@@ -3394,7 +3434,9 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         {
             ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION sommes {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
         }
-        ctx.Journal("PIEGE-UIA13-NATIF fin (fenêtre témoin fermée, plafond 2000 inchangé)");
+        chronoTemoinTotal.Stop();
+        ctx.ExclureTempsJournalSeul(chronoTemoinTotal.ElapsedMilliseconds, "témoin natif UIA-13 A2");
+        ctx.Journal($"PIEGE-UIA13-NATIF fin (fenêtre témoin fermée ; temps témoin {chronoTemoinTotal.ElapsedMilliseconds} ms exclu de la durée jugée ; plafond A2 3700 ms sur la durée jugée)");
         foreach (string phasePiege in phasesPiege) ctx.Journal($"PIEGE-UIA13 {phasePiege}");
         ctx.Journal("Transverses équipe D : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites OK");
     }

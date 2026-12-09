@@ -36,7 +36,7 @@ public sealed class VieNavigation50 : ScenarioBase
     public override string Description =>
         "Crée une page de 30 contrôles mixtes, l'affiche, la retire, ×50, avec bascule de thème toutes les 10 " +
         "navigations (les abonnements ThemeChanged vivent entre Loaded et Unloaded). À la fin : 0 instance vivante " +
-        "par WeakReference et croissance mémoire ≤ 16 Mio (échauffement de 3 navigations avant mesure).";
+        "par WeakReference et croissance mémoire post-settle ≤ 16 Mio (T+0 journalisé ; échauffement de 3 navigations avant mesure).";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(240);
     // Audit SeuilLentMs 2026-12-06 : 50 navigations mesurées
     // 10 614 ms (round 5 complet) et 22 679 ms (journal
@@ -503,6 +503,35 @@ public sealed class VieNavigation50 : ScenarioBase
             // faible — caches). Les variantes nomment
             // ensuite la famille : sans thème, sans
             // RichTextBox, conteneurs seuls.
+            // Basculement (b) du verdict mémoire (lot 125,
+            // 2026-12-09 ; option (b) approuvée par Samuel
+            // 08:20, preuve it.6 au journal 124 : T+0
+            // 61 299 Kio, post-settle -4 679 Kio, vivantes
+            // 0/1650, inactivité en 1 055 ms/3 passes). Le
+            // verdict porte désormais sur la croissance
+            // POST-SETTLE bornée : OK si post-settle
+            // ≤ 16 384 Kio ET 0 vivante re-vérifiée (ou
+            // parité native prouvée par bissection) ET
+            // inactivité atteinte dans la borne de
+            // 5 000 ms ; sinon Anomalie avec la raison
+            // nommée. Le T+0 reste journalisé tel quel à
+            // chaque run (rien caché : la rétention T+0
+            // est la libération PTS différée du cadre,
+            // mécanisme nommé it.5 — finalizer
+            // StructuralCache → PtsCache.ReleaseContext,
+            // destruction planifiée sur le Dispatcher,
+            // comptée en transit par une mesure sans
+            // pompe). Le seuil 16 384 Kio et l'assertion
+            // 0 vivante sont inchangés. Un vrai leak
+            // linéaire échoue encore : sa croissance
+            // post-settle reste au-delà du seuil ou le
+            // settle ne se stabilise pas (écart de passe
+            // > 512 Kio jusqu'à la borne).
+            bool settleFait = false;
+            long croissancePostSettle = 0;
+            int vivantesPostSettle = -1;
+            bool inactifPostSettle = false;
+            long dureeSettleMs = 0;
             if (apres - base0 > FabriqueStress.SeuilFuiteOctets)
             {
                 var infosGc = GC.GetGCMemoryInfo();
@@ -581,13 +610,13 @@ public sealed class VieNavigation50 : ScenarioBase
                 // ≤ 512 Kio) après au moins 1 000 ms de
                 // settle (l'écart T+0 → T+1 s d'it.5) ;
                 // borne dure de 5 000 ms, journalisée.
-                // Journal-seulement : le verdict T+0
-                // (apres/base0, seuil 16 384 Kio, assertion
-                // 0 vivante) est intact — apres et vivantes
-                // sont des instantanés pris avant ce bloc
-                // et jamais réassignés ici ; toutes les
-                // valeurs du settle vivent dans des
-                // variables séparées, bornées à ce bloc.
+                // Lot 125 (basculement (b)) : ce settle
+                // porte maintenant le verdict mémoire (voir
+                // le bloc « Basculement (b) » ci-dessus) —
+                // apres et vivantes restent des instantanés
+                // T+0 journalisés tels quels ; les valeurs
+                // du settle sont recopiées dans les
+                // variables de verdict hoistées.
                 // Signe attendu : croissance post-settle
                 // ≤ 16 384 Kio (it.5 à T+1 s : 2 566 Kio) et
                 // vivantes re-comptées 0/1650 — sinon la
@@ -625,11 +654,40 @@ public sealed class VieNavigation50 : ScenarioBase
                     int vivantesSettleIt6 = FabriqueStress.CompterVivantes(references);
                     var infosSettleIt6 = GC.GetGCMemoryInfo();
                     ctx.Journal($"Piège it.6 settle principal (50 navigations) : croissance post-settle {FabriqueStress.Kio(apresSettleIt6 - base0)} (T+0 {FabriqueStress.Kio(apres - base0)}, seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)}) ; vivantes re-vérifiées {vivantesSettleIt6}/{references.Count} ; fragmenté {FabriqueStress.Kio(infosSettleIt6.FragmentedBytes)} ; settle {passesSettleIt6} passe(s), {chronoSettleIt6.ElapsedMilliseconds} ms (borne {borneSettleIt6Ms} ms, inactivité {(inactifSettleIt6 ? "atteinte" : "NON atteinte — borne touchée")})");
+                    settleFait = true;
+                    croissancePostSettle = apresSettleIt6 - base0;
+                    vivantesPostSettle = vivantesSettleIt6;
+                    inactifPostSettle = inactifSettleIt6;
+                    dureeSettleMs = chronoSettleIt6.ElapsedMilliseconds;
                 }
             }
             ctx.Verifier(vivantes == 0 || pariteProuvee,
                 $"{vivantes} instance(s) de pages détruites encore vivante(s) après 50 navigations + GC forcé (fuite d'abonnement probable).{resumeBissection}");
-            FabriqueStress.VerifierCroissance(ctx, base0, apres, FabriqueStress.SeuilFuiteOctets, "50 navigations");
+            if (apres - base0 <= FabriqueStress.SeuilFuiteOctets)
+            {
+                // T+0 déjà sous le seuil : verdict historique
+                // inchangé (le settle n'a pas eu lieu).
+                FabriqueStress.VerifierCroissance(ctx, base0, apres, FabriqueStress.SeuilFuiteOctets, "50 navigations");
+            }
+            else
+            {
+                // Basculement (b) : le T+0 est journalisé tel
+                // quel (libération PTS différée du cadre,
+                // mécanisme it.5), le verdict porte sur le
+                // post-settle borné.
+                ctx.Journal($"Mémoire (50 navigations) : {FabriqueStress.Kio(base0)} → {FabriqueStress.Kio(apres)} (Δ T+0 {FabriqueStress.Kio(apres - base0)}, seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)} ; verdict porté sur le post-settle, basculement (b) lot 125)");
+                var raisonsEchecSettle = new List<string>();
+                if (!settleFait) raisonsEchecSettle.Add("settle non exécuté");
+                if (croissancePostSettle > FabriqueStress.SeuilFuiteOctets)
+                    raisonsEchecSettle.Add($"croissance post-settle {FabriqueStress.Kio(croissancePostSettle)} > seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)}");
+                if (vivantesPostSettle > 0 && !pariteProuvee)
+                    raisonsEchecSettle.Add($"{vivantesPostSettle} instance(s) vivante(s) après settle");
+                if (!inactifPostSettle)
+                    raisonsEchecSettle.Add($"settle non stabilisé (borne 5 000 ms touchée, {dureeSettleMs} ms)");
+                ctx.Journal($"VIE-01 basculement (b) : post-settle {FabriqueStress.Kio(croissancePostSettle)} (seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)}), vivantes post-settle {vivantesPostSettle}/{references.Count}{(pariteProuvee ? " (parité native prouvée)" : "")}, inactivité {(inactifPostSettle ? "atteinte" : "NON atteinte")} en {dureeSettleMs} ms — {(raisonsEchecSettle.Count == 0 ? "verdict OK porté par le post-settle" : "échec : " + string.Join(" ; ", raisonsEchecSettle))}");
+                ctx.Verifier(raisonsEchecSettle.Count == 0,
+                    $"50 navigations : verdict post-settle en échec ({string.Join(" ; ", raisonsEchecSettle)}) ; T+0 {FabriqueStress.Kio(apres - base0)} journalisé (libération PTS différée du cadre, mécanisme it.5).");
+            }
         }
         finally
         {

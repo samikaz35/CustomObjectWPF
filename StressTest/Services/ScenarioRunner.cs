@@ -274,7 +274,19 @@ public sealed class ScenarioRunner
                 // son plafond sous un total sain (VAL-57).
                 // La durée normalisée (÷ facteur) est
                 // journalisée comme diagnostic du comparatif.
-                long normaliseeMs = EtalonnageMachine.DureeNormaliseeMs(s.DureeMs, facteur);
+                // Lot 125 : la durée jugée exclut le temps
+                // journal-seul mesuré (témoin/piège embarqué,
+                // voir ContexteScenario.ExclureTempsJournalSeul)
+                // — le plafond absolu compare le coût du
+                // scénario, pas celui de son témoin. Le
+                // plafond dur (timeout × 4) reste sur la
+                // durée brute. Les deux durées sont
+                // journalisées quand une exclusion existe.
+                long dureeJugeeMs = Math.Max(0, s.DureeMs - ctx.TempsExcluMs);
+                string mentionExclu = ctx.TempsExcluMs > 0
+                    ? $" ; jugée {dureeJugeeMs} ms hors {ctx.TempsExcluMs} ms journal-seul exclu"
+                    : "";
+                long normaliseeMs = EtalonnageMachine.DureeNormaliseeMs(dureeJugeeMs, facteur);
                 var mesuresSegments = ctx.Mesures
                     .Concat(ctx.Etapes.Select(e => (e.Nom, e.DureeMs))).ToList();
                 var gardeDepassee = EtalonnageMachine.EvaluerGardesSegments(mesuresSegments, s.GardesSegments);
@@ -283,21 +295,21 @@ public sealed class ScenarioRunner
                     s.Statut = StatutScenario.Gel;
                     detail = $"Terminé après {s.DureeMs} ms (plafond dur {timeoutMs * 4} ms = timeout absolu {timeoutMs} ms × 4) — gel synchrone probable, étape « {ctx.DerniereEtape} »";
                 }
-                else if (EtalonnageMachine.EstLent(s.DureeMs, s.SeuilLentMs) || gardeDepassee != null)
+                else if (EtalonnageMachine.EstLent(dureeJugeeMs, s.SeuilLentMs) || gardeDepassee != null)
                 {
                     s.Statut = StatutScenario.Lent;
-                    if (gardeDepassee is { } garde && EtalonnageMachine.EstLent(s.DureeMs, s.SeuilLentMs))
-                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms ; segment coupable « {garde.Nom} » : {garde.DureeMs} ms > plafond de segment {garde.PlafondMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
+                    if (gardeDepassee is { } garde && EtalonnageMachine.EstLent(dureeJugeeMs, s.SeuilLentMs))
+                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms{mentionExclu} ; segment coupable « {garde.Nom} » : {garde.DureeMs} ms > plafond de segment {garde.PlafondMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
                     else if (gardeDepassee is { } gardeSeule)
-                        detail = $"Segment « {gardeSeule.Nom} » : {gardeSeule.DureeMs} ms > plafond de segment {gardeSeule.PlafondMs} ms (total {s.DureeMs} ms sous le plafond absolu {s.SeuilLentMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
+                        detail = $"Segment « {gardeSeule.Nom} » : {gardeSeule.DureeMs} ms > plafond de segment {gardeSeule.PlafondMs} ms (total {s.DureeMs} ms{mentionExclu} sous le plafond absolu {s.SeuilLentMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
                     else
-                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
+                        detail = $"{s.DureeMs} ms (plafond absolu {s.SeuilLentMs} ms{mentionExclu} ; normalisée {normaliseeMs} ms, facteur {facteur:0.00} diagnostic)";
                     JournaliserEtapes(ctx);
                 }
                 else
                 {
                     s.Statut = StatutScenario.OK;
-                    detail = $"{s.DureeMs} ms (normalisée {normaliseeMs} ms, facteur {facteur:0.00})";
+                    detail = $"{s.DureeMs} ms (normalisée {normaliseeMs} ms, facteur {facteur:0.00}{mentionExclu})";
                 }
             }
             catch (AnomalieException ex)
