@@ -255,56 +255,393 @@ public sealed class L4C03Plafonds : ScenarioBase
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         List<object?> source = Enumerable.Range(0, 5000).Select(i => (object?)$"Item{i}").ToList();
+        // --- Piège segmenté L4C-03 (push 135, journal-seul) ---
+        // Au journal 133, L4C-03 est passé Lent (2 257 ms, plafond 2 000)
+        // après 9 journaux OK, et le segment de 1 803 ms entre les deux
+        // lignes journalisées mélange cinq poses : impossible d'attribuer
+        // le coût. Chaque pose ci-dessous est donc chronométrée en
+        // poseSync (pose synchrone seule) + pompe (pompe seule), avec
+        // compteurs de layouts et de conteneurs réalisés. Ajouts purs :
+        // aucune pose ni assertion existante n'est déplacée ni réécrite,
+        // aucune mesure de segment n'est créée (chronos locaux et lignes
+        // de journal seulement), et le temps de l'instrument est exclu
+        // de la durée jugée en fin de scénario.
+        long instrumentMs = 0;
+        var chronoPose = new System.Diagnostics.Stopwatch();
+        var chronoPompe = new System.Diagnostics.Stopwatch();
+        var chronoAttente = new System.Diagnostics.Stopwatch();
+        // Compteurs LayoutUpdated en O(1), attachés une fois par contrôle
+        // et remis à zéro avant chaque pose : le delta lu après la pompe
+        // nomme les passes de layout déclenchées par la pose sur la liste
+        // de suggestions, là où vit le coût suspecté (après le filtrage :
+        // Clear + Add en masse dans la liste virtualisée Recycling, puis
+        // layout à la pompe Background).
+        long layoutsAuto = 0, layoutsListe = 0, layoutsRecherche = 0, layoutsListeR = 0;
+        EventHandler surLayoutAuto = (_, _) => layoutsAuto++;
+        EventHandler surLayoutListe = (_, _) => layoutsListe++;
+        EventHandler surLayoutRecherche = (_, _) => layoutsRecherche++;
+        EventHandler surLayoutListeR = (_, _) => layoutsListeR++;
 
+        // Comptage échantillonné des conteneurs réalisés : ContainerFromIndex
+        // ne génère aucun conteneur, il lit seulement ceux déjà réalisés par
+        // le layout. Pas = max(1, count/50) : au plus ~50 lectures, coût
+        // borné et identique des deux côtés (notre liste et témoin). Tout
+        // échec d'instrument rend -1 sans jamais faire échouer le scénario.
+        (int R, int S) CompterConteneursPiege(Controls.ListBox? listePose)
+        {
+            try
+            {
+                if (listePose == null) return (-1, -1);
+                int total = listePose.Items.Count;
+                if (total <= 0) return (0, 0);
+                int pas = Math.Max(1, total / 50);
+                int realises = 0, echantillonnes = 0;
+                for (int i = 0; i < total; i += pas)
+                {
+                    echantillonnes++;
+                    if (listePose.ItemContainerGenerator.ContainerFromIndex(i) != null) realises++;
+                }
+                return (realises, echantillonnes);
+            }
+            catch
+            {
+                return (-1, -1);
+            }
+        }
+
+        // Une ligne de journal par pose, dans le format du piège. Le comptage
+        // et l'écriture sont de l'instrument : leur durée est accumulée dans
+        // instrumentMs et exclue de la durée jugée en fin de scénario (sauf
+        // pour le témoin, dont tout le temps est exclu en bloc).
+        (int R, int S) JournalPosePiege(string prefixe, string nom, long poseSync, long pompe, long layouts, Controls.ListBox? listePose, long attente = -1, bool compterInstrument = true)
+        {
+            System.Diagnostics.Stopwatch chronoInstrument = System.Diagnostics.Stopwatch.StartNew();
+            (int R, int S) conteneurs = CompterConteneursPiege(listePose);
+            int items = -1;
+            try { items = listePose?.Items.Count ?? -1; } catch { items = -1; }
+            string suffixeAttente = attente >= 0 ? $", attente={attente} ms" : "";
+            ctx.Journal($"{prefixe} pose « {nom} » : poseSync={poseSync} ms, pompe={pompe} ms, layouts={layouts}, conteneurs={conteneurs.R}/{conteneurs.S}, items={items}{suffixeAttente}");
+            chronoInstrument.Stop();
+            if (compterInstrument) instrumentMs += chronoInstrument.ElapsedMilliseconds;
+            return conteneurs;
+        }
+
+        // Seuils pré-enregistrés avant toute mesure : le journal décidera
+        // sur ces critères nommés d'avance, pas sur une lecture ajustée
+        // après coup aux chiffres obtenus.
+        System.Diagnostics.Stopwatch chronoSeuils = System.Diagnostics.Stopwatch.StartNew();
+        ctx.Journal("L4C03-PIEGE seuils pré-enregistrés : coût à nous si (segment notre − segment témoin équivalent) >= 50 % de l'excès de la durée jugée sur le plafond 2000, OU layouts/conteneurs de la pose 6000 anormaux nommés (layouts > 3× témoin ou conteneurs réalisés > 3× témoin) ; parité native si le témoin est dans ±20 % de notre coût par pose (ratio 0,80-1,25) ; l'excès n'est connu qu'au bilan du runner, les ratios ci-dessus décident.");
+        chronoSeuils.Stop();
+        instrumentMs += chronoSeuils.ElapsedMilliseconds;
+        // Totaux par pose (poseSync + pompe) pour le segment et les discriminants.
+        long total3 = 0, total6000 = 0, totalFiltre = 0, totalCreationR = 0, totalFocusR = 0, attenteFocusR = 0;
+        long layouts6000 = 0;
+        (int R, int S) conteneurs6000 = (-1, -1);
+        double largeurListe5000 = 0, hauteurListe5000 = 0;
+
+        // Pose création : construction + ajout à la Zone en poseSync, pompe
+        // à part, pour séparer le coût de construction du coût de layout.
+        chronoPose.Restart();
         var auto = new AutoCompleteBoxCustom { Width = 320, ItemsSource = source };
+        auto.LayoutUpdated += surLayoutAuto;
         ctx.Zone.Children.Add(auto);
+        chronoPose.Stop();
+        long poseCreationSync = chronoPose.ElapsedMilliseconds;
+        chronoPompe.Restart();
         await ctx.PomperAsync();
+        chronoPompe.Stop();
+        long pompeCreation = chronoPompe.ElapsedMilliseconds;
+        long layoutsCreation = layoutsAuto;
         Controls.ListBox? liste = L4CAide.Partie<Controls.ListBox>(auto, "PART_SuggestionListBox");
+        if (liste != null) liste.LayoutUpdated += surLayoutListe;
         ctx.Verifier(liste != null, "AutoComplete : PART_SuggestionListBox introuvable");
         ctx.Verifier(VirtualizingStackPanel.GetIsVirtualizing(liste!),
             "AutoComplete : IsVirtualizing non posé sur la liste de suggestions");
         ctx.VerifierEgal(VirtualizationMode.Recycling, VirtualizingStackPanel.GetVirtualizationMode(liste!),
             "AutoComplete : mode de virtualisation de la liste de suggestions");
+        // Journal de la création seulement ici : la liste de suggestions
+        // n'existe qu'après l'application du template (pompe ci-dessus),
+        // ses conteneurs et ses items ne sont lisibles qu'à partir d'ici.
+        JournalPosePiege("L4C03-PIEGE", "création AutoComplete", poseCreationSync, pompeCreation, layoutsCreation, liste);
 
+        // Pose Focus : l'ouverture du popup et le premier filtrage (1000
+        // suggestions) se jouent entre la pose, la pompe et l'attente fixe ;
+        // l'attente est chronométrée à part pour ne pas la confondre avec
+        // le coût du contrôle.
+        layoutsListe = 0;
+        layoutsAuto = 0;
+        chronoPose.Restart();
         auto.Focus();
+        chronoPose.Stop();
+        long poseFocusSync = chronoPose.ElapsedMilliseconds;
+        chronoPompe.Restart();
         await ctx.PomperAsync();
+        chronoPompe.Stop();
+        long pompeFocus = chronoPompe.ElapsedMilliseconds;
+        long layoutsFocus = layoutsListe;
+        chronoAttente.Restart();
         await ctx.AttendreAsync(80);
+        chronoAttente.Stop();
+        JournalPosePiege("L4C03-PIEGE", "Focus AutoComplete", poseFocusSync, pompeFocus, layoutsFocus, liste, chronoAttente.ElapsedMilliseconds);
         ctx.Journal($"AutoComplete : {liste!.Items.Count} suggestions pour 5000 items, filtre vide, MaxSuggestions=0");
         ctx.VerifierEgal(1000, liste.Items.Count,
             "AutoComplete : plafond effectif 1000 (MaxSuggestions=0)");
 
+        // Pose MaxSuggestions=3 : refiltrage vers 3 suggestions ; le coût
+        // suspecté est après le filtrage (Clear + Add, puis layout), d'où
+        // poseSync et pompe séparés et compteurs layouts/conteneurs.
+        layoutsListe = 0;
+        layoutsAuto = 0;
+        chronoPose.Restart();
         auto.MaxSuggestions = 3;
+        chronoPose.Stop();
+        long pose3Sync = chronoPose.ElapsedMilliseconds;
+        chronoPompe.Restart();
         await ctx.PomperAsync();
+        chronoPompe.Stop();
+        total3 = pose3Sync + chronoPompe.ElapsedMilliseconds;
+        JournalPosePiege("L4C03-PIEGE", "MaxSuggestions=3", pose3Sync, chronoPompe.ElapsedMilliseconds, layoutsListe, liste);
         ctx.VerifierEgal(3, liste.Items.Count, "AutoComplete : MaxSuggestions=3");
 
+        // Pose MaxSuggestions=6000 : la pose au cœur du soupçon — 5 000
+        // suggestions réinjectées par Clear + Add dans la liste virtualisée.
+        layoutsListe = 0;
+        layoutsAuto = 0;
+        chronoPose.Restart();
         auto.MaxSuggestions = 6000;
+        chronoPose.Stop();
+        long pose6000Sync = chronoPose.ElapsedMilliseconds;
+        chronoPompe.Restart();
         await ctx.PomperAsync();
+        chronoPompe.Stop();
+        total6000 = pose6000Sync + chronoPompe.ElapsedMilliseconds;
+        layouts6000 = layoutsListe;
+        conteneurs6000 = JournalPosePiege("L4C03-PIEGE", "MaxSuggestions=6000", pose6000Sync, chronoPompe.ElapsedMilliseconds, layouts6000, liste);
+        // Géométrie réelle de la liste à 5 000 items, popup ouvert : c'est
+        // elle que le témoin natif devra égaler pour mesurer le même travail.
+        // liste! : l'assertion ci-dessus lève si la liste est absente,
+        // la liste est donc garantie présente à ce point du scénario.
+        largeurListe5000 = liste!.ActualWidth;
+        hauteurListe5000 = liste!.ActualHeight;
         ctx.VerifierEgal(5000, liste.Items.Count,
             "AutoComplete : MaxSuggestions=6000 -> les 5000 (le plafond ne mord que sur le défaut)");
 
+        // Pose filtre : refiltrage de 5 000 vers 1 suggestion ; même code
+        // de refiltrage partagé que SearchBox, coût après filtrage suspecté.
+        layoutsListe = 0;
+        layoutsAuto = 0;
+        chronoPose.Restart();
         auto.Text = "Item4999";
+        chronoPose.Stop();
+        long poseFiltreSync = chronoPose.ElapsedMilliseconds;
+        chronoPompe.Restart();
         await ctx.PomperAsync();
+        chronoPompe.Stop();
+        totalFiltre = poseFiltreSync + chronoPompe.ElapsedMilliseconds;
+        JournalPosePiege("L4C03-PIEGE", "Text Item4999 (filtre)", poseFiltreSync, chronoPompe.ElapsedMilliseconds, layoutsListe, liste);
         ctx.Verifier(liste.Items.Count >= 1, "AutoComplete : filtre « Item4999 » sans match");
 
+        // Pose création SearchBox : même séparation construction/pompe que
+        // pour AutoComplete ; elle fait partie du segment de 1 803 ms.
+        chronoPose.Restart();
         var recherche = new SearchBoxCustom { Width = 320, ItemsSource = source };
+        recherche.LayoutUpdated += surLayoutRecherche;
         ctx.Zone.Children.Add(recherche);
+        chronoPose.Stop();
+        long poseCreationRSync = chronoPose.ElapsedMilliseconds;
+        chronoPompe.Restart();
         await ctx.PomperAsync();
+        chronoPompe.Stop();
+        long pompeCreationR = chronoPompe.ElapsedMilliseconds;
+        long layoutsCreationR = layoutsRecherche;
         Controls.ListBox? listeR = L4CAide.Partie<Controls.ListBox>(recherche, "PART_SuggestionListBox");
+        if (listeR != null) listeR.LayoutUpdated += surLayoutListeR;
         ctx.Verifier(listeR != null, "SearchBox : PART_SuggestionListBox introuvable");
         ctx.Verifier(VirtualizingStackPanel.GetIsVirtualizing(listeR!),
             "SearchBox : IsVirtualizing non posé sur la liste de suggestions");
         ctx.VerifierEgal(VirtualizationMode.Recycling, VirtualizingStackPanel.GetVirtualizationMode(listeR!),
             "SearchBox : mode de virtualisation de la liste de suggestions");
+        totalCreationR = poseCreationRSync + pompeCreationR;
+        JournalPosePiege("L4C03-PIEGE", "création SearchBox", poseCreationRSync, pompeCreationR, layoutsCreationR, listeR);
 
+        // Pose Focus SearchBox : dernier morceau du segment de 1 803 ms ;
+        // attente fixe chronométrée à part, comme pour AutoComplete.
+        layoutsListeR = 0;
+        layoutsRecherche = 0;
+        chronoPose.Restart();
         recherche.Focus();
+        chronoPose.Stop();
+        long poseFocusRSync = chronoPose.ElapsedMilliseconds;
+        chronoPompe.Restart();
         await ctx.PomperAsync();
+        chronoPompe.Stop();
+        long pompeFocusR = chronoPompe.ElapsedMilliseconds;
+        long layoutsFocusR = layoutsListeR;
+        chronoAttente.Restart();
         await ctx.AttendreAsync(80);
+        chronoAttente.Stop();
+        attenteFocusR = chronoAttente.ElapsedMilliseconds;
+        totalFocusR = poseFocusRSync + pompeFocusR;
+        JournalPosePiege("L4C03-PIEGE", "Focus SearchBox", poseFocusRSync, pompeFocusR, layoutsFocusR, listeR, attenteFocusR);
         ctx.Journal($"SearchBox : {listeR!.Items.Count} suggestions pour 5000 items, filtre vide, MaxSuggestions=0");
         ctx.VerifierEgal(1000, listeR.Items.Count,
             "SearchBox : plafond effectif 1000 (MaxSuggestions=0)");
+        // Pose MaxSuggestions=2 : refiltrage SearchBox, hors segment de
+        // 1 803 ms mais chronométrée pour comparer les deux contrôles.
+        layoutsListeR = 0;
+        layoutsRecherche = 0;
+        chronoPose.Restart();
         recherche.MaxSuggestions = 2;
+        chronoPose.Stop();
+        long pose2Sync = chronoPose.ElapsedMilliseconds;
+        chronoPompe.Restart();
         await ctx.PomperAsync();
+        chronoPompe.Stop();
+        JournalPosePiege("L4C03-PIEGE", "MaxSuggestions=2", pose2Sync, chronoPompe.ElapsedMilliseconds, layoutsListeR, listeR);
         ctx.VerifierEgal(2, listeR.Items.Count, "SearchBox : MaxSuggestions=2");
+        // Segment du journal 133 reconstruit pose par pose : poses 3, 6000,
+        // filtre, création et Focus SearchBox. L'attente fixe du Focus
+        // SearchBox est incluse (elle tombait entre les deux lignes du
+        // journal 133) et nommée, avec le total hors attentes à côté.
+        long segmentNotre = total3 + total6000 + totalFiltre + totalCreationR + totalFocusR + attenteFocusR;
+        System.Diagnostics.Stopwatch chronoSegment = System.Diagnostics.Stopwatch.StartNew();
+        ctx.Journal($"L4C03-PIEGE segment (poses 3+6000+filtre+création/focus SearchBox) : {segmentNotre} ms (attentes fixes {attenteFocusR} ms incluses ; hors attentes {segmentNotre - attenteFocusR} ms)");
+        chronoSegment.Stop();
+        instrumentMs += chronoSegment.ElapsedMilliseconds;
+
+        // Compteurs détachés avant le témoin : ses layouts ne doivent pas
+        // gonfler nos compteurs, et aucun handler ne retient les contrôles.
+        auto.LayoutUpdated -= surLayoutAuto;
+        if (liste != null) liste.LayoutUpdated -= surLayoutListe;
+        recherche.LayoutUpdated -= surLayoutRecherche;
+        if (listeR != null) listeR.LayoutUpdated -= surLayoutListeR;
+
+        // --- Témoin natif apparié (journal-seul, après la dernière assertion) ---
+        // Sans témoin à géométrie égale, aucun claim de coût dominant ne
+        // tient : une ListBox native virtualisée Recycling, même largeur,
+        // hauteur réelle mesurée de notre liste à 5 000 items, mêmes chaînes
+        // Item{i}, rejoue les mêmes Clear + Add. Tout son temps est exclu
+        // de la durée jugée et un filet d'instrument l'empêche de changer
+        // le verdict ; seule l'annulation remonte.
+        Controls.ListBox? temoin = null;
+        bool temoinRetire = false;
+        long temoin3 = -1, temoin5000 = -1, temoin1 = -1, temoinLayouts5000 = -1;
+        (int R, int S) temoinConteneurs5000 = (-1, -1);
+        System.Diagnostics.Stopwatch chronoTemoin = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            double hauteurTemoin = hauteurListe5000 > 0 ? hauteurListe5000 : (liste?.ActualHeight ?? 0);
+            if (hauteurTemoin <= 0) hauteurTemoin = 200;
+            // Préparation hors pose : la collection témoin est remplie avant
+            // d'être liée, pour que la pose ItemsSource mesure la liaison et
+            // la réalisation, pas le remplissage.
+            var sourceTemoin = new ObservableCollection<object?>();
+            for (int i = 0; i < 1000; i++) sourceTemoin.Add($"Item{i}");
+            temoin = new Controls.ListBox { Width = 320, Height = hauteurTemoin };
+            VirtualizingStackPanel.SetIsVirtualizing(temoin, true);
+            VirtualizingStackPanel.SetVirtualizationMode(temoin, VirtualizationMode.Recycling);
+            long layoutsTemoin = 0;
+            EventHandler surLayoutTemoin = (_, _) => layoutsTemoin++;
+            temoin.LayoutUpdated += surLayoutTemoin;
+            ctx.Zone.Children.Add(temoin);
+            await ctx.PomperAsync();
+            // Préconditions de parité journalisées avant les poses : si une
+            // géométrie diverge, le journal le dira et le piège restera
+            // indécis plutôt que de fonder une conclusion fausse. Limite
+            // nommée : notre liste vit dans un Popup, le témoin dans la Zone.
+            ctx.Journal($"L4C03-TEMOIN parité : liste de suggestions {largeurListe5000:0}×{hauteurListe5000:0} (mesurée à 5000 items, popup ouvert) ; témoin {temoin.ActualWidth:0}×{temoin.ActualHeight:0} (Width=320, Height={hauteurTemoin:0}) ; virtualisation témoin IsVirtualizing={VirtualizingStackPanel.GetIsVirtualizing(temoin)} mode={VirtualizingStackPanel.GetVirtualizationMode(temoin)} ; mêmes chaînes Item{{i}} ; limite : la liste de suggestions vit dans un Popup, le témoin dans la Zone");
+
+            // Pose témoin : ItemsSource = 1 000 items (liaison + réalisation).
+            layoutsTemoin = 0;
+            chronoPose.Restart();
+            temoin.ItemsSource = sourceTemoin;
+            chronoPose.Stop();
+            long poseTemoin1000Sync = chronoPose.ElapsedMilliseconds;
+            chronoPompe.Restart();
+            await ctx.PomperAsync();
+            chronoPompe.Stop();
+            JournalPosePiege("L4C03-TEMOIN", "ItemsSource 1000 items", poseTemoin1000Sync, chronoPompe.ElapsedMilliseconds, layoutsTemoin, temoin, -1, false);
+
+            // Pose témoin : Clear + Add 3 (équivalent MaxSuggestions=3).
+            layoutsTemoin = 0;
+            chronoPose.Restart();
+            sourceTemoin.Clear();
+            for (int i = 0; i < 3; i++) sourceTemoin.Add($"Item{i}");
+            chronoPose.Stop();
+            long poseTemoin3Sync = chronoPose.ElapsedMilliseconds;
+            chronoPompe.Restart();
+            await ctx.PomperAsync();
+            chronoPompe.Stop();
+            temoin3 = poseTemoin3Sync + chronoPompe.ElapsedMilliseconds;
+            JournalPosePiege("L4C03-TEMOIN", "Clear+Add 3", poseTemoin3Sync, chronoPompe.ElapsedMilliseconds, layoutsTemoin, temoin, -1, false);
+
+            // Pose témoin : Clear + Add 5 000 (équivalent MaxSuggestions=6000,
+            // la pose discriminante : même nombre d'Add, même virtualisation).
+            layoutsTemoin = 0;
+            chronoPose.Restart();
+            sourceTemoin.Clear();
+            for (int i = 0; i < 5000; i++) sourceTemoin.Add($"Item{i}");
+            chronoPose.Stop();
+            long poseTemoin5000Sync = chronoPose.ElapsedMilliseconds;
+            chronoPompe.Restart();
+            await ctx.PomperAsync();
+            chronoPompe.Stop();
+            temoin5000 = poseTemoin5000Sync + chronoPompe.ElapsedMilliseconds;
+            temoinLayouts5000 = layoutsTemoin;
+            temoinConteneurs5000 = JournalPosePiege("L4C03-TEMOIN", "Clear+Add 5000", poseTemoin5000Sync, chronoPompe.ElapsedMilliseconds, temoinLayouts5000, temoin, -1, false);
+
+            // Pose témoin : Clear + Add 1 (équivalent filtre « Item4999 »).
+            layoutsTemoin = 0;
+            chronoPose.Restart();
+            sourceTemoin.Clear();
+            sourceTemoin.Add("Item4999");
+            chronoPose.Stop();
+            long poseTemoin1Sync = chronoPose.ElapsedMilliseconds;
+            chronoPompe.Restart();
+            await ctx.PomperAsync();
+            chronoPompe.Stop();
+            temoin1 = poseTemoin1Sync + chronoPompe.ElapsedMilliseconds;
+            JournalPosePiege("L4C03-TEMOIN", "Clear+Add 1 (Item4999)", poseTemoin1Sync, chronoPompe.ElapsedMilliseconds, layoutsTemoin, temoin, -1, false);
+
+            temoin.LayoutUpdated -= surLayoutTemoin;
+            ctx.Zone.Children.Remove(temoin);
+            temoinRetire = true;
+            await ctx.PomperAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Filet d'instrument : le témoin ne peut pas changer le verdict.
+            ctx.Journal($"L4C03-TEMOIN filet : exception d'instrument {ex.GetType().Name} : {ex.Message} ; verdict inchangé, témoin abandonné");
+        }
+        finally
+        {
+            if (temoin != null && !temoinRetire) ctx.Zone.Children.Remove(temoin);
+        }
+        chronoTemoin.Stop();
+        long temoinMs = chronoTemoin.ElapsedMilliseconds;
+
+        // Discriminants : les ratios décident selon les seuils pré-enregistrés
+        // en début de piège ; l'excès sur le plafond n'est connu qu'au bilan
+        // du runner. Le segment témoin équivalent additionne les trois poses
+        // Clear + Add ; il n'a pas d'équivalent création/focus SearchBox, ce
+        // que la ligne nomme pour ne pas comparer deux travaux différents
+        // sans le dire.
+        long temoinSegment = temoin3 >= 0 && temoin5000 >= 0 && temoin1 >= 0 ? temoin3 + temoin5000 + temoin1 : -1;
+        string ratioTexte = temoin5000 > 0 ? ((double)total6000 / temoin5000).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "indisponible";
+        System.Diagnostics.Stopwatch chronoDiscriminant = System.Diagnostics.Stopwatch.StartNew();
+        ctx.Journal($"L4C03-PIEGE discriminants : pose6000 notre={total6000} ms témoin Clear+5000={temoin5000} ms ratio={ratioTexte} ; segment notre={segmentNotre} ms témoin équivalent={temoinSegment} ms (Clear+3+Clear+5000+Clear+1, sans équivalent création/focus SearchBox) ; layouts pose6000 notre={layouts6000} témoin={temoinLayouts5000} ; conteneurs pose6000 notre={conteneurs6000.R}/{conteneurs6000.S} témoin={temoinConteneurs5000.R}/{temoinConteneurs5000.S}");
+        chronoDiscriminant.Stop();
+        instrumentMs += chronoDiscriminant.ElapsedMilliseconds;
+
+        // Exclusions journal-seul : le témoin entier et l'instrument
+        // (comptages et journaux) sortent de la durée jugée ; le coût des
+        // poses du scénario, lui, reste entièrement jugé.
+        ctx.ExclureTempsJournalSeul(temoinMs, "témoin natif L4C-03 (poses Clear+Add appariées)");
+        ctx.ExclureTempsJournalSeul(instrumentMs, "instrument piège L4C-03 (comptages et journaux)");
     }
 }
 

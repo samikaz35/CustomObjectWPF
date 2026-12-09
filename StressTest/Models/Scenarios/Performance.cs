@@ -692,6 +692,379 @@ public sealed class PerfComboBox50000 : ScenarioBase
                     ctx.Journal($"PIEGE-50000 E témoin natif : échec ({ex.GetType().Name} : {ex.Message})");
                 }
 
+                // Piège M1a itération 2 — combo RENDU
+                // (2026-12-09, journal-seul) : au journal
+                // 133 les combos du piège n'étaient pas
+                // rendus (templateApplique=False, panneau
+                // absent, générateur NotStarted) : dans cet
+                // état RealiserConteneur décrémente le
+                // budget puis GenerateNext rend null sans
+                // panneau, et SondeStyleConteneur rend
+                // null budget consommé — IsEnabled coûtait
+                // 7-31 µs et M1a restait NON JUGÉ. Ici le
+                // combo est rendu de force (ouverture +
+                // fermeture) avant les lectures : le même
+                // appel peut alors générer pour vrai ou
+                // tomber dans la sonde _hoteSonde (Measure
+                // d'un ListBox hôte, ~ms/item). Le
+                // quadratique FindItemByProperty corrigé
+                // au push 134 est mesuré à part (E-rendu)
+                // pour ne pas le confondre avec le budget
+                // de réalisation. Aucune assertion : les
+                // seuils ci-dessous décident la lecture du
+                // journal, pas le verdict du scénario.
+                // Chaque phase R a son propre filet : un
+                // échec d'instrument est journalisé et la
+                // phase suivante continue ; seule
+                // l'annulation du runner remonte. Le
+                // retrait des combos plus bas reste donc
+                // exécuté même si une phase R échoue.
+                ctx.Journal("PIEGE-50000-R seuils pré-enregistrés : M1a CONFIRMÉ si conteneurs réalisés croissent par bloc pendant la marche fermée rendue ET IsEnabled 1re lecture >= 1000 µs sur indices non réalisés ; RÉFUTÉ si conteneurs stables ET IsEnabled < 100 µs ; coût par lecture sans croissance liste = sonde _hoteSonde suspectée (budget borne les deux) ; état non rendu (template/panneau/générateur) = NON JUGÉ (validité de sonde), jamais une réfutation.");
+                bool validiteRenduR = false;
+                ListBox? listeR = null;
+                long isEnabledMaxNonRealiseR = -1;
+                int realisesEchantillonAvantR = -1, realisesEchantillonApresR = -1;
+                long marcheRMs = -1, marcheRExtrapoleeMs = -1;
+                int marcheREnfants = -1, croissanceMarcheR = -1;
+                long eRenduMs = -1, eRenduNatifMs = -1;
+                long marcheNativeRMs = -1;
+                int marcheNativeREnfants = -1;
+
+                // Marche client rendue fermée, par blocs de
+                // 500 enfants : le temps de marche du bloc
+                // exclut le comptage des conteneurs
+                // (ContainerFromIndex ne réalise rien, il
+                // lit le générateur ; compté à part et
+                // soustrait). La croissance par bloc
+                // (réalisés après bloc − avant bloc, sur
+                // les indices du bloc) est le discriminant
+                // M1a : une réalisation par lecture fait
+                // croître les conteneurs pendant la
+                // marche ; la sonde _hoteSonde, elle, coûte
+                // sans rien réaliser dans la liste. Plafond
+                // pré-enregistré : 20 000 ms de marche
+                // cumulée ou 10 000 enfants (une marche M1a
+                // pleine ferait ~300 s, le Timeout du
+                // scénario est 90 s) ; l'extrapolation
+                // ms/enfant × 50 000 remplace la marche
+                // complète. La marche ne passe pas par
+                // FindItemByProperty (TreeWalker + lectures
+                // de propriétés seulement) : le coût
+                // E-rendu mesuré à part ne la contamine
+                // pas. Les indices de bloc sont les
+                // ordinaux des enfants lus : en liste
+                // fermée les enfants exposés sont les
+                // peers items (VAL-65 B) ; un enfant
+                // non-item décalerait les plages, la
+                // croissance resterait mesurée sur des
+                // plages fixes marchées dans l'ordre.
+                (long MarcheMs, int Enfants, int Croissance, long ExtrapoleeMs) MarcheRendeeR(string automationId, string etiquette, ListBox? listeComptage)
+                {
+                    long marcheCumuleeMs = 0;
+                    int enfants = 0, croissanceTotale = 0;
+                    bool comptagePossible = listeComptage != null;
+                    try
+                    {
+                        var racine = System.Windows.Automation.AutomationElement.RootElement.FindFirst(
+                            System.Windows.Automation.TreeScope.Descendants,
+                            new System.Windows.Automation.PropertyCondition(
+                                System.Windows.Automation.AutomationElement.AutomationIdProperty, automationId));
+                        if (racine == null)
+                        {
+                            ctx.Journal($"PIEGE-50000-R {etiquette} : élément introuvable ({automationId}) — validité de sonde à re-prouver");
+                            return (-1, -1, -1, -1);
+                        }
+                        var marcheur = System.Windows.Automation.TreeWalker.RawViewWalker;
+                        var enfant = marcheur.GetFirstChild(racine);
+                        int bloc = 0;
+                        bool plafondAtteint = false;
+                        while (enfant != null && !plafondAtteint)
+                        {
+                            ctx.Annulation.ThrowIfCancellationRequested();
+                            int debutBloc = bloc * 500;
+                            int finBloc = Math.Min(debutBloc + 500, 50000);
+                            int realisesAvantBloc = -1;
+                            long comptageMs = 0;
+                            if (comptagePossible)
+                            {
+                                var swComptageAvant = Stopwatch.StartNew();
+                                realisesAvantBloc = 0;
+                                for (int i = debutBloc; i < finBloc; i++)
+                                    if (listeComptage!.ItemContainerGenerator.ContainerFromIndex(i) != null) realisesAvantBloc++;
+                                swComptageAvant.Stop();
+                                comptageMs += swComptageAvant.ElapsedMilliseconds;
+                            }
+                            long debutSegment = Stopwatch.GetTimestamp();
+                            int enfantsBloc = 0;
+                            while (enfant != null && enfantsBloc < 500)
+                            {
+                                ctx.Annulation.ThrowIfCancellationRequested();
+                                _ = enfant.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.NameProperty);
+                                _ = enfant.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.IsEnabledProperty);
+                                _ = enfant.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.IsOffscreenProperty);
+                                enfants++;
+                                enfantsBloc++;
+                                enfant = marcheur.GetNextSibling(enfant);
+                                long segmentMs = (Stopwatch.GetTimestamp() - debutSegment) * 1000 / Stopwatch.Frequency;
+                                if (marcheCumuleeMs + segmentMs >= 20000 || enfants >= 10000)
+                                {
+                                    plafondAtteint = true;
+                                    break;
+                                }
+                            }
+                            long blocMs = (Stopwatch.GetTimestamp() - debutSegment) * 1000 / Stopwatch.Frequency;
+                            marcheCumuleeMs += blocMs;
+                            int realisesApresBloc = -1, croissanceBloc = 0;
+                            if (comptagePossible)
+                            {
+                                var swComptageApres = Stopwatch.StartNew();
+                                realisesApresBloc = 0;
+                                for (int i = debutBloc; i < finBloc; i++)
+                                    if (listeComptage!.ItemContainerGenerator.ContainerFromIndex(i) != null) realisesApresBloc++;
+                                swComptageApres.Stop();
+                                comptageMs += swComptageApres.ElapsedMilliseconds;
+                                croissanceBloc = realisesApresBloc - realisesAvantBloc;
+                                croissanceTotale += croissanceBloc;
+                            }
+                            ctx.Journal($"PIEGE-50000-R {etiquette} bloc {bloc} indices [{debutBloc}..{finBloc - 1}] : marche {blocMs} ms (comptage {comptageMs} ms exclu), réalisés bloc {(comptagePossible ? $"{realisesAvantBloc} -> {realisesApresBloc} (croissance {croissanceBloc})" : "n/a (liste de comptage absente)")}, cumul marche {marcheCumuleeMs} ms, enfants {enfants}");
+                            bloc++;
+                        }
+                        long extrapolee = enfants > 0 ? marcheCumuleeMs * 50000L / enfants : -1;
+                        ctx.Journal($"PIEGE-50000-R {etiquette} : {(plafondAtteint ? "arrêt au plafond pré-enregistré (20 000 ms de marche cumulée ou 10 000 enfants)" : "marche complète")} ; {marcheCumuleeMs} ms pour {enfants} enfants, extrapolée {extrapolee} ms pour 50 000 ; croissance conteneurs pendant la marche : {(comptagePossible ? croissanceTotale.ToString() : "n/a")}");
+                        return (marcheCumuleeMs, enfants, comptagePossible ? croissanceTotale : -1, extrapolee);
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        ctx.Journal($"PIEGE-50000-R {etiquette} : échec de marche après {enfants} enfants ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                        return (-1, enfants, -1, -1);
+                    }
+                }
+
+                // R1 — Rendu forcé du combo librairie :
+                // ouverture + fermeture complètes pour que
+                // template, panneau virtualisant et
+                // générateur existent avant les lectures.
+                // Sans ce rendu, le journal 133 a montré
+                // que la sonde ne peut pas observer M1a
+                // (GenerateNext rend null sans panneau) :
+                // la validité est donc journalisée
+                // composante par composante, et un état
+                // non rendu vaudra NON JUGÉ, jamais une
+                // réfutation.
+                try
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    comboPiege.ApplyTemplate();
+                    comboPiege.UpdateLayout();
+                    comboPiege.IsDropDownOpen = true;
+                    await ctx.PomperAsync();
+                    comboPiege.UpdateLayout();
+                    comboPiege.IsDropDownOpen = false;
+                    await ctx.PomperAsync();
+                    comboPiege.UpdateLayout();
+                    JournaliserEtatListePerf(ctx, comboPiege, "PIEGE-R après rendu forcé");
+                    listeR = comboPiege.Template?.FindName("PART_ListBox", comboPiege) as ListBox;
+                    bool listePresente = listeR != null;
+                    bool enfantsListe = listeR != null && VisualTreeHelper.GetChildrenCount(listeR) > 0;
+                    VirtualizingStackPanel? panneauR = listeR != null ? FabriqueStress.TrouverDescendant<VirtualizingStackPanel>(listeR) : null;
+                    System.Windows.Controls.Primitives.GeneratorStatus? statutGenerateur = listeR?.ItemContainerGenerator.Status;
+                    bool generateurDemarre = statutGenerateur != null && statutGenerateur != System.Windows.Controls.Primitives.GeneratorStatus.NotStarted;
+                    validiteRenduR = listePresente && enfantsListe && panneauR != null && generateurDemarre;
+                    ctx.Journal($"PIEGE-50000-R validité rendu : liste PART_ListBox={(listePresente ? "présente" : "absente")}, enfants visuels liste={(enfantsListe ? VisualTreeHelper.GetChildrenCount(listeR!).ToString() : "0")}, panneau VirtualizingStackPanel={(panneauR == null ? "absent" : "présent")}, générateur={statutGenerateur} ; validiteRendu={validiteRenduR}{(validiteRenduR ? "" : " — état non rendu : M1a NON JUGÉ (validité de sonde), jamais une réfutation")}");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000-R rendu forcé : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                }
+
+                // R2 — IsEnabled par index, cores directs
+                // sur les peers items du combo rendu,
+                // AVANT la marche : la 1re lecture porte
+                // le coût de réalisation (ou de sonde),
+                // la 2e lit le cache de verdicts. Lecture
+                // unique chronométrée en ticks, jamais
+                // une moyenne ×5 : moyenner effacerait
+                // exactement le signal M1a. Le conteneur
+                // avant/après sépare la génération réelle
+                // (conteneur apparu) du coût sans
+                // génération (sonde _hoteSonde suspectée).
+                try
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    var swEnfantsR = Stopwatch.StartNew();
+                    var enfantsPeersR = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboPiege)?.GetChildren();
+                    swEnfantsR.Stop();
+                    var peersItemsR = enfantsPeersR?.OfType<ComboBoxItemCustomAutomationPeer>().ToList();
+                    ctx.Journal($"PIEGE-50000-R peers : GetChildren={(enfantsPeersR == null ? "null (peer absent ou aucun enfant exposé)" : enfantsPeersR.Count + " enfants")} en {swEnfantsR.ElapsedMilliseconds} ms, peers items={(peersItemsR == null ? "n/a" : peersItemsR.Count.ToString())}");
+                    if (peersItemsR == null || peersItemsR.Count == 0 || listeR == null)
+                    {
+                        ctx.Journal("PIEGE-50000-R IsEnabled par index : sonde impossible (peers items ou liste absents) — validité de sonde à re-prouver, M1a NON JUGÉ sur cette phase");
+                    }
+                    else
+                    {
+                        foreach (int idx in new[] { 0, 999, 4999, 12499, 24999, 37499, 49999 })
+                        {
+                            ctx.Annulation.ThrowIfCancellationRequested();
+                            if (idx >= peersItemsR.Count)
+                            {
+                                ctx.Journal($"PIEGE-50000-R index {idx} : peer absent (peers items={peersItemsR.Count})");
+                                continue;
+                            }
+                            try
+                            {
+                                ComboBoxItemCustomAutomationPeer peerR = peersItemsR[idx];
+                                bool conteneurAvant = listeR.ItemContainerGenerator.ContainerFromIndex(idx) != null;
+                                long t0 = Stopwatch.GetTimestamp();
+                                bool actif1 = peerR.IsEnabled();
+                                long us1 = (Stopwatch.GetTimestamp() - t0) * 1000000 / Stopwatch.Frequency;
+                                long t1 = Stopwatch.GetTimestamp();
+                                bool actif2 = peerR.IsEnabled();
+                                long us2 = (Stopwatch.GetTimestamp() - t1) * 1000000 / Stopwatch.Frequency;
+                                bool conteneurApres = listeR.ItemContainerGenerator.ContainerFromIndex(idx) != null;
+                                if (!conteneurAvant && us1 > isEnabledMaxNonRealiseR) isEnabledMaxNonRealiseR = us1;
+                                ctx.Journal($"PIEGE-50000-R index {idx} : IsEnabled 1re lecture={us1} µs (valeur={actif1}), 2e lecture={us2} µs (valeur={actif2}), conteneur avant={conteneurAvant} après={conteneurApres}");
+                            }
+                            catch (OperationCanceledException) { throw; }
+                            catch (Exception ex)
+                            {
+                                ctx.Journal($"PIEGE-50000-R index {idx} : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                            }
+                        }
+                    }
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000-R IsEnabled par index : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                }
+
+                // R3 — Marche client rendue fermée : c'est
+                // le geste du client UIA local (descente
+                // RawView + lectures par enfant) rejoué
+                // sur le combo rendu. L'échantillon de
+                // conteneurs avant/après encadre la
+                // marche ; la croissance par bloc, elle,
+                // attribue chaque réalisation au bloc
+                // qui l'a déclenchée.
+                try
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    realisesEchantillonAvantR = CompterRealisesEchantillon(comboPiege);
+                    ctx.Journal($"PIEGE-50000-R marche rendue : conteneurs réalisés (échantillon /10) avant marche : {realisesEchantillonAvantR} ; la marche ne passe pas par FindItemByProperty (TreeWalker + lectures Name/IsEnabled/IsOffscreen seulement)");
+                    (marcheRMs, marcheREnfants, croissanceMarcheR, marcheRExtrapoleeMs) = MarcheRendeeR("PERF02-PIEGE50000", "marche rendue librairie", listeR);
+                    realisesEchantillonApresR = CompterRealisesEchantillon(comboPiege);
+                    ctx.Journal($"PIEGE-50000-R marche rendue : conteneurs réalisés (échantillon /10) après marche : {realisesEchantillonApresR}");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000-R marche rendue : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                }
+
+                // R4 — FindItemByProperty sur le combo
+                // rendu, mesuré séparément : son coût
+                // (O(n) depuis le push 134) ne doit pas
+                // être confondu avec le budget de
+                // réalisation, et la marche R3 ne passe
+                // pas par ce chemin.
+                try
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    var swER = Stopwatch.StartNew();
+                    var peerER = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboPiege)
+                        as System.Windows.Automation.Provider.IItemContainerProvider;
+                    var trouveR = peerER?.FindItemByProperty(null,
+                        System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id, "Produit 49999");
+                    swER.Stop();
+                    eRenduMs = swER.ElapsedMilliseconds;
+                    ctx.Journal($"PIEGE-50000-R E-rendu FindItemByProperty (Produit 49999, combo rendu) : {eRenduMs} ms, trouvé={(trouveR != null)} ; coût désormais O(n) après le push 134, distinct du budget de réalisation");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000-R E-rendu : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                }
+
+                // R5 — Témoin natif rendu apparié : même
+                // forçage de rendu, même marche plafonnée,
+                // même E-rendu. La ListBox native vit
+                // dans le popup (arbre visuel séparé) : la
+                // recherche descendante depuis le combo
+                // peut la manquer même rendue, on cherche
+                // donc aussi via PART_Popup.Child et les
+                // deux voies sont journalisées telles
+                // quelles. Le ComboBox natif fermé
+                // n'expose pas ses items : une marche
+                // native d'~1 enfant est le discriminant
+                // d'exposition, pas un coût par item.
+                try
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    comboNatif.ApplyTemplate();
+                    comboNatif.UpdateLayout();
+                    comboNatif.IsDropDownOpen = true;
+                    await ctx.PomperAsync();
+                    comboNatif.UpdateLayout();
+                    comboNatif.IsDropDownOpen = false;
+                    await ctx.PomperAsync();
+                    comboNatif.UpdateLayout();
+                    ListBox? listeNatifR = FabriqueStress.TrouverDescendant<ListBox>(comboNatif);
+                    string voieListeNatif = "descendante directe";
+                    if (listeNatifR == null && comboNatif.Template?.FindName("PART_Popup", comboNatif) is System.Windows.Controls.Primitives.Popup popupNatif && popupNatif.Child != null)
+                    {
+                        listeNatifR = FabriqueStress.TrouverDescendant<ListBox>(popupNatif.Child);
+                        voieListeNatif = "via PART_Popup.Child";
+                    }
+                    var enfantsNatifR = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboNatif)?.GetChildren();
+                    ctx.Journal($"PIEGE-50000-R témoin natif rendu : liste={(listeNatifR == null ? "introuvable" : listeNatifR.Items.Count + " items")} ({voieListeNatif}), générateur={listeNatifR?.ItemContainerGenerator.Status}, enfants exposés par le peer fermé rendu={(enfantsNatifR == null ? "null (0 enfant exposé)" : enfantsNatifR.Count.ToString())}");
+                    (marcheNativeRMs, marcheNativeREnfants, _, _) = MarcheRendeeR("PERF02-PIEGE50000-NATIF", "marche rendue native", listeNatifR);
+                    ctx.Journal($"PIEGE-50000-R témoin natif rendu : marche {marcheNativeRMs} ms pour {marcheNativeREnfants} enfants — un compte d'enfants ~1 est le discriminant d'exposition natif (le ComboBox natif fermé n'expose pas ses items), pas un coût par item");
+                    var swENR = Stopwatch.StartNew();
+                    var peerENR = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboNatif)
+                        as System.Windows.Automation.Provider.IItemContainerProvider;
+                    var trouveNR = peerENR?.FindItemByProperty(null,
+                        System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id, "Produit 49999");
+                    swENR.Stop();
+                    eRenduNatifMs = swENR.ElapsedMilliseconds;
+                    ctx.Journal($"PIEGE-50000-R E-rendu-natif FindItemByProperty (Produit 49999, natif rendu) : {eRenduNatifMs} ms, trouvé={(trouveNR != null)} ; coût O(n) distinct du budget de réalisation");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000-R témoin natif rendu : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                }
+
+                // R6 — Ligne discriminante finale, verdict
+                // M1a calculé selon les seuils
+                // pré-enregistrés en tête des phases R.
+                // Une sonde qui n'a rien pu observer
+                // (rendu invalide, marche sans enfant,
+                // aucune lecture sur non-réalisé) vaut
+                // NON JUGÉ : un instrument muet ne réfute
+                // jamais un mécanisme.
+                try
+                {
+                    string verdictM1aR;
+                    if (!validiteRenduR || marcheREnfants <= 0 || isEnabledMaxNonRealiseR < 0)
+                        verdictM1aR = "NON JUGÉ (validité)";
+                    else if (croissanceMarcheR > 0 && isEnabledMaxNonRealiseR >= 1000)
+                        verdictM1aR = "CONFIRMÉ";
+                    else if (croissanceMarcheR == 0 && isEnabledMaxNonRealiseR < 100)
+                        verdictM1aR = "RÉFUTÉ";
+                    else if (croissanceMarcheR == 0 && isEnabledMaxNonRealiseR >= 1000)
+                        verdictM1aR = "COÛT PAR LECTURE (sonde suspectée)";
+                    else
+                        verdictM1aR = "ZONE GRISE";
+                    ctx.Journal($"PIEGE-50000-R discriminants : validiteRendu={validiteRenduR}, realises avant->apres marche (échantillon /10) {realisesEchantillonAvantR}->{realisesEchantillonApresR}, croissance par bloc (somme)={croissanceMarcheR}, IsEnabled 1re lecture max sur non-réalisés={isEnabledMaxNonRealiseR} µs, E-rendu={eRenduMs} ms, E-rendu-natif={eRenduNatifMs} ms, marche rendue={marcheRMs} ms pour {marcheREnfants} enfants (extrapolée {marcheRExtrapoleeMs} ms), marche native rendue={marcheNativeRMs} ms pour {marcheNativeREnfants} enfants ; verdict M1a : {verdictM1aR}");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000-R discriminants : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                }
+
                 ctx.Zone.Children.Remove(comboPiege);
                 ctx.Zone.Children.Remove(comboNatif);
             }
