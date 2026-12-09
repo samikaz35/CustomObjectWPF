@@ -4788,9 +4788,6 @@ public class ComboBoxCustom : Control
         // Filter=null inconditionnel + RafraichirVueDediee
         // re-salissait la vue à chaque fermeture.
         if (_vueDediee.Filter == null) return;
-        // Version des verdicts à l'entrée (UIA-13 durci,
-        // 2026-12-09) : sert au re-tampon en fin de méthode.
-        int versionAvantRetrait = _versionCacheUIA;
         _filtreApplique = string.Empty;
         _versionCacheUIA++;
         InvaliderEnfantsUIA();
@@ -4819,18 +4816,16 @@ public class ComboBoxCustom : Control
         _vueSale = false; // le setter Filter a rafraîchi la vue
         _versionCacheUIA++; // re-pose après Refresh (VAL-65 it.2)
         ReparerInterneApresRefresh();
-        // Re-tampon des verdicts (UIA-13 durci, 2026-12-09) :
-        // retirer le filtre ne change aucun verdict IsEnabled
-        // (ni items, ni ItemContainerStyle/sélecteur, ni
-        // IsEnabled — seuls l'appartenance à la vue et la
-        // sélection réparée bougent) : des verdicts courants
-        // à l'entrée — dont l'instantané de fermeture pris
-        // juste avant l'appel (VAL-65 it.4) — restent valides
-        // après les deux bumps ci-dessus et sont re-tamponnés
-        // à la version courante. Des verdicts déjà périmés à
-        // l'entrée le restent (mutation entre-temps).
-        if (_versionVerdicts == versionAvantRetrait)
-            _versionVerdicts = _versionCacheUIA;
+        // Aucun re-tampon de verdicts à faire (VAL-65
+        // it.5) : la validité du cache de verdicts est
+        // par références (item à l'index, style,
+        // sélecteur), jamais par _versionCacheUIA — les
+        // deux bumps ci-dessus ne l'invalident pas, et
+        // retirer le filtre ne change aucun de ses
+        // intrants (ni items, ni style/sélecteur, ni
+        // IsEnabled) : l'instantané de fermeture pris
+        // juste avant l'appel (VAL-65 it.4) reste
+        // lisible tel quel.
     }
 
     #endregion
@@ -5215,8 +5210,9 @@ public class ComboBoxCustom : Control
             // 1 par EstSelectionnableUIA) créait 5 000
             // conteneurs pour des lectures. Le cache
             // (validité : références style/sélecteur +
-            // item à l'index + version du cache UIA)
-            // rend le même verdict sans réalisation.
+            // item à l'index, jamais la version du cache
+            // UIA — VAL-65 it.5) rend le même verdict
+            // sans réalisation.
             // Item INotifyPropertyChanged exclu : sa
             // propriété peut changer et ré-évaluer un
             // DataTrigger de style — le chemin
@@ -5285,53 +5281,62 @@ public class ComboBoxCustom : Control
     private object?[]? _itemsVerdicts;
     private Style? _styleVerdicts;
     private StyleSelector? _selecteurVerdicts;
-    // Version du cache UIA au moment du dernier
-    // enregistrement (UIA-13, 2026-12-09) : une
-    // mutation/Refresh (bump de _versionCacheUIA)
-    // invalide les verdicts lus avant réalisation —
-    // un verdict périmé retombe sur réalisation/
-    // sonde, jamais sur un verdict faux. Seul
-    // ClearFilter re-tamponne (retrait de filtre
-    // neutre pour IsEnabled, verdicts courants à
-    // l'entrée seulement) ; tout autre bump exige
-    // un nouvel enregistrement, qui efface d'abord
-    // le tableau périmé.
-    private int _versionVerdicts = -1;
+    // Validité par références seulement (VAL-65
+    // it.5, journal 118) : un verdict est fonction de
+    // (item à l'index, ItemContainerStyle,
+    // ItemContainerStyleSelector) — LireVerdictCache
+    // vérifie ces trois références, Enregistrer
+    // efface le tableau quand le style/sélecteur a
+    // changé (anti-blanchiment). _versionCacheUIA ne
+    // fait PAS partie de la validité : il suit les
+    // enfants/cartes UIA et bumpe à chaque Refresh,
+    // y compris la re-synchronisation d'une source
+    // non-INCC à chaque pose de sélection
+    // (ResynchroniserSiDetache ->
+    // RafraichirVueDediee) — la porte version de
+    // l'UIA-13 durci (9021ced) rendait l'instantané
+    // de fermeture illisible dès la pose
+    // SelectedIndex=5 du scénario E, et le premier
+    // enregistrement post-bump effaçait le tableau :
+    // sonde et réalisation rendant null liste
+    // fermée (journal 108, source=cache), le repli
+    // vrai choisissait la ligne désactivée. Un bump
+    // sans changement d'item/style/sélecteur ne
+    // change aucun verdict ; un item remplacé ou
+    // décalé échoue la référence à son index.
 
     private void EnregistrerVerdictConteneur(int indexCache, bool verdict)
     {
         try
         {
             if (indexCache < 0 || indexCache >= _itemsCache.Count) return;
-            // Époque périmée depuis le dernier enregistrement :
-            // effacer le tableau avant d'enregistrer. Deux
-            // déclencheurs, même invariant (toutes les entrées
-            // du tableau datent de l'époque courante) :
-            // - bump de _versionCacheUIA (UIA-13 durci,
-            //   2026-12-09) : sans l'effacement, ce seul
-            //   enregistrement re-tamponnait la version
-            //   scalaire et revalidait tous les verdicts
-            //   antérieurs au bump (mutation ou Refresh) ;
-            // - ItemContainerStyle/sélecteur remplacé depuis
-            //   le dernier enregistrement (régression VAL-65
-            //   E, journal 117) : la pose directe du style sur
-            //   la liste interne ne bumpe aucune version, et
-            //   le re-tampon de _styleVerdicts en fin de
-            //   méthode blanchissait des verdicts enregistrés
-            //   avant l'évaluation du DataTrigger du nouveau
-            //   style (instantané de fermeture enregistrant
-            //   les voisins réalisés, conteneur désactivé
-            //   absent de l'instantané). Le premier
-            //   enregistrement sous le nouveau style repart
-            //   d'un tableau vide ; l'instantané ré-enregistre
-            //   ensuite les conteneurs réalisés, frais.
-            if (_versionVerdicts != _versionCacheUIA
-                || !ReferenceEquals(_styleVerdicts, _listBox?.ItemContainerStyle)
+            // ItemContainerStyle/sélecteur remplacé depuis
+            // le dernier enregistrement : effacer le
+            // tableau avant d'enregistrer (régression
+            // VAL-65 E, journal 117) — la pose directe du
+            // style sur la liste interne ne bumpe aucune
+            // version, et le re-tampon de _styleVerdicts
+            // en fin de méthode blanchissait des verdicts
+            // enregistrés avant l'évaluation du
+            // DataTrigger du nouveau style. Le premier
+            // enregistrement sous le nouveau style repart
+            // d'un tableau vide ; l'instantané
+            // ré-enregistre ensuite les conteneurs
+            // réalisés, frais. Aucun effacement sur bump
+            // de _versionCacheUIA (VAL-65 it.5) : un bump
+            // (Refresh, re-synchronisation de source
+            // non-INCC à chaque pose) ne change ni les
+            // items ni le style/sélecteur, et l'effacement
+            // sur bump détruisait l'instantané de
+            // fermeture avant la navigation liste fermée
+            // (journal 118) ; un item remplacé/décalé est
+            // invalidé par sa référence à l'index dans
+            // LireVerdictCache.
+            if (!ReferenceEquals(_styleVerdicts, _listBox?.ItemContainerStyle)
                 || !ReferenceEquals(_selecteurVerdicts, _listBox?.ItemContainerStyleSelector))
             {
                 _verdictsConteneur = null;
                 _itemsVerdicts = null;
-                _versionVerdicts = _versionCacheUIA;
             }
             if (_verdictsConteneur == null || _itemsVerdicts == null
                 || _verdictsConteneur.Length != _itemsCache.Count)
@@ -5366,7 +5371,6 @@ public class ComboBoxCustom : Control
             if (!ReferenceEquals(_styleVerdicts, _listBox?.ItemContainerStyle)) return null;
             if (!ReferenceEquals(_selecteurVerdicts, _listBox?.ItemContainerStyleSelector)) return null;
             if (!ReferenceEquals(_itemsVerdicts[indexCache], _itemsCache[indexCache])) return null;
-            if (_versionVerdicts != _versionCacheUIA) return null;
             return _verdictsConteneur[indexCache];
         }
         catch { return null; }
