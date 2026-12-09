@@ -1,4 +1,4 @@
-# Shard 1/4 — 73 scénarios, ~324 s attendues (durées du journal journal-ci-13.txt)
+# Shard 1/4 — 74 scénarios, ~474 s attendues (324 s base journal-ci-13 + ~150 s HORM-11 extrapolé MAX-06 CI médian ×10 ; à régénérer par generer-shards.py après le premier journal portant un verdict HORM-11)
 # Généré par generer-shards.py — ne pas éditer à la main.
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-04
@@ -33,6 +33,7 @@ PERSO-06
 HORM-02
 HORM-05
 HORM-06
+HORM-11
 MAX-02
 MAX-08
 SEC-02
