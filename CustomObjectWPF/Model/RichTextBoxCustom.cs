@@ -6189,6 +6189,7 @@ public class RichTextBoxCustom : Control
         TextPointer? debut = PointerVersIndex(boite, segments, index, texte);
         TextPointer? fin = PointerVersIndex(boite, segments, index + SearchText.Length, texte);
         if (debut == null || fin == null) return false;
+        EtablirVueOccurrence(boite, debut, focus);
         boite.Selection.Select(debut, fin);
         _positionRecherche = index;
         _motifPositionRecherche = SearchText;
@@ -6268,6 +6269,137 @@ public class RichTextBoxCustom : Control
     private Controls.RichTextBox? _vueOccurrenceBoite;
     private TextPointer? _vueOccurrenceDebut;
     private int _vueOccurrenceVersion = -1;
+
+    // Établissement synchrone unique de la vue d'occurrence
+    // (TXT-05, journal 112 : piège it.3 E1-E4). Mécanisme
+    // prouvé par le journal et les sources WPF :
+    // Selection.Select descend dans TextSelection.NotifyChanged
+    // (TextStore.OnSelectionChanged, FireChanged,
+    // ValidateLayout, UpdateCaretState). Tant que l'état
+    // caret/layout n'est pas établi (focus + passe de layout
+    // complétée), chaque Select au-delà de la région formatée
+    // retenue repaie un coût natif synchrone uniforme
+    // (~4,5 ms/appel mesurés, 500/500 appels > 1 ms aux
+    // boucles E1/E2 sans focus) ; après établissement
+    // (boucle E3 : Focus + pompe), le même Select coûte
+    // ~0,04 ms/appel aux mêmes positions. Le Select brut
+    // (E1/E2) contourne la librairie : le coût est natif,
+    // mais son déclencheur est l'absence d'établissement,
+    // que SelectionnerOccurrence peut poser une fois par
+    // fenêtre de viewport au lieu de le laisser se repayer
+    // à chaque appel d'une rafale synchrone (la pompe
+    // Dispatcher ne tourne pas entre deux FindNext).
+    // Établissement, chemin focus seulement (FindNext /
+    // FindPrevious publics, qui focalisent déjà la boîte —
+    // le focus est posé avant le Select au lieu d'après,
+    // état final identique) : Focus, puis si le rectangle
+    // de l'occurrence est invalide ou hors viewport,
+    // défilement synchrone vers l'occurrence (même formule
+    // rect que AmenerOccurrenceEnVue, prouvée fiable par
+    // TXT-16) et UpdateLayout unique — le paragraphe cible
+    // devient paragraphe de viewport, formaté et retenu,
+    // et la mise à jour caret en attente se complète sur
+    // la passe de layout. Bornes anti-journal-83 : lecture
+    // du rectangle seulement layout valide (GetCharacterRect
+    // lève sinon) et sous try/catch ; au plus deux
+    // UpdateLayout par établissement ; un établissement qui
+    // ne ramène pas l'occurrence dans le viewport est
+    // mémorisé par (boîte, paragraphe, version, offset,
+    // viewport, zoom) et jamais retenté à clé égale — le
+    // défilement différé existant garde le dernier mot sur
+    // la position finale. Chemin sans focus (recherche de
+    // la barre d'outils, focus:false) : aucun établissement,
+    // comportement inchangé, le focus de la boîte de
+    // recherche n'est jamais volé.
+    private Controls.RichTextBox? _etabliBoite;
+    private Paragraph? _etabliParagraphe;
+    private long _etabliVersion = -1;
+    private double _etabliOffset;
+    private double _etabliViewport;
+    private double _etabliZoom;
+    private double _etabliRectTop;
+    private bool _etabliReussi = true;
+
+    private void EtablirVueOccurrence(Controls.RichTextBox boite, TextPointer debut, bool focus)
+    {
+        if (!focus || !boite.IsLoaded) return;
+        try
+        {
+            if (!boite.IsKeyboardFocusWithin) boite.Focus();
+            ScrollViewer? scroll = boite == _previewBox
+                ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
+                : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
+            if (scroll == null) return;
+            double viewport = scroll.ViewportHeight > 0 ? scroll.ViewportHeight : boite.ActualHeight;
+            if (viewport <= 0) return;
+            if (boite.IsMeasureValid && boite.IsArrangeValid)
+            {
+                Rect rect = debut.GetCharacterRect(LogicalDirection.Forward);
+                if (!rect.IsEmpty && rect.Top >= -0.5 && rect.Bottom <= viewport + 0.5)
+                    return; // déjà établi : occurrence dans le viewport
+            }
+            Paragraph? paragraphe = debut.Paragraph;
+            double rectTop = double.NaN;
+            if (boite.IsMeasureValid && boite.IsArrangeValid)
+            {
+                Rect rectLu = debut.GetCharacterRect(LogicalDirection.Forward);
+                if (!rectLu.IsEmpty) rectTop = rectLu.Top;
+            }
+            // Borne anti-répétition : seul un établissement
+            // resté sans effet (occurrence toujours hors
+            // viewport après les passes) bloque une nouvelle
+            // tentative, et seulement tant que l'occurrence
+            // reste dans la même fenêtre d'échec — un caret
+            // qui sort du viewport après un établissement
+            // réussi, ou qui revient au début (wrap), réétablit.
+            if (!_etabliReussi
+                && ReferenceEquals(boite, _etabliBoite)
+                && ReferenceEquals(paragraphe, _etabliParagraphe)
+                && _etabliVersion == _carteVersion
+                && _etabliOffset == scroll.VerticalOffset
+                && _etabliViewport == viewport
+                && _etabliZoom == Zoom
+                && !double.IsNaN(rectTop)
+                && Math.Abs(rectTop - _etabliRectTop) <= viewport)
+                return;
+            bool reussi = false;
+            for (int passe = 0; passe < 2 && !reussi; passe++)
+            {
+                boite.UpdateLayout();
+                Rect rect = debut.GetCharacterRect(LogicalDirection.Forward);
+                if (rect.IsEmpty || double.IsNaN(rect.Top) || double.IsInfinity(rect.Top))
+                {
+                    paragraphe?.BringIntoView();
+                    continue;
+                }
+                rectTop = rect.Top;
+                if (rect.Top >= -0.5 && rect.Bottom <= viewport + 0.5)
+                {
+                    reussi = true;
+                    break;
+                }
+                double cible = scroll.VerticalOffset + rect.Top
+                    - Math.Max(0, (viewport - rect.Height) / 3);
+                if (cible < 0) cible = 0;
+                if (Math.Abs(cible - scroll.VerticalOffset) <= 0.5)
+                    break; // défilement sans effet : borne atteinte
+                scroll.ScrollToVerticalOffset(cible);
+            }
+            _etabliBoite = boite;
+            _etabliParagraphe = paragraphe;
+            _etabliVersion = _carteVersion;
+            _etabliOffset = scroll.VerticalOffset;
+            _etabliViewport = viewport;
+            _etabliZoom = Zoom;
+            _etabliRectTop = rectTop;
+            _etabliReussi = reussi;
+        }
+        catch (Exception)
+        {
+            // Repli : comportement antérieur (Select puis
+            // défilement différé), jamais de crash de recherche.
+        }
+    }
 
     private void PlanifierAmenerOccurrenceEnVue(Controls.RichTextBox boite, TextPointer debut)
     {
