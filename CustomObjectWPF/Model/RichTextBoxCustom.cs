@@ -4275,6 +4275,8 @@ public class RichTextBoxCustom : Control
     private static double PiegeMax04BoiteLargeur;
     private static double PiegeMax04BoiteHauteur;
     private static double PiegeMax04HauteurUtile;
+    private static double PiegeMax04PaddingHaut;
+    private static double PiegeMax04PaddingBas;
     private static double PiegeMax04HauteurEstimee;
     private static int PiegeMax04BlocsComptes;
 
@@ -4374,7 +4376,7 @@ public class RichTextBoxCustom : Control
         PiegeMax04EtatPose += $" [tient={tientSansDefilement}]";
         PiegeMax04EtatPose += $" [vp={PiegeMax04Nombre(PiegeMax04ViewportLargeur)}x{PiegeMax04Nombre(PiegeMax04ViewportHauteur)}" +
             $" reel={PiegeMax04Nombre(PiegeMax04BoiteLargeur)}x{PiegeMax04Nombre(PiegeMax04BoiteHauteur)}" +
-            $" hUtile={PiegeMax04Nombre(PiegeMax04HauteurUtile)} hEst={PiegeMax04Nombre(PiegeMax04HauteurEstimee)}" +
+            $" hUtile={PiegeMax04Nombre(PiegeMax04HauteurUtile)} pad={PiegeMax04Nombre(PiegeMax04PaddingHaut)}/{PiegeMax04Nombre(PiegeMax04PaddingBas)} hEst={PiegeMax04Nombre(PiegeMax04HauteurEstimee)}" +
             $" blocs={PiegeMax04BlocsComptes}]";
         if (tientSansDefilement) return;
         // Restauration non aveugle, sans le piège ReadLocalValue
@@ -4642,12 +4644,50 @@ public class RichTextBoxCustom : Control
         // géant réel a un ActualHeight géant.
         if (!double.IsFinite(scroll.ViewportHeight) || !double.IsFinite(scroll.ViewportWidth)) return false;
         if (scroll.ViewportHeight <= 0 || scroll.ViewportWidth <= 0) return false;
+        if (!double.IsFinite(boite.ActualHeight) || !double.IsFinite(boite.ActualWidth)) return false;
         if (boite.ActualHeight <= 0 || boite.ActualWidth <= 0) return false;
         FlowDocument? doc = documentEntrant ?? boite.Document;
         Thickness padding = doc?.PagePadding ?? new Thickness(5);
-        double hauteurUtile = Math.Min(scroll.ViewportHeight, boite.ActualHeight) - padding.Top - padding.Bottom;
-        double largeurUtile = Math.Min(scroll.ViewportWidth, boite.ActualWidth);
+        // MAX-04 it.6 (journal 98) : les compteurs it.5 ont
+        // nommé la valeur fautive — vp=504x288,4 et
+        // reel=504x288,4 finis, mais hUtile=NaN, et
+        // tient=True avec hEst=134 400. Le terme NaN est
+        // padding.Top/Bottom : le défaut métadonnées de
+        // FlowDocument.PagePaddingProperty est
+        // new Thickness(Double.NaN) (FlowDocument.cs,
+        // « auto »), donc tout document sans PagePadding
+        // explicite — le cas normal — rend NaN ici, et
+        // Min(288,4 ; 288,4) - NaN - NaN = NaN. tient=True
+        // suivait des deux comparaisons contre NaN, toujours
+        // fausses : « hauteurUtile <= 0 » ne rejetait pas et
+        // « hauteur > hauteurUtile » (EstimerHauteurBlocs)
+        // ne partait jamais — les 3 000 blocs comptés sans
+        // sortie anticipée le prouvent. WPF ne formate
+        // jamais avec ce NaN : ComputePageMargin
+        // (FlowDocument.cs) remplace chaque composante
+        // « auto » par 1 × la hauteur de ligne du document.
+        // La garde fait de même (substitut conservateur :
+        // police du document × 1,4, le facteur d'estimation
+        // ci-dessous), soustrait aussi le padding horizontal
+        // (largeur symétrique de la hauteur), puis exige
+        // hauteur et largeur utiles finies : tout NaN ou
+        // Infini résiduel (taille réelle, viewport, padding
+        // hostile) rend tient=False et le transitoire est
+        // posé — jamais « tient » sur une valeur incohérente.
+        // Le tenant légitime survit : ses valeurs sont
+        // finies et réelles une fois le « auto » remplacé
+        // comme WPF le remplace au formatage.
+        double hauteurLignePage = PoliceSure(doc?.FontSize ?? boite.FontSize) * 1.4;
+        PiegeMax04PaddingHaut = padding.Top;
+        PiegeMax04PaddingBas = padding.Bottom;
+        double hauteurUtile = Math.Min(scroll.ViewportHeight, boite.ActualHeight)
+            - ComposantePaddingSure(padding.Top, hauteurLignePage)
+            - ComposantePaddingSure(padding.Bottom, hauteurLignePage);
+        double largeurUtile = Math.Min(scroll.ViewportWidth, boite.ActualWidth)
+            - ComposantePaddingSure(padding.Left, hauteurLignePage)
+            - ComposantePaddingSure(padding.Right, hauteurLignePage);
         PiegeMax04HauteurUtile = hauteurUtile;
+        if (!double.IsFinite(hauteurUtile) || !double.IsFinite(largeurUtile)) return false;
         if (hauteurUtile <= 0 || largeurUtile <= 0) return false;
         if (texteEntrant != null)
             return EstimerTexteTient(texteEntrant, boite.FontSize, largeurUtile, hauteurUtile);
@@ -4664,6 +4704,7 @@ public class RichTextBoxCustom : Control
     {
         if (!double.IsFinite(police) || police <= 0) police = 12;
         double caracteresParLigne = Math.Max(1, largeur / (police * 0.54));
+        if (!double.IsFinite(caracteresParLigne)) return false;
         double hauteurLigne = police * 1.4;
         long lignes = 0;
         int longueurSegment = 0;
@@ -4711,7 +4752,7 @@ public class RichTextBoxCustom : Control
                     // d'avant le raffinement).
                     return false;
             }
-            if (hauteur > hauteurUtile) return false;
+            if (!double.IsFinite(hauteur) || hauteur > hauteurUtile) return false;
         }
         return true;
     }
@@ -4723,6 +4764,7 @@ public class RichTextBoxCustom : Control
         int sauts = 0;
         if (!CompterInlinesEstimation(paragraphe.Inlines, ref caracteres, ref sauts, ref police)) return false;
         double caracteresParLigne = Math.Max(1, largeur / (police * 0.54));
+        if (!double.IsFinite(caracteresParLigne)) return false;
         long lignes = Math.Max(1, (long)Math.Ceiling(caracteres / caracteresParLigne)) + sauts;
         double hauteurLigne = police * 1.4;
         if (double.IsFinite(paragraphe.LineHeight) && paragraphe.LineHeight > 0)
@@ -4761,6 +4803,14 @@ public class RichTextBoxCustom : Control
 
     private static double MargeSure(double marge)
         => double.IsFinite(marge) && marge > 0 ? marge : 0;
+
+    // Composante de PagePadding pour l'estimation (it.6) :
+    // finie et >= 0 -> telle quelle (IsValidPagePadding
+    // n'admet que NaN « auto » ou fini >= 0) ; NaN ou toute
+    // valeur non finie/négative -> substitut 1 × hauteur de
+    // ligne, comme ComputePageMargin au formatage WPF.
+    private static double ComposantePaddingSure(double composante, double substitut)
+        => double.IsFinite(composante) && composante >= 0 ? composante : substitut;
 
     private static bool CompterCaracteresBlocs(BlockCollection blocs, ref long caracteres)
     {
