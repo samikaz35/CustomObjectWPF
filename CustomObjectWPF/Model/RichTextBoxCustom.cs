@@ -4205,6 +4205,19 @@ public class RichTextBoxCustom : Control
     // sur lignes en cache, même largeur), petit document
     // = barre masquée comme avant. État stable identique,
     // aucun changement de contrat.
+    // MAX-04 (nuit 2026-12-08) : DP attachée sentinelle du
+    // transitoire Visible. Le transitoire est posé par une
+    // liaison OneWay vers cette DP (valeur Visible) plutôt
+    // que par SetCurrentValue : un SetValue consommateur
+    // pendant la fenêtre retire la liaison, ce qui rend
+    // l'intervention détectable même à valeur égale (voir
+    // RestaurerBarre). Jamais lue ailleurs.
+    private static readonly DependencyProperty BarreTransitoireProperty =
+        DependencyProperty.RegisterAttached(
+            "BarreTransitoire", typeof(ScrollBarVisibility),
+            typeof(RichTextBoxCustom),
+            new PropertyMetadata(ScrollBarVisibility.Auto));
+
     private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite,
         FlowDocument? documentEntrant = null, string? texteEntrant = null)
     {
@@ -4275,11 +4288,43 @@ public class RichTextBoxCustom : Control
             if (!poseParNous) interventionConsommateur = true;
         };
         descripteurBarre?.AddValueChanged(boite, surChangementBarre);
+        // Pose sentinelle (MAX-04, nuit 2026-12-08) : sans
+        // liaison consommateur préexistante, le transitoire
+        // est une liaison OneWay vers BarreTransitoire
+        // (Visible). Un SetValue consommateur pendant la
+        // fenêtre retire cette liaison : l'intervention est
+        // détectable à la restauration même quand la valeur
+        // effective ne change pas (SetValue(Visible) sur
+        // notre Visible). Avec une liaison consommateur
+        // préexistante, on ne l'écrase pas : pose
+        // SetCurrentValue comme avant, restauration par
+        // UpdateTarget (voir RestaurerBarre).
+        bool liaisonConsommateurPreexistante =
+            BindingOperations.GetBindingExpressionBase(boite,
+                ScrollViewer.VerticalScrollBarVisibilityProperty) != null;
+        Binding? liaisonSentinelle = null;
         poseParNous = true;
         try
         {
-            boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
-                ScrollBarVisibility.Visible);
+            if (liaisonConsommateurPreexistante)
+            {
+                boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                    ScrollBarVisibility.Visible);
+            }
+            else
+            {
+                boite.SetValue(BarreTransitoireProperty, ScrollBarVisibility.Visible);
+                liaisonSentinelle = new Binding
+                {
+                    Source = boite,
+                    Path = new PropertyPath(BarreTransitoireProperty),
+                    Mode = BindingMode.OneWay
+                };
+                BindingOperations.SetBinding(boite,
+                    ScrollViewer.VerticalScrollBarVisibilityProperty, liaisonSentinelle);
+                BindingOperations.GetBindingExpression(boite,
+                    ScrollViewer.VerticalScrollBarVisibilityProperty)?.UpdateTarget();
+            }
         }
         finally { poseParNous = false; }
 
@@ -4293,30 +4338,49 @@ public class RichTextBoxCustom : Control
             // Binding) : sa valeur gagne, on ne restaure pas.
             if (interventionConsommateur) return;
             if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Visible) return;
-            // Pose locale Visible du consommateur pendant la
-            // fenêtre (re-vérification 2026-12-06) : un
-            // SetValue(Visible) alors que l'effectif vaut déjà
-            // Visible (notre transitoire) ne change pas la
-            // valeur effective — aucun événement de changement
-            // ne part, interventionConsommateur reste faux, et
-            // la restauration écrasait le Visible explicite du
-            // consommateur en Auto. Notre pose est un
-            // SetCurrentValue : la valeur locale reste Auto
-            // (attribut du template) — une locale Visible ne
-            // peut venir que du consommateur, elle gagne.
-            if (boite.ReadLocalValue(ScrollViewer.VerticalScrollBarVisibilityProperty)
-                is ScrollBarVisibility localeVisible
-                && localeVisible == ScrollBarVisibility.Visible) return;
+            // Intervention à valeur égale (MAX-04, nuit
+            // 2026-12-08) : un SetValue(Visible) du
+            // consommateur alors que l'effectif vaut déjà
+            // Visible (notre transitoire) ne lève aucun
+            // événement — interventionConsommateur reste
+            // faux. L'ancienne garde lisait
+            // ReadLocalValue == Visible pour la détecter,
+            // mais notre propre SetCurrentValue(Visible)
+            // rend aussi ReadLocalValue == Visible (fait
+            // établi au run 0f2d321) : elle se déclenchait
+            // sur notre transitoire et la restauration ne
+            // partait jamais (barre aperçu Visible aux
+            // journaux 84-89). Discriminant par la liaison
+            // sentinelle : encore en place = personne n'a
+            // touché, on restaure ; retirée ou remplacée =
+            // SetValue/SetBinding consommateur, sa valeur
+            // gagne. Un SetCurrentValue(Visible)
+            // consommateur pendant la fenêtre reste
+            // indiscernable (liaison intacte, aucun
+            // événement) : limite nommée, le SetValue est
+            // la pose du contrat (XAML).
             var expression = BindingOperations.GetBindingExpressionBase(boite,
                 ScrollViewer.VerticalScrollBarVisibilityProperty);
-            if (expression != null) { expression.UpdateTarget(); return; }
-            poseParNous = true;
-            try
+            if (liaisonSentinelle != null)
             {
-                boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
-                    ScrollBarVisibility.Auto);
+                if (expression?.ParentBindingBase != liaisonSentinelle) return;
+                poseParNous = true;
+                try
+                {
+                    BindingOperations.ClearBinding(boite,
+                        ScrollViewer.VerticalScrollBarVisibilityProperty);
+                    boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                        ScrollBarVisibility.Auto);
+                }
+                finally { poseParNous = false; }
+                return;
             }
-            finally { poseParNous = false; }
+            // Liaison consommateur préexistante : encore là
+            // = sa source décide (UpdateTarget) ; disparue
+            // = SetValue consommateur pendant la fenêtre,
+            // sa locale gagne.
+            if (expression != null) { expression.UpdateTarget(); return; }
+            return;
         }
 
         // Loaded passe après le premier layout (Render) : la
