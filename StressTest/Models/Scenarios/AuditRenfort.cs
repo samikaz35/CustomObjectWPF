@@ -2395,12 +2395,50 @@ public sealed class ValComboCountHostileUia : ScenarioBase
         // complet du segment, pas le seul UpdateLayout
         // synchrone ; plafond de segment 2 500 ms (voir
         // GardesSegments).
+        // Piège VAL-57 (lot 126, journal-seul) : le segment
+        // garde EXACTEMENT ses opérations (Add + pompe +
+        // UpdateLayout) et son nom gardé ; le piège y ajoute
+        // seulement trois chronomètres internes (pose,
+        // pompe, layout) et des compteurs journalisés
+        // (pastilles par phase, GC, type de panneau). La
+        // répétition à chaud vit après les assertions des
+        // ajouts directs, sur un contrôle séparé, et son
+        // temps est exclu de la durée jugée
+        // (ExclureTempsJournalSeul) : la garde continue de
+        // juger le segment original seulement. Aucun témoin
+        // ListBox natif : la pastille TagBox (Border +
+        // texte + bouton de fermeture, WrapPanel non
+        // virtualisant plafonné à 5 000 par la librairie)
+        // n'est pas comparable au ListBoxItem par défaut
+        // (virtualisation native active, template minimal).
+        int CompterPastillesPiegeVal57()
+        {
+            WrapPanel? panneauPiege = ValAide.Partie<WrapPanel>(tagsGros, "PART_TagsPanel");
+            return panneauPiege?.Children.OfType<Border>().Count() ?? -1;
+        }
+        long posePiegeVal57 = 0, pompePiegeVal57 = 0, layoutPiegeVal57 = 0;
+        int pastillesPosePiegeVal57 = -1, pastillesPompePiegeVal57 = -1, pastillesLayoutPiegeVal57 = -1;
+        int gc0AvantPiegeVal57 = GC.CollectionCount(0), gc1AvantPiegeVal57 = GC.CollectionCount(1), gc2AvantPiegeVal57 = GC.CollectionCount(2);
         long dureeTags = await ctx.ChronometrerAsync("TagBox pose 6000 tags", async () =>
         {
+            var chronoPosePiege = System.Diagnostics.Stopwatch.StartNew();
             ctx.Zone.Children.Add(tagsGros);
+            chronoPosePiege.Stop();
+            posePiegeVal57 = chronoPosePiege.ElapsedMilliseconds;
+            pastillesPosePiegeVal57 = CompterPastillesPiegeVal57();
+            var chronoPompePiege = System.Diagnostics.Stopwatch.StartNew();
             await ctx.PomperAsync();
+            chronoPompePiege.Stop();
+            pompePiegeVal57 = chronoPompePiege.ElapsedMilliseconds;
+            pastillesPompePiegeVal57 = CompterPastillesPiegeVal57();
+            var chronoLayoutPiege = System.Diagnostics.Stopwatch.StartNew();
             tagsGros.UpdateLayout();
+            chronoLayoutPiege.Stop();
+            layoutPiegeVal57 = chronoLayoutPiege.ElapsedMilliseconds;
+            pastillesLayoutPiegeVal57 = CompterPastillesPiegeVal57();
         });
+        WrapPanel? panneauPiegeVal57 = ValAide.Partie<WrapPanel>(tagsGros, "PART_TagsPanel");
+        ctx.Journal($"PIEGE-VAL57 segment : pose={posePiegeVal57} ms ; pompe={pompePiegeVal57} ms ; layout={layoutPiegeVal57} ms ; segment={dureeTags} ms ; pastilles pose/pompe/layout={pastillesPosePiegeVal57}/{pastillesPompePiegeVal57}/{pastillesLayoutPiegeVal57} ; panneau={(panneauPiegeVal57 == null ? "n/d" : panneauPiegeVal57.GetType().Name)} virtualisant={((Panel?)panneauPiegeVal57 is VirtualizingPanel)} enfants={(panneauPiegeVal57?.Children.Count ?? -1)} tags={tagsGros.Tags!.Count} ; GC avant gen0={gc0AvantPiegeVal57} gen1={gc1AvantPiegeVal57} gen2={gc2AvantPiegeVal57} ; GC apres gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
         WrapPanel? panneauGros = ValAide.Partie<WrapPanel>(tagsGros, "PART_TagsPanel");
         int pastilles = panneauGros?.Children.OfType<Border>().Count() ?? -1;
         ctx.Verifier(pastilles >= 1 && pastilles <= 5000,
@@ -2418,6 +2456,36 @@ public sealed class ValComboCountHostileUia : ScenarioBase
         ctx.Verifier(pastillesApres == 5000 && tagsGros.Tags!.Count == 8000,
             $"TagBox ajouts directs : {pastillesApres} pastilles / {tagsGros.Tags!.Count} tags, attendu 5000 / 8000 (ajouts {dureeAjouts} ms)");
         ctx.Journal($"TagBox ajouts directs au-delà du plafond : {dureeAjouts} ms pour 2000 ajouts.");
+        // Répétition à chaud du piège VAL-57 (lot 126,
+        // journal-seul, contrôle séparé : tagsGros et ses
+        // assertions sont intacts). Lecture : chaude ≈
+        // segment → coût stable ; chaude << segment →
+        // premier-usage (JIT, templates, caches).
+        var chronoPiegeVal57 = System.Diagnostics.Stopwatch.StartNew();
+        var tagsChaudPiege = new TagBoxCustom
+        {
+            Width = 300,
+            Tags = new System.Collections.ObjectModel.ObservableCollection<string>(grosse.Take(6000)),
+        };
+        int gc0ChaudPiege = GC.CollectionCount(0), gc1ChaudPiege = GC.CollectionCount(1), gc2ChaudPiege = GC.CollectionCount(2);
+        var chronoPoseChaudPiege = System.Diagnostics.Stopwatch.StartNew();
+        ctx.Zone.Children.Add(tagsChaudPiege);
+        chronoPoseChaudPiege.Stop();
+        var chronoPompeChaudPiege = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.PomperAsync();
+        chronoPompeChaudPiege.Stop();
+        var chronoLayoutChaudPiege = System.Diagnostics.Stopwatch.StartNew();
+        tagsChaudPiege.UpdateLayout();
+        chronoLayoutChaudPiege.Stop();
+        WrapPanel? panneauChaudPiege = ValAide.Partie<WrapPanel>(tagsChaudPiege, "PART_TagsPanel");
+        int pastillesChaudPiege = panneauChaudPiege?.Children.OfType<Border>().Count() ?? -1;
+        long totalChaudPiege = chronoPoseChaudPiege.ElapsedMilliseconds + chronoPompeChaudPiege.ElapsedMilliseconds + chronoLayoutChaudPiege.ElapsedMilliseconds;
+        ctx.Journal($"PIEGE-VAL57 repetitionChaude : pose={chronoPoseChaudPiege.ElapsedMilliseconds} ms ; pompe={chronoPompeChaudPiege.ElapsedMilliseconds} ms ; layout={chronoLayoutChaudPiege.ElapsedMilliseconds} ms ; total={totalChaudPiege} ms ; pastilles={pastillesChaudPiege} ; segment initial={dureeTags} ms (pose {posePiegeVal57} + pompe {pompePiegeVal57} + layout {layoutPiegeVal57}) ; GC avant gen0={gc0ChaudPiege} gen1={gc1ChaudPiege} gen2={gc2ChaudPiege} ; GC apres gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
+        ctx.Zone.Children.Remove(tagsChaudPiege);
+        tagsChaudPiege = null!;
+        panneauChaudPiege = null;
+        chronoPiegeVal57.Stop();
+        ctx.ExclureTempsJournalSeul(chronoPiegeVal57.ElapsedMilliseconds, "piège VAL-57 répétition chaude");
 
         // --- UIA SetValue : le Binding TwoWay survit ---
         var source = new SourceCombo();

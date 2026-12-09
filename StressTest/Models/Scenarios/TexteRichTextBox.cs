@@ -1352,6 +1352,11 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
 // =====================================================================
 public sealed class TxtZoomExtremes : ScenarioBase
 {
+    // Piège it.2 (lot 126) : nombre d'exécutions du segment
+    // zoom 3× dans ce processus (marqueur premier-usage,
+    // journal-seul).
+    private static int _executionsSegmentTxt06;
+
     public override string Id => "TXT-06";
     // Seuil réécrit (phase Lents, 2026-12-05) : coût dominant
     // mesuré = l'aperçu 10 000 blocs à zoom 3× (7 235 ms sur
@@ -1435,8 +1440,13 @@ public sealed class TxtZoomExtremes : ScenarioBase
                 var defilementsPiege = TxtAide.TrouverTous<ScrollViewer>(apercuPiege);
                 if (defilementsPiege.Count > 0) extentPiege = defilementsPiege[0].ExtentHeight;
             }
-            return $"PIEGE-TXT06 {etape} : GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)} ; blocs={TxtAide.NombreBlocsApercu(rtb)} ; DesiredSize={rtb.DesiredSize.Width:0}x{rtb.DesiredSize.Height:0} ; extentVertical={(extentPiege < 0 ? "n/d" : extentPiege.ToString("0"))}";
+            FlowDocument? docPiege = apercuPiege?.Document;
+            string docIdPiege = docPiege == null ? "n/d" : System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(docPiege).ToString();
+            return $"PIEGE-TXT06 {etape} : GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)} ; blocs={TxtAide.NombreBlocsApercu(rtb)} ; docId={docIdPiege} ; DesiredSize={rtb.DesiredSize.Width:0}x{rtb.DesiredSize.Height:0} ; extentVertical={(extentPiege < 0 ? "n/d" : extentPiege.ToString("0"))}";
         }
+        _executionsSegmentTxt06++;
+        object? cacheApercuAvantPiege = TxtAide.Champ<object>(rtb, "_apercuDocCache");
+        ctx.Journal($"PIEGE-TXT06 premier-usage : executionSegment={_executionsSegmentTxt06} dans ce processus ; cacheApercuAvant={(cacheApercuAvantPiege == null ? "null (premier rendu sur ce controle)" : "present")} ; GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
         ctx.Journal(CompteursPiegeTxt06("avant segment"));
         long dureePosePiege = 0;
         long dureePompe1Piege = 0;
@@ -1474,8 +1484,79 @@ public sealed class TxtZoomExtremes : ScenarioBase
         chronoRepetitionPiege.Stop();
         ctx.Journal($"PIEGE-TXT06 repetitionChaude={chronoRepetitionPiege.ElapsedMilliseconds} ms (segment initial={duree} ms : pose {dureePosePiege} + pompe1 {dureePompe1Piege})");
         ctx.Journal(CompteursPiegeTxt06("après répétition"));
+        // --- Piège it.2 (lot 126, journal-seul) ---
+        // Le journal 125 a nommé le mécanisme (premier
+        // formatage PTS des 10 000 blocs, répétition chaude
+        // 857 ms << segment) mais pas la part du cadre :
+        // (a) construction de l'aperçu séparée du formatage
+        // (parseur + renderer publics, même source) ;
+        // (b) témoin natif : RichTextBox WPF avec un
+        // document équivalent frais, zoomé par le même
+        // mécanisme que la librairie (LayoutTransform
+        // ScaleTransform 3x sur la grille qui porte la
+        // boîte, RefreshZoom) et même largeur utile 600.
+        // Lecture : témoin pompe1 ≈ notre pompe1 → coût
+        // PTS natif dominant (dossier plafond pour
+        // Samuel) ; témoin << notre pompe1 → maillon
+        // librairie à corriger ; construction ≈ pose du
+        // segment → la pose est la construction, le reste
+        // est le formatage à la pompe 1.
+        string sourcePiege = rtb.Text ?? string.Empty;
+        var chronoParsePiege = System.Diagnostics.Stopwatch.StartNew();
+        MarkdownDocument modelePiege = MarkdownParser.Parse(sourcePiege);
+        chronoParsePiege.Stop();
+        var chronoRenderPiege = System.Diagnostics.Stopwatch.StartNew();
+        FlowDocument docTemoinPiege = MarkdownRenderer.Render(modelePiege);
+        chronoRenderPiege.Stop();
+        long constructionPiege = chronoParsePiege.ElapsedMilliseconds + chronoRenderPiege.ElapsedMilliseconds;
+        ctx.Journal($"PIEGE-TXT06 construction : parse={chronoParsePiege.ElapsedMilliseconds} ms ; render={chronoRenderPiege.ElapsedMilliseconds} ms ; construction={constructionPiege} ms ; blocsModele={modelePiege.Blocks.Count} ; blocsDocument={docTemoinPiege.Blocks.Count} ; poseSegment={dureePosePiege} ms ; pompe1Segment={dureePompe1Piege} ms ; coutParBlocPompe1={(dureePompe1Piege / 10000.0).ToString("0.00")} ms/bloc");
+        var grilleTemoinPiege = new Grid
+        {
+            Width = 600,
+            Height = 300,
+            LayoutTransform = new ScaleTransform(3.0, 3.0),
+        };
+        var temoinPiege = new RichTextBox();
+        grilleTemoinPiege.Children.Add(temoinPiege);
+        ctx.Zone.Children.Add(grilleTemoinPiege);
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT06 temoin-natif : RichTextBox WPF, LayoutTransform ScaleTransform 3x (meme mecanisme que RefreshZoom librairie), largeur utile 600 ; GC avant gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
+        var chronoPoseTemoinPiege = System.Diagnostics.Stopwatch.StartNew();
+        temoinPiege.Document = docTemoinPiege;
+        chronoPoseTemoinPiege.Stop();
+        var chronoPompe1TemoinPiege = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.PomperAsync();
+        chronoPompe1TemoinPiege.Stop();
+        double extentTemoinPiege = -1;
+        var defilementsTemoinPiege = TxtAide.TrouverTous<ScrollViewer>(temoinPiege);
+        if (defilementsTemoinPiege.Count > 0) extentTemoinPiege = defilementsTemoinPiege[0].ExtentHeight;
+        ctx.Journal($"PIEGE-TXT06 temoin-natif segment : pose={chronoPoseTemoinPiege.ElapsedMilliseconds} ms ; pompe1={chronoPompe1TemoinPiege.ElapsedMilliseconds} ms ; blocs={temoinPiege.Document.Blocks.Count} ; extentVertical={(extentTemoinPiege < 0 ? "n/d" : extentTemoinPiege.ToString("0"))} ; coutParBlocPompe1={(chronoPompe1TemoinPiege.ElapsedMilliseconds / 10000.0).ToString("0.00")} ms/bloc ; GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
+        var chronoPompe2TemoinPiege = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.PomperAsync();
+        chronoPompe2TemoinPiege.Stop();
+        ctx.Journal($"PIEGE-TXT06 temoin-natif pompe2={chronoPompe2TemoinPiege.ElapsedMilliseconds} ms (pompe1={chronoPompe1TemoinPiege.ElapsedMilliseconds} ms)");
+        var chronoReaffichageTemoinPiege = System.Diagnostics.Stopwatch.StartNew();
+        grilleTemoinPiege.Visibility = Visibility.Collapsed;
+        await ctx.PomperAsync();
+        grilleTemoinPiege.Visibility = Visibility.Visible;
+        await ctx.PomperAsync();
+        chronoReaffichageTemoinPiege.Stop();
+        ctx.Journal($"PIEGE-TXT06 temoin-natif chaudeReaffichage={chronoReaffichageTemoinPiege.ElapsedMilliseconds} ms (masquer/remontrer, cache PTS conserve)");
+        FlowDocument docTemoin2Piege = MarkdownRenderer.Render(MarkdownParser.Parse(sourcePiege));
+        var chronoReformatageTemoinPiege = System.Diagnostics.Stopwatch.StartNew();
+        temoinPiege.Document = docTemoin2Piege;
+        await ctx.PomperAsync();
+        chronoReformatageTemoinPiege.Stop();
+        ctx.Journal($"PIEGE-TXT06 temoin-natif chaudeReformatage={chronoReformatageTemoinPiege.ElapsedMilliseconds} ms (document frais equivalent, PTS chaud) ; GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
+        ctx.Journal($"PIEGE-TXT06 synthese : notre pompe1={dureePompe1Piege} ms ; temoin pompe1={chronoPompe1TemoinPiege.ElapsedMilliseconds} ms ; construction={constructionPiege} ms ; pose segment={dureePosePiege} ms ; repetitionChaudeNotre={chronoRepetitionPiege.ElapsedMilliseconds} ms");
+        ctx.Zone.Children.Remove(grilleTemoinPiege);
+        docTemoinPiege = null!;
+        docTemoin2Piege = null!;
+        modelePiege = null!;
+        temoinPiege = null!;
+        grilleTemoinPiege = null!;
         chronoPiegeTxt06.Stop();
-        ctx.ExclureTempsJournalSeul(chronoPiegeTxt06.ElapsedMilliseconds, "piège TXT-06 pompe 2 + répétition");
+        ctx.ExclureTempsJournalSeul(chronoPiegeTxt06.ElapsedMilliseconds, "piège TXT-06 pompe 2 + répétition + it.2 construction/témoin natif");
         rtb.Zoom = 0.5;
         await ctx.PomperAsync();
         rtb.MarkdownPreview = false;
