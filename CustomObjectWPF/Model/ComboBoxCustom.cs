@@ -2068,6 +2068,29 @@ public class ComboBoxCustom : Control
         // PopupFollowHelper désarme aussi, filet double).
         DesarmerExemptionCapture();
         DesabonnerCollection();
+        // Peers d'items libérés au détachement (push 144,
+        // FUZZ-03 journal 143) : la table épheméron
+        // _peersParItem garde sa valeur (les peers, qui
+        // retiennent ce contrôle par _owner/_peerParent)
+        // vivante tant que la clé (l'item) vit — un item
+        // raciné par le consommateur (collection du
+        // view-model, tableau du scénario) retenait donc
+        // le ComboBox retiré indéfiniment, là où
+        // l'ancien dictionnaire (interne au cluster
+        // contrôle/peer) ne racinait rien. Vider les
+        // tables au Unloaded casse la chaîne
+        // item -> valeur -> contrôle ; les peers se
+        // recréent à la demande après un retour dans
+        // l'arbre, et un peer détenu par un vrai client
+        // reste fonctionnel par sa résolution propre
+        // (il détient lui-même le contrôle : racine
+        // légitime du client, parité native).
+        try
+        {
+            if (FrameworkElementAutomationPeer.FromElement(this) is ComboBoxCustomAutomationPeer peerCombo)
+                peerCombo.LibererPeersItemsAuDechargement();
+        }
+        catch { /* Libération au mieux : l'épheméron borne la rétention aux items vivants. */ }
     }
 
     private void OnLoadedReabonnerCollection(object sender, RoutedEventArgs e)
@@ -8022,6 +8045,21 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // changement quand IsEnabled bascule (audit
         // 2026-12-05, même patron que les peers de plage).
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+        // Retour dans l'arbre (push 144) : les enfants
+        // reconstruits hors arbre (marche UpdateSubtree
+        // d'un InvalidatePeer posté avant le détachement,
+        // auditeurs actifs) portent des peers non
+        // inscrits (garde IsLoaded de PeerItemUIA) —
+        // les marquer invalides force une reconstruction
+        // cohérente avec la table au premier accès.
+        owner.Loaded += OnOwnerLoadedRevaliderEnfants;
+    }
+
+    private void OnOwnerLoadedRevaliderEnfants(object sender, RoutedEventArgs e)
+    {
+        if (!_enfantsMaterialises) return;
+        try { ProprieteEnfantsValides?.SetValue(this, false); }
+        catch { /* Au mieux : la relecture client reconstruit. */ }
     }
 
     // GetAccessKeyCore de base passe par
@@ -8284,6 +8322,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // à la prochaine demande ou au prochain tick, et
     // l'épheméron borne la rétention entre-temps.
     private bool _elagagePlanifie;
+    private System.Windows.Threading.DispatcherOperation? _operationElagage;
 
     internal void PlanifierElagagePeersItems()
     {
@@ -8297,15 +8336,27 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 return;
             }
             _elagagePlanifie = true;
-            dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            // Capture faible (push 144) : la lambda ne
+            // retient plus le peer — la file du Dispatcher
+            // ne racine plus le contrôle retiré jusqu'au
+            // tick. L'opération est conservée pour
+            // l'annuler au Unloaded
+            // (LibererPeersItemsAuDechargement).
+            var faible = new WeakReference<ComboBoxCustomAutomationPeer>(this);
+            _operationElagage = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
             {
-                _elagagePlanifie = false;
-                ElaguerProactivement();
+                if (faible.TryGetTarget(out ComboBoxCustomAutomationPeer? peer))
+                {
+                    peer._elagagePlanifie = false;
+                    peer._operationElagage = null;
+                    peer.ElaguerProactivement();
+                }
             }));
         }
         catch
         {
             _elagagePlanifie = false;
+            _operationElagage = null;
             ElaguerProactivement();
         }
     }
@@ -8389,6 +8440,46 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         ReinitialiserEnfantsSiMaterialises();
     }
 
+    // Libération au détachement (push 144, FUZZ-03
+    // journal 143) : annule le tick d'élagage planifié
+    // et vide les trois tables de peers. Ordre : le
+    // ResetChildrenCache (si un client a matérialisé
+    // les enfants) lâche d'abord la liste d'enfants
+    // native — sa reconstruction repasse par
+    // PeerItemUIA et réinscrit transitoirement les
+    // items présents, d'où le vidage APRÈS le reset ;
+    // ChildrenValid repassé à faux ensuite pour que
+    // la prochaine lecture (après un éventuel retour
+    // dans l'arbre) reconstruise des enfants
+    // cohérents avec les tables vidées au lieu de
+    // rendre les peers orphelins du reset. La
+    // version est réarmée (-1) : le premier
+    // PeerItemUIA suivant réélague et réinscrit à la
+    // demande, identité par (item, occurrence)
+    // inchangée. Aucun handler ne lève vers le
+    // Dispatcher : chaque étape est gardée.
+    internal void LibererPeersItemsAuDechargement()
+    {
+        try { _operationElagage?.Abort(); }
+        catch { /* Tick déjà parti ou terminé : rien à annuler. */ }
+        _operationElagage = null;
+        _elagagePlanifie = false;
+        if (_enfantsMaterialises)
+        {
+            try { ResetChildrenCache(); }
+            catch { /* Au mieux : le vidage ci-dessous casse quand même la chaîne épheméron. */ }
+        }
+        _peersParItem.Clear();
+        _peersItemsNuls.Clear();
+        _peersHorsPlage.Clear();
+        _versionPeersItems = -1;
+        if (_enfantsMaterialises)
+        {
+            try { ProprieteEnfantsValides?.SetValue(this, false); }
+            catch { /* Au mieux : la relecture client reconstruit. */ }
+        }
+    }
+
     internal ComboBoxItemCustomAutomationPeer PeerItemUIA(int index)
     {
         ElaguerPeersItemsSiVersionChangee();
@@ -8424,6 +8515,21 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             return peer;
         }
         var nouveau = new ComboBoxItemCustomAutomationPeer(Controle, this, item, index, occurrence);
+        // Garde détachement (push 144) : hors arbre,
+        // le peer est rendu sans inscription — une
+        // marche UpdateSubtree postée avant le
+        // détachement (InvalidatePeer Background,
+        // sources WPF) reconstruit les enfants du peer
+        // détaché sous auditeurs actifs et réinscrivait
+        // les items présents après le vidage du
+        // Unloaded, restaurant la chaîne épheméron
+        // item -> peer -> contrôle. Le peer rendu
+        // reste détenu par le cache d'enfants natif
+        // (cluster interne, collectable) ou par le
+        // client qui l'a demandé ; l'identité par
+        // (item, occurrence) reprend à la recharge
+        // (enfants marqués invalides au Loaded).
+        if (!Controle.IsLoaded) return nouveau;
         if (peers == null)
         {
             peers = new ComboBoxItemCustomAutomationPeer?[occurrence + 1];

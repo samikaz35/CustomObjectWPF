@@ -2635,6 +2635,7 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
     private bool _reessaiResetFait;
     private bool _purgePlanifiee;
     private bool _purgeEnCours;
+    private DispatcherOperation? _operationPurge;
 
     internal CachePeersParReference(ItemsControl controle, ItemsControlAutomationPeer peerControle)
     {
@@ -2645,6 +2646,7 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
             if (controle.Items is System.Collections.Specialized.INotifyCollectionChanged notifiable)
                 notifiable.CollectionChanged += SurChangementCollection;
             controle.Unloaded += SurDechargement;
+            controle.Loaded += SurChargement;
         }
         catch { /* Abonnement au mieux : les replis d'accès restent. */ }
     }
@@ -2679,8 +2681,31 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
         // faible morte, jamais retrouvée — l'identité du
         // peer d'un item null reste au stockage natif.
         if (item == null) return;
+        // Garde détachement (push 144) : hors arbre,
+        // aucune inscription — une marche UpdateSubtree
+        // postée avant le détachement reconstruit les
+        // enfants du peer détaché sous auditeurs actifs
+        // et réinscrivait les items présents après le
+        // vidage du Unloaded (chaîne épheméron
+        // restaurée). Le peer reste retrouvable par le
+        // stockage natif faible et le cache d'enfants
+        // (cluster interne) ; l'inscription reprend à
+        // la recharge.
+        if (!_controle.IsLoaded) return;
         _table.Remove(item);
         _table.Add(item, peer);
+    }
+
+    // Retour dans l'arbre (push 144) : les enfants
+    // reconstruits hors arbre portent des peers non
+    // inscrits — les marquer invalides force une
+    // reconstruction cohérente avec la table au
+    // premier accès (même patron que le peer
+    // ComboBox).
+    private void SurChargement(object sender, RoutedEventArgs e)
+    {
+        try { ProprieteEnfantsValidesCache?.SetValue(_peerControle, false); }
+        catch { /* Au mieux : la relecture client reconstruit. */ }
     }
 
     // Instantané des peers vivants (neutralisation des
@@ -2737,10 +2762,61 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
     {
         try
         {
-            _resetEnAttente = true;
-            Purger();
+            ViderAuDechargement();
         }
         catch { /* Jamais lever vers le consommateur. */ }
+    }
+
+    // Vidage complet au détachement (push 144, même
+    // cycle épheméron que ComboBoxCustom, FUZZ-03
+    // journal 143) : la valeur de l'épheméron
+    // (ItemAutomationPeer) retient le peer de
+    // contrôle (_itemsControlAutomationPeer, sources
+    // WPF), donc le contrôle — un item raciné par le
+    // consommateur gardait le contrôle retiré
+    // vivant. L'ancien SurDechargement ne purgeait
+    // que les items absents de Items : au Unloaded,
+    // les items sont encore présents (le
+    // détachement ne vide pas Items), rien n'était
+    // retiré et la chaîne item -> valeur -> contrôle
+    // survivait (VIE-01 restait vert parce que ses
+    // items, locaux aux pages, mouraient avec elles
+    // et leurs entrées disparaissaient). Ici : tick
+    // annulé, enfants natifs réinitialisés d'abord
+    // (leur reconstruction réinscrit transitoirement
+    // les items présents), puis table vidée en
+    // entier, stockages natifs évincés pour chaque
+    // clé relevée après le reset, enfants marqués
+    // invalides pour une reconstruction cohérente
+    // au retour dans l'arbre. Les peers se recréent
+    // à la demande (FindOrCreateItemAutomationPeer) ;
+    // un peer détenu par un vrai client reste
+    // fonctionnel par sa résolution propre (il
+    // détient le contrôle lui-même : racine légitime
+    // du client, parité native).
+    private static readonly System.Reflection.PropertyInfo? ProprieteEnfantsValidesCache =
+        typeof(AutomationPeer).GetProperty("ChildrenValid",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    private void ViderAuDechargement()
+    {
+        try { _operationPurge?.Abort(); }
+        catch { /* Tick déjà parti ou terminé : rien à annuler. */ }
+        _operationPurge = null;
+        _purgePlanifiee = false;
+        _resetEnAttente = false;
+        _resetIllisible = false;
+        _reessaiResetFait = false;
+        _retraitsEnAttente.Clear();
+        try { _peerControle.ResetChildrenCache(); } catch { /* Au mieux. */ }
+        var cles = new List<object>();
+        foreach (KeyValuePair<object, ItemAutomationPeer> entree in _table)
+            cles.Add(entree.Key);
+        _table.Clear();
+        foreach (object item in cles)
+            UiaHelper.RetirerItemStockagesNatifs(_peerControle, item);
+        try { ProprieteEnfantsValidesCache?.SetValue(_peerControle, false); }
+        catch { /* Au mieux : la relecture client reconstruit. */ }
     }
 
     // Purge différée d'un tick Background (coalescée) :
@@ -2761,15 +2837,26 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
                 return;
             }
             _purgePlanifiee = true;
-            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            // Capture faible (push 144) : la file du
+            // Dispatcher ne racine plus le cache (donc
+            // le contrôle) jusqu'au tick ; l'opération
+            // est annulée au Unloaded
+            // (ViderAuDechargement).
+            var faible = new WeakReference<CachePeersParReference>(this);
+            _operationPurge = dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
             {
-                _purgePlanifiee = false;
-                Purger();
+                if (faible.TryGetTarget(out CachePeersParReference? cache))
+                {
+                    cache._purgePlanifiee = false;
+                    cache._operationPurge = null;
+                    cache.Purger();
+                }
             }));
         }
         catch
         {
             _purgePlanifiee = false;
+            _operationPurge = null;
             Purger();
         }
     }

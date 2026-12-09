@@ -28,6 +28,7 @@ from pathlib import Path
 RE_REGISTRE = re.compile(r"(\d+) scénario\(s\) au registre")
 RE_VERDICT = re.compile(r"--- ([A-Z][A-Z0-9]*-\d+) : (.+?) \((\d+) ms\)")
 RE_BILAN_SHARD = re.compile(r"=== Bilan \((\d+) scénario\(s\)\)")
+RE_PUSH = re.compile(r"=== Push (\d+) · journal StressTest ===")
 
 
 def statut_normalise(brut: str) -> str:
@@ -91,6 +92,7 @@ def main():
     verdicts = {}          # id -> (statut, duree_ms, shard)
     totaux_registre = set()
     journaux = {}          # shard -> texte
+    pushs = {}             # shard -> numéro de push du marqueur d'en-tête
     ids_par_shard = {}     # shard -> ids du fichier de shard
 
     for fichier_shard in fichiers_shards:
@@ -104,6 +106,13 @@ def main():
             continue
         texte = chemin_journal.read_text(encoding="utf-8-sig", errors="replace")
         journaux[nom] = texte
+
+        m = RE_PUSH.search(texte)
+        if m:
+            pushs[nom] = int(m.group(1))
+        else:
+            erreurs.append(f"{nom} : marqueur de push absent du journal "
+                           f"(en-tête tronqué ou journal d'un code antérieur au marqueur)")
 
         m = RE_REGISTRE.search(texte)
         if m:
@@ -133,6 +142,11 @@ def main():
         for ident in trouves:
             if ident not in ids_attendus:
                 erreurs.append(f"{nom} : verdict hors shard pour {ident}")
+
+    pushs_distincts = sorted(set(pushs.values()))
+    if len(pushs_distincts) > 1:
+        erreurs.append(f"marqueurs de push incohérents entre shards : "
+                       f"{pushs} — shards de pushes différents fusionnés")
 
     if len(totaux_registre) != 1:
         erreurs.append(f"totaux au registre incohérents entre shards : "
@@ -174,6 +188,12 @@ def main():
     sortie = Path(args.sortie)
     with sortie.open("w", encoding="utf-8") as f:
         f.write("=== Journal StressTest fusionné (shards parallèles) ===\n")
+        if len(pushs_distincts) == 1 and len(pushs) == len(fichiers_shards):
+            f.write(f"=== Push {pushs_distincts[0]} · journal StressTest ===\n")
+        elif len(pushs_distincts) > 1:
+            f.write(f"=== Push incohérent entre shards : {pushs} ===\n")
+        else:
+            f.write(f"=== Push non confirmé sur tous les shards : {pushs} ===\n")
         f.write(f"Shards : {len(fichiers_shards)} · "
                 f"Registre : {total_registre} scénario(s) · "
                 f"Verdicts fusionnés : {len(verdicts)}\n")

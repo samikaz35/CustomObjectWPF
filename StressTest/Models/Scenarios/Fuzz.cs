@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Reflection;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Documents;
 using System.Windows.Media;
@@ -2331,9 +2332,89 @@ public sealed class FuzzSequencesListes : ScenarioBase
 
         // Fuite de conteneurs : retirer puis nettoyer le cadre.
         var faibleCombo = new WeakReference(combo);
+        // Piège journal-seul push 144 (FUZZ-03 vivant au
+        // journal 143) : nomme le détenteur si le
+        // ComboBox survit au nettoyage — état des
+        // racines candidates du peer (table épheméron
+        // _peersParItem, tick d'élagage, enfants
+        // natifs, cache de la liste interne) lu par
+        // réflexion avant le retrait (base) et après
+        // nettoyage (verdict), sans toucher aux
+        // assertions. Le peer est tenu en référence
+        // faible : le piège ne racine rien. Aucun
+        // GetChildren (il créerait les entrées
+        // mesurées) : le cache d'enfants natif est lu
+        // par son champ.
+        AutomationPeer? peerComboPiege = null;
+        try { peerComboPiege = FrameworkElementAutomationPeer.FromElement(combo); }
+        catch { /* Piège au mieux. */ }
+        var faiblePeerCombo = peerComboPiege != null
+            ? new WeakReference<AutomationPeer>(peerComboPiege) : null;
+        peerComboPiege = null;
+        void DiagRacinesCombo(string etape)
+        {
+            try
+            {
+                var bf = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                string clients = "?";
+                try { clients = System.Windows.Automation.Provider.AutomationInteropProvider.ClientsAreListening.ToString(); }
+                catch { /* illisible */ }
+                if (faiblePeerCombo == null || !faiblePeerCombo.TryGetTarget(out AutomationPeer? peer))
+                {
+                    ctx.Journal($"PIEGE-144 {etape} : peer ComboBox collecté/absent, combo vivant={faibleCombo.IsAlive}, clientsEcoutent={clients}");
+                    return;
+                }
+                int entrees = -1, slots = -1, nuls = -1, horsPlage = -1, version = int.MinValue;
+                bool elagage = false, materialises = false;
+                string operation = "?";
+                if (peer.GetType().GetField("_peersParItem", bf)?.GetValue(peer) is System.Collections.IEnumerable table)
+                {
+                    entrees = 0; slots = 0;
+                    foreach (object? entree in table)
+                    {
+                        entrees++;
+                        object? valeur = entree?.GetType().GetProperty("Value")?.GetValue(entree);
+                        if (valeur is Array tableau)
+                            foreach (object? slot in tableau) if (slot != null) slots++;
+                    }
+                }
+                if (peer.GetType().GetField("_peersItemsNuls", bf)?.GetValue(peer) is System.Collections.ICollection colNuls) nuls = colNuls.Count;
+                if (peer.GetType().GetField("_peersHorsPlage", bf)?.GetValue(peer) is System.Collections.ICollection colHors) horsPlage = colHors.Count;
+                if (peer.GetType().GetField("_elagagePlanifie", bf)?.GetValue(peer) is bool el) elagage = el;
+                if (peer.GetType().GetField("_enfantsMaterialises", bf)?.GetValue(peer) is bool mat) materialises = mat;
+                if (peer.GetType().GetField("_versionPeersItems", bf)?.GetValue(peer) is int ver) version = ver;
+                object? op = peer.GetType().GetField("_operationElagage", bf)?.GetValue(peer);
+                operation = op == null ? "null" : op.GetType().GetProperty("Status")?.GetValue(op)?.ToString() ?? "?";
+                int enfants = -1;
+                bool enfantsValides = false;
+                if (typeof(AutomationPeer).GetField("_children", bf)?.GetValue(peer) is System.Collections.ICollection colEnfants) enfants = colEnfants.Count;
+                if (typeof(AutomationPeer).GetProperty("ChildrenValid", bf)?.GetValue(peer) is bool cv) enfantsValides = cv;
+                // Cache de la liste interne (seconde chaîne
+                // épheméron possible) : _listBox -> peer
+                // existant par champ, sans création.
+                string cacheListe = "?";
+                try
+                {
+                    object? listeInterne = faibleCombo.Target is ComboBoxCustom c144
+                        ? typeof(ComboBoxCustom).GetField("_listBox", bf)?.GetValue(c144) : null;
+                    object? peerListe = listeInterne != null
+                        ? typeof(UIElement).GetField("_automationPeer", bf)?.GetValue(listeInterne)
+                          ?? typeof(UIElement).GetProperty("AutomationPeer", bf)?.GetValue(listeInterne)
+                        : null;
+                    object? cache = peerListe?.GetType().GetField("_peersParReference", bf)?.GetValue(peerListe);
+                    cacheListe = cache == null ? "absent"
+                        : cache.GetType().GetProperty("Count")?.GetValue(cache)?.ToString() ?? "?";
+                }
+                catch { cacheListe = "illisible"; }
+                ctx.Journal($"PIEGE-144 {etape} : combo vivant={faibleCombo.IsAlive}, peersParItem={entrees} entrées/{slots} peers, nuls={nuls}, horsPlage={horsPlage}, elagagePlanifie={elagage}, operation={operation}, enfantsMaterialises={materialises}, enfantsNatifs={enfants} (valides={enfantsValides}), versionPeers={version}, cacheListeInterne={cacheListe}, clientsEcoutent={clients}");
+            }
+            catch (Exception ex) { ctx.Journal($"PIEGE-144 {etape} : lecture levée {ex.GetType().Name}"); }
+        }
+        DiagRacinesCombo("avant retrait");
         ctx.Zone.Children.Clear();
         combo = null!; liste = null!; auto = null!; search = null!; seg = null!; tags = null!;
         int vivants = await ctx.ForcerNettoyageJusquaStableAsync(() => faibleCombo.IsAlive ? 1 : 0);
+        DiagRacinesCombo("après nettoyage");
         ctx.Verifier(vivants == 0, "FUZZ-03 : ComboBox encore vivant après nettoyage (fuite de conteneur ?)");
 
         FuzzAide.Conclure(ctx, fautes, refus,

@@ -453,22 +453,43 @@ internal static class BornesSecurite
         => double.IsFinite(cote) ? Math.Clamp(cote, 0.0, 10000.0) : 0.0;
 
     /// <summary>
-    /// Égalité gardée pour les boucles de recherche d'index : un
-    /// Equals hôte qui lève (item venu de données) vaut « pas
-    /// égal » au lieu de planter la recherche. La sémantique
-    /// normale (Equals statique, nulls gérés) est inchangée.
+    /// Égalité gardée détectant les levées (push 144,
+    /// UIA-11) : même référence = égal sans appeler
+    /// l'override consommateur (parité Equals statique,
+    /// qui court-circuite aussi la référence — un Equals
+    /// hostile qui lève même sur lui-même ne fausse pas
+    /// l'identité), sinon Equals statique gardé : un
+    /// Equals hôte qui lève vaut « pas égal » et pose
+    /// leve (l'appelant sait qu'un hostile est impliqué).
+    /// Point d'entrée unique des comparaisons d'items
+    /// consommateurs : quand l'override lève, le premier
+    /// cadre librairie sur la pile est BornesSecurite
+    /// (compteur FILET-CACHE « gardé »).
     /// </summary>
-    internal static bool EgalSur(object? a, object? b)
+    internal static bool EgalSurDetecte(object? a, object? b, out bool leve)
     {
+        leve = false;
+        if (ReferenceEquals(a, b)) return true;
         try
         {
             return Equals(a, b);
         }
         catch
         {
+            leve = true;
             return false;
         }
     }
+
+    /// <summary>
+    /// Égalité gardée pour les boucles de recherche d'index : un
+    /// Equals hôte qui lève (item venu de données) vaut « pas
+    /// égal » au lieu de planter la recherche. La sémantique
+    /// normale (Equals statique, nulls gérés) est inchangée.
+    /// Délègue à EgalSurDetecte (une seule implémentation).
+    /// </summary>
+    internal static bool EgalSur(object? a, object? b)
+        => EgalSurDetecte(a, b, out _);
 
     /// <summary>
     /// Purge un cache de chemins quand il atteint le seuil : les
@@ -564,14 +585,12 @@ internal sealed class ListeSure : System.Collections.IList,
     }
 
     // Égalité sûre élément-d'abord (parité List<T>) :
-    // référence d'abord, Equals gardé (throw = faux).
+    // routée par BornesSecurite.EgalSur (push 144,
+    // UIA-11) — référence d'abord, Equals statique
+    // élément-d'abord gardé (throw = faux) : dispatch
+    // et résultats identiques à l'ancien appel direct.
     private static bool EgalElement(object? element, object? cherche)
-    {
-        if (ReferenceEquals(element, cherche)) return true;
-        if (element == null || cherche == null) return false;
-        try { return element.Equals(cherche); }
-        catch { return false; }
-    }
+        => BornesSecurite.EgalSur(element, cherche);
 
     public int IndexOf(object? value)
     {
@@ -1022,9 +1041,14 @@ internal static class SelectionSelectorGarde
             try { return description.NamesMatch(a!, b!); }
             catch
             {
-                if (a == null || b == null) return a == null && b == null;
-                try { return a.Equals(b); }
-                catch { return ReferenceEquals(a, b); }
+                // Repli routé par BornesSecurite (push 144) :
+                // même référence = égal (l'ancien repli
+                // ReferenceEquals après levée donnait aussi
+                // vrai, y compris Equals levant sur
+                // lui-même), un seul null ou levée sur
+                // références distinctes = faux, sinon
+                // a.Equals(b) élément-d'abord.
+                return BornesSecurite.EgalSur(a, b);
             }
         }
 
@@ -1145,8 +1169,11 @@ internal static class SelectionSelectorGarde
             {
                 object? candidat = GetItemAt(i);
                 if (candidat == null) continue;
-                try { if (candidat.Equals(item)) return i; }
-                catch { /* Equals hostile : pas égal, on continue. */ }
+                // Routé par BornesSecurite (push 144) :
+                // Equals statique candidat-d'abord gardé
+                // (throw = pas égal) — même dispatch que
+                // l'ancien candidat.Equals(item) direct.
+                if (BornesSecurite.EgalSur(candidat, item)) return i;
             }
             return -1;
         }
@@ -1810,12 +1837,18 @@ internal static class SelectionSelectorGarde
         return -1;
     }
 
+    // Délègue à BornesSecurite.EgalSurDetecte (push 144,
+    // UIA-11) : même contrat (référence d'abord, Equals
+    // statique gardé, leve posé sur levée) — le premier
+    // cadre librairie sur la pile d'un Equals hostile
+    // devient BornesSecurite, reconnu « gardé ». Pas de
+    // court-circuit TypeHostileSelection : un hostile
+    // sélectif par valeur peut lever contre la
+    // sentinelle de sonde mais rendre vrai sur une
+    // paire égale distincte — court-circuiter
+    // changerait le verdict et leve.
     private static bool EgalDetecte(object? a, object? b, out bool leve)
-    {
-        leve = false;
-        try { return Equals(a, b); }
-        catch { leve = true; return false; }
-    }
+        => BornesSecurite.EgalSurDetecte(a, b, out leve);
 
     private static int IndexEgal(Selector s, object? item, out bool leve)
     {

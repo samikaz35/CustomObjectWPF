@@ -30,7 +30,7 @@ public sealed class JournalService
     /// </summary>
     public string? ScenarioEnCours { get; set; }
 
-    /// <summary>Texte complet du journal (miroir écran, sans l'en-tête fichier).</summary>
+    /// <summary>Texte complet du journal (miroir écran ; commence par le marqueur de push, sans les lignes d'en-tête fichier).</summary>
     public string TexteComplet
     {
         get { lock (_verrou) return _texte.ToString(); }
@@ -50,6 +50,10 @@ public sealed class JournalService
     /// </summary>
     public string? Initialiser(string? cheminDemande)
     {
+        // Marqueur de push aussi dans le miroir écran : si aucun
+        // fichier incrémental ne peut être créé, l'écriture de
+        // repli (TexteComplet) commence quand même par le marqueur.
+        lock (_verrou) { if (_texte.Length == 0) _texte.AppendLine(MarqueurPush.Ligne); }
         var candidats = new List<string?>();
         if (!string.IsNullOrWhiteSpace(cheminDemande))
             candidats.Add(cheminDemande);
@@ -61,6 +65,11 @@ public sealed class JournalService
             string? chemin = EssayerOuvrir(candidat);
             if (chemin != null)
             {
+                // Marqueur de push en première ligne du fichier :
+                // le journal dit directement de quel push il vient
+                // (constante unique MarqueurPush.PushCourant,
+                // incrémentée à chaque push).
+                Ecrire(MarqueurPush.Ligne);
                 Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] Journal fichier : {chemin}");
                 Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] Chaque ligne est écrite immédiatement : ce fichier survit aux plantages du harnais.");
                 return chemin;

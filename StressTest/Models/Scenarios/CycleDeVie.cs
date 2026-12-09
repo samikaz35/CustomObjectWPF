@@ -383,6 +383,82 @@ public sealed class VieNavigation50 : ScenarioBase
                         ctx, "PIEGE-VIE01", vivantes,
                         () => FabriqueStress.CompterVivantes(references),
                         JournaliserDiagnostic);
+                    // Piège discriminant push 144 (journal-
+                    // seul) : nomme le détenteur si les pages
+                    // survivent — état des caches de peers
+                    // épheméron des ComboBox/ListBox
+                    // survivants (comptes de tables, ticks
+                    // planifiés, enfants matérialisés) et
+                    // racinage des items (chaînes internées =
+                    // racinées par le runtime). Lecture par
+                    // réflexion du peer existant seulement
+                    // (champ UIElement, aucune création,
+                    // aucun GetChildren).
+                    try
+                    {
+                        var bf144 = System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance;
+                        object? PeerExistant144(FrameworkElement el)
+                        {
+                            try
+                            {
+                                return typeof(UIElement).GetField("_automationPeer", bf144)?.GetValue(el)
+                                    ?? typeof(UIElement).GetField("_peer", bf144)?.GetValue(el);
+                            }
+                            catch { return null; }
+                        }
+                        int CompteTable144(object? table)
+                        {
+                            if (table is not System.Collections.IEnumerable enumerable) return -1;
+                            int n = 0;
+                            foreach (object? _ in enumerable) n++;
+                            return n;
+                        }
+                        int combos144 = 0, listes144 = 0, combosTable144 = 0, listesTable144 = 0, ticks144 = 0, itemsInternes144 = 0, details144 = 0;
+                        foreach (WeakReference<FrameworkElement> r144 in references)
+                        {
+                            if (!r144.TryGetTarget(out FrameworkElement? cible144)) continue;
+                            if (cible144 is ComboBoxCustom combo144)
+                            {
+                                combos144++;
+                                object? peer144 = PeerExistant144(combo144);
+                                int entrees144 = peer144 != null
+                                    ? CompteTable144(peer144.GetType().GetField("_peersParItem", bf144)?.GetValue(peer144)) : -1;
+                                bool tick144 = peer144?.GetType().GetField("_elagagePlanifie", bf144)?.GetValue(peer144) is true;
+                                bool mat144 = peer144?.GetType().GetField("_enfantsMaterialises", bf144)?.GetValue(peer144) is true;
+                                if (entrees144 > 0) combosTable144++;
+                                if (tick144) ticks144++;
+                                if (combo144.ItemsSource is System.Collections.IEnumerable src144)
+                                    foreach (object? it144 in src144)
+                                        if (it144 is string s144 && string.IsInterned(s144) != null) itemsInternes144++;
+                                if (details144 < 3)
+                                {
+                                    details144++;
+                                    ctx.Journal($"PIEGE-144 VIE-01 ComboBox survivant : peer={(peer144 != null)}, peersParItem={entrees144}, elagagePlanifie={tick144}, enfantsMaterialises={mat144}, IsLoaded={combo144.IsLoaded}");
+                                }
+                            }
+                            else if (cible144 is ListBoxCustom liste144)
+                            {
+                                listes144++;
+                                object? peer144 = PeerExistant144(liste144);
+                                object? cache144 = peer144?.GetType().GetField("_peersParReference", bf144)?.GetValue(peer144);
+                                int entrees144 = cache144 != null
+                                    ? CompteTable144(cache144.GetType().GetField("_table", bf144)?.GetValue(cache144)) : -1;
+                                bool tick144 = cache144?.GetType().GetField("_purgePlanifiee", bf144)?.GetValue(cache144) is true;
+                                if (entrees144 > 0) listesTable144++;
+                                if (tick144) ticks144++;
+                                if (liste144.ItemsSource is System.Collections.IEnumerable src144)
+                                    foreach (object? it144 in src144)
+                                        if (it144 is string s144 && string.IsInterned(s144) != null) itemsInternes144++;
+                                if (details144 < 6)
+                                {
+                                    details144++;
+                                    ctx.Journal($"PIEGE-144 VIE-01 ListBox survivant : peer={(peer144 != null)}, cachePeers={entrees144}, purgePlanifiee={tick144}, IsLoaded={liste144.IsLoaded}");
+                                }
+                            }
+                        }
+                        ctx.Journal($"PIEGE-144 VIE-01 bilan : ComboBox survivants={combos144} (table>0 : {combosTable144}), ListBox survivants={listes144} (table>0 : {listesTable144}), ticks planifiés={ticks144}, items internés racinés={itemsInternes144}");
+                    }
+                    catch (Exception ex144) { ctx.Journal($"PIEGE-144 VIE-01 : lecture levée {ex144.GetType().Name}"); }
                     ctx.Journal($"PIEGE-VIE01 fin rondes extra : compte piège {comptePiegeVie01} ; compte verdict pré-piège conservé = {vivantes} (bissection et assertions inchangées)");
                     chronoPiegeVie01.Stop();
                     ctx.ExclureTempsJournalSeul(chronoPiegeVie01.ElapsedMilliseconds, "VIE-PIEGE VIE-01 rondes extra après plateau + auditeurs UIA");

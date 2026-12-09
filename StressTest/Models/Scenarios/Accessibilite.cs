@@ -3668,8 +3668,32 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             "Cache ComboBox : Select de l'égal distinct ne sélectionne pas son index");
         ctx.Verifier(ReferenceEquals(comboCache.SelectedItem, doublonEgalCombo),
             "Cache ComboBox : SelectedItem n'est pas l'instance égale distincte sélectionnée");
-        int[] runtimeOcc1Avant = ((IRawElementProviderSimple)peerOcc1).GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
-            ?? throw new AnomalieException("Cache ComboBox : RuntimeId occurrence 1 illisible avant churn");
+        // RuntimeId par le fournisseur connecté (même
+        // chemin que le filet identité du push 141) : un
+        // AutomationPeer n'implémente pas
+        // IRawElementProviderSimple — le cast direct
+        // levait InvalidCastException (run local Samuel
+        // 143, 2026-12-09). Lecture quand l'occurrence 1
+        // est la sélection : GetSelection rend son
+        // fournisseur connecté.
+        int[] RuntimeOcc1Selectionne()
+        {
+            var selectionCombo = UiaAide.MotifClient<ISelectionProvider>(
+                peerCacheCombo, PatternInterface.Selection, "Cache ComboBox sélection");
+            IRawElementProviderSimple[] choisisCombo = selectionCombo.GetSelection();
+            if (choisisCombo.Length != 1)
+                throw new AnomalieException($"Cache ComboBox : GetSelection rend {choisisCombo.Length} fournisseur(s), 1 attendu");
+            string nomChoisiCombo = choisisCombo[0].GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string ?? string.Empty;
+            if (nomChoisiCombo != doublonRefCombo)
+                throw new AnomalieException($"Cache ComboBox : GetSelection désigne « {nomChoisiCombo} », pas l'occurrence suivie");
+            return choisisCombo[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+                ?? throw new AnomalieException("Cache ComboBox : RuntimeId occurrence 1 illisible");
+        }
+        selectionOcc1.Select();
+        await ctx.PomperAsync();
+        int[] runtimeOcc1Avant = RuntimeOcc1Selectionne();
+        selectionEgal.Select();
+        await ctx.PomperAsync();
         WeakReference<object>? faibleTemoinCombo = null;
         for (int lotCombo = 0; lotCombo < 3; lotCombo++)
         {
@@ -3718,8 +3742,15 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         AutomationPeer peerOcc1Apres = PeerComboDe(9);
         ctx.Verifier(ReferenceEquals(peerOcc1, peerOcc1Apres),
             "Cache ComboBox : identité du peer d'occurrence 1 rompue à travers le churn");
-        int[] runtimeOcc1Apres = ((IRawElementProviderSimple)peerOcc1Apres).GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
-            ?? throw new AnomalieException("Cache ComboBox : RuntimeId occurrence 1 illisible après churn");
+        var selectionOcc1Apres = UiaAide.MotifClient<ISelectionItemProvider>(
+            peerOcc1Apres, PatternInterface.SelectionItem, "Cache ComboBox occurrence 1 après churn");
+        selectionOcc1Apres.Select();
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(9, comboCache.SelectedIndex,
+            "Cache ComboBox : re-sélection de l'occurrence 1 après churn ne sélectionne pas le 2e doublon");
+        int[] runtimeOcc1Apres = RuntimeOcc1Selectionne();
+        selectionEgal.Select();
+        await ctx.PomperAsync();
         ctx.Verifier(runtimeOcc1Avant.SequenceEqual(runtimeOcc1Apres),
             "Cache ComboBox : RuntimeId du peer d'occurrence 1 changé à travers le churn");
         ctx.VerifierEgal(10, comboCache.SelectedIndex,
