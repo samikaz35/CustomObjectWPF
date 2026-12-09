@@ -2444,6 +2444,7 @@ public class RichTextBoxCustom : Control
         if (MarkdownPreview) RendreApercu();
         if (texteChange) LeverTextChanged();
         else if (documentRemplace) LeverTextChanged(texteChange: false);
+        if (_innerBox != null) PiegeMax04Noter(_innerBox, "finCallbackDocument");
     }
 
     // Clone borné d'un FlowDocument déjà hébergé (audit
@@ -4250,6 +4251,32 @@ public class RichTextBoxCustom : Control
         public ScrollBarVisibility Valeur => ScrollBarVisibility.Visible;
     }
 
+    // Piège MAX-04 it.4 (journal seul, nuit 2026-12-08) :
+    // journaux 94-96 identiques (barre Auto dès la pose
+    // synchrone du Document) ; le piège it.3 a réfuté la
+    // restauration par déclencheur (layouts = 0, pompe =
+    // faux) sans discriminer « pose jamais effective » et
+    // « pose écrasée synchroniquement ». État de la pose
+    // consigné ici, relu par le scénario (réflexion) :
+    // gardes franchies, état après SetBinding, après
+    // SetCurrentValue, en fin de callback Document.
+    // Aucun comportement changé : écritures de chaînes
+    // seulement, à retirer à la fermeture de MAX-04.
+    internal static string PiegeMax04EtatPose = "";
+
+    private static void PiegeMax04Noter(Controls.RichTextBox boite, string etape)
+    {
+        var source = DependencyPropertyHelper.GetValueSource(boite,
+            ScrollViewer.VerticalScrollBarVisibilityProperty);
+        var expression = BindingOperations.GetBindingExpression(boite,
+            ScrollViewer.VerticalScrollBarVisibilityProperty);
+        PiegeMax04EtatPose +=
+            $" [{etape}: hash={boite.GetHashCode()} effectif={boite.VerticalScrollBarVisibility}" +
+            $" local={boite.ReadLocalValue(ScrollViewer.VerticalScrollBarVisibilityProperty)}" +
+            $" source={source.BaseValueSource}/expr={source.IsExpression}" +
+            $" liaison={(expression == null ? "aucune" : expression.Status.ToString())}]";
+    }
+
     // Fenêtre de pose synchrone (MAX-04 it.3, nuit
     // 2026-12-08) : profondeur > 0 pendant toute séquence
     // synchrone qui pose un transitoire puis pose le
@@ -4281,6 +4308,8 @@ public class RichTextBoxCustom : Control
     private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite,
         FlowDocument? documentEntrant = null, string? texteEntrant = null)
     {
+        PiegeMax04EtatPose = "";
+        PiegeMax04Noter(boite, "entree");
         if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Auto) return;
         // Régime établi (mandat lents 2026-12-05, TXT-02/03) :
         // si la barre calculée est déjà visible, la largeur
@@ -4292,6 +4321,7 @@ public class RichTextBoxCustom : Control
         ScrollViewer? scroll = ReferenceEquals(boite, _previewBox)
             ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
             : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
+        PiegeMax04EtatPose += $" [computed={scroll?.ComputedVerticalScrollBarVisibility}]";
         if (scroll?.ComputedVerticalScrollBarVisibility == Visibility.Visible) return;
         // Document tenant sans défilement (résiduels
         // 2026-12-06) : le transitoire Visible fait payer
@@ -4323,7 +4353,9 @@ public class RichTextBoxCustom : Control
         // estimé tenant mais défilant paie le double
         // formatage d'origine (~0,75 s au seuil), jamais
         // pire que sans le mécanisme.
-        if (DocumentTientSansDefilement(boite, scroll, documentEntrant, texteEntrant)) return;
+        bool tientSansDefilement = DocumentTientSansDefilement(boite, scroll, documentEntrant, texteEntrant);
+        PiegeMax04EtatPose += $" [tient={tientSansDefilement}]";
+        if (tientSansDefilement) return;
         // Restauration non aveugle, sans le piège ReadLocalValue
         // (MAX-04, run 0f2d321) : l'ancienne garde lisait
         // ReadLocalValue == Visible pour détecter un Visible
@@ -4377,6 +4409,7 @@ public class RichTextBoxCustom : Control
             {
                 boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
                     ScrollBarVisibility.Visible);
+                PiegeMax04Noter(boite, "apresSetCurrentValueLiaisonConsommateur");
             }
             else
             {
@@ -4388,8 +4421,10 @@ public class RichTextBoxCustom : Control
                 };
                 BindingOperations.SetBinding(boite,
                     ScrollViewer.VerticalScrollBarVisibilityProperty, liaisonSentinelle);
+                PiegeMax04Noter(boite, "apresSetBinding");
                 boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
                     ScrollBarVisibility.Visible);
+                PiegeMax04Noter(boite, "apresSetCurrentValue");
             }
         }
         finally { poseParNous = false; }
@@ -4397,6 +4432,7 @@ public class RichTextBoxCustom : Control
         EventHandler? surLayout = null;
         void RestaurerBarre()
         {
+            PiegeMax04EtatPose += $" [restaurerAppele fenetre={_fenetrePoseProfondeur}]";
             if (restaurationFaite) return;
             restaurationFaite = true;
             if (surLayout != null) boite.LayoutUpdated -= surLayout;

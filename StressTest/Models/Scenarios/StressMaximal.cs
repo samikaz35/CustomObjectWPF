@@ -683,12 +683,21 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         bool pompeFenetreDoc = false;
         EventHandler compteurLayoutsDoc = (_, _) => layoutsFenetreDoc++;
         interneDoc!.LayoutUpdated += compteurLayoutsDoc;
+        // Piège MAX-04 it.4 (journal seul) : le piège it.3 a
+        // réfuté la restauration par déclencheur sans
+        // discriminer pose inefficace et pose écrasée —
+        // chaque changement effectif de la barre est
+        // journalisé avec sa pile, et l'état consigné par
+        // la librairie à la pose est relu.
+        ctx.Journal($"PIEGE2-MAX04 Document avant pose : {TxtAide.EtatBarrePiege(interneDoc!)}");
+        Action desabonnerPiegeDoc = TxtAide.AbonnerPiegeBarre(interneDoc!, ctx.Journal);
         _ = rtbDoc.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
             () => pompeFenetreDoc = true);
         long poseDoc = await ctx.ChronometrerAsync("Pose Document gros (3000 paragraphes) + layout", async () =>
         {
             rtbDoc.Document = docGros;
             ctx.Journal($"PIEGE-MAX04 Document fenêtre : layouts = {layoutsFenetreDoc}, pompe = {pompeFenetreDoc}, barre = {interneDoc!.VerticalScrollBarVisibility}");
+            ctx.Journal($"PIEGE2-MAX04 Document lecture : {TxtAide.EtatBarrePiege(interneDoc!)} librairie={TxtAide.LirePiegeLibrairieMax04()}");
             ctx.VerifierEgal(ScrollBarVisibility.Visible, interneDoc!.VerticalScrollBarVisibility,
                 "MAX-04 Document : barre non préparée (Visible) dès la pose du gros Document");
             await ctx.PomperAsync();
@@ -699,6 +708,7 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc!.VerticalScrollBarVisibility,
             "MAX-04 Document : barre non restaurée en Auto après le layout");
         interneDoc.LayoutUpdated -= compteurLayoutsDoc;
+        desabonnerPiegeDoc();
         // Premier affichage (Document posé avant l'ajout à
         // l'arbre, comme en XAML) : OnApplyTemplate prépare
         // avant la pose interne — ApplyTemplate rend la
@@ -722,6 +732,7 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         Controls.RichTextBox? interneDoc2 = TxtAide.BoiteInterne(rtbDoc2);
         ctx.Verifier(interneDoc2 != null, "MAX-04 premier affichage : boîte interne introuvable");
         ctx.Journal($"PIEGE-MAX04 premier affichage fenêtre : layouts = {layoutsFenetreAffichage}, pompe = {pompeFenetreAffichage}, barre = {interneDoc2!.VerticalScrollBarVisibility}");
+        ctx.Journal($"PIEGE2-MAX04 premier affichage lecture : {TxtAide.EtatBarrePiege(interneDoc2!)} librairie={TxtAide.LirePiegeLibrairieMax04()}");
         ctx.VerifierEgal(ScrollBarVisibility.Visible, interneDoc2!.VerticalScrollBarVisibility,
             "MAX-04 premier affichage : barre non préparée à l'application du template");
         await ctx.PomperAsync();

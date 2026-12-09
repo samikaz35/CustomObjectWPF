@@ -1,4 +1,5 @@
 using System.ComponentModel;
+using System.Diagnostics;
 using System.Reflection;
 using System.Text;
 using System.Windows;
@@ -80,6 +81,47 @@ internal static class TxtAide
     }
 
     public static RichTextBox? BoiteInterne(RichTextBoxCustom rtb) => Champ<RichTextBox>(rtb, "_innerBox");
+
+    // Piège MAX-04 it.4 (journal seul) : état complet de la
+    // barre d'une boîte (identité, effectif, locale, source
+    // de valeur, statut de liaison) et abonnement journalisant
+    // chaque changement effectif avec pile courte — discrimine
+    // « pose jamais effective » (aucun changement) de « pose
+    // écrasée » (changement puis retour, pile de l'écraseur).
+    public static string EtatBarrePiege(RichTextBox boite)
+    {
+        var source = DependencyPropertyHelper.GetValueSource(boite,
+            ScrollViewer.VerticalScrollBarVisibilityProperty);
+        var expression = BindingOperations.GetBindingExpression(boite,
+            ScrollViewer.VerticalScrollBarVisibilityProperty);
+        return $"hash={boite.GetHashCode()} effectif={boite.VerticalScrollBarVisibility}" +
+            $" local={boite.ReadLocalValue(ScrollViewer.VerticalScrollBarVisibilityProperty)}" +
+            $" source={source.BaseValueSource}/expr={source.IsExpression}" +
+            $" liaison={(expression == null ? "aucune" : expression.Status.ToString())}";
+    }
+
+    public static Action AbonnerPiegeBarre(RichTextBox boite, Action<string> journal)
+    {
+        DependencyPropertyDescriptor? descripteur = DependencyPropertyDescriptor.FromProperty(
+            ScrollViewer.VerticalScrollBarVisibilityProperty, boite.GetType());
+        EventHandler gestionnaire = (_, _) =>
+        {
+            var pile = new StackTrace(1, false);
+            var cadres = new List<string>();
+            for (int i = 0; i < pile.FrameCount && cadres.Count < 12; i++)
+            {
+                string? nom = pile.GetFrame(i)?.GetMethod()?.Name;
+                if (nom != null) cadres.Add(nom);
+            }
+            journal($"PIEGE2-MAX04 changement barre : {EtatBarrePiege(boite)} pile=[{string.Join(" <- ", cadres)}]");
+        };
+        descripteur?.AddValueChanged(boite, gestionnaire);
+        return () => descripteur?.RemoveValueChanged(boite, gestionnaire);
+    }
+
+    public static string LirePiegeLibrairieMax04()
+        => typeof(RichTextBoxCustom).GetField("PiegeMax04EtatPose",
+               BindingFlags.NonPublic | BindingFlags.Static)?.GetValue(null) as string ?? "(champ absent)";
     public static RichTextBox? BoiteApercu(RichTextBoxCustom rtb) => Champ<RichTextBox>(rtb, "_previewBox");
     public static TextBox? EditeurBloc(RichTextBoxCustom rtb) => Champ<TextBox>(rtb, "_editeurBloc");
 
