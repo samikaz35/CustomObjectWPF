@@ -35,6 +35,21 @@ public sealed class ScenarioRunner
     private int _exceptionsScenario;
     private Exception? _premiereExceptionScenario;
 
+    // Attribution parité native UIA-11 (décision Samuel
+    // 2026-12-09 13:59, option A) : compteur séparé des
+    // exceptions Dispatcher attribuées au peer natif
+    // témoin par AttributionPariteNative — comptées et
+    // journalisées, jamais au filet, jamais Crash.
+    // _derniereAttributionPariteNative route les
+    // répétitions coalescées : App ne coalesce que des
+    // signatures identiques CONSÉCUTIVES (type|message|
+    // scénario), et pose la signature juste avant
+    // d'appeler MarquerScenarioCourantCrash — la
+    // répétition qui suit appartient donc à la dernière
+    // attribution posée ici, et à elle seule.
+    private int _pariteNativeScenario;
+    private bool _derniereAttributionPariteNative;
+
     private static readonly HashSet<string> ScenariosHostiles = new()
     {
         "DEM-03", "DRG-01", "FUZZ-01", "FUZZ-02", "FUZZ-03", "FUZZ-04", "FUZZ-05",
@@ -164,6 +179,8 @@ public sealed class ScenarioRunner
         _scenarioEnCours = s;
         _exceptionsScenario = 0;
         _premiereExceptionScenario = null;
+        _pariteNativeScenario = 0;
+        _derniereAttributionPariteNative = false;
         _journal.ScenarioEnCours = $"{s.Id} — {s.Titre}";
         s.Statut = StatutScenario.EnCours;
         s.Detail = "";
@@ -371,6 +388,13 @@ public sealed class ScenarioRunner
             }
         }
 
+        // Comptes UIA-11 séparés (option A) : la parité
+        // native du témoin et le filet librairie se
+        // lisent côte à côte — le verdict ci-dessus ne
+        // dépend que du filet, inchangé.
+        if (s.Id == "UIA-11")
+            _journal.Journaliser($"    UIA-11 : parité native : {_pariteNativeScenario} · filet librairie : {_exceptionsScenario}");
+
         long memoireApres = ctx.Memoire();
         _journal.Journaliser($"    Mémoire GC : {memoireAvant / 1024} Kio → {memoireApres / 1024} Kio (Δ {(memoireApres - memoireAvant) / 1024} Kio)");
         s.Detail = detail;
@@ -384,11 +408,24 @@ public sealed class ScenarioRunner
     /// <summary>
     /// Appelé par le filet Dispatcher de App : le scénario en cours est
     /// marqué Crash (le crash est le constat) ; l'exécution continue
-    /// pour recueillir les autres problèmes du run.
+    /// pour recueillir les autres problèmes du run. Exception
+    /// UIA-11 seulement : une pile attribuée « parité native »
+    /// (peer natif témoin, voir AttributionPariteNative) est
+    /// comptée à part et journalisée nommément, sans Crash ni
+    /// filet — la pile complète reste journalisée par App.
     /// </summary>
     public void MarquerScenarioCourantCrash(Exception ex)
     {
         if (_scenarioEnCours == null) return;
+        if (_scenarioEnCours.Id == "UIA-11"
+            && AttributionPariteNative.EstPariteNativeUIA11(AttributionPariteNative.FramesDe(ex)))
+        {
+            _pariteNativeScenario++;
+            _derniereAttributionPariteNative = true;
+            _journal.Journaliser($"    UIA-11 : parité native (peer natif témoin, 0 frame librairie) — {ex.GetType().FullName} : {ex.Message}");
+            return;
+        }
+        _derniereAttributionPariteNative = false;
         _exceptionsScenario++;
         _premiereExceptionScenario ??= ex;
         _scenarioEnCours.Statut = StatutScenario.Crash;
@@ -404,7 +441,12 @@ public sealed class ScenarioRunner
     public void NotifierExceptionDispatcherRepetee()
     {
         if (_scenarioEnCours == null) return;
-        _exceptionsScenario++;
+        // Même signature que la dernière exception
+        // attribuée (coalescence consécutive de App) :
+        // la répétition va au compteur de cette
+        // attribution, parité native ou filet.
+        if (_derniereAttributionPariteNative) _pariteNativeScenario++;
+        else _exceptionsScenario++;
     }
 
     /// <summary>

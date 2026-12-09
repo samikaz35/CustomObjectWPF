@@ -25,6 +25,57 @@ namespace StressTest.Models.Scenarios;
 // =====================================================================
 
 // ---------------------------------------------------------------------
+// Piège journal-seul VIE (2026-12-09) — rondes cadre extra après plateau
+//
+// Lecture seulement : après un nettoyage cadre terminé en plateau avec
+// compte > 0 (règle « plateau 2 rondes » de
+// ForcerNettoyageJusquaStableAsync, ScenarioBase.cs), exécute jusqu'à
+// 3 rondes supplémentaires via la primitive publique
+// ForcerNettoyageCadreAsync et journalise chaque ronde (compte après
+// ronde + survivants nommés par le scénario appelant). Arrêt anticipé
+// si compte = 0. Le compte verdict (pré-piège) n'est jamais modifié
+// par ce helper : le retour est une lecture journal-seul, il
+// n'alimente ni bissection ni assertion — chaque appelant conserve
+// son compte pré-piège pour toutes ses décisions existantes.
+//
+// Seuils pré-enregistrés (écrits ici et journalisés au début du
+// piège) : libération (compte 0) à une ronde extra 1..3 =
+// expiration cadre bornée, règle d'arrêt « plateau 2 rondes »
+// prématurée prouvée ; compte > 0 inchangé après 3 rondes extra =
+// rétention réelle à investiguer côté librairie ; compte en baisse
+// sans 0 = expiration lente, indéterminé (rondes supplémentaires
+// requises).
+// ---------------------------------------------------------------------
+internal static class PiegeVieJournalSeul
+{
+    public static async Task<int> RondesExtraAsync(
+        ContexteScenario ctx, string etiquette, int comptePrePiege,
+        Func<int> compter, Action nommerSurvivants)
+    {
+        ctx.Journal($"{etiquette} seuils pré-enregistrés : libération (compte 0) à une ronde extra 1..3 = expiration cadre bornée, règle d'arrêt « plateau 2 rondes » prématurée prouvée ; compte > 0 inchangé après 3 rondes extra = rétention réelle à investiguer côté librairie ; compte en baisse sans 0 = expiration lente, indéterminé (rondes supplémentaires requises).");
+        ctx.Journal($"{etiquette} début : compte pré-piège (verdict, inchangé par le piège) = {comptePrePiege} ; jusqu'à 3 rondes extra via ForcerNettoyageCadreAsync.");
+        int compte = comptePrePiege;
+        int rondeLiberation = 0;
+        for (int ronde = 1; ronde <= 3 && compte > 0; ronde++)
+        {
+            await ctx.ForcerNettoyageCadreAsync();
+            ctx.MemoireApresCollecte();
+            compte = compter();
+            ctx.Journal($"{etiquette} ronde extra {ronde}/3 : {compte} encore vivant(s) (pré-piège {comptePrePiege})");
+            if (compte > 0) nommerSurvivants();
+            if (compte == 0) rondeLiberation = ronde;
+        }
+        if (compte == 0)
+            ctx.Journal($"{etiquette} lecture : libération à la ronde extra {rondeLiberation} — expiration cadre bornée, règle d'arrêt « plateau 2 rondes » prématurée prouvée.");
+        else if (compte < comptePrePiege)
+            ctx.Journal($"{etiquette} lecture : compte en baisse ({comptePrePiege} → {compte}) sans 0 après 3 rondes extra — expiration lente, indéterminé (rondes supplémentaires requises).");
+        else
+            ctx.Journal($"{etiquette} lecture : compte > 0 inchangé ({compte}) après 3 rondes extra — rétention réelle à investiguer côté librairie.");
+        return compte;
+    }
+}
+
+// ---------------------------------------------------------------------
 // VIE-01 — Navigation aller/retour ×50
 // ---------------------------------------------------------------------
 public sealed class VieNavigation50 : ScenarioBase
@@ -270,6 +321,39 @@ public sealed class VieNavigation50 : ScenarioBase
                     ctx.Journal($"Après nettoyage cadre jusqu'à stabilité : {vivantes} instance(s) encore vivante(s)");
                     if (vivantes > 0) JournaliserDiagnostic();
                 }
+                // Piège journal-seul VIE-01 (2026-12-09) :
+                // après le plateau du nettoyage principal
+                // (33/1650 en local), rondes cadre extra +
+                // état auditeurs UIA. Lecture seulement :
+                // « vivantes » (compte verdict pré-piège)
+                // n'est pas touchée — la bissection ci-dessous
+                // reste conditionnée à ce compte comme
+                // aujourd'hui, même si le piège libère les
+                // pages avant elle. Temps du piège mesuré au
+                // Stopwatch brut et exclu de la durée jugée
+                // (patron ExclureTempsJournalSeul, aucun
+                // Chronometrer dans le bloc exclu). Lectures
+                // auditeurs neutres (patron
+                // Performance.cs:428-430) : ListenerExists +
+                // peer déjà présent sur la fenêtre hôte,
+                // aucun GetChildren (non neutre).
+                if (vivantes > 0)
+                {
+                    var chronoPiegeVie01 = System.Diagnostics.Stopwatch.StartNew();
+                    bool auditeurStructurePiege = AutomationPeer.ListenerExists(AutomationEvents.StructureChanged);
+                    bool auditeurProprietePiege = AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged);
+                    Window? fenetreHotePiege = Window.GetWindow(ctx.Zone);
+                    bool peerFenetreHotePiege = fenetreHotePiege != null
+                        && FrameworkElementAutomationPeer.FromElement(fenetreHotePiege) != null;
+                    ctx.Journal($"PIEGE-VIE01 auditeurs UIA : auditeurStructure={auditeurStructurePiege}, auditeurPropriete={auditeurProprietePiege}, peerFenetreHote={peerFenetreHotePiege} (lectures neutres, aucun GetChildren)");
+                    int comptePiegeVie01 = await PiegeVieJournalSeul.RondesExtraAsync(
+                        ctx, "PIEGE-VIE01", vivantes,
+                        () => FabriqueStress.CompterVivantes(references),
+                        JournaliserDiagnostic);
+                    ctx.Journal($"PIEGE-VIE01 fin rondes extra : compte piège {comptePiegeVie01} ; compte verdict pré-piège conservé = {vivantes} (bissection et assertions inchangées)");
+                    chronoPiegeVie01.Stop();
+                    ctx.ExclureTempsJournalSeul(chronoPiegeVie01.ElapsedMilliseconds, "VIE-PIEGE VIE-01 rondes extra après plateau + auditeurs UIA");
+                }
             }
 
             // Bissection (triage round 5, VIE-01 ANOMALIE
@@ -314,6 +398,13 @@ public sealed class VieNavigation50 : ScenarioBase
             // La variante qui retient désigne la racine au
             // prochain run ; le verdict reste porté par le
             // comptage principal ci-dessus.
+            // Lecture journal-seul (2026-12-09) : durée
+            // totale de la bissection existante, journalisée
+            // après le bloc ci-dessous. Aucune exclusion :
+            // ce temps reste inclus dans la durée jugée
+            // (l'exclusion serait le correctif de mesure,
+            // hors de ce patch).
+            var chronoBissectionVie01 = System.Diagnostics.Stopwatch.StartNew();
             string resumeBissection = "";
             bool pariteProuvee = false;
             if (vivantes > 0)
@@ -488,6 +579,67 @@ public sealed class VieNavigation50 : ScenarioBase
                 // native documentée acceptée).
                 pariteProuvee = retentrices.Count == 0
                     && PagesNatives("mixtes sans thème") <= maxNatives;
+            }
+            if (vivantes > 0)
+            {
+                chronoBissectionVie01.Stop();
+                ctx.Journal($"PIEGE-VIE01 durée bissection existante : {chronoBissectionVie01.ElapsedMilliseconds} ms, incluse dans la durée jugée (lecture journal-seul)");
+            }
+            // Variantes journal-seul VIE-01 (2026-12-09) :
+            // les deux combinaisons absentes de la bissection
+            // existante — « mixtes AVEC thème » (même
+            // construction que « mixtes sans thème ») et
+            // « ItemsControl + thème » (même construction
+            // que « ItemsControl (Combo+List) »), chacune
+            // avec bascule de thème répétée à chaque
+            // navigation selon le patron de la variante
+            // « Button + thème » (thème Dark appliqué
+            // pendant l'affichage par NaviguerVarianteAsync).
+            // Résultats journalisés au même format que les
+            // variantes existantes ; ils ne nourrissent ni
+            // pariteProuvee ni aucune assertion. Temps du
+            // bloc mesuré au Stopwatch brut et exclu de la
+            // durée jugée (aucun Chronometrer dans le bloc
+            // exclu). Conditionnée au compte pré-piège
+            // « vivantes », comme la bissection existante.
+            if (vivantes > 0)
+            {
+                var chronoVariantesPiegeVie01 = System.Diagnostics.Stopwatch.StartNew();
+                ctx.Journal("PIEGE-VIE01 variantes thème journal-seul : résultats journalisés seulement, ne nourrissent ni pariteProuvee ni aucune assertion ; bascule de thème répétée à chaque navigation (patron « Button + thème », thème Dark pendant l'affichage).");
+                var variantesPiegeVie01 = new (string Nom, Func<List<FrameworkElement>> Fabrique, string? Theme)[]
+                {
+                    ("mixtes AVEC thème", () =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++) liste.Add(FabriqueStress.CreerControleMixte(k));
+                        return liste;
+                    }, "Dark"),
+                    ("ItemsControl + thème", () => new List<FrameworkElement>
+                    {
+                        new ComboBoxCustom { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 },
+                        new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2" } }
+                    }, "Dark"),
+                };
+                foreach (var (nomVariantePiege, fabriquePiege, themeVariantePiege) in variantesPiegeVie01)
+                {
+                    var refsVariantePiege = new List<WeakReference<FrameworkElement>>();
+                    for (int nav = 0; nav < 5; nav++)
+                        await NaviguerVarianteAsync(ctx, refsVariantePiege, fabriquePiege, themeVariantePiege);
+                    await ctx.AttendreAsync(300);
+                    ctx.MemoireApresCollecte();
+                    int vivantesVariantePiege = FabriqueStress.CompterVivantes(refsVariantePiege);
+                    ctx.Journal($"PIEGE-VIE01 Bissection [{nomVariantePiege}] : {vivantesVariantePiege} / {refsVariantePiege.Count} vivante(s) après 5 navigations + GC");
+                    if (vivantesVariantePiege > 0)
+                    {
+                        vivantesVariantePiege = await ctx.ForcerNettoyageJusquaStableAsync(
+                            () => FabriqueStress.CompterVivantes(refsVariantePiege), maxRondes: 4);
+                        ctx.Journal($"PIEGE-VIE01 Bissection [{nomVariantePiege}] après stabilisation : {vivantesVariantePiege} / {refsVariantePiege.Count} vivante(s)");
+                    }
+                    int refsParPagePiege = Math.Max(1, refsVariantePiege.Count / 5);
+                    ctx.Journal($"PIEGE-VIE01 Bissection [{nomVariantePiege}] lecture journal-seul : {vivantesVariantePiege / refsParPagePiege} page(s) survivante(s) après stabilisation (aucun effet sur pariteProuvee)");
+                }
+                chronoVariantesPiegeVie01.Stop();
+                ctx.ExclureTempsJournalSeul(chronoVariantesPiegeVie01.ElapsedMilliseconds, "VIE-PIEGE VIE-01 variantes thème journal-seul (mixtes AVEC thème, ItemsControl + thème)");
             }
             // Piège mémoire (préparation fuites 2026-12-08,
             // journal-seulement, aucun verdict touché) :
@@ -3108,6 +3260,27 @@ public sealed class VieCollectionPartagee : ScenarioBase
         await ctx.LibererSourisFocusAsync();
         int vivantesHostile = await ctx.ForcerNettoyageJusquaStableAsync(
             () => refHostile.TryGetTarget(out _) ? 1 : 0);
+        // Piège journal-seul VIE-16 (2026-12-09) : après
+        // le nettoyage cadre hostile, avant l'assertion
+        // ci-dessous — rondes cadre extra nommant le
+        // survivant (type de la cible de refHostile +
+        // phase) à chaque ronde. Lecture seulement :
+        // « vivantesHostile » (compte verdict pré-piège)
+        // n'est pas touchée, l'assertion et le flux
+        // restent inchangés. Temps du piège mesuré au
+        // Stopwatch brut et exclu de la durée jugée
+        // (aucun Chronometrer dans le bloc exclu).
+        if (vivantesHostile > 0)
+        {
+            var chronoPiegeVie16 = System.Diagnostics.Stopwatch.StartNew();
+            int comptePiegeVie16 = await PiegeVieJournalSeul.RondesExtraAsync(
+                ctx, "PIEGE-VIE16", vivantesHostile,
+                () => refHostile.TryGetTarget(out _) ? 1 : 0,
+                () => ctx.Journal($"PIEGE-VIE16 survivant (phase hostile remove, après nettoyage cadre hostile, avant assertion) : {(refHostile.TryGetTarget(out FrameworkElement? cibleHostile) ? cibleHostile.GetType().Name : "aucun")}"));
+            ctx.Journal($"PIEGE-VIE16 fin rondes extra : compte piège {comptePiegeVie16} ; compte verdict pré-piège conservé = {vivantesHostile} (assertion suivante inchangée)");
+            chronoPiegeVie16.Stop();
+            ctx.ExclureTempsJournalSeul(chronoPiegeVie16.ElapsedMilliseconds, "VIE-PIEGE VIE-16 hostile remove rondes extra avant assertion");
+        }
         ctx.Verifier(vivantesHostile == 0,
             "Hostile remove : ComboBox retiré collectable malgré l'accesseur remove qui lève (manager faible, aucun délégué fort source -> contrôle)");
         ChronoAudit("Resynchronisations + collections hostiles (avant nettoyage)");

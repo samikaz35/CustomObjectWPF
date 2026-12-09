@@ -642,6 +642,251 @@ public sealed class L4C03Plafonds : ScenarioBase
         // poses du scénario, lui, reste entièrement jugé.
         ctx.ExclureTempsJournalSeul(temoinMs, "témoin natif L4C-03 (poses Clear+Add appariées)");
         ctx.ExclureTempsJournalSeul(instrumentMs, "instrument piège L4C-03 (comptages et journaux)");
+
+        // --- Piège itération 2 : témoin Popup équivalent (push 136, journal-seul) ---
+        // Le témoin de l'itération 1 ne fait pas le même travail que
+        // notre pose MaxSuggestions=6000 : Clear+Add de chaînes
+        // préconstruites dans une ListBox de la Zone (18 ms au journal
+        // 135), contre re-filtrage de la source de 5 000 et
+        // repeuplement de la ListBox du Popup chez nous (poseSync
+        // 1 015 ms). Le ratio 57,72× ne prouve donc ni parité ni
+        // défaut. L'itération 2 rejoue le même travail visible par le
+        // mécanisme natif : un Popup natif WPF contenant une ListBox
+        // native virtualisée Recycling, même géométrie que notre
+        // liste de suggestions (Popup 320 de large, cadre de 1,
+        // MaxHeight 200 : liste mesurée 318×200 au journal 135),
+        // mêmes 5 000 chaînes Item{i}, re-filtrage de la source puis
+        // remplacement ItemsSource, Popup ouvert pendant les poses.
+        // La différence de mécanisme est précisément ce que le ratio
+        // juge : notre pose repeuple par Clear + Add un à un sur la
+        // ListeSure liée (une notification par ajout), le témoin
+        // remplace ItemsSource (un seul Reset) — même résultat
+        // affiché, deux mécanismes.
+        // Placement après les discriminants et les exclusions de
+        // l'itération 1 : aucune mesure de l'itération 1 n'est
+        // déplacée, réécrite ni re-mesurée (les segments de notre
+        // pose 6000 sont relus des variables de l'itération 1), le
+        // témoin de l'itération 1 est déjà retiré de la Zone, et
+        // tout le temps de l'itération 2 est exclu de la durée jugée
+        // par sa propre exclusion ci-dessous. Aucune assertion du
+        // scénario ne suit : le témoin ne peut rien contaminer.
+        System.Diagnostics.Stopwatch chronoTemoin2 = System.Diagnostics.Stopwatch.StartNew();
+        // Seuils pré-enregistrés avant toute mesure de l'itération 2 :
+        // le journal décidera sur ces critères nommés d'avance.
+        ctx.Journal("L4C03-PIEGE2 seuils pré-enregistrés : parité si ratio pose6000/témoin5000 ∈ [0,80 ; 1,25] sur la pose équivalente (poseSync + pompe, pose MaxSuggestions=6000 contre pose témoin 5000 Popup ouvert) ; coût à nous si ratio >= 3,00 ; entre 1,25 et 3,00 = indéterminé (zone grise, 2e journal du piège requis) ; ratio < 0,80 = témoin plus lent que nous (coût dominant non à nous) ; ratio poseSync seul et ratio segment journalisés en discriminants secondaires.");
+        // Segments de nos poses relus de l'itération 1 (aucune
+        // re-mesure) : la pompe de chaque pose est son total moins
+        // son poseSync, tous deux conservés par l'itération 1.
+        long pompe6000 = total6000 - pose6000Sync;
+        long pompe3 = total3 - pose3Sync;
+        long pompeFiltre = totalFiltre - poseFiltreSync;
+
+        // Re-filtrage témoin, miroir de SuggestionFilterHelper.Filtrer
+        // pour cette source et ce scénario (DisplayMemberPath vide :
+        // le texte affiché est l'élément lui-même) : filtre vide =
+        // tout passe sans calcul de texte ; sinon Contains
+        // insensible à la casse sur le texte affiché ; candidats
+        // complets d'abord, plafond effectif ensuite (MaxSuggestions
+        // positif tel quel, sinon 1000), comme le helper. Les caches
+        // sont chauds des deux côtés : notre source est déjà
+        // matérialisée par le helper, la liste source du témoin est
+        // déjà construite. Écart nommé : le helper compare en
+        // culture (repli ordinal d'abord), le témoin en
+        // OrdinalIgnoreCase — mêmes correspondances sur ces chaînes
+        // Item{i} ASCII, coût du même ordre.
+        List<object?> RefiltrerTemoin2(string filtre, int maxSuggestions)
+        {
+            var candidats = new List<object?>();
+            foreach (object? item in source)
+            {
+                if (item == null) continue;
+                if (filtre.Length == 0) { candidats.Add(item); continue; }
+                string texte = item.ToString() ?? string.Empty;
+                if (texte.IndexOf(filtre, StringComparison.OrdinalIgnoreCase) >= 0) candidats.Add(item);
+            }
+            int limite = maxSuggestions > 0 ? Math.Min(maxSuggestions, 100_000) : 1000;
+            return candidats.Count <= limite ? candidats : candidats.GetRange(0, limite);
+        }
+
+        Popup? popupTemoin2 = null;
+        Controls.ListBox? listeTemoin2 = null;
+        EventHandler? surLayoutTemoin2 = null;
+        bool temoin2Retire = false;
+        long layoutsTemoin2 = 0;
+        long t2OuvertureSync = -1, t2OuverturePompe = -1, t2OuvertureLayouts = -1;
+        long t2Sync3 = -1, t2Pompe3 = -1, t2Total3 = -1;
+        long t2Sync5000 = -1, t2Pompe5000 = -1, t2Total5000 = -1, t2Layouts5000 = -1;
+        (int R, int S) t2Conteneurs5000 = (-1, -1);
+        long t2Sync1 = -1, t2Pompe1 = -1, t2Total1 = -1;
+        try
+        {
+            // Géométrie égale à notre liste de suggestions, lue dans
+            // le code : le scénario pose Width=320 sur
+            // l'AutoCompleteBoxCustom ; le template lie Popup.Width à
+            // l'ActualWidth du champ et pose MaxHeight =
+            // MaxDropDownHeight (défaut 200) sur la liste, dans un
+            // cadre DropdownBorderThickness (défaut 1) — d'où la
+            // liste mesurée 318×200 au journal 135. Le témoin
+            // reproduit cette structure : Popup 320, Border 1,
+            // ListBox MaxHeight 200, virtualisation Recycling posée
+            // comme le template (IsVirtualizing + Recycling) et
+            // SelectionMode Single comme le code de la librairie le
+            // force sur sa liste. StaysOpen=true (notre Popup est à
+            // false) : aucun effet sur le travail items/layout
+            // mesuré, il garantit seulement que le Popup témoin
+            // reste ouvert pendant les poses sans dépendre du focus.
+            listeTemoin2 = new Controls.ListBox { MaxHeight = 200, BorderThickness = new Thickness(0), SelectionMode = Controls.SelectionMode.Single };
+            VirtualizingStackPanel.SetIsVirtualizing(listeTemoin2, true);
+            VirtualizingStackPanel.SetVirtualizationMode(listeTemoin2, VirtualizationMode.Recycling);
+            surLayoutTemoin2 = (_, _) => layoutsTemoin2++;
+            listeTemoin2.LayoutUpdated += surLayoutTemoin2;
+            var cadreTemoin2 = new Border { BorderThickness = new Thickness(1), Child = listeTemoin2 };
+            popupTemoin2 = new Popup
+            {
+                PlacementTarget = auto,
+                Placement = PlacementMode.Bottom,
+                VerticalOffset = 2,
+                Width = 320,
+                StaysOpen = true,
+                AllowsTransparency = true,
+                Child = cadreTemoin2
+            };
+            // État d'ouverture égal au nôtre au Focus : 1 000
+            // suggestions (plafond effectif, filtre vide) déjà
+            // filtrées avant l'ouverture mesurée.
+            listeTemoin2.ItemsSource = RefiltrerTemoin2(string.Empty, 0);
+            listeTemoin2.SelectedIndex = 0;
+            ctx.Zone.Children.Add(popupTemoin2);
+            await ctx.PomperAsync();
+
+            // Pose témoin : ouverture du Popup (1 000 items présents).
+            layoutsTemoin2 = 0;
+            chronoPose.Restart();
+            popupTemoin2.IsOpen = true;
+            chronoPose.Stop();
+            t2OuvertureSync = chronoPose.ElapsedMilliseconds;
+            chronoPompe.Restart();
+            await ctx.PomperAsync();
+            chronoPompe.Stop();
+            t2OuverturePompe = chronoPompe.ElapsedMilliseconds;
+            t2OuvertureLayouts = layoutsTemoin2;
+            JournalPosePiege("L4C03-PIEGE2", "ouverture Popup témoin (1000 items)", t2OuvertureSync, t2OuverturePompe, t2OuvertureLayouts, listeTemoin2, -1, false);
+            // Préconditions de parité journalisées avant les poses
+            // discriminantes : si la géométrie mesurée diverge de
+            // notre liste (318×200 au journal 135), le journal le
+            // dira et le piège restera indécis plutôt que de fonder
+            // une conclusion fausse. Limites nommées : template de
+            // liste et style des lignes natifs contre les nôtres
+            // construits en code (le nombre de conteneurs réalisés,
+            // journalisé des deux côtés, borne cet écart à la
+            // fenêtre visible) ; fond et couleurs du cadre non
+            // égalés (rendu seul).
+            ctx.Journal($"L4C03-PIEGE2 parité : notre liste de suggestions {largeurListe5000.ToString("0", System.Globalization.CultureInfo.InvariantCulture)}×{hauteurListe5000.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} (mesurée à 5000 items, popup ouvert) ; témoin {listeTemoin2.ActualWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture)}×{listeTemoin2.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} (Popup Width=320, Border=1, MaxHeight=200, mesuré Popup ouvert à 1000 items) ; virtualisation témoin IsVirtualizing={VirtualizingStackPanel.GetIsVirtualizing(listeTemoin2)} mode={VirtualizingStackPanel.GetVirtualizationMode(listeTemoin2)} ; mêmes chaînes Item{{i}} re-filtrées de la source du scénario ; Popup ouvert pendant toutes les poses");
+
+            // Pose témoin : re-filtrage plafond 3 + remplacement
+            // ItemsSource (équivalent MaxSuggestions=3), Popup ouvert.
+            // Le poseSync couvre re-filtrage + remplacement +
+            // SelectedIndex=0, comme notre pose couvre le
+            // re-filtrage du helper, le repeuplement et la
+            // surbrillance de la première suggestion.
+            layoutsTemoin2 = 0;
+            chronoPose.Restart();
+            listeTemoin2.ItemsSource = RefiltrerTemoin2(string.Empty, 3);
+            listeTemoin2.SelectedIndex = 0;
+            chronoPose.Stop();
+            t2Sync3 = chronoPose.ElapsedMilliseconds;
+            chronoPompe.Restart();
+            await ctx.PomperAsync();
+            chronoPompe.Stop();
+            t2Pompe3 = chronoPompe.ElapsedMilliseconds;
+            t2Total3 = t2Sync3 + t2Pompe3;
+            JournalPosePiege("L4C03-PIEGE2", "re-filtrage + ItemsSource 3", t2Sync3, t2Pompe3, layoutsTemoin2, listeTemoin2, -1, false);
+
+            // Pose témoin discriminante : re-filtrage plafond 6000 +
+            // remplacement ItemsSource (équivalent
+            // MaxSuggestions=6000 : 5 000 suggestions affichées),
+            // Popup ouvert.
+            layoutsTemoin2 = 0;
+            chronoPose.Restart();
+            listeTemoin2.ItemsSource = RefiltrerTemoin2(string.Empty, 6000);
+            listeTemoin2.SelectedIndex = 0;
+            chronoPose.Stop();
+            t2Sync5000 = chronoPose.ElapsedMilliseconds;
+            chronoPompe.Restart();
+            await ctx.PomperAsync();
+            chronoPompe.Stop();
+            t2Pompe5000 = chronoPompe.ElapsedMilliseconds;
+            t2Total5000 = t2Sync5000 + t2Pompe5000;
+            t2Layouts5000 = layoutsTemoin2;
+            t2Conteneurs5000 = JournalPosePiege("L4C03-PIEGE2", "re-filtrage + ItemsSource 5000", t2Sync5000, t2Pompe5000, t2Layouts5000, listeTemoin2, -1, false);
+            ctx.Journal($"L4C03-PIEGE2 géométrie témoin à 5000 items : {listeTemoin2.ActualWidth.ToString("0", System.Globalization.CultureInfo.InvariantCulture)}×{listeTemoin2.ActualHeight.ToString("0", System.Globalization.CultureInfo.InvariantCulture)} (Popup ouvert ; notre liste mesurée {largeurListe5000.ToString("0", System.Globalization.CultureInfo.InvariantCulture)}×{hauteurListe5000.ToString("0", System.Globalization.CultureInfo.InvariantCulture)})");
+
+            // Pose témoin : re-filtrage « Item4999 » + remplacement
+            // ItemsSource (équivalent filtre), Popup ouvert.
+            layoutsTemoin2 = 0;
+            chronoPose.Restart();
+            listeTemoin2.ItemsSource = RefiltrerTemoin2("Item4999", 6000);
+            listeTemoin2.SelectedIndex = 0;
+            chronoPose.Stop();
+            t2Sync1 = chronoPose.ElapsedMilliseconds;
+            chronoPompe.Restart();
+            await ctx.PomperAsync();
+            chronoPompe.Stop();
+            t2Pompe1 = chronoPompe.ElapsedMilliseconds;
+            t2Total1 = t2Sync1 + t2Pompe1;
+            JournalPosePiege("L4C03-PIEGE2", "re-filtrage Item4999 + ItemsSource 1", t2Sync1, t2Pompe1, layoutsTemoin2, listeTemoin2, -1, false);
+
+            // Nettoyage : Popup fermé et retiré de la Zone, compteur
+            // détaché — aucun état ne fuit vers la suite (le scénario
+            // se termine ici, mais le Popup témoin ne doit pas
+            // survivre au scénario dans la Zone partagée).
+            popupTemoin2.IsOpen = false;
+            listeTemoin2.LayoutUpdated -= surLayoutTemoin2;
+            ctx.Zone.Children.Remove(popupTemoin2);
+            temoin2Retire = true;
+            await ctx.PomperAsync();
+        }
+        catch (OperationCanceledException)
+        {
+            throw;
+        }
+        catch (Exception ex)
+        {
+            // Filet d'instrument : le témoin ne peut pas changer le
+            // verdict ; la branche restera indéterminée.
+            ctx.Journal($"L4C03-PIEGE2 filet : exception d'instrument {ex.GetType().Name} : {ex.Message} ; verdict inchangé, témoin abandonné");
+        }
+        finally
+        {
+            try { if (popupTemoin2 != null) popupTemoin2.IsOpen = false; } catch { /* nettoyage d'instrument : ne doit pas changer le verdict */ }
+            try { if (listeTemoin2 != null && surLayoutTemoin2 != null) listeTemoin2.LayoutUpdated -= surLayoutTemoin2; } catch { /* nettoyage d'instrument : ne doit pas changer le verdict */ }
+            try { if (popupTemoin2 != null && !temoin2Retire) ctx.Zone.Children.Remove(popupTemoin2); } catch { /* nettoyage d'instrument : ne doit pas changer le verdict */ }
+        }
+
+        // Segments des deux côtés et verdict de branche selon les
+        // seuils pré-enregistrés en tête de piège : le ratio
+        // principal compare la pose équivalente complète (poseSync
+        // + pompe) ; le ratio poseSync seul et le ratio segment
+        // (poses 3+6000/5000+filtre) sont journalisés en
+        // discriminants secondaires. Un témoin sous la résolution
+        // (total 0) ou abandonné par le filet donne une branche
+        // indéterminée nommée, jamais un ratio inventé.
+        long segmentNotre2 = total3 + total6000 + totalFiltre;
+        long segmentTemoin2 = t2Total3 >= 0 && t2Total5000 >= 0 && t2Total1 >= 0 ? t2Total3 + t2Total5000 + t2Total1 : -1;
+        double ratio2 = t2Total5000 > 0 ? (double)total6000 / t2Total5000 : -1;
+        double ratioSync2 = t2Sync5000 > 0 ? (double)pose6000Sync / t2Sync5000 : -1;
+        double ratioSegment2 = segmentTemoin2 > 0 ? (double)segmentNotre2 / segmentTemoin2 : -1;
+        string branche2 = ratio2 < 0
+            ? "indéterminé (témoin sous résolution ou filet d'instrument)"
+            : ratio2 >= 3.0 ? "coût à nous"
+            : ratio2 >= 0.80 && ratio2 <= 1.25 ? "parité"
+            : ratio2 < 0.80 ? "témoin plus lent que nous (coût dominant non à nous)"
+            : "indéterminé (zone grise, 2e journal du piège requis)";
+        string RatioTexte2(double r) => r >= 0 ? r.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "indisponible";
+        ctx.Journal($"L4C03-PIEGE2 segments : notre pose6000 poseSync={pose6000Sync} ms, pompe={pompe6000} ms, total={total6000} ms, layouts={layouts6000}, conteneurs={conteneurs6000.R}/{conteneurs6000.S} ; témoin pose5000 poseSync={t2Sync5000} ms, pompe={t2Pompe5000} ms, total={t2Total5000} ms, layouts={t2Layouts5000}, conteneurs={t2Conteneurs5000.R}/{t2Conteneurs5000.S} ; ouverture témoin poseSync={t2OuvertureSync} ms, pompe={t2OuverturePompe} ms, layouts={t2OuvertureLayouts} ; poses 3 notre poseSync={pose3Sync} ms, pompe={pompe3} ms, total={total3} ms / témoin poseSync={t2Sync3} ms, pompe={t2Pompe3} ms, total={t2Total3} ms ; filtre notre poseSync={poseFiltreSync} ms, pompe={pompeFiltre} ms, total={totalFiltre} ms / témoin poseSync={t2Sync1} ms, pompe={t2Pompe1} ms, total={t2Total1} ms ; segment (3+6000/5000+filtre) notre={segmentNotre2} ms témoin={segmentTemoin2} ms");
+        ctx.Journal($"L4C03-PIEGE2 verdict de branche : ratio pose6000/témoin5000 (poseSync+pompe) = {RatioTexte2(ratio2)} ; ratio poseSync seul = {RatioTexte2(ratioSync2)} ; ratio segment = {RatioTexte2(ratioSegment2)} ; branche = {branche2} (seuils pré-enregistrés en tête de piège)");
+        chronoTemoin2.Stop();
+        ctx.ExclureTempsJournalSeul(chronoTemoin2.ElapsedMilliseconds, "témoin Popup équivalent L4C-03 itération 2 (journal-seul)");
     }
 }
 
