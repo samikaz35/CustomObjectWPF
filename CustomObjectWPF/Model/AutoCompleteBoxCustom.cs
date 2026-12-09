@@ -1687,8 +1687,19 @@ public class AutoCompleteBoxCustom : Controls.TextBox
         }
         if (!identique)
         {
-            _suggestions.Clear();
-            foreach (object item in nouvelles) _suggestions.Add(item);
+            // Reconstruction en une notification (L4C-03, 2026-12-09) :
+            // Clear + Add un par un levait une CollectionChanged par
+            // item, et chaque notification repassait les balayages
+            // O(n) des gardes de sélection de ListeSuggestions
+            // (EstImplique, VerifierSelection : ContainerFromIndex
+            // sur tous les index) — coût quadratique mesuré :
+            // 561 ms synchrones pour 5 000 suggestions (journal 136)
+            // contre 5 ms pour le témoin natif en un seul Reset.
+            // Reconstruire remplit sans notifier puis lève un seul
+            // Reset, comme le Clear le faisait déjà : même état
+            // final, surbrillance reposée juste après, aucun état
+            // intermédiaire vide observable.
+            _suggestions.Reconstruire(nouvelles);
         }
 
         if (surligneAvant != null && _suggestions.Count > 0)
