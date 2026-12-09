@@ -4363,6 +4363,29 @@ public class RichTextBoxCustom : Control
     // sur lignes en cache, même largeur), petit document
     // = barre masquée comme avant. État stable identique,
     // aucun changement de contrat.
+    // CORRECTION TXT-06 (2026-12-09, mécanisme prouvé par
+    // source ScrollViewer.MeasureOverride + journal 127) :
+    // la prémisse « remesure sur lignes en cache, même
+    // largeur » est fausse. Une mesure Auto réimpose la
+    // barre Collapsed en début de mesure, mesure le
+    // contenu à pleine largeur, puis le remesure à
+    // largeur finale si l'extent déborde : DEUX mesures
+    // de contenu à deux largeurs, chacune reformatant
+    // (le cache PTS est par largeur). Le transitoire
+    // Visible restauré au premier LayoutUpdated ajoute
+    // donc une TROISIÈME mesure (Visible à largeur
+    // finale) avant les deux mesures Auto : 3 formatages
+    // contre 2 pour un RichTextBox natif en Auto
+    // (journal 127 : pompe1 9 466 ms contre 2 890 ms à
+    // géométrie égale). La restauration part donc dès la
+    // sortie de la fenêtre de pose, différée à priorité
+    // Send : après le segment synchrone de la pose (la
+    // lecture « barre préparée dès la pose » du contrat
+    // MAX-04 voit toujours Visible), mais avant la
+    // première passe de layout (priorité Render) — la
+    // première passe est la mesure Auto unique, au coût
+    // du témoin natif. Le LayoutUpdated hors fenêtre et
+    // le repli Background restent en filet idempotent.
     // MAX-04 (nuit 2026-12-08, it.2) : source sentinelle
     // du transitoire Visible. La liaison OneWay vers cette
     // source sert de discriminant : un SetValue
@@ -4451,9 +4474,32 @@ public class RichTextBoxCustom : Control
     // prochain journal.
     private int _fenetrePoseProfondeur;
 
+    // Restaurations de transitoire barre en attente de
+    // sortie de fenêtre (TXT-06, 2026-12-09) : chaque
+    // PreparerBarrePourGrosDocument y inscrit sa
+    // RestaurerBarre (idempotente) ; à profondeur 0, la
+    // file part en BeginInvoke Send — après le segment
+    // synchrone de pose (contrat MAX-04), avant la
+    // première passe de layout (voir le commentaire du
+    // mécanisme ci-dessus).
+    private readonly List<Action> _restaurationsBarreEnAttente = new();
+
     private void EntrerFenetrePose() => _fenetrePoseProfondeur++;
 
-    private void SortirFenetrePose() => _fenetrePoseProfondeur--;
+    private void SortirFenetrePose()
+    {
+        _fenetrePoseProfondeur--;
+        if (_fenetrePoseProfondeur == 0) PlanifierRestaurationsBarre();
+    }
+
+    private void PlanifierRestaurationsBarre()
+    {
+        if (_restaurationsBarreEnAttente.Count == 0) return;
+        Action[] enAttente = _restaurationsBarreEnAttente.ToArray();
+        _restaurationsBarreEnAttente.Clear();
+        foreach (Action restaurer in enAttente)
+            Dispatcher.BeginInvoke(DispatcherPriority.Send, restaurer);
+    }
 
     private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite,
         FlowDocument? documentEntrant = null, string? texteEntrant = null)
@@ -4641,11 +4687,15 @@ public class RichTextBoxCustom : Control
             return;
         }
 
-        // Restauration à la fin de la première passe de
-        // layout HORS fenêtre de pose (MAX-04 it.3) : la
-        // mesure froide a eu lieu à largeur finale
-        // (Visible effectif pendant la passe), puis Auto
-        // est restauré. Porte de fenêtre : pendant la
+        // Restauration à la sortie de la fenêtre de pose
+        // (TXT-06, 2026-12-09 ; remplace le déclencheur
+        // LayoutUpdated de MAX-04 it.3, conservé en filet
+        // ci-dessous) : la file part en Send dès la
+        // profondeur 0 — segment synchrone de pose
+        // terminé (lecture MAX-04 = Visible), première
+        // passe de layout pas encore partie (la passe
+        // froide est la mesure Auto, coût témoin). Porte
+        // de fenêtre : pendant la
         // fenêtre synchrone de pose, une passe de layout
         // ou une pompe ne restaure pas — elle ré-assert
         // Visible si le transitoire est encore le nôtre
@@ -4686,6 +4736,8 @@ public class RichTextBoxCustom : Control
             RestaurerBarre();
         };
         boite.LayoutUpdated += surLayout;
+        _restaurationsBarreEnAttente.Add(RestaurerBarre);
+        if (_fenetrePoseProfondeur == 0) PlanifierRestaurationsBarre();
         void RepliBackground()
         {
             if (_fenetrePoseProfondeur > 0 && requuesFenetre < 200)
