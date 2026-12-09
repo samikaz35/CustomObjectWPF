@@ -671,9 +671,24 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         await ctx.PomperAsync();
         Controls.RichTextBox? interneDoc = TxtAide.BoiteInterne(rtbDoc);
         ctx.Verifier(interneDoc != null, "MAX-04 Document : boîte interne introuvable");
+        // Piège MAX-04 it.3 (journal seul) : nomme le
+        // déclencheur qui restaurait la barre pendant la
+        // fenêtre synchrone aux journaux 94/95 — layouts
+        // comptés sur la boîte pendant la pose, marqueur
+        // Background armé avant la pose (vrai = une pompe
+        // a tourné pendant la fenêtre), barre lue dans la
+        // fenêtre. layouts = 0 et pompe = faux avec barre
+        // Auto = pose inefficace, pas une restauration.
+        int layoutsFenetreDoc = 0;
+        bool pompeFenetreDoc = false;
+        EventHandler compteurLayoutsDoc = (_, _) => layoutsFenetreDoc++;
+        interneDoc!.LayoutUpdated += compteurLayoutsDoc;
+        _ = rtbDoc.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+            () => pompeFenetreDoc = true);
         long poseDoc = await ctx.ChronometrerAsync("Pose Document gros (3000 paragraphes) + layout", async () =>
         {
             rtbDoc.Document = docGros;
+            ctx.Journal($"PIEGE-MAX04 Document fenêtre : layouts = {layoutsFenetreDoc}, pompe = {pompeFenetreDoc}, barre = {interneDoc!.VerticalScrollBarVisibility}");
             ctx.VerifierEgal(ScrollBarVisibility.Visible, interneDoc!.VerticalScrollBarVisibility,
                 "MAX-04 Document : barre non préparée (Visible) dès la pose du gros Document");
             await ctx.PomperAsync();
@@ -683,6 +698,7 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         ctx.Verifier(poseDoc < seuilPoseDoc, $"MAX-04 Document : pose+layout {poseDoc} ms, attendu < {seuilPoseDoc} (plafond absolu 30000 ms ; un seul formatage)");
         ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc!.VerticalScrollBarVisibility,
             "MAX-04 Document : barre non restaurée en Auto après le layout");
+        interneDoc.LayoutUpdated -= compteurLayoutsDoc;
         // Premier affichage (Document posé avant l'ajout à
         // l'arbre, comme en XAML) : OnApplyTemplate prépare
         // avant la pose interne — ApplyTemplate rend la
@@ -692,15 +708,27 @@ public sealed class MaxMarkdownGeant : ScenarioBase
             docGros2.Blocks.Add(new Paragraph(new Run($"Paragraphe {i} du document de premier affichage, phrase de remplissage pour la mise en lignes.")));
         var rtbDoc2 = new RichTextBoxCustom { Width = 520, Height = 320, Document = docGros2 };
         ctx.Zone.Children.Add(rtbDoc2);
+        // Piège MAX-04 it.3 (journal seul) : même
+        // discriminant qu'à la phase Document, fenêtre =
+        // l'appel synchrone ApplyTemplate (layouts comptés
+        // sur le contrôle, marqueur Background armé avant).
+        int layoutsFenetreAffichage = 0;
+        bool pompeFenetreAffichage = false;
+        EventHandler compteurLayoutsAffichage = (_, _) => layoutsFenetreAffichage++;
+        rtbDoc2.LayoutUpdated += compteurLayoutsAffichage;
+        _ = rtbDoc2.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background,
+            () => pompeFenetreAffichage = true);
         rtbDoc2.ApplyTemplate();
         Controls.RichTextBox? interneDoc2 = TxtAide.BoiteInterne(rtbDoc2);
         ctx.Verifier(interneDoc2 != null, "MAX-04 premier affichage : boîte interne introuvable");
+        ctx.Journal($"PIEGE-MAX04 premier affichage fenêtre : layouts = {layoutsFenetreAffichage}, pompe = {pompeFenetreAffichage}, barre = {interneDoc2!.VerticalScrollBarVisibility}");
         ctx.VerifierEgal(ScrollBarVisibility.Visible, interneDoc2!.VerticalScrollBarVisibility,
             "MAX-04 premier affichage : barre non préparée à l'application du template");
         await ctx.PomperAsync();
         rtbDoc2.UpdateLayout();
         ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc2.VerticalScrollBarVisibility,
             "MAX-04 premier affichage : barre non restaurée en Auto après le layout");
+        rtbDoc2.LayoutUpdated -= compteurLayoutsAffichage;
         ctx.Journal("MAX-04 : chemin Document préparé (runtime + premier affichage), restauration Auto OK");
         // Document tenant sans défilement (résiduels
         // 2026-12-06) : viewport géant déjà disposé,

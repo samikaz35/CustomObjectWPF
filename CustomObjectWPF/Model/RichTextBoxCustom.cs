@@ -1797,15 +1797,20 @@ public class RichTextBoxCustom : Control
         // la vitrine.
         Loaded += (_, _) =>
         {
-            PlanifierRefreshLangueUi();
-            // MAX-04 (re-vérification 2026-12-06) :
-            // déchargement/rechargement sans réapplication
-            // du template — le ScrollViewer repart sans
-            // barre calculée ; re-préparer si le document
-            // affiché est gros (le saut « déjà Visible »
-            // rend l'appel gratuit en régime établi).
-            if (_innerBox != null && DocumentEstGros(_innerBox.Document))
-                PreparerBarrePourGrosDocument(_innerBox);
+            EntrerFenetrePose();
+            try
+            {
+                PlanifierRefreshLangueUi();
+                // MAX-04 (re-vérification 2026-12-06) :
+                // déchargement/rechargement sans réapplication
+                // du template — le ScrollViewer repart sans
+                // barre calculée ; re-préparer si le document
+                // affiché est gros (le saut « déjà Visible »
+                // rend l'appel gratuit en régime établi).
+                if (_innerBox != null && DocumentEstGros(_innerBox.Document))
+                    PreparerBarrePourGrosDocument(_innerBox);
+            }
+            finally { SortirFenetrePose(); }
         };
 
         // Garde des liens (v59, durcissement) : les liens créés par
@@ -2225,6 +2230,13 @@ public class RichTextBoxCustom : Control
     /// est abandonnee (ses bornes ne correspondent plus).
     /// </summary>
     private void AppliquerTexteDepuisDocument(FlowDocument? doc)
+    {
+        EntrerFenetrePose();
+        try { AppliquerTexteDepuisDocumentInterne(doc); }
+        finally { SortirFenetrePose(); }
+    }
+
+    private void AppliquerTexteDepuisDocumentInterne(FlowDocument? doc)
     {
         // Document étranger posé de l'extérieur : plus le
         // texte brut de SyncTextToInner (2026-12-04).
@@ -3181,6 +3193,13 @@ public class RichTextBoxCustom : Control
     // remplacement complet et l'ajout incremental).
     private bool SyncTextToInner()
     {
+        EntrerFenetrePose();
+        try { return SyncTextToInnerInterne(); }
+        finally { SortirFenetrePose(); }
+    }
+
+    private bool SyncTextToInnerInterne()
+    {
         if (_isSyncing || _innerBox == null) return false;
         string texte = Text ?? string.Empty;
         // Pose du même texte (à retours de ligne près) : on ne
@@ -4070,6 +4089,13 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private void RefreshModeAffichage()
     {
+        EntrerFenetrePose();
+        try { RefreshModeAffichageInterne(); }
+        finally { SortirFenetrePose(); }
+    }
+
+    private void RefreshModeAffichageInterne()
+    {
         // Bascule pendant l'édition d'un bloc (v54) : on confirme
         // l'édition d'abord, le travail tapé n'est pas perdu.
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
@@ -4223,6 +4249,34 @@ public class RichTextBoxCustom : Control
     {
         public ScrollBarVisibility Valeur => ScrollBarVisibility.Visible;
     }
+
+    // Fenêtre de pose synchrone (MAX-04 it.3, nuit
+    // 2026-12-08) : profondeur > 0 pendant toute séquence
+    // synchrone qui pose un transitoire puis pose le
+    // contenu (callback Document, OnApplyTemplate,
+    // SyncTextToInner, RendreApercu, RefreshModeAffichage,
+    // Loaded). La restauration du transitoire est différée
+    // tant que la profondeur est > 0 : une lecture
+    // synchrone juste après le retour de la pose (contrat
+    // « barre préparée dès la pose ») voit donc toujours
+    // Visible, quel que soit le chemin natif qui a forcé
+    // une passe de layout ou pompé le Dispatcher pendant
+    // la fenêtre. Journaux 94/95 : la restauration
+    // survenait pendant la fenêtre (barre lue Auto dès la
+    // pose synchrone du Document) ; le déclencheur natif
+    // exact n'a pas été nommé après lecture des sources
+    // WPF (chaîne Document : aucun UpdateLayout ni pompe
+    // synchrone trouvé) — la porte ne dépend pas de son
+    // identité, seulement de la fenêtre prouvée par le
+    // scénario (pose et lecture dans le même segment
+    // synchrone, StressMaximal.cs:676-678). Le piège
+    // PIEGE-MAX04 du scénario nomme le déclencheur au
+    // prochain journal.
+    private int _fenetrePoseProfondeur;
+
+    private void EntrerFenetrePose() => _fenetrePoseProfondeur++;
+
+    private void SortirFenetrePose() => _fenetrePoseProfondeur--;
 
     private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite,
         FlowDocument? documentEntrant = null, string? texteEntrant = null)
@@ -4398,18 +4452,61 @@ public class RichTextBoxCustom : Control
         }
 
         // Restauration à la fin de la première passe de
-        // layout qui suit la pose (MAX-04 it.2) : la mesure
-        // froide a eu lieu à largeur finale (Visible
-        // effectif pendant la mesure), puis Auto est
-        // restauré — jamais avant la fin de cette passe,
-        // jamais pendant la fenêtre synchrone de pose.
-        // Repli Background : si aucun layout ne suit (boîte
-        // détachée, cycle manqué), la restauration part
-        // quand même — l'état stable Auto est garanti,
-        // jamais un Visible transitoire oublié.
-        surLayout = (_, _) => RestaurerBarre();
+        // layout HORS fenêtre de pose (MAX-04 it.3) : la
+        // mesure froide a eu lieu à largeur finale
+        // (Visible effectif pendant la passe), puis Auto
+        // est restauré. Porte de fenêtre : pendant la
+        // fenêtre synchrone de pose, une passe de layout
+        // ou une pompe ne restaure pas — elle ré-assert
+        // Visible si le transitoire est encore le nôtre
+        // (sentinelle en place, aucune intervention
+        // consommateur) et diffère la restauration à la
+        // première passe hors fenêtre. Repli Background :
+        // si aucun layout ne suit (boîte détachée, cycle
+        // manqué), la restauration part quand même —
+        // l'état stable Auto est garanti, jamais un
+        // Visible transitoire oublié ; pendant la fenêtre,
+        // le repli se re-queue (borné : la fenêtre est un
+        // cadre d'appel, elle ne survit pas à 200 tours
+        // Background).
+        int requuesFenetre = 0;
+        void ReassertVisibleSiNotreTransitoire()
+        {
+            if (interventionConsommateur) return;
+            if (boite.VerticalScrollBarVisibility == ScrollBarVisibility.Visible) return;
+            var expressionActuelle = BindingOperations.GetBindingExpressionBase(boite,
+                ScrollViewer.VerticalScrollBarVisibilityProperty);
+            if (liaisonSentinelle != null && expressionActuelle?.ParentBindingBase != liaisonSentinelle) return;
+            if (liaisonSentinelle == null && expressionActuelle == null) return;
+            poseParNous = true;
+            try
+            {
+                boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                    ScrollBarVisibility.Visible);
+            }
+            finally { poseParNous = false; }
+        }
+        surLayout = (_, _) =>
+        {
+            if (_fenetrePoseProfondeur > 0)
+            {
+                ReassertVisibleSiNotreTransitoire();
+                return;
+            }
+            RestaurerBarre();
+        };
         boite.LayoutUpdated += surLayout;
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, () => RestaurerBarre());
+        void RepliBackground()
+        {
+            if (_fenetrePoseProfondeur > 0 && requuesFenetre < 200)
+            {
+                requuesFenetre++;
+                Dispatcher.BeginInvoke(DispatcherPriority.Background, RepliBackground);
+                return;
+            }
+            RestaurerBarre();
+        }
+        Dispatcher.BeginInvoke(DispatcherPriority.Background, RepliBackground);
     }
 
     // Chemin Document (re-vérification 2026-12-06) : la
@@ -4596,6 +4693,13 @@ public class RichTextBoxCustom : Control
     }
 
     private void RendreApercu()
+    {
+        EntrerFenetrePose();
+        try { RendreApercuInterne(); }
+        finally { SortirFenetrePose(); }
+    }
+
+    private void RendreApercuInterne()
     {
         if (_previewBox == null || !MarkdownPreview) return;
         ScrollViewer? scroll = ObtenirScrollViewerInterne(_previewBox, ref _scrollApercu);
@@ -6277,6 +6381,13 @@ public class RichTextBoxCustom : Control
     /// appartient au TextEditor de l'ancien champ interne et ne se
     /// transfère pas (perte documentée).</summary>
     public override void OnApplyTemplate()
+    {
+        EntrerFenetrePose();
+        try { OnApplyTemplateInterne(); }
+        finally { SortirFenetrePose(); }
+    }
+
+    private void OnApplyTemplateInterne()
     {
         base.OnApplyTemplate();
         // Réapplication du template : l'ancien champ interne
