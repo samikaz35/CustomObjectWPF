@@ -507,6 +507,43 @@ public sealed class VieNavigation50 : ScenarioBase
             {
                 var infosGc = GC.GetGCMemoryInfo();
                 ctx.Journal($"Piège mémoire VIE-01 : croissance {FabriqueStress.Kio(apres - base0)} ; tas GC {FabriqueStress.Kio(infosGc.HeapSizeBytes)}, fragmenté {FabriqueStress.Kio(infosGc.FragmentedBytes)}, engagé {FabriqueStress.Kio(infosGc.TotalCommittedBytes)}");
+                // Piège it.2 (2026-12-08, décision verdict 81
+                // option 1, journal-seulement) : les collectes
+                // du protocole (GC.Collect sans compactage
+                // LOH) laissent la fragmentation du grand tas
+                // en place — journal 81 : fragmenté 15 331
+                // Kio sur une croissance mesurée de 43 391
+                // Kio, et les variantes ont ensuite fait
+                // BAISSER la mesure (-10 740 / -39 563 Kio) :
+                // le tas rendait sa mémoire tout seul.
+                // Discriminant : forcer un compactage complet
+                // (génération 2 + LOH CompactOnce) et
+                // re-mesurer. Si la croissance s'effondre →
+                // fragmentation / engagé non rendu, pas une
+                // rétention : la décision « seuil comptant
+                // l'engagé » se repose à Samuel avec ces
+                // chiffres. Si elle tient après compactage →
+                // octets vivants retenus hors graphe de page
+                // (0/1650) : nommer la rétention (tailles par
+                // génération) avant tout correctif. Le verdict
+                // (apres/base0) n'est pas touché : les valeurs
+                // ci-dessous sont journalisées seulement.
+                {
+                    long priveAvant = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64;
+                    long totalAvant = GC.GetTotalMemory(false);
+                    System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+                        System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                    GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                    GC.WaitForPendingFinalizers();
+                    System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+                        System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+                    GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+                    long totalApresCompactage = GC.GetTotalMemory(true);
+                    var infosCompactage = GC.GetGCMemoryInfo();
+                    long priveApres = System.Diagnostics.Process.GetCurrentProcess().PrivateMemorySize64;
+                    ctx.Journal($"Piège it.2 compactage : total GC {FabriqueStress.Kio(totalAvant)} → {FabriqueStress.Kio(totalApresCompactage)} (croissance post-compactage {FabriqueStress.Kio(totalApresCompactage - base0)}, seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)}) ; fragmenté {FabriqueStress.Kio(infosGc.FragmentedBytes)} → {FabriqueStress.Kio(infosCompactage.FragmentedBytes)} ; engagé {FabriqueStress.Kio(infosGc.TotalCommittedBytes)} → {FabriqueStress.Kio(infosCompactage.TotalCommittedBytes)} ; octets privés {FabriqueStress.Kio(priveAvant)} → {FabriqueStress.Kio(priveApres)}");
+                    ctx.Journal($"Piège it.2 générations (après compactage) : {ResumeGenerationsGc(infosCompactage)}");
+                }
                 var variantesMemoire = new (string Nom, Func<List<FrameworkElement>> Fabrique, string? Theme)[]
                 {
                     ("mixtes sans thème", () =>
@@ -555,6 +592,20 @@ public sealed class VieNavigation50 : ScenarioBase
     // template existent), donc indépendant de l'héritage de
     // ToolTipService.IsEnabled. Remontée protégée contre les
     // non-Visual (leçon v54).
+    // Piège VIE-01 it.2 : résumé des tailles par génération
+    // après compactage (journal-seulement). Méthode séparée :
+    // GenerationInfo est un span (ref struct), interdit en
+    // local dans une méthode async sur les cibles net6/8.
+    private static string ResumeGenerationsGc(GCMemoryInfo infos)
+    {
+        var generations = infos.GenerationInfo;
+        if (generations.Length < 4) return "indisponible";
+        string resume = $"gen2 {FabriqueStress.Kio(generations[2].SizeAfterBytes)}, LOH {FabriqueStress.Kio(generations[3].SizeAfterBytes)} (fragmenté LOH {FabriqueStress.Kio(generations[3].FragmentationAfterBytes)})";
+        if (generations.Length >= 5)
+            resume += $", POH {FabriqueStress.Kio(generations[4].SizeAfterBytes)}";
+        return resume;
+    }
+
     private static void DesactiverInfoBulles(DependencyObject racine)
     {
         ToolTipService.SetIsEnabled(racine, false);
