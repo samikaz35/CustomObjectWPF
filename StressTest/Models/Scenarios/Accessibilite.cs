@@ -2865,6 +2865,27 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Piège PIEGE-UIA13 (2026-12-09, journal-seul) :
+        // durées par phase après la ligne « ComboBox
+        // 5000 : énumération » — le Lent persistant
+        // (2 662 ms au journal 111, plafond 2 000) se
+        // joue après cette ligne (~2,34 s) et le code
+        // seul ne départage pas FindFirst client
+        // (traverse les 5 000 peers virtuels), diffs
+        // UpdateSubtree des mutations, pompes/layout
+        // des composites et Delay fixe. Chronomètres
+        // + Journal seulement : aucune assertion,
+        // aucun seuil, aucune mesure de segment
+        // touchés ; le second FindFirst et la marche
+        // peers sont des lectures sans état.
+        var chronoPiege = System.Diagnostics.Stopwatch.StartNew();
+        var phasesPiege = new List<string>();
+        void MarquerPiege(string nom)
+        {
+            phasesPiege.Add($"{nom}={chronoPiege.ElapsedMilliseconds}");
+            chronoPiege.Restart();
+        }
+
         // --- LabeledBy + SetFocus NumericUpDown.
         var etiquette = new TextBlock { Text = "Quantité" };
         var numerique = new NumericUpDownCustom { Value = 7 };
@@ -2947,6 +2968,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             await ctx.PomperAsync();
         });
         ctx.Journal($"ComboBox 5000 fermé : énumération + positions {dureeEnumeration} ms");
+        MarquerPiege("jusqua5000");
         ctx.Verifier(dureeEnumeration < 10000,
             $"ComboBox 5000 fermé : énumération {dureeEnumeration} ms, attendu < 10000 (quadratique suspect)");
         itemsGros.RemoveAt(0);
@@ -2957,6 +2979,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         ctx.VerifierEgal("item-1", enfantsApresRetrait[0].GetName(), "ComboBox 5000 après retrait : 1er item décalé");
         ctx.VerifierEgal(1, enfantsApresRetrait[0].GetPositionInSet(), "ComboBox 5000 après retrait : PositionInSet recalculée (cache de positions périmé ?)");
         ctx.VerifierEgal(4999, enfantsApresRetrait[4998].GetSizeOfSet(), "ComboBox 5000 après retrait : SizeOfSet recalculée");
+        MarquerPiege("retrait");
         // Ajout après retrait (UIA-13, run 97c6278) : le
         // cache d'enfants du peer n'était jamais invalidé
         // sur changement de collection liste fermée — le
@@ -2968,6 +2991,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         ctx.VerifierEgal(5000, enfantsApresAjout.Count, "ComboBox 5000 après ré-ajout : peers énumérés");
         ctx.VerifierEgal("item-5000", enfantsApresAjout[4999].GetName(), "ComboBox 5000 après ré-ajout : nom du dernier");
         ctx.VerifierEgal(5000, enfantsApresAjout[4999].GetPositionInSet(), "ComboBox 5000 après ré-ajout : PositionInSet du dernier");
+        MarquerPiege("reajout");
         // Noms après DisplayMemberPath / ItemStringFormat :
         // les peers d'items sont recréés (le client relit
         // les noms par l'événement de structure), pas
@@ -2993,6 +3017,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         var enfantsNoms2 = peerNoms.GetChildren()
             .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
         ctx.VerifierEgal("Alice", enfantsNoms2[0].GetName(), "ComboBox noms : retour à DisplayMemberPath=Nom non relu");
+        MarquerPiege("noms");
 
         // --- FilePicker : bouton Parcourir atteignable (non invoqué).
         var fichier = new FilePickerCustom();
@@ -3009,6 +3034,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         await ctx.PomperAsync();
         ctx.Verifier(peerFichier.HasKeyboardFocus(),
             "FilePicker : HasKeyboardFocus faux après SetFocus UIA");
+        MarquerPiege("filepicker");
 
         // --- TagBox : champ + boutons × nommés, SetFocus.
         var tags = new TagBoxCustom();
@@ -3061,10 +3087,25 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // audit : pas d'annonces intermédiaires).
         AutomationProperties.SetAutomationId(tags, "UIA13-TAGS");
         await ctx.PomperAsync();
+        MarquerPiege("tagboxAvantFindFirst");
         var elementTags = AutomationElement.RootElement.FindFirst(
             TreeScope.Descendants,
             new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-TAGS"));
+        MarquerPiege("findFirst");
         ctx.Verifier(elementTags != null, "TagBox : élément UIA introuvable par AutomationId");
+        // Contre-épreuves PIEGE-UIA13 (lectures sans
+        // état) : second FindFirst à chaud (fournisseurs
+        // déjà créés) et marche peers directe du gros
+        // ComboBox — le contraste nomme le coût cœur
+        // UIA/COM par nœud contre le coût librairie.
+        var elementTags2 = AutomationElement.RootElement.FindFirst(
+            TreeScope.Descendants,
+            new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-TAGS"));
+        MarquerPiege("findFirstChaud");
+        int enfantsMarchePeers = peerGros.GetChildren().Count;
+        MarquerPiege("marchePeers");
+        phasesPiege.Add($"findFirst2Trouve={(elementTags2 != null ? 1 : 0)}");
+        phasesPiege.Add($"marchePeersN={enfantsMarchePeers}");
         int evenementsValeur = 0;
         AutomationPropertyChangedEventHandler gestionnaireValeur = (s, e) =>
         {
@@ -3089,6 +3130,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         {
             Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireValeur);
         }
+        MarquerPiege("invokeDelay");
 
         // --- SegmentedControl : focus virtuel du segment.
         var segmente = new SegmentedControlCustom();
@@ -3108,6 +3150,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             "SegmentedControl : HasKeyboardFocus faux sur le segment choisi après SetFocus");
         ctx.Verifier(itemsSegmente[1].IsKeyboardFocusable(),
             "SegmentedControl : segment annoncé non focalisable au clavier");
+        MarquerPiege("segmented");
 
         // --- RichTextBox : SetFocus réel, pas de double Document.
         var rtb = new RichTextBoxCustom { Text = "Bonjour le monde" };
@@ -3120,6 +3163,7 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         foreach (AutomationPeer enfant in peerRtb.GetChildren())
             ctx.Verifier(enfant.GetAutomationControlType() != AutomationControlType.Document,
                 "RichTextBox : un second Document enfant est exposé (double annonce du texte)");
+        MarquerPiege("richtextbox");
 
         // --- Barres de progression : pas d'arrêt Tab parasite.
         var barre = new ProgressBarCustom { Value = 40 };
@@ -3132,6 +3176,8 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         ctx.Verifier(!UiaAide.PeerDe(circulaire).IsKeyboardFocusable(),
             "CircularProgressBar : IsKeyboardFocusable vrai (arrêt Tab sans action)");
 
+        MarquerPiege("barres");
+        foreach (string phasePiege in phasesPiege) ctx.Journal($"PIEGE-UIA13 {phasePiege}");
         ctx.Journal("Transverses équipe D : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites OK");
     }
 }
