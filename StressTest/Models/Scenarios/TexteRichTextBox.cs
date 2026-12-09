@@ -1094,109 +1094,36 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         ctx.Journal($"PIEGE-TXT05 après pompe : marqueurRenderMs={marqueurRenderMs}, layouts rtb={layoutsRtb} boite={layoutsBoite}, offset={scrollPiege?.VerticalOffset:0.#}");
         ctx.Journal($"Rafale FindNext : {trouves}/5000 trouvés en {dureeRafale} ms");
 
-        // Piège TXT-05 it.2 (journal 91 : rafale 16 683 ms,
-        // layouts 0, offset 0, marqueur Render non exécuté ;
-        // blocs 1-2 à ~25 µs/appel, bascule au bloc 3
-        // (~1 165 appels ≈ bas du viewport), plateau
-        // ~4,5 ms/appel ensuite). Le layout synchrone par
-        // Select est réfuté (layouts 0 aux journaux 90 et
-        // 91) ; reste à discriminer, par boucles
-        // diagnostiques journal-seulement APRÈS la mesure de
-        // verdict (assertions inchangées) :
-        // D4 FindNext répété (état chaud) ;
-        // D1 Select natif seul (pointeurs incrémentaux, sans
-        //    recherche ni Focus) — isole le coût natif de
-        //    Selection.Select/NotifyChanged/caret ;
-        // D2 FindNext après UpdateLayout + pompe (layout
-        //    valide, métriques complètes) ;
-        // D3 FindNext après Focus explicite + pompe (caret
-        //    présent garanti).
-        // Lecture : D1 lent = coût natif Select ; D1 rapide
-        // et D4 lent = chemin librairie (recherche/Focus) ;
-        // D2 rapide et D4 lent = régime layout invalide ;
-        // D3 lent et D2 rapide = caret synchrone.
+        // Piège TXT-05 it.5 allégé (journal 114 : GEL par
+        // plafond dur 4 × 30 s = 120 s franchi par la durée
+        // cumulée des boucles E+D+F à progression continue —
+        // ScenarioRunner, pas une famine). Attribution
+        // prouvée (journal 114 + sources WPF) : le coût vit
+        // dans Selection.Select natif — NotifyChanged force
+        // ValidateLayout (chasse BackgroundFormat +
+        // UpdateLayout) quand la vue est valide et le caret
+        // hors frontière formatée (TextSegments) ; la
+        // frontière n'avance que par le formatage
+        // d'arrière-plan (timer Background), gelé pendant
+        // une rafale synchrone, et la chasse synchrone ne
+        // l'étend pas durablement (chaque Select au-delà
+        // repaie ~4,5 ms ; D1 Select brut lent aux mêmes
+        // positions = parité native). Worker caret réfuté
+        // comme coût principal (E1 sans focus lent ; le
+        // worker retourne sans FocusedTextSelection).
+        // GetCharacterRect ne chasse pas (F5 rapide). Pompe
+        // (F1) et balayage ScrollToEnd + UpdateLayout (F2)
+        // réfutés comme établissements : aucun établissement
+        // synchrone librairie ne peut étendre la frontière.
+        // Boucles redondantes retirées (D1-D4, E2/E4, F1/F2/
+        // F3b/F7/F5b/F4/F4b — lectures acquises au journal
+        // 114) ; signes minimaux conservés : E1 témoin de
+        // frontière de session, E3 chemin FindNext librairie,
+        // F3 transition frontière, F5 témoin géométrie.
+        // Assertions inchangées ; durée totale du scénario
+        // ramenée sous le plafond dur.
         if (boitePiege != null)
         {
-            TextPointer debutDiag = boitePiege.Document.ContentStart.GetPositionAtOffset(2)
-                ?? boitePiege.Document.ContentStart;
-            void ReinitialiserSelectionDiag()
-            {
-                boitePiege.Selection.Select(debutDiag, debutDiag);
-            }
-            string SondeDiag()
-                => $"focusBoite={boitePiege.IsKeyboardFocusWithin}, mesValid={boitePiege.IsMeasureValid}, arrValid={boitePiege.IsArrangeValid}, offset={scrollPiege?.VerticalOffset:0.#}";
-            void BoucleDiag(string nom, Action<int> pas)
-            {
-                var chronoDiag = System.Diagnostics.Stopwatch.StartNew();
-                long precedentDiag = 0;
-                for (int i = 0; i < 2500; i++)
-                {
-                    pas(i);
-                    if ((i + 1) % 500 == 0)
-                    {
-                        long maintenantDiag = chronoDiag.ElapsedMilliseconds;
-                        ctx.Journal($"PIEGE2-TXT05 {nom} bloc {(i + 1) / 500} : {maintenantDiag - precedentDiag} ms, {SondeDiag()}");
-                        precedentDiag = maintenantDiag;
-                    }
-                }
-            }
-
-            ReinitialiserSelectionDiag();
-            BoucleDiag("D4 FindNext chaud", _ => rtb.FindNext());
-
-            ReinitialiserSelectionDiag();
-            TextPointer pointeurDiag = debutDiag;
-            BoucleDiag("D1 Select seul", _ =>
-            {
-                TextPointer? suivantDiag = pointeurDiag.GetPositionAtOffset(1);
-                if (suivantDiag == null)
-                {
-                    pointeurDiag = debutDiag;
-                    suivantDiag = pointeurDiag.GetPositionAtOffset(1) ?? pointeurDiag;
-                }
-                boitePiege.Selection.Select(pointeurDiag, suivantDiag);
-                pointeurDiag = suivantDiag;
-            });
-
-            boitePiege.UpdateLayout();
-            await ctx.PomperAsync();
-            ReinitialiserSelectionDiag();
-            BoucleDiag("D2 FindNext layout valide", _ => rtb.FindNext());
-
-            boitePiege.Focus();
-            await ctx.PomperAsync();
-            ReinitialiserSelectionDiag();
-            BoucleDiag("D3 FindNext caret", _ => rtb.FindNext());
-
-            // Piège TXT-05 it.3 (journaux 102 et 106) :
-            // D1 (Select natif seul) lent au 102, rapide au
-            // 106 ; D2 (positions 2500-5000) lent aux deux
-            // journaux ; D3 (Focus + pompe, positions
-            // 0-2500) rapide aux deux. Le coût vit dans
-            // Selection.Select natif (D1), mais le maillon
-            // exact n'est pas départagé : chasse
-            // ValidateLayout quand le caret sort de la
-            // région formatée, worker caret synchrone, ou
-            // requête géométrie TSF. Boucles E journal-
-            // seulement, assertions inchangées :
-            // E4 Select bas (0-2500) offset 0 : témoin ;
-            // E1 Select haut (2500-5000) sans focus
-            //    clavier : lent = chasse ValidateLayout
-            //    indépendante du caret ; rapide = coût
-            //    lié au focus/caret/TSF ;
-            // E2 Select haut après ScrollToEnd + pompe
-            //    (région haute formatée et visible) :
-            //    rapide = frontière formatée discriminante ;
-            // E3 FindNext haut après Focus + pompe
-            //    (conditions D3, positions hautes) :
-            //    rapide = état focus/pompe discriminant ;
-            //    lent = position/frontière discriminante.
-            // Par bloc : ms, max par appel et nombre
-            // d'appels > 1 ms (pics par ligne formatée
-            // contre coût uniforme par appel), position
-            // caret en caractères, Contains du TextView
-            // (réflexion, interface interne ITextView),
-            // focus clavier réel.
             TextPointer PointeurDiag(int indexCaractere)
                 => boitePiege.Document.ContentStart.GetPositionAtOffset(indexCaractere + 2)
                    ?? boitePiege.Document.ContentStart;
@@ -1272,83 +1199,6 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
                     pointeur = suivant;
                 };
             }
-
-            boitePiege.ScrollToHome();
-            await ctx.PomperAsync();
-            SelectDiag(0);
-            BoucleDiag3("E4 Select bas offset0", PasSelectDiag(0));
-
-            Keyboard.ClearFocus();
-            await ctx.PomperAsync();
-            SelectDiag(2500);
-            BoucleDiag3("E1 Select haut sans focus", PasSelectDiag(2500));
-
-            boitePiege.ScrollToEnd();
-            await ctx.PomperAsync();
-            SelectDiag(2500);
-            BoucleDiag3("E2 Select haut region formatee", PasSelectDiag(2500));
-
-            boitePiege.Focus();
-            await ctx.PomperAsync();
-            SelectDiag(2500);
-            BoucleDiag3("E3 FindNext haut focus pompe", _ => rtb.FindNext());
-
-            // Piège TXT-05 it.4 (journal 113 : le correctif
-            // ee05a8e est REFUSÉ — rafale 21 847 ms, E3 lent
-            // avec offset qui suit les occurrences, D1 brut
-            // lent à offset 327,9). Attribution par le code :
-            // (a) UpdateLayout par appel RÉFUTÉ (retour
-            // anticipé si rect dans le viewport ; 11 layouts
-            // pour 5 000 appels) ; (b) défilement par appel
-            // RÉFUTÉ tel quel, raffiné : l'établissement
-            // synchrone fait passer la rafale du régime « vue
-            // invalide, worker caret différé » (112 : rapide)
-            // au régime « vue valide, worker caret synchrone »
-            // où chaque requête géométrie coûte ~4,4 ms ;
-            // (c) valeur d'offset RÉFUTÉE (mêmes positions
-            // rapides à 391,8 et 744,4, lentes à 327,9) — le
-            // discriminant est l'historique : pompe complète
-            // (Render/Loaded/Background) contre UpdateLayout
-            // seul. Le sous-maillon natif exact (requête
-            // géométrie PTS/TSF) n'est pas départageable
-            // depuis les sources managées. Boucles F
-            // journal-seulement, assertions inchangées,
-            // librairie intacte :
-            // F1 FindNext après pompe (haut) : rapide =
-            //    l'état post-pompe survit au suivi d'offset
-            //    librairie, le coupable est l'état initial
-            //    UpdateLayout-seul de la rafale 113 ; lent =
-            //    le suivi d'offset + UpdateLayout détruit
-            //    l'état rapide en cours de boucle.
-            // F2 FindNext après balayage sans pompe (Focus,
-            //    ScrollToEnd + UpdateLayout, ScrollToHome +
-            //    UpdateLayout) : rapide = un établissement
-            //    synchrone par balayage du viewport peut
-            //    remplacer la pompe dans la librairie.
-            // F3/F3b Select brut positions hautes à offset
-            //    327,9, pompe contre UpdateLayout seul :
-            //    tranche (c) — offset contre historique.
-            // F7 Select brut haut offset 0 pompe + focus :
-            //    rapide = l'état pompe est rapide quelle que
-            //    soit la position ; lent = la position par
-            //    rapport au viewport compte même après pompe.
-            // F5/F5b GetCharacterRect brut (aucun Select),
-            //    pompe contre UpdateLayout seul : isole le
-            //    coût de la requête géométrie seule.
-            // F4/F4b Select brut haut vue invalide (Text
-            //    reposé, aucune pompe), sans focus puis avec
-            //    focus : F4b rapide = le régime « focus +
-            //    vue invalide » (rafale 112) est rapide même
-            //    en session lente, un correctif librairie
-            //    « Focus avant Select, aucune validation
-            //    synchrone de la vue en rafale » devient
-            //    prouvable ; F4b lent = le coût survit au
-            //    worker différé, seul un établissement
-            //    complet (F1/F2) peut corriger.
-            // Par bloc : ms, max par appel, appels > 1 ms,
-            // layouts pendant la boucle, offset, focus,
-            // sonde vue valide (GetCharacterRect lève si la
-            // vue est invalide).
             bool VueValideDiag()
             {
                 try
@@ -1406,20 +1256,15 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
                 };
             }
 
-            boitePiege.ScrollToHome();
+            Keyboard.ClearFocus();
             await ctx.PomperAsync();
-            boitePiege.Focus();
-            await ctx.PomperAsync();
-            SelectDiag(0);
-            BoucleDiag4("F1 FindNext pompe haut", _ => rtb.FindNext());
+            SelectDiag(2500);
+            BoucleDiag3("E1 Select haut sans focus", PasSelectDiag(2500));
 
             boitePiege.Focus();
-            boitePiege.ScrollToEnd();
-            boitePiege.UpdateLayout();
-            boitePiege.ScrollToHome();
-            boitePiege.UpdateLayout();
-            SelectDiag(0);
-            BoucleDiag4("F2 FindNext balayage sans pompe", _ => rtb.FindNext());
+            await ctx.PomperAsync();
+            SelectDiag(2500);
+            BoucleDiag3("E3 FindNext haut focus pompe", _ => rtb.FindNext());
 
             SelectDiag(2500);
             scrollPiege?.ScrollToVerticalOffset(327.9);
@@ -1427,40 +1272,10 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             await ctx.PomperAsync();
             BoucleDiag4("F3 Select brut offset327 pompe", PasSelectDiag(2500));
 
-            boitePiege.ScrollToEnd();
-            await ctx.PomperAsync();
-            SelectDiag(2500);
-            scrollPiege?.ScrollToVerticalOffset(327.9);
-            boitePiege.Focus();
-            boitePiege.UpdateLayout();
-            SelectDiag(2500);
-            BoucleDiag4("F3b Select brut offset327 UpdateLayout", PasSelectDiag(2500));
-
-            boitePiege.ScrollToHome();
-            await ctx.PomperAsync();
-            boitePiege.Focus();
-            await ctx.PomperAsync();
-            SelectDiag(2500);
-            BoucleDiag4("F7 Select brut haut offset0 pompe focus", PasSelectDiag(2500));
-
             boitePiege.Focus();
             await ctx.PomperAsync();
             SelectDiag(0);
             BoucleDiag4("F5 GetCharacterRect brut pompe", PasRectDiag(0));
-
-            scrollPiege?.ScrollToVerticalOffset(327.9);
-            boitePiege.UpdateLayout();
-            BoucleDiag4("F5b GetCharacterRect brut UpdateLayout", PasRectDiag(0));
-
-            rtb.Text = new string('a', 5000);
-            rtb.SearchText = "a";
-            Keyboard.ClearFocus();
-            SelectDiag(2500);
-            BoucleDiag4("F4 Select brut haut vue invalide sans focus", PasSelectDiag(2500));
-
-            boitePiege.Focus();
-            SelectDiag(2500);
-            BoucleDiag4("F4b Select brut haut vue invalide focus", PasSelectDiag(2500));
 
             Keyboard.ClearFocus();
         }
