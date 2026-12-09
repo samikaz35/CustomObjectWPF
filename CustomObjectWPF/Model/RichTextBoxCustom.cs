@@ -2188,18 +2188,14 @@ public class RichTextBoxCustom : Control
         if (d is not RichTextBoxCustom c) return;
         if (e.NewValue is not FlowDocument doc)
         {
-            // Document mis a null : on repart d'un document vide
-            // (le SetCurrentValue redeclenche ce callback avec le
-            // nouveau document, sans detruire un Binding sur
-            // Document — v56). Avant le template, Text suit le vide.
-            if (c._innerBox != null)
-            {
-                c.SetCurrentValue(DocumentProperty, new FlowDocument(new Paragraph()));
-            }
-            else
-            {
-                c.AppliquerTexteDepuisDocument(null);
-            }
+            // Document mis a null : effacement (TXT-07 R).
+            // AppliquerTexteDepuisDocument tranche : document
+            // à nous = contenu effacé en place (une unité
+            // Undo, historique préservé, Document reposé sur
+            // l'instance conservée sans détruire un Binding
+            // — v56) ; document consommateur = instance vide
+            // à nous. Avant le template, Text suit le vide.
+            c.AppliquerTexteDepuisDocument(null);
             return;
         }
         // Meme instance que celle deja dans le champ interne (ex.
@@ -2245,7 +2241,14 @@ public class RichTextBoxCustom : Control
         // champ reste le nôtre (la pose null→vide efface en
         // place, une unité Undo).
         bool proprieteAvant = _documentInterne;
-        _documentInterne = doc == null;
+        // Effacement (Document=null, TXT-07 R) : la
+        // coercition a remplacé null par un document vide
+        // neuf (_docVideCoerce) — sans ce test, l'effacement
+        // remplaçait l'instance et perdait tout l'historique
+        // Undo (CanUndo faux après Document=null).
+        bool effacement = doc == null
+            || ReferenceEquals(doc, _docVideCoerce);
+        _documentInterne = effacement ? proprieteAvant : doc == null;
         // Le document interne change d'instance : la carte de
         // recherche pointe dans l'ancien document (audit C,
         // 2026-12-05). A invalider meme si le texte est le
@@ -2270,7 +2273,62 @@ public class RichTextBoxCustom : Control
         _isSyncing = true;
         try
         {
-            if (_innerBox != null && doc != null
+            if (effacement && _innerBox != null && proprieteAvant)
+            {
+                // Document à nous : effacer le CONTENU en
+                // place — une unité Undo, l'historique survit
+                // (TXT-07 R : Undo après Document=null
+                // restaure le texte d'avant l'effacement).
+                DebutRemplacementPilote(_innerBox);
+                try
+                {
+                    FlowDocument document = _innerBox.Document;
+                    _innerBox.BeginChange();
+                    try
+                    {
+                        document.Blocks.Clear();
+                        document.Blocks.Add(new Paragraph(new Run(string.Empty)));
+                    }
+                    finally
+                    {
+                        _innerBox.EndChange();
+                    }
+                    _innerBox.CaretPosition =
+                        document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)
+                        ?? document.ContentStart;
+                    documentRemplace = true;
+                    _documentTexteBrut = true;
+                }
+                finally
+                {
+                    FinRemplacementPilote(_innerBox);
+                }
+                // Document suit l'instance conservée (la
+                // coercition avait posé son instance vide ;
+                // le callback voit la même instance que le
+                // champ et ne fait rien).
+                SetCurrentValue(DocumentProperty, _innerBox.Document);
+            }
+            else if (effacement && _innerBox != null)
+            {
+                // Document consommateur affiché : jamais muté
+                // — une instance vide à nous prend la place
+                // (historique perdu, parité Document =).
+                DebutRemplacementPilote(_innerBox);
+                try
+                {
+                    _innerBox.Document = new FlowDocument(new Paragraph(new Run(string.Empty)));
+                    _documentInterne = true;
+                    _documentTexteBrut = true;
+                    documentRemplace = true;
+                }
+                finally
+                {
+                    FinRemplacementPilote(_innerBox);
+                }
+                SetCurrentValue(DocumentProperty, _innerBox.Document);
+            }
+            else if (_innerBox != null && doc != null
                 && !ReferenceEquals(_innerBox.Document, doc))
             {
                 // UIA-08 : détacher l'adaptateur avant le
@@ -2333,7 +2391,7 @@ public class RichTextBoxCustom : Control
             // Cache alimenté après l'assignation réussie (audit
             // 2026-12-05, équipe 3) : avant, il était posé avant
             // l'assignation et restait faux si elle levait.
-            _texteCache = doc != null ? nouveauTexte : null;
+            _texteCache = doc != null || effacement ? nouveauTexte : null;
             ReconstruireCarteBords();
             texteChange = Text != nouveauTexte;
             // SetCurrentValue (v56) : Text est TwoWay par défaut,
@@ -3221,7 +3279,22 @@ public class RichTextBoxCustom : Control
                     // restaurée). Les poses différentes
                     // ultérieures restent une unité Undo
                     // chacune, historique préservé.
-                    bool poseInitiale = !_premiereSynchronisationFaite;
+                    // Base vierge (HORM-15) : la première pose
+                    // sur un document encore vide et sans
+                    // historique établit la base, comme la
+                    // pose d'avant template — le moment du
+                    // template est un détail d'implémentation,
+                    // pas un contrat visible : poser le texte
+                    // initial dans Loaded ne doit pas le
+                    // rendre annulable alors que le poser en
+                    // XAML ne l'est pas. Dès qu'un historique
+                    // existe, toute pose différente est une
+                    // unité Undo (contrat TXT-07 inchangé).
+                    bool documentVierge =
+                        actuel.TrimEnd('\r', '\n').Length == 0
+                        && !_innerBox.CanUndo && !_innerBox.CanRedo;
+                    bool poseInitiale = !_premiereSynchronisationFaite
+                        || documentVierge;
                     bool undoAvant = _innerBox.IsUndoEnabled;
                     if (poseInitiale) _innerBox.IsUndoEnabled = false;
                     _innerBox.BeginChange();
@@ -3235,6 +3308,15 @@ public class RichTextBoxCustom : Control
                         _innerBox.EndChange();
                         if (poseInitiale) _innerBox.IsUndoEnabled = undoAvant;
                     }
+                    // La sélection de l'ancien contenu ne
+                    // survit pas au remplacement (TXT-07 R) :
+                    // ses pointeurs suivaient le changement
+                    // et restaient non vides sur le nouveau
+                    // texte. Curseur au début, comme un
+                    // remplacement d'instance.
+                    _innerBox.CaretPosition =
+                        document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)
+                        ?? document.ContentStart;
                 }
                 else
                 {
