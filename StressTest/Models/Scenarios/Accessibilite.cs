@@ -1533,6 +1533,79 @@ public sealed class UiaListesEtOnglets : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Piège UIA-11 crash local (journal-seul, 2026-12-09 ;
+        // dossier uia11-crash-local-2026-12-09) : Samuel rapporte
+        // un crash local sur UIA-11 alors que le CI shardé le
+        // passe (journaux 120-125). Le piège ne change AUCUNE
+        // opération, assertion ou pompe du scénario : il écrit
+        // seulement des lignes PIEGE-UIA11 (contexte d'exécution,
+        // marqueur par bloc, voisinage de réalisation autour du
+        // Realize de l'item 36) pour que le prochain journal —
+        // local ou CI — nomme le bloc et les conditions exactes
+        // au lieu d'inviter une devinette. Aucun nouvel Etape
+        // (la décomposition jugée reste octet pour octet la
+        // même), aucun GetChildren ajouté (aucun peer créé par
+        // le piège), lectures par index seulement
+        // (ContainerFromIndex n'exécute ni Equals ni GetHashCode
+        // d'item), tout bloc compteur sous try/catch, temps des
+        // lectures exclu de la durée jugée.
+        var chronoPiegeUia11 = System.Diagnostics.Stopwatch.StartNew();
+        string ContextePiegeUia11()
+        {
+            try
+            {
+                var dpiPiege = VisualTreeHelper.GetDpi(ctx.Zone);
+#if DEBUG
+                string configPiege = "Debug";
+#else
+                string configPiege = "Release";
+#endif
+                bool ecouteSelectionPiege = AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected);
+                bool ecouteStructurePiege = AutomationPeer.ListenerExists(AutomationEvents.StructureChanged);
+                return $"PIEGE-UIA11 contexte : config={configPiege} debogueur={System.Diagnostics.Debugger.IsAttached} dpi={dpiPiege.DpiScaleX:0.00}x{dpiPiege.DpiScaleY:0.00} ecouteSelection={ecouteSelectionPiege} ecouteStructure={ecouteStructurePiege} policeMessage={SystemFonts.MessageFontSize:0.0} runtime={System.Runtime.InteropServices.RuntimeInformation.FrameworkDescription}";
+            }
+            catch (Exception exPiege) { return $"PIEGE-UIA11 contexte illisible : {exPiege.GetType().Name}"; }
+        }
+        void BlocPiegeUia11(string blocPiege) => ctx.Journal($"PIEGE-UIA11 bloc={blocPiege} t={chronoPiegeUia11.ElapsedMilliseconds} ms");
+        string VoisinagePiegeUia11(ListBox listePiege, string quandPiege)
+        {
+            var chronoVoisinage = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var generateurPiege = listePiege.ItemContainerGenerator;
+                var realisesPiege = new List<int>();
+                for (int iPiege = 0; iPiege < listePiege.Items.Count; iPiege++)
+                    if (generateurPiege.ContainerFromIndex(iPiege) != null) realisesPiege.Add(iPiege);
+                double hauteurPiege = -1;
+                if (realisesPiege.Count > 0 && generateurPiege.ContainerFromIndex(realisesPiege[0]) is FrameworkElement premierPiege)
+                    hauteurPiege = premierPiege.ActualHeight;
+                double offsetPiege = -1, extentPiege = -1, viewportPiege = -1;
+                var pilePiege = new Stack<DependencyObject>();
+                pilePiege.Push(listePiege);
+                while (pilePiege.Count > 0)
+                {
+                    DependencyObject noeudPiege = pilePiege.Pop();
+                    if (noeudPiege is ScrollViewer defilementPiege)
+                    {
+                        offsetPiege = defilementPiege.VerticalOffset;
+                        extentPiege = defilementPiege.ExtentHeight;
+                        viewportPiege = defilementPiege.ViewportHeight;
+                        break;
+                    }
+                    int enfantsPiege = VisualTreeHelper.GetChildrenCount(noeudPiege);
+                    for (int iPiege = enfantsPiege - 1; iPiege >= 0; iPiege--)
+                        pilePiege.Push(VisualTreeHelper.GetChild(noeudPiege, iPiege));
+                }
+                string lignePiege = $"PIEGE-UIA11 voisinage {quandPiege} : realises=[{string.Join(",", realisesPiege)}] statut={generateurPiege.Status} hauteurItem={hauteurPiege:0.0} offset={offsetPiege:0.0} extent={extentPiege:0.0} viewport={viewportPiege:0.0}";
+                chronoVoisinage.Stop();
+                ctx.ExclureTempsJournalSeul(chronoVoisinage.ElapsedMilliseconds, "piège UIA-11 voisinage");
+                return lignePiege;
+            }
+            catch (Exception exPiege) { return $"PIEGE-UIA11 voisinage {quandPiege} illisible : {exPiege.GetType().Name}"; }
+        }
+        ctx.Journal(ContextePiegeUia11());
+        BlocPiegeUia11("simple");
+
         // --- ListBox simple.
         var liste = new ListBoxCustom { Width = 260, Height = 160 };
         liste.Items.Add("Alpha");
@@ -1561,6 +1634,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal(1, liste.SelectedIndex, "ListBox : SelectedIndex après Select UIA");
         ctx.Verifier(itemBeta.IsSelected, "ListBox : IsSelected faux après Select");
 
+        BlocPiegeUia11("finditem");
         // --- FindItemByProperty par le chemin client.
         var conteneur = UiaAide.MotifClient<IItemContainerProvider>(peerListe, PatternInterface.ItemContainer, "ListBox");
         IRawElementProviderSimple? trouve = conteneur.FindItemByProperty(
@@ -1575,6 +1649,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             () => conteneur.FindItemByProperty(null, 999999, null),
             "ListBox : FindItemByProperty(propriété inconnue) doit lever ArgumentException");
 
+        BlocPiegeUia11("doublons");
         // Pagination avec doublons égaux (re-vérification
         // 2026-12-06) : le saut par référence rendait le
         // même fournisseur en boucle (IndexOf = première
@@ -1598,6 +1673,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal("y", apresX?.GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string,
             "ListBox doublons : l'item après le groupe « x » devrait être « y »");
 
+        BlocPiegeUia11("acces");
         // Marqueur d'accès dans un item texte : le nom UIA
         // le retire (parité GetPlainText natif).
         var listeAcces = new ListBoxCustom { Width = 260, Height = 80 };
@@ -1610,6 +1686,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal("Fichier", peerAcces?.GetName(),
             "ListBox : nom d'item « _Fichier » devrait perdre son marqueur d'accès");
 
+        BlocPiegeUia11("etiquette");
         // LabeledBy d'un conteneur d'item : le nom UIA est
         // l'étiquette, et FindItemByProperty la retrouve.
         var etiquette = new TextBlock { Text = "Étiquette" };
@@ -1636,6 +1713,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Verifier(trouveEtiquette != null,
             "ListBox LabeledBy : FindItemByProperty(Name=Étiquette) sans résultat (étiquette ignorée)");
 
+        BlocPiegeUia11("combo");
         // ComboBox fermé : motif ItemContainer offert
         // (re-vérification 2026-12-06) — avant, aucun motif
         // et FindItemByProperty inaccessible liste fermée.
@@ -1659,6 +1737,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal("Rouge", premierCombo?.GetPropertyValue(AutomationElementIdentifiers.NameProperty.Id) as string,
             "ComboBox fermé : premier item attendu « Rouge »");
 
+        BlocPiegeUia11("multiple");
         // --- Sélection multiple : Add/Remove.
         liste.SelectionMode = SelectionMode.Multiple;
         await ctx.PomperAsync();
@@ -1677,6 +1756,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         liste.IsEnabled = true;
         liste.SelectionMode = SelectionMode.Single;
 
+        BlocPiegeUia11("displaymemberpath");
         // --- DisplayMemberPath : le nom UIA est le texte affiché.
         var listeObjets = new ListBoxCustom { Width = 260, Height = 120, DisplayMemberPath = nameof(ObjetNomme.Nom) };
         listeObjets.Items.Add(new ObjetNomme { Nom = "Zulu" });
@@ -1689,6 +1769,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal("Zulu", peerObjet!.GetName(),
             "ListBox DisplayMemberPath : nom UIA != texte affiché (nom de type annoncé)");
 
+        BlocPiegeUia11("tabcontrol");
         // --- TabControl : IsSelectionRequired vrai, Select, nom sans marqueur.
         var onglets = new TabControlCustom { Width = 320, Height = 180 };
         onglets.Items.Add(new TabItem { Header = "_Fichier", Content = new TextBlock { Text = "Page 1" } });
@@ -1735,6 +1816,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         catch (Exception ex) { ctx.Journal($"DIAG-UIA11 illisible: {ex.GetType().Name}"); }
         ctx.VerifierEgal(1, onglets.SelectedIndex, "TabControl : SelectedIndex après Select UIA");
 
+        BlocPiegeUia11("hostile-court");
         // --- Item hostile : lectures peer sans exception (patron TPL-05 :
         // ajouté sans pomper, liste retirée avant tout pompage).
         var listeHostile = new ListBoxCustom { Width = 260, Height = 120 };
@@ -1790,6 +1872,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         // rendait null (provider introuvable). Ici : hostile
         // à l'index 35 d'une liste de 40, jamais réalisé,
         // aucune lecture d'enfants avant la recherche.
+        BlocPiegeUia11("longue35");
         var sourceLongue = new List<object>();
         for (int i = 0; i < 40; i++) sourceLongue.Add($"Item {i}");
         sourceLongue[35] = new ObjetHashHostile();
@@ -1824,6 +1907,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         // sélection programmatique de l'hostile
         // (RaiseSelectionEvents de base -> StaticWrap
         // interne) sans exception Dispatcher.
+        BlocPiegeUia11("stockage");
         var listeStockage = new ListBoxCustom { Width = 260, Height = 100, ItemsSource = sourceLongue };
         ctx.Zone.Children.Add(listeStockage);
         await ctx.PomperAsync();
@@ -1908,9 +1992,11 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             ctx.Journal($"DIAG-UIA11 presentateurs avant Realize : {string.Join(" ", presentateurs)}");
         }
         catch (Exception exP) { ctx.Journal($"DIAG-UIA11 presentateurs illisible : {exP.GetType().Name}"); }
+        ctx.Journal(VoisinagePiegeUia11(listeStockage, "avant-realize"));
         ctx.Etape("UIA-11 : Realize de l'item 36 après l'hostile");
         realiseApres!.Realize();
         await ctx.PomperAsync();
+        ctx.Journal(VoisinagePiegeUia11(listeStockage, "apres-realize"));
         // DIAG journal 73 (journal-seulement) : même
         // marche après Realize — le conteneur fautif naît
         // pendant le Realize, la marche d'avant ne le voit
@@ -1962,6 +2048,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         // l'intercepter — l'exception Dispatcher Equals
         // sur item hostile réalisé est une parité cadre
         // documentée, prouvée ici sans Dispatcher.
+        BlocPiegeUia11("temoin-natif");
         var listeNative = new System.Windows.Controls.ListBox { Width = 260, Height = 120 };
         // Gabarit texte fixe (journal 73, verdict Samuel
         // 2026-12-08) : sans lui, le présentateur natif
@@ -1982,6 +2069,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         listeNative.Items.Add(hostileNatif);
         ctx.Zone.Children.Add(listeNative);
         await ctx.PomperAsync();
+        ctx.Journal(VoisinagePiegeUia11(listeNative, "temoin-natif"));
         var generateurNatif = listeNative.ItemContainerGenerator;
         ctx.Verifier(generateurNatif.ContainerFromItem(hostileNatif) != null,
             "Témoin natif : conteneur de l'hostile introuvable (le filet ne prouve rien)");
@@ -2028,6 +2116,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Zone.Children.Remove(listeStockage);
         await ctx.PomperAsync();
 
+        BlocPiegeUia11("churn");
         // Cache de peers par référence borné sous churn
         // (re-vérification 2026-12-05, UIA-11) : la valeur du
         // cache était forte et ItemAutomationPeer retient
@@ -2059,6 +2148,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             $"ListBox hostile : cache de peers non borné après churn ({CompterCache()} entrées, attendu <= 2)");
         ctx.Zone.Children.Remove(listeHostile);
 
+        BlocPiegeUia11("tab-hostile");
         // --- Harmonisation RA5.8 (triage round 5) : même trou
         // peer par référence sur TabControl et sur la liste de
         // suggestions SearchBox/AutoComplete. TabControl :
@@ -2118,6 +2208,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             "TabControl hostile : GetChildren doit exposer l'onglet sain et l'hostile sans lever");
         ctx.Zone.Children.Remove(ongletsHostiles);
 
+        BlocPiegeUia11("searchbox");
         // --- Suggestions SearchBox : item hash-hostile dans la
         // liste de suggestions (peer ListeSuggestions).
         var rechercheHostile = new SearchBoxCustom
@@ -2148,6 +2239,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         expansionHostile.Collapse();
         ctx.Zone.Children.Remove(rechercheHostile);
 
+        BlocPiegeUia11("groupe");
         // --- Groupement + item hostile (audit rétrospectif
         // 0f2d321, durci au triage 97c6278) :
         // EnfantsItemsGardes rend null sous
@@ -2272,6 +2364,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         _ = hostileGroupeTrouve.GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id);
         ctx.Zone.Children.Remove(listeGroupee);
 
+        BlocPiegeUia11("R-deux-hostiles");
         // R (re-vérification adverse 2026-12-07) : deux
         // hostiles distincts = deux peers distincts (le
         // peer inerte partagé ne sert que de stub de
@@ -2317,6 +2410,8 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             "R UIA-11 : Realize après retrait de la source doit lever ElementNotAvailable");
         ctx.Zone.Children.Remove(listeDeux);
 
+        BlocPiegeUia11("fin");
+        ctx.Journal(ContextePiegeUia11());
         ctx.Journal("ListBox/TabControl : Selection, ItemContainer, positions, DisplayMemberPath, hostile OK");
     }
 

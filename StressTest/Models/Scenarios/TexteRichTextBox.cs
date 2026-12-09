@@ -1447,6 +1447,13 @@ public sealed class TxtZoomExtremes : ScenarioBase
         _executionsSegmentTxt06++;
         object? cacheApercuAvantPiege = TxtAide.Champ<object>(rtb, "_apercuDocCache");
         ctx.Journal($"PIEGE-TXT06 premier-usage : executionSegment={_executionsSegmentTxt06} dans ce processus ; cacheApercuAvant={(cacheApercuAvantPiege == null ? "null (premier rendu sur ce controle)" : "present")} ; GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
+        // Piège TXT-06 it.3 (lot 127, journal-seul) :
+        // instantané GC avant segment (lectures seules,
+        // aucun temps ajouté au segment) pour le ΔGC du
+        // chemin complet journalisé par l'it.3 après les
+        // assertions.
+        int gc0AvantIt3 = GC.CollectionCount(0), gc1AvantIt3 = GC.CollectionCount(1), gc2AvantIt3 = GC.CollectionCount(2);
+        long memAvantIt3 = GC.GetTotalMemory(false);
         ctx.Journal(CompteursPiegeTxt06("avant segment"));
         long dureePosePiege = 0;
         long dureePompe1Piege = 0;
@@ -1464,6 +1471,8 @@ public sealed class TxtZoomExtremes : ScenarioBase
         ctx.Journal($"Zoom 3× gros aperçu : {duree} ms");
         ctx.Journal($"PIEGE-TXT06 segment : pose={dureePosePiege} ms ; pompe1={dureePompe1Piege} ms ; segment={duree} ms");
         ctx.Journal(CompteursPiegeTxt06("après pompe 1"));
+        int gc0ApresPompe1It3 = GC.CollectionCount(0), gc1ApresPompe1It3 = GC.CollectionCount(1), gc2ApresPompe1It3 = GC.CollectionCount(2);
+        long memApresPompe1It3 = GC.GetTotalMemory(false);
         Exiger(duree < 20000, $"Zoom 3× sur 10000 blocs : {duree} ms, attendu < 20000 ms");
         Exiger(TxtAide.NombreBlocsApercu(rtb) == 10000,
             $"Zoom 3× : {TxtAide.NombreBlocsApercu(rtb)} blocs, attendu 10000");
@@ -1557,6 +1566,353 @@ public sealed class TxtZoomExtremes : ScenarioBase
         grilleTemoinPiege = null!;
         chronoPiegeTxt06.Stop();
         ctx.ExclureTempsJournalSeul(chronoPiegeTxt06.ElapsedMilliseconds, "piège TXT-06 pompe 2 + répétition + it.2 construction/témoin natif");
+        // --- Piège TXT-06 it.3 (lot 127, journal-seul) ---
+        // Attribution it.2 (journal 126, dossier
+        // txt06-it3-2026-12-09/ATTRIBUTION-EXTENT.md) :
+        // l'écart d'extent 399192 vs 239592 = une ligne
+        // de plus par bloc (2 contre 1), parce que le
+        // témoin it.2 zoomait une grille de Width=600
+        // explicite (600 DIP logiques) là où notre zoom
+        // vit dans un cadre de 600 (200 DIP logiques).
+        // L'it.3 apparie la géométrie : témoin natif
+        // dans une grille interne LayoutTransform 3x
+        // (même mécanisme que RefreshZoom), boîte de
+        // même taille que la boîte d'aperçu réelle,
+        // viewport égalisé par mesure (la barre native
+        // et la barre custom n'ont pas la même largeur :
+        // on ajuste la largeur de la boîte témoin de
+        // l'écart de viewport mesuré après échauffement).
+        // Document : copie du rendu réel de l'aperçu
+        // (même texte, mêmes marges, même PagePadding).
+        // Variantes : B = copie fidèle Span>Run (forme
+        // actuelle du renderer) ; A = copie aplatie, Run
+        // directs portant FontWeight/FontStyle. Ordre
+        // B puis A : A tourne légèrement plus chaud, la
+        // part Span lue est une borne haute.
+        // Seuils PRÉ-ENREGISTRÉS (avant le journal) :
+        // - part Span prouvée si (B-A)/B >= 8 % ET
+        //   B-A >= 400 ms, à extent égal (±2 %) ;
+        // - parité native si |notre pompe1-B|/B <= 10 %,
+        //   à extent égal (±2 %) ;
+        // - notre > B de plus de 15 % à extent égal =
+        //   coût propre librairie dans la pompe.
+        // Tout le temps de l'it.3 est exclu de la durée
+        // jugée (ExclureTempsJournalSeul, même mécanisme
+        // que l'it.2) ; tout échec est journalisé sans
+        // toucher au verdict (try/catch, conteneur
+        // retiré dans tous les cas). Aucun seuil,
+        // aucune assertion, aucun verdict modifié.
+        var chronoPiegeIt3 = System.Diagnostics.Stopwatch.StartNew();
+        Grid? conteneurIt3 = null;
+        try
+        {
+            string FIt3(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            RichTextBox? apercuIt3 = TxtAide.BoiteApercu(rtb);
+            FlowDocument? docReelIt3 = apercuIt3?.Document;
+            if (apercuIt3 == null || docReelIt3 == null)
+            {
+                ctx.Journal("PIEGE-TXT06-IT3 échec : boîte d'aperçu ou document absent (verdict inchangé)");
+            }
+            else
+            {
+                var defilementsCibleIt3 = TxtAide.TrouverTous<ScrollViewer>(apercuIt3);
+                double viewportCibleIt3 = defilementsCibleIt3.Count > 0 ? defilementsCibleIt3[0].ViewportWidth : -1;
+                double extentCibleIt3 = defilementsCibleIt3.Count > 0 ? defilementsCibleIt3[0].ExtentHeight : -1;
+                ctx.Journal($"PIEGE-TXT06-IT3 géométrie cible : largeurBoite={FIt3(apercuIt3.ActualWidth)} ; hauteurBoite={FIt3(apercuIt3.ActualHeight)} ; viewportLargeur={FIt3(viewportCibleIt3)} ; extent={FIt3(extentCibleIt3)} ; zoom={FIt3(rtb.Zoom)}");
+
+                (int P, int S, int R, double Marges) CompterIt3(FlowDocument doc)
+                {
+                    int p = 0, s = 0, r = 0;
+                    double marges = 0;
+                    void Visiter(InlineCollection inlines)
+                    {
+                        foreach (Inline inline in inlines)
+                        {
+                            if (inline is Run) r++;
+                            else if (inline is Span span) { s++; Visiter(span.Inlines); }
+                        }
+                    }
+                    foreach (Block bloc in doc.Blocks)
+                    {
+                        if (bloc is Paragraph para)
+                        {
+                            p++;
+                            Visiter(para.Inlines);
+                            if (double.IsFinite(para.Margin.Top)) marges += para.Margin.Top;
+                            if (double.IsFinite(para.Margin.Bottom)) marges += para.Margin.Bottom;
+                        }
+                    }
+                    return (p, s, r, marges);
+                }
+
+                double HauteurLigneIt3(FlowDocument doc)
+                {
+                    foreach (Block bloc in doc.Blocks)
+                    {
+                        if (bloc is Paragraph para)
+                        {
+                            Rect rect = para.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+                            if (double.IsFinite(rect.Height) && rect.Height > 0) return rect.Height;
+                            break;
+                        }
+                    }
+                    return -1;
+                }
+
+                (double Echantillon, double Derivee) LignesParBlocIt3(FlowDocument doc, double extent)
+                {
+                    int parasEchantillon = 0;
+                    int lignesEchantillon = 0;
+                    foreach (Block bloc in doc.Blocks)
+                    {
+                        if (bloc is not Paragraph para) continue;
+                        TextPointer? pos = para.ContentStart.GetLineStartPosition(0);
+                        if (pos == null) continue;
+                        int lignes = 1;
+                        TextPointer? suivant = pos.GetLineStartPosition(1);
+                        while (suivant != null && suivant.CompareTo(para.ContentEnd) < 0 && lignes <= 1000)
+                        {
+                            lignes++;
+                            suivant = suivant.GetLineStartPosition(1);
+                        }
+                        lignesEchantillon += lignes;
+                        parasEchantillon++;
+                        if (parasEchantillon >= 50) break;
+                    }
+                    double echantillon = parasEchantillon > 0 ? (double)lignesEchantillon / parasEchantillon : -1;
+                    var compte = CompterIt3(doc);
+                    double hl = HauteurLigneIt3(doc);
+                    double derivee = extent > 0 && hl > 0 && compte.P > 0
+                        ? (extent - compte.Marges) / hl / compte.P : -1;
+                    return (echantillon, derivee);
+                }
+
+                DependencyProperty[] proprietesTexteIt3 =
+                {
+                    TextElement.FontFamilyProperty, TextElement.FontSizeProperty,
+                    TextElement.FontWeightProperty, TextElement.FontStyleProperty,
+                    TextElement.FontStretchProperty, TextElement.ForegroundProperty,
+                    TextElement.BackgroundProperty
+                };
+
+                void CopierLocauxIt3(DependencyObject source, DependencyObject cible)
+                {
+                    foreach (DependencyProperty propriete in proprietesTexteIt3)
+                    {
+                        object valeur = source.ReadLocalValue(propriete);
+                        if (valeur != DependencyProperty.UnsetValue) cible.SetValue(propriete, valeur);
+                    }
+                    if (cible is Block)
+                    {
+                        foreach (DependencyProperty propriete in new[]
+                        {
+                            Block.MarginProperty, Block.PaddingProperty, Block.LineHeightProperty,
+                            Block.TextAlignmentProperty, Block.BorderThicknessProperty, Block.BorderBrushProperty
+                        })
+                        {
+                            object valeur = source.ReadLocalValue(propriete);
+                            if (valeur != DependencyProperty.UnsetValue) cible.SetValue(propriete, valeur);
+                        }
+                    }
+                    if (cible is Inline)
+                    {
+                        foreach (DependencyProperty propriete in new[]
+                        {
+                            Inline.BaselineAlignmentProperty, Inline.TextDecorationsProperty
+                        })
+                        {
+                            object valeur = source.ReadLocalValue(propriete);
+                            if (valeur != DependencyProperty.UnsetValue) cible.SetValue(propriete, valeur);
+                        }
+                    }
+                }
+
+                Inline CopierInlineIt3(Inline source, bool aplatir, List<(DependencyProperty Prop, object Valeur)>? heritees)
+                {
+                    if (source is Run run)
+                    {
+                        var copie = new Run(run.Text);
+                        if (heritees != null)
+                            foreach ((DependencyProperty prop, object valeur) in heritees) copie.SetValue(prop, valeur);
+                        CopierLocauxIt3(run, copie);
+                        return copie;
+                    }
+                    if (source is Span span)
+                    {
+                        if (aplatir)
+                        {
+                            var accumulees = heritees == null
+                                ? new List<(DependencyProperty Prop, object Valeur)>()
+                                : new List<(DependencyProperty Prop, object Valeur)>(heritees);
+                            foreach (DependencyProperty prop in proprietesTexteIt3)
+                            {
+                                object valeur = span.ReadLocalValue(prop);
+                                if (valeur != DependencyProperty.UnsetValue)
+                                {
+                                    accumulees.RemoveAll(e => e.Prop == prop);
+                                    accumulees.Add((prop, valeur));
+                                }
+                            }
+                            var enfants = new List<Inline>();
+                            foreach (Inline enfant in span.Inlines) enfants.Add(CopierInlineIt3(enfant, true, accumulees));
+                            if (enfants.Count == 1 && enfants[0] is Run runUnique) return runUnique;
+                            var spanAplati = new Span();
+                            foreach (Inline enfant in enfants) spanAplati.Inlines.Add(enfant);
+                            return spanAplati;
+                        }
+                        var copieSpan = new Span();
+                        CopierLocauxIt3(span, copieSpan);
+                        foreach (Inline enfant in span.Inlines) copieSpan.Inlines.Add(CopierInlineIt3(enfant, false, null));
+                        return copieSpan;
+                    }
+                    // Inline non prévu (lien, image...) : copie
+                    // texte simple. Absent du document du
+                    // scénario ; le comptage journalisé le
+                    // rendrait visible.
+                    return new Run(new TextRange(source.ContentStart, source.ContentEnd).Text);
+                }
+
+                FlowDocument CopierDocumentIt3(FlowDocument source, bool aplatir)
+                {
+                    var copie = new FlowDocument();
+                    CopierLocauxIt3(source, copie);
+                    foreach (DependencyProperty propriete in new[]
+                    {
+                        FlowDocument.PagePaddingProperty, FlowDocument.ColumnWidthProperty,
+                        FlowDocument.IsOptimalParagraphEnabledProperty
+                    })
+                    {
+                        object valeur = source.ReadLocalValue(propriete);
+                        if (valeur != DependencyProperty.UnsetValue) copie.SetValue(propriete, valeur);
+                    }
+                    foreach (Block bloc in source.Blocks)
+                    {
+                        if (bloc is Paragraph para)
+                        {
+                            var copiePara = new Paragraph();
+                            CopierLocauxIt3(para, copiePara);
+                            foreach (Inline inline in para.Inlines) copiePara.Inlines.Add(CopierInlineIt3(inline, aplatir, null));
+                            copie.Blocks.Add(copiePara);
+                        }
+                        else
+                        {
+                            copie.Blocks.Add(new Paragraph());
+                        }
+                    }
+                    return copie;
+                }
+
+                // Notre chemin complet (segment it.1 déjà
+                // mesuré : pose + pompe1 + pompe2, ΔGC
+                // avant segment -> après pompe 1).
+                var compteReelIt3 = CompterIt3(docReelIt3);
+                double ligneReelIt3 = HauteurLigneIt3(docReelIt3);
+                var lignesReelIt3 = LignesParBlocIt3(docReelIt3, extentCibleIt3);
+                double lignesTotalesReelIt3 = lignesReelIt3.Derivee * compteReelIt3.P;
+                ctx.Journal($"PIEGE-TXT06-IT3 notre-chemin : pose={dureePosePiege} ms ; pompe1={dureePompe1Piege} ms ; pompe2={chronoPompe2Piege.ElapsedMilliseconds} ms ; extent={FIt3(extentCibleIt3)} ; hauteurLigne={FIt3(ligneReelIt3)} ; lignesParBloc échantillon={FIt3(lignesReelIt3.Echantillon)} dérivée={FIt3(lignesReelIt3.Derivee)} ; coutParBloc={FIt3(dureePompe1Piege / 10000.0)} ms ; coutParLigne={(lignesTotalesReelIt3 > 0 ? FIt3(dureePompe1Piege / lignesTotalesReelIt3) : "n/d")} ms ; éléments={compteReelIt3.P}P+{compteReelIt3.S}S+{compteReelIt3.R}R ; GC Δ0={gc0ApresPompe1It3 - gc0AvantIt3} Δ1={gc1ApresPompe1It3 - gc1AvantIt3} Δ2={gc2ApresPompe1It3 - gc2AvantIt3} ; mémoire Δ={(memApresPompe1It3 - memAvantIt3) / 1024} Kio");
+
+                async Task<(long Pose, long Pompe1, long Pompe2, double Extent, double LignesDerivee, double LignesEchantillon)> MesurerTemoinIt3(string nom, FlowDocument doc, FlowDocument docChaud)
+                {
+                    var natif = new RichTextBox
+                    {
+                        IsReadOnly = true,
+                        IsDocumentEnabled = true,
+                        Width = apercuIt3.ActualWidth,
+                        Height = apercuIt3.ActualHeight,
+                        BorderThickness = apercuIt3.BorderThickness,
+                        Padding = apercuIt3.Padding,
+                        FontFamily = apercuIt3.FontFamily,
+                        FontSize = apercuIt3.FontSize,
+                        FontWeight = apercuIt3.FontWeight,
+                        FontStyle = apercuIt3.FontStyle,
+                        FontStretch = apercuIt3.FontStretch,
+                        Foreground = apercuIt3.Foreground,
+                        VerticalScrollBarVisibility = apercuIt3.VerticalScrollBarVisibility,
+                        HorizontalScrollBarVisibility = apercuIt3.HorizontalScrollBarVisibility
+                    };
+                    SpellCheck.SetIsEnabled(natif, SpellCheck.GetIsEnabled(apercuIt3));
+                    var grilleInterneIt3 = new Grid { LayoutTransform = new ScaleTransform(3.0, 3.0) };
+                    grilleInterneIt3.Children.Add(natif);
+                    conteneurIt3 = new Grid();
+                    conteneurIt3.Children.Add(grilleInterneIt3);
+                    ctx.Zone.Children.Add(conteneurIt3);
+                    // Échauffement (template natif, JIT) sur
+                    // 50 blocs, puis égalisation du viewport
+                    // sur la cible mesurée : l'ajustement
+                    // absorbe la différence de largeur de
+                    // barre (custom 12 vs native).
+                    natif.Document = docChaud;
+                    await ctx.PomperAsync();
+                    var defilementsChaudIt3 = TxtAide.TrouverTous<ScrollViewer>(natif);
+                    double viewportChaudIt3 = defilementsChaudIt3.Count > 0 ? defilementsChaudIt3[0].ViewportWidth : -1;
+                    if (viewportCibleIt3 > 0 && viewportChaudIt3 > 0 && Math.Abs(viewportCibleIt3 - viewportChaudIt3) > 0.5)
+                    {
+                        natif.Width += viewportCibleIt3 - viewportChaudIt3;
+                        await ctx.PomperAsync();
+                        defilementsChaudIt3 = TxtAide.TrouverTous<ScrollViewer>(natif);
+                        viewportChaudIt3 = defilementsChaudIt3.Count > 0 ? defilementsChaudIt3[0].ViewportWidth : -1;
+                    }
+                    ctx.Journal($"PIEGE-TXT06-IT3 géométrie témoin {nom} : largeurBoite={FIt3(natif.ActualWidth)} ; viewportLargeur={FIt3(viewportChaudIt3)} ; viewportCible={FIt3(viewportCibleIt3)} ; écart={FIt3(viewportChaudIt3 - viewportCibleIt3)}");
+                    long memAvantIt3Temoin = GC.GetTotalMemory(false);
+                    int g0It3 = GC.CollectionCount(0), g1It3 = GC.CollectionCount(1), g2It3 = GC.CollectionCount(2);
+                    var chronoIt3 = System.Diagnostics.Stopwatch.StartNew();
+                    natif.Document = doc;
+                    long poseIt3 = chronoIt3.ElapsedMilliseconds;
+                    await ctx.PomperAsync();
+                    long pompe1It3 = chronoIt3.ElapsedMilliseconds - poseIt3;
+                    await ctx.PomperAsync();
+                    long pompe2It3 = chronoIt3.ElapsedMilliseconds - poseIt3 - pompe1It3;
+                    chronoIt3.Stop();
+                    var defilementsIt3 = TxtAide.TrouverTous<ScrollViewer>(natif);
+                    double extentIt3 = defilementsIt3.Count > 0 ? defilementsIt3[0].ExtentHeight : -1;
+                    var compteIt3 = CompterIt3(doc);
+                    double ligneIt3 = HauteurLigneIt3(doc);
+                    var lignesIt3 = LignesParBlocIt3(doc, extentIt3);
+                    double lignesTotalesIt3 = lignesIt3.Derivee * compteIt3.P;
+                    ctx.Journal($"PIEGE-TXT06-IT3 témoin {nom} : pose={poseIt3} ms ; pompe1={pompe1It3} ms ; pompe2={pompe2It3} ms ; extent={FIt3(extentIt3)} ; hauteurLigne={FIt3(ligneIt3)} ; lignesParBloc échantillon={FIt3(lignesIt3.Echantillon)} dérivée={FIt3(lignesIt3.Derivee)} ; coutParBloc={FIt3(pompe1It3 / 10000.0)} ms ; coutParLigne={(lignesTotalesIt3 > 0 ? FIt3(pompe1It3 / lignesTotalesIt3) : "n/d")} ms ; éléments={compteIt3.P}P+{compteIt3.S}S+{compteIt3.R}R ; GC Δ0={GC.CollectionCount(0) - g0It3} Δ1={GC.CollectionCount(1) - g1It3} Δ2={GC.CollectionCount(2) - g2It3} ; mémoire Δ={(GC.GetTotalMemory(false) - memAvantIt3Temoin) / 1024} Kio");
+                    ctx.Zone.Children.Remove(conteneurIt3);
+                    conteneurIt3 = null;
+                    await ctx.PomperAsync();
+                    return (poseIt3, pompe1It3, pompe2It3, extentIt3, lignesIt3.Derivee, lignesIt3.Echantillon);
+                }
+
+                FlowDocument docChaudSourceIt3 = MarkdownRenderer.Render(TxtAide.ConstruireParagraphes(50));
+                FlowDocument docBIt3 = CopierDocumentIt3(docReelIt3, false);
+                FlowDocument docAIt3 = CopierDocumentIt3(docReelIt3, true);
+                var compteBIt3 = CompterIt3(docBIt3);
+                var compteAIt3 = CompterIt3(docAIt3);
+                ctx.Journal($"PIEGE-TXT06-IT3 éléments : réel={compteReelIt3.P}P+{compteReelIt3.S}S+{compteReelIt3.R}R ; B={compteBIt3.P}P+{compteBIt3.S}S+{compteBIt3.R}R ; A={compteAIt3.P}P+{compteAIt3.S}S+{compteAIt3.R}R");
+                var temoinBIt3 = await MesurerTemoinIt3("B Span>Run", docBIt3, CopierDocumentIt3(docChaudSourceIt3, false));
+                var temoinAIt3 = await MesurerTemoinIt3("A Run directs", docAIt3, CopierDocumentIt3(docChaudSourceIt3, true));
+                double partSpanIt3 = temoinBIt3.Pompe1 > 0 ? 100.0 * (temoinBIt3.Pompe1 - temoinAIt3.Pompe1) / temoinBIt3.Pompe1 : 0;
+                double ecartExtentABIt3 = temoinBIt3.Extent > 0 ? 100.0 * Math.Abs(temoinAIt3.Extent - temoinBIt3.Extent) / temoinBIt3.Extent : -1;
+                double ecartExtentNousBIt3 = temoinBIt3.Extent > 0 ? 100.0 * Math.Abs(extentCibleIt3 - temoinBIt3.Extent) / temoinBIt3.Extent : -1;
+                double ecartNousBIt3 = temoinBIt3.Pompe1 > 0 ? 100.0 * (dureePompe1Piege - temoinBIt3.Pompe1) / temoinBIt3.Pompe1 : 0;
+                bool extentEgalABIt3 = ecartExtentABIt3 >= 0 && ecartExtentABIt3 <= 2.0;
+                bool extentEgalNousBIt3 = ecartExtentNousBIt3 >= 0 && ecartExtentNousBIt3 <= 2.0;
+                bool spanProuveIt3 = partSpanIt3 >= 8.0 && temoinBIt3.Pompe1 - temoinAIt3.Pompe1 >= 400 && extentEgalABIt3;
+                bool pariteIt3 = Math.Abs(ecartNousBIt3) <= 10.0 && extentEgalNousBIt3;
+                bool coutPropreIt3 = ecartNousBIt3 > 15.0 && extentEgalNousBIt3;
+                ctx.Journal($"PIEGE-TXT06-IT3 synthèse : notre pompe1={dureePompe1Piege} ms ; B={temoinBIt3.Pompe1} ms ; A={temoinAIt3.Pompe1} ms ; part Span (B-A)/B={FIt3(partSpanIt3)} % ({temoinBIt3.Pompe1 - temoinAIt3.Pompe1} ms) ; écart extent A/B={FIt3(ecartExtentABIt3)} % ; écart nous vs B={FIt3(ecartNousBIt3)} % ; écart extent nous/B={FIt3(ecartExtentNousBIt3)} % ; seuils pré-enregistrés : SpanProuvé={spanProuveIt3} ; Parité={pariteIt3} ; CoûtPropreLibrairie={coutPropreIt3}");
+                docBIt3 = null!;
+                docAIt3 = null!;
+                docChaudSourceIt3 = null!;
+            }
+        }
+        catch (Exception exIt3)
+        {
+            ctx.Journal($"PIEGE-TXT06-IT3 échec du piège (verdict inchangé) : {exIt3.GetType().Name} {exIt3.Message}");
+        }
+        finally
+        {
+            if (conteneurIt3 != null)
+            {
+                ctx.Zone.Children.Remove(conteneurIt3);
+                conteneurIt3 = null;
+            }
+        }
+        chronoPiegeIt3.Stop();
+        ctx.ExclureTempsJournalSeul(chronoPiegeIt3.ElapsedMilliseconds, "piège TXT-06 it.3 témoin apparié A/B + notre chemin");
         rtb.Zoom = 0.5;
         await ctx.PomperAsync();
         rtb.MarkdownPreview = false;
