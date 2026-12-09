@@ -2921,6 +2921,95 @@ internal static class UiaHelper
     }
 
     /// <summary>
+    /// Premières occurrences par égalité gardée (famille
+    /// 50 000, 2026-12-09) : premieres[i] = premier index j
+    /// avec EgalSur(items[j], items[i]) (item null : i,
+    /// comme IndexEgaliteUIA) — la sémantique
+    /// d'IndexEgaliteItem/IndexEgaliteUIA, calculée en
+    /// O(n) amorti au lieu d'un balayage O(n) par index
+    /// (FindItemByProperty était quadratique : 50 000
+    /// indices × balayage complet). Représentants =
+    /// premières occurrences en ordre ; voies rapides
+    /// exactes : chaînes (dictionnaire ordinal, Equals
+    /// de chaînes) et références (dictionnaire
+    /// d'identité) ; les représentants non-chaîne
+    /// antérieurs restent balayés par EgalSur (un Equals
+    /// hôte peut égaler une chaîne). Exact sous Equals
+    /// transitif — même hypothèse que l'IndexOf natif.
+    /// Aucun hachage d'objet consommateur (les
+    /// dictionnaires portent sur les chaînes et sur
+    /// l'identité de référence seulement).
+    /// </summary>
+    internal static int[] PremieresOccurrences(int compte, Func<int, object?> lire)
+    {
+        var premieres = new int[compte];
+        var representants = new List<int>();
+        var representantsNonChaine = new List<int>();
+        var parReference = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
+        var parChaine = new Dictionary<string, int>(StringComparer.Ordinal);
+        for (int i = 0; i < compte; i++)
+        {
+            object? item;
+            try { item = lire(i); }
+            catch { premieres[i] = i; representants.Add(i); representantsNonChaine.Add(i); continue; }
+            // Null : première occurrence = soi-même, jamais
+            // représentant (sémantique exacte
+            // d'IndexEgaliteUIA : item null -> index propre ;
+            // un null ne doit pas faire sauter les nulls
+            // suivants, p. ex. recherche IsSelected).
+            if (item == null) { premieres[i] = i; continue; }
+            int trouve = -1;
+            if (item is string chaine)
+            {
+                int repChaine = parChaine.TryGetValue(chaine, out int rc) ? rc : -1;
+                foreach (int r in representantsNonChaine)
+                {
+                    if (repChaine >= 0 && r > repChaine) break;
+                    object? candidat;
+                    try { candidat = lire(r); } catch { continue; }
+                    if (BornesSecurite.EgalSur(candidat, item)) { trouve = r; break; }
+                }
+                if (trouve < 0) trouve = repChaine;
+                if (trouve < 0)
+                {
+                    trouve = i;
+                    parChaine[chaine] = i;
+                    representants.Add(i);
+                }
+            }
+            else if (item != null && parReference.TryGetValue(item, out int repRef))
+            {
+                foreach (int r in representants)
+                {
+                    if (r >= repRef) break;
+                    object? candidat;
+                    try { candidat = lire(r); } catch { continue; }
+                    if (BornesSecurite.EgalSur(candidat, item)) { trouve = r; break; }
+                }
+                if (trouve < 0) trouve = repRef;
+            }
+            else
+            {
+                foreach (int r in representants)
+                {
+                    object? candidat;
+                    try { candidat = lire(r); } catch { continue; }
+                    if (BornesSecurite.EgalSur(candidat, item)) { trouve = r; break; }
+                }
+                if (trouve < 0)
+                {
+                    trouve = i;
+                    representants.Add(i);
+                    representantsNonChaine.Add(i);
+                    if (item != null) parReference[item] = i;
+                }
+            }
+            premieres[i] = trouve;
+        }
+        return premieres;
+    }
+
+    /// <summary>
     /// Position (1-based) de l'item pour PositionInSet,
     /// repli gardé du IndexOf de base. -1 si introuvable
     /// (valeur « inconnu » du contrat UIA).
@@ -4655,6 +4744,16 @@ internal static class UiaHelper
             if (startIndex == 0 || startIndex == compte) return null;
         }
 
+        // Premières occurrences calculées une fois (famille
+        // 50 000) : le balayage IndexEgaliteItem par index
+        // rendait la recherche quadratique sur une grosse
+        // liste. Même sémantique (première occurrence par
+        // égalité gardée), O(n) amorti.
+        int[] premieres = PremieresOccurrences(compte, i =>
+        {
+            try { return controle.Items[i]; } catch { return null; }
+        });
+
         for (int i = startIndex; i < compte; i++)
         {
             object? item;
@@ -4663,12 +4762,12 @@ internal static class UiaHelper
             if (item == null) continue;
             // Doublons égaux : seule la première occurrence est
             // rendue, comme la base (items.IndexOf(items[i])
-            // == i) — ici par balayage d'égalité gardé
-            // (re-vérification 2026-12-06 : l'index par
-            // référence rendait l'index propre d'un doublon
-            // de référence distincte, jamais sauté, et le
-            // même provider revenait en boucle).
-            if (IndexEgaliteItem(controle, item) != i) continue;
+            // == i) — ici par égalité gardée (re-vérification
+            // 2026-12-06 : l'index par référence rendait
+            // l'index propre d'un doublon de référence
+            // distincte, jamais sauté, et le même provider
+            // revenait en boucle).
+            if (premieres[i] != i) continue;
 
             ItemAutomationPeer? peer;
             try { peer = trouverPeer(item); }

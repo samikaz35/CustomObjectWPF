@@ -5754,6 +5754,29 @@ public class ComboBoxCustom : Control
         return index;
     }
 
+    // Premières occurrences de tout le cache (famille
+    // 50 000) : FindItemByProperty appelait
+    // IndexEgaliteUIA (balayage O(n)) pour chaque index
+    // visible — recherche quadratique sur une grosse
+    // liste. Carte calculée une fois par version du
+    // cache UIA (UiaHelper.PremieresOccurrences, même
+    // sémantique EgalSur), lectures O(1).
+    private int[]? _premieresOccurrencesCache;
+    private int _versionPremieresOccurrences = -1;
+
+    internal int[] PremieresOccurrencesUIA()
+    {
+        if (_premieresOccurrencesCache == null
+            || _versionPremieresOccurrences != _versionCacheUIA
+            || _premieresOccurrencesCache.Length != _itemsCache.Count)
+        {
+            _premieresOccurrencesCache = UiaHelper.PremieresOccurrences(
+                _itemsCache.Count, i => _itemsCache[i]);
+            _versionPremieresOccurrences = _versionCacheUIA;
+        }
+        return _premieresOccurrencesCache;
+    }
+
     /// <summary>Texte affiché gardé de l'item à l'index donné (UIA).</summary>
     internal string TexteItemUIA(int index)
     {
@@ -8231,7 +8254,8 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 return null;
             int indexApres = apres.IndexUIA;
             if (indexApres < 0) return null;
-            int seuil = Controle.IndexEgaliteUIA(indexApres);
+            int[] premieres = Controle.PremieresOccurrencesUIA();
+            int seuil = indexApres < premieres.Length ? premieres[indexApres] : Controle.IndexEgaliteUIA(indexApres);
             depart = -1;
             for (int v = 0; v < visibles.Count; v++)
             {
@@ -8240,10 +8264,11 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             if (depart < 0) return null;
         }
 
+        int[] premieresOccurrences = Controle.PremieresOccurrencesUIA();
         for (int v = depart; v < visibles.Count; v++)
         {
             int index = visibles[v];
-            if (Controle.IndexEgaliteUIA(index) != index) continue;
+            if (index < premieresOccurrences.Length && premieresOccurrences[index] != index) continue;
             ComboBoxItemCustomAutomationPeer peer = PeerItemUIA(index);
             if (propertyId == 0) return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
             object? valeurActuelle;
