@@ -1000,15 +1000,56 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         // Rafale : 5000 occurrences.
         rtb.Text = new string('a', 5000);
         rtb.SearchText = "a";
+        // Piège TXT-05 (journal 87 : rafale 11 823 ms contre
+        // 117-144 ms aux journaux 84-86, shard-1 brut stable,
+        // push 87 sans lien mécanique) : compteurs
+        // journal-seulement pour discriminer (1) layout
+        // synchrone par Select (LayoutUpdated pendant la
+        // rafale, offset qui bouge), (2) défilement différé
+        // exécuté pendant la rafale (offset + marqueur Render
+        // exécuté avant la fin), (3) coût CPU sans layout
+        // (compteurs plats : contention runner). Aucune
+        // assertion touchée ; mesures de verdict prises sur
+        // la même boucle.
+        RichTextBox? boitePiege = TxtAide.BoiteInterne(rtb);
+        ScrollViewer? scrollPiege = boitePiege != null
+            ? TxtAide.TrouverTous<ScrollViewer>(boitePiege).FirstOrDefault()
+            : null;
+        long layoutsRtb = 0, layoutsBoite = 0;
+        EventHandler compteurRtb = (_, _) => layoutsRtb++;
+        EventHandler compteurBoite = (_, _) => layoutsBoite++;
+        rtb.LayoutUpdated += compteurRtb;
+        if (boitePiege != null) boitePiege.LayoutUpdated += compteurBoite;
+        long marqueurRenderMs = -1;
+        var chronoPiege = System.Diagnostics.Stopwatch.StartNew();
+        _ = rtb.Dispatcher.BeginInvoke(DispatcherPriority.Render,
+            () => marqueurRenderMs = chronoPiege.ElapsedMilliseconds);
+        double offsetDepart = scrollPiege?.VerticalOffset ?? -1;
+        int gc0Depart = GC.CollectionCount(0), gc1Depart = GC.CollectionCount(1), gc2Depart = GC.CollectionCount(2);
+        ctx.Journal($"PIEGE-TXT05 départ : focusBoite={boitePiege?.IsKeyboardFocusWithin}, focusRtb={rtb.IsKeyboardFocusWithin}, offset={offsetDepart:0.#}, viewport={scrollPiege?.ViewportHeight:0.#}, extent={scrollPiege?.ExtentHeight:0.#}");
+        var blocsPiege = new List<string>();
         int trouves = 0;
         long dureeRafale = ctx.Chronometrer("5000 FindNext", () =>
         {
+            long precedent = 0;
             for (int i = 0; i < 5000; i++)
             {
                 if (rtb.FindNext()) trouves++;
                 if (i % 1000 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                if ((i + 1) % 500 == 0)
+                {
+                    long maintenant = chronoPiege.ElapsedMilliseconds;
+                    blocsPiege.Add($"bloc {(i + 1) / 500} : {maintenant - precedent} ms, layouts rtb={layoutsRtb} boite={layoutsBoite}, offset={scrollPiege?.VerticalOffset:0.#}");
+                    precedent = maintenant;
+                }
             }
         });
+        rtb.LayoutUpdated -= compteurRtb;
+        if (boitePiege != null) boitePiege.LayoutUpdated -= compteurBoite;
+        foreach (string bloc in blocsPiege) ctx.Journal($"PIEGE-TXT05 {bloc}");
+        ctx.Journal($"PIEGE-TXT05 fin boucle : marqueurRenderMs={marqueurRenderMs} (horloge piège {chronoPiege.ElapsedMilliseconds} ms), layouts rtb={layoutsRtb} boite={layoutsBoite}, offset={scrollPiege?.VerticalOffset:0.#}, GC Δ0={GC.CollectionCount(0) - gc0Depart} Δ1={GC.CollectionCount(1) - gc1Depart} Δ2={GC.CollectionCount(2) - gc2Depart}");
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT05 après pompe : marqueurRenderMs={marqueurRenderMs}, layouts rtb={layoutsRtb} boite={layoutsBoite}, offset={scrollPiege?.VerticalOffset:0.#}");
         ctx.Journal($"Rafale FindNext : {trouves}/5000 trouvés en {dureeRafale} ms");
         Exiger(trouves == 5000, $"Rafale FindNext : {trouves} trouvés, attendu 5000");
         Exiger(dureeRafale < 5000, $"5000 FindNext : {dureeRafale} ms, attendu < 5000 ms");
@@ -1558,23 +1599,88 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         string grosTexte = TxtAide.ConstruireTexte(1_000_000);
         rtb.Text = grosTexte;
         await ctx.PomperAsync();
+        // Piège TXT-09 (journal 88 : Lent 13 426 ms ; segment
+        // SpellCheck 6 836 ms dont 1 000 ms d'attente, soit
+        // ~5 836 ms nets contre 310-969 ms nets aux journaux
+        // 84-87 ; rafale 2 689 ms contre 559 ms au 87 ;
+        // voisins shard-1 immédiats propres, push 88
+        // ComboBox seul sans lien mécanique) : compteurs
+        // journal-seulement pour discriminer (1) chargement
+        // froid du dictionnaire natif à la première
+        // activation (première pompe lente, réactivation
+        // chaude et témoin natif rapides), (2) rebalayage
+        // natif intrinsèque sur 1 Mo (les trois pompes
+        // lentes, layouts plats), (3) layout par activation
+        // (LayoutUpdated élevés pendant les pompes),
+        // (4) contention runner confinée (tout lent,
+        // compteurs plats, témoin natif lent aussi).
+        // Aucune assertion touchée ; le témoin natif et la
+        // réactivation chaude ajoutent leur coût journalisé
+        // au total du scénario (borne nommée dans la note).
+        RichTextBox? boite09 = TxtAide.BoiteInterne(rtb);
+        long layouts09 = 0, layoutsBoite09 = 0, rendus09 = 0;
+        EventHandler compteur09 = (_, _) => layouts09++;
+        EventHandler compteurBoite09 = (_, _) => layoutsBoite09++;
+        EventHandler compteurRendu09 = (_, _) => rendus09++;
+        rtb.LayoutUpdated += compteur09;
+        if (boite09 != null) boite09.LayoutUpdated += compteurBoite09;
+        System.Windows.Media.CompositionTarget.Rendering += compteurRendu09;
+        int gc0_09 = GC.CollectionCount(0), gc1_09 = GC.CollectionCount(1), gc2_09 = GC.CollectionCount(2);
         long dureeSpell = await ctx.ChronometrerAsync("SpellCheck sur 1 Mo", async () =>
         {
+            var sw09 = System.Diagnostics.Stopwatch.StartNew();
             rtb.SpellCheckEnabled = true;
+            long pose09 = sw09.ElapsedMilliseconds;
             await ctx.AttendreAsync(1000);
+            long attente09 = sw09.ElapsedMilliseconds - pose09;
             await ctx.PomperAsync();
+            long pompe09 = sw09.ElapsedMilliseconds - pose09 - attente09;
+            ctx.Journal($"PIEGE-TXT09 spell : poseSync={pose09} ms, attente={attente09} ms, pompe={pompe09} ms, layouts rtb={layouts09} boite={layoutsBoite09}, rendus={rendus09}");
         });
         ctx.Journal($"SpellCheck 1 Mo : {dureeSpell} ms, mots {rtb.WordCount}");
         Exiger(rtb.Text == grosTexte, "SpellCheck : Text modifié par l'activation du correcteur");
         Exiger(dureeSpell < 15000, $"SpellCheck 1 Mo : {dureeSpell} ms, attendu < 15000 ms");
+        var pompesBascules09 = new List<long>();
         for (int i = 0; i < 20; i++)
         {
             rtb.SpellCheckEnabled = i % 2 == 0;
+            var swB09 = System.Diagnostics.Stopwatch.StartNew();
             await ctx.PomperAsync();
+            pompesBascules09.Add(swB09.ElapsedMilliseconds);
         }
         rtb.SpellCheckEnabled = true;
         await ctx.PomperAsync();
         Exiger(rtb.Text == grosTexte, "Bascules SpellCheck ×20 : Text modifié");
+        ctx.Journal($"PIEGE-TXT09 bascules x20 pompes ms : [{string.Join(", ", pompesBascules09)}], layouts rtb={layouts09} boite={layoutsBoite09}, rendus={rendus09}");
+        // Réactivation chaude (même document, dictionnaire
+        // déjà chargé) : pompe seule, sans l'attente de
+        // 1 000 ms — comparable à la pompe du segment spell.
+        rtb.SpellCheckEnabled = false;
+        await ctx.PomperAsync();
+        var swChaud09 = System.Diagnostics.Stopwatch.StartNew();
+        rtb.SpellCheckEnabled = true;
+        long poseChaud09 = swChaud09.ElapsedMilliseconds;
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT09 réactivation chaude : poseSync={poseChaud09} ms, pompe={swChaud09.ElapsedMilliseconds - poseChaud09} ms, layouts rtb={layouts09} boite={layoutsBoite09}, rendus={rendus09}");
+        // Témoin natif : RichTextBox WPF nu, même texte 1 Mo,
+        // activation SpellCheck native — sépare le coût
+        // natif du coût librairie (le setter librairie est
+        // un seul SetIsEnabled ; sa durée synchrone est
+        // journalisée ci-dessus).
+        var natif09 = new RichTextBox { Width = 600, Height = 300 };
+        ctx.Zone.Children.Add(natif09);
+        var swNatif09 = System.Diagnostics.Stopwatch.StartNew();
+        new System.Windows.Documents.TextRange(
+            natif09.Document.ContentStart, natif09.Document.ContentEnd).Text = grosTexte;
+        await ctx.PomperAsync();
+        long poseNatif09 = swNatif09.ElapsedMilliseconds;
+        SpellCheck.SetIsEnabled(natif09, true);
+        long poseSyncNatif09 = swNatif09.ElapsedMilliseconds - poseNatif09;
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT09 témoin natif : poseTexte+pompe={poseNatif09} ms, poseSync={poseSyncNatif09} ms, pompe={swNatif09.ElapsedMilliseconds - poseNatif09 - poseSyncNatif09} ms");
+        ctx.Zone.Children.Remove(natif09);
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT09 après témoin : layouts rtb={layouts09} boite={layoutsBoite09}, rendus={rendus09}, GC Δ0={GC.CollectionCount(0) - gc0_09} Δ1={GC.CollectionCount(1) - gc1_09} Δ2={GC.CollectionCount(2) - gc2_09}");
 
         // Infobulles fr vs en.
         HashSet<string> Infobulles() => TxtAide.TrouverTous<ToggleButton>(rtb)
@@ -1617,16 +1723,37 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         ctx.Verifier(interne != null, "Champ interne introuvable (rafale langue)");
         interne!.Focus();
         string[] langues = { "fr", "de", "es", "it", "en", "xx", "fr-FR", string.Empty };
+        long layoutsRafale09 = 0;
+        EventHandler compteurRafale09 = (_, _) => layoutsRafale09++;
+        rtb2.LayoutUpdated += compteurRafale09;
+        var blocsRafale09 = new List<string>();
         long dureeRafale = await ctx.ChronometrerAsync("500 frappes + bascules UiLanguage", async () =>
         {
+            var swR09 = System.Diagnostics.Stopwatch.StartNew();
+            long precedentR09 = 0, precedentSyncR09 = 0;
             for (int i = 0; i < 500; i++)
             {
                 rtb2.UiLanguage = langues[i % langues.Length];
                 TxtAide.InsererFin(interne, " mot");
-                if (i % 50 == 0) { await ctx.PomperAsync(); ctx.Annulation.ThrowIfCancellationRequested(); }
+                if (i % 50 == 0)
+                {
+                    long syncR09 = swR09.ElapsedMilliseconds - precedentSyncR09;
+                    await ctx.PomperAsync();
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    long maintenantR09 = swR09.ElapsedMilliseconds;
+                    blocsRafale09.Add($"bloc {i / 50 + 1} : sync={syncR09} ms, pompe={maintenantR09 - precedentR09 - syncR09} ms, layouts={layoutsRafale09}");
+                    precedentR09 = maintenantR09;
+                    precedentSyncR09 = maintenantR09;
+                }
             }
             await ctx.PomperAsync();
         });
+        rtb2.LayoutUpdated -= compteurRafale09;
+        foreach (string bloc09 in blocsRafale09) ctx.Journal($"PIEGE-TXT09 rafale {bloc09}");
+        ctx.Journal($"PIEGE-TXT09 rafale fin : layouts rtb2={layoutsRafale09}, GC Δ0={GC.CollectionCount(0) - gc0_09} Δ1={GC.CollectionCount(1) - gc1_09} Δ2={GC.CollectionCount(2) - gc2_09}");
+        rtb.LayoutUpdated -= compteur09;
+        if (boite09 != null) boite09.LayoutUpdated -= compteurBoite09;
+        System.Windows.Media.CompositionTarget.Rendering -= compteurRendu09;
         ctx.Journal($"Rafale langue : {dureeRafale} ms, mots {rtb2.WordCount}, UiLanguage relu « {rtb2.UiLanguage} »");
         Exiger(rtb2.WordCount == 501, $"Rafale langue : WordCount {rtb2.WordCount}, attendu 501 (début + 500)");
         Exiger(dureeRafale < 15000, $"Rafale langue+frappe : {dureeRafale} ms, attendu < 15000 ms");
