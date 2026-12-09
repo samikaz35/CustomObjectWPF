@@ -1081,7 +1081,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
                 if ((i + 1) % 500 == 0)
                 {
                     long maintenant = chronoPiege.ElapsedMilliseconds;
-                    blocsPiege.Add($"bloc {(i + 1) / 500} : {maintenant - precedent} ms, layouts rtb={layoutsRtb} boite={layoutsBoite}, offset={scrollPiege?.VerticalOffset:0.#}");
+                    blocsPiege.Add($"bloc {(i + 1) / 500} : {maintenant - precedent} ms, layouts rtb={layoutsRtb} boite={layoutsBoite}, offset={scrollPiege?.VerticalOffset:0.#}, focusBoite={boitePiege?.IsKeyboardFocusWithin}, mesValid={boitePiege?.IsMeasureValid}, arrValid={boitePiege?.IsArrangeValid}");
                     precedent = maintenant;
                 }
             }
@@ -1093,6 +1093,84 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         await ctx.PomperAsync();
         ctx.Journal($"PIEGE-TXT05 après pompe : marqueurRenderMs={marqueurRenderMs}, layouts rtb={layoutsRtb} boite={layoutsBoite}, offset={scrollPiege?.VerticalOffset:0.#}");
         ctx.Journal($"Rafale FindNext : {trouves}/5000 trouvés en {dureeRafale} ms");
+
+        // Piège TXT-05 it.2 (journal 91 : rafale 16 683 ms,
+        // layouts 0, offset 0, marqueur Render non exécuté ;
+        // blocs 1-2 à ~25 µs/appel, bascule au bloc 3
+        // (~1 165 appels ≈ bas du viewport), plateau
+        // ~4,5 ms/appel ensuite). Le layout synchrone par
+        // Select est réfuté (layouts 0 aux journaux 90 et
+        // 91) ; reste à discriminer, par boucles
+        // diagnostiques journal-seulement APRÈS la mesure de
+        // verdict (assertions inchangées) :
+        // D4 FindNext répété (état chaud) ;
+        // D1 Select natif seul (pointeurs incrémentaux, sans
+        //    recherche ni Focus) — isole le coût natif de
+        //    Selection.Select/NotifyChanged/caret ;
+        // D2 FindNext après UpdateLayout + pompe (layout
+        //    valide, métriques complètes) ;
+        // D3 FindNext après Focus explicite + pompe (caret
+        //    présent garanti).
+        // Lecture : D1 lent = coût natif Select ; D1 rapide
+        // et D4 lent = chemin librairie (recherche/Focus) ;
+        // D2 rapide et D4 lent = régime layout invalide ;
+        // D3 lent et D2 rapide = caret synchrone.
+        if (boitePiege != null)
+        {
+            TextPointer debutDiag = boitePiege.Document.ContentStart.GetPositionAtOffset(2)
+                ?? boitePiege.Document.ContentStart;
+            void ReinitialiserSelectionDiag()
+            {
+                boitePiege.Selection.Select(debutDiag, debutDiag);
+            }
+            string SondeDiag()
+                => $"focusBoite={boitePiege.IsKeyboardFocusWithin}, mesValid={boitePiege.IsMeasureValid}, arrValid={boitePiege.IsArrangeValid}, offset={scrollPiege?.VerticalOffset:0.#}";
+            void BoucleDiag(string nom, Action<int> pas)
+            {
+                var chronoDiag = System.Diagnostics.Stopwatch.StartNew();
+                long precedentDiag = 0;
+                for (int i = 0; i < 2500; i++)
+                {
+                    pas(i);
+                    if ((i + 1) % 500 == 0)
+                    {
+                        long maintenantDiag = chronoDiag.ElapsedMilliseconds;
+                        ctx.Journal($"PIEGE2-TXT05 {nom} bloc {(i + 1) / 500} : {maintenantDiag - precedentDiag} ms, {SondeDiag()}");
+                        precedentDiag = maintenantDiag;
+                    }
+                }
+            }
+
+            ReinitialiserSelectionDiag();
+            BoucleDiag("D4 FindNext chaud", _ => rtb.FindNext());
+
+            ReinitialiserSelectionDiag();
+            TextPointer pointeurDiag = debutDiag;
+            BoucleDiag("D1 Select seul", _ =>
+            {
+                TextPointer? suivantDiag = pointeurDiag.GetPositionAtOffset(1);
+                if (suivantDiag == null)
+                {
+                    pointeurDiag = debutDiag;
+                    suivantDiag = pointeurDiag.GetPositionAtOffset(1) ?? pointeurDiag;
+                }
+                boitePiege.Selection.Select(pointeurDiag, suivantDiag);
+                pointeurDiag = suivantDiag;
+            });
+
+            boitePiege.UpdateLayout();
+            await ctx.PomperAsync();
+            ReinitialiserSelectionDiag();
+            BoucleDiag("D2 FindNext layout valide", _ => rtb.FindNext());
+
+            boitePiege.Focus();
+            await ctx.PomperAsync();
+            ReinitialiserSelectionDiag();
+            BoucleDiag("D3 FindNext caret", _ => rtb.FindNext());
+
+            Keyboard.ClearFocus();
+        }
+
         Exiger(trouves == 5000, $"Rafale FindNext : {trouves} trouvés, attendu 5000");
         Exiger(dureeRafale < 5000, $"5000 FindNext : {dureeRafale} ms, attendu < 5000 ms");
 
@@ -1512,17 +1590,60 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         // relecture O(n) chaîne (~0,1 ms à 16 000 car.).
         var courbeFrappe = new System.Text.StringBuilder();
         var chronoFrappe = System.Diagnostics.Stopwatch.StartNew();
+        // Piège TXT-08 (journal 92, Gel 121 s) : la frappe
+        // réelle n'a pas terminé en 112,7 s alors qu'elle
+        // prenait 27,4 s au journal 91 (librairie identique
+        // 89-91, push 92 = RichTextBoxCustom seul). Lecture
+        // du code : InsererFin repose CaretPosition =
+        // ContentEnd avant chaque insertion — l'hypothèse
+        // « insertion en tête » est réfutée par le scénario.
+        // Discriminants journalisés par bloc de 500 :
+        // temps d'insertion seul vs temps de pompe (famine
+        // Background = pompe qui ne revient pas, coût CPU
+        // synchrone = insertions lentes pompes rapides),
+        // offset curseur en caractères (tête vs fin),
+        // LayoutUpdated (cycle layout/rendu), GC gen0.
+        // Assertions inchangées, rythme de pompe inchangé.
+        long layoutsPiege = 0;
+        void CompterLayout(object? s, EventArgs e) => layoutsPiege++;
+        interne.LayoutUpdated += CompterLayout;
+        rtb.LayoutUpdated += CompterLayout;
+        int OffsetCurseur() => new TextRange(
+            interne.Document.ContentStart, interne.Selection.Start).Text.Length;
+        ctx.Journal($"PIEGE-TXT08 départ : curseur={OffsetCurseur()}, sélectionVide={interne.Selection.IsEmpty}, CanUndo={interne.CanUndo}, longueur={rtb.Text.Length}");
+        var blocsPiege = new System.Text.StringBuilder();
         long dureeFrappe = await ctx.ChronometrerAsync("4000 frappes réelles", async () =>
         {
+            long msInsertionsBloc = 0, msPompesBloc = 0, layoutsBlocDebut = 0;
+            int gc0BlocDebut = GC.CollectionCount(0);
+            var chronoBloc = System.Diagnostics.Stopwatch.StartNew();
             for (int i = 0; i < 4000; i++)
             {
+                long t0 = chronoBloc.ElapsedMilliseconds;
                 TxtAide.InsererFin(interne, "mot ");
-                if (i % 100 == 0) { await ctx.PomperAsync(); ctx.Annulation.ThrowIfCancellationRequested(); }
+                msInsertionsBloc += chronoBloc.ElapsedMilliseconds - t0;
+                if (i % 100 == 0)
+                {
+                    long tp = chronoBloc.ElapsedMilliseconds;
+                    await ctx.PomperAsync();
+                    msPompesBloc += chronoBloc.ElapsedMilliseconds - tp;
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                }
+                if ((i + 1) % 500 == 0)
+                {
+                    blocsPiege.Append($"bloc {(i + 1) / 500} : insertions {msInsertionsBloc} ms, pompes {msPompesBloc} ms, curseur {OffsetCurseur()}, layouts {layoutsPiege - layoutsBlocDebut}, GC0 +{GC.CollectionCount(0) - gc0BlocDebut}, longueur {rtb.Text.Length} ; ");
+                    msInsertionsBloc = 0; msPompesBloc = 0;
+                    layoutsBlocDebut = layoutsPiege;
+                    gc0BlocDebut = GC.CollectionCount(0);
+                }
                 if ((i + 1) % 1000 == 0)
                     courbeFrappe.Append($"{i + 1} frappes : {chronoFrappe.ElapsedMilliseconds} ms ; ");
             }
             await ctx.PomperAsync();
         });
+        interne.LayoutUpdated -= CompterLayout;
+        rtb.LayoutUpdated -= CompterLayout;
+        ctx.Journal($"PIEGE-TXT08 {blocsPiege}");
         ctx.Journal($"Courbe frappe (cumulé) : {courbeFrappe}");
         ctx.Journal($"Frappe réelle : {dureeFrappe} ms, TextChanged {changements}, longueur {rtb.Text.Length}, mots {rtb.WordCount}");
         Exiger(rtb.Text.Length == 16000 && rtb.WordCount == 4000,

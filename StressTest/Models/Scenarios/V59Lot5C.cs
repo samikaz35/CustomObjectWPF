@@ -155,13 +155,32 @@ public sealed class Tpl15TabControlTemplate : ScenarioBase
         }
 
         // Fonds relayés : contenu (ContentBackground sinon Background), barre (TabBackground).
+        // Piège TPL-15 (nuit 2026-12-08, journaux 84-89 : repli
+        // Background mort, ContentBackground direct vivant) :
+        // journalise l'état du MultiBinding de PART_ContentBorder
+        // aux deux poses — statut de chaque binding enfant,
+        // sources de valeur, valeurs lues. Assertions inchangées.
+        void PiegeTpl15(string moment)
+        {
+            var multi = BindingOperations.GetMultiBindingExpression(bordContenu, Border.BackgroundProperty);
+            string enfants = multi == null ? "aucune expression MultiBinding"
+                : string.Join(" ; ", multi.BindingExpressions.Select((e, i) =>
+                    $"enfant {i} statut {e.Status} chemin {(e.ParentBindingBase as Binding)?.Path?.Path ?? "?"}"));
+            ValueSource srcBord = DependencyPropertyHelper.GetValueSource(bordContenu, Border.BackgroundProperty);
+            ValueSource srcFond = DependencyPropertyHelper.GetValueSource(onglets, Control.BackgroundProperty);
+            ctx.Journal($"PIEGE-TPL15 {moment} : Background contrôle [{onglets.Background}] (source {srcFond.BaseValueSource}, expression {srcFond.IsExpression}) ; " +
+                $"ContentBackground [{onglets.ContentBackground}] ; fond bord [{bordContenu.Background}] (source {srcBord.BaseValueSource}, expression {srcBord.IsExpression}) ; " +
+                $"MultiBinding statut {multi?.Status.ToString() ?? "null"} ; {enfants}");
+        }
         onglets.Background = Brushes.Yellow;
         await ctx.PomperAsync();
+        PiegeTpl15("après Background=Yellow");
         Exiger(Lot5CAide.Couleur(bordContenu.Background, Colors.Yellow),
             $"Contenu sans ContentBackground : fond {bordContenu.Background}, attendu Yellow (repli Background)");
         onglets.ContentBackground = Brushes.Blue;
         onglets.TabBackground = Brushes.LightBlue;
         await ctx.PomperAsync();
+        PiegeTpl15("après ContentBackground=Blue");
         Exiger(Lot5CAide.Couleur(bordContenu.Background, Colors.Blue),
             $"Contenu avec ContentBackground : fond {bordContenu.Background}, attendu Blue");
         Exiger(Lot5CAide.Couleur(panneau.Background, Colors.LightBlue),

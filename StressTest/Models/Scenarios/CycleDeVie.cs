@@ -544,35 +544,151 @@ public sealed class VieNavigation50 : ScenarioBase
                     ctx.Journal($"Piège it.2 compactage : total GC {FabriqueStress.Kio(totalAvant)} → {FabriqueStress.Kio(totalApresCompactage)} (croissance post-compactage {FabriqueStress.Kio(totalApresCompactage - base0)}, seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)}) ; fragmenté {FabriqueStress.Kio(infosGc.FragmentedBytes)} → {FabriqueStress.Kio(infosCompactage.FragmentedBytes)} ; engagé {FabriqueStress.Kio(infosGc.TotalCommittedBytes)} → {FabriqueStress.Kio(infosCompactage.TotalCommittedBytes)} ; octets privés {FabriqueStress.Kio(priveAvant)} → {FabriqueStress.Kio(priveApres)}");
                     ctx.Journal($"Piège it.2 générations (après compactage) : {ResumeGenerationsGc(infosCompactage)}");
                 }
-                var variantesMemoire = new (string Nom, Func<List<FrameworkElement>> Fabrique, string? Theme)[]
+                // Piège it.3 (2026-12-08 nuit, journal 91 :
+                // croissance post-compactage 56 768 Kio,
+                // gen2 74 810 Kio, 0/1650 — rétention vivante
+                // hors graphe de page prouvée). Les compteurs
+                // par type vivant exigeraient un profileur ;
+                // on discrimine par famille de contrôles :
+                // chaque variante navigue 20 pages de 30
+                // contrôles d'UNE famille, bascules de thème
+                // incluses comme la boucle principale, et le
+                // Δ est mesuré APRÈS compactage (les variantes
+                // it.1 mesuraient sans compactage, après la
+                // boucle principale — confondues). Témoins :
+                // mixtes avec thème (réplique), mixtes sans
+                // thème, mixtes à textes CONSTANTS (mêmes
+                // chaînes à chaque page : si Δ s'effondre, la
+                // rétention suit les textes uniques — caches
+                // texte/police du cadre, parité à prouver par
+                // le témoin natif), TextBox natif à textes
+                // uniques (parité cadre). Journal-seulement :
+                // le verdict (apres/base0) n'est pas touché.
+                var variantesMemoire = new (string Nom, Func<int, List<FrameworkElement>> Fabrique, bool AvecTheme)[]
                 {
-                    ("mixtes sans thème", () =>
+                    ("it3 mixtes + thème (réplique)", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++) liste.Add(FabriqueStress.CreerControleMixte(nav * 31 + k));
+                        return liste;
+                    }, true),
+                    ("it3 mixtes sans thème", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++) liste.Add(FabriqueStress.CreerControleMixte(nav * 31 + k));
+                        return liste;
+                    }, false),
+                    ("it3 mixtes textes constants + thème", nav =>
                     {
                         var liste = new List<FrameworkElement>();
                         for (int k = 0; k < 30; k++) liste.Add(FabriqueStress.CreerControleMixte(k));
                         return liste;
-                    }, null),
-                    ("mixtes sans RichTextBox", () =>
+                    }, true),
+                    ("it3 famille texte", nav =>
                     {
                         var liste = new List<FrameworkElement>();
                         for (int k = 0; k < 30; k++)
-                            liste.Add(k % 28 == 27
-                                ? new ButtonCustom { Content = "sans RTB", Width = 160 }
-                                : FabriqueStress.CreerControleMixte(k));
+                            liste.Add((k % 4) switch
+                            {
+                                0 => new TextBoxCustom { Text = $"Texte {nav}-{k}", Width = 180 },
+                                1 => new SearchBoxCustom { Text = $"recherche {nav}-{k}", Width = 190 },
+                                2 => new PasswordBoxCustom { Password = "secret", Width = 190 },
+                                _ => new RichTextBoxCustom { Width = 250, Height = 72, Text = $"Texte riche {nav}-{k} avec du **gras**." }
+                            });
                         return liste;
-                    }, null),
-                    ("conteneurs seuls", () => new List<FrameworkElement>(), null),
+                    }, true),
+                    ("it3 famille items", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++)
+                            liste.Add((k % 5) switch
+                            {
+                                0 => new ComboBoxCustom { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta", "Gamma" }, SelectedIndex = 0 },
+                                1 => new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2", "Ligne 3" } },
+                                2 => new SegmentedControlCustom { Width = 230, ItemsSource = new List<string> { "Jour", "Semaine", "Mois" }, SelectedIndex = 0 },
+                                3 => new AutoCompleteBoxCustom { Width = 190, ItemsSource = new List<string> { "Pomme", "Poire", "Pêche" } },
+                                _ => new TagBoxCustom { Width = 210, Tags = new ObservableCollection<string> { "un", "deux" } }
+                            });
+                        return liste;
+                    }, true),
+                    ("it3 famille choix", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++)
+                            liste.Add((k % 4) switch
+                            {
+                                0 => new ButtonCustom { Content = $"Bouton {nav}-{k}", Width = 160 },
+                                1 => new CheckBoxCustom { Content = $"Case {nav}-{k}", IsChecked = k % 2 == 0 },
+                                2 => new RadioButtonCustom { Content = $"Choix {nav}-{k}", GroupName = $"groupe{nav}" },
+                                _ => new ToggleSwitchCustom { IsChecked = k % 2 == 0 }
+                            });
+                        return liste;
+                    }, true),
+                    ("it3 famille valeurs", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++)
+                            liste.Add((k % 7) switch
+                            {
+                                0 => new SliderCustom { Minimum = 0, Maximum = 100, Value = k % 101, Width = 180 },
+                                1 => new RangeSliderCustom { Width = 190, LowerValue = 20, UpperValue = 80 },
+                                2 => new NumericUpDownCustom { Minimum = 0, Maximum = 1000, Value = k % 50, Width = 150 },
+                                3 => new RatingCustom { Maximum = 5, Value = k % 6, Width = 160 },
+                                4 => new ProgressBarCustom { Minimum = 0, Maximum = 100, Value = k % 101, Width = 180 },
+                                5 => new CircularProgressBarCustom { Value = k % 101, Width = 48, Height = 48 },
+                                _ => new PaginationCustom { CurrentPage = 1 + (k % 10), TotalPages = 10 }
+                            });
+                        return liste;
+                    }, true),
+                    ("it3 famille pickers", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++)
+                            liste.Add((k % 4) switch
+                            {
+                                0 => new DatePickerCustom { Width = 190, SelectedDate = new DateTime(2026, 1, 1).AddDays(k % 28) },
+                                1 => new TimePickerCustom { Width = 170, SelectedTime = new TimeSpan(k % 24, k % 60, 0) },
+                                2 => new ColorPickerCustom { Width = 160, SelectedColor = Colors.SteelBlue },
+                                _ => new FilePickerCustom { Width = 230 }
+                            });
+                        return liste;
+                    }, true),
+                    ("it3 famille conteneurs", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++)
+                            liste.Add((k % 4) switch
+                            {
+                                0 => new CardCustom { Width = 190, Height = 56, Content = new TextBlock { Text = $"Carte {nav}-{k}" } },
+                                1 => new ExpanderCustom { Width = 230, Header = $"Section {nav}-{k}", Content = new TextBlock { Text = $"Contenu {nav}-{k}" } },
+                                2 => new DividerCustom { Width = 190 },
+                                _ => new ScrollViewerCustom { Width = 190, Height = 84, Content = new TextBlock { Text = $"Défilement {nav}-{k}" } }
+                            });
+                        return liste;
+                    }, true),
+                    ("it3 témoin natif texte", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++)
+                            liste.Add(new TextBox { Text = $"Texte natif {nav}-{k}", Width = 180 });
+                        return liste;
+                    }, true),
                 };
-                foreach (var (nomVariante, fabrique, themeVariante) in variantesMemoire)
+                string[] themesIt3 = { "Dark", "Green", "Sunset", "Light" };
+                foreach (var (nomVariante, fabriqueNav, avecTheme) in variantesMemoire)
                 {
-                    long baseVariante = ctx.MemoireApresCollecte();
+                    long baseVariante = MemoirePostCompactageIt3();
                     var refsVariante = new List<WeakReference<FrameworkElement>>();
                     for (int nav = 0; nav < 20; nav++)
-                        await NaviguerVarianteAsync(ctx, refsVariante, fabrique, themeVariante);
+                    {
+                        int navCapture = nav;
+                        string? themeNav = avecTheme && nav % 5 == 4 ? themesIt3[(nav / 5) % themesIt3.Length] : null;
+                        await NaviguerVarianteAsync(ctx, refsVariante, () => fabriqueNav(navCapture), themeNav);
+                    }
                     await ctx.AttendreAsync(300);
-                    long apresVariante = ctx.MemoireApresCollecte();
+                    long apresVariante = MemoirePostCompactageIt3();
                     var infosVariante = GC.GetGCMemoryInfo();
-                    ctx.Journal($"Piège mémoire [{nomVariante}] : 20 navigations, Δ {FabriqueStress.Kio(apresVariante - baseVariante)}, fragmenté {FabriqueStress.Kio(infosVariante.FragmentedBytes)}, vivantes {FabriqueStress.CompterVivantes(refsVariante)}/{refsVariante.Count}");
+                    ctx.Journal($"Piège it.3 [{nomVariante}] : 20 navigations, Δ post-compactage {FabriqueStress.Kio(apresVariante - baseVariante)}, fragmenté {FabriqueStress.Kio(infosVariante.FragmentedBytes)}, vivantes {FabriqueStress.CompterVivantes(refsVariante)}/{refsVariante.Count}");
                 }
             }
             ctx.Verifier(vivantes == 0 || pariteProuvee,
@@ -604,6 +720,23 @@ public sealed class VieNavigation50 : ScenarioBase
         if (generations.Length >= 5)
             resume += $", POH {FabriqueStress.Kio(generations[4].SizeAfterBytes)}";
         return resume;
+    }
+
+    // Piège VIE-01 it.3 : mesure post-compactage (même
+    // protocole que le bloc it.2 : compactage gen2 + LOH
+    // CompactOnce, deux passes) pour que le Δ de chaque
+    // famille soit une rétention vivante, pas de la
+    // fragmentation. Journal-seulement.
+    private static long MemoirePostCompactageIt3()
+    {
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        GC.WaitForPendingFinalizers();
+        System.Runtime.GCSettings.LargeObjectHeapCompactionMode =
+            System.Runtime.GCLargeObjectHeapCompactionMode.CompactOnce;
+        GC.Collect(2, GCCollectionMode.Forced, blocking: true, compacting: true);
+        return GC.GetTotalMemory(true);
     }
 
     private static void DesactiverInfoBulles(DependencyObject racine)

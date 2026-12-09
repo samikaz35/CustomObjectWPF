@@ -351,9 +351,17 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         // jamais appelé (instance non rendue) ; petit X teinté.
         var tbFaux = new TextBoxCustom { Width = 220, Text = "abc", ClearIcon = faux, ClearIconColor = Brushes.Red };
         tbFaux.ApplyTemplate();
+        // Piège SEC-19 géant (lot pièges regroupé, journal-
+        // seulement, assertions inchangées) : nomme l'état du
+        // véhicule hors arbre AVANT les re-poses de couleur —
+        // Template null (template non expansé hors arbre) vs
+        // pose perdue malgré un template expansé. Le correctif
+        // option 1 dépend de cette lecture.
+        ctx.Journal($"PIEGE-SEC19 TextBox apres ApplyTemplate : Template={(tbFaux.Template == null ? "null" : "expanse")}, PART_ClearImage={(ValAide.Partie<Image>(tbFaux, "PART_ClearImage") == null ? "absente" : "presente")}, ClearIcon==faux={ReferenceEquals(tbFaux.ClearIcon, faux)}, CopyPixels={faux.AppelsCopyPixels}");
         tbFaux.ClearIconColor = Brushes.Blue;
         tbFaux.ClearIconColor = Brushes.Red;
         Image? imgXFaux = ValAide.Partie<Image>(tbFaux, "PART_ClearImage");
+        ctx.Journal($"PIEGE-SEC19 TextBox apres re-poses couleur : Template={(tbFaux.Template == null ? "null" : "expanse")}, PART_ClearImage={(imgXFaux == null ? "absente" : "presente")}, Source={(imgXFaux == null ? "n/a" : ReferenceEquals(imgXFaux.Source, faux) ? "faux tel quel" : imgXFaux.Source == null ? "null" : "autre/teinte")}, CopyPixels={faux.AppelsCopyPixels}");
         Exiger(imgXFaux != null && ReferenceEquals(imgXFaux.Source, faux),
             "TextBox X géant : source teintée ou absente, attendu le faux bitmap tel quel");
         Exiger(faux.AppelsCopyPixels == 0,
@@ -371,9 +379,12 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         // CopyPixels jamais appelé (instance non rendue).
         var revealFaux = new PasswordRevealCustom { Width = 220, Password = "secret", HideImage = faux, EyeColor = Brushes.Blue };
         revealFaux.ApplyTemplate();
+        ctx.Journal($"PIEGE-SEC19 PasswordReveal apres ApplyTemplate : Template={(revealFaux.Template == null ? "null" : "expanse")}, images={ValAide.TrouverTous<Image>(revealFaux).Count()}, HideImage==faux={ReferenceEquals(revealFaux.HideImage, faux)}, CopyPixels={faux.AppelsCopyPixels}");
         revealFaux.EyeColor = Brushes.Red;
         revealFaux.EyeColor = Brushes.Blue;
         bool oeilTelQuel = ValAide.TrouverTous<Image>(revealFaux).Any(i => ReferenceEquals(i.Source, faux));
+        ctx.Journal($"PIEGE-SEC19 PasswordReveal apres re-poses couleur : Template={(revealFaux.Template == null ? "null" : "expanse")}, images={ValAide.TrouverTous<Image>(revealFaux).Count()}, oeilTelQuel={oeilTelQuel}, CopyPixels={faux.AppelsCopyPixels}");
+        ctx.Journal($"PIEGE-SEC19 Bouton (temoin vert) : Template={(boutonFaux.Template == null ? "null" : "expanse")}, image={(imgBoutonFaux == null ? "absente" : "presente")}");
         Exiger(oeilTelQuel, "PasswordReveal œil géant : aucune image ne montre le faux bitmap tel quel");
         Exiger(faux.AppelsCopyPixels == 0,
             $"PasswordReveal œil géant : CopyPixels appelé {faux.AppelsCopyPixels} fois, attendu 0 (garde de dimensions avant lecture)");

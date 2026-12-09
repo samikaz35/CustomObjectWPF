@@ -1098,13 +1098,53 @@ public sealed class PerfBindings10000 : ScenarioBase
         numeric.ValueChanged += (_, _) => evNumeric++;
         texte.TextChanged += (_, _) => evTexte++;
 
+        // Piège PERF-09 (journal-seulement, nuit 2026-12-08) :
+        // les épisodes Lent des journaux 86/90 (segment source
+        // ×6-10, inverse rapide, voisins rapides) ne sont pas
+        // attribuables depuis les journaux seuls. Compteurs par
+        // bloc : temps synchrone des poses vs temps de pompe,
+        // collectes GC, layouts, rendus, événements — poses,
+        // pompes et assertions inchangées. Lecture : sync ×10
+        // uniforme = chemin de transfert source→cible ; blocs
+        // catastrophiques isolés = rafales CPU ; pompe ×10 =
+        // layout/rendu. Les sondes d'isolation en fin de
+        // scénario nomment le contrôle dominant.
+        var swScenarioPiege = Stopwatch.StartNew();
+        long layoutsPiege = 0, rendusPiege = 0;
+        panneau.LayoutUpdated += (_, _) => layoutsPiege++;
+        EventHandler renduPiege = (_, _) => rendusPiege++;
+        CompositionTarget.Rendering += renduPiege;
+        ctx.Journal($"PIEGE-PERF09 etat initial : auditeurPropriete={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged)}, auditeurStructure={System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged)}, GC0={GC.CollectionCount(0)}, GC1={GC.CollectionCount(1)}, GC2={GC.CollectionCount(2)}, panneau={panneau.ActualWidth:0}x{panneau.ActualHeight:0}, charge={panneau.IsLoaded}");
+        long gc0Piege = GC.CollectionCount(0), gc1Piege = GC.CollectionCount(1), gc2Piege = GC.CollectionCount(2);
+        long lay0Piege = layoutsPiege, ren0Piege = rendusPiege;
+        int ev0Piege = 0;
+        var swBlocPiege = Stopwatch.StartNew();
+
+        void ResetBlocPiege(int evenements)
+        {
+            gc0Piege = GC.CollectionCount(0); gc1Piege = GC.CollectionCount(1); gc2Piege = GC.CollectionCount(2);
+            lay0Piege = layoutsPiege; ren0Piege = rendusPiege; ev0Piege = evenements;
+            swBlocPiege.Restart();
+        }
+
+        async Task PompeBlocPiege(string segment, int bloc, int evenements)
+        {
+            long syncMs = swBlocPiege.ElapsedMilliseconds;
+            var swPompe = Stopwatch.StartNew();
+            await ctx.PomperAsync();
+            swPompe.Stop();
+            ctx.Journal($"PIEGE-PERF09 {segment} bloc {bloc} : sync={syncMs} ms, pompe={swPompe.ElapsedMilliseconds} ms, dGC0={GC.CollectionCount(0) - gc0Piege}, dGC1={GC.CollectionCount(1) - gc1Piege}, dGC2={GC.CollectionCount(2) - gc2Piege}, layouts={layoutsPiege - lay0Piege}, rendus={rendusPiege - ren0Piege}, evenements={evenements - ev0Piege}");
+            ResetBlocPiege(evenements);
+        }
+
+        ResetBlocPiege(0);
         await ctx.ChronometrerAsync("10 000 poses source → contrôles", async () =>
         {
             for (int i = 0; i < 10000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
                 source.Valeur = i % 101;
-                if (i % 500 == 499) await ctx.PomperAsync();
+                if (i % 500 == 499) await PompeBlocPiege("seg1", i / 500, evSlider + evRating + evNumeric);
             }
             await ctx.PomperAsync();
         });
@@ -1123,13 +1163,14 @@ public sealed class PerfBindings10000 : ScenarioBase
             $"Propagation incomplète : seulement {totalNumerique} événements pour 10 000 poses");
 
         int notificationsAvant = source.NotificationsValeur;
+        ResetBlocPiege(evSlider + evRating + evNumeric);
         await ctx.ChronometrerAsync("1000 poses Slider → source (sens inverse)", async () =>
         {
             for (int i = 0; i < 1000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
                 slider.Value = (i * 7 + 1) % 101;
-                if (i % 200 == 199) await ctx.PomperAsync();
+                if (i % 200 == 199) await PompeBlocPiege("inverse", i / 200, evSlider + evRating + evNumeric);
             }
             await ctx.PomperAsync();
         });
@@ -1141,13 +1182,14 @@ public sealed class PerfBindings10000 : ScenarioBase
         ctx.VerifierEgal(slider.Value, numeric.Value, "NumericUpDown synchronisé après le sens inverse");
 
         evTexte = 0;
+        ResetBlocPiege(0);
         await ctx.ChronometrerAsync("10 000 poses texte source → TextBox", async () =>
         {
             for (int i = 0; i < 10000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
                 source.Texte = $"v{i}";
-                if (i % 500 == 499) await ctx.PomperAsync();
+                if (i % 500 == 499) await PompeBlocPiege("seg3", i / 500, evTexte);
             }
             await ctx.PomperAsync();
         });
@@ -1155,6 +1197,77 @@ public sealed class PerfBindings10000 : ScenarioBase
         ctx.VerifierEgal("v9999", texte.Text, "Texte final du TextBox");
         ctx.Verifier(evTexte >= 9900 && evTexte <= 10010,
             $"TextChanged = {evTexte}, attendu ≈10 000 (borne anti-boucle 10 010)");
+
+        // Sondes d'isolation PIEGE-PERF09 (journal-seulement,
+        // après toutes les assertions du scénario) : coût
+        // synchrone par pose avec un seul binding actif à la
+        // fois, pour nommer le contrôle dominant si l'épisode
+        // se reproduit. Budget : chaque sonde est sautée si le
+        // scénario a déjà dépassé 40 s (Timeout 90 s).
+        CompositionTarget.Rendering -= renduPiege;
+
+        void LierSlider() => BindingOperations.SetBinding(slider, SliderCustom.ValueProperty,
+            new Binding(nameof(SourceLieeStress.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
+        void LierRating() => BindingOperations.SetBinding(rating, RatingCustom.ValueProperty,
+            new Binding(nameof(SourceLieeStress.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
+        void LierNumeric() => BindingOperations.SetBinding(numeric, NumericUpDownCustom.ValueProperty,
+            new Binding(nameof(SourceLieeStress.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
+        void LierTexte() => BindingOperations.SetBinding(texte, TextBox.TextProperty,
+            new Binding(nameof(SourceLieeStress.Texte)) { Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+        void DelierSlider() => BindingOperations.ClearBinding(slider, SliderCustom.ValueProperty);
+        void DelierRating() => BindingOperations.ClearBinding(rating, RatingCustom.ValueProperty);
+        void DelierNumeric() => BindingOperations.ClearBinding(numeric, NumericUpDownCustom.ValueProperty);
+        void DelierTexte() => BindingOperations.ClearBinding(texte, TextBox.TextProperty);
+
+        async Task SondePiege(string nom, Action detacher, Action rattacher, Action<int> poser)
+        {
+            if (swScenarioPiege.ElapsedMilliseconds > 40000)
+            {
+                ctx.Journal($"PIEGE-PERF09 sonde {nom} : sautee (scenario a {swScenarioPiege.ElapsedMilliseconds} ms)");
+                return;
+            }
+            detacher();
+            await ctx.PomperAsync();
+            var sw = Stopwatch.StartNew();
+            long syncTicks = 0;
+            for (int i = 0; i < 1000; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                var swPose = Stopwatch.StartNew();
+                poser(i);
+                swPose.Stop();
+                syncTicks += swPose.ElapsedTicks;
+                if (i % 500 == 499) await ctx.PomperAsync();
+            }
+            await ctx.PomperAsync();
+            sw.Stop();
+            double syncMs = syncTicks * 1000.0 / Stopwatch.Frequency;
+            ctx.Journal($"PIEGE-PERF09 sonde {nom} : total={sw.ElapsedMilliseconds} ms, sync={syncMs:0} ms / 1000 poses ({syncMs / 1000.0:0.000} ms/pose sync)");
+            rattacher();
+            await ctx.PomperAsync();
+        }
+
+        await SondePiege("aucun-binding",
+            () => { DelierSlider(); DelierRating(); DelierNumeric(); DelierTexte(); },
+            () => { LierSlider(); LierRating(); LierNumeric(); LierTexte(); },
+            i => source.Valeur = i % 101);
+        await SondePiege("slider-seul",
+            () => { DelierRating(); DelierNumeric(); },
+            () => { LierRating(); LierNumeric(); },
+            i => source.Valeur = i % 101);
+        await SondePiege("rating-seul",
+            () => { DelierSlider(); DelierNumeric(); },
+            () => { LierSlider(); LierNumeric(); },
+            i => source.Valeur = i % 101);
+        await SondePiege("numeric-seul",
+            () => { DelierSlider(); DelierRating(); },
+            () => { LierSlider(); LierRating(); },
+            i => source.Valeur = i % 101);
+        await SondePiege("texte-seul",
+            () => { DelierSlider(); DelierRating(); DelierNumeric(); },
+            () => { LierSlider(); LierRating(); LierNumeric(); },
+            i => source.Texte = $"s{i}");
+        ctx.Journal($"PIEGE-PERF09 fin : scenario={swScenarioPiege.ElapsedMilliseconds} ms, GC0={GC.CollectionCount(0)}, GC1={GC.CollectionCount(1)}, GC2={GC.CollectionCount(2)}");
     }
 }
 
