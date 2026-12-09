@@ -2148,6 +2148,125 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             $"ListBox hostile : cache de peers non borné après churn ({CompterCache()} entrées, attendu <= 2)");
         ctx.Zone.Children.Remove(listeHostile);
 
+        BlocPiegeUia11("cache-churn");
+        // Filet cache de peers sous churn par lots (UIA-11,
+        // réserve 2026-12-09) : la purge doit venir du
+        // changement de collection, sans appel UIA après le
+        // dernier retrait (seul PomperAsync, qui draine le
+        // Dispatcher, sépare le retrait de la lecture du
+        // compteur par réflexion). Ancien code : purge par
+        // présence seulement dans PeerParReference passé 64
+        // entrées sur appel UIA — ici 60 entrées après
+        // balayage (10 permanents + lot de 50), seuil jamais
+        // franchi après retrait : compteur figé à 60 > borne
+        // 10, le filet échoue sur l'ancien code par
+        // construction chiffrée. Filet Dispatcher : celui du
+        // runner (0 exigé sur UIA-11, ScenarioRunner).
+        ObjetHashHostileCompteur.ReinitialiserCompteurs();
+        ctx.Journal("FILET-CACHE seuils pré-enregistrés : permanents=10 lots=10x50 cacheAlimenté>50 borneAprèsRetraitSansUia<=10 identitéPermanente=ReferenceEquals+RuntimeId collectable=WeakReferenceMorte hashEqualsToStringNonGardés=0 sondesGardées>0");
+        var sourceChurn = new System.Collections.ObjectModel.ObservableCollection<object>();
+        for (int pChurn = 0; pChurn < 9; pChurn++) sourceChurn.Add("Perma" + pChurn);
+        var hostilePermanent = new ObjetHashHostileCompteur();
+        sourceChurn.Add(hostilePermanent);
+        var listeChurn = new ListBoxCustom { Width = 260, Height = 160, ItemsSource = sourceChurn };
+        ctx.Zone.Children.Add(listeChurn);
+        await ctx.PomperAsync();
+        AutomationPeer peerChurn = UiaAide.PeerDe(listeChurn);
+        var conteneurChurn = UiaAide.MotifClient<IItemContainerProvider>(peerChurn, PatternInterface.ItemContainer, "ListBox cache churn");
+        var champCacheChurn = peerChurn.GetType().GetField("_peersParReference",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(champCacheChurn != null, "Cache churn : champ _peersParReference introuvable");
+        int CompterCacheChurn() => ((System.Collections.ICollection)champCacheChurn!.GetValue(peerChurn)!).Count;
+        var methodePeerChurn = peerChurn.GetType().GetMethod("FindOrCreateItemAutomationPeer",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(methodePeerChurn != null, "Cache churn : FindOrCreateItemAutomationPeer introuvable");
+        AutomationPeer PeerChurnDe(object itemChurn) => (AutomationPeer)methodePeerChurn!.Invoke(peerChurn, new object[] { itemChurn })!;
+        AutomationPeer peerPermanentAvant = PeerChurnDe(hostilePermanent);
+        listeChurn.SelectedIndex = 9;
+        await ctx.PomperAsync();
+        var selectionChurn = UiaAide.MotifClient<ISelectionProvider>(peerChurn, PatternInterface.Selection, "ListBox cache churn");
+        int[] runtimePermanentAvant = selectionChurn.GetSelection()[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("Cache churn : RuntimeId du permanent illisible avant churn");
+        WeakReference<object>? faibleTemoin = null;
+        for (int lot = 0; lot < 10; lot++)
+        {
+            for (int iLot = 0; iLot < 50; iLot++)
+            {
+                var hostileLot = new ObjetHashHostileCompteur();
+                if (lot == 0 && iLot == 30) faibleTemoin = new WeakReference<object>(hostileLot);
+                sourceChurn.Add(hostileLot);
+            }
+            await ctx.PomperAsync();
+            conteneurChurn.FindItemByProperty(
+                null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
+            ctx.Journal($"FILET-CACHE lot {lot} après balayage : cache={CompterCacheChurn()} entrées");
+            ctx.Verifier(CompterCacheChurn() > 50,
+                $"Cache churn lot {lot} : cache non alimenté par le balayage ({CompterCacheChurn()} entrées, le filet ne prouve rien)");
+            for (int iRetrait = 0; iRetrait < 50; iRetrait++) sourceChurn.RemoveAt(10);
+            await ctx.PomperAsync();
+            int cacheApresRetrait = CompterCacheChurn();
+            ctx.Journal($"FILET-CACHE lot {lot} après retrait sans appel UIA : cache={cacheApresRetrait} entrées");
+            ctx.Verifier(cacheApresRetrait <= 10,
+                $"Cache churn lot {lot} : cache non borné après retrait sans appel UIA ({cacheApresRetrait} entrées, attendu <= 10)");
+        }
+        // Item retiré collectable : GC forcé SANS aucune
+        // relecture UIA préalable — la purge seule (cache,
+        // enfants natifs reconstruits, stockages natifs
+        // évincés) doit avoir libéré le témoin (lot 0,
+        // index 40, jamais réalisé).
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        ctx.Verifier(faibleTemoin != null && !faibleTemoin.TryGetTarget(out _),
+            "Cache churn : item hostile retiré encore retenu après purge et GC (WeakReference vivante)");
+        // Identité du peer permanent à travers le churn.
+        AutomationPeer peerPermanentApres = PeerChurnDe(hostilePermanent);
+        ctx.Verifier(ReferenceEquals(peerPermanentAvant, peerPermanentApres),
+            "Cache churn : identité du peer permanent rompue à travers le churn");
+        int[] runtimePermanentApres = selectionChurn.GetSelection()[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("Cache churn : RuntimeId du permanent illisible après churn");
+        ctx.Verifier(runtimePermanentAvant.SequenceEqual(runtimePermanentApres),
+            "Cache churn : RuntimeId du peer permanent changé à travers le churn");
+        // RaiseSelectionEvents sur item retiré : le peer
+        // d'origine est retrouvé avant la purge différée
+        // (aucune pompe entre le retrait et la lecture),
+        // puis recréé proprement après purge.
+        var hostileSelection = new ObjetHashHostileCompteur();
+        sourceChurn.Add(hostileSelection);
+        await ctx.PomperAsync();
+        listeChurn.SelectedIndex = 10;
+        await ctx.PomperAsync();
+        AutomationPeer peerSelectionAvant = PeerChurnDe(hostileSelection);
+        sourceChurn.RemoveAt(10);
+        AutomationPeer peerSelectionRetire = PeerChurnDe(hostileSelection);
+        ctx.Verifier(ReferenceEquals(peerSelectionAvant, peerSelectionRetire),
+            "Cache churn : RaiseSelectionEvents sur item retiré ne retrouve pas le peer d'origine avant purge");
+        await ctx.PomperAsync();
+        int cacheApresSelection = CompterCacheChurn();
+        ctx.Journal($"FILET-CACHE après retrait de l'item sélectionné : cache={cacheApresSelection} entrées");
+        ctx.Verifier(cacheApresSelection <= 10,
+            $"Cache churn : cache non borné après retrait de l'item sélectionné ({cacheApresSelection} entrées, attendu <= 10)");
+        AutomationPeer peerSelectionRecree = PeerChurnDe(hostileSelection);
+        ctx.Verifier(peerSelectionRecree != null,
+            "Cache churn : peer d'item retiré non recréé après purge");
+        ctx.Journal($"FILET-CACHE après recréation demandée d'un item retiré : cache={CompterCacheChurn()} entrées (entrée d'item absent explicitement demandé, parité ItemPeers natif)");
+        // Aucun code consommateur hors helpers gardés
+        // préexistants (sondes d'hostilité, égalité gardée,
+        // résolution de nom gardée — tous sous try/catch et
+        // inchangés par le correctif du cache ; discrimination
+        // par premier cadre librairie, voir la classe).
+        ctx.Journal($"FILET-CACHE compteurs hostiles : hashNonGardé={ObjetHashHostileCompteur.HashNonGarde} equalsNonGardé={ObjetHashHostileCompteur.EqualsNonGarde} toStringNonGardé={ObjetHashHostileCompteur.ToStringNonGarde} hashGardé={ObjetHashHostileCompteur.HashGarde} equalsGardé={ObjetHashHostileCompteur.EqualsGarde} toStringGardé={ObjetHashHostileCompteur.ToStringGarde}");
+        ctx.Verifier(ObjetHashHostileCompteur.HashGarde > 0 && ObjetHashHostileCompteur.EqualsGarde > 0,
+            "Cache churn : sondes gardées jamais exercées (filet compteurs sans valeur)");
+        ctx.VerifierEgal(0, ObjetHashHostileCompteur.HashNonGarde,
+            "Cache churn : GetHashCode consommateur appelé hors helper gardé");
+        ctx.VerifierEgal(0, ObjetHashHostileCompteur.EqualsNonGarde,
+            "Cache churn : Equals consommateur appelé hors helper gardé");
+        ctx.VerifierEgal(0, ObjetHashHostileCompteur.ToStringNonGarde,
+            "Cache churn : ToString consommateur appelé hors helper gardé");
+        ctx.Zone.Children.Remove(listeChurn);
+        await ctx.PomperAsync();
+
         BlocPiegeUia11("tab-hostile");
         // --- Harmonisation RA5.8 (triage round 5) : même trou
         // peer par référence sur TabControl et sur la liste de
@@ -2425,6 +2544,72 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         public override int GetHashCode() => throw new InvalidOperationException("GetHashCode hostile");
         public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile");
         public override string ToString() => throw new InvalidOperationException("ToString hostile");
+    }
+
+    // Hostile compteur du filet cache-churn : compte les
+    // appels GetHashCode/Equals/ToString en distinguant,
+    // par le premier cadre librairie au-dessus de l'appel,
+    // les helpers gardés préexistants (UiaHelper :
+    // sondes d'hostilité, égalité gardée, résolution de
+    // nom gardée ; BornesSecurite.EgalSur ;
+    // TexteAfficheGarde — tous sous try/catch) des appels
+    // non gardés (cache par référence, peers, cadre WPF
+    // natif) : un cache en dictionnaire à comparateur par
+    // défaut compterait ici. Les sondes gardées exécutent
+    // le code consommateur par conception (détection
+    // d'hostilité) ; le filet exige 0 hors helpers gardés.
+    private sealed class ObjetHashHostileCompteur
+    {
+        public static int HashNonGarde;
+        public static int EqualsNonGarde;
+        public static int ToStringNonGarde;
+        public static int HashGarde;
+        public static int EqualsGarde;
+        public static int ToStringGarde;
+
+        public static void ReinitialiserCompteurs()
+        {
+            HashNonGarde = 0;
+            EqualsNonGarde = 0;
+            ToStringNonGarde = 0;
+            HashGarde = 0;
+            EqualsGarde = 0;
+            ToStringGarde = 0;
+        }
+
+        private static bool DepuisHelperGarde()
+        {
+            System.Diagnostics.StackFrame[]? cadres = new System.Diagnostics.StackTrace().GetFrames();
+            if (cadres == null) return false;
+            foreach (System.Diagnostics.StackFrame cadre in cadres)
+            {
+                System.Reflection.MethodBase? methode = cadre.GetMethod();
+                Type? type = methode?.DeclaringType;
+                if (type?.Namespace != "CustomObjectWPF.Model") continue;
+                return type.Name == "UiaHelper"
+                    || type.Name == "BornesSecurite"
+                    || type.Name == "TexteAfficheGarde";
+            }
+            return false;
+        }
+
+        public override int GetHashCode()
+        {
+            if (DepuisHelperGarde()) HashGarde++; else HashNonGarde++;
+            throw new InvalidOperationException("GetHashCode hostile compteur");
+        }
+
+        public override bool Equals(object? obj)
+        {
+            if (DepuisHelperGarde()) EqualsGarde++; else EqualsNonGarde++;
+            throw new InvalidOperationException("Equals hostile compteur");
+        }
+
+        public override string ToString()
+        {
+            if (DepuisHelperGarde()) ToStringGarde++; else ToStringNonGarde++;
+            throw new InvalidOperationException("ToString hostile compteur");
+        }
     }
 }
 

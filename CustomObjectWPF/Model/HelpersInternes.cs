@@ -1717,7 +1717,10 @@ internal sealed class ListeSuggestions : Controls.ListBox
 internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
 {
     internal ListeSuggestionsAutomationPeer(ListeSuggestions owner) : base(owner)
-        => UiaHelper.NeutraliserStockages(this);
+    {
+        UiaHelper.NeutraliserStockages(this);
+        _peersParReference = new CachePeersParReference(owner, this);
+    }
 
     private ListeSuggestions Liste => (ListeSuggestions)Owner;
 
@@ -1775,16 +1778,14 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     // le stockage natif). Les items normaux gardent le
     // chemin natif. Même garde sur ListBoxCustom et
     // TabControlCustom.
-    // Références faibles des DEUX côtés (re-vérification
-    // 2026-12-05, UIA-11) : ItemAutomationPeer retient son
-    // item en référence forte (champ _item des sources WPF),
-    // donc une valeur forte rendait la WeakReference de la
-    // clé immortelle — chaque item hostile vu restait retenu
-    // pour la vie du peer (fuite sous churn). Valeur faible :
-    // le peer survit tant qu'un client UIA, le wrapper du
-    // conteneur réalisé ou l'appel en cours le tient ; sinon
-    // il est recréé à la demande, comme le stockage natif.
-    private readonly List<KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>> _peersParReference = new();
+    // Cache par référence partagé (UIA-11, réserve
+    // 2026-12-09, CachePeersParReference dans
+    // HelpersInternes) : épheméron O(1) — le peer survit
+    // au balayage FindItemByProperty tant que son item
+    // est dans Items (journal 64), l'entrée meurt avec
+    // l'item abandonné, et la purge proactive suit
+    // CollectionChanged au lieu d'attendre un appel UIA.
+    private readonly CachePeersParReference _peersParReference;
 
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
@@ -1896,71 +1897,24 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         }
     }
 
-    // Inscription dédupliquée au cache par référence
-    // (UIA-11 local 2026-12-09, miroir ListBox) : retire
-    // toute entrée déjà inscrite pour la même instance
-    // d'item avant d'ajouter — un doublon né d'une
-    // réentrance survivait à la purge par présence quand
-    // l'item restait dans la liste. ReferenceEquals
-    // seulement : ni GetHashCode ni Equals de l'item.
+    // Inscription au cache par référence (UIA-11) :
+    // emplacement unique par identité dans
+    // CachePeersParReference (HelpersInternes) — la
+    // déduplication réentrance (faute 3, push 128) y est
+    // structurelle, et la purge proactive y écoute
+    // CollectionChanged.
     private void AjouterPeerReference(object item, ItemAutomationPeer peer)
-    {
-        for (int i = _peersParReference.Count - 1; i >= 0; i--)
-        {
-            if (_peersParReference[i].Key.TryGetTarget(out object? cible)
-                && ReferenceEquals(cible, item))
-                _peersParReference.RemoveAt(i);
-        }
-        _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
-            new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
-    }
+        => _peersParReference.Inscrire(item, peer);
 
-    // Peer déjà créé hors stockage natif pour cet item
-    // (même instance) ; les entrées dont l'item ou le peer
-    // a été collecté sont purgées au passage, et — passé un
-    // seuil, pour borner le coût — celles dont l'item a
-    // quitté la source (un item retiré puis abandonné par
-    // le consommateur ne doit pas rester dans le cache :
-    // ReferenceEqualityComparer ne touche ni GetHashCode ni
-    // Equals des items, l'ensemble est sûr pour les items
-    // hostiles ; l'item cherché est exempté, RaiseSelectionEvents
-    // demande le peer d'items déjà retirés).
+    // Peer déjà inscrit pour cette instance d'item :
+    // recherche O(1) sans code consommateur. L'ancien
+    // balayage linéaire avec purge par présence passé 64
+    // entrées sur appel UIA est remplacé par la purge
+    // proactive du cache ; RaiseSelectionEvents retrouve
+    // le peer d'un item retiré avant la purge différée,
+    // et un peer purgé est recréé à la demande.
     private ItemAutomationPeer? PeerParReference(object? item)
-    {
-        if (item == null) return null;
-        ItemAutomationPeer? trouve = null;
-        for (int i = _peersParReference.Count - 1; i >= 0; i--)
-        {
-            if (!_peersParReference[i].Key.TryGetTarget(out object? cible)
-                || !_peersParReference[i].Value.TryGetTarget(out ItemAutomationPeer? peer))
-            {
-                _peersParReference.RemoveAt(i);
-                continue;
-            }
-            if (ReferenceEquals(cible, item)) trouve = peer;
-        }
-        if (_peersParReference.Count > 64)
-        {
-            var presents = new HashSet<object>(ReferenceEqualityComparer.Instance);
-            try
-            {
-                for (int i = 0; i < Liste.Items.Count; i++)
-                {
-                    object? present = Liste.Items[i];
-                    if (present != null) presents.Add(present);
-                }
-            }
-            catch { return trouve; }
-            for (int i = _peersParReference.Count - 1; i >= 0; i--)
-            {
-                if (_peersParReference[i].Key.TryGetTarget(out object? cible)
-                    && !presents.Contains(cible)
-                    && !ReferenceEquals(cible, item))
-                    _peersParReference.RemoveAt(i);
-            }
-        }
-        return trouve;
-    }
+        => _peersParReference.Trouver(item);
 
     // Branchement wrapper → peer d'item, comme la base mais
     // par index : ContainerFromItem compare les items
@@ -2048,10 +2002,9 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         // balayage de retour — neutraliser le cache d'abord.
         if (UiaHelper.ContientItemEqualsHostile(this, Liste))
         {
-            foreach (var entree in _peersParReference)
+            foreach (ItemAutomationPeer peerCache in _peersParReference.PeersVivants())
             {
-                if (entree.Value.TryGetTarget(out ItemAutomationPeer? peerCache) && peerCache != null)
-                    UiaHelper.NeutraliserWrapperForce(peerCache, this, ProviderFromPeer);
+                UiaHelper.NeutraliserWrapperForce(peerCache, this, ProviderFromPeer);
             }
         }
         try
@@ -2624,6 +2577,300 @@ internal sealed class GroupeItemGardeAutomationPeer : GroupItemAutomationPeer
         try { return _expanderPeer?.HasKeyboardFocus() ?? base.HasKeyboardFocusCore(); }
         catch { return false; }
     }
+}
+
+// Cache de peers d'items par référence (UIA-11, réserve
+// 2026-12-09) : mécanisme partagé des trois peers de liste
+// (ListBoxCustom, TabControlCustom, ListeSuggestions,
+// RA5.8). Remplace les listes balayées linéairement dont
+// la purge ne partait que sur un appel UIA ultérieur passé
+// 64 entrées — sans appel UIA après un retrait, les peers
+// d'items retirés (et, valeur forte ListBox, les items
+// eux-mêmes via ItemAutomationPeer._item) restaient
+// retenus sans borne proactive.
+//
+// Table épheméron (ConditionalWeakTable) : clé faible par
+// identité (hachage d'identité interne, ni GetHashCode ni
+// Equals de l'item), valeur tenue tant que la clé vit.
+// Pendant un balayage FindItemByProperty, les items
+// balayés sont dans Items donc vivants : leurs peers
+// survivent au balayage (intention du journal 64, où une
+// valeur faible laissait le GC collecter les peers en
+// plein balayage et le cache retombait à 60). Après
+// retrait et abandon par le consommateur, la clé meurt et
+// l'entrée disparaît (le peer retient son item, mais
+// l'épheméron ne racine pas la clé par la valeur).
+// Recherche et inscription en O(1) amorti, emplacement
+// unique par identité : la déduplication de la faute 3
+// (réentrance StaticWrap, push 128) est structurelle.
+//
+// Borne proactive : le cache écoute CollectionChanged de
+// Items (retraits, remplacements, reset) et Unloaded du
+// contrôle. La purge est différée d'un tick Dispatcher
+// Background : RaiseSelectionEvents, synchrone pendant la
+// dispatch du retrait, retrouve le peer d'origine de
+// l'item retiré ; la purge passe ensuite. Le balayage de
+// présence par index ne compare aucun item
+// (ReferenceEqualityComparer) ; s'il lève (énumération
+// hostile), repli borné : purge des retraits nommés par
+// l'événement (OldItems, sans énumération), un réessai
+// différé, puis nouvel essai au prochain accès passé 64
+// entrées — la croissance reste bornée par les items
+// présents plus les orphelins d'une génération Reset
+// illisible. La purge évince aussi l'item des stockages
+// natifs neutralisés et réinitialise le cache d'enfants :
+// sans cela, le stockage natif retenait le peer purgé
+// (donc l'item) indéfiniment. Aucun handler ne lève : un
+// CollectionChanged qui lève casserait l'ajout du
+// consommateur.
+internal sealed class CachePeersParReference : System.Collections.ICollection,
+    IEnumerable<KeyValuePair<object, ItemAutomationPeer>>
+{
+    private readonly ConditionalWeakTable<object, ItemAutomationPeer> _table = new();
+    private readonly ItemsControl _controle;
+    private readonly ItemsControlAutomationPeer _peerControle;
+    private readonly HashSet<object> _retraitsEnAttente = new(ReferenceEqualityComparer.Instance);
+    private bool _resetEnAttente;
+    private bool _resetIllisible;
+    private bool _reessaiResetFait;
+    private bool _purgePlanifiee;
+    private bool _purgeEnCours;
+
+    internal CachePeersParReference(ItemsControl controle, ItemsControlAutomationPeer peerControle)
+    {
+        _controle = controle;
+        _peerControle = peerControle;
+        try
+        {
+            if (controle.Items is System.Collections.Specialized.INotifyCollectionChanged notifiable)
+                notifiable.CollectionChanged += SurChangementCollection;
+            controle.Unloaded += SurDechargement;
+        }
+        catch { /* Abonnement au mieux : les replis d'accès restent. */ }
+    }
+
+    // Peer déjà inscrit pour cette instance d'item, ou
+    // null. O(1), aucun code consommateur. Repli Reset
+    // illisible : un essai de purge de présence passé 64
+    // entrées (borne du coût quand l'énumération lève en
+    // permanence).
+    internal ItemAutomationPeer? Trouver(object? item)
+    {
+        if (item == null) return null;
+        if (_resetIllisible && !_purgeEnCours && Count > 64)
+        {
+            _resetEnAttente = true;
+            Purger();
+        }
+        return _table.TryGetValue(item, out ItemAutomationPeer? peer) ? peer : null;
+    }
+
+    // Inscription à emplacement unique par identité :
+    // Remove+Add sans aucun rappel entre les deux (les
+    // opérations de la table n'exécutent aucun code
+    // consommateur), donc atomique face à la réentrance
+    // de la faute 3 — l'appelant a déjà re-vérifié
+    // Trouver après l'appel de base et laisse le peer
+    // déjà inscrit gagner.
+    internal void Inscrire(object item, ItemAutomationPeer peer)
+    {
+        // Item null : la table épheméron refuse une clé
+        // null ; l'ancien cache inscrivait une référence
+        // faible morte, jamais retrouvée — l'identité du
+        // peer d'un item null reste au stockage natif.
+        if (item == null) return;
+        _table.Remove(item);
+        _table.Add(item, peer);
+    }
+
+    // Instantané des peers vivants (neutralisation des
+    // wrappers avant la marche de base groupée).
+    internal List<ItemAutomationPeer> PeersVivants()
+    {
+        var peers = new List<ItemAutomationPeer>();
+        foreach (KeyValuePair<object, ItemAutomationPeer> entree in _table)
+            peers.Add(entree.Value);
+        return peers;
+    }
+
+    private void SurChangementCollection(object? sender,
+        System.Collections.Specialized.NotifyCollectionChangedEventArgs e)
+    {
+        try
+        {
+            switch (e.Action)
+            {
+                case System.Collections.Specialized.NotifyCollectionChangedAction.Add:
+                    if (e.NewItems != null)
+                        foreach (object item in e.NewItems)
+                            if (item != null) _retraitsEnAttente.Remove(item);
+                    break;
+                case System.Collections.Specialized.NotifyCollectionChangedAction.Remove:
+                    if (e.OldItems != null)
+                        foreach (object item in e.OldItems)
+                            if (item != null) _retraitsEnAttente.Add(item);
+                    PlanifierPurge();
+                    break;
+                case System.Collections.Specialized.NotifyCollectionChangedAction.Replace:
+                    if (e.OldItems != null)
+                        foreach (object item in e.OldItems)
+                            if (item != null) _retraitsEnAttente.Add(item);
+                    if (e.NewItems != null)
+                        foreach (object item in e.NewItems)
+                            if (item != null) _retraitsEnAttente.Remove(item);
+                    PlanifierPurge();
+                    break;
+                case System.Collections.Specialized.NotifyCollectionChangedAction.Move:
+                    // Toujours présent : identité conservée.
+                    break;
+                case System.Collections.Specialized.NotifyCollectionChangedAction.Reset:
+                    _resetEnAttente = true;
+                    _reessaiResetFait = false;
+                    PlanifierPurge();
+                    break;
+            }
+        }
+        catch { /* Jamais lever vers le consommateur. */ }
+    }
+
+    private void SurDechargement(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            _resetEnAttente = true;
+            Purger();
+        }
+        catch { /* Jamais lever vers le consommateur. */ }
+    }
+
+    // Purge différée d'un tick Background (coalescée) :
+    // RaiseSelectionEvents du retrait en cours est
+    // synchrone et précède le tick ; sans Dispatcher
+    // utilisable, purge synchrone (notre abonnement suit
+    // celui d'ItemsControl, donc RaiseSelectionEvents a
+    // déjà eu lieu dans la même dispatch).
+    private void PlanifierPurge()
+    {
+        if (_purgePlanifiee) return;
+        try
+        {
+            Dispatcher? dispatcher = _controle.Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                Purger();
+                return;
+            }
+            _purgePlanifiee = true;
+            dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
+            {
+                _purgePlanifiee = false;
+                Purger();
+            }));
+        }
+        catch
+        {
+            _purgePlanifiee = false;
+            Purger();
+        }
+    }
+
+    private void Purger()
+    {
+        if (_purgeEnCours) return;
+        if (!_resetEnAttente && _retraitsEnAttente.Count == 0) return;
+        _purgeEnCours = true;
+        try
+        {
+            bool resetEtaitEnAttente = _resetEnAttente;
+            _resetEnAttente = false;
+            var aRetirer = new List<object>();
+            if (EssayerPresents(out HashSet<object>? presents) && presents != null)
+            {
+                foreach (KeyValuePair<object, ItemAutomationPeer> entree in _table)
+                    if (!presents.Contains(entree.Key)) aRetirer.Add(entree.Key);
+                _resetIllisible = false;
+                _reessaiResetFait = false;
+            }
+            else
+            {
+                // Énumération illisible : seuls les retraits
+                // nommés par l'événement sont prouvés absents.
+                aRetirer.AddRange(_retraitsEnAttente);
+                if (resetEtaitEnAttente)
+                {
+                    _resetIllisible = true;
+                    if (!_reessaiResetFait)
+                    {
+                        _reessaiResetFait = true;
+                        _resetEnAttente = true;
+                        PlanifierPurge();
+                    }
+                }
+            }
+            _retraitsEnAttente.Clear();
+            if (aRetirer.Count == 0) return;
+            foreach (object item in aRetirer) _table.Remove(item);
+            // Enfants natifs reconstruits sans les absents,
+            // puis éviction des stockages natifs : sans
+            // elle, _dataChildren/_reusablePeers retenaient
+            // le peer purgé (donc son item) indéfiniment.
+            // Coût O(n) par tick coalescé, seulement quand
+            // des peers existaient (session UIA active).
+            try { _peerControle.ResetChildrenCache(); } catch { /* Au mieux. */ }
+            foreach (object item in aRetirer)
+                UiaHelper.RetirerItemStockagesNatifs(_peerControle, item);
+        }
+        catch { /* Purge au mieux : l'épheméron borne la rétention. */ }
+        finally { _purgeEnCours = false; }
+    }
+
+    // Présence par index, identité seulement. Faux si la
+    // lecture lève (compte ou index hostile).
+    private bool EssayerPresents(out HashSet<object>? presents)
+    {
+        presents = null;
+        try
+        {
+            var ensemble = new HashSet<object>(ReferenceEqualityComparer.Instance);
+            int compte = _controle.Items.Count;
+            for (int i = 0; i < compte; i++)
+            {
+                object? item = _controle.Items[i];
+                if (item != null) ensemble.Add(item);
+            }
+            presents = ensemble;
+            return true;
+        }
+        catch { return false; }
+    }
+
+    // Nombre d'entrées vivantes. Lu par réflexion par les
+    // scénarios (UIA-11) comme l'ancien ICollection de la
+    // liste remplacée.
+    public int Count
+    {
+        get
+        {
+            int compte = 0;
+            foreach (KeyValuePair<object, ItemAutomationPeer> _ in _table) compte++;
+            return compte;
+        }
+    }
+
+    public bool IsSynchronized => false;
+    public object SyncRoot => this;
+
+    public void CopyTo(Array array, int index)
+    {
+        foreach (KeyValuePair<object, ItemAutomationPeer> entree in _table)
+            array.SetValue(entree, index++);
+    }
+
+    public IEnumerator<KeyValuePair<object, ItemAutomationPeer>> GetEnumerator()
+        => ((IEnumerable<KeyValuePair<object, ItemAutomationPeer>>)_table).GetEnumerator();
+
+    System.Collections.IEnumerator System.Collections.IEnumerable.GetEnumerator()
+        => GetEnumerator();
 }
 
 /// <summary>
@@ -4074,6 +4321,49 @@ internal static class UiaHelper
         {
             // Au mieux, comme NeutraliserStockage.
         }
+    }
+
+    // Éviction d'un item des stockages natifs neutralisés
+    // (UIA-11, réserve 2026-12-09) : après purge de notre
+    // cache par référence, _dataChildren et _reusablePeers
+    // retenaient encore le peer de l'item retiré (valeur
+    // forte du stockage, ItemAutomationPeer._item fort),
+    // donc l'item restait incollectable. Retrait par
+    // identité (clé déballée comparée par ReferenceEquals,
+    // aucun hachage d'item), _count maintenu comme le
+    // setter natif. Le stockage de proxys du peer inerte
+    // partagé est évincé aussi (il porte les proxys des
+    // items Equals-hostiles de tous les contrôles).
+    internal static void RetirerItemStockagesNatifs(
+        ItemsControlAutomationPeer peerControle, object item)
+    {
+        try
+        {
+            RetirerItemStockage(peerControle, "_dataChildren", item);
+            RetirerItemStockage(peerControle, "_reusablePeers", item);
+            RetirerItemStockage(peerControle, "_WeakRefElementProxyStorage", item);
+            RetirerItemStockage(PeerInerte(), "_WeakRefElementProxyStorage", item);
+        }
+        catch { /* Au mieux : les références faibles bornent la rétention. */ }
+    }
+
+    private static void RetirerItemStockage(
+        ItemsControlAutomationPeer proprietaire, string nomChamp, object item)
+    {
+        object? stockage = ChampPrive(typeof(ItemsControlAutomationPeer), nomChamp)?.GetValue(proprietaire);
+        if (stockage == null) return;
+        System.Collections.Hashtable? table = TableStockage(stockage);
+        if (table == null) return;
+        object? cleARetirer = null;
+        foreach (System.Collections.DictionaryEntry entree in table)
+        {
+            if (ReferenceEquals(DeballerCle(entree.Key), item)) { cleARetirer = entree.Key; break; }
+        }
+        if (cleARetirer == null) return;
+        table.Remove(cleARetirer);
+        System.Reflection.FieldInfo? champCompte = ChampPrive(stockage.GetType(), "_count");
+        if (champCompte?.GetValue(stockage) is int compte && compte > 0)
+            champCompte.SetValue(stockage, compte - 1);
     }
 
     private static readonly System.Reflection.PropertyInfo? ProprieteProxyFaible =

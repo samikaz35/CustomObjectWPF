@@ -1663,7 +1663,10 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
 {
     /// <summary>Crée le peer pour le contrôle d'onglets donné.</summary>
     public TabControlCustomAutomationPeer(TabControlCustom owner) : base(owner)
-        => UiaHelper.NeutraliserStockages(this);
+    {
+        UiaHelper.NeutraliserStockages(this);
+        _peersParReference = new CachePeersParReference(owner, this);
+    }
 
     // GetLabeledByCore de base crée le peer de l'élément
     // étiquette (CreatePeerForElement) : un
@@ -1733,16 +1736,14 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     // nom gardé vide, sans jamais appeler son
     // GetHashCode/Equals/ToString. Les items normaux
     // gardent le chemin natif.
-    // Références faibles des DEUX côtés (re-vérification
-    // 2026-12-05, UIA-11) : ItemAutomationPeer retient son
-    // item en référence forte (champ _item des sources WPF),
-    // donc une valeur forte rendait la WeakReference de la
-    // clé immortelle — chaque item hostile vu restait retenu
-    // pour la vie du peer (fuite sous churn). Valeur faible :
-    // le peer survit tant qu'un client UIA, le wrapper du
-    // conteneur réalisé ou l'appel en cours le tient ; sinon
-    // il est recréé à la demande, comme le stockage natif.
-    private readonly List<KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>> _peersParReference = new();
+    // Cache par référence partagé (UIA-11, réserve
+    // 2026-12-09, CachePeersParReference dans
+    // HelpersInternes) : épheméron O(1) — le peer survit
+    // au balayage FindItemByProperty tant que son item
+    // est dans Items (journal 64), l'entrée meurt avec
+    // l'item abandonné, et la purge proactive suit
+    // CollectionChanged au lieu d'attendre un appel UIA.
+    private readonly CachePeersParReference _peersParReference;
 
     /// <inheritdoc/>
     protected override ItemAutomationPeer FindOrCreateItemAutomationPeer(object item)
@@ -1854,71 +1855,24 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         }
     }
 
-    // Inscription dédupliquée au cache par référence
-    // (UIA-11 local 2026-12-09, miroir ListBox) : retire
-    // toute entrée déjà inscrite pour la même instance
-    // d'item avant d'ajouter — un doublon né d'une
-    // réentrance survivait à la purge par présence quand
-    // l'item restait dans la liste. ReferenceEquals
-    // seulement : ni GetHashCode ni Equals de l'item.
+    // Inscription au cache par référence (UIA-11) :
+    // emplacement unique par identité dans
+    // CachePeersParReference (HelpersInternes) — la
+    // déduplication réentrance (faute 3, push 128) y est
+    // structurelle, et la purge proactive y écoute
+    // CollectionChanged.
     private void AjouterPeerReference(object item, ItemAutomationPeer peer)
-    {
-        for (int i = _peersParReference.Count - 1; i >= 0; i--)
-        {
-            if (_peersParReference[i].Key.TryGetTarget(out object? cible)
-                && ReferenceEquals(cible, item))
-                _peersParReference.RemoveAt(i);
-        }
-        _peersParReference.Add(new KeyValuePair<WeakReference<object>, WeakReference<ItemAutomationPeer>>(
-            new WeakReference<object>(item), new WeakReference<ItemAutomationPeer>(peer)));
-    }
+        => _peersParReference.Inscrire(item, peer);
 
-    // Peer déjà créé hors stockage natif pour cet item
-    // (même instance) ; les entrées dont l'item ou le peer
-    // a été collecté sont purgées au passage, et — passé un
-    // seuil, pour borner le coût — celles dont l'item a
-    // quitté la source (un item retiré puis abandonné par
-    // le consommateur ne doit pas rester dans le cache :
-    // ReferenceEqualityComparer ne touche ni GetHashCode ni
-    // Equals des items, l'ensemble est sûr pour les items
-    // hostiles ; l'item cherché est exempté, RaiseSelectionEvents
-    // demande le peer d'items déjà retirés).
+    // Peer déjà inscrit pour cette instance d'item :
+    // recherche O(1) sans code consommateur. L'ancien
+    // balayage linéaire avec purge par présence passé 64
+    // entrées sur appel UIA est remplacé par la purge
+    // proactive du cache ; RaiseSelectionEvents retrouve
+    // le peer d'un item retiré avant la purge différée,
+    // et un peer purgé est recréé à la demande.
     private ItemAutomationPeer? PeerParReference(object? item)
-    {
-        if (item == null) return null;
-        ItemAutomationPeer? trouve = null;
-        for (int i = _peersParReference.Count - 1; i >= 0; i--)
-        {
-            if (!_peersParReference[i].Key.TryGetTarget(out object? cible)
-                || !_peersParReference[i].Value.TryGetTarget(out ItemAutomationPeer? peer))
-            {
-                _peersParReference.RemoveAt(i);
-                continue;
-            }
-            if (ReferenceEquals(cible, item)) trouve = peer;
-        }
-        if (_peersParReference.Count > 64)
-        {
-            var presents = new HashSet<object>(ReferenceEqualityComparer.Instance);
-            try
-            {
-                for (int i = 0; i < Controle.Items.Count; i++)
-                {
-                    object? present = Controle.Items[i];
-                    if (present != null) presents.Add(present);
-                }
-            }
-            catch { return trouve; }
-            for (int i = _peersParReference.Count - 1; i >= 0; i--)
-            {
-                if (_peersParReference[i].Key.TryGetTarget(out object? cible)
-                    && !presents.Contains(cible)
-                    && !ReferenceEquals(cible, item))
-                    _peersParReference.RemoveAt(i);
-            }
-        }
-        return trouve;
-    }
+        => _peersParReference.Trouver(item);
 
     // Branchement wrapper → peer d'item, comme la base mais
     // par index : ContainerFromItem compare les items
@@ -1978,10 +1932,9 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         // balayage de retour — neutraliser le cache d'abord.
         if (UiaHelper.ContientItemEqualsHostile(this, Controle))
         {
-            foreach (var entree in _peersParReference)
+            foreach (ItemAutomationPeer peerCache in _peersParReference.PeersVivants())
             {
-                if (entree.Value.TryGetTarget(out ItemAutomationPeer? peerCache) && peerCache != null)
-                    UiaHelper.NeutraliserWrapperForce(peerCache, this, ProviderFromPeer);
+                UiaHelper.NeutraliserWrapperForce(peerCache, this, ProviderFromPeer);
             }
         }
         try
