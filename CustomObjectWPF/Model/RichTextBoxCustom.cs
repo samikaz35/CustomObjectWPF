@@ -11804,6 +11804,32 @@ public class RichTextBoxCustom : Control
         if (!DefilerMolette(scroll, e)) RelayerMoletteAuParent(e);
     }
 
+    // Arbitrage de la page (VAL-64 D) : vrai si le ScrollViewer
+    // de la boîte VISIBLE (aperçu si MarkdownPreview, éditeur
+    // sinon) peut défiler dans le sens de e ET si la source de e
+    // est dans cette boîte (elle-même comprise). ScrollViewerCustom
+    // s'en sert dans sa remontée tunnel : le ScrollViewer interne
+    // est un descendant de la boîte, la remontée depuis la boîte
+    // ne le rencontre jamais — sans cette réponse, la page
+    // défilait et posait Handled avant Editeur_PreviewMouseWheel.
+    // Source hors boîte visible (barre d'outils, bord du contrôle) :
+    // faux, la page garde son arbitrage actuel. Au bout : faux,
+    // la page relaie. WheelScrollEnabled ne gate pas la réponse :
+    // à vrai l'éditeur défile en tunnel, à faux la bulle native
+    // défile — dans les deux cas la page ne doit pas défiler à la
+    // place quand la boîte peut défiler. Boîte ou template absents :
+    // faux (aucun défilement possible, la page arbitre).
+    internal bool PeutDefilerSensInterne(MouseWheelEventArgs e)
+    {
+        Controls.RichTextBox? boite = MarkdownPreview ? _previewBox : _innerBox;
+        if (boite == null) return false;
+        if (!EstDescendantDe(e.OriginalSource as DependencyObject, boite)) return false;
+        ScrollViewer? scroll = MarkdownPreview
+            ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
+            : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
+        return scroll != null && WheelScrollHelper.PeutDefilerSens(scroll, e);
+    }
+
     // ScrollViewer interne trouve paresseusement, revalide a
     // chaque usage : si le template du RichTextBox interne a ete
     // reapplique (theme/style), l'ancien ScrollViewer n'est plus

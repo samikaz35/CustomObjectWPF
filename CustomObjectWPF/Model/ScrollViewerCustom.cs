@@ -905,17 +905,20 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     //   revient à ce viewer (v58, lot B1 : avant, le retour
     //   systématique laissait le défilement natif en bulle s'en
     //   charger — même résultat, pas unifié).
-    // - RichTextBoxCustom : pas de branche spéciale (audit
-    //   v59 équipe 3 C6 — l'ancienne branche cherchait le
-    //   PREMIER ScrollViewer de l'arbre, l'éditeur, même quand
-    //   la souris était sur l'aperçu). L'éditeur et l'aperçu
-    //   sont des ScrollViewer (PART_ContentHost de leurs
-    //   RichTextBox internes) : la branche ScrollViewer
-    //   ci-dessous les arbitre sur le vrai chemin de la
-    //   source. Si l'éditeur/aperçu peut défiler, son handler
-    //   molette s'en charge ; au bout, ce viewer défile ici et
-    //   le Handled posé saute le handler de l'éditeur (abonné
-    //   sans handledEventsToo : pas de relais en double).
+    // - RichTextBoxCustom et RichTextBox WPF plain : branche
+    //   dédiée (VAL-64 D — remplace le « pas de branche
+    //   spéciale » C6, réfuté : le ScrollViewer interne d'un
+    //   RichTextBox est un DESCENDANT de la boîte, la remontée
+    //   depuis la boîte ne le rencontre jamais et ce viewer
+    //   défilait la page avant le handler de l'éditeur). Si le
+    //   ScrollViewer de la boîte visible peut défiler dans le
+    //   sens voulu, on défère (handler tunnel de l'éditeur à
+    //   vrai, bulle native à faux) ; au bout, ce viewer défile
+    //   ici et le Handled posé saute le handler de l'éditeur
+    //   (abonné sans handledEventsToo : pas de relais en
+    //   double). La branche ScrollViewer ci-dessous continue
+    //   d'arbitrer les sources réellement sous un ScrollViewer
+    //   (hit-test réel dans le texte, défilables de bloc).
     // - ScrollViewer (custom ou WPF, ex. PART_ContentHost d'un
     //   TextBox / RichTextBox, ou ScrollViewerCustom imbriqué) :
     //   test de direction — s'il peut défiler dans le sens voulu,
@@ -1046,21 +1049,53 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // tirer la barre).
                 ScrollViewer? interieur = WheelScrollHelper.FindInnerScrollViewer(liste);
                 if (interieur != null && WheelScrollHelper.PeutDefilerSens(interieur, e)) return;
-                // Liste fausse au bout (VAL-65 A) : son viewer
-                // interne natif consommerait en bulle — avaler
-                // au lieu de défiler la page (une liste vraie
-                // au bout relaie, doctrine VAL-64).
+                // Liste fausse au bout : avaler seulement si son
+                // viewer interne est PLAIN natif (VAL-64 B —
+                // l'avalement « faux-natif » ne vaut que pour la
+                // consommation bulle native inconditionnelle
+                // d'un ScrollViewer plain ; un PART_Scroll
+                // ScrollViewerCustom faux au bout relaie à la
+                // page, doctrine décision 18, comme un viewer
+                // vrai). VAL-65 A reste tenu par l'avale de
+                // SourceDansDefilableInterne au niveau liste
+                // (Common.cs inchangé) : la page défère d'abord
+                // à la liste qui peut défiler, puis la liste
+                // avale pour son viewer interne faux au bout.
                 if (!liste.WheelScrollEnabled && interieur != null
+                    && interieur is not ScrollViewerCustom
                     && WheelScrollHelper.PeutConsommerSens(interieur, e))
                 {
                     e.Handled = true;
                     return;
                 }
             }
-            // RichTextBoxCustom : aucune branche spéciale (C6,
-            // voir le commentaire de région) — l'éditeur et
-            // l'aperçu sont arbitrés par la branche ScrollViewer
-            // ci-dessous, sur le chemin réel de la source.
+            if (source is RichTextBoxCustom rtbCustom)
+            {
+                // VAL-64 D : le ScrollViewer interne de la boîte
+                // visible est un descendant de la boîte — la
+                // remontée ne le rencontre pas quand la source
+                // est la boîte elle-même (levée synthétique sur
+                // la boîte, bord de la boîte). Sans cette
+                // déférence, ce viewer défilait la page et posait
+                // Handled avant le handler tunnel de l'éditeur
+                // (abonné sans handledEventsToo, sauté). Au bout,
+                // PeutDefilerSensInterne répond faux et la
+                // remontée continue : ce viewer relaie.
+                if (rtbCustom.PeutDefilerSensInterne(e)) return;
+            }
+            if (source is Controls.RichTextBox rtbNatif)
+            {
+                // Même mécanisme pour un RichTextBox WPF plain
+                // consommateur (et pour les boîtes internes de
+                // RichTextBoxCustom, rencontrées avant lui dans
+                // la remontée) : déférer si son ScrollViewer
+                // interne peut défiler dans le sens voulu — le
+                // handler de l'éditeur (vrai) ou la bulle native
+                // (faux / plain) défile, pas la page. Au bout :
+                // pas de déférence, ce viewer relaie.
+                ScrollViewer? interieurRtb = WheelScrollHelper.FindInnerScrollViewer(rtbNatif);
+                if (interieurRtb != null && WheelScrollHelper.PeutDefilerSens(interieurRtb, e)) return;
+            }
             if (source is ScrollViewer scroll)
             {
                 // Ce viewer lui-même : c'est lui qui doit défiler.
@@ -1069,12 +1104,21 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 // (Shift compris), on le laisse faire (son
                 // handler / le natif).
                 if (WheelScrollHelper.PeutDefilerSens(scroll, e)) return;
-                // Faux-natif au bout (VAL-65 A) : un viewer natif
-                // ou faux (WheelScrollEnabled = false) dont le
-                // contenu dépasse le viewport consommerait en
-                // bulle — avaler au lieu de défiler ce viewer.
-                // Un viewer vrai au bout relaie (VAL-64).
-                if ((scroll is not ScrollViewerCustom imbrique || !imbrique.WheelScrollEnabled)
+                // Plain natif au bout : son OnMouseWheel natif
+                // consomme en bulle sans condition d'étendue —
+                // avaler au lieu de défiler ce viewer (le natif
+                // n'aurait jamais laissé la page défiler). Un
+                // ScrollViewerCustom au bout relaie à la page,
+                // vrai ou faux (VAL-64 A, décision 18 : faux
+                // éteint le tunnel du viewer imbriqué, le relais
+                // aux bouts reste l'arbitrage de la page ; le
+                // natif de bulle du viewer faux ne voit pas
+                // l'événement, ce viewer pose Handled en
+                // défilant). VAL-65 A n'est pas touché : au
+                // niveau liste, SourceDansDefilableInterne avale
+                // toujours pour un viewer interne faux au bout
+                // (Common.cs inchangé).
+                if (scroll is not ScrollViewerCustom
                     && WheelScrollHelper.PeutConsommerSens(scroll, e))
                 {
                     e.Handled = true;
