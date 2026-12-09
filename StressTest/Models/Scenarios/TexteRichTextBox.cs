@@ -1454,6 +1454,82 @@ public sealed class TxtZoomExtremes : ScenarioBase
         // assertions.
         int gc0AvantIt3 = GC.CollectionCount(0), gc1AvantIt3 = GC.CollectionCount(1), gc2AvantIt3 = GC.CollectionCount(2);
         long memAvantIt3 = GC.GetTotalMemory(false);
+        // Piège it.4 (branche c, journal 127 : coût propre
+        // +227,54 % à extent égal) : compteur de passes de
+        // layout. Armé AVANT le segment, lu APRÈS les
+        // assertions ; les gestionnaires ne font que des
+        // écritures dans des tableaux pré-alloués (aucun
+        // journal, aucune allocation par passe) : les
+        // opérations du segment (pose + pompe) sont
+        // inchangées. Lecture : séquence (viewport,
+        // extent, barre calculée/effective) par passe —
+        // des largeurs distinctes à extent plein =
+        // formatages répétés ; largeur unique = coût par
+        // passe ou prime de froid (témoins it.4 plus bas).
+        (int[] N, long[] T, double[] Vp, double[] Ext, int[] Comp, int[] Barre, int[] LayoutsF, int[] SizeCh, int[] ScrollCh, Action Desarmer) ArmerCompteurIt4(RichTextBox boite)
+        {
+            int[] n = { 0 };
+            long[] t = new long[512];
+            double[] vp = new double[512];
+            double[] ext = new double[512];
+            int[] comp = new int[512];
+            int[] barre = new int[512];
+            int[] layoutsF = { 0 };
+            int[] sizeCh = { 0 };
+            int[] scrollCh = { 0 };
+            ScrollViewer? scrollCache = null;
+            EventHandler surLayout = (_, _) =>
+            {
+                if (n[0] >= 512) return;
+                if (scrollCache == null)
+                {
+                    var trouves = TxtAide.TrouverTous<ScrollViewer>(boite);
+                    if (trouves.Count > 0) scrollCache = trouves[0];
+                }
+                int i = n[0]++;
+                t[i] = Stopwatch.GetTimestamp();
+                vp[i] = scrollCache?.ViewportWidth ?? -1;
+                ext[i] = scrollCache?.ExtentHeight ?? -1;
+                comp[i] = scrollCache == null ? -1 : (int)scrollCache.ComputedVerticalScrollBarVisibility;
+                barre[i] = (int)boite.VerticalScrollBarVisibility;
+            };
+            SizeChangedEventHandler surSize = (_, _) => sizeCh[0]++;
+            ScrollChangedEventHandler surScroll = (_, _) => scrollCh[0]++;
+            boite.LayoutUpdated += surLayout;
+            boite.SizeChanged += surSize;
+            boite.AddHandler(ScrollViewer.ScrollChangedEvent, surScroll);
+            Window? fenetre = Window.GetWindow(boite);
+            EventHandler? surFenetre = null;
+            if (fenetre != null)
+            {
+                surFenetre = (_, _) => layoutsF[0]++;
+                fenetre.LayoutUpdated += surFenetre;
+            }
+            Action desarmer = () =>
+            {
+                boite.LayoutUpdated -= surLayout;
+                boite.SizeChanged -= surSize;
+                boite.RemoveHandler(ScrollViewer.ScrollChangedEvent, surScroll);
+                if (fenetre != null && surFenetre != null) fenetre.LayoutUpdated -= surFenetre;
+            };
+            return (n, t, vp, ext, comp, barre, layoutsF, sizeCh, scrollCh, desarmer);
+        }
+        string LirePassesIt4((int[] N, long[] T, double[] Vp, double[] Ext, int[] Comp, int[] Barre, int[] LayoutsF, int[] SizeCh, int[] ScrollCh, Action Desarmer) c, long t0, int de, int a)
+        {
+            var sb = new StringBuilder();
+            int fin = Math.Min(a, c.N[0]);
+            for (int i = de; i < fin; i++)
+            {
+                if (sb.Length > 0) sb.Append(" | ");
+                double ms = (c.T[i] - t0) * 1000.0 / Stopwatch.Frequency;
+                sb.Append($"p{i} t+{ms:0}ms vp={c.Vp[i]:0.0} ext={c.Ext[i]:0} comp={(c.Comp[i] < 0 ? "?" : ((Visibility)c.Comp[i]).ToString())} barre={(ScrollBarVisibility)c.Barre[i]}");
+            }
+            return sb.ToString();
+        }
+        RichTextBox? apercuIt4 = TxtAide.BoiteApercu(rtb);
+        var compteurSegmentIt4 = apercuIt4 == null ? default : ArmerCompteurIt4(apercuIt4);
+        long t0SegmentIt4 = Stopwatch.GetTimestamp();
+        int passesPompe1It4 = 0, passesPompe2It4 = 0;
         ctx.Journal(CompteursPiegeTxt06("avant segment"));
         long dureePosePiege = 0;
         long dureePompe1Piege = 0;
@@ -1468,9 +1544,20 @@ public sealed class TxtZoomExtremes : ScenarioBase
             chronoPompe1Piege.Stop();
             dureePompe1Piege = chronoPompe1Piege.ElapsedMilliseconds;
         });
-        ctx.Journal($"Zoom 3× gros aperçu : {duree} ms");
-        ctx.Journal($"PIEGE-TXT06 segment : pose={dureePosePiege} ms ; pompe1={dureePompe1Piege} ms ; segment={duree} ms");
-        ctx.Journal(CompteursPiegeTxt06("après pompe 1"));
+        // It.4 : les journaux entre pompe1 et pompe2 sont
+        // tamponnés (chaînes construites, journalisées
+        // après pompe2) pour que pompe2 mesure la queue
+        // réelle et non le layout du journal ; pompe3,
+        // après le flush, mesure l'artefact journal.
+        // Assertions et lectures inchangées, ordre des
+        // lignes journalisées inchangé.
+        var tamponIt4 = new List<string>
+        {
+            $"Zoom 3× gros aperçu : {duree} ms",
+            $"PIEGE-TXT06 segment : pose={dureePosePiege} ms ; pompe1={dureePompe1Piege} ms ; segment={duree} ms",
+            CompteursPiegeTxt06("après pompe 1")
+        };
+        passesPompe1It4 = compteurSegmentIt4.N?[0] ?? 0;
         int gc0ApresPompe1It3 = GC.CollectionCount(0), gc1ApresPompe1It3 = GC.CollectionCount(1), gc2ApresPompe1It3 = GC.CollectionCount(2);
         long memApresPompe1It3 = GC.GetTotalMemory(false);
         Exiger(duree < 20000, $"Zoom 3× sur 10000 blocs : {duree} ms, attendu < 20000 ms");
@@ -1482,7 +1569,13 @@ public sealed class TxtZoomExtremes : ScenarioBase
         var chronoPompe2Piege = System.Diagnostics.Stopwatch.StartNew();
         await ctx.PomperAsync();
         chronoPompe2Piege.Stop();
+        passesPompe2It4 = compteurSegmentIt4.N?[0] ?? 0;
+        foreach (string ligneTamponIt4 in tamponIt4) ctx.Journal(ligneTamponIt4);
         ctx.Journal($"PIEGE-TXT06 pompe2={chronoPompe2Piege.ElapsedMilliseconds} ms (pompe1={dureePompe1Piege} ms)");
+        var chronoPompe3It4 = System.Diagnostics.Stopwatch.StartNew();
+        await ctx.PomperAsync();
+        chronoPompe3It4.Stop();
+        ctx.Journal($"PIEGE-TXT06-IT4 pompe3={chronoPompe3It4.ElapsedMilliseconds} ms (après flush des journaux ; pompe2={chronoPompe2Piege.ElapsedMilliseconds} ms ; pompe2≈pompe3 = artefact journal, pompe2>>pompe3 = queue réelle)");
         ctx.Journal(CompteursPiegeTxt06("après pompe 2"));
         var chronoRepetitionPiege = System.Diagnostics.Stopwatch.StartNew();
         rtb.MarkdownPreview = false;
@@ -1493,6 +1586,12 @@ public sealed class TxtZoomExtremes : ScenarioBase
         chronoRepetitionPiege.Stop();
         ctx.Journal($"PIEGE-TXT06 repetitionChaude={chronoRepetitionPiege.ElapsedMilliseconds} ms (segment initial={duree} ms : pose {dureePosePiege} + pompe1 {dureePompe1Piege})");
         ctx.Journal(CompteursPiegeTxt06("après répétition"));
+        if (compteurSegmentIt4.Desarmer != null)
+        {
+            compteurSegmentIt4.Desarmer();
+            ctx.Journal($"PIEGE-TXT06-IT4 segment passes pompe1 : n={passesPompe1It4} ; layoutsFenetre={compteurSegmentIt4.LayoutsF![0]} ; sizeChanged={compteurSegmentIt4.SizeCh![0]} ; scrollChanged={compteurSegmentIt4.ScrollCh![0]} ; {LirePassesIt4(compteurSegmentIt4, t0SegmentIt4, 0, passesPompe1It4)}");
+            ctx.Journal($"PIEGE-TXT06-IT4 segment passes pompe2+repetition : {LirePassesIt4(compteurSegmentIt4, t0SegmentIt4, passesPompe1It4, compteurSegmentIt4.N![0])}");
+        }
         // --- Piège it.2 (lot 126, journal-seul) ---
         // Le journal 125 a nommé le mécanisme (premier
         // formatage PTS des 10 000 blocs, répétition chaude
@@ -1519,53 +1618,17 @@ public sealed class TxtZoomExtremes : ScenarioBase
         chronoRenderPiege.Stop();
         long constructionPiege = chronoParsePiege.ElapsedMilliseconds + chronoRenderPiege.ElapsedMilliseconds;
         ctx.Journal($"PIEGE-TXT06 construction : parse={chronoParsePiege.ElapsedMilliseconds} ms ; render={chronoRenderPiege.ElapsedMilliseconds} ms ; construction={constructionPiege} ms ; blocsModele={modelePiege.Blocks.Count} ; blocsDocument={docTemoinPiege.Blocks.Count} ; poseSegment={dureePosePiege} ms ; pompe1Segment={dureePompe1Piege} ms ; coutParBlocPompe1={(dureePompe1Piege / 10000.0).ToString("0.00")} ms/bloc");
-        var grilleTemoinPiege = new Grid
-        {
-            Width = 600,
-            Height = 300,
-            LayoutTransform = new ScaleTransform(3.0, 3.0),
-        };
-        var temoinPiege = new RichTextBox();
-        grilleTemoinPiege.Children.Add(temoinPiege);
-        ctx.Zone.Children.Add(grilleTemoinPiege);
-        await ctx.PomperAsync();
-        ctx.Journal($"PIEGE-TXT06 temoin-natif : RichTextBox WPF, LayoutTransform ScaleTransform 3x (meme mecanisme que RefreshZoom librairie), largeur utile 600 ; GC avant gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
-        var chronoPoseTemoinPiege = System.Diagnostics.Stopwatch.StartNew();
-        temoinPiege.Document = docTemoinPiege;
-        chronoPoseTemoinPiege.Stop();
-        var chronoPompe1TemoinPiege = System.Diagnostics.Stopwatch.StartNew();
-        await ctx.PomperAsync();
-        chronoPompe1TemoinPiege.Stop();
-        double extentTemoinPiege = -1;
-        var defilementsTemoinPiege = TxtAide.TrouverTous<ScrollViewer>(temoinPiege);
-        if (defilementsTemoinPiege.Count > 0) extentTemoinPiege = defilementsTemoinPiege[0].ExtentHeight;
-        ctx.Journal($"PIEGE-TXT06 temoin-natif segment : pose={chronoPoseTemoinPiege.ElapsedMilliseconds} ms ; pompe1={chronoPompe1TemoinPiege.ElapsedMilliseconds} ms ; blocs={temoinPiege.Document.Blocks.Count} ; extentVertical={(extentTemoinPiege < 0 ? "n/d" : extentTemoinPiege.ToString("0"))} ; coutParBlocPompe1={(chronoPompe1TemoinPiege.ElapsedMilliseconds / 10000.0).ToString("0.00")} ms/bloc ; GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
-        var chronoPompe2TemoinPiege = System.Diagnostics.Stopwatch.StartNew();
-        await ctx.PomperAsync();
-        chronoPompe2TemoinPiege.Stop();
-        ctx.Journal($"PIEGE-TXT06 temoin-natif pompe2={chronoPompe2TemoinPiege.ElapsedMilliseconds} ms (pompe1={chronoPompe1TemoinPiege.ElapsedMilliseconds} ms)");
-        var chronoReaffichageTemoinPiege = System.Diagnostics.Stopwatch.StartNew();
-        grilleTemoinPiege.Visibility = Visibility.Collapsed;
-        await ctx.PomperAsync();
-        grilleTemoinPiege.Visibility = Visibility.Visible;
-        await ctx.PomperAsync();
-        chronoReaffichageTemoinPiege.Stop();
-        ctx.Journal($"PIEGE-TXT06 temoin-natif chaudeReaffichage={chronoReaffichageTemoinPiege.ElapsedMilliseconds} ms (masquer/remontrer, cache PTS conserve)");
-        FlowDocument docTemoin2Piege = MarkdownRenderer.Render(MarkdownParser.Parse(sourcePiege));
-        var chronoReformatageTemoinPiege = System.Diagnostics.Stopwatch.StartNew();
-        temoinPiege.Document = docTemoin2Piege;
-        await ctx.PomperAsync();
-        chronoReformatageTemoinPiege.Stop();
-        ctx.Journal($"PIEGE-TXT06 temoin-natif chaudeReformatage={chronoReformatageTemoinPiege.ElapsedMilliseconds} ms (document frais equivalent, PTS chaud) ; GC gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
-        ctx.Journal($"PIEGE-TXT06 synthese : notre pompe1={dureePompe1Piege} ms ; temoin pompe1={chronoPompe1TemoinPiege.ElapsedMilliseconds} ms ; construction={constructionPiege} ms ; pose segment={dureePosePiege} ms ; repetitionChaudeNotre={chronoRepetitionPiege.ElapsedMilliseconds} ms");
-        ctx.Zone.Children.Remove(grilleTemoinPiege);
+        // It.4 : le témoin it.2 (grille Width=600, géométrie
+        // invalide démontrée au journal 126, remplacé par
+        // les témoins appariés it.3/it.4) est retiré pour
+        // tenir le budget du Timeout mural (60 s) ; la
+        // construction ci-dessus est conservée (décomposition
+        // de la pose). Aucune assertion touchée.
+        ctx.Journal($"PIEGE-TXT06 synthese : notre pompe1={dureePompe1Piege} ms ; construction={constructionPiege} ms ; pose segment={dureePosePiege} ms ; repetitionChaudeNotre={chronoRepetitionPiege.ElapsedMilliseconds} ms");
         docTemoinPiege = null!;
-        docTemoin2Piege = null!;
         modelePiege = null!;
-        temoinPiege = null!;
-        grilleTemoinPiege = null!;
         chronoPiegeTxt06.Stop();
-        ctx.ExclureTempsJournalSeul(chronoPiegeTxt06.ElapsedMilliseconds, "piège TXT-06 pompe 2 + répétition + it.2 construction/témoin natif");
+        ctx.ExclureTempsJournalSeul(chronoPiegeTxt06.ElapsedMilliseconds, "piège TXT-06 pompe 2 + répétition + it.2 construction (témoin it.2 retiré it.4)");
         // --- Piège TXT-06 it.3 (lot 127, journal-seul) ---
         // Attribution it.2 (journal 126, dossier
         // txt06-it3-2026-12-09/ATTRIBUTION-EXTENT.md) :
@@ -1894,6 +1957,150 @@ public sealed class TxtZoomExtremes : ScenarioBase
                 bool pariteIt3 = Math.Abs(ecartNousBIt3) <= 10.0 && extentEgalNousBIt3;
                 bool coutPropreIt3 = ecartNousBIt3 > 15.0 && extentEgalNousBIt3;
                 ctx.Journal($"PIEGE-TXT06-IT3 synthèse : notre pompe1={dureePompe1Piege} ms ; B={temoinBIt3.Pompe1} ms ; A={temoinAIt3.Pompe1} ms ; part Span (B-A)/B={FIt3(partSpanIt3)} % ({temoinBIt3.Pompe1 - temoinAIt3.Pompe1} ms) ; écart extent A/B={FIt3(ecartExtentABIt3)} % ; écart nous vs B={FIt3(ecartNousBIt3)} % ; écart extent nous/B={FIt3(ecartExtentNousBIt3)} % ; seuils pré-enregistrés : SpanProuvé={spanProuveIt3} ; Parité={pariteIt3} ; CoûtPropreLibrairie={coutPropreIt3}");
+                // --- Piège it.4 (branche c du dossier
+                // DECISION-TXT06 : coût propre > 15 % à extent
+                // égal au journal 127). But : nommer la passe
+                // surnuméraire et son déclencheur avant tout
+                // correctif. Témoins frais, état de boîte
+                // contrôlé, GC forcé avant chaque pose (hors
+                // temps mesuré), octets alloués par fenêtre
+                // (pose / pompe1 / pompe2 séparées), compteurs
+                // de passes armés. D (transitoire barre mimé)
+                // seulement si C ≥ 1,5×B ; reformatage chaud C
+                // seulement si le budget le permet (garde
+                // journalisée). Temps exclu (chronoPiegeIt3).
+                ctx.Journal("PIEGE-TXT06-IT4 seuils pré-enregistrés : PassesProuvées = largeurs distinctes segment ≥2 (écart ≥0,5) avec extent ≥99 % du final à ≥2 largeurs, ou passes fenêtre N-frais ≥ C+2 et octets pompe1 N/C ≥1,8 ; MécanismeBarreProuvé = D ≥1,3×C (le transitoire restauré au LayoutUpdated ajoute une mesure de contenu : ScrollViewer Auto re-mesure à pleine largeur puis à largeur finale) et N-frais ≤1,25×D (la librairie coûte ce que coûte la réplique du mécanisme) ; DirectionCorrectif = C ≤1,25×B (Auto seul ≈ témoin : restaurer avant la première passe atterrit au coût témoin) ; FroidPrime = segment/N-frais ≥1,25 ; CoûtParPasse = passes égales ±1, largeurs égales, octets ≤1,3, temps ≥1,5 ; ParitéChaude = |N-frais−C|/C ≤10 % à extent ±2 %");
+                var chronoIt4 = Stopwatch.StartNew();
+                void GcForceIt4()
+                {
+                    GC.Collect(2, GCCollectionMode.Forced, true);
+                    GC.WaitForPendingFinalizers();
+                    GC.Collect(2, GCCollectionMode.Forced, true);
+                }
+                async Task<(long Pose, long Pompe1, long Pompe2, double Extent, double Viewport, long OctetsPompe1, int Passes, int LayoutsF, string Sequence)> MesurerBoiteIt4(RichTextBox boite, Action poser)
+                {
+                    var compteur = ArmerCompteurIt4(boite);
+                    long t0 = Stopwatch.GetTimestamp();
+                    GcForceIt4();
+                    long octetsAvant = GC.GetAllocatedBytesForCurrentThread();
+                    var chrono = Stopwatch.StartNew();
+                    poser();
+                    long pose = chrono.ElapsedMilliseconds;
+                    long octetsPose = GC.GetAllocatedBytesForCurrentThread();
+                    await ctx.PomperAsync();
+                    long pompe1 = chrono.ElapsedMilliseconds - pose;
+                    long octetsPompe1 = GC.GetAllocatedBytesForCurrentThread() - octetsPose;
+                    await ctx.PomperAsync();
+                    long pompe2 = chrono.ElapsedMilliseconds - pose - pompe1;
+                    chrono.Stop();
+                    compteur.Desarmer();
+                    var defilements = TxtAide.TrouverTous<ScrollViewer>(boite);
+                    double extent = defilements.Count > 0 ? defilements[0].ExtentHeight : -1;
+                    double viewport = defilements.Count > 0 ? defilements[0].ViewportWidth : -1;
+                    string sequence = LirePassesIt4(compteur, t0, 0, compteur.N[0]);
+                    _ = octetsAvant;
+                    return (pose, pompe1, pompe2, extent, viewport, octetsPompe1, compteur.N[0], compteur.LayoutsF[0], sequence);
+                }
+                // N frais : contrôle librairie neuf, même
+                // protocole que le segment (Text 10 000,
+                // Zoom 3, drain éditeur, puis aperçu).
+                var rtbFraisIt4 = new RichTextBoxCustom { Width = 600, Height = 300 };
+                ctx.Zone.Children.Add(rtbFraisIt4);
+                await ctx.PomperAsync();
+                rtbFraisIt4.Text = TxtAide.ConstruireParagraphes(10000);
+                rtbFraisIt4.Zoom = 3.0;
+                await ctx.PomperAsync();
+                RichTextBox? apercuFraisIt4 = TxtAide.BoiteApercu(rtbFraisIt4);
+                var mesureNIt4 = apercuFraisIt4 == null
+                    ? (Pose: -1L, Pompe1: -1L, Pompe2: -1L, Extent: -1.0, Viewport: -1.0, OctetsPompe1: -1L, Passes: 0, LayoutsF: 0, Sequence: "aperçu absent")
+                    : await MesurerBoiteIt4(apercuFraisIt4, () => rtbFraisIt4.MarkdownPreview = true);
+                ctx.Journal($"PIEGE-TXT06-IT4 N-frais librairie : pose={mesureNIt4.Pose} ms ; pompe1={mesureNIt4.Pompe1} ms ; pompe2={mesureNIt4.Pompe2} ms ; extent={FIt3(mesureNIt4.Extent)} ; viewport={FIt3(mesureNIt4.Viewport)} ; octetsPompe1={mesureNIt4.OctetsPompe1} ; passes={mesureNIt4.Passes} ; layoutsFenetre={mesureNIt4.LayoutsF} ; {mesureNIt4.Sequence}");
+                ctx.Zone.Children.Remove(rtbFraisIt4);
+                await ctx.PomperAsync();
+                // C froid natif : boîte native Collapsed →
+                // Visible, stretch dans grille 200×93,46
+                // LayoutTransform 3× (nos conditions sans la
+                // librairie), aucun échauffement document.
+                async Task<(long Pose, long Pompe1, long Pompe2, double Extent, double Viewport, long OctetsPompe1, int Passes, int LayoutsF, string Sequence)> MesurerNatifFroidIt4(string nom, bool transitoireBarre)
+                {
+                    var natif = new RichTextBox
+                    {
+                        IsReadOnly = true,
+                        IsDocumentEnabled = true,
+                        Visibility = Visibility.Collapsed,
+                        Margin = new Thickness(8, 6, 8, 6),
+                        BorderThickness = new Thickness(0),
+                        Padding = new Thickness(0),
+                        Background = Brushes.Transparent,
+                        FontFamily = apercuIt3.FontFamily,
+                        FontSize = apercuIt3.FontSize,
+                        FontWeight = apercuIt3.FontWeight,
+                        FontStyle = apercuIt3.FontStyle,
+                        FontStretch = apercuIt3.FontStretch,
+                        Foreground = apercuIt3.Foreground,
+                        VerticalScrollBarVisibility = ScrollBarVisibility.Auto,
+                        HorizontalScrollBarVisibility = ScrollBarVisibility.Disabled
+                    };
+                    SpellCheck.SetIsEnabled(natif, SpellCheck.GetIsEnabled(apercuIt3));
+                    var grille = new Grid { Width = 200, Height = 93.46, LayoutTransform = new ScaleTransform(3.0, 3.0) };
+                    grille.Children.Add(natif);
+                    var conteneur = new Grid();
+                    conteneur.Children.Add(grille);
+                    ctx.Zone.Children.Add(conteneur);
+                    await ctx.PomperAsync();
+                    FlowDocument doc = CopierDocumentIt3(docReelIt3, false);
+                    EventHandler? restaurer = null;
+                    var mesure = await MesurerBoiteIt4(natif, () =>
+                    {
+                        if (transitoireBarre)
+                        {
+                            natif.VerticalScrollBarVisibility = ScrollBarVisibility.Visible;
+                            restaurer = (_, _) =>
+                            {
+                                natif.LayoutUpdated -= restaurer;
+                                natif.VerticalScrollBarVisibility = ScrollBarVisibility.Auto;
+                            };
+                            natif.LayoutUpdated += restaurer;
+                        }
+                        natif.Document = doc;
+                        natif.Visibility = Visibility.Visible;
+                    });
+                    ctx.Journal($"PIEGE-TXT06-IT4 {nom} : pose={mesure.Pose} ms ; pompe1={mesure.Pompe1} ms ; pompe2={mesure.Pompe2} ms ; extent={FIt3(mesure.Extent)} ; viewport={FIt3(mesure.Viewport)} ; octetsPompe1={mesure.OctetsPompe1} ; passes={mesure.Passes} ; layoutsFenetre={mesure.LayoutsF} ; {mesure.Sequence}");
+                    ctx.Zone.Children.Remove(conteneur);
+                    await ctx.PomperAsync();
+                    return mesure;
+                }
+                var mesureCIt4 = await MesurerNatifFroidIt4("C froid natif Collapsed→Visible", false);
+                (long Pose, long Pompe1, long Pompe2, double Extent, double Viewport, long OctetsPompe1, int Passes, int LayoutsF, string Sequence)? mesureDIt4 = null;
+                if (chronoIt4.ElapsedMilliseconds <= 20000)
+                {
+                    mesureDIt4 = await MesurerNatifFroidIt4("D froid natif + transitoire barre Visible→Auto", true);
+                }
+                else
+                {
+                    ctx.Journal($"PIEGE-TXT06-IT4 D sauté : budget it4={chronoIt4.ElapsedMilliseconds} ms > 20000 (garde Timeout mural) ; C={mesureCIt4.Pompe1} ms ; B={temoinBIt3.Pompe1} ms");
+                }
+                // Synthèse it.4 (seuils pré-enregistrés).
+                int LargeursDistinctesIt4((int[] N, long[] T, double[] Vp, double[] Ext, int[] Comp, int[] Barre, int[] LayoutsF, int[] SizeCh, int[] ScrollCh, Action Desarmer) c, int de, int a, double extentFinal)
+                {
+                    var vues = new List<double>();
+                    for (int i = de; i < Math.Min(a, c.N[0]); i++)
+                    {
+                        if (c.Ext[i] < 0.99 * extentFinal || c.Vp[i] < 0) continue;
+                        if (!vues.Exists(v => Math.Abs(v - c.Vp[i]) < 0.5)) vues.Add(c.Vp[i]);
+                    }
+                    return vues.Count;
+                }
+                int largeursSegmentIt4 = compteurSegmentIt4.N == null ? 0 : LargeursDistinctesIt4(compteurSegmentIt4, 0, passesPompe1It4, extentCibleIt3);
+                double octetsRatioIt4 = mesureCIt4.OctetsPompe1 > 0 ? (double)mesureNIt4.OctetsPompe1 / mesureCIt4.OctetsPompe1 : -1;
+                bool passesProuveesIt4 = largeursSegmentIt4 >= 2 || (mesureNIt4.LayoutsF >= mesureCIt4.LayoutsF + 2 && octetsRatioIt4 >= 1.8);
+                bool barreProuveeIt4 = mesureDIt4 != null && mesureCIt4.Pompe1 > 0 && mesureDIt4.Value.Pompe1 >= 1.3 * mesureCIt4.Pompe1 && mesureNIt4.Pompe1 <= 1.25 * mesureDIt4.Value.Pompe1;
+                bool transitoireInefficaceIt4 = mesureCIt4.Pompe1 <= 1.25 * temoinBIt3.Pompe1;
+                bool froidPrimeIt4 = mesureNIt4.Pompe1 > 0 && (double)dureePompe1Piege / mesureNIt4.Pompe1 >= 1.25;
+                bool coutParPasseIt4 = Math.Abs(mesureNIt4.Passes - mesureCIt4.Passes) <= 1 && octetsRatioIt4 >= 0 && octetsRatioIt4 <= 1.3 && mesureCIt4.Pompe1 > 0 && (double)mesureNIt4.Pompe1 / mesureCIt4.Pompe1 >= 1.5;
+                double ecartExtentNCIt4 = mesureCIt4.Extent > 0 ? 100.0 * Math.Abs(mesureNIt4.Extent - mesureCIt4.Extent) / mesureCIt4.Extent : -1;
+                bool pariteChaudeIt4 = mesureCIt4.Pompe1 > 0 && Math.Abs((double)(mesureNIt4.Pompe1 - mesureCIt4.Pompe1) / mesureCIt4.Pompe1) <= 0.10 && ecartExtentNCIt4 >= 0 && ecartExtentNCIt4 <= 2.0;
+                ctx.Journal($"PIEGE-TXT06-IT4 synthèse : segment pompe1={dureePompe1Piege} ms ; N-frais={mesureNIt4.Pompe1} ms ; C={mesureCIt4.Pompe1} ms ; D={(mesureDIt4 == null ? "sauté" : mesureDIt4.Value.Pompe1 + " ms")} ; B={temoinBIt3.Pompe1} ms ; largeursDistinctesSegment={largeursSegmentIt4} ; octetsRatio N/C={octetsRatioIt4:0.00} ; passes N/C={mesureNIt4.Passes}/{mesureCIt4.Passes} ; layoutsF N/C={mesureNIt4.LayoutsF}/{mesureCIt4.LayoutsF} ; seuils : PassesProuvées={passesProuveesIt4} ; MécanismeBarreProuvé={barreProuveeIt4} ; DirectionCorrectif={transitoireInefficaceIt4} ; FroidPrime={froidPrimeIt4} ; CoûtParPasse={coutParPasseIt4} ; ParitéChaude={pariteChaudeIt4} ; budget it4={chronoIt4.ElapsedMilliseconds} ms");
                 docBIt3 = null!;
                 docAIt3 = null!;
                 docChaudSourceIt3 = null!;
