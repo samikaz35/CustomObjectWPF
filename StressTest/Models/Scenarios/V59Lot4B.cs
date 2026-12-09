@@ -28,7 +28,7 @@ namespace StressTest.Models.Scenarios;
 //          temporelle généreuse), sélection finale correcte,
 //          insertion pendant l'ouverture suivie par l'index.
 // L4B-05 : template XAML (parties PART_ et types, sous-template du
-//          bouton, vue dédiée ListCollectionView, virtualisation),
+//          bouton, vue dédiée gardée, virtualisation),
 //          dropdown ouvert, surlignage du doublon à l'index 1.
 // L4B-06 : mode éditable — frappe filtrante sans sélection forcée,
 //          Entrée valide le premier visible, Échap annule et
@@ -596,8 +596,9 @@ public sealed class L4B05TemplateXaml : ScenarioBase
     public override string Description =>
         "Le template XAML est appliqué (style par défaut Generic) : les 8 parties " +
         "PART_ existent avec leurs types, le sous-template du bouton porte " +
-        "PART_FieldButtonBorder, la ListBox interne reçoit une ListCollectionView " +
-        "dédiée (pas la source hôte) avec virtualisation Recycling, le dropdown " +
+        "PART_FieldButtonBorder, la ListBox interne reçoit une vue dédiée gardée " +
+        "(CollectionView propre au contrôle, pas la source hôte ni la vue par " +
+        "défaut partagée) avec virtualisation Recycling, le dropdown " +
         "s'ouvre et le surlignage vise la 2e occurrence de [a, a, b] à l'index 1.";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -629,8 +630,14 @@ public sealed class L4B05TemplateXaml : ScenarioBase
         Exiger(bouton.Template?.FindName("PART_FieldButtonBorder", bouton) is Border,
             "PART_FieldButtonBorder introuvable dans le sous-template du bouton (ressource XAML).");
 
-        Exiger(liste.ItemsSource is ListCollectionView,
-            $"ItemsSource interne : {liste.ItemsSource?.GetType().Name}, attendu ListCollectionView (vue dédiée)");
+        // Vue dédiée gardée (contrat v59 : VueSure, une CollectionView
+        // propre au contrôle posée sur le cache interne — le type exact
+        // ListCollectionView n'est plus le contrat, l'intention est
+        // « vue dédiée », verdict Samuel 2026-12-08).
+        Exiger(liste.ItemsSource is CollectionView,
+            $"ItemsSource interne : {liste.ItemsSource?.GetType().Name}, attendu une CollectionView dédiée gardée");
+        Exiger(!ReferenceEquals(liste.ItemsSource, CollectionViewSource.GetDefaultView(source)),
+            "ItemsSource interne = la vue par défaut partagée : la vue dédiée n'est pas en place.");
         Exiger(!ReferenceEquals(liste.ItemsSource, source),
             "ItemsSource interne = la source hôte : la vue dédiée n'est pas en place.");
         Exiger(VirtualizingStackPanel.GetIsVirtualizing(liste)
@@ -650,7 +657,7 @@ public sealed class L4B05TemplateXaml : ScenarioBase
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
         Exiger(!popup.IsOpen, $"Fermeture : popup {popup.IsOpen}, attendu fermé");
-        ctx.Journal("L4B-05 : parties PART_ présentes, vue dédiée ListCollectionView, surlignage doublon à la ligne 1.");
+        ctx.Journal("L4B-05 : parties PART_ présentes, vue dédiée gardée, surlignage doublon à la ligne 1.");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
