@@ -2777,6 +2777,13 @@ public class ComboBoxCustom : Control
         {
             _isSyncingSelection = etaitEnSynchro;
         }
+        // Version des cartes re-posée APRÈS le Refresh
+        // (VAL-65 it.2) : le bump d'entrée précède le
+        // Reset, une carte construite pendant l'état
+        // transitoire du Reset héritait de la version
+        // courante avec une vue vide — la prochaine
+        // lecture reconstruit sur la vue stabilisée.
+        _versionCacheUIA++;
         // Sélection interne périmée après Refresh (R-08) :
         // le Reset laisse un changement natif pendant
         // (Deselect de nettoyage de conteneur) dont l'End
@@ -4592,7 +4599,13 @@ public class ComboBoxCustom : Control
         }
         else if (e.Key == Key.Down && IsDropDownOpen)
         {
+            // Bas depuis le champ (VAL-65 it.2, R-11) :
+            // le focus va à la liste ET le surlignage
+            // avance au premier sélectionnable visible
+            // (ou au suivant du surligné) — Focus() seul
+            // ne déplaçait rien, Entrée fermait à -1.
             _listBox?.Focus();
+            DeplacerSurlignageListe(1);
             e.Handled = true;
         }
         else if (e.Key == Key.Down && !IsDropDownOpen)
@@ -4617,21 +4630,47 @@ public class ComboBoxCustom : Control
         // vue n'apporte rien sur un balayage indexé gardé. Même
         // sémantique : premier item réalisé, sinon premier visible au
         // filtre (sans conteneur généré, l'élément est visible si le
-        // filtre ne l'a pas exclu).
+        // filtre ne l'a pas exclu). Saut des non-sélectionnables
+        // (VAL-65 it.2, R-11) : Entrée sans surlignage validait
+        // Alpha désactivée, premier réalisé de la vue filtrée —
+        // le verdict est celui d'EstSelectionnable, par
+        // occurrence (CarteCacheParVue).
         int compte;
         try { compte = _listBox.Items.Count; }
         catch { return null; }
-        for (int i = 0; i < compte; i++)
+        _budgetRealisation = PlafondRealisationsParGeste;
+        int[] carte = CarteCacheParVue();
+        for (int v = 0; v < compte; v++)
         {
+            int cache = v < carte.Length ? carte[v] : -1;
+            bool selectionnable = cache >= 0
+                ? EstSelectionnable(cache)
+                : ConteneurVueSelectionnable(v);
+            if (!selectionnable) continue;
             object? item;
-            try { item = _listBox.Items[i]; }
+            try { item = _listBox.Items[v]; }
             catch { continue; }
             bool realise;
-            try { realise = _listBox.ItemContainerGenerator.ContainerFromIndex(i) != null; }
+            try { realise = _listBox.ItemContainerGenerator.ContainerFromIndex(v) != null; }
             catch { realise = false; }
             if (realise || IsItemVisible(item)) return item;
         }
         return null;
+    }
+
+    // Verdict conteneur seul pour un index de vue sans
+    // correspondance cache (VAL-65 it.2) : conteneur
+    // réalisé désactivé = non sélectionnable, absent =
+    // sélectionnable (parité FindFocusable natif, qui ne
+    // peut rien conclure sans conteneur).
+    private bool ConteneurVueSelectionnable(int indexVue)
+    {
+        try
+        {
+            UIElement? conteneur = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
+            return conteneur == null || conteneur.IsEnabled;
+        }
+        catch { return true; }
     }
 
     private bool IsItemVisible(object? item)
@@ -4703,6 +4742,9 @@ public class ComboBoxCustom : Control
                 _isSyncingSelection = etaitEnSynchro;
             }
             _vueSale = false; // le setter Filter a rafraîchi la vue
+            // Même re-pose de version après Refresh que
+            // RafraichirVueDediee (VAL-65 it.2).
+            _versionCacheUIA++;
             // Réparation interne après le Refresh du setter
             // (même filet que RafraichirVueDediee) : un
             // changement natif pendant (Deselect de
@@ -4750,6 +4792,7 @@ public class ComboBoxCustom : Control
             _isSyncingSelection = etaitEnSynchro;
         }
         _vueSale = false; // le setter Filter a rafraîchi la vue
+        _versionCacheUIA++; // re-pose après Refresh (VAL-65 it.2)
         ReparerInterneApresRefresh();
     }
 
@@ -4934,11 +4977,21 @@ public class ComboBoxCustom : Control
     // Construite avec _carteVueFiltre, même version.
     private int[]? _indexVueParCache;
     private int _versionCarteVue = -1;
+    // Comptes figés à la construction des cartes (VAL-65
+    // it.2, journal 105) : une carte construite pendant un
+    // état transitoire (Reset de Refresh, attache
+    // ItemsSource pas encore faite) gardait la version
+    // courante avec une vue vide ou partielle — tout écart
+    // de compte force la reconstruction.
+    private int _compteVueCarte = -1;
+    private int _compteCacheCarte = -1;
 
     private int IndexVueFiltre(int indexCache)
     {
         if (_listBox == null) return -1;
-        if (_carteVueFiltre == null || _versionCarteVue != _versionCacheUIA)
+        if (_carteVueFiltre == null || _versionCarteVue != _versionCacheUIA
+            || _compteVueCarte != _listBox.Items.Count
+            || _compteCacheCarte != _itemsCache.Count)
         {
             _carteVueFiltre = new System.Collections.Generic.Dictionary<object, int>(
                 System.Collections.Generic.ReferenceEqualityComparer.Instance);
@@ -4967,6 +5020,8 @@ public class ComboBoxCustom : Control
                     _indexVueParCache[i] = file.Dequeue();
             }
             _versionCarteVue = _versionCacheUIA;
+            _compteVueCarte = _listBox.Items.Count;
+            _compteCacheCarte = _itemsCache.Count;
         }
         object? cible = _itemsCache[indexCache];
         return cible != null && _carteVueFiltre.TryGetValue(cible, out int vue) ? vue : -1;
@@ -4985,6 +5040,89 @@ public class ComboBoxCustom : Control
             : -1;
     }
 
+    // Vue sans mise en forme (VAL-65 it.2) : sans filtre,
+    // tri ni groupe, et comptes égaux, la vue dédiée sert
+    // le cache dans son ordre (VueSure passthrough /
+    // instantané d'ordre cache) — l'index vue EST l'index
+    // cache, par construction. Même garde que le
+    // raccourci de SyncListBoxHighlight.
+    private bool VueSansForme()
+    {
+        try
+        {
+            if (_listBox == null || !ReferenceEquals(_listBox.ItemsSource, _vueDediee)) return false;
+            if (_vueDediee.Filter != null) return false;
+            var tris = _vueDediee.SortDescriptions;
+            if (tris != null && tris.Count != 0) return false;
+            var groupes = _vueDediee.GroupDescriptions;
+            if (groupes != null && groupes.Count != 0) return false;
+            return _listBox.Items.Count == _itemsCache.Count;
+        }
+        catch { return false; }
+    }
+
+    // Index vue d'un index cache par balayage d'occurrence
+    // par référence (VAL-65 it.2) : repli autoritaire
+    // quand la carte par version rend -1 ou un index dont
+    // la référence ne correspond pas — un item présent
+    // dans la vue actuelle est retrouvé à sa vraie
+    // occurrence, un item filtré hors vue rend -1.
+    private int IndexVueParOccurrenceBalayage(int indexCache)
+    {
+        if (_listBox == null || indexCache < 0 || indexCache >= _itemsCache.Count) return -1;
+        object? cible = _itemsCache[indexCache];
+        int occurrence = 0;
+        for (int i = 0; i <= indexCache; i++)
+            if (ReferenceEquals(_itemsCache[i], cible)) occurrence++;
+        int compte = 0;
+        for (int v = 0; v < _listBox.Items.Count; v++)
+        {
+            if (!ReferenceEquals(_listBox.Items[v], cible)) continue;
+            compte++;
+            if (compte == occurrence) return v;
+        }
+        return -1;
+    }
+
+    // Carte index vue -> index cache par occurrence de
+    // référence (VAL-65 it.2), construite en O(vue+cache)
+    // pour la navigation ouverte et le premier visible :
+    // doublons internés distingués, items nuls comptés
+    // par leur file propre.
+    private int[] CarteCacheParVue()
+    {
+        int compteVue = _listBox?.Items.Count ?? 0;
+        var carte = new int[compteVue];
+        var files = new System.Collections.Generic.Dictionary<object, System.Collections.Generic.Queue<int>>(
+            System.Collections.Generic.ReferenceEqualityComparer.Instance);
+        var fileNuls = new System.Collections.Generic.Queue<int>();
+        for (int i = 0; i < _itemsCache.Count; i++)
+        {
+            object? item = _itemsCache[i];
+            if (item == null) { fileNuls.Enqueue(i); continue; }
+            if (!files.TryGetValue(item, out System.Collections.Generic.Queue<int>? file))
+            {
+                file = new System.Collections.Generic.Queue<int>();
+                files[item] = file;
+            }
+            file.Enqueue(i);
+        }
+        for (int v = 0; v < compteVue; v++)
+        {
+            carte[v] = -1;
+            object? item = _listBox!.Items[v];
+            if (item == null)
+            {
+                if (fileNuls.Count > 0) carte[v] = fileNuls.Dequeue();
+            }
+            else if (files.TryGetValue(item, out System.Collections.Generic.Queue<int>? file) && file.Count > 0)
+            {
+                carte[v] = file.Dequeue();
+            }
+        }
+        return carte;
+    }
+
     private bool EstSelectionnable(int index)
     {
         try
@@ -4992,14 +5130,26 @@ public class ComboBoxCustom : Control
             if (index < 0 || index >= _itemsCache.Count) return false;
             if (_itemsCache[index] is UIElement element && !element.IsEnabled)
                 return false;
-            // Carte par occurrence (VAL-65, option B) :
-            // la carte première-occurrence lisait le
-            // conteneur du premier doublon égal pour les
-            // suivants (verdict d'un autre conteneur si
-            // l'état diffère par occurrence, ex. style
-            // d'alternance) — même famille cache↔vue que
-            // R-11, fermée par la carte par occurrence.
-            int indexVue = IndexVueParCache(index);
+            // Résolution cache -> vue (VAL-65 it.2,
+            // journal 105) : sans mise en forme, l'index
+            // vue est l'index cache (VueSansForme) — le
+            // chemin direct d'avant B, qui lisait le
+            // conteneur désactivé et sautait. Sinon, carte
+            // par occurrence (option B : la carte
+            // première-occurrence lisait le conteneur du
+            // premier doublon égal pour les suivants),
+            // vérifiée par référence : un -1 ou un index
+            // dont la référence ne correspond pas retombe
+            // sur le balayage d'occurrence de la vue
+            // actuelle — une carte figée sur un état
+            // transitoire ne peut plus convertir un
+            // conteneur désactivé en sélectionnable.
+            int indexVue = VueSansForme() ? index : IndexVueParCache(index);
+            if (indexVue >= 0 && _listBox != null
+                && (indexVue >= _listBox.Items.Count
+                    || !ReferenceEquals(_listBox.Items[indexVue], _itemsCache[index])))
+                indexVue = IndexVueParOccurrenceBalayage(index);
+            if (indexVue < 0) indexVue = IndexVueParOccurrenceBalayage(index);
             // Item filtré hors de la vue : pas de conteneur
             // à interroger (le verdict item ci-dessus tient,
             // repli sélectionnable comme avant).
@@ -5017,8 +5167,7 @@ public class ComboBoxCustom : Control
     }
 
     // Réalise le conteneur d'un index par le générateur de la
-    // liste interne (même mécanisme que SelectItemHelper
-    // natif) : StartAt + GenerateNext + PrepareItemContainer
+    // liste interne : StartAt + GenerateNext + PrepareItemContainer
     // (style et DataContext appliqués, les DataTriggers
     // d'ItemContainerStyle évaluent IsEnabled). Le conteneur
     // généré reste connu du générateur : le panneau le
@@ -5693,6 +5842,11 @@ public class ComboBoxCustom : Control
             // (Popup fermé), l'attache ne génère rien et
             // PART_ListBox compte ses items comme le natif.
             _listBox.ItemsSource = _vueDediee;
+            // Attache = nouveau peuplement de la vue
+            // (VAL-65 it.2) : sans bump, une carte
+            // construite avant l'attache (vue vide)
+            // restait figée à la version courante.
+            _versionCacheUIA++;
             // Nom UIA gardé des items (audit UIA 2026-12-05,
             // équipe D) : la liste interne est une
             // ListeSuggestions dont le peer replie sur le
@@ -5705,6 +5859,15 @@ public class ComboBoxCustom : Control
                 // réalisés partent des peers virtuels du
                 // ComboBox, seuls peers d'items dans l'arbre.
                 listeSuggestions.EventsSourceItemUIA = PeerVirtuelItemUIA;
+                // Navigation clavier ouverte pilotée par
+                // l'hôte (VAL-65 it.2, R-11) : le saut des
+                // conteneurs désactivés et la pose du
+                // surlignage passent par EstSelectionnable,
+                // pas par la sélection-qui-suit-le-focus
+                // native (qui exige un vrai dispositif
+                // clavier récent et ne pose rien sur un
+                // KeyDown synthétique).
+                listeSuggestions.NavigationClavierHote = GererToucheListeHote;
             }
             // Template de la liste (scrollbar custom) : gardé en
             // code (BuildDropDownListTemplate, bindings
@@ -6566,12 +6729,45 @@ public class ComboBoxCustom : Control
     // Entrée = valider la sélection, Échap = fermer sans changer.
     private void ListBox_KeyDown(object sender, KeyEventArgs e)
     {
-        if (e.Key == Key.Enter || e.Key == Key.Escape)
+        if (e.Key == Key.Enter)
+        {
+            // Validation explicite (VAL-65 it.2, R-11) :
+            // Entrée fermait sans rien poser quand le
+            // surlignage n'avait pas déjà synchronisé la
+            // sélection — le choix est la ligne
+            // surlignée, sinon le premier visible
+            // sélectionnable (FirstVisibleItem saute les
+            // conteneurs désactivés).
+            object? choix = ItemVueSelectionne() ?? FirstVisibleItem();
+            _frappeEnCours = false;
+            if (choix != null) RequestExplicitItem(choix);
+            SetCurrentValue(IsDropDownOpenProperty, false);
+            Focus();
+            e.Handled = true;
+        }
+        else if (e.Key == Key.Escape)
         {
             SetCurrentValue(IsDropDownOpenProperty, false);
             Focus();
             e.Handled = true;
         }
+    }
+
+    // Item de la ligne surlignée de la liste, lu par
+    // index gardé (VAL-65 it.2) : SelectedItem natif
+    // peut porter une référence différée dont la
+    // première lecture compare les items (Equals
+    // consommateur) — l'index + l'indexeur de la vue
+    // ne comparent rien.
+    private object? ItemVueSelectionne()
+    {
+        if (_listBox == null) return null;
+        try
+        {
+            int index = _listBox.SelectedIndex;
+            return index >= 0 && index < _listBox.Items.Count ? _listBox.Items[index] : null;
+        }
+        catch { return null; }
     }
 
     // Arrêt Tab unique (équipe 3, 2026-12-06) : le contrôle
@@ -7000,7 +7196,7 @@ public class ComboBoxCustom : Control
         if (cible < 0) return;
         if (IsDropDownOpen && _listBox != null)
         {
-            int vue = IndexVueDepuisCache(cible);
+            int vue = IndexVueParCache(cible);
             if (vue >= 0)
             {
                 _listBox.SelectedIndex = vue;
@@ -7018,19 +7214,143 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Index dans la vue de la liste pour un index du cache :
-    // la vue contient les mêmes références que le cache, la
-    // recherche par référence distingue les doublons égaux.
-    private int IndexVueDepuisCache(int indexCache)
+    // Navigation clavier de la liste ouverte, pilotée
+    // par l'hôte (VAL-65 it.2, R-11) : le déplacement du
+    // surlignage passe par EstSelectionnable (saut des
+    // conteneurs désactivés, réalisation bornée,
+    // occurrence exacte) et pose la sélection de la
+    // liste, que ListBox_SelectionChanged synchronise
+    // comme un clic. La voie native déléguée avant
+    // (ListBox.OnKeyDown -> NavigateToStart/ByLine ->
+    // FocusItem -> sélection-qui-suit-le-focus) exige
+    // un dispositif clavier « le plus récent »
+    // (ListBox.OnGotKeyboardFocus) : un KeyDown
+    // synthétique déplaçait le focus sans poser aucune
+    // sélection, Entrée fermait à -1. Ctrl/Alt laissés
+    // au natif (Ctrl+flèche = focus sans sélection,
+    // Alt+flèche = bascule d'ouverture du ComboBox).
+    private bool GererToucheListeHote(KeyEventArgs e)
     {
-        if (_listBox == null || indexCache < 0 || indexCache >= _itemsCache.Count)
-            return -1;
-        object? cible = _itemsCache[indexCache];
-        for (int i = 0; i < _listBox.Items.Count; i++)
+        if (!IsDropDownOpen || _listBox == null) return false;
+        if ((Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Alt)) != 0) return false;
+        Key touche = e.Key == Key.System ? e.SystemKey : e.Key;
+        bool rtl = FlowDirection == FlowDirection.RightToLeft;
+        bool traite = touche switch
         {
-            if (ReferenceEquals(_listBox.Items[i], cible)) return i;
+            Key.Down => DeplacerSurlignageListe(1),
+            Key.Up => DeplacerSurlignageListe(-1),
+            Key.Right => DeplacerSurlignageListe(rtl ? -1 : 1),
+            Key.Left => DeplacerSurlignageListe(rtl ? 1 : -1),
+            Key.Home => DeplacerSurlignageListe(int.MinValue),
+            Key.End => DeplacerSurlignageListe(int.MaxValue),
+            Key.PageDown => DeplacerSurlignageListe(TaillePageListe()),
+            Key.PageUp => DeplacerSurlignageListe(-TaillePageListe()),
+            _ => false,
+        };
+        if (traite) e.Handled = true;
+        return traite;
+    }
+
+    // Taille de page de la liste ouverte : nombre de
+    // conteneurs réalisés, borné à la vue (même patron
+    // que TaillePage de la garde Selector).
+    private int TaillePageListe()
+    {
+        if (_listBox == null) return 1;
+        int compte;
+        try { compte = _listBox.Items.Count; }
+        catch { return 1; }
+        if (compte <= 0) return 1;
+        int realises = 0;
+        for (int i = 0; i < compte; i++)
+        {
+            try
+            {
+                if (_listBox.ItemContainerGenerator.ContainerFromIndex(i) != null) realises++;
+            }
+            catch { /* Conteneur illisible : non compté. */ }
+        }
+        return Math.Clamp(realises, 1, compte);
+    }
+
+    // Déplace le surlignage de la liste ouverte de
+    // delta lignes de vue (int.MinValue/MaxValue =
+    // Début/Fin), en sautant les non-sélectionnables
+    // dans le sens du déplacement. Vrai = touche
+    // consommée (même sans cible, comme le natif aux
+    // extrémités). Sans surlignage courant, Bas part
+    // du premier sélectionnable, Haut du dernier.
+    private bool DeplacerSurlignageListe(int delta)
+    {
+        if (_listBox == null) return false;
+        int compte;
+        try { compte = _listBox.Items.Count; }
+        catch { return false; }
+        if (compte <= 0) return true;
+        _budgetRealisation = PlafondRealisationsParGeste;
+        int courant;
+        try { courant = _listBox.SelectedIndex; }
+        catch { courant = -1; }
+        int sens = delta < 0 ? -1 : 1;
+        int depart = delta == int.MinValue ? 0
+            : delta == int.MaxValue ? compte - 1
+            : courant < 0 ? (sens > 0 ? 0 : compte - 1)
+            : Math.Clamp(courant + delta, 0, compte - 1);
+        if (delta == int.MinValue) sens = 1;
+        if (delta == int.MaxValue) sens = -1;
+        int cible = PremierVueSelectionnable(depart, sens);
+        if (cible < 0) return true;
+        PoserSurlignageNavigation(cible);
+        return true;
+    }
+
+    // Premier index de vue sélectionnable depuis un
+    // départ dans un sens : verdict EstSelectionnable
+    // sur l'index cache de l'occurrence visée
+    // (CarteCacheParVue), repli conteneur seul sans
+    // correspondance cache.
+    private int PremierVueSelectionnable(int depart, int sens)
+    {
+        if (_listBox == null) return -1;
+        int compte = _listBox.Items.Count;
+        int[] carte = CarteCacheParVue();
+        for (int v = depart; v >= 0 && v < compte; v += sens)
+        {
+            int cache = v < carte.Length ? carte[v] : -1;
+            bool selectionnable = cache >= 0
+                ? EstSelectionnable(cache)
+                : ConteneurVueSelectionnable(v);
+            if (selectionnable) return v;
         }
         return -1;
+    }
+
+    // Pose le surlignage de navigation : sélection de
+    // la liste (synchronisée par
+    // ListBox_SelectionChanged comme un clic), puis
+    // conteneur amené en vue et focalisé — le focus
+    // suit le surlignage, comme la navigation native.
+    private void PoserSurlignageNavigation(int indexVue)
+    {
+        if (_listBox == null) return;
+        // Stockage natif sûr avant la pose (même garde
+        // que PoserSurlignageListe) : le End natif du
+        // Selector compare les items, un item hostile
+        // y lèverait hors garde.
+        SelectionSelectorGarde.InstallerStockagesSurs(_listBox);
+        try { _listBox.SelectedIndex = indexVue; }
+        catch { /* Surlignage au mieux : la pose du focus ci-dessous vise quand même la ligne. */ }
+        UIElement? conteneur = null;
+        try { conteneur = _listBox.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement; }
+        catch { /* Réalisation bornée ci-dessous. */ }
+        conteneur ??= RealiserConteneur(indexVue);
+        if (conteneur is FrameworkElement element)
+        {
+            try { element.BringIntoView(); }
+            catch { /* Défilement au mieux. */ }
+            try { element.Focus(); }
+            catch { /* Focus au mieux : la sélection est posée. */ }
+        }
     }
 
     // Recherche par frappe (équipe 3, 2026-12-06) : parité
@@ -7084,16 +7404,19 @@ public class ComboBoxCustom : Control
         {
             int i = (courant + pas) % _itemsCache.Count;
             if (i < 0) i += _itemsCache.Count;
-            // Saut des désactivés (VAL-65 E) : TextSearch natif
-            // ne choisit que des éléments sélectionnables
-            // (SelectItemHelper.IsSelectable).
+            // Saut des désactivés (VAL-65 E) : contrat de
+            // la librairie — le TextSearch natif ne teste
+            // aucun sélectionnable (FindMatchingPrefix),
+            // le ComboBox fermé natif commet même un
+            // conteneur désactivé (FocusItem) ; ici le
+            // préfixe d'un désactivé ne le choisit pas.
             if (EstSelectionnable(i) && BornesSecurite.CommenceParCulture(
                     TexteSansMarqueurAcces(GetDisplayText(_itemsCache[i])), _prefixeRecherche,
                     CultureInfo.CurrentCulture))
             {
                 if (IsDropDownOpen && _listBox != null)
                 {
-                    int vue = IndexVueDepuisCache(i);
+                    int vue = IndexVueParCache(i);
                     if (vue >= 0)
                     {
                         _listBox.SelectedIndex = vue;

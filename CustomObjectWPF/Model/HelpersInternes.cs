@@ -1544,6 +1544,17 @@ internal sealed class ListeSuggestions : Controls.ListBox
     // ou null pour le branchement par défaut.
     internal System.Func<object, int, AutomationPeer?>? EventsSourceItemUIA;
 
+    // Navigation clavier pilotée par l'hôte (VAL-65
+    // it.2) : quand l'hôte pose ce fournisseur
+    // (ComboBoxCustom), il décide du déplacement du
+    // surlignage (saut des conteneurs désactivés par
+    // son verdict d'occurrence) avant la garde hostile
+    // et le natif — la sélection-qui-suit-le-focus
+    // native ne pose rien sans dispositif clavier
+    // récent. Null pour SearchBox/AutoCompleteBox :
+    // chemins inchangés. Vrai = touche consommée.
+    internal System.Func<KeyEventArgs, bool>? NavigationClavierHote;
+
     // Constructeur public : le compilateur XAML exige un
     // constructeur sans parametre public pour un element
     // nomme (MC3054), meme pour un type interne.
@@ -1608,6 +1619,8 @@ internal sealed class ListeSuggestions : Controls.ListBox
     /// <inheritdoc/>
     protected override void OnKeyDown(KeyEventArgs e)
     {
+        try { if (NavigationClavierHote?.Invoke(e) == true) return; }
+        catch { /* Navigation hôte en échec : garde et natif ci-dessous. */ }
         if (SelectionSelectorGarde.GererTouche(this, e)) return;
         int avant = SelectionSelectorGarde.CapturerIndex(this);
         try

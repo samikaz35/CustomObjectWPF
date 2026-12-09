@@ -3813,6 +3813,21 @@ internal static class SelectionSelectorGarde
                 if (i < 0) i += compte;
                 object? item = ItemAIndex(s, i, out bool ok);
                 if (!ok) continue;
+                // Saut des conteneurs désactivés (VAL-65
+                // it.2, famille) : la recherche gardée
+                // posait la sélection sans aucun verdict —
+                // un conteneur réalisé désactivé était
+                // choisi, là où le natif échoue son focus
+                // et ne sélectionne rien. Même prédicat
+                // que TrouverSelectable (réalisé désactivé
+                // sauté, illisible = sélectionnable).
+                try
+                {
+                    if (s.ItemContainerGenerator.ContainerFromIndex(i) is UIElement conteneurTexte
+                        && !conteneurTexte.IsEnabled)
+                        continue;
+                }
+                catch { /* Conteneur illisible : item supposé sélectionnable. */ }
                 string affiche = ComboBoxCustom.ResoudreTexteAffiche(item, s.DisplayMemberPath);
                 if (affiche.StartsWith(texte, StringComparison.CurrentCultureIgnoreCase))
                 {
@@ -3843,6 +3858,21 @@ internal static class SelectionSelectorGarde
                 if (i < 0) i += compte;
                 object? item = ItemAIndex(s, i, out bool ok);
                 if (!ok) continue;
+                // Saut des conteneurs désactivés (VAL-65
+                // it.2, famille) : la recherche gardée
+                // posait la sélection sans aucun verdict —
+                // un conteneur réalisé désactivé était
+                // choisi, là où le natif échoue son focus
+                // et ne sélectionne rien. Même prédicat
+                // que TrouverSelectable (réalisé désactivé
+                // sauté, illisible = sélectionnable).
+                try
+                {
+                    if (s.ItemContainerGenerator.ContainerFromIndex(i) is UIElement conteneurTexte
+                        && !conteneurTexte.IsEnabled)
+                        continue;
+                }
+                catch { /* Conteneur illisible : item supposé sélectionnable. */ }
                 string affiche = ComboBoxCustom.ResoudreTexteAffiche(item, s.DisplayMemberPath);
                 if (affiche.StartsWith(texte, StringComparison.CurrentCultureIgnoreCase))
                 {
