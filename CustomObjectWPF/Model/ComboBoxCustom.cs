@@ -4420,9 +4420,28 @@ public class ComboBoxCustom : Control
             _texteEditBoxProgramme = SelectedItem == null ? Text : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
             _editBox.Text = _texteEditBoxProgramme;
             _isUpdatingEditBox = false;
+            // Bascule pendant focus (VAL-63, R-09) : si le
+            // contrôle lui-même a déjà le focus clavier
+            // (mode non éditable, seul arrêt Tab), Focus()
+            // ultérieur est un no-op WPF (aucun GotFocus
+            // relancé) et OnGotFocus ne transférerait
+            // jamais au champ — transférer ici, sans
+            // rouvrir (EditBox_GotFocus sélectionne tout).
+            // Garde stricte IsKeyboardFocused : un focus
+            // dans la liste de la popup n'est pas volé.
+            if (IsKeyboardFocused) RestaurerFocusSansRouvrir(_editBox);
         }
         else
         {
+            // Relais inverse (VAL-63, re-vérification
+            // adverse) : masquer le champ qui a le focus
+            // clavier l'orphelinerait (IsKeyboardFocusWithin
+            // retomberait et fermerait une liste ouverte) —
+            // le contrôle prend le relais avant le masquage,
+            // comme FilePickerCustom.RefreshTextBoxVisibility.
+            // IsEditable est déjà faux : OnGotFocus ne
+            // renvoie pas le focus au champ.
+            if (_editBox.IsKeyboardFocused) Focus();
             _editBox.Visibility = Visibility.Collapsed;
             _displayText.Visibility = Visibility.Visible;
             // Le mode non éditable consomme le texte par la
