@@ -2880,8 +2880,13 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // peers sont des lectures sans état.
         var chronoPiege = System.Diagnostics.Stopwatch.StartNew();
         var phasesPiege = new List<string>();
+        // Valeurs numériques des mêmes phases (A1 témoin
+        // natif ci-dessous : sommes trio/reste pour A2,
+        // journal-seul, aucun seuil touché).
+        var valeursPiege = new Dictionary<string, long>();
         void MarquerPiege(string nom)
         {
+            valeursPiege[nom] = chronoPiege.ElapsedMilliseconds;
             phasesPiege.Add($"{nom}={chronoPiege.ElapsedMilliseconds}");
             chronoPiege.Restart();
         }
@@ -3177,6 +3182,219 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             "CircularProgressBar : IsKeyboardFocusable vrai (arrêt Tab sans action)");
 
         MarquerPiege("barres");
+
+        // Témoin natif A1 (PIEGE-UIA13-NATIF, 2026-12-09,
+        // journal-seul ; dossier plafond UIA-13, option A
+        // approuvée par Samuel : A1 témoin d'abord, A2
+        // plafond après preuve) : mêmes opérations UIA que
+        // les phases librairie ci-dessus, sur ComboBox WPF
+        // natif fermé (5 000 items item-0…item-4999, même
+        // collection observable) dans sa propre fenêtre —
+        // énumération/peers, retrait/ré-ajout, SetFocus,
+        // FindFirst froid puis chaud (RootElement,
+        // AutomationId), marche peers directe, Invoke +
+        // Delay(250) avec événement client. Placé après
+        // « barres » pour ne pas chauffer les fournisseurs
+        // ni déplacer les phases librairie (comparables
+        // aux journaux 116-123). Plafond 2 000 inchangé,
+        // aucune assertion, aucun seuil : le verdict
+        // UIA-13 reste Lent attendu à ce journal, et la
+        // durée totale inclut le témoin — A2 se calcule
+        // sur totalLibrairie/trioNatif journalisés, pas
+        // sur la durée brute. Si le témoin lève, la ligne
+        // EXCEPTION le nomme et le verdict ne change pas.
+        var chronoNatif = System.Diagnostics.Stopwatch.StartNew();
+        var phasesNatif = new List<string>();
+        var valeursNatif = new Dictionary<string, long>();
+        void MarquerNatif(string nom)
+        {
+            valeursNatif[nom] = chronoNatif.ElapsedMilliseconds;
+            phasesNatif.Add($"{nom}={chronoNatif.ElapsedMilliseconds}");
+            chronoNatif.Restart();
+        }
+        Window? fenetreNatif = null;
+        AutomationElement? elementNatif = null;
+        AutomationEventHandler? gestionnaireInvokeNatif = null;
+        try
+        {
+            ctx.Journal("PIEGE-UIA13-NATIF debut (témoin ComboBox natif 5000, journal-seul)");
+            var itemsNatif = new System.Collections.ObjectModel.ObservableCollection<string>();
+            for (int i = 0; i < 5000; i++) itemsNatif.Add($"item-{i}");
+            var comboNatif = new ComboBox { ItemsSource = itemsNatif };
+            AutomationProperties.SetAutomationId(comboNatif, "UIA13-NATIF-COMBO");
+            var boutonNatif = new Button { Content = "Témoin" };
+            boutonNatif.Click += (_, _) => comboNatif.SelectedIndex = 1;
+            AutomationProperties.SetAutomationId(boutonNatif, "UIA13-NATIF");
+            AutomationProperties.SetName(boutonNatif, "Étiquettes du document");
+            var panneauNatif = new StackPanel();
+            panneauNatif.Children.Add(comboNatif);
+            panneauNatif.Children.Add(boutonNatif);
+            fenetreNatif = new Window
+            {
+                Title = "Stress — témoin natif UIA-13 A1",
+                Width = 420,
+                Height = 240,
+                Left = 60,
+                Top = 60,
+                ShowActivated = false,
+                Content = panneauNatif
+            };
+            fenetreNatif.Show();
+            await ctx.PomperAsync();
+            comboNatif.SelectedIndex = 0;
+            await ctx.PomperAsync();
+            AutomationPeer peerNatif = UiaAide.PeerDe(comboNatif);
+            ctx.Journal($"PIEGE-UIA13-NATIF classePeer={peerNatif.GetClassName()} controle={comboNatif.GetType().FullName}");
+            MarquerNatif("setupNatif");
+            // Énumération équivalente (miroir du bloc
+            // ChronometrerAsync comboGros, lectures
+            // journalisées au lieu d'assertions : le natif
+            // fermé peut n'exposer aucun peer d'item).
+            var enfantsNatif = peerNatif.GetChildren()
+                .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+            ctx.Journal($"PIEGE-UIA13-NATIF enumerationNatifN={enfantsNatif.Count}"
+                + (enfantsNatif.Count > 0
+                    ? $" posPremier={enfantsNatif[0].GetPositionInSet()} posDernier={enfantsNatif[enfantsNatif.Count - 1].GetPositionInSet()} tailleEnsemble={enfantsNatif[enfantsNatif.Count - 1].GetSizeOfSet()} nomDernier={enfantsNatif[enfantsNatif.Count - 1].GetName()}"
+                    : " peersItems=absents"));
+            await ctx.PomperAsync();
+            MarquerNatif("enumerationNatif");
+            // Retrait puis ré-ajout (miroir retrait/reajout).
+            itemsNatif.RemoveAt(0);
+            await ctx.PomperAsync();
+            var enfantsNatifRetrait = peerNatif.GetChildren()
+                .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+            ctx.Journal($"PIEGE-UIA13-NATIF retraitNatifN={enfantsNatifRetrait.Count}"
+                + (enfantsNatifRetrait.Count > 0
+                    ? $" nomPremier={enfantsNatifRetrait[0].GetName()} posPremier={enfantsNatifRetrait[0].GetPositionInSet()}"
+                    : " peersItems=absents"));
+            MarquerNatif("retraitNatif");
+            itemsNatif.Add("item-5000");
+            await ctx.PomperAsync();
+            var enfantsNatifAjout = peerNatif.GetChildren()
+                .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+            ctx.Journal($"PIEGE-UIA13-NATIF reajoutNatifN={enfantsNatifAjout.Count}"
+                + (enfantsNatifAjout.Count > 0
+                    ? $" nomDernier={enfantsNatifAjout[enfantsNatifAjout.Count - 1].GetName()} posDernier={enfantsNatifAjout[enfantsNatifAjout.Count - 1].GetPositionInSet()}"
+                    : " peersItems=absents"));
+            MarquerNatif("reajoutNatif");
+            // SetFocus avant FindFirst (miroir TagBox).
+            peerNatif.SetFocus();
+            await ctx.PomperAsync();
+            ctx.Journal($"PIEGE-UIA13-NATIF setFocusNatifFocus={(peerNatif.HasKeyboardFocus() ? 1 : 0)}");
+            MarquerNatif("setFocusNatif");
+            // FindFirst froid puis chaud : même appel client
+            // que findFirst/findFirstChaud, cible bouton
+            // témoin après le ComboBox natif dans l'arbre.
+            elementNatif = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-NATIF"));
+            MarquerNatif("findFirstNatif");
+            var elementNatif2 = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-NATIF"));
+            MarquerNatif("findFirstChaudNatif");
+            int enfantsMarcheNatif = peerNatif.GetChildren().Count;
+            MarquerNatif("marchePeersNatif");
+            ctx.Journal($"PIEGE-UIA13-NATIF findFirstNatifTrouve={(elementNatif != null ? 1 : 0)} findFirstChaudNatifTrouve={(elementNatif2 != null ? 1 : 0)} marchePeersNatifN={enfantsMarcheNatif}");
+            // Invoke + Delay(250) équivalents (miroir
+            // invokeDelay : abonnement événement client,
+            // Invoke par le peer, pompe, Delay fixe,
+            // pompe, désabonnement).
+            if (elementNatif != null)
+            {
+                int evenementsInvokeNatif = 0;
+                gestionnaireInvokeNatif = (s, e) => evenementsInvokeNatif++;
+                Automation.AddAutomationEventHandler(
+                    InvokePattern.InvokedEvent, elementNatif, TreeScope.Element, gestionnaireInvokeNatif);
+                try
+                {
+                    var invocationNatif = UiaAide.MotifClient<IInvokeProvider>(
+                        UiaAide.PeerDe(boutonNatif), PatternInterface.Invoke, "Témoin natif bouton");
+                    invocationNatif.Invoke();
+                    await ctx.PomperAsync();
+                    await System.Threading.Tasks.Task.Delay(250);
+                    await ctx.PomperAsync();
+                }
+                finally
+                {
+                    Automation.RemoveAutomationEventHandler(
+                        InvokePattern.InvokedEvent, elementNatif!, gestionnaireInvokeNatif);
+                    gestionnaireInvokeNatif = null;
+                }
+                MarquerNatif("invokeDelayNatif");
+                ctx.Journal($"PIEGE-UIA13-NATIF evenementsInvokeNatif={evenementsInvokeNatif} selectedIndexNatif={comboNatif.SelectedIndex}");
+            }
+            else
+            {
+                ctx.Journal("PIEGE-UIA13-NATIF invokeDelayNatif=saute (élément témoin introuvable par AutomationId)");
+            }
+        }
+        catch (Exception ex)
+        {
+            // Témoin interrompu : nommé, jamais masqué ;
+            // aucune assertion librairie n'est touchée et
+            // le verdict UIA-13 ne change pas.
+            ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (témoin interrompu, verdict UIA-13 inchangé)");
+        }
+        // Nettoyage fenêtre témoin (toujours, même après
+        // exception du témoin ; gardé pour ne jamais
+        // changer le verdict).
+        try
+        {
+            if (gestionnaireInvokeNatif != null && elementNatif != null)
+            {
+                Automation.RemoveAutomationEventHandler(
+                    InvokePattern.InvokedEvent, elementNatif, gestionnaireInvokeNatif);
+                gestionnaireInvokeNatif = null;
+            }
+            if (fenetreNatif != null)
+            {
+                fenetreNatif.Close();
+                fenetreNatif = null;
+                await ctx.PomperAsync();
+            }
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION nettoyage {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        foreach (string phaseNatif in phasesNatif) ctx.Journal($"PIEGE-UIA13-NATIF {phaseNatif}");
+        // Sommes pour A2 (journal-seul, aucun seuil
+        // appliqué) : trio = FindFirst froid + chaud +
+        // Invoke/Delay des deux côtés ; resteLibrairie =
+        // total librairie hors trio ; candidats A2
+        // journalisés pour le verdict, pas appliqués.
+        try
+        {
+            long totalLibrairie = 0;
+            foreach (long v in valeursPiege.Values) totalLibrairie += v;
+            long trioLibrairie = valeursPiege["findFirst"] + valeursPiege["findFirstChaud"] + valeursPiege["invokeDelay"];
+            long resteLibrairie = totalLibrairie - trioLibrairie;
+            long totalNatif = 0;
+            foreach (long v in valeursNatif.Values) totalNatif += v;
+            if (valeursNatif.TryGetValue("enumerationNatif", out long enumN)
+                && valeursNatif.TryGetValue("marchePeersNatif", out long marcheN))
+            {
+                ctx.Journal($"PIEGE-UIA13-NATIF enumerationLibrairie={dureeEnumeration} enumerationNatif={enumN} ecartEnumeration={dureeEnumeration - enumN} marchePeersLibrairie={valeursPiege["marchePeers"]} marchePeersNatif={marcheN}");
+            }
+            if (valeursNatif.TryGetValue("findFirstNatif", out long ffN)
+                && valeursNatif.TryGetValue("findFirstChaudNatif", out long ffcN)
+                && valeursNatif.TryGetValue("invokeDelayNatif", out long invN))
+            {
+                long trioNatif = ffN + ffcN + invN;
+                ctx.Journal($"PIEGE-UIA13-NATIF trioNatif={trioNatif} trioLibrairie={trioLibrairie} ecartTrio={trioLibrairie - trioNatif} ecartFindFirst={valeursPiege["findFirst"] - ffN} ecartFindFirstChaud={valeursPiege["findFirstChaud"] - ffcN} ecartInvokeDelay={valeursPiege["invokeDelay"] - invN}");
+                ctx.Journal($"PIEGE-UIA13-NATIF totalLibrairie={totalLibrairie} resteLibrairie={resteLibrairie} totalNatif={totalNatif} plafondA2Parite={trioNatif + resteLibrairie} plafondA2TrioPlus3400={trioNatif + 3400} plafondDossier=3400 (candidats journal-seul, aucun seuil appliqué)");
+            }
+            else
+            {
+                ctx.Journal($"PIEGE-UIA13-NATIF trioNatif=incomplet totalLibrairie={totalLibrairie} resteLibrairie={resteLibrairie} totalNatif={totalNatif} (phases témoin manquantes : voir EXCEPTION ci-dessus)");
+            }
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION sommes {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        ctx.Journal("PIEGE-UIA13-NATIF fin (fenêtre témoin fermée, plafond 2000 inchangé)");
         foreach (string phasePiege in phasesPiege) ctx.Journal($"PIEGE-UIA13 {phasePiege}");
         ctx.Journal("Transverses équipe D : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites OK");
     }

@@ -752,18 +752,21 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // que le transitoire part toujours quand le
         // document dépasse le viewport.
         var docTient = new FlowDocument();
-        // Police de référence explicite (proposition MAX-04 tenant,
-        // 2026-12-09) : le document tenant est conçu pour tenir à
-        // police 12 (estimation 5 040 <= hauteur utile ~5 935) ;
-        // sans pose, la taille héritée vaut SystemFonts.
-        // MessageFontSize du runner (16 au journal 118), où même
-        // 300 lignes minimales (6 720 estimés, 6 427 réels)
-        // dépassent le viewport de 6 000 — le document défile
-        // réellement et la prémisse « tenant » est fausse.
+        // Police de référence explicite + géométrie A
+        // (verdict Samuel 2026-12-09, journaux 121-123) :
+        // à police 12, l'estimation librairie complète vaut
+        // 10 096,8 (300 lignes + marges fusionnées) ; le
+        // journal 123 (boîte 1584x5968,4, hEst 5 947,2,
+        // hUtile 5 934,8, tient=Faux) a prouvé le
+        // mécanisme librairie 3ee4fde — l'échec s'est
+        // déplacé sur le transitoire Visible, sortie
+        // anticipée. Hauteur 11 000 : hUtile ≈ 10 934,8
+        // (11 000 − padding 65,2) > 10 096,8 → tient=Vrai,
+        // aucun transitoire Visible, ScrollableHeight 0.
         docTient.FontSize = 12;
         for (int i = 0; i < 300; i++)
             docTient.Blocks.Add(new Paragraph(new Run($"Paragraphe tenant {i} " + new string('x', 180))));
-        var rtbTient = new RichTextBoxCustom { Width = 1600, Height = 6000 };
+        var rtbTient = new RichTextBoxCustom { Width = 1600, Height = 11000 };
         ctx.Zone.Children.Add(rtbTient);
         await ctx.PomperAsync();
         rtbTient.UpdateLayout();

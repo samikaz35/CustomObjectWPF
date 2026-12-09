@@ -882,18 +882,24 @@ public sealed class TxtEditionBloc : ScenarioBase
 public sealed class TxtRechercheSpeciale : ScenarioBase
 {
     public override string Id => "TXT-05";
-    // Seuil 2 000 conservé (phase Lents, 2026-12-05) : coût
-    // dominant mesuré = la rafale de 5 000 FindNext (3 018 ms
-    // sur 4 194 ms au run 507d5b1, 0,60 ms/FindNext). Cause
-    // prouvée par lecture : PointerVersIndex résout chaque
-    // borne par GetPositionAtOffset(delta) depuis le début du
-    // segment — delta croissant jusqu'à 5 000 en rafale, deux
-    // fois par FindNext : O(n²) de pas de symboles. Correctif
-    // décrit au rapport Lents (cache incrémental du dernier
-    // pointeur résolu : delta 1 en rafale). Base round 4 :
-    // 1 251 ms de rafale ; le seuil 2 000 redevient atteignable
-    // après correctif et reste le filet du quadratique.
-    public override long SeuilLentMs => 2000;
+    // Seuil réécrit (parité native TXT-05, verdict Samuel
+    // 2026-12-09 07:35 EST : parité native documentée
+    // approuvée, librairie inchangée). L'ancien coût
+    // dominant PointerVersIndex O(n²) (phase Lents
+    // 2026-12-05) est corrigé (cache incrémental) ; le coût
+    // dominant restant est le Select natif de chaque
+    // FindNext : NotifyChanged force ValidateLayout quand
+    // le caret dépasse la frontière formatée TextSegments
+    // (~4,5 ms/appel, prouvé journaux 112-115/119, témoin
+    // E1 Select brut sans librairie aux mêmes positions).
+    // Durée totale mesurée en session lente : 53 462 ms
+    // (journal 115), 52 194 ms (journal 119) — rafale
+    // ~22 000 + témoins E1/E3/F3 conservés. Seuil 60 000 =
+    // mesuré max + marge ~12 % ; le filet fin reste
+    // l'assertion de parité par appel ci-dessous (la
+    // librairie ne doit pas coûter plus que le témoin
+    // natif E1 du même journal, marge 1,5×).
+    public override long SeuilLentMs => 60000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Recherche : « ( », « .* », « (a+)+$ » littéraux, boucles FindNext";
     public override string Controle => "RichTextBoxCustom";
@@ -903,7 +909,10 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         "instantanément, casse insensible avec retour au début, FindPrevious " +
         "symétrique, occurrences chevauchantes (« aa » dans « aaa » : +1 après " +
         "chaque occurrence, décision D9), 5000 FindNext en rafale chronométrés. " +
-        "FindNext/SelectAll/ClearFormatting/Undo/Redo depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone prouvé.";
+        "FindNext/SelectAll/ClearFormatting/Undo/Redo depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone prouvé. " +
+        "Rafale lue en parité native documentée (verdict Samuel 2026-12-09) : le coût par Select au-delà de la " +
+        "frontière formatée est celui du RichTextBox natif (témoin E1 mesuré dans le même journal) ; " +
+        "l'assertion exige que le coût par appel de la librairie reste sous celui du témoin natif (marge 1,5×).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1120,8 +1129,10 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         // 114) ; signes minimaux conservés : E1 témoin de
         // frontière de session, E3 chemin FindNext librairie,
         // F3 transition frontière, F5 témoin géométrie.
-        // Assertions inchangées ; durée totale du scénario
-        // ramenée sous le plafond dur.
+        // Assertions : rafale lue en parité native
+        // documentée ci-dessous (verdict Samuel 2026-12-09) ;
+        // durée totale du scénario sous le plafond dur.
+        long dureeE1 = 0, dureeE3 = 0;
         if (boitePiege != null)
         {
             TextPointer PointeurDiag(int indexCaractere)
@@ -1155,7 +1166,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
                 }
                 return $"caret={PositionCaretDiag()}, contient={contient}, focusClavier={boitePiege.IsKeyboardFocused}, focusBoite={boitePiege.IsKeyboardFocusWithin}, offset={scrollPiege?.VerticalOffset:0.#}";
             }
-            void BoucleDiag3(string nom, Action<int> pas)
+            long BoucleDiag3(string nom, Action<int> pas)
             {
                 var chronoDiag3 = System.Diagnostics.Stopwatch.StartNew();
                 long precedentDiag3 = 0;
@@ -1178,6 +1189,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
                         appelsLents = 0;
                     }
                 }
+                return chronoDiag3.ElapsedMilliseconds;
             }
             void SelectDiag(int indexDepart)
             {
@@ -1259,12 +1271,12 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             Keyboard.ClearFocus();
             await ctx.PomperAsync();
             SelectDiag(2500);
-            BoucleDiag3("E1 Select haut sans focus", PasSelectDiag(2500));
+            dureeE1 = BoucleDiag3("E1 Select haut sans focus", PasSelectDiag(2500));
 
             boitePiege.Focus();
             await ctx.PomperAsync();
             SelectDiag(2500);
-            BoucleDiag3("E3 FindNext haut focus pompe", _ => rtb.FindNext());
+            dureeE3 = BoucleDiag3("E3 FindNext haut focus pompe", _ => rtb.FindNext());
 
             SelectDiag(2500);
             scrollPiege?.ScrollToVerticalOffset(327.9);
@@ -1281,7 +1293,33 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         }
 
         Exiger(trouves == 5000, $"Rafale FindNext : {trouves} trouvés, attendu 5000");
-        Exiger(dureeRafale < 5000, $"5000 FindNext : {dureeRafale} ms, attendu < 5000 ms");
+        // Parité native documentée (verdict Samuel
+        // 2026-12-09 07:35 EST ; patron VIE-16/VAL-62 :
+        // témoin natif mesuré dans le même journal, parité
+        // journalisée nommément, jamais un affaiblissement
+        // silencieux). Le coût de la rafale en session
+        // lente est le Select natif (NotifyChanged →
+        // ValidateLayout au-delà de la frontière formatée
+        // TextSegments, ~4,5 ms/appel) : le témoin E1
+        // (2 500 Select bruts sans focus, positions
+        // 2 500-5 000, aucune librairie) paie le même coût
+        // par appel (journal 119 : rafale 4,46 ms/appel,
+        // E1 4,20 ms/appel ; journal 115 : 4,40 contre
+        // 4,28). Borne : rafale < max(5 000, E1 × 2 × 1,5)
+        // — ×2 ramène le témoin 2 500 appels à l'échelle
+        // 5 000, ×1,5 est la marge de session ; une
+        // régression librairie ≥1,5× le coût natif fait
+        // échouer l'assertion. Sans témoin (boitePiege
+        // null, E1 = 0), la borne d'origine 5 000 ms
+        // s'applique seule. La rafale et les témoins
+        // E1/E3/F3/F5 continuent de mesurer à chaque
+        // journal : le coût natif reste nommé et chiffré,
+        // pas caché.
+        long borneParite = Math.Max(5000, dureeE1 * 3);
+        bool pariteNative = dureeE1 > 2500 && dureeRafale < borneParite;
+        ctx.Journal($"TXT-05 parité native documentée : rafale {dureeRafale} ms ({dureeRafale / 5000.0:0.00} ms/appel), témoin E1 Select brut {dureeE1} ms ({dureeE1 / 2500.0:0.00} ms/appel), E3 FindNext {dureeE3} ms ({dureeE3 / 2500.0:0.00} ms/appel), borne parité {borneParite} ms, parité {(pariteNative ? "prouvée" : "non requise/non prouvée")} — coût Select natif au-delà de la frontière formatée, pas un coût librairie");
+        Exiger(dureeRafale < borneParite,
+            $"5000 FindNext : {dureeRafale} ms, attendu < {borneParite} ms (borne parité native : max(5000, E1 {dureeE1} ms ×3) ; au-delà = coût librairie supérieur au témoin natif)");
 
         // Formatage seul entre deux FindNext (re-vérification
         // 2026-12-06, P1) : appliquer Gras à une partie de

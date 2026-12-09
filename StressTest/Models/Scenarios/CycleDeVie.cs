@@ -544,151 +544,87 @@ public sealed class VieNavigation50 : ScenarioBase
                     ctx.Journal($"Piège it.2 compactage : total GC {FabriqueStress.Kio(totalAvant)} → {FabriqueStress.Kio(totalApresCompactage)} (croissance post-compactage {FabriqueStress.Kio(totalApresCompactage - base0)}, seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)}) ; fragmenté {FabriqueStress.Kio(infosGc.FragmentedBytes)} → {FabriqueStress.Kio(infosCompactage.FragmentedBytes)} ; engagé {FabriqueStress.Kio(infosGc.TotalCommittedBytes)} → {FabriqueStress.Kio(infosCompactage.TotalCommittedBytes)} ; octets privés {FabriqueStress.Kio(priveAvant)} → {FabriqueStress.Kio(priveApres)}");
                     ctx.Journal($"Piège it.2 générations (après compactage) : {ResumeGenerationsGc(infosCompactage)}");
                 }
-                // Piège it.5 (2026-12-09, journal 120 :
-                // RichTextBoxCustom +110-116 Mio/20 navs,
-                // témoin natif contaminé par l'ordre
-                // (-84 810 = libération du pic précédent),
-                // répétition -37 583 = libération
-                // différée). It.5 discrimine la racine :
-                // (1) témoins à base propre (natifs
-                // D'ABORD, puis customs, puis natif
-                // répété) ; (2) sondes WeakReference sur
-                // les parties internes (PART_InnerBox,
-                // PART_PreviewBox, Document) — nomme ce
-                // qui survit quand le contrôle meurt ;
-                // (3) variantes discriminantes :
-                // ShowToolbar=false (barre/combos),
-                // natif x2 (deux éditeurs), natif +
-                // ComboBox polices (FontCache/conteneurs) ;
-                // (4) courbe de libération : mesures
-                // post-compactage à T+0, T+1 s et T+3 s
-                // pompées (libération différée vs
-                // rétention permanente). Journal-seulement :
-                // verdict (apres/base0) intact, aucune
-                // assertion ni seuil touchés.
-                var sondesInternes = new List<(string Nom, List<WeakReference<object>> Refs)>();
-                List<FrameworkElement> FabriquerSonde(
-                    int nav, string nomSonde, Func<int, RichTextBoxCustom> fabriqueCustom)
+                // Piège it.6 settle (2026-12-09, option (b)
+                // approuvée par Samuel 08:20 — piège d'abord,
+                // verdict inchangé). Attribution it.5 /
+                // journaux 120-123 conservée : la croissance
+                // T+0 est la libération PTS différée du
+                // cadre — le finalizer StructuralCache (un
+                // par FlowDocument formaté) appelle
+                // PtsCache.ReleaseContext, dont la
+                // destruction effective (PtsContext.Dispose :
+                // pages PTS détruites, table
+                // _unmanagedHandles nullée) est planifiée
+                // sur le Dispatcher ; les protocoles de
+                // mesure collectent et attendent les
+                // finalizers SANS pomper entre cette
+                // planification et la mesure, donc T+0
+                // compte le réservoir en transit, pas une
+                // rétention. It.5 (retiré ici, attribution
+                // faite au journal 122) : custom plain
+                // Δ T+0 111 069 → Δ T+1 s 2 566 Kio, natif
+                // ×2 43 248 → 49, sondes internes 0/120,
+                // absolu final sous base0 ; principal au
+                // journal 123 : 61 179 Kio à T+0, 0/1650
+                // vivante. It.6 mesure la phase PRINCIPALE
+                // (50 navigations, pages mixtes) après un
+                // settle post-GC borné : par passe,
+                // GC.Collect + WaitForPendingFinalizers
+                // (les finalizers planifient leurs
+                // libérations PTS), pompe Dispatcher
+                // priorité Background (PomperAsync) +
+                // marqueur ContextIdle (draine les
+                // libérations planifiées et le nettoyage
+                // DataBind), attente pompée de 250 ms, puis
+                // mesure post-compactage. Inactivité = deux
+                // mesures consécutives stables (écart
+                // ≤ 512 Kio) après au moins 1 000 ms de
+                // settle (l'écart T+0 → T+1 s d'it.5) ;
+                // borne dure de 5 000 ms, journalisée.
+                // Journal-seulement : le verdict T+0
+                // (apres/base0, seuil 16 384 Kio, assertion
+                // 0 vivante) est intact — apres et vivantes
+                // sont des instantanés pris avant ce bloc
+                // et jamais réassignés ici ; toutes les
+                // valeurs du settle vivent dans des
+                // variables séparées, bornées à ce bloc.
+                // Signe attendu : croissance post-settle
+                // ≤ 16 384 Kio (it.5 à T+1 s : 2 566 Kio) et
+                // vivantes re-comptées 0/1650 — sinon la
+                // rétention principale n'est pas le
+                // transitoire PTS et l'attribution tombe.
                 {
-                    var liste = new List<FrameworkElement>();
-                    var refsSonde = new List<WeakReference<object>>();
-                    for (int k = 0; k < 30; k++)
+                    const int borneSettleIt6Ms = 5000;
+                    const long stabiliteSettleIt6Octets = 512L * 1024;
+                    var chronoSettleIt6 = System.Diagnostics.Stopwatch.StartNew();
+                    long mesurePrecedenteIt6 = long.MinValue;
+                    long apresSettleIt6 = apres;
+                    int passesSettleIt6 = 0;
+                    bool inactifSettleIt6 = false;
+                    while (!inactifSettleIt6
+                        && chronoSettleIt6.ElapsedMilliseconds < borneSettleIt6Ms)
                     {
-                        RichTextBoxCustom c = fabriqueCustom(k);
-                        liste.Add(c);
-                        // Sondes posées après layout (template
-                        // appliqué) via Loaded one-shot : la
-                        // sonde ne retient rien (WeakReference).
-                        c.Loaded += (_, _) =>
-                        {
-                            if (c.Template?.FindName("PART_InnerBox", c) is FrameworkElement inner)
-                            {
-                                refsSonde.Add(new WeakReference<object>(inner));
-                                if (inner is RichTextBox rtbInner)
-                                    refsSonde.Add(new WeakReference<object>(rtbInner.Document));
-                            }
-                            if (c.Template?.FindName("PART_PreviewBox", c) is FrameworkElement preview)
-                            {
-                                refsSonde.Add(new WeakReference<object>(preview));
-                                if (preview is RichTextBox rtbPreview)
-                                    refsSonde.Add(new WeakReference<object>(rtbPreview.Document));
-                            }
-                        };
+                        passesSettleIt6++;
+                        GC.Collect();
+                        GC.WaitForPendingFinalizers();
+                        await ctx.PomperAsync();
+                        await ctx.Zone.Dispatcher.InvokeAsync(
+                            () => { }, System.Windows.Threading.DispatcherPriority.ContextIdle);
+                        await ctx.AttendreAsync(250);
+                        apresSettleIt6 = MemoirePostCompactageIt3();
+                        long ecartPasseIt6 = mesurePrecedenteIt6 == long.MinValue
+                            ? long.MaxValue
+                            : Math.Abs(apresSettleIt6 - mesurePrecedenteIt6);
+                        ctx.Journal($"Piège it.6 settle passe {passesSettleIt6} : croissance {FabriqueStress.Kio(apresSettleIt6 - base0)} (écart vs passe précédente {(mesurePrecedenteIt6 == long.MinValue ? "—" : FabriqueStress.Kio(ecartPasseIt6))}), {chronoSettleIt6.ElapsedMilliseconds} ms écoulées (borne {borneSettleIt6Ms} ms)");
+                        mesurePrecedenteIt6 = apresSettleIt6;
+                        inactifSettleIt6 = passesSettleIt6 >= 2
+                            && chronoSettleIt6.ElapsedMilliseconds >= 1000
+                            && ecartPasseIt6 <= stabiliteSettleIt6Octets;
                     }
-                    sondesInternes.Add((nomSonde, refsSonde));
-                    return liste;
-                }
-                var variantesMemoire = new (string Nom, Func<int, List<FrameworkElement>> Fabrique, bool AvecTheme)[]
-                {
-                    ("it5 témoin RichTextBox natif plain (base propre)", nav =>
-                    {
-                        var liste = new List<FrameworkElement>();
-                        for (int k = 0; k < 30; k++)
-                        {
-                            var richeNatif = new RichTextBox { Width = 250, Height = 72 };
-                            richeNatif.Document.Blocks.Clear();
-                            richeNatif.Document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run($"Texte natif riche {nav}-{k} sans gras.")));
-                            liste.Add(richeNatif);
-                        }
-                        return liste;
-                    }, true),
-                    ("it5 témoin RichTextBox natif x2 (deux éditeurs)", nav =>
-                    {
-                        var liste = new List<FrameworkElement>();
-                        for (int k = 0; k < 30; k++)
-                        {
-                            var panneauDouble = new StackPanel();
-                            for (int e = 0; e < 2; e++)
-                            {
-                                var richeNatif = new RichTextBox { Width = 250, Height = 36 };
-                                richeNatif.Document.Blocks.Clear();
-                                richeNatif.Document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run($"Texte natif double {nav}-{k}-{e}.")));
-                                panneauDouble.Children.Add(richeNatif);
-                            }
-                            liste.Add(panneauDouble);
-                        }
-                        return liste;
-                    }, true),
-                    ("it5 témoin natif + ComboBox polices", nav =>
-                    {
-                        var liste = new List<FrameworkElement>();
-                        for (int k = 0; k < 30; k++)
-                        {
-                            var panneauCombo = new StackPanel();
-                            var richeNatif = new RichTextBox { Width = 250, Height = 48 };
-                            richeNatif.Document.Blocks.Clear();
-                            richeNatif.Document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run($"Texte natif combo {nav}-{k}.")));
-                            panneauCombo.Children.Add(richeNatif);
-                            panneauCombo.Children.Add(new ComboBox
-                            {
-                                Width = 130,
-                                ItemsSource = System.Windows.Media.Fonts.SystemFontFamilies.OrderBy(f => f.Source).ToList(),
-                            });
-                            liste.Add(panneauCombo);
-                        }
-                        return liste;
-                    }, true),
-                    ("it5 RichTextBoxCustom plain (sondes internes)", nav =>
-                        FabriquerSonde(nav, "custom plain", k => new RichTextBoxCustom { Width = 250, Height = 72, Text = $"Texte riche {nav}-{k} sans gras." }), true),
-                    ("it5 RichTextBoxCustom plain ShowToolbar=false", nav =>
-                        FabriquerSonde(nav, "custom sans barre", k => new RichTextBoxCustom { Width = 250, Height = 72, ShowToolbar = false, Text = $"Texte riche {nav}-{k} sans gras." }), true),
-                    ("it5 témoin RichTextBox natif plain (répétition)", nav =>
-                    {
-                        var liste = new List<FrameworkElement>();
-                        for (int k = 0; k < 30; k++)
-                        {
-                            var richeNatif = new RichTextBox { Width = 250, Height = 72 };
-                            richeNatif.Document.Blocks.Clear();
-                            richeNatif.Document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run($"Texte natif bis {nav}-{k} sans gras.")));
-                            liste.Add(richeNatif);
-                        }
-                        return liste;
-                    }, true),
-                };
-                string[] themesIt3 = { "Dark", "Green", "Sunset", "Light" };
-                foreach (var (nomVariante, fabriqueNav, avecTheme) in variantesMemoire)
-                {
-                    long baseVariante = MemoirePostCompactageIt3();
-                    var refsVariante = new List<WeakReference<FrameworkElement>>();
-                    for (int nav = 0; nav < 20; nav++)
-                    {
-                        int navCapture = nav;
-                        string? themeNav = avecTheme && nav % 5 == 4 ? themesIt3[(nav / 5) % themesIt3.Length] : null;
-                        await NaviguerVarianteAsync(ctx, refsVariante, () => fabriqueNav(navCapture), themeNav);
-                    }
-                    long apresT0 = MemoirePostCompactageIt3();
-                    await ctx.AttendreAsync(1000);
-                    long apresT1 = MemoirePostCompactageIt3();
-                    await ctx.AttendreAsync(2000);
-                    long apresT3 = MemoirePostCompactageIt3();
-                    var infosVariante = GC.GetGCMemoryInfo();
-                    ctx.Journal($"Piège it.5 [{nomVariante}] : 20 navigations, Δ T+0 {FabriqueStress.Kio(apresT0 - baseVariante)}, Δ T+1s {FabriqueStress.Kio(apresT1 - baseVariante)}, Δ T+3s {FabriqueStress.Kio(apresT3 - baseVariante)}, fragmenté {FabriqueStress.Kio(infosVariante.FragmentedBytes)}, vivantes {FabriqueStress.CompterVivantes(refsVariante)}/{refsVariante.Count}");
-                    foreach (var (nomSonde, refsSonde) in sondesInternes)
-                    {
-                        int vivantesSonde = refsSonde.Count(r => r.TryGetTarget(out _));
-                        ctx.Journal($"Piège it.5 sondes [{nomSonde}] : parties internes vivantes {vivantesSonde}/{refsSonde.Count}");
-                    }
-                    sondesInternes.Clear();
+                    chronoSettleIt6.Stop();
+                    int vivantesSettleIt6 = FabriqueStress.CompterVivantes(references);
+                    var infosSettleIt6 = GC.GetGCMemoryInfo();
+                    ctx.Journal($"Piège it.6 settle principal (50 navigations) : croissance post-settle {FabriqueStress.Kio(apresSettleIt6 - base0)} (T+0 {FabriqueStress.Kio(apres - base0)}, seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)}) ; vivantes re-vérifiées {vivantesSettleIt6}/{references.Count} ; fragmenté {FabriqueStress.Kio(infosSettleIt6.FragmentedBytes)} ; settle {passesSettleIt6} passe(s), {chronoSettleIt6.ElapsedMilliseconds} ms (borne {borneSettleIt6Ms} ms, inactivité {(inactifSettleIt6 ? "atteinte" : "NON atteinte — borne touchée")})");
                 }
             }
             ctx.Verifier(vivantes == 0 || pariteProuvee,
