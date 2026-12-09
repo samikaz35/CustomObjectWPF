@@ -1952,10 +1952,14 @@ public class RichTextBoxCustom : Control
     // Logique partagée (CollageTextePlain, Securite.cs) :
     // même contrat sur toutes les surfaces plain de la
     // librairie (re-vérification 2026-12-06).
+    // Surfaces gardées du RichTextBox : la capacité
+    // MaxLength refuse en entier (SEC-40 C, inchangé par
+    // le verdict plain du 2026-12-08 19:03).
     private static bool CollagePlainRefuse(
         Controls.TextBox champ, string? texte, bool remplaceSelection,
         out RefusCollage refus)
-        => CollageTextePlain.Refuse(champ, texte, remplaceSelection, out refus);
+        => CollageTextePlain.Refuse(champ, texte, remplaceSelection,
+            refuserCapacite: true, out refus);
 
     // Refus d'un TextBoxBase qui n'est pas un TextBox (pas de
     // MaxLength à appliquer) : plafond global seul, avec le

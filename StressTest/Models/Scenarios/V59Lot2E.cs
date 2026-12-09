@@ -1426,8 +1426,14 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
                 appelsChamp++;
                 throw new InvalidOperationException("handler consommateur hostile");
             };
+            // Véhicule GlobalLimit (verdict Samuel 2026-12-08
+            // 19:03 : les champs plain tronquent à MaxLength,
+            // le refus sur-capacité FieldCapacity n'existe plus
+            // sur ce chemin ; le refus qui reste sur un champ
+            // plain est le plafond global). Même intention :
+            // handler qui lève, Paste() propre, texte inchangé.
             var donneesC = new DataObject();
-            donneesC.SetData(DataFormats.UnicodeText, new string('z', 20));
+            donneesC.SetData(DataFormats.UnicodeText, new string('z', 10_000_001));
             await SecEAide.PoserPressePapiersAsync(ctx, donneesC);
             champ.Focus();
             champ.CaretIndex = champ.Text.Length;
@@ -1438,7 +1444,7 @@ public sealed class Sec40PasteRefusedRobuste : ScenarioBase
             Exiger(exceptionChamp == null,
                 $"C TextBox : exception sortie de Paste() ({exceptionChamp?.GetType().Name}) — un handler PasteRefused qui lève ne doit pas casser le geste");
             Exiger(appelsChamp == 1,
-                $"C TextBox : handler appelé {appelsChamp} fois, attendu 1 (refus sur-capacité)");
+                $"C TextBox : handler appelé {appelsChamp} fois, attendu 1 (refus plafond global)");
             Exiger(champ.Text == "abc",
                 $"C TextBox : texte « {champ.Text} », attendu « abc » inchangé");
             ctx.Zone.Children.Remove(champ);
