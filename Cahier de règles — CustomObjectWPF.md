@@ -1,8 +1,9 @@
 # Cahier de règles — CustomObjectWPF
 
-*Version 2.6 · 2026-12-06 · Projet WPF (C#, .NET 10, Windows) · état du code : v59*
+*Version 2.7 · 2026-12-09 · Projet WPF (C#, .NET 10, Windows) · état du code : v59*
 
 *Historique : 
+v2.7 écrit par Muse (avec l'accord direct de Samuel du 2026-12-09 — ajout des règles de la boucle de correction, des rapports CI, de la sortie et de MesFilms ; validation des 26 règles par Samuel le 2026-12-09) 
 v2.6 écrit par Muse (avec l'accord direct de Samuel du 2026-12-06 — ajout de la règle 11.9) 
 v2.5 écrit par Samuel 
 v2.4 écrit par Muse (avec l'accord de Samuel — découpage de la librairie approuvé le 2026-11-29) 
@@ -13,6 +14,7 @@ v2.0 écrit par Muse
 v1.0 écrit par Claude 
 v0.1 écrit par Samuel*
 
+*Changements de la v2.7 : Ajout des sections 19 (Boucle de correction et StressTest) et 20 (Sortie, MesFilms et publication) ; ajout des règles 10.9, 16.4 à 16.6, 18.6 à 18.9 ; précision de 18.1 et 18.4 pendant la boucle de correction ; état du projet (section 14) mis à jour. Le tout sur l'accord direct de Samuel du 2026-12-09, qui a validé les 26 règles proposées.*
 *Changements de la v2.6 : Ajout de la règle 11.9 (surlignage des rapports de test), sur l'accord direct de Samuel du 2026-12-06*
 *Changements de la v2.5 : Ajout des règles concernant GitHub*
 
@@ -32,6 +34,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **0.2** Si on n'est pas certain, on demande toujours à Samuel.
 - **RA1.2** — L'ordre de priorité : 1) la demande du jour de Samuel, 2) ce cahier, 3) les habitudes de l'IA. (Renvoi à la règle 1.2.)
 - **RA4.1** — Vérifier la classe de base d'abord. (Renvoi à la règle 4.1.)
+- **RA19.1** — On corrige dans la librairie, jamais dans le test. (Renvoi à la règle 19.1.)
 
 ## 1. Comment utiliser ce cahier
 
@@ -147,6 +150,7 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **10.6** On ne dit rien à partir d'un affichage tronqué : on relit la ligne entière. Si on se trompe, on le dit.
 - **10.7** On teste chaque contrôle **dans un projet isolé**, jamais dans un projet partagé (en v26, des sous-agents se sont écrasé les fichiers ; l'ancien dossier `TestCustomControls` est corrompu et ne doit plus servir).
 - **10.8** Piège connu : `DatePickerCustom` formate en `InvariantCulture` pour garder les « / » de `dd/MM/yyyy` (en fr-CA, le séparateur de la culture peut être « - »). Ne pas passer en `CurrentCulture` sans accord.
+- **10.9** Commentaires du code : on garde les commentaires qui expliquent **pourquoi** c'est fait ainsi, en quoi c'est important, ou pourquoi il ne faut pas y toucher. On retire les commentaires d'historique (« cet ajout vient de telle mise à jour ») et les commentaires non essentiels. (Samuel, 2026-12-09)
 
 ## 11. À mettre à jour à chaque modification
 
@@ -183,12 +187,13 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 
 ## 14. État du projet et questions ouvertes
 
-**État (v35)** : 21 contrôles + page d'accueil ; 312 exemples + 21 blocs « Code à copier-coller » ; librairie découpée en 23 fichiers (un par contrôle + `Common.cs` + `Version.cs`). **Compilée par Muse le 2026-11-29 : 0 erreur** (13 avertissements nullable préexistants, zéro dans le nouveau code). Reste à vérifier visuellement sous Windows : le bouton seul du `FilePickerCustom` avec ses coins arrondis, la Popup du `ColorPicker`, la boîte de dialogue du `FilePicker`, l'animation indéterminée du `ProgressBarCustom`, et les onglets `Left` / `Right` du `TabControlCustom`.
+**État (v59, 2026-12-09)** : 31 contrôles, librairie découpée en un fichier par contrôle + `Common.cs` + `Version.cs`, multi-cible net6/8/10-windows, 4 thèmes intégrés (Light/Dark/Green/Sunset). Vitrine française seulement (mode anglais retiré, voir 17.12). StressTest : 303 scénarios, boucle de correction en cours (section 19) ; HORM-11 réintégré. MesFilms reste sur le package v58 jusqu'à la séquence de sortie (section 20). Compilation 0 erreur vérifiée à chaque livraison ; le rendu Windows se prouve par les journaux CI et les tests de Samuel (section 19).
 
 **Questions ouvertes :**
-- Règle 5.8 (`NeonRadius` 20 partout) : appliquée dans le code en v32. Fait.
-- Pinceaux par défaut créés avec `new SolidColorBrush` sans `Freeze()` (47 occurrences, 7 `Freeze()`) : correction repoussée.
-- Le README (section Stack) dit « compile sans erreur, vérifiée à chaque modification » : à nuancer tant qu'une version n'est pas compilée (vrai pour la v31 depuis le 2026-11-28).
+- UIA-11, fautes 1-2 (peer natif du témoin) : décision de Samuel en attente — A parité native documentée / B témoin hors arbre / C attribution par pile au filet.
+- TXT-09 (Lent intermittent sur la latence du spellcheck natif) : optimiser le chemin d'attente ou plafond justifié par le coût natif mesuré — à trancher sur preuve, plafond seulement avec l'accord de Samuel (19.4).
+- Pinceaux par défaut créés avec `new SolidColorBrush` sans `Freeze()` : correction repoussée.
+- Le README (section Stack) dit « compile sans erreur, vérifiée à chaque modification » : à nuancer tant qu'une version n'est pas compilée.
 
 ## 15. Tes visuels
 
@@ -200,6 +205,9 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **16.1** Français, tutoiement, ton direct.
 - **16.2** Un seul message consolidé ; le résultat important en premier ; ce qui n'est pas vérifié, dit clairement.
 - **16.3** On ne promet jamais de compiler, de tester visuellement ou de voir un rendu WPF quand on ne le peut pas.
+- **16.4** Verdicts CI : chaque rapport commence par la ligne « CI NN : Crash = x · Gel = x · Lent = x · Anomalie = x · OK = x · x % de réussite », suivie du comparatif en puces (OK, Crash, Gel, Lent, Anomalie, Échecs au total, Taux de réussite — avant → après). Les améliorations s'expriment en % positif, une dégradation se dit « dégradation » en mots, un inchangé se dit « stable ». Les quatre comptes Crash / Gel / Lent / Anomalie sont toujours nommés séparément, jamais « non-OK ». (Samuel, 2026-12-07 et 2026-12-08)
+- **16.5** Pendant la boucle de correction : deux comptes rendus par cycle — un au push (commit, item visé, mécanisme corrigé, signe attendu au journal), un à la lecture du journal (verdict au format 16.4, filet Dispatcher, régressions, suite) — en texte seulement, même en l'absence de Samuel. (Samuel, 2026-12-07)
+- **16.6** Critique directe et sincère : on dit quand une idée est mauvaise et pourquoi, avec des raisons concrètes, sans enrobage ni flatterie. Vaut pour les idées techniques comme pour les choix de processus. (Samuel, 2026-12-02)
 
 ## 17. Checklist de fin de livraison
 
@@ -218,10 +226,38 @@ Pour citer une règle, on donne son numéro avec RA devant (ex. « selon RA9.3 �
 - **17.13** Projets de test couverts : chaque propriété, événement, effet ou comportement ajouté à la librairie est ajouté dans la même version à MesFilms (exemple d'usage normal) et au StressTest (scénario qui le pousse à bout) ; les rapports de test des deux projets sont régénérés en conséquence (lignes ajoutées, retraits retirés, date de la version inscrite).
 
 ## 18. GitHub
-- **18.1** Chaque push doit être validé par Samuel, Chaque version = 1 push, donc si on as l’accord de créé une version, on as par conséquent l’accord pour push
+- **18.1** Chaque push doit être validé par Samuel, Chaque version = 1 push, donc si on as l’accord de créé une version, on as par conséquent l’accord pour push. *Précision v2.7 : pendant la boucle de correction (section 19), la règle 18.6 s'applique à la place.*
 - **18.2** Avant chaque travail, on synchronise pour être sur que tout les fichiers sont a jour
 - **18.3** Après avoir validé les changements apporté, on synchronise (pour envoyer les changements)
 	- **18.3.a** Si il y as une fusion, on essaye de validé la fusion en gardant la nouvelle version, on vérifie que les modifications entrante et sortante fonctionne ensemble, et on accepte les modifications qui apporte quelque choses (a moins que le push initial était la pour supprimer)
-- **18.4** On push uniquement ce qui a été demander par Samuel, Si on as pas l’accord, on as interdiction de push, même si c’est pour une correction de bug
+- **18.4** On push uniquement ce qui a été demander par Samuel, Si on as pas l’accord, on as interdiction de push, même si c’est pour une correction de bug. *Précision v2.7 : pendant la boucle de correction (section 19), la règle 18.6 s'applique à la place.*
 - **18.5** Interdiction formel de modifier le document des règles ce trouvant dans le git
 	- **18.5.1** Exception : Sauf sous l’accord direct de Samuel
+- **18.6** Pendant la boucle de correction, les pushes partent sans l'autorisation préalable de Samuel. Seuls les **changements de comportement** (contrat, seuil ou plafond, mesure, fonctionnalité) exigent sa validation avant application ; ils lui sont signalés avant le push. (Samuel, 2026-12-09)
+- **18.7** Un push n'est annoncé « parti » que lorsque le commit est confirmé sur GitHub, avec son hash. Avant cette confirmation, on dit « en préparation ». (Samuel, 2026-12-09)
+- **18.8** Les items non reliés peuvent être fusionnés en un seul push pour sauver des cycles ; un item qui dépend d'une preuve en vol reste séparé. Les pièges journal-seulement (aucun comportement changé, lectures indépendantes) se regroupent en un seul push. Les correctifs librairie gardent la règle 1 push = 1 journal, pour l'attribution. (Samuel, 2026-12-08 et 2026-12-09)
+- **18.9** Pendant la boucle, les runs CI sont surveillés aux 3,5 minutes. (Samuel, 2026-12-09)
+
+## 19. Boucle de correction et StressTest
+
+- **19.1** On corrige **dans la librairie**, jamais en supprimant, affaiblissant ou réécrivant un scénario pour le faire passer : le scénario reste comme preuve. Seule exception : la parité native documentée et nommée comme telle (le comportement est celui du contrôle natif, prouvé par les sources ou un témoin natif). (Samuel, 2026-12-07)
+- **19.2** Les tests sont immuables, sauf raison sincère. Un changement de test est sincère quand : le contrat a changé par une décision de Samuel, les assertions d'intention sont préservées, et l'ancien comportement reste testé là où le contrat le maintient. Sans le verdict de Samuel, on ne change pas un test : on passe à un autre item, sauf si l'item en attente crash (il reste prioritaire et la question est reposée). (Samuel, 2026-12-08)
+- **19.3** Un item se ferme seulement par le journal complet : le scénario passe, le filet Dispatcher du scénario est à 0, aucune régression, et les scénarios adjacents du chemin touché sont vérifiés dans le même journal. Un correctif qui touche un chemin partagé exige la re-vérification adverse de ses adjacents avant le push. (Samuel, 2026-12-07 et 2026-12-08)
+- **19.4** On optimise le code avant de changer un test ou un plafond. Un plafond ne se relève que sur preuve (coût dominant mesuré) et avec l'accord de Samuel. (Samuel, 2026-12-09)
+- **19.5** Plafonds Lent **absolus et réalistes** : un dépassement est un Lent peu importe la machine ; une exception ne vient que d'un coût dominant mesuré et nommé. Gel = timeout absolu + fenêtre sans progression bornée. Le facteur machine sert au diagnostic et à l'alerte de régression, jamais au verdict. (Samuel, 2026-12-07)
+- **19.6** Objectivité : les verdicts se rendent sur le contrat et les preuves, jamais sur le compteur ni sur l'objectif du moment. (Samuel, 2026-12-08)
+- **19.7** Aucun mécanisme non prouvé n'est poussé. La preuve vient du journal, des sources du framework, ou d'un piège discriminant posé d'abord. Quand une prémisse est réfutée, on ne re-corrige pas par-dessus : on prouve le nouveau mécanisme. (Samuel, 2026-12-07)
+- **19.8** Les chemins automation/UIA exigent la double preuve : le CI sans auditeurs automation ne prouve pas les chemins UIA réels (la descente UIA pendant le layout n'existe qu'avec des auditeurs enregistrés). Une divergence entre le CI et la machine de Samuel rouvre l'item avec les deux journaux. (2026-12-09)
+- **19.9** Un scénario instable (qui flippe d'un journal à l'autre) ne se ferme qu'avec un mécanisme nommé et des journaux consécutifs concordants. Un flip d'épisode avec des stalls isolés prouvés au niveau bloc suit la règle des 2 journaux : il ne bloque pas si le journal suivant confirme, et on rouvre seulement si les indices se répètent aux mêmes endroits. (Samuel, 2026-12-09)
+- **19.10** Un nouveau test de robustesse vise à **briser** : entrées hostiles, cas limites, combinaisons. Un test qui passe du premier coup est un test faible. (Samuel, 2026-12-08)
+- **19.11** Un seul bug actif à la fois, jusqu'à fermeture prouvée au journal, en ordre de priorité (Crash, puis Gel, puis Anomalie, puis Lent ; les gels des items travaillés comptent classe crash). Les lots par famille sont permis, avec attribution par sous-correctif si le journal refuse. (Samuel, 2026-12-07)
+- **19.12** La préparation d'autres items pendant qu'un journal CI roule est permise et voulue, mais jamais sur un item dont les chemins de code ou le scénario sont touchés par le push en jugement (règle de non-chevauchement). Les pushes restent séquentiels par la porte journal : jamais un push de correction pour un item avant le journal du push en cours de cet item. (Samuel, 2026-12-07 et 2026-12-08)
+- **19.13** Une décision en attente ne bloque jamais la boucle : on passe à la suite et on repose la décision le lendemain. On n'attend que s'il ne reste littéralement que ça à attendre. (Samuel, 2026-12-08)
+
+## 20. Sortie, MesFilms et publication
+
+- **20.1** MesFilms évolue **uniquement via package** (pré-NuGet, puis NuGet) : jamais par référence projet, et aucune nouvelle API de la librairie n'y est branchée avant la génération du package. La vitrine et le StressTest restent en référence projet, pour toujours tester le code courant. MesFilms reste sur son package tant que la librairie n'est pas OK au complet. (Samuel, 2026-12-09 ; précise 11.8 et 17.13)
+- **20.2** La validation de la vitrine par Samuel est une porte obligatoire avant la génération du pré-NuGet. (Samuel, 2026-12-09)
+- **20.3** Porte 100 % : dès un journal à 303/303 (HORM-11 inclus), on le signale à Samuel, le journal du run 100 % lui est envoyé en pièce jointe, et on attend son run local (double preuve) avant la suite. (Samuel, 2026-12-09)
+- **20.4** Porte finale : un run complet non shardé à 303/303 propre, le Ctrl+F5 de Samuel et le designer sans erreur, puis la vitrine validée (20.2), le pré-NuGet, MesFilms mis à jour et testé sur ce package, puis la v1. La fusion vers la branche principale est faite par Samuel. (Samuel, 2026-12-07 et 2026-12-09)
+- **20.5** Après le 303/303 et le run local de Samuel : on ajoute **un** nouveau test de robustesse à la fois (19.10), puis un autre si tout reste OK, jusqu'à ce que Samuel arrête. Jamais avant que tout soit OK. (Samuel, 2026-12-08)
