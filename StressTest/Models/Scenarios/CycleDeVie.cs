@@ -544,59 +544,63 @@ public sealed class VieNavigation50 : ScenarioBase
                     ctx.Journal($"Piège it.2 compactage : total GC {FabriqueStress.Kio(totalAvant)} → {FabriqueStress.Kio(totalApresCompactage)} (croissance post-compactage {FabriqueStress.Kio(totalApresCompactage - base0)}, seuil {FabriqueStress.Kio(FabriqueStress.SeuilFuiteOctets)}) ; fragmenté {FabriqueStress.Kio(infosGc.FragmentedBytes)} → {FabriqueStress.Kio(infosCompactage.FragmentedBytes)} ; engagé {FabriqueStress.Kio(infosGc.TotalCommittedBytes)} → {FabriqueStress.Kio(infosCompactage.TotalCommittedBytes)} ; octets privés {FabriqueStress.Kio(priveAvant)} → {FabriqueStress.Kio(priveApres)}");
                     ctx.Journal($"Piège it.2 générations (après compactage) : {ResumeGenerationsGc(infosCompactage)}");
                 }
-                // Piège it.4 (2026-12-09, journal 119 :
-                // croissance post-compactage 59 057 Kio,
-                // rétention gen2 vivante, 0/1650 ; it.3 a
-                // nommé la famille texte : +22 384 Kio/20
-                // navigations ≈ taux de la boucle principale,
-                // textes constants plats, témoin TextBox
-                // natif plat, thème écarté, SpellCheck
-                // écarté par le code). It.4 nomme le contrôle
-                // texte fautif et tranche parité cadre vs
-                // rétention librairie : variantes par
-                // contrôle (TextBoxCustom, SearchBoxCustom,
-                // RichTextBoxCustom markdown vs plain),
-                // témoin RichTextBox NATIF (manquant à
-                // l'it.3), témoins intercalés entre variantes
-                // (l'ordre a confondu réplique/items au 119),
-                // et répétition de la variante RichTextBox
-                // markdown (plateau vs linéaire : Δ2 ≈ 0 =
-                // cache borné ; Δ2 ≈ Δ1 = rétention
-                // linéaire). Même protocole it.3 : 20
-                // navigations, Δ post-compactage.
-                // Journal-seulement : le verdict (apres/base0)
-                // n'est pas touché, aucune assertion changée.
+                // Piège it.5 (2026-12-09, journal 120 :
+                // RichTextBoxCustom +110-116 Mio/20 navs,
+                // témoin natif contaminé par l'ordre
+                // (-84 810 = libération du pic précédent),
+                // répétition -37 583 = libération
+                // différée). It.5 discrimine la racine :
+                // (1) témoins à base propre (natifs
+                // D'ABORD, puis customs, puis natif
+                // répété) ; (2) sondes WeakReference sur
+                // les parties internes (PART_InnerBox,
+                // PART_PreviewBox, Document) — nomme ce
+                // qui survit quand le contrôle meurt ;
+                // (3) variantes discriminantes :
+                // ShowToolbar=false (barre/combos),
+                // natif x2 (deux éditeurs), natif +
+                // ComboBox polices (FontCache/conteneurs) ;
+                // (4) courbe de libération : mesures
+                // post-compactage à T+0, T+1 s et T+3 s
+                // pompées (libération différée vs
+                // rétention permanente). Journal-seulement :
+                // verdict (apres/base0) intact, aucune
+                // assertion ni seuil touchés.
+                var sondesInternes = new List<(string Nom, List<WeakReference<object>> Refs)>();
+                List<FrameworkElement> FabriquerSonde(
+                    int nav, string nomSonde, Func<int, RichTextBoxCustom> fabriqueCustom)
+                {
+                    var liste = new List<FrameworkElement>();
+                    var refsSonde = new List<WeakReference<object>>();
+                    for (int k = 0; k < 30; k++)
+                    {
+                        RichTextBoxCustom c = fabriqueCustom(k);
+                        liste.Add(c);
+                        // Sondes posées après layout (template
+                        // appliqué) via Loaded one-shot : la
+                        // sonde ne retient rien (WeakReference).
+                        c.Loaded += (_, _) =>
+                        {
+                            if (c.Template?.FindName("PART_InnerBox", c) is FrameworkElement inner)
+                            {
+                                refsSonde.Add(new WeakReference<object>(inner));
+                                if (inner is RichTextBox rtbInner)
+                                    refsSonde.Add(new WeakReference<object>(rtbInner.Document));
+                            }
+                            if (c.Template?.FindName("PART_PreviewBox", c) is FrameworkElement preview)
+                            {
+                                refsSonde.Add(new WeakReference<object>(preview));
+                                if (preview is RichTextBox rtbPreview)
+                                    refsSonde.Add(new WeakReference<object>(rtbPreview.Document));
+                            }
+                        };
+                    }
+                    sondesInternes.Add((nomSonde, refsSonde));
+                    return liste;
+                }
                 var variantesMemoire = new (string Nom, Func<int, List<FrameworkElement>> Fabrique, bool AvecTheme)[]
                 {
-                    ("it4 TextBoxCustom seul", nav =>
-                    {
-                        var liste = new List<FrameworkElement>();
-                        for (int k = 0; k < 30; k++)
-                            liste.Add(new TextBoxCustom { Text = $"Texte {nav}-{k}", Width = 180 });
-                        return liste;
-                    }, true),
-                    ("it4 témoin TextBox natif", nav =>
-                    {
-                        var liste = new List<FrameworkElement>();
-                        for (int k = 0; k < 30; k++)
-                            liste.Add(new TextBox { Text = $"Texte natif {nav}-{k}", Width = 180 });
-                        return liste;
-                    }, true),
-                    ("it4 SearchBoxCustom seul", nav =>
-                    {
-                        var liste = new List<FrameworkElement>();
-                        for (int k = 0; k < 30; k++)
-                            liste.Add(new SearchBoxCustom { Text = $"recherche {nav}-{k}", Width = 190 });
-                        return liste;
-                    }, true),
-                    ("it4 RichTextBoxCustom markdown", nav =>
-                    {
-                        var liste = new List<FrameworkElement>();
-                        for (int k = 0; k < 30; k++)
-                            liste.Add(new RichTextBoxCustom { Width = 250, Height = 72, Text = $"Texte riche {nav}-{k} avec du **gras**." });
-                        return liste;
-                    }, true),
-                    ("it4 témoin RichTextBox natif plain", nav =>
+                    ("it5 témoin RichTextBox natif plain (base propre)", nav =>
                     {
                         var liste = new List<FrameworkElement>();
                         for (int k = 0; k < 30; k++)
@@ -608,18 +612,56 @@ public sealed class VieNavigation50 : ScenarioBase
                         }
                         return liste;
                     }, true),
-                    ("it4 RichTextBoxCustom plain", nav =>
+                    ("it5 témoin RichTextBox natif x2 (deux éditeurs)", nav =>
                     {
                         var liste = new List<FrameworkElement>();
                         for (int k = 0; k < 30; k++)
-                            liste.Add(new RichTextBoxCustom { Width = 250, Height = 72, Text = $"Texte riche {nav}-{k} sans gras." });
+                        {
+                            var panneauDouble = new StackPanel();
+                            for (int e = 0; e < 2; e++)
+                            {
+                                var richeNatif = new RichTextBox { Width = 250, Height = 36 };
+                                richeNatif.Document.Blocks.Clear();
+                                richeNatif.Document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run($"Texte natif double {nav}-{k}-{e}.")));
+                                panneauDouble.Children.Add(richeNatif);
+                            }
+                            liste.Add(panneauDouble);
+                        }
                         return liste;
                     }, true),
-                    ("it4 RichTextBoxCustom markdown (répétition plateau)", nav =>
+                    ("it5 témoin natif + ComboBox polices", nav =>
                     {
                         var liste = new List<FrameworkElement>();
                         for (int k = 0; k < 30; k++)
-                            liste.Add(new RichTextBoxCustom { Width = 250, Height = 72, Text = $"Texte riche bis {nav}-{k} avec du **gras**." });
+                        {
+                            var panneauCombo = new StackPanel();
+                            var richeNatif = new RichTextBox { Width = 250, Height = 48 };
+                            richeNatif.Document.Blocks.Clear();
+                            richeNatif.Document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run($"Texte natif combo {nav}-{k}.")));
+                            panneauCombo.Children.Add(richeNatif);
+                            panneauCombo.Children.Add(new ComboBox
+                            {
+                                Width = 130,
+                                ItemsSource = System.Windows.Media.Fonts.SystemFontFamilies.OrderBy(f => f.Source).ToList(),
+                            });
+                            liste.Add(panneauCombo);
+                        }
+                        return liste;
+                    }, true),
+                    ("it5 RichTextBoxCustom plain (sondes internes)", nav =>
+                        FabriquerSonde(nav, "custom plain", k => new RichTextBoxCustom { Width = 250, Height = 72, Text = $"Texte riche {nav}-{k} sans gras." }), true),
+                    ("it5 RichTextBoxCustom plain ShowToolbar=false", nav =>
+                        FabriquerSonde(nav, "custom sans barre", k => new RichTextBoxCustom { Width = 250, Height = 72, ShowToolbar = false, Text = $"Texte riche {nav}-{k} sans gras." }), true),
+                    ("it5 témoin RichTextBox natif plain (répétition)", nav =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++)
+                        {
+                            var richeNatif = new RichTextBox { Width = 250, Height = 72 };
+                            richeNatif.Document.Blocks.Clear();
+                            richeNatif.Document.Blocks.Add(new System.Windows.Documents.Paragraph(new System.Windows.Documents.Run($"Texte natif bis {nav}-{k} sans gras.")));
+                            liste.Add(richeNatif);
+                        }
                         return liste;
                     }, true),
                 };
@@ -634,10 +676,19 @@ public sealed class VieNavigation50 : ScenarioBase
                         string? themeNav = avecTheme && nav % 5 == 4 ? themesIt3[(nav / 5) % themesIt3.Length] : null;
                         await NaviguerVarianteAsync(ctx, refsVariante, () => fabriqueNav(navCapture), themeNav);
                     }
-                    await ctx.AttendreAsync(300);
-                    long apresVariante = MemoirePostCompactageIt3();
+                    long apresT0 = MemoirePostCompactageIt3();
+                    await ctx.AttendreAsync(1000);
+                    long apresT1 = MemoirePostCompactageIt3();
+                    await ctx.AttendreAsync(2000);
+                    long apresT3 = MemoirePostCompactageIt3();
                     var infosVariante = GC.GetGCMemoryInfo();
-                    ctx.Journal($"Piège it.4 [{nomVariante}] : 20 navigations, Δ post-compactage {FabriqueStress.Kio(apresVariante - baseVariante)}, fragmenté {FabriqueStress.Kio(infosVariante.FragmentedBytes)}, vivantes {FabriqueStress.CompterVivantes(refsVariante)}/{refsVariante.Count}");
+                    ctx.Journal($"Piège it.5 [{nomVariante}] : 20 navigations, Δ T+0 {FabriqueStress.Kio(apresT0 - baseVariante)}, Δ T+1s {FabriqueStress.Kio(apresT1 - baseVariante)}, Δ T+3s {FabriqueStress.Kio(apresT3 - baseVariante)}, fragmenté {FabriqueStress.Kio(infosVariante.FragmentedBytes)}, vivantes {FabriqueStress.CompterVivantes(refsVariante)}/{refsVariante.Count}");
+                    foreach (var (nomSonde, refsSonde) in sondesInternes)
+                    {
+                        int vivantesSonde = refsSonde.Count(r => r.TryGetTarget(out _));
+                        ctx.Journal($"Piège it.5 sondes [{nomSonde}] : parties internes vivantes {vivantesSonde}/{refsSonde.Count}");
+                    }
+                    sondesInternes.Clear();
                 }
             }
             ctx.Verifier(vivantes == 0 || pariteProuvee,
