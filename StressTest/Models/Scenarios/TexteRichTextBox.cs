@@ -1293,6 +1293,175 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             SelectDiag(2500);
             BoucleDiag3("E3 FindNext haut focus pompe", _ => rtb.FindNext());
 
+            // Piège TXT-05 it.4 (journal 113 : le correctif
+            // ee05a8e est REFUSÉ — rafale 21 847 ms, E3 lent
+            // avec offset qui suit les occurrences, D1 brut
+            // lent à offset 327,9). Attribution par le code :
+            // (a) UpdateLayout par appel RÉFUTÉ (retour
+            // anticipé si rect dans le viewport ; 11 layouts
+            // pour 5 000 appels) ; (b) défilement par appel
+            // RÉFUTÉ tel quel, raffiné : l'établissement
+            // synchrone fait passer la rafale du régime « vue
+            // invalide, worker caret différé » (112 : rapide)
+            // au régime « vue valide, worker caret synchrone »
+            // où chaque requête géométrie coûte ~4,4 ms ;
+            // (c) valeur d'offset RÉFUTÉE (mêmes positions
+            // rapides à 391,8 et 744,4, lentes à 327,9) — le
+            // discriminant est l'historique : pompe complète
+            // (Render/Loaded/Background) contre UpdateLayout
+            // seul. Le sous-maillon natif exact (requête
+            // géométrie PTS/TSF) n'est pas départageable
+            // depuis les sources managées. Boucles F
+            // journal-seulement, assertions inchangées,
+            // librairie intacte :
+            // F1 FindNext après pompe (haut) : rapide =
+            //    l'état post-pompe survit au suivi d'offset
+            //    librairie, le coupable est l'état initial
+            //    UpdateLayout-seul de la rafale 113 ; lent =
+            //    le suivi d'offset + UpdateLayout détruit
+            //    l'état rapide en cours de boucle.
+            // F2 FindNext après balayage sans pompe (Focus,
+            //    ScrollToEnd + UpdateLayout, ScrollToHome +
+            //    UpdateLayout) : rapide = un établissement
+            //    synchrone par balayage du viewport peut
+            //    remplacer la pompe dans la librairie.
+            // F3/F3b Select brut positions hautes à offset
+            //    327,9, pompe contre UpdateLayout seul :
+            //    tranche (c) — offset contre historique.
+            // F7 Select brut haut offset 0 pompe + focus :
+            //    rapide = l'état pompe est rapide quelle que
+            //    soit la position ; lent = la position par
+            //    rapport au viewport compte même après pompe.
+            // F5/F5b GetCharacterRect brut (aucun Select),
+            //    pompe contre UpdateLayout seul : isole le
+            //    coût de la requête géométrie seule.
+            // F4/F4b Select brut haut vue invalide (Text
+            //    reposé, aucune pompe), sans focus puis avec
+            //    focus : F4b rapide = le régime « focus +
+            //    vue invalide » (rafale 112) est rapide même
+            //    en session lente, un correctif librairie
+            //    « Focus avant Select, aucune validation
+            //    synchrone de la vue en rafale » devient
+            //    prouvable ; F4b lent = le coût survit au
+            //    worker différé, seul un établissement
+            //    complet (F1/F2) peut corriger.
+            // Par bloc : ms, max par appel, appels > 1 ms,
+            // layouts pendant la boucle, offset, focus,
+            // sonde vue valide (GetCharacterRect lève si la
+            // vue est invalide).
+            bool VueValideDiag()
+            {
+                try
+                {
+                    Rect rectSonde = boitePiege.Selection.Start.GetCharacterRect(LogicalDirection.Forward);
+                    return !rectSonde.IsEmpty;
+                }
+                catch { return false; }
+            }
+            long layoutsDiag4 = 0;
+            EventHandler compteurDiag4 = (_, _) => layoutsDiag4++;
+            void BoucleDiag4(string nom, Action<int> pas)
+            {
+                layoutsDiag4 = 0;
+                rtb.LayoutUpdated += compteurDiag4;
+                boitePiege.LayoutUpdated += compteurDiag4;
+                ctx.Journal($"PIEGE4-TXT05 {nom} départ : offset={scrollPiege?.VerticalOffset:0.#}, focusBoite={boitePiege.IsKeyboardFocusWithin}, focusClavier={boitePiege.IsKeyboardFocused}, vueValide={VueValideDiag()}");
+                var chronoDiag4 = System.Diagnostics.Stopwatch.StartNew();
+                long precedentDiag4 = 0;
+                long maxAppelUs4 = 0;
+                int appelsLents4 = 0;
+                for (int i = 0; i < 2500; i++)
+                {
+                    long t04 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    pas(i);
+                    long dtUs4 = (System.Diagnostics.Stopwatch.GetTimestamp() - t04) * 1000000
+                        / System.Diagnostics.Stopwatch.Frequency;
+                    if (dtUs4 > maxAppelUs4) maxAppelUs4 = dtUs4;
+                    if (dtUs4 > 1000) appelsLents4++;
+                    if ((i + 1) % 500 == 0)
+                    {
+                        long maintenantDiag4 = chronoDiag4.ElapsedMilliseconds;
+                        ctx.Journal($"PIEGE4-TXT05 {nom} bloc {(i + 1) / 500} : {maintenantDiag4 - precedentDiag4} ms, maxAppel={maxAppelUs4} us, appels>1ms={appelsLents4}, layouts={layoutsDiag4}, offset={scrollPiege?.VerticalOffset:0.#}, focusBoite={boitePiege.IsKeyboardFocusWithin}, vueValide={VueValideDiag()}, caret={PositionCaretDiag()}");
+                        precedentDiag4 = maintenantDiag4;
+                        maxAppelUs4 = 0;
+                        appelsLents4 = 0;
+                    }
+                }
+                rtb.LayoutUpdated -= compteurDiag4;
+                boitePiege.LayoutUpdated -= compteurDiag4;
+            }
+            Action<int> PasRectDiag(int indexDepart)
+            {
+                TextPointer pointeurRect = PointeurDiag(indexDepart);
+                return iRect =>
+                {
+                    try { _ = pointeurRect.GetCharacterRect(LogicalDirection.Forward); }
+                    catch { /* vue invalide : compté par la sonde, jamais un crash du piège */ }
+                    TextPointer? suivantRect = pointeurRect.GetPositionAtOffset(1);
+                    if (suivantRect == null)
+                    {
+                        pointeurRect = PointeurDiag(indexDepart);
+                    }
+                    else pointeurRect = suivantRect;
+                };
+            }
+
+            boitePiege.ScrollToHome();
+            await ctx.PomperAsync();
+            boitePiege.Focus();
+            await ctx.PomperAsync();
+            SelectDiag(0);
+            BoucleDiag4("F1 FindNext pompe haut", _ => rtb.FindNext());
+
+            boitePiege.Focus();
+            boitePiege.ScrollToEnd();
+            boitePiege.UpdateLayout();
+            boitePiege.ScrollToHome();
+            boitePiege.UpdateLayout();
+            SelectDiag(0);
+            BoucleDiag4("F2 FindNext balayage sans pompe", _ => rtb.FindNext());
+
+            SelectDiag(2500);
+            scrollPiege?.ScrollToVerticalOffset(327.9);
+            boitePiege.Focus();
+            await ctx.PomperAsync();
+            BoucleDiag4("F3 Select brut offset327 pompe", PasSelectDiag(2500));
+
+            boitePiege.ScrollToEnd();
+            await ctx.PomperAsync();
+            SelectDiag(2500);
+            scrollPiege?.ScrollToVerticalOffset(327.9);
+            boitePiege.Focus();
+            boitePiege.UpdateLayout();
+            SelectDiag(2500);
+            BoucleDiag4("F3b Select brut offset327 UpdateLayout", PasSelectDiag(2500));
+
+            boitePiege.ScrollToHome();
+            await ctx.PomperAsync();
+            boitePiege.Focus();
+            await ctx.PomperAsync();
+            SelectDiag(2500);
+            BoucleDiag4("F7 Select brut haut offset0 pompe focus", PasSelectDiag(2500));
+
+            boitePiege.Focus();
+            await ctx.PomperAsync();
+            SelectDiag(0);
+            BoucleDiag4("F5 GetCharacterRect brut pompe", PasRectDiag(0));
+
+            scrollPiege?.ScrollToVerticalOffset(327.9);
+            boitePiege.UpdateLayout();
+            BoucleDiag4("F5b GetCharacterRect brut UpdateLayout", PasRectDiag(0));
+
+            rtb.Text = new string('a', 5000);
+            rtb.SearchText = "a";
+            Keyboard.ClearFocus();
+            SelectDiag(2500);
+            BoucleDiag4("F4 Select brut haut vue invalide sans focus", PasSelectDiag(2500));
+
+            boitePiege.Focus();
+            SelectDiag(2500);
+            BoucleDiag4("F4b Select brut haut vue invalide focus", PasSelectDiag(2500));
+
             Keyboard.ClearFocus();
         }
 
