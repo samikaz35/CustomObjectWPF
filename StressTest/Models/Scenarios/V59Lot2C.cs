@@ -181,9 +181,12 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         "(garde de dimensions). Une petite icône monochrome se teinte comme avant " +
         "(pixels vérifiés, alpha gardé), la deuxième teinte de même couleur vient du " +
         "cache (même instance). Frontière : 2000x2000 teinté, 2001x2000 non teinté. " +
-        "Décision 20 (une passe) : différentiel contre l'ancien enchaînement " +
-        "(conversion + byte[] + recopie) sur Bgra32, Rgb24, Pbgra32, alpha partiel, " +
-        "tout transparent, 1x1 et DPI 192, et allocations d'une teinte 256x256 non " +
+        "Porte monochrome RA5.8 (verdict Samuel 2026-12-08) : une icône en " +
+        "couleurs n'est jamais teintée (telle quelle, preuve de la porte) ; " +
+        "le différentiel une-passe contre l'ancien enchaînement (conversion + " +
+        "byte[] + recopie) reste prouvé pixel-exact sur les fixtures " +
+        "monochromes (Bgra32, Rgb24, Pbgra32, alpha partiel, tout " +
+        "transparent, 1x1, DPI 192). Allocations d'une teinte 256x256 non " +
         "cachée journalisées et bornées (< 2x le tampon final).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
@@ -351,17 +354,34 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         // jamais appelé (instance non rendue) ; petit X teinté.
         var tbFaux = new TextBoxCustom { Width = 220, Text = "abc", ClearIcon = faux, ClearIconColor = Brushes.Red };
         tbFaux.ApplyTemplate();
-        // Piège SEC-19 géant (lot pièges regroupé, journal-
-        // seulement, assertions inchangées) : nomme l'état du
-        // véhicule hors arbre AVANT les re-poses de couleur —
-        // Template null (template non expansé hors arbre) vs
-        // pose perdue malgré un template expansé. Le correctif
-        // option 1 dépend de cette lecture.
-        ctx.Journal($"PIEGE-SEC19 TextBox apres ApplyTemplate : Template={(tbFaux.Template == null ? "null" : "expanse")}, PART_ClearImage={(ValAide.Partie<Image>(tbFaux, "PART_ClearImage") == null ? "absente" : "presente")}, ClearIcon==faux={ReferenceEquals(tbFaux.ClearIcon, faux)}, CopyPixels={faux.AppelsCopyPixels}");
+        // Véhicule hors arbre (verdict Samuel 2026-12-08, option 1) :
+        // même patron que le scénario TagBox détaché (V59Lot3B) — si le
+        // template n'est pas expansé hors arbre, poser le style de thème
+        // explicitement pour exercer OnApplyTemplate + callbacks.
+        // Lecture du piège 102 : « Template=null, PART_ClearImage=
+        // absente, ClearIcon==faux=True, CopyPixels=0 » — la valeur
+        // arrive, le template ne s'expanse pas hors arbre (style
+        // implicite DefaultStyleKey non résolu sans arbre ; le
+        // témoin Bouton, expansé, prouve que l'expansion marche
+        // quand le style est résolu). OnApplyTemplate pose la
+        // Source (RefreshClearIcon) : sans expansion, _clearImage
+        // reste null et la pose n'a jamais lieu. Le patron
+        // ci-dessus force l'expansion avant la lecture.
+        if (tbFaux.Template == null)
+        {
+            tbFaux.Style = tbFaux.TryFindResource(typeof(TextBoxCustom)) as Style;
+            tbFaux.ApplyTemplate();
+        }
+        // Lecture du piège 102 intégrée : Template=null nommé
+        // hors arbre (style implicite DefaultStyleKey non résolu
+        // sans arbre) — le patron ci-dessus expanse le template ;
+        // cette ligne le prouve au journal et nomme la partie.
+        ctx.Journal($"SEC19 TextBox apres expansion : Template={(tbFaux.Template == null ? "null" : "expanse")}, PART_ClearImage={(ValAide.Partie<Image>(tbFaux, "PART_ClearImage") == null ? "absente" : "presente")}, CopyPixels={faux.AppelsCopyPixels}");
+        Exiger(ValAide.Partie<Image>(tbFaux, "PART_ClearImage") != null,
+            "TextBox X géant : PART_ClearImage absente après expansion du template (véhicule hors arbre)");
         tbFaux.ClearIconColor = Brushes.Blue;
         tbFaux.ClearIconColor = Brushes.Red;
         Image? imgXFaux = ValAide.Partie<Image>(tbFaux, "PART_ClearImage");
-        ctx.Journal($"PIEGE-SEC19 TextBox apres re-poses couleur : Template={(tbFaux.Template == null ? "null" : "expanse")}, PART_ClearImage={(imgXFaux == null ? "absente" : "presente")}, Source={(imgXFaux == null ? "n/a" : ReferenceEquals(imgXFaux.Source, faux) ? "faux tel quel" : imgXFaux.Source == null ? "null" : "autre/teinte")}, CopyPixels={faux.AppelsCopyPixels}");
         Exiger(imgXFaux != null && ReferenceEquals(imgXFaux.Source, faux),
             "TextBox X géant : source teintée ou absente, attendu le faux bitmap tel quel");
         Exiger(faux.AppelsCopyPixels == 0,
@@ -379,12 +399,21 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         // CopyPixels jamais appelé (instance non rendue).
         var revealFaux = new PasswordRevealCustom { Width = 220, Password = "secret", HideImage = faux, EyeColor = Brushes.Blue };
         revealFaux.ApplyTemplate();
-        ctx.Journal($"PIEGE-SEC19 PasswordReveal apres ApplyTemplate : Template={(revealFaux.Template == null ? "null" : "expanse")}, images={ValAide.TrouverTous<Image>(revealFaux).Count()}, HideImage==faux={ReferenceEquals(revealFaux.HideImage, faux)}, CopyPixels={faux.AppelsCopyPixels}");
+        // Même véhicule hors arbre que le TextBox ci-dessus (patron
+        // TagBox détaché) — piège 102 : « Template=null, images=0,
+        // HideImage==faux=True » ; RefreshEyeImage (OnApplyTemplate)
+        // pose la Source, sans expansion _eyeImage reste null.
+        if (revealFaux.Template == null)
+        {
+            revealFaux.Style = revealFaux.TryFindResource(typeof(PasswordRevealCustom)) as Style;
+            revealFaux.ApplyTemplate();
+        }
+        ctx.Journal($"SEC19 PasswordReveal apres expansion : Template={(revealFaux.Template == null ? "null" : "expanse")}, images={ValAide.TrouverTous<Image>(revealFaux).Count()}, CopyPixels={faux.AppelsCopyPixels}");
+        Exiger(ValAide.TrouverTous<Image>(revealFaux).Any(),
+            "PasswordReveal œil géant : aucune image après expansion du template (véhicule hors arbre)");
         revealFaux.EyeColor = Brushes.Red;
         revealFaux.EyeColor = Brushes.Blue;
         bool oeilTelQuel = ValAide.TrouverTous<Image>(revealFaux).Any(i => ReferenceEquals(i.Source, faux));
-        ctx.Journal($"PIEGE-SEC19 PasswordReveal apres re-poses couleur : Template={(revealFaux.Template == null ? "null" : "expanse")}, images={ValAide.TrouverTous<Image>(revealFaux).Count()}, oeilTelQuel={oeilTelQuel}, CopyPixels={faux.AppelsCopyPixels}");
-        ctx.Journal($"PIEGE-SEC19 Bouton (temoin vert) : Template={(boutonFaux.Template == null ? "null" : "expanse")}, image={(imgBoutonFaux == null ? "absente" : "presente")}");
         Exiger(oeilTelQuel, "PasswordReveal œil géant : aucune image ne montre le faux bitmap tel quel");
         Exiger(faux.AppelsCopyPixels == 0,
             $"PasswordReveal œil géant : CopyPixels appelé {faux.AppelsCopyPixels} fois, attendu 0 (garde de dimensions avant lecture)");
@@ -398,43 +427,77 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
         Exiger(oeilTeinte, "PasswordReveal œil petit : teinte bleue introuvable (pixels [255,0,0,255, 10,20,30,0])");
         ctx.Journal("TextBox et PasswordReveal : géant non teinté, petit teinté comme avant");
 
-        // Décision 20 — différentiel formats réels via le X du
-        // TextBox (teinte sans porte monochrome) : le résultat
-        // une-passe doit égaler l'oracle ancien pipeline, DPI
-        // et dimensions compris.
-        (string Nom, BitmapSource Source)[] fixtures =
+        // Porte monochrome RA5.8 (verdict Samuel 2026-12-08 :
+        // « les règles ont changé, change-le pour qu'il marche
+        // aux règles ») — différentiel formats réels via le X du
+        // TextBox. Fixture monochrome (tous les pixels alpha > 0
+        // de même RVB) : le résultat une-passe doit égaler
+        // l'oracle ancien pipeline, DPI et dimensions compris.
+        // Fixture non monochrome : la porte rend la source telle
+        // quelle — c'est la preuve de la porte (une icône en
+        // couleurs n'est jamais aplatie en silhouette).
+        (string Nom, BitmapSource Source, bool Monochrome)[] fixtures =
         {
             ("Bgra32 alpha partiel 4x2", Fixture(4, 2, 96, PixelFormats.Bgra32, new byte[]
             {
                 0, 0, 0, 255, 10, 20, 30, 128, 200, 100, 50, 1, 9, 9, 9, 0,
                 255, 255, 255, 254, 1, 2, 3, 64, 0, 0, 255, 255, 40, 40, 40, 0,
-            })),
+            }), false),
             ("Rgb24 3x2", Fixture(3, 2, 96, PixelFormats.Rgb24, new byte[]
             {
                 255, 0, 0, 0, 255, 0, 0, 0, 255,
                 10, 20, 30, 200, 150, 100, 0, 0, 0,
-            })),
+            }), false),
             ("Pbgra32 alpha partiel 3x2", Fixture(3, 2, 96, PixelFormats.Pbgra32, new byte[]
             {
                 0, 0, 128, 128, 64, 64, 64, 128, 255, 255, 255, 255,
                 10, 20, 30, 0, 1, 1, 1, 64, 0, 0, 0, 255,
-            })),
+            }), false),
+            // Monochromes alpha partiel : gardent la couverture
+            // alpha partiel des deux formats sur le chemin teinté
+            // (les fixtures alpha partiel historiques sont en
+            // couleurs, donc côté porte). Pbgra32 : gris 135
+            // prémultiplié exact (135 = 45x255/85 = 27x255/51 =
+            // 9x255/17) — la déprémultiplication rend 135 sans
+            // arrondi, le scan monochrome voit un seul RVB.
+            ("Bgra32 monochrome alpha partiel 3x2", Fixture(3, 2, 96, PixelFormats.Bgra32, new byte[]
+            {
+                30, 60, 90, 255, 30, 60, 90, 128, 30, 60, 90, 1,
+                30, 60, 90, 64, 30, 60, 90, 254, 200, 100, 50, 0,
+            }), true),
+            ("Pbgra32 monochrome alpha partiel 3x2", Fixture(3, 2, 96, PixelFormats.Pbgra32, new byte[]
+            {
+                135, 135, 135, 255, 45, 45, 45, 85, 27, 27, 27, 51,
+                9, 9, 9, 17, 135, 135, 135, 255, 0, 0, 0, 0,
+            }), true),
+            ("Rgb24 monochrome 3x1", Fixture(3, 1, 96, PixelFormats.Rgb24, new byte[]
+            {
+                40, 40, 40, 40, 40, 40, 40, 40, 40,
+            }), true),
             ("Tout transparent 2x2", Fixture(2, 2, 96, PixelFormats.Bgra32, new byte[]
             {
                 10, 20, 30, 0, 200, 100, 50, 0, 1, 2, 3, 0, 255, 255, 255, 0,
-            })),
-            ("1x1 opaque", Fixture(1, 1, 96, PixelFormats.Bgra32, new byte[] { 5, 6, 7, 255 })),
-            ("1x1 transparent", Fixture(1, 1, 96, PixelFormats.Bgra32, new byte[] { 5, 6, 7, 0 })),
+            }), true),
+            ("1x1 opaque", Fixture(1, 1, 96, PixelFormats.Bgra32, new byte[] { 5, 6, 7, 255 }), true),
+            ("1x1 transparent", Fixture(1, 1, 96, PixelFormats.Bgra32, new byte[] { 5, 6, 7, 0 }), true),
             ("Bgra32 DPI 192 2x1", Fixture(2, 1, 192, PixelFormats.Bgra32, new byte[]
             {
                 0, 0, 0, 255, 10, 20, 30, 0,
-            })),
+            }), true),
         };
-        foreach ((string nom, BitmapSource sourceFixture) in fixtures)
+        foreach ((string nom, BitmapSource sourceFixture, bool monochrome) in fixtures)
         {
             tb.ClearIcon = sourceFixture;
             await ctx.PomperAsync();
-            if (imgX?.Source is BitmapSource obtenu && !ReferenceEquals(obtenu, sourceFixture))
+            if (!monochrome)
+            {
+                // Porte RA5.8 : la source ressort telle quelle,
+                // même instance — la preuve que l'icône en
+                // couleurs n'a pas été aplatie en silhouette.
+                Exiger(imgX?.Source is BitmapSource porte && ReferenceEquals(porte, sourceFixture),
+                    $"Différentiel {nom} : source teintée ou absente, attendu telle quelle (porte monochrome RA5.8)");
+            }
+            else if (imgX?.Source is BitmapSource obtenu && !ReferenceEquals(obtenu, sourceFixture))
             {
                 byte[] attendu = AncienneTeinteAttendue(sourceFixture, Colors.Red);
                 byte[] pixelsObtenus = LirePixels(obtenu);
@@ -455,7 +518,7 @@ public sealed class Sec19TeinteImageGeante : ScenarioBase
                 Exiger(false, $"Différentiel {nom} : source non teintée ou absente, attendu un bitmap teinté");
             }
         }
-        ctx.Journal("Différentiel une passe : 7 fixtures égales à l'ancien pipeline (pixels, format, DPI)");
+        ctx.Journal("Différentiel : 7 fixtures monochromes égales à l'ancien pipeline (pixels, format, DPI), 3 fixtures en couleurs telles quelles (porte RA5.8)");
 
         // Décision 20 — allocations d'une teinte 256x256 non
         // cachée (source fraîche à chaque pose, cache par
