@@ -4264,6 +4264,23 @@ public class RichTextBoxCustom : Control
     // seulement, à retirer à la fermeture de MAX-04.
     internal static string PiegeMax04EtatPose = "";
 
+    // Piège MAX-04 it.5 (journal seul) : entrées de
+    // l'estimation « tient sans défilement » consignées à
+    // chaque appel — viewport lu, taille réelle disposée
+    // de la boîte, hauteur utile retenue, hauteur estimée
+    // et blocs comptés. Le journal 97 a prouvé tient=True
+    // sans nommer ces entrées ; le journal 98 les nomme.
+    private static double PiegeMax04ViewportLargeur;
+    private static double PiegeMax04ViewportHauteur;
+    private static double PiegeMax04BoiteLargeur;
+    private static double PiegeMax04BoiteHauteur;
+    private static double PiegeMax04HauteurUtile;
+    private static double PiegeMax04HauteurEstimee;
+    private static int PiegeMax04BlocsComptes;
+
+    private static string PiegeMax04Nombre(double valeur)
+        => valeur.ToString("0.0", CultureInfo.InvariantCulture);
+
     private static void PiegeMax04Noter(Controls.RichTextBox boite, string etape)
     {
         var source = DependencyPropertyHelper.GetValueSource(boite,
@@ -4355,6 +4372,10 @@ public class RichTextBoxCustom : Control
         // pire que sans le mécanisme.
         bool tientSansDefilement = DocumentTientSansDefilement(boite, scroll, documentEntrant, texteEntrant);
         PiegeMax04EtatPose += $" [tient={tientSansDefilement}]";
+        PiegeMax04EtatPose += $" [vp={PiegeMax04Nombre(PiegeMax04ViewportLargeur)}x{PiegeMax04Nombre(PiegeMax04ViewportHauteur)}" +
+            $" reel={PiegeMax04Nombre(PiegeMax04BoiteLargeur)}x{PiegeMax04Nombre(PiegeMax04BoiteHauteur)}" +
+            $" hUtile={PiegeMax04Nombre(PiegeMax04HauteurUtile)} hEst={PiegeMax04Nombre(PiegeMax04HauteurEstimee)}" +
+            $" blocs={PiegeMax04BlocsComptes}]";
         if (tientSansDefilement) return;
         // Restauration non aveugle, sans le piège ReadLocalValue
         // (MAX-04, run 0f2d321) : l'ancienne garde lisait
@@ -4578,16 +4599,65 @@ public class RichTextBoxCustom : Control
     private bool DocumentTientSansDefilement(Controls.RichTextBox boite, ScrollViewer? scroll,
         FlowDocument? documentEntrant, string? texteEntrant)
     {
-        if (scroll == null || scroll.ViewportHeight <= 0 || scroll.ViewportWidth <= 0) return false;
+        // Compteurs du piège it.5 (journal seul) : entrées
+        // de l'estimation, consignées avant toute garde.
+        PiegeMax04ViewportLargeur = scroll?.ViewportWidth ?? -1;
+        PiegeMax04ViewportHauteur = scroll?.ViewportHeight ?? -1;
+        PiegeMax04BoiteLargeur = boite.ActualWidth;
+        PiegeMax04BoiteHauteur = boite.ActualHeight;
+        PiegeMax04HauteurUtile = -1;
+        PiegeMax04HauteurEstimee = -1;
+        PiegeMax04BlocsComptes = -1;
+        if (scroll == null) return false;
+        // MAX-04 it.5 (journal 97) : tient=True pour
+        // docGros (3 000 paragraphes, boîte 520x320) —
+        // arithmétiquement impossible avec un viewport
+        // réel (~253 px : l'estimation vaut au moins
+        // 3 000 x 16,8 = 50 400 px, police >= 12 par
+        // PoliceSure, au moins une ligne par paragraphe) ;
+        // le ViewportHeight lu valait donc >= 50 410, ou
+        // NaN (toute comparaison contre NaN est fausse :
+        // « hauteur > hauteurUtile » ne part jamais et
+        // l'estimation rend « tient »). Sources WPF :
+        // ScrollViewer.ViewportHeight n'est posé que dans
+        // OnLayoutUpdated, depuis ScrollInfo.ViewportHeight
+        // (ScrollViewer.cs) ; ScrollInfo est le
+        // FlowDocumentView (CanContentScroll posé par
+        // TextBoxBase, HookupScrollingComponents de
+        // ScrollContentPresenter), dont le viewport est sa
+        // taille d'arrangement (FlowDocumentView.
+        // ArrangeOverride) — aucune chaîne d'arrangement
+        // ne produit un viewport plus grand que la boîte
+        // disposée, mais le journal prouve qu'une valeur
+        // incohérente avec la boîte a été lue. La garde ne
+        // fait donc plus confiance au viewport seul :
+        // viewport fini exigé, hauteur utile bornée par la
+        // hauteur réelle disposée de la boîte
+        // (ActualHeight — le viewport vit dedans, il ne
+        // peut pas légitimement la dépasser), largeur
+        // bornée de même. Viewport non fini ou boîte non
+        // disposée (ActualHeight = 0, premier affichage)
+        // -> transitoire posé, sens borné documenté
+        // ci-dessus. Le cas légitime survit : un viewport
+        // géant réel a un ActualHeight géant.
+        if (!double.IsFinite(scroll.ViewportHeight) || !double.IsFinite(scroll.ViewportWidth)) return false;
+        if (scroll.ViewportHeight <= 0 || scroll.ViewportWidth <= 0) return false;
+        if (boite.ActualHeight <= 0 || boite.ActualWidth <= 0) return false;
         FlowDocument? doc = documentEntrant ?? boite.Document;
         Thickness padding = doc?.PagePadding ?? new Thickness(5);
-        double hauteurUtile = scroll.ViewportHeight - padding.Top - padding.Bottom;
-        if (hauteurUtile <= 0) return false;
+        double hauteurUtile = Math.Min(scroll.ViewportHeight, boite.ActualHeight) - padding.Top - padding.Bottom;
+        double largeurUtile = Math.Min(scroll.ViewportWidth, boite.ActualWidth);
+        PiegeMax04HauteurUtile = hauteurUtile;
+        if (hauteurUtile <= 0 || largeurUtile <= 0) return false;
         if (texteEntrant != null)
-            return EstimerTexteTient(texteEntrant, boite.FontSize, scroll.ViewportWidth, hauteurUtile);
+            return EstimerTexteTient(texteEntrant, boite.FontSize, largeurUtile, hauteurUtile);
         if (doc == null) return false;
         double hauteur = 0;
-        return EstimerHauteurBlocs(doc.Blocks, ref hauteur, scroll.ViewportWidth, hauteurUtile);
+        int blocs = 0;
+        bool tient = EstimerHauteurBlocs(doc.Blocks, ref hauteur, largeurUtile, hauteurUtile, ref blocs);
+        PiegeMax04HauteurEstimee = hauteur;
+        PiegeMax04BlocsComptes = blocs;
+        return tient;
     }
 
     private static bool EstimerTexteTient(string texte, double police, double largeur, double hauteurUtile)
@@ -4603,6 +4673,8 @@ public class RichTextBoxCustom : Control
             {
                 lignes += Math.Max(1, (long)Math.Ceiling(longueurSegment / caracteresParLigne));
                 longueurSegment = 0;
+                PiegeMax04HauteurEstimee = lignes * hauteurLigne;
+                PiegeMax04BlocsComptes = (int)Math.Min(lignes, int.MaxValue);
                 if (lignes * hauteurLigne > hauteurUtile) return false;
             }
             else longueurSegment++;
@@ -4610,10 +4682,11 @@ public class RichTextBoxCustom : Control
         return lignes * hauteurLigne <= hauteurUtile;
     }
 
-    private static bool EstimerHauteurBlocs(BlockCollection blocs, ref double hauteur, double largeur, double hauteurUtile)
+    private static bool EstimerHauteurBlocs(BlockCollection blocs, ref double hauteur, double largeur, double hauteurUtile, ref int blocsComptes)
     {
         foreach (Block bloc in blocs)
         {
+            blocsComptes++;
             hauteur += MargeSure(bloc.Margin.Top) + MargeSure(bloc.Margin.Bottom);
             switch (bloc)
             {
@@ -4624,11 +4697,11 @@ public class RichTextBoxCustom : Control
                     foreach (ListItem item in liste.ListItems)
                     {
                         hauteur += MargeSure(item.Padding.Top) + MargeSure(item.Padding.Bottom);
-                        if (!EstimerHauteurBlocs(item.Blocks, ref hauteur, largeur, hauteurUtile)) return false;
+                        if (!EstimerHauteurBlocs(item.Blocks, ref hauteur, largeur, hauteurUtile, ref blocsComptes)) return false;
                     }
                     break;
                 case Section section:
-                    if (!EstimerHauteurBlocs(section.Blocks, ref hauteur, largeur, hauteurUtile)) return false;
+                    if (!EstimerHauteurBlocs(section.Blocks, ref hauteur, largeur, hauteurUtile, ref blocsComptes)) return false;
                     break;
                 default:
                     // Table, BlockUIContainer et tout bloc
