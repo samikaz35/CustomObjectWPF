@@ -243,7 +243,32 @@ public sealed class ContexteScenario
     /// </summary>
     public async Task CompteursFamille50000Async(IReadOnlyList<string> source, string etiquette)
     {
+        // Filet instrument (journal 132) : les compteurs
+        // sont journal-seul et ne doivent jamais pouvoir
+        // transformer un verdict de scénario en Crash.
+        // Au 132, GetChildren() du peer natif a retourné
+        // null (ComboBox natif fermé, aucun enfant
+        // exposé) et .Count a levé une NRE aux 4
+        // scénarios du piège. Toute exception de
+        // l'instrument est journalisée ici, le temps
+        // reste exclu, le verdict du scénario est
+        // inchangé. L'annulation du runner, elle,
+        // remonte toujours.
         var chronoTotal = Stopwatch.StartNew();
+        try
+        {
+            await CompteursFamille50000InterneAsync(source, etiquette, chronoTotal);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            Journal($"F50000 compteurs ({etiquette}) interrompus par l'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+            ExclureTempsJournalSeul(chronoTotal.ElapsedMilliseconds, $"compteurs famille 50000 ({etiquette}, interrompus)");
+        }
+    }
+
+    private async Task CompteursFamille50000InterneAsync(IReadOnlyList<string> source, string etiquette, Stopwatch chronoTotal)
+    {
         int n = source.Count;
         bool auditeurStructure = AutomationPeer.ListenerExists(AutomationEvents.StructureChanged);
         bool auditeurPropriete = AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged);
@@ -264,7 +289,12 @@ public sealed class ContexteScenario
                 var swNatif = Stopwatch.StartNew();
                 var enfantsNatif = peerNatif.GetChildren();
                 swNatif.Stop();
-                Journal($"F50000 témoin natif : GetChildren={enfantsNatif.Count} enfants en {swNatif.ElapsedMilliseconds} ms");
+                // GetChildren() retourne null quand le peer
+                // n'expose aucun enfant (ComboBox natif
+                // fermé) : null = 0 enfant exposé, c'est le
+                // discriminant S4 attendu, pas une erreur
+                // (NRE du journal 132 sur .Count).
+                Journal($"F50000 témoin natif : GetChildren={(enfantsNatif == null ? "null (0 enfant exposé)" : enfantsNatif.Count + " enfants")} en {swNatif.ElapsedMilliseconds} ms");
             }
             else Journal("F50000 témoin natif : peer absent, GetChildren non mesurable");
         }
@@ -289,6 +319,12 @@ public sealed class ContexteScenario
             var sw = Stopwatch.StartNew();
             var enfants = peer.GetChildren();
             sw.Stop();
+            if (enfants == null)
+            {
+                Journal("F50000 témoin librairie : GetChildren=null (0 enfant exposé), sondes par index impossibles (validité de sonde à re-prouver)");
+                ExclureTempsJournalSeul(chronoTotal.ElapsedMilliseconds, $"compteurs famille 50000 ({etiquette}, sonde interrompue)");
+                return;
+            }
             var peersItems = enfants.OfType<CustomObjectWPF.Model.ComboBoxItemCustomAutomationPeer>().ToList();
             Journal($"F50000 témoin librairie : GetChildren={enfants.Count} enfants (peers items={peersItems.Count}) en {sw.ElapsedMilliseconds} ms");
             int[] indices = { 0, n / 4, n / 2, 3 * n / 4, n - 1 };
