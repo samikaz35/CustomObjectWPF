@@ -1168,6 +1168,131 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             ReinitialiserSelectionDiag();
             BoucleDiag("D3 FindNext caret", _ => rtb.FindNext());
 
+            // Piège TXT-05 it.3 (journaux 102 et 106) :
+            // D1 (Select natif seul) lent au 102, rapide au
+            // 106 ; D2 (positions 2500-5000) lent aux deux
+            // journaux ; D3 (Focus + pompe, positions
+            // 0-2500) rapide aux deux. Le coût vit dans
+            // Selection.Select natif (D1), mais le maillon
+            // exact n'est pas départagé : chasse
+            // ValidateLayout quand le caret sort de la
+            // région formatée, worker caret synchrone, ou
+            // requête géométrie TSF. Boucles E journal-
+            // seulement, assertions inchangées :
+            // E4 Select bas (0-2500) offset 0 : témoin ;
+            // E1 Select haut (2500-5000) sans focus
+            //    clavier : lent = chasse ValidateLayout
+            //    indépendante du caret ; rapide = coût
+            //    lié au focus/caret/TSF ;
+            // E2 Select haut après ScrollToEnd + pompe
+            //    (région haute formatée et visible) :
+            //    rapide = frontière formatée discriminante ;
+            // E3 FindNext haut après Focus + pompe
+            //    (conditions D3, positions hautes) :
+            //    rapide = état focus/pompe discriminant ;
+            //    lent = position/frontière discriminante.
+            // Par bloc : ms, max par appel et nombre
+            // d'appels > 1 ms (pics par ligne formatée
+            // contre coût uniforme par appel), position
+            // caret en caractères, Contains du TextView
+            // (réflexion, interface interne ITextView),
+            // focus clavier réel.
+            TextPointer PointeurDiag(int indexCaractere)
+                => boitePiege.Document.ContentStart.GetPositionAtOffset(indexCaractere + 2)
+                   ?? boitePiege.Document.ContentStart;
+            int PositionCaretDiag()
+                => new TextRange(boitePiege.Document.ContentStart, boitePiege.Selection.Start).Text.Length;
+            object? vueDiag = null;
+            System.Reflection.MethodInfo? contientDiag = null;
+            try
+            {
+                System.Reflection.PropertyInfo? propVue = boitePiege.GetType().GetProperty(
+                    "TextView", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                vueDiag = propVue?.GetValue(boitePiege);
+                contientDiag = vueDiag?.GetType().GetMethods(
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic
+                    | System.Reflection.BindingFlags.Instance).FirstOrDefault(m => m.Name == "Contains");
+                ctx.Journal($"PIEGE3-TXT05 sonde vue : type={vueDiag?.GetType().Name ?? "null"}, Contains={(contientDiag != null ? "ok" : "absent")}");
+            }
+            catch (Exception exVue)
+            {
+                ctx.Journal($"PIEGE3-TXT05 sonde vue : échec {exVue.GetType().Name}");
+            }
+            string SondeDiag3()
+            {
+                string contient = "n/a";
+                if (vueDiag != null && contientDiag != null)
+                {
+                    try { contient = contientDiag.Invoke(vueDiag, new object[] { boitePiege.Selection.Start })?.ToString() ?? "null"; }
+                    catch { contient = "ex"; }
+                }
+                return $"caret={PositionCaretDiag()}, contient={contient}, focusClavier={boitePiege.IsKeyboardFocused}, focusBoite={boitePiege.IsKeyboardFocusWithin}, offset={scrollPiege?.VerticalOffset:0.#}";
+            }
+            void BoucleDiag3(string nom, Action<int> pas)
+            {
+                var chronoDiag3 = System.Diagnostics.Stopwatch.StartNew();
+                long precedentDiag3 = 0;
+                long maxAppelUs = 0;
+                int appelsLents = 0;
+                for (int i = 0; i < 2500; i++)
+                {
+                    long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
+                    pas(i);
+                    long dtUs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000000
+                        / System.Diagnostics.Stopwatch.Frequency;
+                    if (dtUs > maxAppelUs) maxAppelUs = dtUs;
+                    if (dtUs > 1000) appelsLents++;
+                    if ((i + 1) % 500 == 0)
+                    {
+                        long maintenantDiag3 = chronoDiag3.ElapsedMilliseconds;
+                        ctx.Journal($"PIEGE3-TXT05 {nom} bloc {(i + 1) / 500} : {maintenantDiag3 - precedentDiag3} ms, maxAppel={maxAppelUs} us, appels>1ms={appelsLents}, {SondeDiag3()}");
+                        precedentDiag3 = maintenantDiag3;
+                        maxAppelUs = 0;
+                        appelsLents = 0;
+                    }
+                }
+            }
+            void SelectDiag(int indexDepart)
+            {
+                TextPointer p = PointeurDiag(indexDepart);
+                boitePiege.Selection.Select(p, p);
+            }
+            Action<int> PasSelectDiag(int indexDepart)
+            {
+                TextPointer pointeur = PointeurDiag(indexDepart);
+                return _ =>
+                {
+                    TextPointer? suivant = pointeur.GetPositionAtOffset(1);
+                    if (suivant == null)
+                    {
+                        pointeur = PointeurDiag(indexDepart);
+                        suivant = pointeur.GetPositionAtOffset(1) ?? pointeur;
+                    }
+                    boitePiege.Selection.Select(pointeur, suivant);
+                    pointeur = suivant;
+                };
+            }
+
+            boitePiege.ScrollToHome();
+            await ctx.PomperAsync();
+            SelectDiag(0);
+            BoucleDiag3("E4 Select bas offset0", PasSelectDiag(0));
+
+            Keyboard.ClearFocus();
+            await ctx.PomperAsync();
+            SelectDiag(2500);
+            BoucleDiag3("E1 Select haut sans focus", PasSelectDiag(2500));
+
+            boitePiege.ScrollToEnd();
+            await ctx.PomperAsync();
+            SelectDiag(2500);
+            BoucleDiag3("E2 Select haut region formatee", PasSelectDiag(2500));
+
+            boitePiege.Focus();
+            await ctx.PomperAsync();
+            SelectDiag(2500);
+            BoucleDiag3("E3 FindNext haut focus pompe", _ => rtb.FindNext());
+
             Keyboard.ClearFocus();
         }
 
