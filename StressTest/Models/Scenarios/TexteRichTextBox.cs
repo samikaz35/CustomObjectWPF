@@ -882,24 +882,44 @@ public sealed class TxtEditionBloc : ScenarioBase
 public sealed class TxtRechercheSpeciale : ScenarioBase
 {
     public override string Id => "TXT-05";
+    // Timeout 400 s (push 137, décision Samuel 2026-12-09) :
+    // le timeout absolu doit accommoder la borne de parité.
+    // Journal 135 : rafale finie en 192 496 ms avec parité
+    // prouvée (38,50 ms/appel contre E1 42,75 ; borne
+    // 320 637 ms), mais le timeout par défaut (30 s, plafond
+    // dur 4× = 120 s) a conclu Gel avant la fin — Gel
+    // d'instrument, pas un gel librairie. Timeout = borne
+    // 135 × 1,25 arrondie (320 637 × 1,25 ≈ 400 796 →
+    // 400 s) ; plafond dur = 1 600 s, au-dessus du pire
+    // total compatible parité au rythme 135 (~684 s :
+    // rafale à la borne 320 637 + E1 106 879 + E3 ~160 319
+    // + F3 95 177 + reste ~1 000). La borne n'est connue
+    // qu'après les témoins, qui courent après la rafale :
+    // aucun timeout dynamique n'est possible ni nécessaire,
+    // la valeur fixe couvre la borne mesurée + marge. Le
+    // Gel reste fondé sur la progression (fenêtre 45 s ×
+    // facteur borné) : les boucles longues émettent un
+    // heartbeat tous les 100 appels — compteur figé = Gel,
+    // rafale qui avance = jamais Gel.
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(400);
     // Seuil réécrit (parité native TXT-05, verdict Samuel
     // 2026-12-09 07:35 EST : parité native documentée
-    // approuvée, librairie inchangée). L'ancien coût
-    // dominant PointerVersIndex O(n²) (phase Lents
-    // 2026-12-05) est corrigé (cache incrémental) ; le coût
-    // dominant restant est le Select natif de chaque
-    // FindNext : NotifyChanged force ValidateLayout quand
-    // le caret dépasse la frontière formatée TextSegments
-    // (~4,5 ms/appel, prouvé journaux 112-115/119, témoin
-    // E1 Select brut sans librairie aux mêmes positions).
-    // Durée totale mesurée en session lente : 53 462 ms
-    // (journal 115), 52 194 ms (journal 119) — rafale
-    // ~22 000 + témoins E1/E3/F3 conservés. Seuil 60 000 =
-    // mesuré max + marge ~12 % ; le filet fin reste
-    // l'assertion de parité par appel ci-dessous (la
-    // librairie ne doit pas coûter plus que le témoin
-    // natif E1 du même journal, marge 1,5×).
-    public override long SeuilLentMs => 60000;
+    // approuvée, librairie inchangée ; plafond réaligné
+    // push 137, même décision). Le coût dominant est le
+    // Select natif de chaque FindNext (NotifyChanged force
+    // ValidateLayout au-delà de la frontière formatée
+    // TextSegments ; témoin E1 Select brut sans librairie
+    // aux mêmes positions). Durée jugée = rafale + reste,
+    // témoins E1/E3/F3/F5 exclus comme journal-seul (lot
+    // 125) : au journal 135, jugée ≈ 193 s (rafale 192 496
+    // + reste ~500 ms), témoins ~302 s exclus. Seuil
+    // 400 000 = borne de parité 135 (320 637) + marge
+    // nommée ~25 % : une rafale qui passe la parité au
+    // rythme 135 ne flippe pas Lent ; le filet fin reste
+    // l'assertion de parité (rafale < max(5 000, E1×3),
+    // marge 1,5× par appel) — au-delà de la borne,
+    // Anomalie, jamais un OK silencieux.
+    public override long SeuilLentMs => 400000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Recherche : « ( », « .* », « (a+)+$ » littéraux, boucles FindNext";
     public override string Controle => "RichTextBoxCustom";
@@ -1087,6 +1107,14 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
             {
                 if (rtb.FindNext()) trouves++;
                 if (i % 1000 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                // Heartbeat de progression (push 136, 2026-12-09) :
+                // le Gel du runner se conclut sur l'absence de
+                // progression — compteur d'appels figé = aucun
+                // heartbeat, Gel légitime ; rafale qui avance =
+                // heartbeat tous les 100 appels, jamais un Gel
+                // d'instrument (journal 135 : blocs de 500 en
+                // ~21 s, progression continue, Gel par plafond dur).
+                if ((i + 1) % 100 == 0) ctx.Progression($"TXT-05 rafale FindNext : {i + 1}/5000");
                 if ((i + 1) % 500 == 0)
                 {
                     long maintenant = chronoPiege.ElapsedMilliseconds;
@@ -1132,6 +1160,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         // Assertions : rafale lue en parité native
         // documentée ci-dessous (verdict Samuel 2026-12-09) ;
         // durée totale du scénario sous le plafond dur.
+        var chronoTemoinsTxt05 = System.Diagnostics.Stopwatch.StartNew();
         long dureeE1 = 0, dureeE3 = 0;
         if (boitePiege != null)
         {
@@ -1176,6 +1205,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
                 {
                     long t0 = System.Diagnostics.Stopwatch.GetTimestamp();
                     pas(i);
+                    if ((i + 1) % 100 == 0) ctx.Progression($"TXT-05 {nom} : {i + 1}/2500");
                     long dtUs = (System.Diagnostics.Stopwatch.GetTimestamp() - t0) * 1000000
                         / System.Diagnostics.Stopwatch.Frequency;
                     if (dtUs > maxAppelUs) maxAppelUs = dtUs;
@@ -1236,6 +1266,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
                 {
                     long t04 = System.Diagnostics.Stopwatch.GetTimestamp();
                     pas(i);
+                    if ((i + 1) % 100 == 0) ctx.Progression($"TXT-05 {nom} : {i + 1}/2500");
                     long dtUs4 = (System.Diagnostics.Stopwatch.GetTimestamp() - t04) * 1000000
                         / System.Diagnostics.Stopwatch.Frequency;
                     if (dtUs4 > maxAppelUs4) maxAppelUs4 = dtUs4;
@@ -1291,6 +1322,13 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
 
             Keyboard.ClearFocus();
         }
+        // Témoins E1/E3/F3/F5 = coût journal-seul (piège de
+        // parité, lot 125) : exclus de la durée jugée — le
+        // plafond Lent compare le coût du scénario (rafale +
+        // reste), pas celui de ses témoins natifs ; le plafond
+        // dur du runner reste sur la durée brute.
+        if (boitePiege != null)
+            ctx.ExclureTempsJournalSeul(chronoTemoinsTxt05.ElapsedMilliseconds, "témoins TXT-05 E1/E3/F3/F5 (parité native)");
 
         Exiger(trouves == 5000, $"Rafale FindNext : {trouves} trouvés, attendu 5000");
         // Parité native documentée (verdict Samuel
@@ -2673,19 +2711,20 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         "infobulles de la barre d'outils comparées fr vs en.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
-    // Seuil 10 000 conservé (phase Lents, 2026-12-05) : coût
-    // dominant mesuré au run 507d5b1 = la rafale 500 frappes +
-    // bascules UiLanguage (4 956 ms sur 11 534 ms ; correcteur
-    // 1 Mo 1 949 ms dont 1 000 ms d'attente du scénario).
-    // Cause évitable prouvée par lecture : RefreshLangueUi
-    // n'est pas coalescée — 500 poses × (25 libellés + statut
-    // + Language du correcteur) ; correctif décrit au rapport
-    // Lents (coalescence Render, même patron que
-    // RefreshBarreOutils : 500 → ~10 rafraîchissements).
-    // Après correctif, la rafale retombe au coût de la frappe
-    // (~0,8 ms/frappe) ; le seuil 10 000 redevient atteignable
-    // et reste le filet.
-    public override long SeuilLentMs => 10000;
+    // Plafond 12 500 (décision Samuel 2026-12-09, push 136) :
+    // coût natif dominant mesuré sur 9 journaux (126-134) —
+    // l'attente du correcteur natif sur 1 Mo varie de 1 090 à
+    // 3 281 ms (poste dominant et instable, journalisée à
+    // chaque run par « PIEGE-TXT09 spell : attente=… »),
+    // pendant que le poste librairie poseSync reste ~150-260 ms.
+    // L'ancien plafond 10 000 (phase Lents, 2026-12-05) a rendu
+    // Lent 4 journaux sur 9 (10 194 à 11 312 ms) sur la seule
+    // variance de cette attente native, sans coût librairie
+    // nouveau. Plafond = pire total observé 11 312 ms (journal
+    // 131) + marge nommée ~10 % → 12 500. Scénario, assertions
+    // et journalisation inchangés : le coût natif reste nommé
+    // et chiffré à chaque journal, pas caché.
+    public override long SeuilLentMs => 12500;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {

@@ -97,6 +97,11 @@ public sealed class VieNavigation50 : ScenarioBase
     // Dominant : navigations (50 pages de 30 contrôles) puis
     // diagnostic de rétention. Seuil 30 000 conservé comme
     // porte : un Lent signale le chemin « survivants ».
+    // Push 136 (2026-12-09) : le temps de bissection
+    // (diagnostic journal-seul) est exclu de la durée jugée
+    // — le seuil porte sur les navigations + nettoyage
+    // principal, pas sur le diagnostic (~35 s au journal
+    // local 13:29).
     public override long SeuilLentMs => 30000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -240,6 +245,28 @@ public sealed class VieNavigation50 : ScenarioBase
                 }
                 ctx.Journal($"Pages survivantes (indices 0..49) : {string.Join(", ", pages)}");
             }
+            // Piège combiné push 136 (2026-12-09) :
+            // survivants nommés (type + identité = page
+            // d'origine) pour les rondes 3+ du nettoyage
+            // cadre — le compte seul ne nommait pas le
+            // détenteur (journal local 2026-12-09 13:29).
+            string DecrireSurvivants()
+            {
+                var parType = new Dictionary<string, int>();
+                var pages = new SortedSet<int>();
+                for (int i = 0; i < references.Count; i++)
+                {
+                    if (references[i].TryGetTarget(out FrameworkElement? cible))
+                    {
+                        string nom = cible.GetType().Name;
+                        parType[nom] = parType.TryGetValue(nom, out int n) ? n + 1 : 1;
+                        pages.Add(i / 33);
+                    }
+                }
+                return parType.Count == 0
+                    ? "aucun"
+                    : $"{string.Join(", ", parType.OrderByDescending(pa => pa.Value).Select(pa => $"{pa.Key}×{pa.Value}"))} ; pages {string.Join(", ", pages)}";
+            }
 
             long apres = ctx.MemoireApresCollecte();
             int vivantes = FabriqueStress.CompterVivantes(references);
@@ -312,10 +339,16 @@ public sealed class VieNavigation50 : ScenarioBase
                 // verdict porte sur le compte final : 0 =
                 // rétention bornée expirée ; plateau > 0 =
                 // fuite (voir ForcerNettoyageJusquaStableAsync).
+                // Push 136 (2026-12-09) : plateau sur 3 rondes
+                // sans progrès, minimum 4 rondes (bissection
+                // locale 5, 5, 0 : le plateau sur 2 rondes
+                // arrêtait avant l'expiration bornée) ;
+                // survivants nommés aux rondes 3+.
                 if (vivantes > 0)
                 {
                     vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
-                        () => FabriqueStress.CompterVivantes(references));
+                        () => FabriqueStress.CompterVivantes(references),
+                        decrireSurvivants: DecrireSurvivants);
                     apres = ctx.MemoireApresCollecte();
                     ChronoAudit("Collectes + nettoyage cadre jusqu'à stabilité");
                     ctx.Journal($"Après nettoyage cadre jusqu'à stabilité : {vivantes} instance(s) encore vivante(s)");
@@ -409,6 +442,15 @@ public sealed class VieNavigation50 : ScenarioBase
             bool pariteProuvee = false;
             if (vivantes > 0)
             {
+                // Push 136 (2026-12-09, décision Samuel) :
+                // le temps de bissection est un diagnostic
+                // journal-seul, pas le coût du scénario —
+                // chronométré ici et exclu de la durée jugée
+                // en fin de bloc (journal local 13:29 : ~35 s
+                // de bissection comptées dans les 47 791 ms
+                // jugés). Les 50 navigations et le nettoyage
+                // principal ci-dessus restent jugés.
+                var chronoBissection = System.Diagnostics.Stopwatch.StartNew();
                 var variantes = new (string Nom, Func<List<FrameworkElement>> Fabrique, string? Theme)[]
                 {
                     ("conteneurs seuls", () => new List<FrameworkElement>(), null),
@@ -418,6 +460,21 @@ public sealed class VieNavigation50 : ScenarioBase
                         for (int k = 0; k < 30; k++) liste.Add(FabriqueStress.CreerControleMixte(k));
                         return liste;
                     }, null),
+                    // Piège combiné push 136 (2026-12-09) :
+                    // trou nommé par l'analyse du journal
+                    // local 13:29 — aucune variante ne
+                    // reproduisait la combinaison complète
+                    // (mixtes + bascule de thème répétée,
+                    // bascule appliquée à chaque navigation
+                    // de la variante). Si une rétention
+                    // réelle vivait dans cette combinaison,
+                    // cette variante la nomme.
+                    ("mixtes avec thème", () =>
+                    {
+                        var liste = new List<FrameworkElement>();
+                        for (int k = 0; k < 30; k++) liste.Add(FabriqueStress.CreerControleMixte(k));
+                        return liste;
+                    }, "Dark"),
                     ("RichTextBox seul", () => new List<FrameworkElement>
                     {
                         new RichTextBoxCustom { Width = 300, Height = 120, Text = "bissection" }
@@ -427,6 +484,19 @@ public sealed class VieNavigation50 : ScenarioBase
                         new ComboBoxCustom { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 },
                         new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2" } }
                     }, null),
+                    // Piège combiné push 136 (2026-12-09) :
+                    // ItemsControl + bascule de thème —
+                    // l'autre moitié du trou de la bissection
+                    // (analyse journal local 13:29) : la
+                    // rétention bornée du chemin ItemsControl
+                    // croisée avec les abonnements
+                    // ThemeChanged, bascule à chaque
+                    // navigation de la variante.
+                    ("ItemsControl + thème", () => new List<FrameworkElement>
+                    {
+                        new ComboBoxCustom { Width = 170, ItemsSource = new List<string> { "Alpha", "Bêta" }, SelectedIndex = 0 },
+                        new ListBoxCustom { Width = 190, Height = 84, ItemsSource = new List<string> { "Ligne 1", "Ligne 2" } }
+                    }, "Dark"),
                     // Scission (2026-12-05) : nomme le contrôle
                     // retenteur. Run 507d5b1 : Combo, List (List)
                     // ET List (INCC) retentrices après un nettoyage
@@ -524,10 +594,26 @@ public sealed class VieNavigation50 : ScenarioBase
                     // 507d5b1) : un seul appel expirait ~1 page ;
                     // la rétention bornée expire à 0 en quelques
                     // rondes, une vraie fuite plafonne.
+                    // Push 137 (2026-12-09) : même plateau
+                    // corrigé que le comptage principal
+                    // (3 rondes sans progrès, minimum 4 ;
+                    // bissection locale 5, 5, 0), maxRondes 5
+                    // pour journaliser les rondes 3 à 5 du
+                    // piège, survivants nommés par type.
                     if (vivantesVariante > 0)
                     {
+                        string DecrireVariante()
+                        {
+                            var noms = new List<string>();
+                            foreach (var r in refsVariante)
+                                if (r.TryGetTarget(out FrameworkElement? e)) noms.Add(e.GetType().Name);
+                            return noms.Count > 0
+                                ? string.Join(", ", noms.GroupBy(n => n).Select(g => $"{g.Key}×{g.Count()}"))
+                                : "aucun";
+                        }
                         vivantesVariante = await ctx.ForcerNettoyageJusquaStableAsync(
-                            () => FabriqueStress.CompterVivantes(refsVariante), maxRondes: 4);
+                            () => FabriqueStress.CompterVivantes(refsVariante), maxRondes: 5,
+                            decrireSurvivants: DecrireVariante);
                         ctx.Journal($"Bissection [{nomVariante}] après stabilisation : {vivantesVariante} / {refsVariante.Count} vivante(s)");
                     }
                     int refsParPage = Math.Max(1, refsVariante.Count / 5);
@@ -579,6 +665,15 @@ public sealed class VieNavigation50 : ScenarioBase
                 // native documentée acceptée).
                 pariteProuvee = retentrices.Count == 0
                     && PagesNatives("mixtes sans thème") <= maxNatives;
+                // Push 136 (2026-12-09) : temps de
+                // bissection journalisé à part et exclu de
+                // la durée jugée (diagnostic journal-seul ;
+                // le verdict Lent porte sur les navigations
+                // et le nettoyage principal, jamais sur le
+                // diagnostic).
+                chronoBissection.Stop();
+                ctx.ExclureTempsJournalSeul(chronoBissection.ElapsedMilliseconds, "bissection VIE-01 (diagnostic journal-seul, push 136)");
+                ChronoAudit("Bissection VIE-01 (temps exclu de la jugée)");
             }
             if (vivantes > 0)
             {
@@ -3258,8 +3353,20 @@ public sealed class VieCollectionPartagee : ScenarioBase
         comboHostile = null!;
         await ctx.PomperAsync();
         await ctx.LibererSourisFocusAsync();
+        // Push 137 (2026-12-09) : même plateau corrigé que
+        // VIE-01 (3 rondes sans progrès, minimum 4 rondes ;
+        // bissection locale 5, 5, 0) — au journal local
+        // 13:29 ce survivant n'avait pas expiré avant
+        // l'arrêt à 2 rondes, alors qu'il expirait à la
+        // ronde 2 le matin même. Survivant nommé (type +
+        // identité) aux rondes 3+ du piège et avant le
+        // verdict : le compte seul ne nommait pas le
+        // détenteur.
         int vivantesHostile = await ctx.ForcerNettoyageJusquaStableAsync(
-            () => refHostile.TryGetTarget(out _) ? 1 : 0);
+            () => refHostile.TryGetTarget(out _) ? 1 : 0,
+            decrireSurvivants: () => refHostile.TryGetTarget(out FrameworkElement? survivantHostile)
+                ? $"{survivantHostile.GetType().Name} (phase hostile remove, source hostile toujours vivante)"
+                : "aucun");
         // Piège journal-seul VIE-16 (2026-12-09) : après
         // le nettoyage cadre hostile, avant l'assertion
         // ci-dessous — rondes cadre extra nommant le
@@ -3410,10 +3517,21 @@ public sealed class VieCollectionPartagee : ScenarioBase
         // Nettoyage jusqu'à stabilité : rétention bornée du
         // cadre (expire à 0) vs abonnement INCC fautif
         // (plafonne, et le survivant nommé le désigne).
+        // Push 136 (2026-12-09) : plateau sur 3 rondes sans
+        // progrès, minimum 4 rondes (bissection locale
+        // VIE-01 5, 5, 0) ; survivants nommés aux rondes 3+
+        // du piège combiné.
         if (vivantes > 0)
         {
             vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
-                () => FabriqueStress.CompterVivantes(references));
+                () => FabriqueStress.CompterVivantes(references),
+                decrireSurvivants: () =>
+                {
+                    var survivants = new List<string>();
+                    for (int i = 0; i < references.Count; i++)
+                        if (references[i].TryGetTarget(out _)) survivants.Add(nomsRefs[i]);
+                    return survivants.Count > 0 ? string.Join(", ", survivants) : "aucun";
+                });
             JournaliserSurvivants("après stabilisation");
         }
         // Parité native : si le témoin natif survit encore et
@@ -3448,6 +3566,13 @@ public sealed class VieCollectionPartagee : ScenarioBase
         // principal ci-dessus.
         if (vivantes > 0 && !pariteNative)
         {
+            // Push 136 (2026-12-09, décision Samuel) :
+            // temps de bissection chronométré et exclu de
+            // la durée jugée en fin de bloc (diagnostic
+            // journal-seul, même mécanisme que VIE-01) ;
+            // le comptage principal ci-dessus reste jugé.
+            var chronoBissectionVie16 = System.Diagnostics.Stopwatch.StartNew();
+            string? themeInitialBissection = FabriqueStress.ThemeInitial();
             var variantes = new (string Nom, Func<FrameworkElement> Fabrique)[]
             {
                 ("Combo seul (INCC partagée)", () => new ComboBoxCustom { Width = 200, ItemsSource = partagee, SelectedIndex = 0 }),
@@ -3464,6 +3589,15 @@ public sealed class VieCollectionPartagee : ScenarioBase
                     ItemContainerStyle = new Style(typeof(ListBoxItem))
                 }),
                 ("ListBox natif (INCC partagée)", () => new ListBox { Width = 200, Height = 80, ItemsSource = partagee }),
+                // Piège combiné push 136 (2026-12-09) :
+                // ItemsControl + bascule de thème —
+                // variante absente de cette bissection
+                // (analyse journal local 13:29) : croise la
+                // rétention du chemin ItemsControl avec
+                // les abonnements ThemeChanged pendant
+                // l'affichage (bascule appliquée ci-dessous
+                // avant le retrait).
+                ("List + bascule de thème (INCC partagée)", () => new ListBoxCustom { Width = 200, Height = 80, ItemsSource = partagee }),
             };
             foreach (var (nomVariante, fabrique) in variantes)
             {
@@ -3473,6 +3607,16 @@ public sealed class VieCollectionPartagee : ScenarioBase
                 ctx.Zone.Children.Add(controleVariante);
                 await ctx.PomperAsync();
                 controleVariante.UpdateLayout();
+                // Piège push 136 : bascule de thème pendant
+                // l'affichage pour la variante thème
+                // (abonnements ThemeChanged actifs au
+                // retrait, comme dans les pages VIE-01).
+                if (nomVariante.Contains("thème"))
+                {
+                    ThemeManager.ApplyTheme("Dark");
+                    await ctx.PomperAsync();
+                    controleVariante.UpdateLayout();
+                }
                 if (nomVariante.Contains("détachée") && controleVariante is ListBoxCustom listeDetachee)
                     listeDetachee.ItemsSource = null;
                 ctx.Zone.Children.Remove(controleVariante);
@@ -3481,12 +3625,27 @@ public sealed class VieCollectionPartagee : ScenarioBase
                 await ctx.LibererSourisFocusAsync();
                 ctx.MemoireApresCollecte();
                 int vivantesVariante = FabriqueStress.CompterVivantes(refsVariante);
+                // Push 136 (2026-12-09) : plateau corrigé
+                // (3 rondes sans progrès, minimum 4 ;
+                // bissection locale VIE-01 5, 5, 0),
+                // maxRondes 5 pour les rondes 3 à 5 du
+                // piège, survivant nommé par type.
                 if (vivantesVariante > 0)
                     vivantesVariante = await ctx.ForcerNettoyageJusquaStableAsync(
-                        () => FabriqueStress.CompterVivantes(refsVariante), maxRondes: 4);
+                        () => FabriqueStress.CompterVivantes(refsVariante), maxRondes: 5,
+                        decrireSurvivants: () => refsVariante[0].TryGetTarget(out FrameworkElement? survivantVariante)
+                            ? $"{survivantVariante.GetType().Name} (variante {nomVariante})"
+                            : "aucun");
                 ctx.Journal($"Bissection VIE-16 [{nomVariante}] : {vivantesVariante} / 1 vivante(s) après stabilisation (collection partagée toujours vivante : {partagee.Count} items)");
             }
             ctx.Journal("Bissection VIE-16 : la variante qui survit désigne le maillon (source détachée morte = maillon vue/attache ; ItemTemplate mort = maillon sélecteur gardé ; style neutre mort = maillon bindings du style de lignes ; toutes vivantes = maillon hors ces trois familles).");
+            // Push 136 : thème restauré (la variante thème
+            // a basculé pendant l'affichage) et temps de
+            // bissection exclu de la durée jugée.
+            FabriqueStress.RestaurerTheme(themeInitialBissection);
+            chronoBissectionVie16.Stop();
+            ctx.ExclureTempsJournalSeul(chronoBissectionVie16.ElapsedMilliseconds, "bissection VIE-16 (diagnostic journal-seul, push 136)");
+            ChronoAudit("Bissection VIE-16 (temps exclu de la jugée)");
         }
         // Blocs re-vérification 2026-12-06 (VAL-08/L4B +
         // INCC faible) : déduplication Reset réutilisé,

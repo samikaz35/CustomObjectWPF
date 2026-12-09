@@ -1455,15 +1455,30 @@ public sealed class ContexteScenario
     /// graduellement (~1 page par appel mesurée au journal
     /// 507d5b1 ; bissection run 0f2d321 : progrès à chaque
     /// ronde, ex. 12 -> 8 -> 0), une vraie fuite plafonne.
-    /// Arrêt à 0, ou après DEUX rondes consécutives sans
-    /// progrès (plateau = signature de fuite ; durci au
-    /// triage run 0f2d321 : une seule ronde sans progrès ne
-    /// distingue pas une expiration lente d'une fuite), ou
-    /// à maxRondes. Chaque ronde est journalisée ; retourne
-    /// le compte final, sur lequel porte le verdict.
+    /// Arrêt à 0, ou après TROIS rondes consécutives sans
+    /// progrès avec un minimum de QUATRE rondes avant de
+    /// conclure (plateau = signature de fuite), ou à
+    /// maxRondes. Correctif de mesure push 137
+    /// (2026-12-09, décision Samuel) : l'ancien plateau sur
+    /// 2 rondes est réfuté par la bissection locale VIE-01
+    /// (rondes 5, 5, 0 — deux rondes sans progrès puis
+    /// libération à la 3e) et par VIE-16 (survivant expiré
+    /// à la ronde 2 le matin, pas avant l'arrêt
+    /// l'après-midi) : la mesure arrêtait trop tôt, avant
+    /// l'expiration bornée du cadre. Une vraie fuite
+    /// plafonne > 0 à toutes les rondes, rondes 3-5
+    /// incluses : elle échoue toujours, l'assertion
+    /// 0 vivant après stabilisation est inchangée.
+    /// Piège combiné (push 136, journal-seul) : à partir
+    /// de la ronde 3, chaque ronde est journalisée une à
+    /// une avec les survivants nommés (type + identité)
+    /// quand l'appelant fournit decrireSurvivants.
+    /// Chaque ronde est journalisée ; retourne le compte
+    /// final, sur lequel porte le verdict.
     /// </summary>
     public async Task<int> ForcerNettoyageJusquaStableAsync(
-        Func<int> compter, int maxRondes = 6)
+        Func<int> compter, int maxRondes = 8,
+        Func<string>? decrireSurvivants = null)
     {
         int compte = compter();
         int rondesSansProgres = 0;
@@ -1474,19 +1489,30 @@ public sealed class ContexteScenario
             int precedent = compte;
             compte = compter();
             Journal($"Nettoyage cadre ronde {ronde} : {compte} encore vivant(s)");
-            if (compte == precedent)
-            {
+            // Piège combiné push 136 (2026-12-09) : rondes
+            // 3 à 5 (et suivantes si elles ont lieu)
+            // journalisées une à une, survivants nommés —
+            // le compte seul ne nommait pas le détenteur
+            // (VIE-16 hostile remove, journal local
+            // 2026-12-09 13:29).
+            if (ronde >= 3 && compte > 0 && decrireSurvivants != null)
+                Journal($"Piège VIE ronde {ronde} : survivant(s) = {decrireSurvivants()}");
+            // Sans progrès = compte inchangé ou en hausse
+            // (une hausse ne réarme pas le compteur : aucun
+            // survivant nouveau ne peut apparaître pendant
+            // le nettoyage, une hausse ne peut pas être un
+            // progrès).
+            if (compte >= precedent)
                 rondesSansProgres++;
-                if (rondesSansProgres >= 2)
-                {
-                    Journal("Nettoyage cadre : plateau (2 rondes sans progrès) — signature de fuite, arrêt");
-                    break;
-                }
-            }
             else
-            {
                 rondesSansProgres = 0;
+            if (rondesSansProgres >= 3 && ronde >= 4)
+            {
+                Journal("Nettoyage cadre : plateau (3 rondes sans progrès, minimum 4 rondes) — signature de fuite, arrêt");
+                break;
             }
+            if (ronde == maxRondes && compte > 0)
+                Journal($"Nettoyage cadre : borne {maxRondes} rondes atteinte sans plateau conclu — compte {compte} conservé pour le verdict");
         }
         return compte;
     }
