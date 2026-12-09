@@ -1822,10 +1822,11 @@ public sealed class ValComboItemsSource : ScenarioBase
         JournaliserCompteurs("après pompe Render bis");
         long dureePompeBackground = await ctx.ChronometrerAsync("Pompe Background après pose 50000 items", async () =>
         {
-            await ctx.PomperAsync();
+            await ctx.PomperAvecCompteursF50000Async("Pompe Background VAL-08", surveille: false);
         });
         JournaliserCompteurs("après pompe Background");
         JournaliserEtatListe(ctx, combo, "après pompe Background");
+        ctx.CompterConteneursF50000(combo, "VAL-08 après pompe Background");
         combo.LayoutUpdated -= surLayoutCombo;
         combo.SizeChanged -= surTailleCombo;
         if (fenetreHarnais != null) fenetreHarnais.LayoutUpdated -= surLayoutFenetre;
@@ -2037,6 +2038,7 @@ public sealed class ValComboItemsSource : ScenarioBase
         Exiger(evenementsApparition >= 1,
             "Apparition : aucun SelectionChanged levé quand l'item gardé apparaît");
 
+        await ctx.CompteursFamille50000Async(gros, "VAL-08");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }

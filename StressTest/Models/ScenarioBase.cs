@@ -1,6 +1,7 @@
 using System.Diagnostics;
 using System.IO;
 using System.Windows;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Threading;
@@ -127,6 +128,226 @@ public sealed class ContexteScenario
             _journal($"⏳ {etape} : pompe toujours en cours après {seuilMs} ms (étape courante : {DerniereEtape})");
         }
         await pompe;
+    }
+
+    // ===== Compteurs famille 50000 (2026-12-09, journal-seul) =====
+    // Plan discriminant : porte auditeurs UIA (parité/artefact
+    // local) vs coût propre librairie par item peer. Aucune
+    // assertion, aucun seuil : lignes « F50000 » seulement. Le
+    // combo jugé n'est jamais sondé par peer avant ses pompes
+    // jugées (un GetChildren précoce matérialiserait les
+    // enfants et masquerait la descente UpdateSubtree) : les
+    // sondes par index tournent sur un témoin librairie séparé
+    // et un témoin natif apparié, après les vérifications du
+    // scénario. Seuils pré-enregistrés : voir
+    // 03-FAMILLE-50000-PLAN.md.
+
+    /// <summary>
+    /// Pompe Background avec compteurs journal-seul : opérations
+    /// Dispatcher par priorité (Hooks, incréments O(1) sans
+    /// journal ni layout dans le handler), opération la plus
+    /// longue, LayoutUpdated fenêtre, deltas GC/mémoire.
+    /// Sémantique de pompe inchangée (PomperSurveilleAsync ou
+    /// PomperAsync selon <paramref name="surveille"/>).
+    /// </summary>
+    public async Task PomperAvecCompteursF50000Async(string etape, bool surveille = true)
+    {
+        DispatcherHooks hooks = Zone.Dispatcher.Hooks;
+        long[] opsParPriorite = new long[12];
+        long opsTotal = 0;
+        long opPlusLongue = 0;
+        string prioriteOpLongue = "aucune";
+        var debuts = new Dictionary<DispatcherOperation, long>();
+        var chrono = Stopwatch.StartNew();
+        DispatcherHookEventHandler surDebut = (_, e) =>
+        {
+            opsTotal++;
+            int p = (int)e.Operation.Priority;
+            if (p >= 0 && p < opsParPriorite.Length) opsParPriorite[p]++;
+            debuts[e.Operation] = chrono.ElapsedMilliseconds;
+        };
+        DispatcherHookEventHandler surFin = (_, e) =>
+        {
+            if (debuts.TryGetValue(e.Operation, out long d))
+            {
+                debuts.Remove(e.Operation);
+                long duree = chrono.ElapsedMilliseconds - d;
+                if (duree > opPlusLongue) { opPlusLongue = duree; prioriteOpLongue = e.Operation.Priority.ToString(); }
+            }
+        };
+        int gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2);
+        long memAvant = GC.GetTotalMemory(false);
+        long layouts = 0;
+        EventHandler surLayout = (_, _) => layouts++;
+        Window? fenetre = Window.GetWindow(Zone);
+        if (fenetre != null) fenetre.LayoutUpdated += surLayout;
+        hooks.OperationStarted += surDebut;
+        hooks.OperationCompleted += surFin;
+        try
+        {
+            if (surveille) await PomperSurveilleAsync(etape);
+            else await PomperAsync();
+        }
+        finally
+        {
+            hooks.OperationStarted -= surDebut;
+            hooks.OperationCompleted -= surFin;
+            if (fenetre != null) fenetre.LayoutUpdated -= surLayout;
+        }
+        Journal($"F50000 pompe « {etape} » : {chrono.ElapsedMilliseconds} ms, opérations Dispatcher={opsTotal} (Background={opsParPriorite[(int)DispatcherPriority.Background]}, Render={opsParPriorite[(int)DispatcherPriority.Render]}, Normal={opsParPriorite[(int)DispatcherPriority.Normal]}, DataBind={opsParPriorite[(int)DispatcherPriority.DataBind]}, Input={opsParPriorite[(int)DispatcherPriority.Input]}), op. la plus longue={opPlusLongue} ms ({prioriteOpLongue}), LayoutUpdated fenêtre={layouts}, GC Δ gen0={GC.CollectionCount(0) - gc0} gen1={GC.CollectionCount(1) - gc1} gen2={GC.CollectionCount(2) - gc2}, mémoire Δ={(GC.GetTotalMemory(false) - memAvant) / 1024} Kio");
+    }
+
+    /// <summary>
+    /// Conteneurs réalisés du combo jugé, échantillonnés par
+    /// ContainerFromIndex (ne génère rien) : journal-seul, à
+    /// appeler après la pompe jugée.
+    /// </summary>
+    public void CompterConteneursF50000(CustomObjectWPF.Model.ComboBoxCustom combo, string etiquette)
+    {
+        ListBox? liste = combo.Template?.FindName("PART_ListBox", combo) as ListBox;
+        if (liste == null)
+        {
+            Journal($"F50000 conteneurs jugé ({etiquette}) : liste interne absente");
+            return;
+        }
+        int n = liste.Items.Count;
+        int pas = Math.Max(1, n / 50);
+        int realises = 0, sondes = 0;
+        for (int i = 0; i < n; i += pas)
+        {
+            sondes++;
+            if (liste.ItemContainerGenerator.ContainerFromIndex(i) != null) realises++;
+        }
+        Journal($"F50000 conteneurs jugé ({etiquette}) : {realises}/{sondes} sondes réalisées (pas {pas}, n={n}), générateur={liste.ItemContainerGenerator.Status}");
+    }
+
+    private static long MesurerMicrosecondes(Func<object?> action, int repetitions)
+    {
+        var sw = Stopwatch.StartNew();
+        for (int i = 0; i < repetitions; i++) action();
+        sw.Stop();
+        return sw.ElapsedTicks * 1000000 / Stopwatch.Frequency / repetitions;
+    }
+
+    /// <summary>
+    /// Témoins appariés famille 50000 (journal-seul) : ComboBox
+    /// natif même source (pose + pompe Background bornée 15 s +
+    /// GetChildren), puis ComboBoxCustom témoin séparé (pose,
+    /// template, pompe Render seulement — aucune pompe
+    /// Background après création du peer, donc aucune descente
+    /// UpdateSubtree sur le témoin) : GetChildren chronométré,
+    /// cores par index échantillonné (GetName/IsOffscreen/
+    /// IsEnabled, moyenne ×5, gradient d'index = signature
+    /// O(n) par item), réalisation de conteneur avant/après
+    /// IsEnabled, extrapolation du coût d'une descente.
+    /// </summary>
+    public async Task CompteursFamille50000Async(IReadOnlyList<string> source, string etiquette)
+    {
+        var chronoTotal = Stopwatch.StartNew();
+        int n = source.Count;
+        bool auditeurStructure = AutomationPeer.ListenerExists(AutomationEvents.StructureChanged);
+        bool auditeurPropriete = AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged);
+        Journal($"F50000 compteurs ({etiquette}) : n={n}, auditeurStructure={auditeurStructure}, auditeurPropriete={auditeurPropriete}");
+        Journal("F50000 seuils pré-enregistrés : S1 gradient IsOffscreen >= 5 = balayage O(n)/item (M1c), < 2 réfuté ; S2 conteneur avant=False après=True = réalisation par IsEnabled (M1a) ; S3 descente simulée >= 50 % de la pompe jugée = coût cores, < 10 % + témoin natif rapide = tempête interop (M1b) ; S4 témoin natif < 5 % de la pompe librairie = coût propre librairie (M2 réfuté) ; S5 op. la plus longue >= 80 % = descente longue, ops Background > 1000 + op. longue < 5 % = chaîne repostée (M6) ; S6 Δ gen2 >= 10 + mémoire > 100 Mio = GC contributif (M5) ; S7 LayoutUpdated >= 50 = famine layout rouverte (M4) ; S9 conteneurs jugé ~0 = génération panneau réfutée (M3).");
+
+        var natif = new ComboBox { Width = 280 };
+        Zone.Children.Add(natif);
+        try
+        {
+            long poseNatif = Chronometrer("F50000 témoin natif pose", () => natif.ItemsSource = source);
+            Task pompeNatif = Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Background).Task;
+            Task finiNatif = await Task.WhenAny(pompeNatif, Task.Delay(15000));
+            Journal($"F50000 témoin natif : pose={poseNatif} ms, pompe Background={(finiNatif == pompeNatif ? "terminée" : ">15000 ms (plafond compteur)")}");
+            AutomationPeer? peerNatif = UIElementAutomationPeer.CreatePeerForElement(natif);
+            if (peerNatif != null)
+            {
+                var swNatif = Stopwatch.StartNew();
+                var enfantsNatif = peerNatif.GetChildren();
+                swNatif.Stop();
+                Journal($"F50000 témoin natif : GetChildren={enfantsNatif.Count} enfants en {swNatif.ElapsedMilliseconds} ms");
+            }
+            else Journal("F50000 témoin natif : peer absent, GetChildren non mesurable");
+        }
+        finally { Zone.Children.Remove(natif); }
+
+        var temoin = new CustomObjectWPF.Model.ComboBoxCustom { Width = 280 };
+        Zone.Children.Add(temoin);
+        try
+        {
+            long pose = Chronometrer("F50000 témoin librairie pose", () => temoin.ItemsSource = source);
+            temoin.ApplyTemplate();
+            await Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
+            ListBox? liste = temoin.Template?.FindName("PART_ListBox", temoin) as ListBox;
+            Journal($"F50000 témoin librairie : pose={pose} ms, liste interne={(liste == null ? -1 : liste.Items.Count)} items");
+            AutomationPeer? peer = UIElementAutomationPeer.CreatePeerForElement(temoin);
+            if (peer == null || liste == null)
+            {
+                Journal("F50000 témoin librairie : peer ou liste absent, sondes par index impossibles (validité de sonde à re-prouver)");
+                ExclureTempsJournalSeul(chronoTotal.ElapsedMilliseconds, $"compteurs famille 50000 ({etiquette}, sonde interrompue)");
+                return;
+            }
+            var sw = Stopwatch.StartNew();
+            var enfants = peer.GetChildren();
+            sw.Stop();
+            var peersItems = enfants.OfType<CustomObjectWPF.Model.ComboBoxItemCustomAutomationPeer>().ToList();
+            Journal($"F50000 témoin librairie : GetChildren={enfants.Count} enfants (peers items={peersItems.Count}) en {sw.ElapsedMilliseconds} ms");
+            int[] indices = { 0, n / 4, n / 2, 3 * n / 4, n - 1 };
+            double sommeCoresMs = 0;
+            int sondesCores = 0;
+            long offscreenPremier = -1, offscreenDernier = -1;
+            foreach (int idx in indices)
+            {
+                if (idx < 0 || idx >= peersItems.Count) continue;
+                CustomObjectWPF.Model.ComboBoxItemCustomAutomationPeer p = peersItems[idx];
+                bool conteneurAvant = liste.ItemContainerGenerator.ContainerFromIndex(idx) != null;
+                long tNom = MesurerMicrosecondes(() => p.GetName(), 5);
+                long tOff = MesurerMicrosecondes(() => p.IsOffscreen(), 5);
+                long tEna = MesurerMicrosecondes(() => p.IsEnabled(), 5);
+                bool conteneurApres = liste.ItemContainerGenerator.ContainerFromIndex(idx) != null;
+                sommeCoresMs += (tNom + tOff + tEna) / 1000.0;
+                sondesCores++;
+                if (offscreenPremier < 0) offscreenPremier = tOff;
+                offscreenDernier = tOff;
+                Journal($"F50000 index {idx} : GetName={tNom} µs, IsOffscreen={tOff} µs, IsEnabled={tEna} µs (moy. ×5), conteneur avant={conteneurAvant} après={conteneurApres}");
+            }
+            if (sondesCores > 0)
+            {
+                double moyenneParItem = sommeCoresMs / sondesCores;
+                double gradient = offscreenPremier > 0 ? (double)offscreenDernier / offscreenPremier : -1;
+                Journal($"F50000 extrapolation descente : moyenne cores={moyenneParItem:F3} ms/item × {n} ≈ {moyenneParItem * n:F0} ms par passe UpdateSubtree (hors événements interop), gradient IsOffscreen dernier/premier={(gradient < 0 ? "n/a" : gradient.ToString("F1"))}");
+            }
+            int pas = Math.Max(1, n / 50);
+            int realises = 0, sondes = 0;
+            for (int i = 0; i < n; i += pas)
+            {
+                sondes++;
+                if (liste.ItemContainerGenerator.ContainerFromIndex(i) != null) realises++;
+            }
+            Journal($"F50000 conteneurs témoin : {realises}/{sondes} sondes réalisées (pas {pas})");
+            // Descente simulée bornée (20 s) : les trois cores
+            // qu'UpdateSubtree lit par item peer (Name,
+            // IsOffscreen, IsEnabled), sans interop ni
+            // événements. Sépare le coût cores (réalisation de
+            // conteneurs incluse) du coût événements/provider
+            // de la vraie descente : descente simulée rapide +
+            // pompe jugée lente = tempête d'événements interop.
+            var swDescente = Stopwatch.StartNew();
+            int traites = 0;
+            foreach (CustomObjectWPF.Model.ComboBoxItemCustomAutomationPeer p in peersItems)
+            {
+                p.GetName();
+                p.IsOffscreen();
+                p.IsEnabled();
+                traites++;
+                if (traites % 500 == 0 && swDescente.ElapsedMilliseconds > 20000) break;
+            }
+            swDescente.Stop();
+            double extrapole = traites > 0 ? (double)swDescente.ElapsedMilliseconds * peersItems.Count / traites : -1;
+            Journal($"F50000 descente simulée (cores seuls, plafond 20 s) : {traites}/{peersItems.Count} items en {swDescente.ElapsedMilliseconds} ms, extrapolée {extrapole:F0} ms");
+        }
+        finally { Zone.Children.Remove(temoin); }
+        Journal($"F50000 compteurs ({etiquette}) terminés en {chronoTotal.ElapsedMilliseconds} ms (journal-seul, aucune assertion)");
+        ExclureTempsJournalSeul(chronoTotal.ElapsedMilliseconds, $"compteurs famille 50000 ({etiquette})");
     }
 
     /// <summary>

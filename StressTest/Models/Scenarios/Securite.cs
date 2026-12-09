@@ -2614,12 +2614,13 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
                 await ctx.Zone.Dispatcher.InvokeAsync(() => { }, DispatcherPriority.Render);
             });
             JournaliserEtatListeSec(ctx, combo, "après pompe Render");
-            await ctx.PomperSurveilleAsync("Pompe après source énorme");
+            await ctx.PomperAvecCompteursF50000Async("Pompe après source énorme");
             JournaliserEtatListeSec(ctx, combo, "après pompe Background");
             ctx.Verifier(msEnorme < 10000, $"Source énorme : matérialisation trop lente ({msEnorme} ms), plafond absent ?");
             ctx.Etape("SelectedIndex = 99999 (dernier borné)");
             combo.SelectedIndex = 99999;
-            await ctx.PomperSurveilleAsync("Pompe après SelectedIndex 99999");
+            await ctx.PomperAvecCompteursF50000Async("Pompe après SelectedIndex 99999");
+            ctx.CompterConteneursF50000(combo, "SEC-39 après SelectedIndex 99999");
             ctx.VerifierEgal("item-99999", combo.SelectedItem as string,
                 "Source énorme : sélection cohérente au dernier item borné");
 
@@ -2634,6 +2635,7 @@ public sealed class Sec39CollagePlainEtMaterialisation : ScenarioBase
             ctx.VerifierEgal("infini-0", combo.SelectedItem as string,
                 "Source infinie : premier item sélectionnable après bornage");
             ctx.Journal($"Matérialisation bornée : énorme {msEnorme} ms, infinie {msInfinie} ms.");
+            await ctx.CompteursFamille50000Async(Enumerable.Range(0, 100000).Select(i => "item-" + i).ToList(), "SEC-39 (source témoin bénigne 100000)");
         }
         finally
         {

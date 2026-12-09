@@ -471,10 +471,11 @@ public sealed class PerfComboBox50000 : ScenarioBase
             ctx.Journal($"Compteurs layout (après Render) : LayoutUpdated combo={layoutsCombo}");
             layoutsCombo = 0;
             JournaliserEtatListePerf(ctx, combo, "après pompe Render");
-            await ctx.PomperSurveilleAsync("Pompe après chargement 50 000");
+            await ctx.PomperAvecCompteursF50000Async("Pompe après chargement 50 000");
             ctx.Journal($"Compteurs layout (après Background) : LayoutUpdated combo={layoutsCombo}");
             layoutsCombo = 0;
             JournaliserEtatListePerf(ctx, combo, "après pompe Background");
+            ctx.CompterConteneursF50000(combo, "PERF-02 après pompe Background");
             ctx.Chronometrer("UpdateLayout chargement (PERF-02)", () => combo.UpdateLayout());
             JournaliserEtatListePerf(ctx, combo, "après UpdateLayout");
         });
@@ -546,6 +547,168 @@ public sealed class PerfComboBox50000 : ScenarioBase
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
         ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
+        await ctx.CompteursFamille50000Async(elements, "PERF-02");
+
+        // Piège famille « grosse source 50 000 » (2026-12-09,
+        // journal-seul) : les 3 Gels locaux de Samuel
+        // (PERF-02 314 s, SEC-39 168 s, L4B-04 67 s ; CI OK)
+        // siègent dans la pompe Background après pose, avec
+        // auditeurs UIA présents. Hypothèse : la marche
+        // UpdateSubtree du client UIA descend dans les
+        // 50 000 peers virtuels (VAL-65 B) et paie une
+        // réalisation de conteneur par peer (budget UIA
+        // reposé à 1 par lecture, EstSelectionnableUIA).
+        // Phases : A chargement sans lecture client,
+        // B marche client réelle (AutomationElement) n°1,
+        // C marche n°2 (cache chaud), D témoin ComboBox
+        // natif même protocole, E FindItemByProperty par
+        // nom du dernier item. Temps du piège exclu de la
+        // durée jugée ; aucune assertion, aucun verdict.
+        {
+            var chronoPiege = Stopwatch.StartNew();
+            ctx.Journal("PIEGE-50000 seuils pré-enregistrés : réalisation prouvée si B >= 10×C et conteneurs réalisés après B >= 90 % de l'échantillon ; coût propre librairie si (B-D)/B >= 50 % ; parité native si (B-D)/B <= 20 % ; FindItemByProperty quadratique si E >= 5000 ms (linéaire attendu < 500 ms).");
+            long aMs = -1, bMs = -1, cMs = -1, dMs = -1, eMs = -1, eNatifMs = -1;
+            int realisesAvantB = -1, realisesApresB = -1, enfantsB = -1, enfantsD = -1;
+
+            int CompterRealisesEchantillon(ComboBoxCustom c)
+            {
+                try
+                {
+                    ListBox? liste = c.Template?.FindName("PART_ListBox", c) as ListBox;
+                    if (liste == null) return -1;
+                    int realises = 0;
+                    for (int i = 0; i < 50000; i += 5000)
+                        if (liste.ItemContainerGenerator.ContainerFromIndex(i) != null) realises++;
+                    return realises;
+                }
+                catch { return -1; }
+            }
+
+            (long DureeMs, int Enfants) MarcheClient(string automationId, string etiquette)
+            {
+                var sw = Stopwatch.StartNew();
+                int enfants = 0;
+                try
+                {
+                    var racine = System.Windows.Automation.AutomationElement.RootElement.FindFirst(
+                        System.Windows.Automation.TreeScope.Descendants,
+                        new System.Windows.Automation.PropertyCondition(
+                            System.Windows.Automation.AutomationElement.AutomationIdProperty, automationId));
+                    if (racine == null)
+                    {
+                        ctx.Journal($"PIEGE-50000 {etiquette} : élément introuvable ({automationId})");
+                        return (-1, -1);
+                    }
+                    var marcheur = System.Windows.Automation.TreeWalker.RawViewWalker;
+                    long dernierBloc = 0;
+                    var enfant = marcheur.GetFirstChild(racine);
+                    while (enfant != null)
+                    {
+                        ctx.Annulation.ThrowIfCancellationRequested();
+                        _ = enfant.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.NameProperty);
+                        _ = enfant.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.IsEnabledProperty);
+                        _ = enfant.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.IsOffscreenProperty);
+                        enfants++;
+                        if (enfants % 1000 == 0)
+                        {
+                            long t = sw.ElapsedMilliseconds;
+                            ctx.Journal($"PIEGE-50000 {etiquette} : {enfants} enfants lus, bloc {t - dernierBloc} ms");
+                            dernierBloc = t;
+                        }
+                        enfant = marcheur.GetNextSibling(enfant);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000 {etiquette} : échec de marche après {enfants} enfants ({ex.GetType().Name} : {ex.Message})");
+                    return (-1, enfants);
+                }
+                sw.Stop();
+                return (sw.ElapsedMilliseconds, enfants);
+            }
+
+            try
+            {
+                var comboPiege = new ComboBoxCustom { Width = 380, IsEditable = true, MaxDropDownHeight = 320 };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(comboPiege, "PERF02-PIEGE50000");
+                ctx.Zone.Children.Add(comboPiege);
+                await ctx.PomperAsync();
+
+                var swA = Stopwatch.StartNew();
+                comboPiege.ItemsSource = elements;
+                await ctx.PomperAvecCompteursF50000Async("PIEGE-50000 A pompe après chargement");
+                swA.Stop();
+                aMs = swA.ElapsedMilliseconds;
+                realisesAvantB = CompterRealisesEchantillon(comboPiege);
+                ctx.Journal($"PIEGE-50000 A chargement sans client : {aMs} ms ; conteneurs réalisés (échantillon /10) avant marche : {realisesAvantB}");
+
+                (bMs, enfantsB) = MarcheClient("PERF02-PIEGE50000", "B marche client n°1");
+                realisesApresB = CompterRealisesEchantillon(comboPiege);
+                ctx.Journal($"PIEGE-50000 B marche client n°1 : {bMs} ms, {enfantsB} enfants ; conteneurs réalisés (échantillon /10) après marche : {realisesApresB}");
+
+                (cMs, _) = MarcheClient("PERF02-PIEGE50000", "C marche client n°2");
+                ctx.Journal($"PIEGE-50000 C marche client n°2 (cache chaud) : {cMs} ms");
+
+                var comboNatif = new System.Windows.Controls.ComboBox { Width = 380, IsEditable = true, MaxDropDownHeight = 320 };
+                System.Windows.Automation.AutomationProperties.SetAutomationId(comboNatif, "PERF02-PIEGE50000-NATIF");
+                ctx.Zone.Children.Add(comboNatif);
+                await ctx.PomperAsync();
+                var swD = Stopwatch.StartNew();
+                comboNatif.ItemsSource = elements;
+                await ctx.PomperAvecCompteursF50000Async("PIEGE-50000 D pompe témoin natif");
+                swD.Stop();
+                long dChargementMs = swD.ElapsedMilliseconds;
+                (dMs, enfantsD) = MarcheClient("PERF02-PIEGE50000-NATIF", "D marche témoin natif");
+                ctx.Journal($"PIEGE-50000 D témoin natif : chargement {dChargementMs} ms, marche {dMs} ms, {enfantsD} enfants");
+
+                try
+                {
+                    var swE = Stopwatch.StartNew();
+                    var peerPiege = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboPiege)
+                        as System.Windows.Automation.Provider.IItemContainerProvider;
+                    var trouve = peerPiege?.FindItemByProperty(null,
+                        System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id, "Produit 49999");
+                    swE.Stop();
+                    eMs = swE.ElapsedMilliseconds;
+                    ctx.Journal($"PIEGE-50000 E FindItemByProperty (Produit 49999) : {eMs} ms, trouvé={(trouve != null)}");
+                }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000 E FindItemByProperty : échec ({ex.GetType().Name} : {ex.Message})");
+                }
+                try
+                {
+                    var swEN = Stopwatch.StartNew();
+                    var peerNatif = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboNatif)
+                        as System.Windows.Automation.Provider.IItemContainerProvider;
+                    var trouveNatif = peerNatif?.FindItemByProperty(null,
+                        System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id, "Produit 49999");
+                    swEN.Stop();
+                    eNatifMs = swEN.ElapsedMilliseconds;
+                    ctx.Journal($"PIEGE-50000 E témoin natif FindItemByProperty : {eNatifMs} ms, trouvé={(trouveNatif != null)}");
+                }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-50000 E témoin natif : échec ({ex.GetType().Name} : {ex.Message})");
+                }
+
+                ctx.Zone.Children.Remove(comboPiege);
+                ctx.Zone.Children.Remove(comboNatif);
+            }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-50000 : échec global du piège ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+            }
+
+            if (bMs > 0 && cMs > 0 && dMs >= 0)
+            {
+                double ratioBC = (double)bMs / Math.Max(1, cMs);
+                double partLibrairie = (double)(bMs - dMs) / bMs * 100.0;
+                ctx.Journal($"PIEGE-50000 discriminants : A={aMs} ms, B={bMs} ms, C={cMs} ms, D={dMs} ms, E={eMs} ms, E-natif={eNatifMs} ms ; B/C={ratioBC:F2}×, (B-D)/B={partLibrairie:F1} %, réalisés échantillon {realisesAvantB} -> {realisesApresB} /10, enfants B={enfantsB}, D={enfantsD}");
+            }
+            chronoPiege.Stop();
+            ctx.ExclureTempsJournalSeul(chronoPiege.ElapsedMilliseconds, "piège famille 50000 PERF-02");
+        }
     }
 }
 

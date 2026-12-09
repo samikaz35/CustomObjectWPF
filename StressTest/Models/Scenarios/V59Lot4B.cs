@@ -507,7 +507,8 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
         {
             for (int i = 0; i < 10000; i++) source.Add("Item " + i);
         });
-        await ctx.PomperAsync();
+        await ctx.PomperAvecCompteursF50000Async("Pompe après 10 000 Add (L4B-04)", surveille: false);
+        ctx.CompterConteneursF50000(combo, "L4B-04 après 10 000 Add");
         Exiger(duree < 10000, $"10 000 Add : {duree} ms, attendu < 10000 ms (garde généreuse anti-quadratique)");
 
         await ctx.ChronometrerAsync("Sélection du dernier item (9999)", async () =>
@@ -580,6 +581,7 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
         comboSuivant.IsDropDownOpen = false;
         ctx.Journal($"L4B-04 (re-vérification) : 10 000 Add avec sélection suivante en {dureeSuivante} ms, compte fermé vivant, surlignage 9999.");
 
+        await ctx.CompteursFamille50000Async(source.ToList(), "L4B-04");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
