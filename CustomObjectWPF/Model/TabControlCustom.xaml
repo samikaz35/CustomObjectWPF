@@ -228,18 +228,19 @@
                 <Grid>
                     <Border x:Name="PART_ContentBorder"
                             BorderThickness="{TemplateBinding BorderThickness}">
-                        <Border.Background>
-                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                                <Binding Path="ContentBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
-                            </MultiBinding>
-                        </Border.Background>
-                        <Border.BorderBrush>
-                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
-                                <Binding Path="ContentBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
-                                <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
-                            </MultiBinding>
-                        </Border.BorderBrush>
+                        <!-- Fond et bordure du contenu :
+                             ContentBackground sinon Background,
+                             ContentBorderBrush sinon BorderBrush.
+                             Synchronisés en code
+                             (RefreshContentBorderBrushes, TPL-15) :
+                             le MultiBinding FirstNonNullBrush
+                             tombait en UpdateTargetError et ne
+                             repliait jamais sur Background quand
+                             ContentBackground était vide (journal
+                             CI 102). Le code pose les deux
+                             pinceaux à l'application du template
+                             et à chaque changement des quatre
+                             propriétés. -->
                         <!-- Coins du contenu : carrés côté
                              onglets, arrondis côté
                              extérieur. -->

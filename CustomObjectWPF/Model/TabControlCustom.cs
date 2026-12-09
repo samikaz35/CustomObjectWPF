@@ -1280,6 +1280,41 @@ public class TabControlCustom : Controls.TabControl
     {
         base.OnPropertyChanged(e);
         FreezableHelper.TransfertHeriteSurChangement(this, e);
+        // TPL-15 : les pinceaux du bord de contenu suivent les
+        // quatre propriétés qui les alimentent (repli inclus).
+        if (e.Property == ContentBackgroundProperty
+            || e.Property == ContentBorderBrushProperty
+            || e.Property == BackgroundProperty
+            || e.Property == BorderBrushProperty)
+            RefreshContentBorderBrushes();
+    }
+
+    // TPL-15 : fond et bordure de PART_ContentBorder.
+    // ContentBackground gagne quand il est posé, sinon repli
+    // sur Background ; même patron pour la bordure
+    // (ContentBorderBrush sinon BorderBrush). Synchronisation
+    // en code plutôt qu'en MultiBinding FirstNonNullBrush du
+    // template : au journal CI 102, ce MultiBinding tombait
+    // en UpdateTargetError et rendait un fond null quand
+    // ContentBackground était vide, sans jamais replier sur
+    // un Background pourtant posé en local (Yellow), alors
+    // que ContentBackground=Blue passait — l'enfant
+    // Background du MultiBinding ne contribuait jamais. La
+    // route OnPropertyChanged, elle, est prouvée vivante
+    // (le transfert FUZZ-01 ci-dessus en dépend). Appelée à
+    // l'application du template (design-time inclus : les
+    // défauts du constructeur donnent un contenu blanc
+    // bordé) et à chaque changement des quatre propriétés,
+    // dans les deux ordres de pose et au retour à null.
+    // Les valeurs lues sont déjà coercées par le moteur de
+    // propriétés (transfert/refus FreezableHelper) : aucun
+    // pinceau étranger n'atteint le bord tel quel.
+    private void RefreshContentBorderBrushes()
+    {
+        if (_contentBorder == null)
+            return;
+        _contentBorder.Background = ContentBackground ?? Background;
+        _contentBorder.BorderBrush = ContentBorderBrush ?? BorderBrush;
     }
 
 
@@ -1303,6 +1338,7 @@ public class TabControlCustom : Controls.TabControl
         // (SelectedContentHostUIA ci-dessous relit la partie par
         // GetTemplateChild : aucun champ à synchroniser.)
         _contentBorder = GetTemplateChild("PART_ContentBorder") as Border;
+        RefreshContentBorderBrushes();
         RefreshNeon();
         RefreshTabPosition();
     }
