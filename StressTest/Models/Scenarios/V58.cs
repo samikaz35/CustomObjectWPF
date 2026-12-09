@@ -758,10 +758,65 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
-        var rtb = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true, Text = "# Titre\n\nLe mot cible apparaît ici, puis cible encore, et cible une troisième fois loin plus bas.\n\n" + TxtAide.ConstruireParagraphes(40) + "\n\nDernière cible tout en bas du document." };
+        // Piège TXT-16 (journal 144 : Lent 2 103 ms,
+        // plafond absolu 2 000 ; excès concentré dans le
+        // premier sous-segment début → « Bascule avant
+        // aperçu » : 1 341 ms contre 266-444 aux journaux
+        // 140-143, facteur shard 0,70, aucun chemin du
+        // push 144 atteignable depuis ce sous-segment —
+        // preuve par sources, RichTextBoxCustom inchangé
+        // au 144) : sous-chronos journal-seuls du setup
+        // pour décider au prochain flip entre (1) pause
+        // GC (ΔGen2 ≥ 1 pendant le sous-segment ET
+        // pompe+attente ≥ 60 % du sous-segment),
+        // (2) vol CPU / attente Dispatcher (CPU
+        // processus < 40 % du mural du sous-segment),
+        // (3) travail synchrone réel de la cascade de
+        // pose (pose Text sync ≥ 60 %, CPU plein,
+        // ΔGen2 = 0), (4) coût réel de layout/rendu
+        // (pompe dominante, CPU plein, layouts/rendus
+        // élevés). Seuils pré-enregistrés ci-dessus,
+        // écrits avant le journal qui les jugera.
+        // Assertions, plafond et chronos de section
+        // inchangés : la pose Text est séparée de
+        // l'initialiseur dans le même ordre (Width,
+        // Height, ShowToolbar, Text, contrôle hors arbre
+        // dans les deux cas) et AttendreAsync(80) est
+        // déplié en ses deux appels exacts (Delay +
+        // PomperAsync). Répétition chaude et témoin
+        // natif en fin de scénario, temps exclu de la
+        // durée jugée (ExclureTempsJournalSeul).
+        var sw16 = System.Diagnostics.Stopwatch.StartNew();
+        long Cpu16() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+        long cpu16_0 = Cpu16();
+        int gc0_16 = GC.CollectionCount(0), gc1_16 = GC.CollectionCount(1), gc2_16 = GC.CollectionCount(2);
+        long alloc16_0 = GC.GetTotalAllocatedBytes(false);
+        long layouts16 = 0, rendus16 = 0;
+        EventHandler compteurLayout16 = (_, _) => layouts16++;
+        EventHandler compteurRendu16 = (_, _) => rendus16++;
+        string texte16 = "# Titre\n\nLe mot cible apparaît ici, puis cible encore, et cible une troisième fois loin plus bas.\n\n" + TxtAide.ConstruireParagraphes(40) + "\n\nDernière cible tout en bas du document.";
+        var rtb = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true };
+        long tCreation16 = sw16.ElapsedMilliseconds;
+        long cpuCreation16 = Cpu16() - cpu16_0;
+        rtb.LayoutUpdated += compteurLayout16;
+        System.Windows.Media.CompositionTarget.Rendering += compteurRendu16;
+        rtb.Text = texte16;
+        long tPose16 = sw16.ElapsedMilliseconds;
+        long cpuPose16 = Cpu16() - cpu16_0;
+        int gc2Pose16 = GC.CollectionCount(2);
         ctx.Zone.Children.Add(rtb);
+        long tAttache16 = sw16.ElapsedMilliseconds;
         await ctx.PomperAsync();
-        await ctx.AttendreAsync(80);
+        long tPompe16 = sw16.ElapsedMilliseconds;
+        long cpuPompe16 = Cpu16() - cpu16_0;
+        long layoutsPompe16 = layouts16, rendusPompe16 = rendus16;
+        int gc2Pompe16 = GC.CollectionCount(2);
+        await Task.Delay(80, ctx.Annulation);
+        long tDelai16 = sw16.ElapsedMilliseconds;
+        await ctx.PomperAsync();
+        long tAttente16 = sw16.ElapsedMilliseconds;
+        long cpuAttente16 = Cpu16() - cpu16_0;
+        int gc2Attente16 = GC.CollectionCount(2);
 
         ToggleButton? bascule = V58Aide.Champ<ToggleButton>(rtb, "_btnBasculeApercu");
         Button? btnRecherche = V58Aide.Champ<Button>(rtb, "_btnRecherche");
@@ -769,6 +824,11 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         System.Windows.Controls.Primitives.Popup? popupRecherche = V58Aide.Champ<System.Windows.Controls.Primitives.Popup>(rtb, "_popupRecherche");
         ctx.Verifier(bascule != null && btnRecherche != null && champRecherche != null && popupRecherche != null,
             "Éléments recherche/bascule introuvables");
+
+        long tChamps16 = sw16.ElapsedMilliseconds;
+        ctx.Journal($"PIEGE-TXT16 setup : création={tCreation16} ms (CPU {cpuCreation16}), poseText sync={tPose16 - tCreation16} ms (CPU {cpuPose16 - cpuCreation16}, ΔGen2 {gc2Pose16 - gc2_16}), attache sync={tAttache16 - tPose16} ms, pompe1={tPompe16 - tAttache16} ms (CPU {cpuPompe16 - cpuPose16}, layouts {layoutsPompe16}, rendus {rendusPompe16}, ΔGen2 {gc2Pompe16 - gc2Pose16}), délai80={tDelai16 - tPompe16} ms, pompe2={tAttente16 - tDelai16} ms (CPU {cpuAttente16 - cpuPompe16}, ΔGen2 {gc2Attente16 - gc2Pompe16}), champs sync={tChamps16 - tAttente16} ms, total={tChamps16} ms, CPU total={Cpu16() - cpu16_0} ms, GC Δ0={GC.CollectionCount(0) - gc0_16} Δ1={GC.CollectionCount(1) - gc1_16} Δ2={GC.CollectionCount(2) - gc2_16}, alloc={(GC.GetTotalAllocatedBytes(false) - alloc16_0) / 1024} Kio");
+        rtb.LayoutUpdated -= compteurLayout16;
+        System.Windows.Media.CompositionTarget.Rendering -= compteurRendu16;
 
         // Bascule cachée avant tout aperçu Markdown.
         ctx.Journal($"Bascule avant aperçu : Visibility {bascule!.Visibility}");
@@ -839,6 +899,50 @@ public sealed class Txt16RechercheBascule : ScenarioBase
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
         ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
+
+        // Piège TXT-16 (suite, journal-seul, temps exclu
+        // de la durée jugée) : répétition chaude du setup
+        // (2e instance, même texte, mêmes pompes) et
+        // témoin natif (RichTextBox WPF nu, même texte,
+        // même géométrie 400×300 ; parité limitée à la
+        // pose et au premier layout — le natif n'a ni
+        // barre d'outils ni template custom, le témoin
+        // ne décide que la discrimination grossière de
+        // la pose). Seuils pré-enregistrés : épisodique
+        // confirmé si le setup principal dépasse 900 ms
+        // pendant que la répétition chaude reste
+        // ≤ 530 ms (≈ 1,5× la médiane 140-143) ; coût
+        // librairie de pose si la pose sync librairie
+        // (principal et répétition) dépasse 3× la pose
+        // sync native ; environnement si répétition et
+        // témoin sont lents aussi avec ΔGen2 ≥ 1.
+        var swPiege16 = System.Diagnostics.Stopwatch.StartNew();
+        int gc2Piege16 = GC.CollectionCount(2);
+        var rtbChaud16 = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true };
+        long tCreationChaud16 = swPiege16.ElapsedMilliseconds;
+        rtbChaud16.Text = texte16;
+        long tPoseChaud16 = swPiege16.ElapsedMilliseconds;
+        ctx.Zone.Children.Add(rtbChaud16);
+        await ctx.PomperAsync();
+        long tPompeChaud16 = swPiege16.ElapsedMilliseconds;
+        await ctx.AttendreAsync(80);
+        long tTotalChaud16 = swPiege16.ElapsedMilliseconds;
+        ctx.Zone.Children.Remove(rtbChaud16);
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT16 répétition chaude : création={tCreationChaud16} ms, poseText sync={tPoseChaud16 - tCreationChaud16} ms, pompe1={tPompeChaud16 - tPoseChaud16} ms, attente80+pompe={tTotalChaud16 - tPompeChaud16} ms, total={tTotalChaud16} ms, ΔGen2={GC.CollectionCount(2) - gc2Piege16}");
+        var natif16 = new RichTextBox { Width = 400, Height = 300 };
+        var swNatif16 = System.Diagnostics.Stopwatch.StartNew();
+        new System.Windows.Documents.TextRange(natif16.Document.ContentStart, natif16.Document.ContentEnd).Text = texte16;
+        long tPoseNatif16 = swNatif16.ElapsedMilliseconds;
+        ctx.Zone.Children.Add(natif16);
+        await ctx.PomperAsync();
+        long tPompeNatif16 = swNatif16.ElapsedMilliseconds;
+        await ctx.AttendreAsync(80);
+        long tTotalNatif16 = swNatif16.ElapsedMilliseconds;
+        ctx.Zone.Children.Remove(natif16);
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT16 témoin natif : poseTexte sync={tPoseNatif16} ms, pompe1={tPompeNatif16 - tPoseNatif16} ms, attente80+pompe={tTotalNatif16 - tPompeNatif16} ms, total={tTotalNatif16} ms, ΔGen2={GC.CollectionCount(2) - gc2Piege16}");
+        ctx.ExclureTempsJournalSeul(swPiege16.ElapsedMilliseconds, "piège TXT-16 répétition chaude + témoin natif");
     }
 }
 
