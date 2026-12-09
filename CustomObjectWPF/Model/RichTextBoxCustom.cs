@@ -4724,7 +4724,10 @@ public class RichTextBoxCustom : Control
     // police (Segoe UI ≈ 1,33 ×). La police retenue par
     // paragraphe est la plus grande vue (paragraphe et
     // inlines), LineHeight explicite plus grand honoré,
-    // marges de bloc ajoutées. Traversée bornée : sortie
+    // marges de bloc fusionnées entre voisins (marge
+    // « auto » = une hauteur de ligne, voir
+    // MargeBlocEffective — journal 121). Traversée
+    // bornée : sortie
     // dès que la hauteur estimée dépasse le viewport
     // utile — compter des caractères coûte des
     // microsecondes là où le formatage coûte des
@@ -4837,6 +4840,14 @@ public class RichTextBoxCustom : Control
         double caracteresParLigne = Math.Max(1, largeur / (police * 0.54));
         if (!double.IsFinite(caracteresParLigne)) return false;
         double hauteurLigne = police * 1.4;
+        // MAX-04 attribution (journal 121) : le texte brut
+        // est posé en UN paragraphe (SyncTextToInner) dont
+        // les marges auto valent une hauteur de ligne en
+        // haut et en bas au formatage (voir
+        // MargeBlocEffective) — 2 lignes de marge que
+        // l'estimation ignorait. Négligeable sur un gros
+        // texte, compté pour la fidélité du modèle.
+        double margesParagraphe = 2 * hauteurLigne;
         long lignes = 0;
         int longueurSegment = 0;
         for (int i = 0; i <= texte.Length; i++)
@@ -4845,21 +4856,47 @@ public class RichTextBoxCustom : Control
             {
                 lignes += Math.Max(1, (long)Math.Ceiling(longueurSegment / caracteresParLigne));
                 longueurSegment = 0;
-                PiegeMax04HauteurEstimee = lignes * hauteurLigne;
+                PiegeMax04HauteurEstimee = lignes * hauteurLigne + margesParagraphe;
                 PiegeMax04BlocsComptes = (int)Math.Min(lignes, int.MaxValue);
-                if (lignes * hauteurLigne > hauteurUtile) return false;
+                if (lignes * hauteurLigne + margesParagraphe > hauteurUtile) return false;
             }
             else longueurSegment++;
         }
-        return lignes * hauteurLigne <= hauteurUtile;
+        return lignes * hauteurLigne + margesParagraphe <= hauteurUtile;
     }
 
     private static bool EstimerHauteurBlocs(BlockCollection blocs, ref double hauteur, double largeur, double hauteurUtile, ref int blocsComptes)
     {
+        // MAX-04 attribution (journal 121) : les marges
+        // verticales de blocs adjacents ne s'additionnent
+        // pas au formatage WPF — l'espacement entre deux
+        // blocs vaut la plus grande des deux marges en
+        // regard (fusion des marges), la marge du haut du
+        // premier bloc et celle du bas du dernier comptent
+        // en entier. L'ancienne addition Top+Bottom par
+        // bloc surestimait les marges explicites, et
+        // MargeSure(NaN)=0 sous-estimait les marges « auto »
+        // (voir MargeBlocEffective) : les deux erreurs se
+        // compensent par hasard sur certains documents et
+        // se cumulent sur d'autres — le journal 121 mesure
+        // la sous-estimation (hEst 5 040 contre extent
+        // réel 9 560). Ici : espacement fusionné entre
+        // blocs voisins de cette collection, bords en
+        // entier ; les collections imbriquées (Section,
+        // ListItem) ajoutent leurs bords en entier sans
+        // fusionner avec le parent — surestimation bornée
+        // d'au plus une marge par frontière, sens
+        // conservateur (transitoire posé).
+        double margeBasPrecedente = 0;
+        bool premier = true;
         foreach (Block bloc in blocs)
         {
             blocsComptes++;
-            hauteur += MargeSure(bloc.Margin.Top) + MargeSure(bloc.Margin.Bottom);
+            double margeHaut = MargeBlocEffective(bloc, haut: true);
+            double margeBas = MargeBlocEffective(bloc, haut: false);
+            hauteur += premier ? margeHaut : Math.Max(margeBasPrecedente, margeHaut);
+            premier = false;
+            margeBasPrecedente = margeBas;
             switch (bloc)
             {
                 case Paragraph paragraphe:
@@ -4883,9 +4920,53 @@ public class RichTextBoxCustom : Control
                     // d'avant le raffinement).
                     return false;
             }
-            if (!double.IsFinite(hauteur) || hauteur > hauteurUtile) return false;
+            // Borne inférieure de la hauteur finale : la
+            // marge du bas en attente comptera au moins en
+            // entier si ce bloc est le dernier, et au moins
+            // autant via la fusion sinon.
+            if (!double.IsFinite(hauteur) || hauteur + margeBasPrecedente > hauteurUtile) return false;
         }
-        return true;
+        hauteur += margeBasPrecedente;
+        return double.IsFinite(hauteur) && hauteur <= hauteurUtile;
+    }
+
+    // Marge verticale effective d'un bloc au formatage
+    // (MAX-04 attribution, journal 121). Le défaut de
+    // Block.Margin est « auto » (Thickness NaN — le
+    // journal 121 lit marge=Auto,Auto,Auto,Auto sur le
+    // paragraphe tenant) et WPF ne formate pas avec 0 :
+    // Paragraph.GetDefaultMarginValue (Paragraph.cs)
+    // remplace une marge auto par Thickness(0, ligne, 0,
+    // ligne), ligne = LineHeight explicite sinon
+    // FontFamily.LineSpacing x FontSize (Segoe UI
+    // 1,33 x 12 = 15,9). MargeSure(NaN)=0 rendait donc
+    // l'estimation aveugle à ~16 px par paragraphe :
+    // 300 paragraphes tenant estimés 5 040, formatés
+    // 9 560 (300 lignes + 301 marges fusionnées, à
+    // 15,86 près — journal 121 : ScrollableHeight 3 592
+    // sur viewport 5 968,4). Ici, marge auto (les
+    // quatre composantes NaN, IsMarginAuto de
+    // Paragraph.cs) -> hauteur de ligne d'estimation du
+    // bloc (1,4 x police, LineHeight explicite plus
+    // grand honoré — le facteur 1,4 reste conservateur
+    // face au 1,33 réel) ; marge partiellement NaN ou
+    // explicite -> MargeSure par composante, comme
+    // avant. Pour un bloc autre que Paragraph, le même
+    // substitut s'applique : le défaut auto y est le
+    // même, et le sens reste conservateur (transitoire
+    // posé plutôt que « tient » faux).
+    private static double MargeBlocEffective(Block bloc, bool haut)
+    {
+        Thickness marge = bloc.Margin;
+        bool auto = double.IsNaN(marge.Left) && double.IsNaN(marge.Right)
+            && double.IsNaN(marge.Top) && double.IsNaN(marge.Bottom);
+        if (!auto) return MargeSure(haut ? marge.Top : marge.Bottom);
+        double police = PoliceSure(bloc.FontSize);
+        double hauteurLigne = police * 1.4;
+        if (bloc is Paragraph paragraphe
+            && double.IsFinite(paragraphe.LineHeight) && paragraphe.LineHeight > 0)
+            hauteurLigne = Math.Max(hauteurLigne, paragraphe.LineHeight);
+        return hauteurLigne;
     }
 
     private static bool EstimerHauteurParagraphe(Paragraph paragraphe, ref double hauteur, double largeur)
