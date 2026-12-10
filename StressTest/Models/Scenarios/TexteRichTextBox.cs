@@ -2781,20 +2781,161 @@ public sealed class TxtUndoRedo : ScenarioBase
         ctx.Journal("PIEGE-TXT07 seuils pré-enregistrés : frappes <=5 500 = épisode 149 fermé (règle A) ; frappes >=8 000 + ratio pondéré <0,50 (>=3 blocs <0,50) = stall hôte ; frappes >=8 000 + ratio >=0,85 + témoin natif <=1 000 = coût d'insertion librairie ; ratio >=0,85 + témoin >=4 000 (ratio témoin >=0,50) = coût TextEditor natif partagé ; sinon zone indécise (frappes 5 501-7 999, ratio 0,50-0,84, témoin 1 001-3 999, fenêtre témoin starvée) ; GC2 >=2 ou layouts sync >0 = piste nommée avant de conclure coût librairie");
         ctx.Journal($"PIEGE-TXT07 synthèse frappes : sync blocs={syncTotal07} ms (dureeFrappe={dureeFrappe} ms), CPU={cpuTotal07} ms (ratio pondéré {((double)cpuTotal07 / Math.Max(1, syncTotal07)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}), blocs ratio<0,5={blocsStall07}/5, layouts sync={layoutsSync07} (pompe +{layoutsPompe07}), rendus sync={rendusSync07} (pompe +{rendusPompe07}), GC0 +{gc0Total07}, GC2 +{gc2Total07}");
         Exiger(rtb.Text.Length == 500, $"500 frappes : longueur relue {rtb.Text.Length}, attendu 500");
-        long dureeUndo = ctx.Chronometrer("500 Undo", () =>
+        // Piège TXT-07 v3 (journal 213 : Lent 8 079 > 8 000,
+        // +79 ms ; driver = Undo+Redo mural du contrôle
+        // principal 1 900 + 2 271 = 4 171 ms contre 444 au
+        // 212, segment frappes sain 3 413 ms ; v2 sur
+        // instance fraîche : Undo300+Redo300 librairie
+        // 278 ms CPU-plein, natif 14 ms — aucun coût CPU
+        // librairie prouvé, propriétaire de l'attente
+        // Undo/Redo du contrôle principal non discriminé au
+        // niveau bloc ; série jugée à code identique
+        // 7 489/6 905/7 533/7 687/4 470/8 079, distribution
+        // qui chevauche le plafond) : décomposition
+        // journal-seule des boucles jugées « 500 Undo » et
+        // « 500 Redo » du contrôle principal, miroir exact
+        // du piège frappes v1 — blocs de 100 opérations
+        // (mural, CPU processus, ratio, layouts rtb+interne,
+        // rendus, GC0, GC2 ; lectures aux frontières de
+        // bloc seulement, chaînes accumulées et journalisées
+        // après les boucles, aucune pompe ni journal dans
+        // les boucles) + histogramme par opération
+        // (ElapsedTicks par Undo/Redo, lectures ticks
+        // seulement : médiane, p95, max, 10 plus lentes).
+        // Les lectures de frontière font partie du segment
+        // jugé comme au piège frappes v1 (aucun
+        // ExclureTempsJournalSeul pour les blocs) ;
+        // l'histogramme ticks est négligeable et reste dans
+        // le jugé. Opérations jugées identiques (500x
+        // rtb.Undo(), 500x rtb.Redo(), mêmes Exiger après),
+        // aucune assertion nouvelle, plafond 8 000 et borne
+        // interne Undo+Redo < 10 000 inchangés. Seuils
+        // pré-enregistrés, écrits avant le journal qui les
+        // jugera (aussi journalisés en ligne
+        // PIEGE-TXT07-V3 seuils avant les synthèses) :
+        // - attente : ratio CPU/mur pondéré Undo+Redo
+        //   < 0,50 avec >= 3 blocs/10 < 0,50 = attente
+        //   (hôte/machinerie), pas un coût CPU librairie ;
+        // - coût CPU : ratio >= 0,85 = coût CPU à nommer
+        //   côté librairie (optimisation d'abord, plafond
+        //   inchangé) ;
+        // - stalls isolés (par segment) : >= 70 % du mural
+        //   excédentaire (mural blocs - médiane x500 ; part
+        //   = (somme top25 - 25 x médiane)/excédentaire)
+        //   concentré dans <= 5 % des opérations (top25)
+        //   = épisode (règle A candidate, 2 journaux
+        //   concordants requis) ;
+        // - attente uniforme (par segment) : médiane
+        //   >= 5 ms et p95 <= 3x médiane = propriétaire
+        //   structurel ;
+        // - zone indécise sinon (ratio 0,50-0,84, ou
+        //   ratio < 0,50 sans >= 3 blocs) : ne conclut pas.
+        string Fv3(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+        long layoutsRtbV3 = 0, layoutsInterneV3 = 0, rendusV3 = 0;
+        EventHandler compteurLayoutRtbV3 = (_, _) => layoutsRtbV3++;
+        EventHandler compteurLayoutInterneV3 = (_, _) => layoutsInterneV3++;
+        EventHandler compteurRenduV3 = (_, _) => rendusV3++;
+        (long Sync, long Cpu, int BlocsStall, List<string> Lignes, List<long> Ticks, long LayoutsSync, long RendusSync, int Gc0, int Gc2, long LayFin, long RenFin) BoucleV3(string nom, Action operation)
         {
-            for (int i = 0; i < 500; i++) rtb.Undo();
-        });
-        await ctx.PomperAsync();
-        Exiger(rtb.Text == string.Empty, $"500 Undo : longueur relue {rtb.Text.Length}, attendu 0");
-        long dureeRedo = ctx.Chronometrer("500 Redo", () =>
+            var swV3 = new System.Diagnostics.Stopwatch();
+            var ticksV3 = new List<long>(500);
+            var lignesV3 = new List<string>();
+            long syncTotalV3 = 0, cpuTotalV3 = 0;
+            int blocsStallV3 = 0, gc0TotalV3 = 0, gc2TotalV3 = 0;
+            long layRtbDebutV3 = layoutsRtbV3, layIntDebutV3 = layoutsInterneV3, renDebutV3 = rendusV3;
+            swV3.Restart();
+            long tPrecV3 = 0, cpuPrecV3 = Cpu07();
+            int gc0PrecV3 = GC.CollectionCount(0), gc2PrecV3 = GC.CollectionCount(2);
+            long layRtbPrecV3 = layoutsRtbV3, layIntPrecV3 = layoutsInterneV3, renPrecV3 = rendusV3;
+            for (int i = 0; i < 500; i++)
+            {
+                long t0V3 = swV3.ElapsedTicks;
+                operation();
+                ticksV3.Add(swV3.ElapsedTicks - t0V3);
+                if (i % 100 == 99)
+                {
+                    long tV3 = swV3.ElapsedMilliseconds;
+                    long cpuV3 = Cpu07();
+                    int gc0V3 = GC.CollectionCount(0), gc2V3 = GC.CollectionCount(2);
+                    long syncBlocV3 = tV3 - tPrecV3;
+                    long cpuBlocV3 = cpuV3 - cpuPrecV3;
+                    double ratioV3 = (double)cpuBlocV3 / Math.Max(1, syncBlocV3);
+                    if (ratioV3 < 0.5) blocsStallV3++;
+                    syncTotalV3 += syncBlocV3;
+                    cpuTotalV3 += cpuBlocV3;
+                    gc0TotalV3 += gc0V3 - gc0PrecV3;
+                    gc2TotalV3 += gc2V3 - gc2PrecV3;
+                    lignesV3.Add($"PIEGE-TXT07-V3 {nom} bloc {i / 100 + 1} : sync={syncBlocV3} ms, CPU={cpuBlocV3} ms (ratio {Fv3(ratioV3)}), layouts=+{layoutsRtbV3 - layRtbPrecV3 + layoutsInterneV3 - layIntPrecV3} (rtb +{layoutsRtbV3 - layRtbPrecV3}/interne +{layoutsInterneV3 - layIntPrecV3}), rendus=+{rendusV3 - renPrecV3}, GC0 +{gc0V3 - gc0PrecV3}, GC2 +{gc2V3 - gc2PrecV3}, opérations={i + 1}");
+                    tPrecV3 = tV3;
+                    cpuPrecV3 = cpuV3;
+                    gc0PrecV3 = gc0V3;
+                    gc2PrecV3 = gc2V3;
+                    layRtbPrecV3 = layoutsRtbV3;
+                    layIntPrecV3 = layoutsInterneV3;
+                    renPrecV3 = rendusV3;
+                }
+            }
+            return (syncTotalV3, cpuTotalV3, blocsStallV3, lignesV3, ticksV3,
+                layoutsRtbV3 - layRtbDebutV3 + layoutsInterneV3 - layIntDebutV3,
+                rendusV3 - renDebutV3, gc0TotalV3, gc2TotalV3,
+                layoutsRtbV3 + layoutsInterneV3, rendusV3);
+        }
+        (long Sync, long Cpu, int BlocsStall, List<string> Lignes, List<long> Ticks, long LayoutsSync, long RendusSync, int Gc0, int Gc2, long LayFin, long RenFin) mesUndoV3 = (0, 0, 0, new List<string>(), new List<long>(), 0, 0, 0, 0, 0, 0);
+        (long Sync, long Cpu, int BlocsStall, List<string> Lignes, List<long> Ticks, long LayoutsSync, long RendusSync, int Gc0, int Gc2, long LayFin, long RenFin) mesRedoV3 = (0, 0, 0, new List<string>(), new List<long>(), 0, 0, 0, 0, 0, 0);
+        long layoutsPompeUndoV3 = 0, rendusPompeUndoV3 = 0, layoutsPompeRedoV3 = 0, rendusPompeRedoV3 = 0;
+        long dureeUndo = 0, dureeRedo = 0;
+        rtb.LayoutUpdated += compteurLayoutRtbV3;
+        interne!.LayoutUpdated += compteurLayoutInterneV3;
+        System.Windows.Media.CompositionTarget.Rendering += compteurRenduV3;
+        try
         {
-            for (int i = 0; i < 500; i++) rtb.Redo();
-        });
-        await ctx.PomperAsync();
+            dureeUndo = ctx.Chronometrer("500 Undo", () => { mesUndoV3 = BoucleV3("Undo", () => rtb.Undo()); });
+            await ctx.PomperAsync();
+            layoutsPompeUndoV3 = layoutsRtbV3 + layoutsInterneV3 - mesUndoV3.LayFin;
+            rendusPompeUndoV3 = rendusV3 - mesUndoV3.RenFin;
+            Exiger(rtb.Text == string.Empty, $"500 Undo : longueur relue {rtb.Text.Length}, attendu 0");
+            dureeRedo = ctx.Chronometrer("500 Redo", () => { mesRedoV3 = BoucleV3("Redo", () => rtb.Redo()); });
+            await ctx.PomperAsync();
+            layoutsPompeRedoV3 = layoutsRtbV3 + layoutsInterneV3 - mesRedoV3.LayFin;
+            rendusPompeRedoV3 = rendusV3 - mesRedoV3.RenFin;
+        }
+        finally
+        {
+            rtb.LayoutUpdated -= compteurLayoutRtbV3;
+            interne!.LayoutUpdated -= compteurLayoutInterneV3;
+            System.Windows.Media.CompositionTarget.Rendering -= compteurRenduV3;
+        }
         ctx.Journal($"Rafale : frappe {dureeFrappe} ms, undo {dureeUndo} ms, redo {dureeRedo} ms");
         Exiger(rtb.Text.Length == 500, $"500 Redo : longueur relue {rtb.Text.Length}, attendu 500");
         Exiger(dureeUndo + dureeRedo < 10000, $"500 Undo+Redo : {dureeUndo + dureeRedo} ms, attendu < 10000 ms");
+        // Synthèses v3 (journal-seules, après les boucles
+        // jugées : aucun temps de synthèse dans le jugé).
+        ctx.Journal("PIEGE-TXT07-V3 seuils pré-enregistrés : attente = ratio CPU/mur pondéré Undo+Redo <0,50 avec >=3 blocs/10 <0,50 (hôte/machinerie, pas un coût CPU librairie) ; coût CPU = ratio >=0,85 (à nommer côté librairie, optimisation d'abord, plafond inchangé) ; stalls isolés par segment = >=70 % du mural excédentaire (mural blocs - médiane x500 ; part = (somme top25 - 25 x médiane)/excédentaire) dans <=5 % des opérations (épisode, règle A candidate, 2 journaux concordants requis) ; attente uniforme par segment = médiane >=5 ms et p95 <=3x médiane (propriétaire structurel) ; sinon zone indécise (ratio 0,50-0,84, ou ratio <0,50 sans >=3 blocs) : ne conclut pas");
+        foreach (string ligneV3 in mesUndoV3.Lignes) ctx.Journal(ligneV3);
+        foreach (string ligneV3 in mesRedoV3.Lignes) ctx.Journal(ligneV3);
+        double ratioCombineV3 = (double)(mesUndoV3.Cpu + mesRedoV3.Cpu) / Math.Max(1, mesUndoV3.Sync + mesRedoV3.Sync);
+        int blocsStallTotalV3 = mesUndoV3.BlocsStall + mesRedoV3.BlocsStall;
+        bool attenteV3 = ratioCombineV3 < 0.5 && blocsStallTotalV3 >= 3;
+        bool coutCpuV3 = ratioCombineV3 >= 0.85;
+        bool indeciseV3 = !attenteV3 && !coutCpuV3;
+        string SyntheseV3(string nom, (long Sync, long Cpu, int BlocsStall, List<string> Lignes, List<long> Ticks, long LayoutsSync, long RendusSync, int Gc0, int Gc2, long LayFin, long RenFin) mes, long duree, long layoutsPompe, long rendusPompe)
+        {
+            double freqV3 = System.Diagnostics.Stopwatch.Frequency / 1000.0;
+            var triesV3 = mes.Ticks.OrderBy(t => t).ToList();
+            double medianeV3 = triesV3.Count > 0 ? triesV3[triesV3.Count / 2] / freqV3 : -1;
+            double p95V3 = triesV3.Count > 0 ? triesV3[(int)(triesV3.Count * 0.95)] / freqV3 : -1;
+            double maxV3 = triesV3.Count > 0 ? triesV3[^1] / freqV3 : -1;
+            var lentesV3 = mes.Ticks.OrderByDescending(t => t).Take(10).Select(t => (t / freqV3).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+            double excedentaireV3 = Math.Max(0, mes.Sync - medianeV3 * 500);
+            double sommeTop25V3 = mes.Ticks.OrderByDescending(t => t).Take(25).Sum() / freqV3;
+            double partTop5V3 = excedentaireV3 > 0 ? Math.Max(0, sommeTop25V3 - 25 * medianeV3) / excedentaireV3 : 0;
+            bool stallsV3 = excedentaireV3 > 0 && partTop5V3 >= 0.70;
+            bool uniformeV3 = medianeV3 >= 5 && p95V3 <= 3 * medianeV3;
+            double ratioV3 = (double)mes.Cpu / Math.Max(1, mes.Sync);
+            return $"PIEGE-TXT07-V3 synthèse {nom} : mural blocs={mes.Sync} ms (duree{nom}={duree} ms), CPU={mes.Cpu} ms (ratio {Fv3(ratioV3)}), blocs ratio<0,5={mes.BlocsStall}/5, médiane={Fv3(medianeV3)} ms p95={Fv3(p95V3)} ms max={Fv3(maxV3)} ms 10plusLentes=[{string.Join(",", lentesV3)}], excédentaire={Fv3(excedentaireV3)} ms partTop5%={Fv3(partTop5V3 * 100)} %, stallsIsolés={stallsV3}, attenteUniforme={uniformeV3}, layouts sync={mes.LayoutsSync} (pompe +{layoutsPompe}), rendus sync={mes.RendusSync} (pompe +{rendusPompe}), GC0 +{mes.Gc0}, GC2 +{mes.Gc2} ; verdict combiné Undo+Redo : ratioPondéré={Fv3(ratioCombineV3)} blocs<0,5={blocsStallTotalV3}/10 attente={attenteV3} coûtCPU={coutCpuV3} zoneIndécise={indeciseV3}";
+        }
+        ctx.Journal(SyntheseV3("Undo", mesUndoV3, dureeUndo, layoutsPompeUndoV3, rendusPompeUndoV3));
+        ctx.Journal(SyntheseV3("Redo", mesRedoV3, dureeRedo, layoutsPompeRedoV3, rendusPompeRedoV3));
         // Piège TXT-07 témoin natif (journal-seul, temps
         // exclu) : RichTextBox WPF nu 600x300, même helper
         // d'insertion, même absence de pompe, mêmes blocs
