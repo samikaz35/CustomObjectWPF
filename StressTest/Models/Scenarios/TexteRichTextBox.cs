@@ -3880,12 +3880,96 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         // Mesure seulement : AttendreAsync(1000), total
         // jugé, plafond 12 500 et assertions inchangés,
         // aucun temps exclu.
+        // Piège discriminant TXT-09 (push 159, journal 158 :
+        // Lent 17 259 > 12 500, G1 franchie ; segment
+        // SpellCheck 8 874 dont poseSync 2 223, attente
+        // 6 647, reprise 5 645, echeanceTimer 1 002 à
+        // l'heure, CPU attente 1 125 ratio 16 %, ΔGen2 0 ;
+        // réactivation chaude 6 ms, témoin natif chaud
+        // 920 ms ; shards frères terminés avant le segment,
+        // contention réfutée ; aucun seuil150 atteint :
+        // propriétaire de l'attente non nommé). Lecture du
+        // code (maillons) : le scénario pose
+        // rtb.SpellCheckEnabled = true ; le callback
+        // librairie OnSpellCheckChanged ne fait qu'un seul
+        // SpellCheck.SetIsEnabled(_innerBox, valeur) — la
+        // Language interne a été posée à OnApplyTemplate
+        // (LangueCorrecteur), aucun layout forcé ni
+        // balayage librairie à la pose ; tout le travail
+        // synchrone et différé après l'appel est natif
+        // (Speller WPF). AttendreAsync(1000) = Task.Delay
+        // (1000) + PomperAsync (opération Background) : la
+        // reprise mesure ce qui retient la continuation
+        // après l'échéance du minuteur thread-pool.
+        // Ce piège tranche en un journal, sans toucher le
+        // segment jugé au-delà de compteurs légers (CPU/GC/
+        // layouts pendant la pose, opérations Dispatcher
+        // par priorité pendant pose+attente+pompe) :
+        // (a) coût froid natif — témoins froids de-DE et
+        // es-ES (dictionnaires jamais utilisés dans le
+        // processus à ce point : le bloc piège précède les
+        // poses UiLanguage de/es du scénario) sur 1 Mo,
+        // même décomposition pose/attente/reprise ;
+        // (b) part librairie de poseSync — décomposition
+        // chaude sur instance jetable : pose librairie vs
+        // pose no-op (même valeur, callback non levé) vs
+        // SetIsEnabled direct sur la boîte interne ;
+        // (c) propriétaire de la reprise — progression de
+        // la frontière d'erreurs d'orthographe, CPU
+        // processus, opérations Dispatcher par priorité
+        // et sondes de priorité sur instance jetable.
+        // Seuils pré-enregistrés journalisés ci-dessous
+        // AVANT les mesures. Assertions, plafond 12 500
+        // et garde G1 12 000 inchangés ; bloc piège
+        // journal-seul exclu de la durée jugée.
+        ctx.Journal("PIEGE159-TXT09 seuils pré-enregistrés : A froid natif si un témoin froid de-DE/es-ES poseSync>=1000 ou reprise>=3000 pendant que les chauds<=100 (réactivation 6 ms et témoin chaud 920 ms au 158) ; B part librairie = poseLibrairie-poseDirecte (chaud) : <=50 ms = librairie ~0 (setter = seul SetIsEnabled natif), >=200 ms et librairie>=2x directe = maillon librairie à nommer ; C balayage natif si frontière d'erreurs complète à +-750 ms de la fin d'attente et ops Dispatcher>=50 % de la reprise ; C attente bloquée hors ops si ops<=20 % et CPU processus<=20 % de la reprise (chargement bloquant/IO, pas un calcul) ; C file Dispatcher si la sonde Background ne se termine qu'après la frontière complète ; jugé OK + froid lent = épisode 158 froid natif (règle A candidate, warm-up = décision Samuel, aucun warm-up appliqué ici) ; jugé Lent + froid rapide + balayage lent = coût natif récurrent 1 Mo (décision Samuel) ; jugé Lent + maillon B = rapport surveillance, aucun correctif librairie dans ce push");
+        ctx.Journal("PIEGE159-TXT09 maillons (code) : scénario rtb.SpellCheckEnabled=true -> OnSpellCheckChanged -> SpellCheck.SetIsEnabled(_innerBox, true) seul appel librairie synchrone (Language posée à OnApplyTemplate, aucun layout forcé) -> Speller natif ; attente = Task.Delay(1000) + pompe Background, reprise = attente - echeanceTimer thread-pool");
         long dureeSpell = await ctx.ChronometrerAsync("SpellCheck sur 1 Mo", async () =>
         {
             var sw09 = System.Diagnostics.Stopwatch.StartNew();
             long Cpu09() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+            // Piège 159, compteurs légers du segment jugé :
+            // CPU/GC/layouts pendant la pose synchrone et
+            // opérations Dispatcher par priorité pendant
+            // pose+attente+pompe (Hooks O(1), patron
+            // PomperAvecCompteursF50000Async). Aucune
+            // opération ajoutée au segment, aucune lecture
+            // qui force un layout ou un balayage.
+            long cpuAvantPose159 = Cpu09();
+            int gc0AvantPose159 = GC.CollectionCount(0), gc1AvantPose159 = GC.CollectionCount(1), gc2AvantPose159 = GC.CollectionCount(2);
+            long layoutsAvantPose159 = layouts09, layoutsBoiteAvantPose159 = layoutsBoite09, rendusAvantPose159 = rendus09;
+            bool spellAvant159 = boite09 != null && SpellCheck.GetIsEnabled(boite09);
+            string langueAvant159 = boite09?.Language.IetfLanguageTag ?? "boite absente";
+            long[] opsN159 = new long[12];
+            long[] opsTicks159 = new long[12];
+            long opsMaxTicks159 = 0;
+            string opsMaxPrio159 = "aucune";
+            var debutsOps159 = new Dictionary<DispatcherOperation, long>();
+            DispatcherHookEventHandler surDebut159 = (_, e) =>
+            {
+                int p = (int)e.Operation.Priority;
+                if (p >= 0 && p < opsN159.Length) opsN159[p]++;
+                debutsOps159[e.Operation] = System.Diagnostics.Stopwatch.GetTimestamp();
+            };
+            DispatcherHookEventHandler surFin159 = (_, e) =>
+            {
+                if (debutsOps159.TryGetValue(e.Operation, out long d159))
+                {
+                    debutsOps159.Remove(e.Operation);
+                    long duree159 = System.Diagnostics.Stopwatch.GetTimestamp() - d159;
+                    int p = (int)e.Operation.Priority;
+                    if (p >= 0 && p < opsTicks159.Length) opsTicks159[p] += duree159;
+                    if (duree159 > opsMaxTicks159) { opsMaxTicks159 = duree159; opsMaxPrio159 = e.Operation.Priority.ToString(); }
+                }
+            };
+            DispatcherHooks hooks159 = rtb.Dispatcher.Hooks;
+            hooks159.OperationStarted += surDebut159;
+            hooks159.OperationCompleted += surFin159;
             rtb.SpellCheckEnabled = true;
             long pose09 = sw09.ElapsedMilliseconds;
+            long cpuPose159 = Cpu09() - cpuAvantPose159;
+            long layoutsPose159 = layouts09 - layoutsAvantPose159, layoutsBoitePose159 = layoutsBoite09 - layoutsBoiteAvantPose159, rendusPose159 = rendus09 - rendusAvantPose159;
+            int gcPose159 = GC.CollectionCount(2) - gc2AvantPose159;
             long echeanceTimer09 = -1;
             var minuteur09 = new System.Threading.Timer(
                 _ => System.Threading.Interlocked.Exchange(ref echeanceTimer09, sw09.ElapsedMilliseconds),
@@ -3917,6 +4001,14 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
             long fenetre09 = attente09 + pompe09;
             long ratioCpu09 = fenetre09 > 0 ? cpuAttentePompe09 * 100 / fenetre09 : 0;
             ctx.Journal($"PIEGE-TXT09 spell : poseSync={pose09} ms, attente={attente09} ms, pompe={pompe09} ms, layouts rtb={layouts09} boite={layoutsBoite09}, rendus={rendus09}, echeanceTimer={echeanceAffichee09} ms, reprise={reprise09} ms, CPU attente={cpuAttente09} pompe={cpuPompe09} attente+pompe={cpuAttentePompe09} ms (ratio {ratioCpu09} %), layouts attente rtb={layoutsApresAttente09 - layoutsAvant09} boite={layoutsBoiteApresAttente09 - layoutsBoiteAvant09}, rendus attente={rendusApresAttente09 - rendusAvant09}, layouts pompe rtb={layouts09 - layoutsApresAttente09} boite={layoutsBoite09 - layoutsBoiteApresAttente09}, rendus pompe={rendus09 - rendusApresAttente09}");
+            hooks159.OperationStarted -= surDebut159;
+            hooks159.OperationCompleted -= surFin159;
+            long MsTicks159(long ticks) => ticks * 1000 / System.Diagnostics.Stopwatch.Frequency;
+            long opsTotalMs159 = 0;
+            for (int p = 0; p < opsTicks159.Length; p++) opsTotalMs159 += MsTicks159(opsTicks159[p]);
+            long fenetre159 = pose09 + attente09 + pompe09;
+            long partOps159 = fenetre159 > 0 ? opsTotalMs159 * 100 / fenetre159 : 0;
+            ctx.Journal($"PIEGE159-TXT09 jugé : Language interne avant={langueAvant159}, SpellCheck natif avant={spellAvant159}, après={(boite09 != null && SpellCheck.GetIsEnabled(boite09))} ; poseSync décomposée : CPU pose={cpuPose159} ms (mur {pose09} ms), layouts pose rtb={layoutsPose159} boite={layoutsBoitePose159}, rendus pose={rendusPose159}, ΔGen2 pose={gcPose159} ; ops Dispatcher pose+attente+pompe : total {opsTotalMs159} ms ({partOps159} % de la fenêtre {fenetre159} ms), ApplicationIdle n={opsN159[(int)DispatcherPriority.ApplicationIdle]} {MsTicks159(opsTicks159[(int)DispatcherPriority.ApplicationIdle])} ms, Background n={opsN159[(int)DispatcherPriority.Background]} {MsTicks159(opsTicks159[(int)DispatcherPriority.Background])} ms, Normal n={opsN159[(int)DispatcherPriority.Normal]} {MsTicks159(opsTicks159[(int)DispatcherPriority.Normal])} ms, Render n={opsN159[(int)DispatcherPriority.Render]} {MsTicks159(opsTicks159[(int)DispatcherPriority.Render])} ms, Input n={opsN159[(int)DispatcherPriority.Input]} {MsTicks159(opsTicks159[(int)DispatcherPriority.Input])} ms, op. la plus longue={MsTicks159(opsMaxTicks159)} ms ({opsMaxPrio159})");
         });
         ctx.Journal($"SpellCheck 1 Mo : {dureeSpell} ms, mots {rtb.WordCount}");
         ctx.Journal("PIEGE-TXT09 seuils150 : épisode149 fermé si attente<=2500 et total jugé<=12500 ; stall hôte/thread-pool si echeanceTimer>=3000 (retard>=2000) ; natif correcteur si echeanceTimer<=1500 et reprise+pompe>=3000 et ratio CPU>=70% et CPU attente+pompe>=2000 ; echeanceTimer=-1 censuré (> attente) ; 1501-2999 mixte ; CPU bas ratio<=20% et CPU<=500");
@@ -3963,6 +4055,254 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         ctx.Zone.Children.Remove(natif09);
         await ctx.PomperAsync();
         ctx.Journal($"PIEGE-TXT09 après témoin : layouts rtb={layouts09} boite={layoutsBoite09}, rendus={rendus09}, GC Δ0={GC.CollectionCount(0) - gc0_09} Δ1={GC.CollectionCount(1) - gc1_09} Δ2={GC.CollectionCount(2) - gc2_09}");
+
+        // Piège discriminant TXT-09, bloc journal-seul
+        // (push 159) : T1 décomposition poseSync chaude
+        // (librairie vs direct natif), T2 témoins froids
+        // de-DE/es-ES, T3 progression de l'attente
+        // (frontière d'erreurs, CPU, ops, sondes). Placé
+        // avant les poses UiLanguage de/es du scénario :
+        // les dictionnaires de/es sont encore froids dans
+        // le processus. Instances jetables retirées après
+        // chaque mesure ; temps entier exclu de la jugée ;
+        // aucune assertion (un échec d'instrument est
+        // journalisé, le verdict du scénario ne bouge pas).
+        {
+            var chronoPiege159 = System.Diagnostics.Stopwatch.StartNew();
+            long Cpu159() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+            long MsTicks159(long ticks) => ticks * 1000 / System.Diagnostics.Stopwatch.Frequency;
+            int CompterErreurs159(RichTextBox boite, int plafond, out long frontiere)
+            {
+                frontiere = -1;
+                int n = 0;
+                try
+                {
+                    TextPointer? pos = boite.Document.ContentStart;
+                    while (pos != null && n < plafond)
+                    {
+                        TextPointer? err = boite.GetNextSpellingErrorPosition(pos, LogicalDirection.Forward);
+                        if (err == null) break;
+                        n++;
+                        frontiere = boite.Document.ContentStart.GetOffsetToPosition(err);
+                        TextRange? plage = boite.GetSpellingErrorRange(err);
+                        pos = plage?.End ?? err.GetNextInsertionPosition(LogicalDirection.Forward);
+                        if (pos == null) break;
+                    }
+                }
+                catch { /* sonde au mieux : journal seulement */ }
+                return n;
+            }
+            long poseLib159 = -1, poseDirect159 = -1, poseFroidDe159 = -1, repriseFroidDe159 = -1, poseFroidEs159 = -1, repriseFroidEs159 = -1;
+            try
+            {
+                // T1 — décomposition poseSync (chaud).
+                var rtbJ159 = new RichTextBoxCustom { Width = 600, Height = 300, ShowToolbar = true, ShowStatusBar = true };
+                ctx.Zone.Children.Add(rtbJ159);
+                try
+                {
+                    rtbJ159.Text = grosTexte;
+                    await ctx.PomperAsync();
+                    RichTextBox? boiteJ159 = TxtAide.BoiteInterne(rtbJ159);
+                    ctx.Journal($"PIEGE159 T1 préparation : boiteInterne={(boiteJ159 == null ? "absente" : "présente")}, Language interne={boiteJ159?.Language.IetfLanguageTag}, SpellCheck natif avant={(boiteJ159 != null && SpellCheck.GetIsEnabled(boiteJ159))}");
+                    long cpuAv159 = Cpu159();
+                    var swJ159 = System.Diagnostics.Stopwatch.StartNew();
+                    rtbJ159.SpellCheckEnabled = true;
+                    poseLib159 = swJ159.ElapsedMilliseconds;
+                    long cpuPoseLib159 = Cpu159() - cpuAv159;
+                    await ctx.PomperAsync();
+                    long pompeLib159 = swJ159.ElapsedMilliseconds - poseLib159;
+                    swJ159.Restart();
+                    rtbJ159.SpellCheckEnabled = true;
+                    long poseNoOp159 = swJ159.ElapsedMilliseconds;
+                    long cpuPoseDirect159 = -1, pompeDirect159 = -1;
+                    if (boiteJ159 != null)
+                    {
+                        SpellCheck.SetIsEnabled(boiteJ159, false);
+                        await ctx.PomperAsync();
+                        cpuAv159 = Cpu159();
+                        swJ159.Restart();
+                        SpellCheck.SetIsEnabled(boiteJ159, true);
+                        poseDirect159 = swJ159.ElapsedMilliseconds;
+                        cpuPoseDirect159 = Cpu159() - cpuAv159;
+                        await ctx.PomperAsync();
+                        pompeDirect159 = swJ159.ElapsedMilliseconds - poseDirect159;
+                        SpellCheck.SetIsEnabled(boiteJ159, false);
+                        rtbJ159.SpellCheckEnabled = false;
+                        await ctx.PomperAsync();
+                    }
+                    ctx.Journal($"PIEGE159 T1 décomposition pose (chaud, 1 Mo) : poseLibrairie={poseLib159} ms (CPU {cpuPoseLib159} ms, pompe {pompeLib159} ms), poseNoOp même valeur={poseNoOp159} ms, poseDirecte SetIsEnabled={poseDirect159} ms (CPU {cpuPoseDirect159} ms, pompe {pompeDirect159} ms), partLibrairie={poseLib159 - poseDirect159} ms");
+                }
+                finally { ctx.Zone.Children.Remove(rtbJ159); }
+                await ctx.PomperAsync();
+
+                // T2 — témoins froids natifs de-DE / es-ES.
+                async Task TemoinFroid159(string langue)
+                {
+                    var natifF159 = new RichTextBox { Width = 600, Height = 300, Language = System.Windows.Markup.XmlLanguage.GetLanguage(langue) };
+                    ctx.Zone.Children.Add(natifF159);
+                    try
+                    {
+                        new TextRange(natifF159.Document.ContentStart, natifF159.Document.ContentEnd).Text = grosTexte;
+                        await ctx.PomperAsync();
+                        long[] opsN159 = new long[12];
+                        long[] opsTicks159 = new long[12];
+                        long opsMaxTicks159 = 0;
+                        string opsMaxPrio159 = "aucune";
+                        var debutsOps159 = new Dictionary<DispatcherOperation, long>();
+                        DispatcherHookEventHandler surDebut159 = (_, e) =>
+                        {
+                            int p = (int)e.Operation.Priority;
+                            if (p >= 0 && p < opsN159.Length) opsN159[p]++;
+                            debutsOps159[e.Operation] = System.Diagnostics.Stopwatch.GetTimestamp();
+                        };
+                        DispatcherHookEventHandler surFin159 = (_, e) =>
+                        {
+                            if (debutsOps159.TryGetValue(e.Operation, out long d159))
+                            {
+                                debutsOps159.Remove(e.Operation);
+                                long duree159 = System.Diagnostics.Stopwatch.GetTimestamp() - d159;
+                                int p = (int)e.Operation.Priority;
+                                if (p >= 0 && p < opsTicks159.Length) opsTicks159[p] += duree159;
+                                if (duree159 > opsMaxTicks159) { opsMaxTicks159 = duree159; opsMaxPrio159 = e.Operation.Priority.ToString(); }
+                            }
+                        };
+                        DispatcherHooks hooks159 = natifF159.Dispatcher.Hooks;
+                        hooks159.OperationStarted += surDebut159;
+                        hooks159.OperationCompleted += surFin159;
+                        long cpuAv159 = Cpu159();
+                        var swF159 = System.Diagnostics.Stopwatch.StartNew();
+                        SpellCheck.SetIsEnabled(natifF159, true);
+                        long pose159 = swF159.ElapsedMilliseconds;
+                        long cpuPose159 = Cpu159() - cpuAv159;
+                        long echeance159 = -1;
+                        var minuteur159 = new System.Threading.Timer(
+                            _ => System.Threading.Interlocked.Exchange(ref echeance159, swF159.ElapsedMilliseconds),
+                            null, 1000, System.Threading.Timeout.Infinite);
+                        long cpuAvAtt159 = Cpu159();
+                        long attente159 = 0, echLue159 = -1, cpuApAtt159 = cpuAvAtt159;
+                        try
+                        {
+                            await ctx.AttendreAsync(1000);
+                            attente159 = swF159.ElapsedMilliseconds - pose159;
+                            echLue159 = System.Threading.Interlocked.Read(ref echeance159);
+                            cpuApAtt159 = Cpu159();
+                        }
+                        finally { minuteur159.Dispose(); }
+                        await ctx.PomperAsync();
+                        long pompe159 = swF159.ElapsedMilliseconds - pose159 - attente159;
+                        hooks159.OperationStarted -= surDebut159;
+                        hooks159.OperationCompleted -= surFin159;
+                        long echAff159 = echLue159 < 0 ? -1 : echLue159 - pose159;
+                        long reprise159 = echAff159 < 0 ? -1 : attente159 - echAff159;
+                        long cpuAtt159 = cpuApAtt159 - cpuAvAtt159;
+                        long ratio159 = attente159 > 0 ? cpuAtt159 * 100 / attente159 : 0;
+                        long opsTotalMs159 = 0;
+                        for (int p = 0; p < opsTicks159.Length; p++) opsTotalMs159 += MsTicks159(opsTicks159[p]);
+                        int erreurs159 = CompterErreurs159(natifF159, 300, out long frontiere159);
+                        long longueur159 = natifF159.Document.ContentStart.GetOffsetToPosition(natifF159.Document.ContentEnd);
+                        ctx.Journal($"PIEGE159 T2 témoin froid {langue} (natif, 1 Mo) : poseSync={pose159} ms (CPU pose {cpuPose159} ms), attente={attente159} ms, echeanceTimer={echAff159} ms, reprise={reprise159} ms, CPU attente={cpuAtt159} ms (ratio {ratio159} %), pompe={pompe159} ms, ops total {opsTotalMs159} ms (ApplicationIdle {MsTicks159(opsTicks159[(int)DispatcherPriority.ApplicationIdle])} ms, Background {MsTicks159(opsTicks159[(int)DispatcherPriority.Background])} ms, Normal {MsTicks159(opsTicks159[(int)DispatcherPriority.Normal])} ms, Render {MsTicks159(opsTicks159[(int)DispatcherPriority.Render])} ms), op. la plus longue={MsTicks159(opsMaxTicks159)} ms ({opsMaxPrio159}), erreurs échantillonnées={erreurs159} (plafond 300), frontière={frontiere159}/{longueur159}");
+                        if (langue == "de-DE") { poseFroidDe159 = pose159; repriseFroidDe159 = reprise159; }
+                        else { poseFroidEs159 = pose159; repriseFroidEs159 = reprise159; }
+                    }
+                    finally { ctx.Zone.Children.Remove(natifF159); }
+                    await ctx.PomperAsync();
+                }
+                await TemoinFroid159("de-DE");
+                await TemoinFroid159("es-ES");
+
+                // T3 — progression de l'attente (librairie, chaud).
+                var rtbP159 = new RichTextBoxCustom { Width = 600, Height = 300, ShowToolbar = true, ShowStatusBar = true };
+                ctx.Zone.Children.Add(rtbP159);
+                try
+                {
+                    rtbP159.Text = grosTexte;
+                    await ctx.PomperAsync();
+                    RichTextBox? boiteP159 = TxtAide.BoiteInterne(rtbP159);
+                    if (boiteP159 == null)
+                    {
+                        ctx.Journal("PIEGE159 T3 : boite interne absente, progression non mesurable (instrument)");
+                    }
+                    else
+                    {
+                        long[] opsN159 = new long[12];
+                        long[] opsTicks159 = new long[12];
+                        long opsMaxTicks159 = 0;
+                        string opsMaxPrio159 = "aucune";
+                        var debutsOps159 = new Dictionary<DispatcherOperation, long>();
+                        DispatcherHookEventHandler surDebut159 = (_, e) =>
+                        {
+                            int p = (int)e.Operation.Priority;
+                            if (p >= 0 && p < opsN159.Length) opsN159[p]++;
+                            debutsOps159[e.Operation] = System.Diagnostics.Stopwatch.GetTimestamp();
+                        };
+                        DispatcherHookEventHandler surFin159 = (_, e) =>
+                        {
+                            if (debutsOps159.TryGetValue(e.Operation, out long d159))
+                            {
+                                debutsOps159.Remove(e.Operation);
+                                long duree159 = System.Diagnostics.Stopwatch.GetTimestamp() - d159;
+                                int p = (int)e.Operation.Priority;
+                                if (p >= 0 && p < opsTicks159.Length) opsTicks159[p] += duree159;
+                                if (duree159 > opsMaxTicks159) { opsMaxTicks159 = duree159; opsMaxPrio159 = e.Operation.Priority.ToString(); }
+                            }
+                        };
+                        DispatcherHooks hooks159 = rtbP159.Dispatcher.Hooks;
+                        hooks159.OperationStarted += surDebut159;
+                        hooks159.OperationCompleted += surFin159;
+                        var swP159 = System.Diagnostics.Stopwatch.StartNew();
+                        var sondes159 = new Dictionary<DispatcherPriority, long>();
+                        foreach (DispatcherPriority prio159 in new[] { DispatcherPriority.Input, DispatcherPriority.Normal, DispatcherPriority.DataBind, DispatcherPriority.Render, DispatcherPriority.Background, DispatcherPriority.ContextIdle, DispatcherPriority.ApplicationIdle })
+                        {
+                            DispatcherPriority copie159 = prio159;
+                            sondes159[copie159] = -1;
+                            _ = rtbP159.Dispatcher.InvokeAsync(() => { sondes159[copie159] = swP159.ElapsedMilliseconds; }, copie159);
+                        }
+                        long cpuAv159 = Cpu159();
+                        rtbP159.SpellCheckEnabled = true;
+                        long poseP159 = swP159.ElapsedMilliseconds;
+                        long longueur159 = boiteP159.Document.ContentStart.GetOffsetToPosition(boiteP159.Document.ContentEnd);
+                        ctx.Journal($"PIEGE159 T3 progression : poseSync={poseP159} ms, Language interne={boiteP159.Language.IetfLanguageTag}, longueur document={longueur159}, sondes postées Input/Normal/DataBind/Render/Background/ContextIdle/ApplicationIdle");
+                        long tFrontiere159 = -1;
+                        int erreursPrec159 = -1, plateau159 = 0;
+                        long frontierePrec159 = -2;
+                        for (int tour159 = 0; tour159 < 32; tour159++)
+                        {
+                            await Task.Delay(250, ctx.Annulation);
+                            int erreurs159 = CompterErreurs159(boiteP159, 300, out long frontiere159);
+                            long t159 = swP159.ElapsedMilliseconds;
+                            long opsTourMs159 = 0;
+                            for (int p = 0; p < opsTicks159.Length; p++) opsTourMs159 += MsTicks159(opsTicks159[p]);
+                            ctx.Journal($"PIEGE159 T3 tour {tour159 + 1} : t={t159} ms, erreurs={erreurs159}, frontière={frontiere159}/{longueur159}, CPU processus cumulé={Cpu159() - cpuAv159} ms, ops cumulées={opsTourMs159} ms, sondes Input={sondes159[DispatcherPriority.Input]} Normal={sondes159[DispatcherPriority.Normal]} Render={sondes159[DispatcherPriority.Render]} Background={sondes159[DispatcherPriority.Background]} ApplicationIdle={sondes159[DispatcherPriority.ApplicationIdle]}");
+                            if (tFrontiere159 < 0 && frontiere159 >= longueur159 * 95 / 100) tFrontiere159 = t159;
+                            if (erreurs159 == erreursPrec159 && frontiere159 == frontierePrec159) plateau159++;
+                            else plateau159 = 0;
+                            erreursPrec159 = erreurs159;
+                            frontierePrec159 = frontiere159;
+                            if (tFrontiere159 >= 0 && sondes159[DispatcherPriority.Background] >= 0) break;
+                            if (plateau159 >= 4 && t159 >= 3000) { if (tFrontiere159 < 0) tFrontiere159 = t159; break; }
+                            if (t159 >= 12000) break;
+                        }
+                        hooks159.OperationStarted -= surDebut159;
+                        hooks159.OperationCompleted -= surFin159;
+                        long opsTotalMs159 = 0;
+                        for (int p = 0; p < opsTicks159.Length; p++) opsTotalMs159 += MsTicks159(opsTicks159[p]);
+                        ctx.Journal($"PIEGE159 T3 synthèse : frontière complète/plateau à t={tFrontiere159} ms, sonde Background terminée à {sondes159[DispatcherPriority.Background]} ms, ApplicationIdle à {sondes159[DispatcherPriority.ApplicationIdle]} ms, Input à {sondes159[DispatcherPriority.Input]} ms, CPU processus total={Cpu159() - cpuAv159} ms, ops total {opsTotalMs159} ms (ApplicationIdle n={opsN159[(int)DispatcherPriority.ApplicationIdle]} {MsTicks159(opsTicks159[(int)DispatcherPriority.ApplicationIdle])} ms, Background n={opsN159[(int)DispatcherPriority.Background]} {MsTicks159(opsTicks159[(int)DispatcherPriority.Background])} ms, Normal n={opsN159[(int)DispatcherPriority.Normal]} {MsTicks159(opsTicks159[(int)DispatcherPriority.Normal])} ms, Render n={opsN159[(int)DispatcherPriority.Render]} {MsTicks159(opsTicks159[(int)DispatcherPriority.Render])} ms), op. la plus longue={MsTicks159(opsMaxTicks159)} ms ({opsMaxPrio159})");
+                    }
+                }
+                finally { ctx.Zone.Children.Remove(rtbP159); }
+                await ctx.PomperAsync();
+
+                bool froidLent159 = poseFroidDe159 >= 1000 || repriseFroidDe159 >= 3000 || poseFroidEs159 >= 1000 || repriseFroidEs159 >= 3000;
+                long partLib159 = poseLib159 - poseDirect159;
+                ctx.Journal($"PIEGE159 lecture (seuils pré-enregistrés) : A froid natif={(froidLent159 ? "reproduit (un témoin froid lent)" : "non reproduit (témoins froids rapides, infrastructure déjà chaude après le jugé — limite nommée)")} (de pose={poseFroidDe159} reprise={repriseFroidDe159} ; es pose={poseFroidEs159} reprise={repriseFroidEs159}) ; B partLibrairie={partLib159} ms ({(partLib159 <= 50 ? "librairie ~0" : partLib159 >= 200 && poseLib159 >= 2 * poseDirect159 ? "maillon librairie à nommer" : "indécis")}) ; C à lire sur les lignes T3 et PIEGE159 jugé (frontière vs sondes vs ops vs CPU)");
+            }
+            catch (Exception ex159)
+            {
+                ctx.Journal($"PIEGE159 interrompu par l'instrument ({ex159.GetType().Name} : {ex159.Message}) — verdict du scénario inchangé");
+            }
+            chronoPiege159.Stop();
+            ctx.ExclureTempsJournalSeul(chronoPiege159.ElapsedMilliseconds, "piège discriminant TXT-09 push 159 (T1 décomposition pose, T2 témoins froids de/es, T3 progression attente)");
+        }
 
         // Infobulles fr vs en.
         HashSet<string> Infobulles() => TxtAide.TrouverTous<ToggleButton>(rtb)
