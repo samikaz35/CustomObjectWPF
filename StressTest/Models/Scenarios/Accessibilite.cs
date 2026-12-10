@@ -4808,6 +4808,25 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         {
             ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION sommes {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
         }
+        // Compteurs librairie UIA-13 (push 194, journal-seul) :
+        // lecture par réflexion des compteurs statiques
+        // ComboBoxCustom (appels EstSelectionnableUIA,
+        // tentatives StartAt/GenerateNext, réalisations
+        // nouvelles, sondes de style, verdicts fast-path).
+        // Les deltas autour des segments bornent la part
+        // IsEnabled des marches UIA ; aucun seuil touché.
+        (long appels, long tentatives, long nouvelles, long sondes, long fastpath) LireCompteursUia13()
+        {
+            try
+            {
+                var typeCombo194 = comboGros.GetType();
+                long Lire194(string nom194) => typeCombo194.GetField(nom194,
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)?.GetValue(null) is long valeur194 ? valeur194 : -1;
+                return (Lire194("DiagAppelsEstSelectionnableUIA"), Lire194("DiagTentativesRealisation"),
+                    Lire194("DiagRealisationsNouvelles"), Lire194("DiagSondesStyle"), Lire194("DiagFastPathStyleLibrairie"));
+            }
+            catch { return (-1, -1, -1, -1, -1); }
+        }
         // Piège PIEGE-UIA13-ISENABLED (Lent 146, journal-seul,
         // temps exclu avec le témoin) : lectures IsEnabled en
         // masse sur les 5 000 peers de comboGros, deux passes,
@@ -4836,16 +4855,20 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             var peersIsEnabled = peerGros.GetChildren()
                 .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
             int verdictsAvant = CompterVerdictsIsEnabled();
+            var compteursAvantFroid194 = LireCompteursUia13();
             var chronoIsEnabled = System.Diagnostics.Stopwatch.StartNew();
             int activesFroid = 0;
             foreach (AutomationPeer peerIsEnabled in peersIsEnabled)
                 if (peerIsEnabled.IsEnabled()) activesFroid++;
             long msFroid = chronoIsEnabled.ElapsedMilliseconds;
+            var compteursApresFroid194 = LireCompteursUia13();
             chronoIsEnabled.Restart();
             int activesChaud = 0;
             foreach (AutomationPeer peerIsEnabled in peersIsEnabled)
                 if (peerIsEnabled.IsEnabled()) activesChaud++;
             ctx.Journal($"PIEGE-UIA13-ISENABLED peers={peersIsEnabled.Count} froid={msFroid} chaud={chronoIsEnabled.ElapsedMilliseconds} activesFroid={activesFroid} activesChaud={activesChaud} verdictsAvant={verdictsAvant} verdictsApres={CompterVerdictsIsEnabled()}");
+            var compteursApresChaud194 = LireCompteursUia13();
+            ctx.Journal($"PIEGE-UIA13-COMPTEURS isenabled froid appels={compteursApresFroid194.appels - compteursAvantFroid194.appels} tentatives={compteursApresFroid194.tentatives - compteursAvantFroid194.tentatives} nouvelles={compteursApresFroid194.nouvelles - compteursAvantFroid194.nouvelles} sondes={compteursApresFroid194.sondes - compteursAvantFroid194.sondes} fastpath={compteursApresFroid194.fastpath - compteursAvantFroid194.fastpath} ; chaud appels={compteursApresChaud194.appels - compteursApresFroid194.appels} tentatives={compteursApresChaud194.tentatives - compteursApresFroid194.tentatives} nouvelles={compteursApresChaud194.nouvelles - compteursApresFroid194.nouvelles} sondes={compteursApresChaud194.sondes - compteursApresFroid194.sondes} fastpath={compteursApresChaud194.fastpath - compteursApresFroid194.fastpath}");
         }
         catch (Exception exIsEnabled)
         {
@@ -5056,6 +5079,180 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         {
             ctx.Journal($"PIEGE-UIA13-POMPE1 c EXCEPTION nettoyage {exPompe1cNettoyage.GetType().Name} : {exPompe1cNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
         }
+        // Compteurs d'événements client par type (push 194,
+        // journal-seul) : Invoked, StructureChanged (total,
+        // ChildRemoved, ChildrenInvalidated), FocusChanged,
+        // PropertyChanged Value et IsEnabled — branchés sur
+        // les chemins (d) et (e) pour attribuer les 659 ms
+        // Invoke-spécifiques du journal 193.
+        int evInvoked194 = 0, evStruct194 = 0, evStructRetrait194 = 0, evStructInvalide194 = 0, evFocus194 = 0, evValeur194 = 0, evIsEnabled194 = 0;
+        AutomationEventHandler? hInvoked194 = null;
+        StructureChangedEventHandler? hStruct194 = null;
+        AutomationFocusChangedEventHandler? hFocus194 = null;
+        AutomationPropertyChangedEventHandler? hProp194 = null;
+        AutomationElement? elementCompteurs194 = null;
+        void BrancherCompteurs194(AutomationElement element194)
+        {
+            evInvoked194 = 0; evStruct194 = 0; evStructRetrait194 = 0; evStructInvalide194 = 0; evFocus194 = 0; evValeur194 = 0; evIsEnabled194 = 0;
+            elementCompteurs194 = element194;
+            hInvoked194 = (s, e) => { if (e.EventId.Id == InvokePattern.InvokedEvent.Id) evInvoked194++; };
+            Automation.AddAutomationEventHandler(InvokePattern.InvokedEvent, element194, TreeScope.Subtree, hInvoked194);
+            hStruct194 = (s, e) =>
+            {
+                evStruct194++;
+                if (e.StructureChangeType == StructureChangeType.ChildRemoved) evStructRetrait194++;
+                if (e.StructureChangeType == StructureChangeType.ChildrenInvalidated) evStructInvalide194++;
+            };
+            Automation.AddStructureChangedEventHandler(element194, TreeScope.Subtree, hStruct194);
+            hFocus194 = (s, e) => { evFocus194++; };
+            Automation.AddAutomationFocusChangedEventHandler(hFocus194);
+            hProp194 = (s, e) =>
+            {
+                if (e.Property.Id == ValuePattern.ValueProperty.Id) evValeur194++;
+                if (e.Property.Id == AutomationElement.IsEnabledProperty.Id) evIsEnabled194++;
+            };
+            Automation.AddAutomationPropertyChangedEventHandler(element194, TreeScope.Subtree, hProp194,
+                ValuePattern.ValueProperty, AutomationElement.IsEnabledProperty);
+        }
+        void DebrancherCompteurs194()
+        {
+            try { if (hInvoked194 != null && elementCompteurs194 != null) Automation.RemoveAutomationEventHandler(InvokePattern.InvokedEvent, elementCompteurs194, hInvoked194); } catch { }
+            try { if (hStruct194 != null && elementCompteurs194 != null) Automation.RemoveStructureChangedEventHandler(elementCompteurs194, hStruct194); } catch { }
+            try { if (hFocus194 != null) Automation.RemoveAutomationFocusChangedEventHandler(hFocus194); } catch { }
+            try { if (hProp194 != null && elementCompteurs194 != null) Automation.RemoveAutomationPropertyChangedEventHandler(elementCompteurs194, hProp194); } catch { }
+            hInvoked194 = null; hStruct194 = null; hFocus194 = null; hProp194 = null; elementCompteurs194 = null;
+        }
+        string Compteurs194() => $"invoked={evInvoked194} struct={evStruct194} structRetrait={evStructRetrait194} structInvalide={evStructInvalide194} focus={evFocus194} valeur={evValeur194} isEnabled={evIsEnabled194}";
+        // (d) Invoke du × alpha, handler abonné, TagBox
+        // frais NON focalisé (push 194) : discrimine les
+        // 659 ms Invoke-spécifiques (pompe1 jugée 1 077 −
+        // pompe1a 418 au journal 193). Hypothèse principale
+        // (investigation sources 2026-12-10) : l'événement
+        // Invoked du peer Button natif, levé après la
+        // disparition du bouton, force le core UIA à
+        // re-marcher l'arbre des providers pour situer un
+        // provider déconnecté. Alternative : StructureChanged
+        // dans le sous-arbre contenant l'élément focalisé
+        // (le chemin jugé est focalisé — SetFocus du champ
+        // avant l'Invoke —, (d) ne l'est pas ; (a) retrait
+        // code non focalisé = 418). L2 (push 194) abaisse
+        // pompe1 jugée et pompe1a du même ~150 ms : les
+        // seuils relatifs restent discriminants.
+        // Seuils pré-enregistrés (journalisés ci-dessous
+        // avant les mesures) : (d) pompe1d à moins de
+        // 300 ms sous pompe1 jugée = Invoke-spécifique ;
+        // pompe1d à moins de 150 ms au-dessus de pompe1a =
+        // sous-arbre focalisé. (e) retrait code sur le
+        // TagBox jugé focalisé : pompe1e à moins de 300 ms
+        // sous pompe1 jugée = sous-arbre focalisé confirmé ;
+        // pompe1e à moins de 150 ms au-dessus de pompe1a =
+        // Invoke-spécifique confirmé. Sinon indécis.
+        ctx.Journal($"PIEGE-UIA13-POMPE1 seuils d/e pre-enregistres : (d) pompe1d >= pompe1Jugee-300 = invoke-specifique (Invoked provider deconnecte) ; pompe1d <= pompe1a+150 = sous-arbre focalise ; (e) pompe1e >= pompe1Jugee-300 = sous-arbre focalise confirme ; pompe1e <= pompe1a+150 = invoke-specifique confirme ; sinon indecis (pompe1Jugee={msPompe1Invoke} pompe1a={pompe1a})");
+        long pompe1d = -1, pompe1e = -1;
+        var compteursAvantD194 = LireCompteursUia13();
+        TagBoxCustom? tagsPompe1d = null;
+        try
+        {
+            tagsPompe1d = new TagBoxCustom();
+            tagsPompe1d.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" };
+            AutomationProperties.SetAutomationId(tagsPompe1d, "UIA13-POMPE1-D");
+            ctx.Zone.Children.Add(tagsPompe1d);
+            await ctx.PomperAsync();
+            AutomationPeer? boutonPompe1d = BoutonRetirerAlphaPompe1(UiaAide.PeerDe(tagsPompe1d));
+            AutomationElement? elementPompe1d = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-POMPE1-D"));
+            if (boutonPompe1d != null && elementPompe1d != null)
+            {
+                BrancherCompteurs194(elementPompe1d);
+                var chronoPompe1d = System.Diagnostics.Stopwatch.StartNew();
+                var invocationPompe1d = UiaAide.MotifClient<IInvokeProvider>(
+                    boutonPompe1d, PatternInterface.Invoke, "Piège pompe1 (d) bouton × alpha non focalisé");
+                invocationPompe1d.Invoke();
+                long msInvokeSyncPompe1d = chronoPompe1d.ElapsedMilliseconds;
+                chronoPompe1d.Restart();
+                await ctx.PomperAsync();
+                pompe1d = chronoPompe1d.ElapsedMilliseconds;
+                DebrancherCompteurs194();
+                bool retraitPompe1d = tagsPompe1d.Tags != null && !tagsPompe1d.Tags.Contains("alpha") && tagsPompe1d.Tags.Contains("beta");
+                ctx.Journal($"PIEGE-UIA13-POMPE1 d invokeNonFocalise invoke={msInvokeSyncPompe1d} pompe1d={pompe1d} retraitOk={(retraitPompe1d ? 1 : 0)} {Compteurs194()}");
+            }
+            else
+            {
+                ctx.Journal("PIEGE-UIA13-POMPE1 d invokeNonFocalise=saute (bouton × alpha ou élément introuvable)");
+            }
+        }
+        catch (Exception exPompe1d)
+        {
+            DebrancherCompteurs194();
+            ctx.Journal($"PIEGE-UIA13-POMPE1 d EXCEPTION {exPompe1d.GetType().Name} : {exPompe1d.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        try
+        {
+            if (tagsPompe1d != null) ctx.Zone.Children.Remove(tagsPompe1d);
+            await ctx.PomperAsync();
+        }
+        catch (Exception exPompe1dNettoyage)
+        {
+            ctx.Journal($"PIEGE-UIA13-POMPE1 d EXCEPTION nettoyage {exPompe1dNettoyage.GetType().Name} : {exPompe1dNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        var compteursApresD194 = LireCompteursUia13();
+        ctx.Journal($"PIEGE-UIA13-COMPTEURS d appels={compteursApresD194.appels - compteursAvantD194.appels} tentatives={compteursApresD194.tentatives - compteursAvantD194.tentatives} nouvelles={compteursApresD194.nouvelles - compteursAvantD194.nouvelles} sondes={compteursApresD194.sondes - compteursAvantD194.sondes} fastpath={compteursApresD194.fastpath - compteursAvantD194.fastpath}");
+        // (e) Retrait par code sur le TagBox JUGÉ focalisé
+        // (push 194) : même état de focus que le chemin
+        // jugé (champ focalisé), aucun Invoke. gamma est
+        // ajouté puis retiré : l'état jugé {beta} est
+        // restauré, aucune assertion du segment jugé n'est
+        // rejouée ni touchée.
+        var compteursAvantE194 = LireCompteursUia13();
+        try
+        {
+            tags.Tags?.Add("gamma");
+            await ctx.PomperAsync();
+            peerTags.SetFocus();
+            await ctx.PomperAsync();
+            if (elementTags != null)
+            {
+                BrancherCompteurs194(elementTags);
+                var chronoPompe1e = System.Diagnostics.Stopwatch.StartNew();
+                bool retraitPompe1e = tags.Tags != null && tags.Tags.Remove("gamma");
+                long msRemoveSyncPompe1e = chronoPompe1e.ElapsedMilliseconds;
+                chronoPompe1e.Restart();
+                await ctx.PomperAsync();
+                pompe1e = chronoPompe1e.ElapsedMilliseconds;
+                DebrancherCompteurs194();
+                ctx.Journal($"PIEGE-UIA13-POMPE1 e retraitCodeFocalise removeSync={msRemoveSyncPompe1e} pompe1e={pompe1e} retraitOk={(retraitPompe1e ? 1 : 0)} {Compteurs194()}");
+            }
+            else
+            {
+                ctx.Journal("PIEGE-UIA13-POMPE1 e retraitCodeFocalise=saute (élément jugé introuvable)");
+            }
+        }
+        catch (Exception exPompe1e)
+        {
+            DebrancherCompteurs194();
+            ctx.Journal($"PIEGE-UIA13-POMPE1 e EXCEPTION {exPompe1e.GetType().Name} : {exPompe1e.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        var compteursApresE194 = LireCompteursUia13();
+        ctx.Journal($"PIEGE-UIA13-COMPTEURS e appels={compteursApresE194.appels - compteursAvantE194.appels} tentatives={compteursApresE194.tentatives - compteursAvantE194.tentatives} nouvelles={compteursApresE194.nouvelles - compteursAvantE194.nouvelles} sondes={compteursApresE194.sondes - compteursAvantE194.sondes} fastpath={compteursApresE194.fastpath - compteursAvantE194.fastpath}");
+        // Réplica traversée client (push 194) : borne les
+        // appels EstSelectionnableUIA pendant une traversée
+        // FindFirst client complète (part runtimeClient de
+        // L2 : si le core lit IsEnabled par nœud pendant
+        // ses traversées, le delta appels le montre).
+        try
+        {
+            var compteursAvantClient194 = LireCompteursUia13();
+            var chronoClient194 = System.Diagnostics.Stopwatch.StartNew();
+            int[]? ridClient194 = RuntimeClientIdentite("identite-2");
+            long msClient194 = chronoClient194.ElapsedMilliseconds;
+            var compteursApresClient194 = LireCompteursUia13();
+            ctx.Journal($"PIEGE-UIA13-COMPTEURS client ms={msClient194} trouve={(ridClient194 != null ? 1 : 0)} appels={compteursApresClient194.appels - compteursAvantClient194.appels} tentatives={compteursApresClient194.tentatives - compteursAvantClient194.tentatives} nouvelles={compteursApresClient194.nouvelles - compteursAvantClient194.nouvelles} sondes={compteursApresClient194.sondes - compteursAvantClient194.sondes} fastpath={compteursApresClient194.fastpath - compteursAvantClient194.fastpath}");
+        }
+        catch (Exception exClient194)
+        {
+            ctx.Journal($"PIEGE-UIA13-COMPTEURS client EXCEPTION {exClient194.GetType().Name} : {exClient194.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
         // Lecture discriminante calculée (seuils ci-dessus,
         // aucun seuil appliqué au verdict).
         string lecturePompe1a = "indecis";
@@ -5078,6 +5275,19 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         else if (pompe1c >= 0)
             lecturePompe1c = "handler-non-dominant";
         ctx.Journal($"PIEGE-UIA13-POMPE1 lecture pompe1Jugee={msPompe1Invoke} pompe1a={pompe1a} ecartA={ecartPompe1a} lectureA={lecturePompe1a} pompe1b={pompe1b} lectureB={lecturePompe1b} pompe1c={pompe1c} chuteC={chutePompe1c} lectureC={lecturePompe1c}");
+        string lecturePompe1d = "indecis";
+        string lecturePompe1e = "indecis";
+        if (pompe1d >= 0 && msPompe1Invoke > 0)
+        {
+            if (pompe1d >= msPompe1Invoke - 300) lecturePompe1d = "invoke-specifique";
+            else if (pompe1a >= 0 && pompe1d <= pompe1a + 150) lecturePompe1d = "sous-arbre-focalise";
+        }
+        if (pompe1e >= 0 && msPompe1Invoke > 0)
+        {
+            if (pompe1e >= msPompe1Invoke - 300) lecturePompe1e = "sous-arbre-focalise";
+            else if (pompe1a >= 0 && pompe1e <= pompe1a + 150) lecturePompe1e = "invoke-specifique";
+        }
+        ctx.Journal($"PIEGE-UIA13-POMPE1 lectureDE pompe1d={pompe1d} lectureD={lecturePompe1d} pompe1e={pompe1e} lectureE={lecturePompe1e}");
         chronoTemoinTotal.Stop();
         ctx.ExclureTempsJournalSeul(chronoTemoinTotal.ElapsedMilliseconds, "témoin natif UIA-13 A2");
         ctx.Journal($"PIEGE-UIA13-NATIF fin (fenêtre témoin fermée ; temps témoin {chronoTemoinTotal.ElapsedMilliseconds} ms exclu de la durée jugée ; plafond A2 3700 ms sur la durée jugée)");

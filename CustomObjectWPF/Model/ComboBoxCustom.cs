@@ -5163,6 +5163,40 @@ public class ComboBoxCustom : Control
                 && _itemsCache[index] is not System.ComponentModel.INotifyPropertyChanged
                 && LireVerdictCache(index) is bool verdictCache)
                 return verdictCache;
+            // Fast-path style librairie (UIA-13, L2) : quand le
+            // style de conteneur effectif est le style librairie
+            // (BuildDropDownItemStyle : setters couleurs/marges
+            // et template à triggers couleurs seulement, aucun
+            // setter IsEnabled, aucun DataTrigger — vérifié
+            // dans les sources) et qu'aucun sélecteur n'est posé,
+            // le verdict de la sonde est prouvé « vrai » sans
+            // génération : un conteneur généré sous ce style
+            // lit IsEnabled vrai (défaut, aucune influence du
+            // style ; un style implicite d'application ne
+            // s'applique pas, le style explicite le remplace).
+            // Item INotifyPropertyChanged inclus : sans
+            // DataTrigger, ses propriétés ne peuvent pas changer
+            // le verdict. Item UIElement et item null exclus
+            // (même exclusion que la sonde : l'UIElement
+            // désactivé est déjà rendu faux plus haut, le null
+            // garde le chemin réalisation/sonde/repli). Style
+            // ou sélecteur consommateur : fast-path éteint, la
+            // sonde reste autoritaire (VAL-65 intact). Le
+            // verdict enregistré est celui que la sonde aurait
+            // rendu ; le cache le sert ensuite sans tentative.
+            if (cacheDAbord
+                && conteneurBrut == null
+                && _itemsCache[index] != null
+                && _itemsCache[index] is not UIElement
+                && _styleItemLibrairie != null
+                && _listBox != null
+                && ReferenceEquals(_listBox.ItemContainerStyle, _styleItemLibrairie)
+                && _listBox.ItemContainerStyleSelector == null)
+            {
+                DiagFastPathStyleLibrairie++;
+                EnregistrerVerdictConteneur(index, true);
+                return true;
+            }
             UIElement? conteneur = conteneurBrut ?? RealiserConteneur(indexVue);
             if (conteneur != null)
             {
@@ -5338,12 +5372,33 @@ public class ComboBoxCustom : Control
     private Controls.ListBox? _hoteSonde;
     private bool _sondeEnCours;
 
+    // Style de conteneur librairie posé par OnApplyTemplate
+    // (référence exacte de l'instance BuildDropDownItemStyle
+    // posée sur la liste interne) : le fast-path verdict
+    // IsEnabled (L2) ne s'applique que si le style effectif
+    // est cette instance et qu'aucun sélecteur n'est posé.
+    private Style? _styleItemLibrairie;
+
+    // Compteurs diagnostic UIA-13 (journal-seul, lus par
+    // réflexion par le StressTest ; incréments sans effet
+    // observable) : appels EstSelectionnableUIA, tentatives
+    // StartAt/GenerateNext, réalisations nouvelles, sondes
+    // de style exécutées, verdicts fast-path style
+    // librairie. Bornent la part IsEnabled des marches UIA
+    // (pompe1, traversées client) au journal.
+    internal static long DiagAppelsEstSelectionnableUIA;
+    internal static long DiagTentativesRealisation;
+    internal static long DiagRealisationsNouvelles;
+    internal static long DiagSondesStyle;
+    internal static long DiagFastPathStyleLibrairie;
+
     private bool? SondeStyleConteneur(object? item)
     {
         if (item == null || item is UIElement) return null;
         if (_sondeEnCours || _listBox == null) return null;
         if (_budgetRealisation <= 0) return null;
         _budgetRealisation--;
+        DiagSondesStyle++;
         _sondeEnCours = true;
         try
         {
@@ -5384,10 +5439,27 @@ public class ComboBoxCustom : Control
             using (generateur.StartAt(new GeneratorPosition(index, 0),
                 GeneratorDirection.Forward, allowStartAtRealizedItem: true))
             {
-                _budgetRealisation--;
+                DiagTentativesRealisation++;
                 DependencyObject? conteneur = generateur.GenerateNext(out bool nouvellementRealise);
+                // Budget de réalisation (UIA-13, L2) : décrémenté
+                // seulement quand un conteneur a été nouvellement
+                // réalisé. Avant, la tentative vouée à null liste
+                // fermée (générateur sans panneau) consommait le
+                // budget reposé à 1 par EstSelectionnableUIA, la
+                // sonde de style rendait null budget épuisé et
+                // aucun verdict n'était jamais enregistré : chaque
+                // lecture IsEnabled d'une marche UIA repayait une
+                // tentative StartAt/GenerateNext (159-215 ms par
+                // balayage de 5 000, journaux 146-193). Le budget
+                // borne toujours les réalisations réelles par
+                // geste ; un conteneur existant rendu sans
+                // réalisation ne coûte aucun budget.
                 if (conteneur != null && nouvellementRealise)
+                {
+                    _budgetRealisation--;
+                    DiagRealisationsNouvelles++;
                     generateur.PrepareItemContainer(conteneur);
+                }
                 return conteneur as UIElement;
             }
         }
@@ -5750,6 +5822,7 @@ public class ComboBoxCustom : Control
     // « sélectionnable » (repli d'entrée).
     internal bool EstSelectionnableUIA(int index)
     {
+        DiagAppelsEstSelectionnableUIA++;
         if (index < 0) return false;
         if (_budgetRealisation <= 0) _budgetRealisation = 1;
         // Lecture UIA : cache de verdicts avant réalisation
@@ -6163,7 +6236,19 @@ public class ComboBoxCustom : Control
                 .GetValueSource(_listBox, ItemsControl.ItemContainerStyleProperty).BaseValueSource;
             if (sourceStyleLignes != BaseValueSource.Local
                 && sourceStyleLignes != BaseValueSource.ParentTemplate)
-                _listBox.ItemContainerStyle = BuildDropDownItemStyle();
+            {
+                _styleItemLibrairie = BuildDropDownItemStyle();
+                _listBox.ItemContainerStyle = _styleItemLibrairie;
+            }
+            else if (!ReferenceEquals(_listBox.ItemContainerStyle, _styleItemLibrairie))
+            {
+                // Style consommateur (ou réapplication de
+                // template où notre pose précédente lit Local
+                // mais n'est plus la valeur effective) : la
+                // référence librairie ne désigne plus le style
+                // effectif, le fast-path verdict (L2) s'éteint.
+                _styleItemLibrairie = null;
+            }
             // La sélection de la ListBox interne (clic, flèches) est
             // routée vers la synchronisation centrale : voir
             // ListBox_SelectionChanged.
