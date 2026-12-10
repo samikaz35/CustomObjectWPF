@@ -66,3 +66,5 @@ seulement sur nouvelle preuve.
 - Run 157 (code b9c2adf) : 304/304 — Preuve ×5 = 1/5 sur b9c2adf. Relance du run 2/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur b9c2adf.
 
 - Journal 164 (code jugé 62a768a) : 304/304 — Preuve ×5 1/5. TXT-09 lecture (a) PROUVÉE (froid de-DE 1 Mo style-jugé : attente 1 014 ms, total 1 019 ms ; chemin jugé insensible au balayage arrière-plan, épisode 158 stall isolé règle A candidate, warm-up sans objet, fermeture par parité native documentée du coût synchrone hors chemin jugé). Relance 2/5 par ce commit de documentation (code compilé inchangé).
+
+- Journal 165 (code jugé 62a768a) : 304/304 — Preuve ×5 2/5. UIA-13 G1 tenue par la branche jugée (3 598 ≤ 3 700, marge 102 ms ; normalisée 4 359 vs seuil 4 300, facteur 0,83 — branches complémentaires, aucun seuil touché). Relance 3/5 par ce commit de documentation (code compilé inchangé).
