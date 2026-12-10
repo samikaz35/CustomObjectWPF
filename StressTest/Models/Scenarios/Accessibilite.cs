@@ -2187,27 +2187,80 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         var selectionChurn = UiaAide.MotifClient<ISelectionProvider>(peerChurn, PatternInterface.Selection, "ListBox cache churn");
         int[] runtimePermanentAvant = selectionChurn.GetSelection()[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
             ?? throw new AnomalieException("Cache churn : RuntimeId du permanent illisible avant churn");
+        // Piège PIEGE-CACHE (Lent 146, journal-seul) :
+        // sous-chronos par phase du lot + deltas des
+        // compteurs hostiles et des compteurs diag librairie
+        // (UiaHelper/BornesSecurite, lus par réflexion).
+        // Aucune opération, assertion ou pompe du filet
+        // n'est changée ; le temps des lectures et de la
+        // ligne journal est exclu de la durée jugée (patron
+        // piège voisinage ci-dessus). Seuils pré-enregistrés
+        // (dossier uia11-uia13-lent146) : balayages inertes
+        // et entrées balayées nomment la part des stockages ;
+        // dEquals sépare PremieresOccurrences (balayage) des
+        // sondes de garde (ajouts/retraits).
+        long LireDiagCache(string nomDiag)
+        {
+            try
+            {
+                var typeDiag = nomDiag.StartsWith("DiagEgalSur", StringComparison.Ordinal)
+                    ? typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.BornesSecurite")
+                    : typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.UiaHelper");
+                return typeDiag?.GetField(nomDiag,
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetValue(null) is long valeurDiag ? valeurDiag : -1;
+            }
+            catch { return -1; }
+        }
+        (long, long, long, long, long, long, long, long) InstantaneCache() => (
+            ObjetHashHostileCompteur.EqualsGarde, ObjetHashHostileCompteur.HashGarde,
+            ObjetHashHostileCompteur.ToStringGarde, LireDiagCache("DiagInerteBalayages"),
+            LireDiagCache("DiagInerteEntreesBalayees"), LireDiagCache("DiagRetirerEntreesBalayees"),
+            LireDiagCache("DiagSondesEqualsHostile"), LireDiagCache("DiagEgalSurLeves"));
         WeakReference<object>? faibleTemoin = null;
         for (int lot = 0; lot < 10; lot++)
         {
+            var chronoLectureCache = System.Diagnostics.Stopwatch.StartNew();
+            var instantaneDebut = InstantaneCache();
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
+            var chronoLotCache = System.Diagnostics.Stopwatch.StartNew();
             for (int iLot = 0; iLot < 50; iLot++)
             {
                 var hostileLot = new ObjetHashHostileCompteur();
                 if (lot == 0 && iLot == 30) faibleTemoin = new WeakReference<object>(hostileLot);
                 sourceChurn.Add(hostileLot);
             }
+            long msAjouts = chronoLotCache.ElapsedMilliseconds;
+            chronoLotCache.Restart();
             await ctx.PomperAsync();
+            long msPompeAjouts = chronoLotCache.ElapsedMilliseconds;
+            chronoLotCache.Restart();
             conteneurChurn.FindItemByProperty(
                 null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
+            long msFindItem = chronoLotCache.ElapsedMilliseconds;
+            chronoLotCache.Restart();
+            chronoLectureCache.Restart();
+            var instantaneBalayage = InstantaneCache();
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
             ctx.Journal($"FILET-CACHE lot {lot} après balayage : cache={CompterCacheChurn()} entrées");
             ctx.Verifier(CompterCacheChurn() > 50,
                 $"Cache churn lot {lot} : cache non alimenté par le balayage ({CompterCacheChurn()} entrées, le filet ne prouve rien)");
             for (int iRetrait = 0; iRetrait < 50; iRetrait++) sourceChurn.RemoveAt(10);
+            long msRetraits = chronoLotCache.ElapsedMilliseconds;
+            chronoLotCache.Restart();
             await ctx.PomperAsync();
+            long msPompeRetraits = chronoLotCache.ElapsedMilliseconds;
             int cacheApresRetrait = CompterCacheChurn();
             ctx.Journal($"FILET-CACHE lot {lot} après retrait sans appel UIA : cache={cacheApresRetrait} entrées");
             ctx.Verifier(cacheApresRetrait <= 10,
                 $"Cache churn lot {lot} : cache non borné après retrait sans appel UIA ({cacheApresRetrait} entrées, attendu <= 10)");
+            chronoLectureCache.Restart();
+            var instantaneFin = InstantaneCache();
+            ctx.Journal($"PIEGE-CACHE lot {lot} ajouts={msAjouts} pompeAjouts={msPompeAjouts} finditem={msFindItem} retraits={msRetraits} pompeRetraits={msPompeRetraits} dEqualsBalayage={instantaneBalayage.Item1 - instantaneDebut.Item1} dEqualsRetrait={instantaneFin.Item1 - instantaneBalayage.Item1} dHash={instantaneFin.Item2 - instantaneDebut.Item2} dToString={instantaneFin.Item3 - instantaneDebut.Item3} dInerteBalayages={instantaneFin.Item4 - instantaneDebut.Item4} dInerteEntrees={instantaneFin.Item5 - instantaneDebut.Item5} dRetirerEntrees={instantaneFin.Item6 - instantaneDebut.Item6} dSondes={instantaneFin.Item7 - instantaneDebut.Item7} dEgalSurLeves={instantaneFin.Item8 - instantaneDebut.Item8}");
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
         }
         // Item retiré collectable : GC forcé SANS aucune
         // relecture UIA préalable — la purge seule (cache,
@@ -3521,7 +3574,14 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             }
             return choisis[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[];
         }
+        // Piège PIEGE-UIA13-FILETIDENTITE (Lent 146,
+        // journal-seul) : sous-chronos du filet identité —
+        // traversées client FindFirst (×2) contre lectures
+        // fournisseur et pompes. Aucune opération changée.
+        var chronoFiletIdentite = System.Diagnostics.Stopwatch.StartNew();
         var peersAvant = PeersIdentite();
+        long msPeersAvant = chronoFiletIdentite.ElapsedMilliseconds;
+        chronoFiletIdentite.Restart();
         ctx.VerifierEgal(5, peersAvant.Count, "Filet identité : peers d'items avant retrait");
         AutomationPeer peerAvant = peersAvant[2];
         ctx.VerifierEgal("identite-2", peerAvant.GetName(), "Filet identité : item suivi (index 2 avant retrait)");
@@ -3530,12 +3590,22 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             peerAvant, PatternInterface.SelectionItem, "Filet identité item suivi");
         selectionAvant.Select();
         await ctx.PomperAsync();
+        long msSelectPompe = chronoFiletIdentite.ElapsedMilliseconds;
+        chronoFiletIdentite.Restart();
         ctx.VerifierEgal(2, comboIdentite.SelectedIndex, "Filet identité : Select de l'item suivi avant retrait");
         int[]? runtimeClientAvant = RuntimeClientIdentite("identite-2");
+        long msRuntimeClientAvant = chronoFiletIdentite.ElapsedMilliseconds;
+        chronoFiletIdentite.Restart();
         int[]? runtimeFournisseurAvant = RuntimeFournisseurIdentite();
+        long msRuntimeFournisseurAvant = chronoFiletIdentite.ElapsedMilliseconds;
+        chronoFiletIdentite.Restart();
         itemsIdentite.RemoveAt(0);
         await ctx.PomperAsync();
+        long msRetraitPompe = chronoFiletIdentite.ElapsedMilliseconds;
+        chronoFiletIdentite.Restart();
         var peersApres = PeersIdentite();
+        long msPeersApres = chronoFiletIdentite.ElapsedMilliseconds;
+        chronoFiletIdentite.Restart();
         ctx.VerifierEgal(4, peersApres.Count, "Filet identité : peers d'items après RemoveAt(0)");
         AutomationPeer peerApres = peersApres[1];
         ctx.VerifierEgal("identite-2", peerApres.GetName(), "Filet identité : item suivi décalé à l'index 1");
@@ -3546,7 +3616,11 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         // fournisseur connecté en corroboration (repli si
         // client absent).
         int[]? runtimeClientApres = RuntimeClientIdentite("identite-2");
+        long msRuntimeClientApres = chronoFiletIdentite.ElapsedMilliseconds;
+        chronoFiletIdentite.Restart();
         int[]? runtimeFournisseurApres = RuntimeFournisseurIdentite();
+        long msRuntimeFournisseurApres = chronoFiletIdentite.ElapsedMilliseconds;
+        ctx.Journal($"PIEGE-UIA13-FILETIDENTITE peersAvant={msPeersAvant} selectPompe={msSelectPompe} runtimeClientAvant={msRuntimeClientAvant} runtimeFournisseurAvant={msRuntimeFournisseurAvant} retraitPompe={msRetraitPompe} peersApres={msPeersApres} runtimeClientApres={msRuntimeClientApres} runtimeFournisseurApres={msRuntimeFournisseurApres}");
         bool clientDisponible = runtimeClientAvant != null && runtimeClientApres != null;
         bool runtimeClientStable = clientDisponible && runtimeClientAvant!.SequenceEqual(runtimeClientApres!);
         bool runtimeFournisseurLisible = runtimeFournisseurAvant != null && runtimeFournisseurApres != null;
@@ -3695,21 +3769,34 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         selectionEgal.Select();
         await ctx.PomperAsync();
         WeakReference<object>? faibleTemoinCombo = null;
+        // Piège PIEGE-UIA13-CACHECOMBO (Lent 146,
+        // journal-seul) : sous-chronos par lot, aucune
+        // opération changée.
         for (int lotCombo = 0; lotCombo < 3; lotCombo++)
         {
+            var chronoLotCombo = System.Diagnostics.Stopwatch.StartNew();
             for (int iLotCombo = 0; iLotCombo < 40; iLotCombo++)
             {
                 var hostileLotCombo = new ObjetHashHostileCompteur();
                 if (lotCombo == 0 && iLotCombo == 7) faibleTemoinCombo = new WeakReference<object>(hostileLotCombo);
                 sourceCacheCombo.Add(hostileLotCombo);
             }
+            long msAjoutsCombo = chronoLotCombo.ElapsedMilliseconds;
+            chronoLotCombo.Restart();
             await ctx.PomperAsync();
+            long msPompeAjoutsCombo = chronoLotCombo.ElapsedMilliseconds;
+            chronoLotCombo.Restart();
             for (int iMatCombo = 11; iMatCombo < 51; iMatCombo++) PeerComboDe(iMatCombo);
+            long msMaterialisationCombo = chronoLotCombo.ElapsedMilliseconds;
+            chronoLotCombo.Restart();
             ctx.Journal($"FILET-CACHE-COMBO lot {lotCombo} après matérialisation : slots={CompterSlotsCombo()}");
             ctx.VerifierEgal(51, CompterSlotsCombo(),
                 $"Cache ComboBox lot {lotCombo} : cache non alimenté (le filet ne prouve rien)");
             for (int iRetraitCombo = 0; iRetraitCombo < 40; iRetraitCombo++) sourceCacheCombo.RemoveAt(11);
+            long msRetraitsCombo = chronoLotCombo.ElapsedMilliseconds;
+            chronoLotCombo.Restart();
             await ctx.PomperAsync();
+            ctx.Journal($"PIEGE-UIA13-CACHECOMBO lot {lotCombo} ajouts={msAjoutsCombo} pompeAjouts={msPompeAjoutsCombo} materialisation={msMaterialisationCombo} retraits={msRetraitsCombo} pompeRetraits={chronoLotCombo.ElapsedMilliseconds}");
             int slotsApresRetrait = CompterSlotsCombo();
             ctx.Journal($"FILET-CACHE-COMBO lot {lotCombo} après retrait sans demande UIA : slots={slotsApresRetrait}");
             ctx.Verifier(slotsApresRetrait <= 11,
@@ -3858,25 +3945,45 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         {
             if (e.Property.Id == ValuePattern.ValueProperty.Id) evenementsValeur++;
         };
+        // Piège PIEGE-UIA13-INVOKE (Lent 146, journal-seul) :
+        // invokeDelay décomposé (handler client / Invoke
+        // synchrone / pompe 1 / Delay fixe / pompe 2 /
+        // vérifications) — le témoin natif mesure un Button
+        // sans mutation, l'écart brut ne nomme aucun
+        // mécanisme. Aucune opération changée.
+        var chronoInvoke = System.Diagnostics.Stopwatch.StartNew();
         Automation.AddAutomationPropertyChangedEventHandler(
             elementTags!, TreeScope.Element, gestionnaireValeur, ValuePattern.ValueProperty);
+        long msHandlerInvoke = chronoInvoke.ElapsedMilliseconds;
+        chronoInvoke.Restart();
+        long msInvokeSync = -1, msPompe1Invoke = -1, msDelayInvoke = -1, msPompe2Invoke = -1, msVerifsInvoke = -1;
         try
         {
             var invocationAlpha = UiaAide.MotifClient<IInvokeProvider>(
                 boutonAlpha!, PatternInterface.Invoke, "TagBox bouton × alpha");
             invocationAlpha.Invoke();
+            msInvokeSync = chronoInvoke.ElapsedMilliseconds;
+            chronoInvoke.Restart();
             await ctx.PomperAsync();
+            msPompe1Invoke = chronoInvoke.ElapsedMilliseconds;
+            chronoInvoke.Restart();
             await System.Threading.Tasks.Task.Delay(250);
+            msDelayInvoke = chronoInvoke.ElapsedMilliseconds;
+            chronoInvoke.Restart();
             await ctx.PomperAsync();
+            msPompe2Invoke = chronoInvoke.ElapsedMilliseconds;
+            chronoInvoke.Restart();
             ctx.Verifier(tags.Tags != null && !tags.Tags.Contains("alpha") && tags.Tags.Contains("beta"),
                 "TagBox : Invoke du × alpha n'a pas retiré alpha seul");
             ctx.VerifierEgal(1, evenementsValeur,
                 "TagBox : événement Value UIA en double ou absent après retrait d'un tag");
+            msVerifsInvoke = chronoInvoke.ElapsedMilliseconds;
         }
         finally
         {
             Automation.RemoveAutomationPropertyChangedEventHandler(elementTags!, gestionnaireValeur);
         }
+        ctx.Journal($"PIEGE-UIA13-INVOKE handler={msHandlerInvoke} invoke={msInvokeSync} pompe1={msPompe1Invoke} delay={msDelayInvoke} pompe2={msPompe2Invoke} verifs={msVerifsInvoke} evenements={evenementsValeur}");
         MarquerPiege("invokeDelay");
 
         // --- SegmentedControl : focus virtuel du segment.
@@ -4064,16 +4171,26 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
             {
                 int evenementsInvokeNatif = 0;
                 gestionnaireInvokeNatif = (s, e) => evenementsInvokeNatif++;
+                var chronoInvokeNatif = System.Diagnostics.Stopwatch.StartNew();
                 Automation.AddAutomationEventHandler(
                     InvokePattern.InvokedEvent, elementNatif, TreeScope.Element, gestionnaireInvokeNatif);
+                long msHandlerNatif = chronoInvokeNatif.ElapsedMilliseconds;
+                chronoInvokeNatif.Restart();
                 try
                 {
                     var invocationNatif = UiaAide.MotifClient<IInvokeProvider>(
                         UiaAide.PeerDe(boutonNatif), PatternInterface.Invoke, "Témoin natif bouton");
                     invocationNatif.Invoke();
+                    long msInvokeNatifSync = chronoInvokeNatif.ElapsedMilliseconds;
+                    chronoInvokeNatif.Restart();
                     await ctx.PomperAsync();
+                    long msPompe1Natif = chronoInvokeNatif.ElapsedMilliseconds;
+                    chronoInvokeNatif.Restart();
                     await System.Threading.Tasks.Task.Delay(250);
+                    long msDelayNatif = chronoInvokeNatif.ElapsedMilliseconds;
+                    chronoInvokeNatif.Restart();
                     await ctx.PomperAsync();
+                    ctx.Journal($"PIEGE-UIA13-NATIF-INVOKE handler={msHandlerNatif} invoke={msInvokeNatifSync} pompe1={msPompe1Natif} delay={msDelayNatif} pompe2={chronoInvokeNatif.ElapsedMilliseconds}");
                 }
                 finally
                 {
@@ -4153,6 +4270,49 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         catch (Exception ex)
         {
             ctx.Journal($"PIEGE-UIA13-NATIF EXCEPTION sommes {ex.GetType().Name} : {ex.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        // Piège PIEGE-UIA13-ISENABLED (Lent 146, journal-seul,
+        // temps exclu avec le témoin) : lectures IsEnabled en
+        // masse sur les 5 000 peers de comboGros, deux passes,
+        // + compte de verdicts de conteneur par réflexion.
+        // Mécanisme visé (sources ComboBoxCustom) :
+        // EstSelectionnableUIA repose le budget de réalisation
+        // à 1 par lecture, RealiserConteneur le consomme sur
+        // une tentative vouée à null liste fermée (générateur
+        // sans panneau), SondeStyleConteneur rend null budget
+        // épuisé, aucun verdict n'est enregistré — la tentative
+        // repart à chaque lecture. Seuils pré-enregistrés :
+        // passe froide ≈ passe chaude et verdicts inchangés
+        // = tentative répétée prouvée ; coût unitaire =
+        // passe / 5 000. Aucune assertion touchée.
+        try
+        {
+            int CompterVerdictsIsEnabled()
+            {
+                var champVerdicts = comboGros.GetType().GetField("_verdictsConteneur",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+                if (champVerdicts?.GetValue(comboGros) is not System.Collections.IEnumerable verdicts) return -1;
+                int compteVerdicts = 0;
+                foreach (object? verdict in verdicts) if (verdict != null) compteVerdicts++;
+                return compteVerdicts;
+            }
+            var peersIsEnabled = peerGros.GetChildren()
+                .Where(e => e.GetPattern(PatternInterface.SelectionItem) != null).ToList();
+            int verdictsAvant = CompterVerdictsIsEnabled();
+            var chronoIsEnabled = System.Diagnostics.Stopwatch.StartNew();
+            int activesFroid = 0;
+            foreach (AutomationPeer peerIsEnabled in peersIsEnabled)
+                if (peerIsEnabled.IsEnabled()) activesFroid++;
+            long msFroid = chronoIsEnabled.ElapsedMilliseconds;
+            chronoIsEnabled.Restart();
+            int activesChaud = 0;
+            foreach (AutomationPeer peerIsEnabled in peersIsEnabled)
+                if (peerIsEnabled.IsEnabled()) activesChaud++;
+            ctx.Journal($"PIEGE-UIA13-ISENABLED peers={peersIsEnabled.Count} froid={msFroid} chaud={chronoIsEnabled.ElapsedMilliseconds} activesFroid={activesFroid} activesChaud={activesChaud} verdictsAvant={verdictsAvant} verdictsApres={CompterVerdictsIsEnabled()}");
+        }
+        catch (Exception exIsEnabled)
+        {
+            ctx.Journal($"PIEGE-UIA13-ISENABLED EXCEPTION {exIsEnabled.GetType().Name} : {exIsEnabled.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
         }
         chronoTemoinTotal.Stop();
         ctx.ExclureTempsJournalSeul(chronoTemoinTotal.ElapsedMilliseconds, "témoin natif UIA-13 A2");

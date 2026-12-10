@@ -4270,6 +4270,18 @@ internal static class UiaHelper
         }
     }
 
+    // Compteurs diag journal-seul (piège Lent 146, 2026-12-09) :
+    // incréments seulement, aucun comportement changé. Lus par
+    // réflexion par les scénarios UIA-11/UIA-13 (patron
+    // DiagChoixTotal du présentateur gardé) pour attribuer le
+    // coût des balayages de stockages avant tout patch.
+    internal static long DiagInerteBalayages;
+    internal static long DiagInerteEntreesBalayees;
+    internal static long DiagInerteReconstructions;
+    internal static long DiagRetirerEntreesBalayees;
+    internal static long DiagNeutralisations;
+    internal static long DiagSondesEqualsHostile;
+
     private static object? DeballerCle(object? cle)
     {
         if (cle == null) return null;
@@ -4300,6 +4312,7 @@ internal static class UiaHelper
     private static void NeutraliserStockage(object? stockage)
     {
         if (stockage == null) return;
+        DiagNeutralisations++;
         try
         {
             Type typeStockage = stockage.GetType();
@@ -4444,6 +4457,7 @@ internal static class UiaHelper
         object? cleARetirer = null;
         foreach (System.Collections.DictionaryEntry entree in table)
         {
+            DiagRetirerEntreesBalayees++;
             if (ReferenceEquals(DeballerCle(entree.Key), item)) { cleARetirer = entree.Key; break; }
         }
         if (cleARetirer == null) return;
@@ -4578,6 +4592,8 @@ internal static class UiaHelper
             if (champCompte?.GetValue(stockage) is not int compte || compte <= 32) return;
             System.Collections.Hashtable? table = TableStockage(stockage);
             if (table == null) return;
+            DiagInerteBalayages++;
+            DiagInerteEntreesBalayees += table.Count;
             var vivantes = new List<KeyValuePair<object, WeakReference>>();
             foreach (System.Collections.DictionaryEntry entree in table)
             {
@@ -4586,6 +4602,7 @@ internal static class UiaHelper
                     vivantes.Add(new KeyValuePair<object, WeakReference>(cible, reference));
             }
             if (vivantes.Count == compte) return;
+            DiagInerteReconstructions++;
             table.Clear();
             foreach (KeyValuePair<object, WeakReference> vivante in vivantes)
             {
@@ -4684,6 +4701,7 @@ internal static class UiaHelper
     internal static bool ItemEqualsHostile(object? item)
     {
         if (item == null) return false;
+        DiagSondesEqualsHostile++;
         try
         {
             _ = item.Equals(item);

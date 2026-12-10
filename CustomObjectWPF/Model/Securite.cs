@@ -469,6 +469,7 @@ internal static class BornesSecurite
     internal static bool EgalSurDetecte(object? a, object? b, out bool leve)
     {
         leve = false;
+        DiagEgalSurAppels++;
         if (ReferenceEquals(a, b)) return true;
         try
         {
@@ -477,9 +478,15 @@ internal static class BornesSecurite
         catch
         {
             leve = true;
+            DiagEgalSurLeves++;
             return false;
         }
     }
+
+    // Compteurs diag journal-seul (piège Lent 146) : voir
+    // UiaHelper.DiagInerteBalayages (HelpersInternes.cs).
+    internal static long DiagEgalSurAppels;
+    internal static long DiagEgalSurLeves;
 
     /// <summary>
     /// Égalité gardée pour les boucles de recherche d'index : un
