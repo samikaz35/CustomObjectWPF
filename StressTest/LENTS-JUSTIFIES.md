@@ -61,3 +61,4 @@ seulement sur nouvelle preuve.
 
 - Run 153 (code 0f505d4) : 304/304 — Preuve ×5 = 1/5. Relance du run 2/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur 0f505d4.
 - Run 154 (code 0f505d4) : 304/304 — Preuve ×5 = 2/5. Relance du run 3/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur 0f505d4.
+- Run 155 (code 0f505d4) : 304/304 — Preuve ×5 = 3/5. Relance du run 4/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur 0f505d4.
