@@ -977,6 +977,39 @@ public sealed class MaxBindingsEntrelaces : ScenarioBase
         texte.TextChanged += (_, _) => evTexte++;
 
         double precedente = 50;
+        // Piège MAX-06 (push 157, journal-seul) : le journal
+        // 156 a jugé MAX-06 Lent à 98 533 ms (plafond
+        // 68 000) alors que les voisins shard-4 du même
+        // journal étaient normaux ou plus rapides (ratios
+        // 155 -> 156 <= 1,01 hors MAX-06, facteur 0,58) et
+        // que HORM-11 (même boucle x10, shard-1) tenait
+        // 1,88 ms/cycle : épisode confiné à la fenêtre
+        // MAX-06, mécanisme non prouvé faute de mesures
+        // par bloc. Ce piège journalise, à chaque bloc de
+        // 1 000 cycles (frontière existante, assertions
+        // inchangées) : durée murale du bloc, temps CPU
+        // processus du bloc, collections GC et allocations
+        // du bloc, taille du tas. Seuils pré-enregistrés
+        // (journalisés avant la boucle) : bloc sain =
+        // médiane des 10 blocs <= 6 800 ms (plafond/10) ;
+        // épisode isolé = >= 70 % de l'excès total
+        // (total - 68 000) dans <= 2 blocs ET ratio
+        // CPU/mur < 0,50 sur ces blocs (attente/vol CPU,
+        // pas du travail) ; coût réel uniforme = médiane
+        // > 6 800 ET ratio CPU/mur >= 0,80 (travail réel,
+        // optimisation librairie d'abord) ; GC dominant =
+        // blocs lents avec dGen2 >= 1 ou dAlloc > 50 Mio
+        // et ratio CPU/mur >= 0,80. Aucune assertion,
+        // aucun plafond, aucun cycle touché ; les ~11
+        // lignes journal du piège vivent dans le segment
+        // jugé (quelques ms, nommées ici).
+        ctx.Journal("PIEGE-MAX06 seuils pré-enregistrés : blocSainMediane<=6800 episodeIsole=part2BlocsMax>=0.70 de l'excès ET ratioCPU<0.50 coutReelUniforme=mediane>6800 ET ratioCPU>=0.80 gcDominant=dGen2>=1 ou dAllocMio>50 avec ratioCPU>=0.80");
+        ctx.Journal($"PIEGE-MAX06 départ tasMio={GC.GetTotalMemory(false) / 1048576} gen0={GC.CollectionCount(0)} gen1={GC.CollectionCount(1)} gen2={GC.CollectionCount(2)}");
+        var blocsMax06 = new List<(long Mur, long Cpu, int Gen2, long AllocMio)>();
+        var chronoBloc = Stopwatch.StartNew();
+        long cpuBlocDepart = Process.GetCurrentProcess().TotalProcessorTime.Ticks;
+        int gen0Depart = GC.CollectionCount(0), gen1Depart = GC.CollectionCount(1), gen2Depart = GC.CollectionCount(2);
+        long allocDepart = GC.GetTotalAllocatedBytes(false);
         await ctx.ChronometrerAsync("10 000 cycles entrelacés (source ↔ Slider)", async () =>
         {
             for (int i = 0; i < 10000; i++)
@@ -997,10 +1030,39 @@ public sealed class MaxBindingsEntrelaces : ScenarioBase
                         slider.Value == source.Valeur && rating.Value == source.Valeur && numeric.Value == source.Valeur,
                         $"Incohérence au cycle {i + 1} : source={source.Valeur}, Slider={slider.Value}, Rating={rating.Value}, Numeric={numeric.Value}");
                     ctx.Progression($"cycle {i + 1}/10000");
+                    // Piège MAX-06 : mesures du bloc écoulé
+                    // (pompe de frontière incluse, comme au
+                    // journal 156), puis compteurs remis à
+                    // zéro pour le bloc suivant.
+                    long murBloc = chronoBloc.ElapsedMilliseconds;
+                    long cpuBloc = (Process.GetCurrentProcess().TotalProcessorTime.Ticks - cpuBlocDepart) / TimeSpan.TicksPerMillisecond;
+                    int dGen0 = GC.CollectionCount(0) - gen0Depart, dGen1 = GC.CollectionCount(1) - gen1Depart, dGen2 = GC.CollectionCount(2) - gen2Depart;
+                    long dAllocMio = (GC.GetTotalAllocatedBytes(false) - allocDepart) / 1048576;
+                    double ratioCpu = murBloc > 0 ? (double)cpuBloc / murBloc : 0;
+                    blocsMax06.Add((murBloc, cpuBloc, dGen2, dAllocMio));
+                    ctx.Journal($"PIEGE-MAX06 bloc {blocsMax06.Count} mur={murBloc} cpu={cpuBloc} ratioCPU={ratioCpu:0.00} dGen0={dGen0} dGen1={dGen1} dGen2={dGen2} dAllocMio={dAllocMio} tasMio={GC.GetTotalMemory(false) / 1048576}");
+                    chronoBloc.Restart();
+                    cpuBlocDepart = Process.GetCurrentProcess().TotalProcessorTime.Ticks;
+                    gen0Depart = GC.CollectionCount(0); gen1Depart = GC.CollectionCount(1); gen2Depart = GC.CollectionCount(2);
+                    allocDepart = GC.GetTotalAllocatedBytes(false);
                 }
             }
             await ctx.PomperAsync();
         });
+
+        // Piège MAX-06 : synthèse discriminante selon les
+        // seuils pré-enregistrés ci-dessus (lecture seule,
+        // aucun verdict ne dépend de ces lignes).
+        if (blocsMax06.Count == 10)
+        {
+            var mursTries = blocsMax06.Select(b => b.Mur).OrderBy(m => m).ToList();
+            long medianeBloc = (mursTries[4] + mursTries[5]) / 2;
+            long totalBlocs = mursTries.Sum();
+            long deuxMax = mursTries[9] + mursTries[8];
+            long exces = Math.Max(0, totalBlocs - 68000);
+            double partDeuxMax = exces > 0 ? (double)(deuxMax - 2 * medianeBloc) / exces : 0;
+            ctx.Journal($"PIEGE-MAX06 synthèse totalBlocs={totalBlocs} medianeBloc={medianeBloc} deuxBlocsMax={deuxMax} exces={exces} partExcesDeuxMax={partDeuxMax:0.00}");
+        }
 
         int notifications = source.NotificationsValeur - notificationsBase;
         ctx.Journal($"Notifications source : {notifications} / 10000 ; événements Slider ×{evSlider}, Rating ×{evRating}, Numeric ×{evNumeric}, TextChanged ×{evTexte}");

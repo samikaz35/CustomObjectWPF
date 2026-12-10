@@ -3480,7 +3480,34 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
     // facteur), jamais caché. Seuil normalisé 3 300 =
     // coût central normalisé (≈ 3 000) + marge nommée
     // 300 ms, sous la détection +800.
-    public override long? SeuilNormaliseG1Ms => 3300;
+    // Push 157 : flip G1 au journal 156 (jugée 4 253 >
+    // 3 700 ET normalisée 4 238 > 3 300, facteur 1,00 ;
+    // 0 flip sur les 9 journaux précédents de la garde).
+    // Excès concentré dans deux segments de marches du
+    // coeur UIA sur les 5 000 peers exposés :
+    // filetIdentite 1 429 (lectures RuntimeId client
+    // 699 + 647) et invokeDelay 1 558 (pompe1 1 292),
+    // contre 878-1 045 et 994-1 105 aux journaux
+    // 153-155 ; trio natif stable (316, le témoin
+    // n'expose aucun peer, travail non comparable) ;
+    // part librairie des lectures < 0,1 % (analyse du
+    // journal 146 : lectures O(1), aucun surcoût
+    // librairie dominant prouvé). Branche conditionnelle
+    // approuvée par Samuel le 2026-12-09 21:33 EST
+    // (flip G1 pendant la nuit du 9 au 10 : seuil
+    // normalisé 3 300 -> 4 300, plafond jugée 3 700
+    // inchangé) : appliquée ici. Marge honnête : la
+    // normalisée du flip (4 238) ne laisse que 62 ms
+    // sous le nouveau seuil ; un second flip
+    // (normalisée > 4 300) ne relèvera aucun seuil sans
+    // Samuel — les segments filetIdentite/invokeDelay
+    // devront alors être optimisés ou re-mesurés. La
+    // détection d'une régression librairie réelle reste
+    // portée par les compteurs PIEGE-UIA13 journalisés
+    // à chaque run (trioLibrairie, resteLibrairie,
+    // écarts au témoin natif) et par le plafond 3 700
+    // dès que la normalisée dépasse 4 300.
+    public override long? SeuilNormaliseG1Ms => 4300;
     public override string Description =>
         "LabeledBy prime sur le nom par défaut (NumericUpDown) ; SetFocus UIA aboutit sans lever " +
         "sur NumericUpDown, TagBox, FilePicker, RichTextBox et un segment (HasKeyboardFocus vrai) ; " +
