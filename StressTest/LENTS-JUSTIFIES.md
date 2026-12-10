@@ -73,3 +73,7 @@ seulement sur nouvelle preuve.
 
 
 - Journal 167 (code jugé 62a768a) : 304/304 — Preuve ×5 4/5. UIA-13 G1 tenue par la branche normalisée (jugée 4 175 > plafond 3 700, normalisée 4 109 ≤ seuil 4 300, facteur 1,02 — épisode machine ; marge normalisée réduite à 191 ms, aucun seuil touché, branche conditionnelle du 157 déjà consommée). TXT-09 lecture (a) prouvée de nouveau (froid de-DE 1 Mo style-jugé : attente 1 035 ms, total 1 039 ms) et confortable cette fois (jugée 8 627 vs plafond 12 500, normalisée 9 804 ≤ seuil 12 000 — les deux branches tiennent). Relance 5/5 par ce commit de documentation (code compilé inchangé).
+
+- Journal 168 (code jugé 62a768a) : 304/304 — Preuve ×5 5/5, première preuve complète (journaux 164-168). UIA-13 G1 tenue par la branche normalisée (jugée 3 912 > plafond 3 700, normalisée 3 524 ≤ seuil 4 300, facteur 1,11 — marge normalisée retrouvée 776 ms). Nettoyage librairie poussé ensuite (push 169, 2e3bf39) selon le mandat de nuit.
+
+- Journal 169 (code jugé 2e3bf39, nettoyage librairie) : 304/304 — re-vérification ×5 1/5. UIA-13 G1 tenue des deux côtés (jugée 2 277 ≤ plafond 3 700, normalisée 3 972 ≤ seuil 4 300, facteur 0,57 — runner rapide, marge normalisée 328 ms, aucun seuil touché). TXT-09 lecture (a) prouvée de nouveau (froid de-DE 1 Mo style-jugé total 1 114 ms) ; jugée 9 198 vs plafond 12 500, normalisée 9 265 ≤ seuil 12 000 — les deux branches tiennent. Relance 2/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions ; code compilé inchangé, compteur keyé sur 2e3bf39).
