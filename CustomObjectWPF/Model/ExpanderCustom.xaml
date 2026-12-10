@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- ExpanderCustom — template par défaut (v59, lot 2).
+    <!-- ExpanderCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code : même structure
          (grille 2 rangées, fond + bandeau + contenu), aucun trigger
          dans le template principal (état déplié, flèche, direction
@@ -40,7 +40,7 @@
          ContentStringFormat (contrat ContentControl standard ;
          harmonisation v59 lot 2, même correctif que Card). Le
          présentateur d'en-tête lie Header et, depuis E3
-         (audit 2026-12-05), HeaderTemplate /
+         HeaderTemplate /
          HeaderTemplateSelector / HeaderStringFormat
          (parité HeaderedContentControl).
          E8 : Padding par défaut 12 (Setter du style) — la
@@ -61,7 +61,7 @@
     <local:HeaderHoverBrushConverter x:Key="HeaderHoverBrush"/>
 
     <Style TargetType="{x:Type local:ExpanderCustom}" BasedOn="{StaticResource {x:Type ContentControl}}">
-        <!-- Pas de MinWidth/MinHeight de style (round 5, VIE-15) : ils
+        <!-- Pas de MinWidth/MinHeight de style : ils
              écrasaient un Width/Height explicite du consommateur
              (ListBox Height=80 rendu 100). La taille au dépôt vient
              des initializers design-time (Width/Height explicites). -->

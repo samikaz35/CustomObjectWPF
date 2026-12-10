@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- ComboBoxCustom — template par défaut (v59, lot 4B).
+    <!-- ComboBoxCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory) : même structure (grille
          racine à couches superposées : bordure Néon + bouton du
@@ -144,7 +144,7 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}"/>
                         <!-- Bouton du champ : transparent, il couvre tout le champ.
-                             Non focalisable (équipe 3) : le contrôle est le
+                             Non focalisable : le contrôle est le
                              seul arrêt Tab, le focus y est transféré au
                              champ éditable en mode éditable.
                              Contenu : [texte choisi | flèche], marge = Padding. -->
@@ -182,12 +182,12 @@
                                    Visibility="Collapsed" Opacity="0.6"
                                    Text="{TemplateBinding Placeholder}"
                                    Foreground="{TemplateBinding PlaceholderColor}"/>
-                        <!-- Champ éditable : vrai TextBox posé par-dessus le bouton,
-                             dans la grille racine (pas dans le bouton) pour que le
-                             clic et le clavier aillent vraiment au TextBox. Caché par
-                             défaut ; la marge (Padding + 22 px à droite pour la
-                             flèche) est posée en code. Taille fixe (v58) : le texte
-                             défile horizontalement sans barre visible. -->
+                        <!-- Champ éditable : vrai TextBox posé par-dessus le bouton, dans la
+                             grille racine (pas dans le bouton) pour que le clic et le
+                             clavier aillent vraiment au TextBox. Caché par défaut ; la marge
+                             (Padding + 22 px à droite pour la flèche) est posée en code.
+                             Taille fixe : le texte défile horizontalement sans barre
+                             visible. -->
                         <TextBox x:Name="PART_EditBox" Background="Transparent" BorderThickness="0" Padding="0"
                                  TextWrapping="NoWrap" HorizontalScrollBarVisibility="Hidden"
                                  KeyboardNavigation.IsTabStop="False"
@@ -220,9 +220,9 @@
                                      item hostile, FUZZ-03 run 87032df) ; les
                                      clics remontent par l'événement de la
                                      ListBox. Virtualisation
-                                     explicite (v59) : posée ici, pas héritée du
+                                     explicite : posée ici, pas héritée du
                                      style ListBox de l'hôte. -->
-                                <!-- ListeSuggestions (audit UIA 2026-12-05, équipe D) :
+                                <!-- ListeSuggestions :
                                      ListBox dont le peer garde la lecture des items
                                      hostiles (hachage/ToString qui lèvent), comme
                                      AutoCompleteBox/SearchBox. -->

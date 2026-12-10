@@ -128,7 +128,7 @@ public class FirstNonNullThicknessConverter : IMultiValueConverter
 }
 /// <summary>
 /// Plafond du MaxLength des champs mot de passe internes
-/// (audit 2026-12-05) : le SecureString natif plafonne à
+/// le SecureString natif plafonne à
 /// 65 536 caractères et PasswordTextContainer.InsertText lève
 /// ArgumentOutOfRangeException au-delà (frappe et collage
 /// géants, MaxLength 0 = illimité). Le MaxLength EFFECTIF du
@@ -162,7 +162,7 @@ public class MaxLengthCapConverter : IValueConverter
     }
 }
 /// <summary>
-/// Coin effectif (v58) : le CornerRadius général (nullable) prime
+/// Coin effectif : le CornerRadius général (nullable) prime
 /// sur le réglage fin quand il est posé. Entrées : [0] CornerRadius
 /// général (CornerRadius?), [1] réglage fin (CornerRadius).
 /// Déplacé de SliderCustom vers Common.cs en v59 : le template

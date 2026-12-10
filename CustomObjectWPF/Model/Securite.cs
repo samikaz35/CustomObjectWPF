@@ -30,7 +30,7 @@ using WPF = System.Windows;
 namespace CustomObjectWPF.Model;
 
 /// <summary>
-/// Bornes de sécurité partagées (nouveau v59, Lot 2A) : les
+/// Bornes de sécurité partagées : les
 /// plafonds et gardes pures des surfaces durcies du Lot 2A
 /// (presets ColorPicker, chemins Combo/AutoComplete/Search,
 /// formats Date/Time, chemins réseau FilePicker, pile Toast,
@@ -145,7 +145,7 @@ internal static class BornesSecurite
     /// </summary>
     /// <summary>
     /// Normalise les chiffres natifs d'une culture en chiffres
-    /// ASCII 0-9 (équipe 3, 2026-12-06) : les parseurs .NET
+    /// ASCII 0-9 : les parseurs.NET
     /// refusent les chiffres arabo-indiens (٠-٩, ar-EG) et
     /// étendus (۰-۹, fa-IR) alors que l'utilisateur les tape
     /// avec son clavier — le champ affichait le nombre dans sa
@@ -313,7 +313,7 @@ internal static class BornesSecurite
 
     /// <summary>
     /// Écart popup capturé en DIP depuis un écart en pixels
-    /// physiques (équipe 3, 2026-12-06) : l'écart capturé en
+    /// physiques : l'écart capturé en
     /// pixels physiques devenait faux après un changement
     /// d'échelle DPI (fenêtre déplacée vers un écran à DPI
     /// différent, popup ouverte) — la correction ramenait le
@@ -706,12 +706,11 @@ internal static class SelectionSelectorGarde
         public bool HandlersRemplaces;
         public bool ConteneursEnAttente;
         // Fenêtre SelectionChange laissée active après une
-        // coercition (lot FUZZ-03 itération 2) : le notify
-        // natif post-coercition de SetValue (OnSelectedIndex/
-        // ItemChanged -> SelectJustThisItem -> End ->
-        // UpdateSelectedItems, table transitoire au
-        // comparateur natif) ne doit pas ré-exécuter
-        // Equals/GetHashCode hostile hors de notre Begin.
+        // coercition : le notify natif post-coercition de SetValue
+        // (OnSelectedIndex/ ItemChanged -> SelectJustThisItem -> End
+        // -> UpdateSelectedItems, table transitoire au comparateur
+        // natif) ne doit pas ré-exécuter Equals/GetHashCode hostile
+        // hors de notre Begin.
         public bool DiffereActif;
     }
 
@@ -737,10 +736,9 @@ internal static class SelectionSelectorGarde
     // matérialise l'entier et efface le flag différé.
     private static int IndexGlobal(DependencyProperty dp) => dp.GlobalIndex;
     private static readonly MethodInfo? MethodeNotify = TrouverMethodeNotify();
-    // R-01/R-03/R-04 (re-vérification adverse 2026-12-07) :
-    // _clearingContainer (parité NotifyIsSelectedChanged),
-    // OnLayoutUpdated natif (AdjustNewContainers), type
-    // ItemInfo du stockage natif.
+    // R-01/R-03/R-04 : _clearingContainer (parité
+    // NotifyIsSelectedChanged), OnLayoutUpdated natif
+    // (AdjustNewContainers), type ItemInfo du stockage natif.
     private static readonly FieldInfo? ChampClearing =
         typeof(Selector).GetField("_clearingContainer", BindingFlags.NonPublic | BindingFlags.Instance);
     private static readonly MethodInfo? MethodeLayoutUpdatedNatif =
@@ -770,17 +768,14 @@ internal static class SelectionSelectorGarde
     /// <summary>Remplace les coercitions SelectedItem/Index/Value du type (appelé des constructeurs statiques ListBoxCustom/TabControlCustom).</summary>
     internal static void AppliquerCoercitions(Type type)
     {
-        // Remplacer par appel (it.5) : OverrideMetadata
-        // lève TypeMetadataAlreadyRegistered quand les
-        // métadonnées du type sont déjà enregistrées
-        // (AddOwner de CoercerHeriteeAvec pour
-        // ItemsSource) — un échec ne doit pas empêcher
-        // les autres coercitions. ItemsSource : la
-        // composition vit dans CoercerHeriteeAvec
-        // (CoerceItemsSource chaînée après
-        // CoercerContenu) ; ici, Remplacer ne réussit
-        // que sans enregistrement préalable
-        // (ListeSuggestions).
+        // Remplacer par appel : OverrideMetadata lève
+        // TypeMetadataAlreadyRegistered quand les métadonnées du
+        // type sont déjà enregistrées (AddOwner de
+        // CoercerHeriteeAvec pour ItemsSource) — un échec ne doit
+        // pas empêcher les autres coercitions. ItemsSource : la
+        // composition vit dans CoercerHeriteeAvec (CoerceItemsSource
+        // chaînée après CoercerContenu) ; ici, Remplacer ne réussit
+        // que sans enregistrement préalable (ListeSuggestions).
         try { Remplacer(type, Selector.SelectedItemProperty, CoerceSelectedItem); } catch { /* filet OnItemsChanged */ }
         try { Remplacer(type, Selector.SelectedIndexProperty, CoerceSelectedIndex); } catch { /* filet OnItemsChanged */ }
         try { Remplacer(type, Selector.SelectedValueProperty, CoerceSelectedValue); } catch { /* filet OnItemsChanged */ }
@@ -847,33 +842,28 @@ internal static class SelectionSelectorGarde
         }
     }
 
-    // FUZZ-03 it.4 : vue sûre. Le Refresh de
-    // SetCollectionView (OnItemsSourceChanged natif)
-    // ajuste la devise par ListCollectionView.
-    // InternalIndexOf -> List.IndexOf -> Equals
-    // consommateur (pile journal 33, R-04/R-09) AVANT
-    // tout OnItemsChanged : ni la devise avant-premier
-    // (it.3) ni une réparation post-source ne peuvent
-    // intercepter ce chemin, et InternalIndexOf n'est
-    // pas virtuel sur ListCollectionView (CS0506).
-    // VueSure est donc une CollectionView maison sur
-    // la ListeSure : instantané reconstruit sans aucun
-    // Equals/GetHashCode consommateur (filtre et tri
-    // gardés), devise restaurée par POSITION (jamais
-    // par IndexOf d'item : le Refresh natif ne peut
-    // plus lever sur un item hostile), IndexOf/
-    // Contains par identité de référence d'abord puis
-    // Equals gardé élément-d'abord (parité
-    // List.IndexOf, jamais levant). Déviations
-    // documentées : devise suit l'item par
-    // IndexSure gardé (parité AdjustCurrency
-    // natif), repli position bornée sur retrait ;
-    // groupement non supporté sur cette vue (les vues
-    // consommateur groupées/triées/filtrées passent
-    // par la branche ICollectionView de la coercition,
-    // qui les préserve) ; prédicat de filtre ou
-    // getter de tri qui lève : item exclu / clé nulle
-    // (le natif propage).
+    // FUZZ-03 it.4 : vue sûre. Le Refresh de SetCollectionView
+    // (OnItemsSourceChanged natif) ajuste la devise par
+    // ListCollectionView. InternalIndexOf -> List.IndexOf ->
+    // Equals consommateur (pile journal 33, R-04/R-09) AVANT
+    // tout OnItemsChanged : ni la devise avant-premier ni une
+    // réparation post-source ne peuvent intercepter ce chemin,
+    // et InternalIndexOf n'est pas virtuel sur
+    // ListCollectionView (CS0506). VueSure est donc une
+    // CollectionView maison sur la ListeSure : instantané
+    // reconstruit sans aucun Equals/GetHashCode consommateur
+    // (filtre et tri gardés), devise restaurée par POSITION
+    // (jamais par IndexOf d'item : le Refresh natif ne peut plus
+    // lever sur un item hostile), IndexOf/ Contains par identité
+    // de référence d'abord puis Equals gardé élément-d'abord
+    // (parité List.IndexOf, jamais levant). Déviations
+    // documentées : devise suit l'item par IndexSure gardé
+    // (parité AdjustCurrency natif), repli position bornée sur
+    // retrait ; groupement non supporté sur cette vue (les vues
+    // consommateur groupées/triées/filtrées passent par la
+    // branche ICollectionView de la coercition, qui les
+    // préserve) ; prédicat de filtre ou getter de tri qui lève :
+    // item exclu / clé nulle (le natif propage).
     private sealed class VueSure : CollectionView
     {
         private readonly ListeSure _liste;
@@ -899,24 +889,21 @@ internal static class SelectionSelectorGarde
             => $"refresh={_compteurRefresh} profondeurMax={_profondeurMaxRefresh} "
                + $"reentrances={_reentrancesRefresh} rejeux={_rejeuxRefresh} abandons={_abandonsRefresh}";
 
-        // Passthrough vivant (it.9, L4B-04) : sans filtre
-        // ni tri, la vue EST la liste source — Count,
-        // indexeur et IndexOf lisent la ListeSure vivante
-        // (O(1) par Add, aucun Refresh par Add). La
-        // ListCollectionView native servait le compte
-        // vivant liste fermée (InternalList mutée en
-        // place) ; l'instantané VueSure restait périmé à
-        // 0 après 10 000 Add liste fermée (Refresh
-        // différé par RafraichirVueDediee). Sûreté :
-        // liste fermée, le Popup n'est jamais mesuré
+        // Passthrough vivant : sans filtre ni tri, la vue EST la
+        // liste source — Count, indexeur et IndexOf lisent la
+        // ListeSure vivante (O(1) par Add, aucun Refresh par Add).
+        // La ListCollectionView native servait le compte vivant
+        // liste fermée (InternalList mutée en place) ; l'instantané
+        // VueSure restait périmé à 0 après 10 000 Add liste fermée
+        // (Refresh différé par RafraichirVueDediee). Sûreté : liste
+        // fermée, le Popup n'est jamais mesuré
         // (Popup.MeasureOverride rend zéro) — un écart
-        // carte-générateur/compte vivant est inoffensif ;
-        // à l'ouverture, le Refresh (Reset) réinitialise
-        // le générateur avant la première mesure. La
-        // seule source silencieuse est le cache ComboBox
-        // (synchronisation devise désactivée) ; les
-        // sources consommatrices notifient (Refresh
-        // synchrone via ProcessCollectionChanged).
+        // carte-générateur/compte vivant est inoffensif ; à
+        // l'ouverture, le Refresh (Reset) réinitialise le générateur
+        // avant la première mesure. La seule source silencieuse est
+        // le cache ComboBox (synchronisation devise désactivée) ;
+        // les sources consommatrices notifient (Refresh synchrone
+        // via ProcessCollectionChanged).
         private bool PassthroughVivant
         {
             get
@@ -960,38 +947,35 @@ internal static class SelectionSelectorGarde
 
         public override bool CanFilter => true;
 
-        // Groupement gardé (UIA-11, journal 67) : la vue
-        // native groupe par PropertyGroupDescription ->
-        // PropertyPathWorker -> TypeDescriptor.NodeFor,
-        // qui hache l'instance (Hashtable) — un item
-        // GetHashCode hostile lève pendant PrepareGroups,
-        // avant tout code librairie quand le groupement
-        // est posé sur la vue par défaut native. VueSure
-        // groupe elle-même : descriptions assainies
-        // (DescriptionGroupeGardee résout par réflexion
-        // sur le Type, jamais de hachage d'instance),
-        // groupes reconstruits à chaque passe Refresh
-        // dans l'ordre de première occurrence (parité
+        // Groupement gardé : la vue native groupe par
+        // PropertyGroupDescription -> PropertyPathWorker ->
+        // TypeDescriptor.NodeFor, qui hache l'instance (Hashtable) —
+        // un item GetHashCode hostile lève pendant PrepareGroups,
+        // avant tout code librairie quand le groupement est posé sur
+        // la vue par défaut native. VueSure groupe elle-même :
+        // descriptions assainies (DescriptionGroupeGardee résout par
+        // réflexion sur le Type, jamais de hachage d'instance),
+        // groupes reconstruits à chaque passe Refresh dans l'ordre
+        // de première occurrence (parité
         // CollectionViewGroupRoot.AddToSubgroups).
         public override bool CanGroup => true;
 
-        // Journal-seulement (journal 70) : dernier état
-        // de reconstruction des groupes, lu par
-        // réflexion par les scénarios (DIAG-UIA11-G3).
+        // Journal-seulement : dernier état de reconstruction des
+        // groupes, lu par réflexion par les scénarios
+        // (DIAG-UIA11-G3).
         internal static string DiagGroupes = "aucun";
         internal static int DiagGroupesPasses;
 
-        // UIA-11 (journal 72) : CollectionView.GroupDescriptions
-        // de base rend toujours null (doc Microsoft : la
-        // CollectionView de base ne supporte pas le
-        // groupement, ListCollectionView la redéfinit) —
-        // sans override, ReconstruireGroupes lisait null à
-        // chaque passe et Groups restait vide malgré
-        // CanGroup. Collection propre, comme
-        // ListCollectionView : tout changement reconstruit
-        // les groupes par Refresh (coalescence de
-        // réentrance incluse, AssainirDescriptionsGroupe
-        // remplace les descriptions pendant la passe).
+        // UIA-11 : CollectionView.GroupDescriptions de base rend
+        // toujours null (doc Microsoft : la CollectionView de base
+        // ne supporte pas le groupement, ListCollectionView la
+        // redéfinit) — sans override, ReconstruireGroupes lisait
+        // null à chaque passe et Groups restait vide malgré
+        // CanGroup. Collection propre, comme ListCollectionView :
+        // tout changement reconstruit les groupes par Refresh
+        // (coalescence de réentrance incluse,
+        // AssainirDescriptionsGroupe remplace les descriptions
+        // pendant la passe).
         private readonly ObservableCollection<GroupDescription> _descriptionsGroupe = new();
 
         public override ObservableCollection<GroupDescription> GroupDescriptions
@@ -1048,12 +1032,10 @@ internal static class SelectionSelectorGarde
             try { return description.NamesMatch(a!, b!); }
             catch
             {
-                // Repli routé par BornesSecurite (push 144) :
-                // même référence = égal (l'ancien repli
-                // ReferenceEquals après levée donnait aussi
-                // vrai, y compris Equals levant sur
-                // lui-même), un seul null ou levée sur
-                // références distinctes = faux, sinon
+                // Repli routé par BornesSecurite : même référence = égal
+                // (l'ancien repli ReferenceEquals après levée donnait aussi
+                // vrai, y compris Equals levant sur lui-même), un seul null
+                // ou levée sur références distinctes = faux, sinon
                 // a.Equals(b) élément-d'abord.
                 return BornesSecurite.EgalSur(a, b);
             }
@@ -1176,10 +1158,9 @@ internal static class SelectionSelectorGarde
             {
                 object? candidat = GetItemAt(i);
                 if (candidat == null) continue;
-                // Routé par BornesSecurite (push 144) :
-                // Equals statique candidat-d'abord gardé
-                // (throw = pas égal) — même dispatch que
-                // l'ancien candidat.Equals(item) direct.
+                // Routé par BornesSecurite : Equals statique
+                // candidat-d'abord gardé (throw = pas égal) — même dispatch
+                // que l'ancien candidat.Equals(item) direct.
                 if (BornesSecurite.EgalSur(candidat, item)) return i;
             }
             return -1;
@@ -1191,21 +1172,18 @@ internal static class SelectionSelectorGarde
 
         protected override void RefreshOverride()
         {
-            // Coalescence de réentrance (it.9) : le Reset
-            // levé en fin de passe est synchrone — un
-            // handler qui rappelle Refresh (ItemCollection.
-            // RefreshOverride délègue à _collectionView.
-            // Refresh() quand NeedsRefresh, sources WPF)
-            // ré-entrait RefreshOverride sans borne
-            // (signature StackOverflow des journaux 37-38).
-            // La passe réentrante est différée en rejeu
-            // unique après la passe externe : la
-            // reconstruction relit source/Filtre/tri à
-            // chaque passe, le rejeu converge sur l'état
-            // final ; au-delà de 3 rejeux chaînés, la
-            // demande est abandonnée (état déjà reconstruit
-            // sur l'état courant, compteur journalisé).
-            // Sans réentrance, aucun comportement change.
+            // Coalescence de réentrance : le Reset levé en fin de passe
+            // est synchrone — un handler qui rappelle Refresh
+            // (ItemCollection. RefreshOverride délègue à
+            // _collectionView. Refresh() quand NeedsRefresh, sources
+            // WPF) ré-entrait RefreshOverride sans borne (signature
+            // StackOverflow des journaux 37-38). La passe réentrante est
+            // différée en rejeu unique après la passe externe : la
+            // reconstruction relit source/Filtre/tri à chaque passe, le
+            // rejeu converge sur l'état final ; au-delà de 3 rejeux
+            // chaînés, la demande est abandonnée (état déjà reconstruit
+            // sur l'état courant, compteur journalisé). Sans réentrance,
+            // aucun comportement change.
             _compteurRefresh++;
             _profondeurRefresh++;
             if (_profondeurRefresh > _profondeurMaxRefresh)
@@ -1255,8 +1233,7 @@ internal static class SelectionSelectorGarde
             try { ReconstruireGroupes(); }
             catch (Exception exGroupes)
             {
-                // Journal 70 : groupesVue=0 sans cause —
-                // nommer l'exception (journal-seulement).
+                // Journal 70 : groupesVue=0 sans cause — nommer l'exception.
                 DiagGroupes = "exception=" + exGroupes.GetType().Name;
             }
             if (Count == 0 || avantPremier)
@@ -1278,14 +1255,11 @@ internal static class SelectionSelectorGarde
                     ? indexItem
                     : Math.Clamp(position, 0, Count - 1));
             }
-            // Notification Reset (it.5, régressions
-            // L4C-02/VAL-10 au journal 34) : le
-            // RefreshOverride de base lève
-            // OnCollectionChanged(Reset) après
-            // l'ajustement de devise — sans elle,
-            // ItemCollection/Selector ne réparent ni
-            // conteneurs ni stockage (SelectedItem
-            // périmé sous le même index).
+            // Notification Reset : le RefreshOverride de base lève
+            // OnCollectionChanged(Reset) après l'ajustement de devise —
+            // sans elle, ItemCollection/Selector ne réparent ni
+            // conteneurs ni stockage (SelectedItem périmé sous le même
+            // index).
             OnCollectionChanged(new System.Collections.Specialized.NotifyCollectionChangedEventArgs(
                 System.Collections.Specialized.NotifyCollectionChangedAction.Reset));
         }
@@ -1393,24 +1367,22 @@ internal static class SelectionSelectorGarde
     /// </summary>
     internal static CollectionView CreerVueSure(ListeSure liste) => new VueSure(liste);
 
-    // Diagnostic journal-seulement (it.9) : compteurs
-    // de réentrance Refresh de VueSure, lus par les
-    // marqueurs d'étapes L4B-06/VAL-42.
+    // Diagnostic journal-seulement : compteurs de réentrance
+    // Refresh de VueSure, lus par les marqueurs d'étapes
+    // L4B-06/VAL-42.
     internal static string DiagVueSure() => VueSure.DiagCompteurs();
 
-    // Description de groupe gardée (UIA-11, journal
-    // 67) : remplace PropertyGroupDescription, dont
-    // GroupNameFromItem passe par PropertyPathWorker ->
-    // TypeDescriptor.GetProperties(instance) ->
-    // NodeFor -> Hashtable[instance] (hachage de
-    // l'instance, GetHashCode hostile levant pendant
-    // PrepareGroups). Ici : réflexion sur le Type
-    // (aucun hachage d'instance), getter gardé,
-    // convertisseur gardé, nom de groupe ramené à
-    // string/null (NamesMatch ne compare alors que des
-    // chaînes). Propriété absente ou getter levant :
-    // groupe null, comme le natif sur chemin non
-    // résolu.
+    // Description de groupe gardée : remplace
+    // PropertyGroupDescription, dont GroupNameFromItem passe par
+    // PropertyPathWorker ->
+    // TypeDescriptor.GetProperties(instance) -> NodeFor ->
+    // Hashtable[instance] (hachage de l'instance, GetHashCode
+    // hostile levant pendant PrepareGroups). Ici : réflexion sur
+    // le Type (aucun hachage d'instance), getter gardé,
+    // convertisseur gardé, nom de groupe ramené à string/null
+    // (NamesMatch ne compare alors que des chaînes). Propriété
+    // absente ou getter levant : groupe null, comme le natif sur
+    // chemin non résolu.
     private sealed class DescriptionGroupeGardee : GroupDescription
     {
         private readonly string? _propriete;
@@ -1486,9 +1458,8 @@ internal static class SelectionSelectorGarde
             }
             if (!hostile) return true;
             if (vue is not CollectionView cv) return false;
-            // Groupement consommateur assaini avant notre
-            // Refresh de preuve (UIA-11, journal 67) : une
-            // PropertyGroupDescription sur item hostile
+            // Groupement consommateur assaini avant notre Refresh de
+            // preuve : une PropertyGroupDescription sur item hostile
             // hacherait l'instance dans PrepareGroups.
             try { AssainirDescriptionsGroupe(cv.GroupDescriptions); }
             catch { /* Descriptions illisibles : la preuve Refresh tranchera. */ }
@@ -1634,7 +1605,7 @@ internal static class SelectionSelectorGarde
         catch { return valeur.GetType().Name; }
     }
 
-    /// <summary>DIAG v3 (journal-seulement) : entrée DP SelectedIndex brute + journal d'écriture ordonné.</summary>
+    /// <summary>DIAG v3 : entrée DP SelectedIndex brute + journal d'écriture ordonné.</summary>
     internal static string DiagEcritureIndex(Selector s)
     {
         try
@@ -1844,16 +1815,14 @@ internal static class SelectionSelectorGarde
         return -1;
     }
 
-    // Délègue à BornesSecurite.EgalSurDetecte (push 144,
-    // UIA-11) : même contrat (référence d'abord, Equals
-    // statique gardé, leve posé sur levée) — le premier
-    // cadre librairie sur la pile d'un Equals hostile
-    // devient BornesSecurite, reconnu « gardé ». Pas de
-    // court-circuit TypeHostileSelection : un hostile
-    // sélectif par valeur peut lever contre la
-    // sentinelle de sonde mais rendre vrai sur une
-    // paire égale distincte — court-circuiter
-    // changerait le verdict et leve.
+    // Délègue à BornesSecurite.EgalSurDetecte : même contrat
+    // (référence d'abord, Equals statique gardé, leve posé sur
+    // levée) — le premier cadre librairie sur la pile d'un
+    // Equals hostile devient BornesSecurite, reconnu « gardé ».
+    // Pas de court-circuit TypeHostileSelection : un hostile
+    // sélectif par valeur peut lever contre la sentinelle de
+    // sonde mais rendre vrai sur une paire égale distincte —
+    // court-circuiter changerait le verdict et leve.
     private static bool EgalDetecte(object? a, object? b, out bool leve)
         => BornesSecurite.EgalSurDetecte(a, b, out leve);
 
@@ -1979,11 +1948,6 @@ internal static class SelectionSelectorGarde
             return LireItemsStockage(champ?.GetValue(changement)) ?? new List<object?>();
         }
         catch { return new List<object?>(); }
-    }
-
-    private static void AjouterSiPresent(List<object?> liste, object? item)
-    {
-        if (item != null && !ContientReference(liste, item)) liste.Add(item);
     }
 
     /// <summary>Vrai si un chemin natif de sélection peut appeler un Equals/GetHashCode/getter hostile (voir résumé de classe).</summary>
@@ -2193,17 +2157,15 @@ internal static class SelectionSelectorGarde
         return IndexEgal(s, cibles[0], out _);
     }
 
-    // Occurrence sélectionnée d'un doublon (it.9,
-    // L4B-03/VAL-42 : surlignage 0 attendu 1/3) : la
-    // matérialisation par premier-match effondrait une
-    // sélection posée sur la 2e occurrence (même
-    // référence « a » internée ou « Deux » doublon)
-    // vers la 1re. Ordre de résolution : index préféré
-    // (demande explicite ou entrée concrète) s'il
-    // désigne la cible par référence ; occurrence du
-    // conteneur IsSelected dont le DataContext est la
-    // cible (même garde anti-recyclage que
-    // VerifierSelection) ; premier-match existant.
+    // Occurrence sélectionnée d'un doublon : la matérialisation
+    // par premier-match effondrait une sélection posée sur la 2e
+    // occurrence (même référence « a » internée ou « Deux »
+    // doublon) vers la 1re. Ordre de résolution : index préféré
+    // (demande explicite ou entrée concrète) s'il désigne la
+    // cible par référence ; occurrence du conteneur IsSelected
+    // dont le DataContext est la cible (même garde
+    // anti-recyclage que VerifierSelection) ; premier-match
+    // existant.
     private static int IndexOccurrenceConteneur(Selector s, object? cible)
     {
         int compte = CompteItems(s);
@@ -2350,13 +2312,11 @@ internal static class SelectionSelectorGarde
                 object? aPrefere = ItemAIndex(s, indexPrefere, out bool okPrefere);
                 if (okPrefere && ReferenceEquals(aPrefere, item)) index = indexPrefere;
             }
-            // Occurrence (it.9) : sans index préféré, le
-            // conteneur déjà IsSelected de la cible est
-            // l'occurrence sélectionnée — poser false sur
-            // le premier match laissait le conteneur de la
-            // 2e occurrence IsSelected (résurrection par
-            // VerifierSelection), poser true y est un
-            // no-op correct.
+            // Occurrence : sans index préféré, le conteneur déjà
+            // IsSelected de la cible est l'occurrence sélectionnée —
+            // poser false sur le premier match laissait le conteneur de
+            // la 2e occurrence IsSelected (résurrection par
+            // VerifierSelection), poser true y est un no-op correct.
             if (index < 0) index = IndexOccurrenceConteneur(s, item);
             if (index < 0) index = IndexReference(s, item);
             if (index < 0) index = IndexEgal(s, item, out _);
@@ -2375,7 +2335,7 @@ internal static class SelectionSelectorGarde
         catch { /* Conteneur illisible : stockage reconstruit quand même. */ }
     }
 
-    // ---- Stockage natif sûr (lot FUZZ-03, journal 30) ----
+    // ---- Stockage natif sûr ----
     // Le stockage natif InternalSelectedItemsStorage hache
     // ItemInfo (Item.GetHashCode) et compare ItemInfo.Equals
     // (EqualsEx) dans son Dictionary _set : un item hostile
@@ -2408,22 +2368,21 @@ internal static class SelectionSelectorGarde
         return _comparateurSurNonResolu;
     }
 
-    // Deux instances du comparateur sûr (it.6, R-09) : le
-    // stockage natif porte son comparateur dans le champ
-    // _equalityComparer, pas seulement dans le Dictionary
-    // _set — la copie ApplyCanSelectMultiple
-    // (_toUnselect = new Storage(_selectedItems)) hérite du
-    // champ, et Remove/Contains/IndexInList passent par
-    // lui. Poser le seul Dictionary laissait le champ
-    // natif (GetHashCode hostile dans Dictionary.FindValue,
-    // pile journal 35). Le natif distingue deux modes :
-    // MatchExplicitEqualityComparer (matchUnresolved
-    // faux, _selectedItems) et
+    // Deux instances du comparateur sûr : le stockage natif
+    // porte son comparateur dans le champ _equalityComparer, pas
+    // seulement dans le Dictionary _set — la copie
+    // ApplyCanSelectMultiple (_toUnselect = new
+    // Storage(_selectedItems)) hérite du champ, et
+    // Remove/Contains/IndexInList passent par lui. Poser le seul
+    // Dictionary laissait le champ natif (GetHashCode hostile
+    // dans Dictionary.FindValue, pile journal 35). Le natif
+    // distingue deux modes : MatchExplicitEqualityComparer
+    // (matchUnresolved faux, _selectedItems) et
     // MatchUnresolvedEqualityComparer (vrai, fenêtre
     // SelectionChange) — seule différence : Key contre
-    // Unresolved vaut vrai. Les deux modes sont émis
-    // (champ d'instance MatchNonResolu) pour garder la
-    // parité native sur les chemins liste.
+    // Unresolved vaut vrai. Les deux modes sont émis (champ
+    // d'instance MatchNonResolu) pour garder la parité native
+    // sur les chemins liste.
     private static void ComparateursSurs()
     {
         if (_comparateurTente) return;
@@ -2730,11 +2689,10 @@ internal static class SelectionSelectorGarde
             catch { /* Doublon dédupliqué par le comparateur sûr. */ }
         }
         champSet.SetValue(stockage, dico);
-        // Le champ _equalityComparer est la source des
-        // copies natives (ApplyCanSelectMultiple) et des
-        // chemins liste (IndexInList) : posé avec le
-        // Dictionary, sinon la copie ré-hache hostile
-        // (R-09, journal 35).
+        // Le champ _equalityComparer est la source des copies
+        // natives (ApplyCanSelectMultiple) et des chemins liste
+        // (IndexInList) : posé avec le Dictionary, sinon la copie
+        // ré-hache hostile.
         try { champEgalite?.SetValue(stockage, comparateur); }
         catch { /* Dictionary sûr posé : copies couvertes par l'installateur de PreparerItemsChanged. */ }
         _champUsesItemHashCodesCache?.SetValue(stockage, true);
@@ -3293,11 +3251,10 @@ internal static class SelectionSelectorGarde
         List<object?> cibles = LireStockage(s);
         NeutraliserHashSiHostile(s, cibles);
         bool concret = LireEntreeInt(s, Selector.SelectedIndexProperty, out int actuel);
-        // Occurrence (it.9) : une entrée concrète qui
-        // désigne déjà la cible par référence est
-        // l'occurrence sélectionnée — la garder telle
-        // quelle au lieu de l'écraser par le premier
-        // match (doublon même-référence L4B-03).
+        // Occurrence : une entrée concrète qui désigne déjà la cible
+        // par référence est l'occurrence sélectionnée — la garder
+        // telle quelle au lieu de l'écraser par le premier match
+        // (doublon même-référence L4B-03).
         int index = IndexPourMaterialisationOccurrence(s, cibles, concret ? actuel : -1);
         JournaliserEcriture(s,
             $"materialiser cibles={cibles.Count} concret={concret} actuel={actuel} index={index}");
@@ -3477,7 +3434,7 @@ internal static class SelectionSelectorGarde
 
     /// <summary>
     /// Réparation après un OnItemsSourceChanged natif qui
-    /// a levé (lot FUZZ-03 it.3, pile journal 32) :
+    /// a levé :
     /// ListCollectionView.RefreshOverride ajuste la devise
     /// par InternalIndexOf sur sa liste interne plain
     /// (List.IndexOf -> ObjectEqualityComparer -> Equals
@@ -3560,7 +3517,7 @@ internal static class SelectionSelectorGarde
     /// (Cleanup, jamais End), puis la sélection est
     /// ré-appliquée par référence : présents gardés,
     /// instance égale bénigne survivante gardée
-    /// (décision 5), hostile absent effacé.
+    /// , hostile absent effacé.
     /// </summary>
     internal static void ReparerSelectionPerimeeApresRefresh(Selector s)
     {
@@ -3684,13 +3641,12 @@ internal static class SelectionSelectorGarde
                 foreach (object? cible in cibles)
                     if (!ContientReference(stockage, cible)) { memeStockage = false; break; }
             }
-            // Occurrence (it.9) : l'index attendu suit
-            // l'occurrence sélectionnée (conteneur
-            // IsSelected de la boucle ci-dessus ou entrée
-            // concrète désignant la cible par référence),
-            // pas le premier match — sinon la vérification
-            // effondrait le surlignage du 2e doublon vers
-            // le 1er à chaque Reset (L4B-03/VAL-42).
+            // Occurrence : l'index attendu suit l'occurrence
+            // sélectionnée (conteneur IsSelected de la boucle ci-dessus
+            // ou entrée concrète désignant la cible par référence), pas
+            // le premier match — sinon la vérification effondrait le
+            // surlignage du 2e doublon vers le 1er à chaque Reset
+            // (L4B-03/VAL-42).
             int indexConteneur = cibles.Count > 0 ? IndexOccurrenceConteneur(s, cibles[0]) : -1;
             bool concret = LireEntreeInt(s, Selector.SelectedIndexProperty, out int indexActuel);
             int indexAttendu = IndexPourMaterialisationOccurrence(
@@ -4187,7 +4143,7 @@ internal static class SelectionSelectorGarde
             EcrireEntreeBrute(element, FrameworkElement.DataContextProperty, null);
     }
 
-    // ---- SelectedItems consommateur (lot FUZZ-03 it.2) ----
+    // ---- SelectedItems consommateur ----
     // Le handler natif OnSelectedItemsCollectionChanged
     // (abonne dans le ctor Selector) exécute Begin/End ;
     // End -> UpdateSelectedItems crée une table transitoire
@@ -4452,7 +4408,7 @@ public enum PasteRefusedReason
 }
 
 /// <summary>
-/// Arguments de l'événement PasteRefused (nouveau v59) : un
+/// Arguments de l'événement PasteRefused : un
 /// collage ou un dépôt (glisser-déposer) vient d'être refusé en
 /// entier par un plafond de la librairie. Événement de geste :
 /// non retenu pendant un scope SilentUpdate.
@@ -4557,10 +4513,9 @@ internal static class CollageTextePlain
     /// </summary>
     internal static void Garder(Controls.TextBox champ, UIElement proprietaire, RoutedEvent evenementRefus)
     {
-        // Retrait avant ajout (re-vérification adverse
-        // 2026-12-06) : Garder deux fois le même champ (template
-        // réappliqué sur la même instance) empilait le handler —
-        // Champ_Pasting tournait deux fois et PasteRefused
+        // Retrait avant ajout : Garder deux fois le même champ
+        // (template réappliqué sur la même instance) empilait le
+        // handler — Champ_Pasting tournait deux fois et PasteRefused
         // partait en double pour une seule tentative.
         DataObject.RemovePastingHandler(champ, Champ_Pasting);
         DataObject.AddPastingHandler(champ, Champ_Pasting);
@@ -4571,7 +4526,7 @@ internal static class CollageTextePlain
 
     /// <summary>
     /// Branche la seule garde de dépôt hostile sur un champ
-    /// (équipe 3, 2026-12-06) : les champs sans événement
+    /// les champs sans événement
     /// PasteRefused (Numeric, Date, Time, FilePicker,
     /// ColorPicker, TagBox) reçoivent la sonde PreviewDrop
     /// sans la garde de collage. Idempotent par champ :
@@ -4609,12 +4564,11 @@ internal static class CollageTextePlain
         }
         catch (Exception ex)
         {
-            // Un handler consommateur qui lève ne doit pas casser
-            // le geste de collage en cours (re-vérification
-            // adverse 2026-12-06) : le refus est déjà appliqué
-            // (CancelCommand posé avant la levée sur tous les
-            // chemins), l'exception du handler est tracée, pas
-            // propagée dans la pile du TextEditor.
+            // Un handler consommateur qui lève ne doit pas casser le
+            // geste de collage en cours : le refus est déjà appliqué
+            // (CancelCommand posé avant la levée sur tous les chemins),
+            // l'exception du handler est tracée, pas propagée dans la
+            // pile du TextEditor.
             Trace.TraceWarning(
                 "CollageTextePlain : handler PasteRefused en exception ({0} : {1}) — refus déjà appliqué, geste terminé proprement.",
                 ex.GetType().Name, ex.Message);
@@ -4655,22 +4609,21 @@ internal static class CollageTextePlain
         }
     }
 
-    // Sonde de dépôt hostile (équipe 3, 2026-12-06) : le
-    // Drop natif du TextEditor appelle GetPasteApplyFormat,
-    // qui lit GetDataPresent SANS garde avant de lever
-    // Pasting (sources WPF TextEditorCopyPaste.cs:185/232) —
-    // un IDataObject hostile (source de glisser du
-    // consommateur dont GetDataPresent/GetData lève)
-    // plantait l'hôte avant que notre garde Pasting puisse
-    // refuser. PreviewDrop (tunnel) passe avant le Drop
-    // natif : on sonde les lectures que le natif fera ;
-    // si elles lèvent, dépôt refusé proprement (curseur
-    // interdit, PasteRefused si le champ est gardé). Si la
-    // sonde passe, on ne touche à rien : le dépôt natif et
-    // la garde Pasting appliquent leurs plafonds comme
-    // avant. Le DragOver natif, lui, ne lit aucune donnée
-    // (TextEditorDragDrop.AllowDragDrop, sources WPF) : pas
-    // de sonde au survol.
+    // Sonde de dépôt hostile : le Drop natif du TextEditor
+    // appelle GetPasteApplyFormat, qui lit GetDataPresent SANS
+    // garde avant de lever Pasting (sources WPF
+    // TextEditorCopyPaste.cs:185/232) — un IDataObject hostile
+    // (source de glisser du consommateur dont
+    // GetDataPresent/GetData lève) plantait l'hôte avant que
+    // notre garde Pasting puisse refuser. PreviewDrop (tunnel)
+    // passe avant le Drop natif : on sonde les lectures que le
+    // natif fera ; si elles lèvent, dépôt refusé proprement
+    // (curseur interdit, PasteRefused si le champ est gardé). Si
+    // la sonde passe, on ne touche à rien : le dépôt natif et la
+    // garde Pasting appliquent leurs plafonds comme avant. Le
+    // DragOver natif, lui, ne lit aucune donnée
+    // (TextEditorDragDrop.AllowDragDrop, sources WPF) : pas de
+    // sonde au survol.
     private static void Champ_PreviewDrop(object sender, DragEventArgs e)
     {
         if (e.Data == null) return;
@@ -4726,12 +4679,10 @@ internal static class CollageTextePlain
         }
         int max = champ.MaxLength;
         if (max <= 0) return false;
-        // Filtrage natif avant mesure (re-vérification
-        // 2026-12-06) : un champ mono-ligne retire les
-        // retours de ligne avant d'appliquer MaxLength —
-        // mesurer le texte brut refusait « ab\r\ncd »
-        // (6) dans un champ de capacité 4 alors que le
-        // natif insère « abcd ».
+        // Filtrage natif avant mesure : un champ mono-ligne retire
+        // les retours de ligne avant d'appliquer MaxLength — mesurer
+        // le texte brut refusait « ab\r\ncd » (6) dans un champ de
+        // capacité 4 alors que le natif insère « abcd ».
         long longueurEfficace = texte.Length;
         if (!champ.AcceptsReturn)
         {
@@ -4752,17 +4703,15 @@ internal static class CollageTextePlain
         return false;
     }
 
-    // Déplacement interne (re-vérification 2026-12-06) :
-    // glisser la sélection du champ dans le même champ
-    // déduit la sélection source (longueur nette
-    // inchangée) — sans déduction, un déplacement que
-    // le natif accepte était refusé dès que texte +
-    // sélection dépassait MaxLength. Signature : texte
-    // déposé == sélection courante et Move permis. Un
-    // dépôt externe au texte identique par coïncidence
-    // déduit à tort : le natif tronquerait alors
-    // l'insertion à MaxLength au lieu du refus — écart
-    // borné à cette coïncidence.
+    // Déplacement interne : glisser la sélection du champ dans
+    // le même champ déduit la sélection source (longueur nette
+    // inchangée) — sans déduction, un déplacement que le natif
+    // accepte était refusé dès que texte + sélection dépassait
+    // MaxLength. Signature : texte déposé == sélection courante
+    // et Move permis. Un dépôt externe au texte identique par
+    // coïncidence déduit à tort : le natif tronquerait alors
+    // l'insertion à MaxLength au lieu du refus — écart borné à
+    // cette coïncidence.
     internal static bool EstDeplacementInterne(
         Controls.TextBox champ, DragEventArgs e, string? texte)
         => texte != null

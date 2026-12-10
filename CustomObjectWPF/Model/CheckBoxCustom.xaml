@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- CheckBoxCustom — template par défaut (v59, lot 2).
+    <!-- CheckBoxCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory) : même structure, mêmes valeurs,
          mêmes triggers (IsChecked -> crochet visible, survol ->
@@ -30,7 +30,7 @@
     <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
 
     <Style TargetType="{x:Type local:CheckBoxCustom}" BasedOn="{StaticResource {x:Type CheckBox}}">
-        <!-- Pas de MinWidth/MinHeight de style (round 5, VIE-15) : ils
+        <!-- Pas de MinWidth/MinHeight de style : ils
              écrasaient un Width/Height explicite du consommateur
              (ListBox Height=80 rendu 100). La taille au dépôt vient
              des initializers design-time (Width/Height explicites). -->
@@ -52,9 +52,9 @@
                                           Fill="{TemplateBinding CheckColor}"
                                           Margin="2" Stretch="Uniform"
                                           HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
-                                    <!-- Indéterminé (décision Samuel, 2026-12-05) :
-                                         carré plein comme le CheckBox natif,
-                                         même couleur CheckColor que le crochet. -->
+                                    <!-- Indéterminé : carré plein comme le CheckBox natif, même couleur
+
+                                         CheckColor que le crochet. -->
                                     <Rectangle x:Name="PART_IndeterminateMark"
                                                Fill="{TemplateBinding CheckColor}"
                                                Margin="3" Opacity="0"/>

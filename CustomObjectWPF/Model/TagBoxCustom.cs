@@ -62,7 +62,7 @@ public class TagEventArgs : RoutedEventArgs
 public delegate void TagEventHandler(object sender, TagEventArgs e);
 
 /// <summary>
-/// Arguments de l'événement TagsChanged (nouveau v56) : ce qui a
+/// Arguments de l'événement TagsChanged : ce qui a
 /// changé dans la collection Tags, en une seule fois.
 /// AddedTags = les tags ajoutés, RemovedTags = les tags enlevés,
 /// Action = le genre de changement (Add, Remove, Replace, Move,
@@ -167,7 +167,7 @@ public delegate void TagsChangedEventHandler(object sender, TagsChangedEventArgs
 /// ait du sens — le focus (FocusedBorderBrush) suffit.
 /// NOTE — pas de TagFontSize (RA4.5.a, volontaire) : les pastilles
 /// et le champ suivent FontSize du contrôle (hérité, déjà dans WPF).
-/// La scrollbar verticale du champ (nouveau v53, P30) se customise
+/// La scrollbar verticale du champ se customise
 /// avec les 12 propriétés ScrollBar* : mêmes noms et mêmes défauts
 /// que ScrollViewerCustom (RA5.8).
 ///
@@ -203,10 +203,10 @@ public delegate void TagsChangedEventHandler(object sender, TagsChangedEventArgs
 [TemplatePart(Name = "PART_InputBox", Type = typeof(TextBox))]
 public class TagBoxCustom : Control
 {
-    // v59 : le template vit en XAML (Model/TagBoxCustom.xaml,
-    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur TagBoxCustom pour que WPF trouve le style par défaut
-    // dans le dictionnaire générique de la librairie.
+    // Le template vit en XAML (Model/TagBoxCustom.xaml, fusionné
+    // par Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // TagBoxCustom pour que WPF trouve le style par défaut dans
+    // le dictionnaire générique de la librairie.
     static TagBoxCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -230,7 +230,7 @@ public class TagBoxCustom : Control
     /// que PresetColors du ColorPickerCustom).
     /// En XAML, on la remplit par élément (voir l'exemple en tête de
     /// ce fichier) ou on la laisse vide et l'utilisateur tape.
-    /// Rendu borné (v59, lot 2C) : au plus 5000 pastilles sont
+    /// Rendu borné : au plus 5000 pastilles sont
     /// dessinées ; une collection plus grande (Binding ou
     /// Tags.Add direct) garde toutes ses données, seuls les tags
     /// au-delà de 5000 ne sont pas dessinés.
@@ -261,7 +261,7 @@ public class TagBoxCustom : Control
     /// <summary>
     /// Texte d'aide affiché quand il n'y a aucun tag et que le champ
     /// est vide (ex. "Ajoute un tag..."). Vide (défaut) = pas de
-    /// texte d'aide. Plafond de sécurité (v59, lot 3B) : la valeur
+    /// texte d'aide. Plafond de sécurité : la valeur
     /// effective est tronquée à 256 caractères (la source d'un
     /// Binding garde sa valeur) ; un texte d'aide légitime tient
     /// en quelques dizaines de caractères.
@@ -273,11 +273,11 @@ public class TagBoxCustom : Control
             typeof(TagBoxCustom),
             new PropertyMetadata("", null, CoerceWatermark));
 
-    // Plafond du texte d'aide (v59, lot 3B) : 256 caractères. Un
-    // watermark géant venu de données (Binding, JSON) serait
-    // mesuré par le TextBlock à chaque layout du champ vide ; la
-    // troncature garde le début du texte. Même plafond que les
-    // formats (256, lot 2) et les affixes du NumericUpDown.
+    // Plafond du texte d'aide : 256 caractères. Un watermark
+    // géant venu de données (Binding, JSON) serait mesuré par le
+    // TextBlock à chaque layout du champ vide ; la troncature
+    // garde le début du texte. Même plafond que les formats et
+    // les affixes du NumericUpDown.
     internal const int LongueurMaxWatermark = 256;
 
     // Plafonne le texte d'aide (fonction pure, testée en
@@ -400,9 +400,9 @@ public class TagBoxCustom : Control
         return double.IsNaN(valeur) || double.IsInfinity(valeur) || valeur < 0 ? 0.0 : Math.Min(valeur, 10000);
     }
 
-    // Coins sains (v58) : chaque composante NaN, infinie ou
-    // négative devient 0 (un CornerRadius NaN donne une géométrie
-    // NaN à la bordure).
+    // Coins sains : chaque composante NaN, infinie ou négative
+    // devient 0 (un CornerRadius NaN donne une géométrie NaN à
+    // la bordure).
     private static object CoerceCoins(DependencyObject d, object baseValue)
     {
         CornerRadius coins = (CornerRadius)baseValue;
@@ -434,7 +434,7 @@ public class TagBoxCustom : Control
     /// reste dans le champ). La limite n'est appliquée que par
     /// TryAddTag (clavier) : un Tags.Add direct en code la contourne
     /// — on ne peut pas intercepter l'ajout dans la collection.
-    /// Plafond de sécurité (v59, lot 2C) : la limite effective de
+    /// Plafond de sécurité : la limite effective de
     /// TryAddTag ne dépasse jamais 5000 tags, même avec MaxTags = 0
     /// ou un MaxTags plus grand — un collage ou un Binding hostile
     /// ne peut plus créer des dizaines de milliers de pastilles.
@@ -547,11 +547,10 @@ public class TagBoxCustom : Control
             new PropertyMetadata(new Thickness(2), OnBadgeChanged, CoerceBadgeBorderThickness));
 
 
-    // Épaisseur de bordure de pastille saine (audit v59) :
-    // chaque côté passe par AssainirEspacement (non fini ou
-    // négatif -> 0, plafond 10000) — BadgeHelper bornait déjà
-    // les négatifs, mais une épaisseur infinie traversait
-    // jusqu'à la mesure.
+    // Épaisseur de bordure de pastille saine : chaque côté passe
+    // par AssainirEspacement (non fini ou négatif -> 0, plafond
+    // 10000) — BadgeHelper bornait déjà les négatifs, mais une
+    // épaisseur infinie traversait jusqu'à la mesure.
     private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
     {
         Thickness epaisseur = (Thickness)baseValue;
@@ -570,7 +569,7 @@ public class TagBoxCustom : Control
         }
     }
 
-    // ---- Scrollbar du champ (nouveau v53, P30) : les 12
+    // ---- Scrollbar du champ : les 12
     // propriétés de ScrollViewerCustom, exposées ici pour qu'on
     // puisse customiser la scrollbar verticale du champ (les
     // pastilles s'enroulent sur plusieurs lignes, le champ grandit
@@ -794,7 +793,7 @@ public class TagBoxCustom : Control
     /// e.Tag = le tag enlevé. Attention : Tags.Clear() ne lève PAS
     /// TagRemoved un par un (la collection lève un seul événement
     /// Reset, sans la liste des tags enlevés) — TagsChanged, lui,
-    /// donne la liste complète des tags enlevés (nouveau v56).
+    /// donne la liste complète des tags enlevés.
     /// </summary>
     public static readonly RoutedEvent TagRemovedEvent =
         EventManager.RegisterRoutedEvent(
@@ -812,7 +811,7 @@ public class TagBoxCustom : Control
 
     /// <summary>
     /// Se déclenche quand la collection Tags change, en une seule
-    /// fois par changement (nouveau v56) : ajout, retrait,
+    /// fois par changement : ajout, retrait,
     /// Tags.Clear(), ou remplacement complet de la collection
     /// (Binding, code, XAML). e.AddedTags / e.RemovedTags donnent
     /// les tags ajoutés et enlevés (pour Clear, RemovedTags
@@ -1034,7 +1033,7 @@ public class TagBoxCustom : Control
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    // ---- Scrollbar du champ (nouveau v53, P30) : transmises au
+    // ---- Scrollbar du champ : transmises au
     // ScrollViewerCustom interne du template.
 
     /// <summary>Couleur de la pastille de la scrollbar du champ de tags.</summary>
@@ -1145,7 +1144,7 @@ public class TagBoxCustom : Control
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
-    /// <summary>L'arbitrage molette maison de la zone des pastilles est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF des pastilles.</summary>
+    /// <summary>L'arbitrage molette maison de la zone des pastilles est-il actif ? Vrai par défaut ; faux = défilement natif WPF des pastilles.</summary>
     [Category("Comportement")]
     [Description("L'arbitrage molette maison de la zone des pastilles est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF des pastilles.")]
     public bool WheelScrollEnabled
@@ -1202,14 +1201,13 @@ public class TagBoxCustom : Control
         Unloaded += OnUnloadedDesabonnerTags;
 
         Focusable = true;
-        // Mais il n'est pas un arrêt Tab (audit v59) : avec
-        // IsTabStop vrai, Shift+Tab depuis le champ interne
-        // ramenait le focus sur le contrôle, aussitôt redirigé
-        // vers le champ — l'utilisateur clavier ne pouvait
-        // plus sortir du TagBox vers l'arrière. Tab va à la
-        // pastille arrêt Tab (D18) puis au champ, ou droit au
-        // champ sans pastille ; Focus() programmatique continue
-        // de marcher (Focusable vrai) et est redirigé.
+        // Mais il n'est pas un arrêt Tab : avec IsTabStop vrai,
+        // Shift+Tab depuis le champ interne ramenait le focus sur le
+        // contrôle, aussitôt redirigé vers le champ — l'utilisateur
+        // clavier ne pouvait plus sortir du TagBox vers l'arrière.
+        // Tab va à la pastille arrêt Tab (D18) puis au champ, ou
+        // droit au champ sans pastille ; Focus() programmatique
+        // continue de marcher (Focusable vrai) et est redirigé.
         IsTabStop = false;
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -1219,10 +1217,10 @@ public class TagBoxCustom : Control
 
     #region Tags : ajout / retrait / collection
 
-    // Photo du contenu de Tags après le dernier changement
-    // (nouveau v56) : un Reset de la collection (Tags.Clear()) ne
-    // dit pas quels tags ont disparu, donc on garde la copie
-    // d'avant pour remplir RemovedTags de TagsChanged.
+    // Photo du contenu de Tags après le dernier changement : un
+    // Reset de la collection (Tags.Clear()) ne dit pas quels
+    // tags ont disparu, donc on garde la copie d'avant pour
+    // remplir RemovedTags de TagsChanged.
     private List<string> _contenuPrecedent = new();
 
     // Génération des changements de collection (re-
@@ -1238,28 +1236,28 @@ public class TagBoxCustom : Control
     // complet, qui rétablit l'ordre exact des pastilles.
     private int _generationChangements;
 
-    // Plafonds de sécurité (v59, lot 2C — rapport sécurité §2.8) :
-    // un collage ou un Binding hostile ne doit ni geler l'UI
-    // (comparaisons quadratiques, milliers de pastilles) ni
-    // allouer sans borne. Ce sont des changements de comportement
-    // documentés : au-delà des plafonds, TryAddTag refuse (retourne
-    // faux, le texte reste dans le champ) comme pour un doublon.
-    // Un Tags.Add direct en code contourne toujours les plafonds
-    // d'ajout (on ne peut pas intercepter l'ajout dans la
-    // collection, comme MaxTags) — mais le rendu reste borné
-    // (RebuildTags) et le texte des pastilles plafonné
-    // (TextePastille), donc même une collection hostile remplie
-    // par Binding ne gèle plus le contrôle.
-    // LongueurMaxTag : un tag est un mot ou une courte expression ;
-    // 1024 caractères est très au-delà de tout usage réel et borne
-    // la mesure de la pastille et de son info-bulle.
-    // PlafondAjoutsParLot : borne le travail d'un seul collage (le
-    // scénario VAL-36 colle 1000 tags : il reste entier) ; un
-    // deuxième collage peut ajouter les 1000 suivants.
-    // PlafondMorceauxParLot : borne le balayage d'un lot même si
-    // presque tout est doublon ou vide (100 x 100 cellules Excel).
-    // PlafondTotalTags : borne le nombre de pastilles (layout du
-    // WrapPanel) à 5 fois le plus gros collage testé.
+    // Plafonds de sécurité : un collage ou un Binding hostile ne
+    // doit ni geler l'UI (comparaisons quadratiques, milliers de
+    // pastilles) ni allouer sans borne. Ce sont des changements
+    // de comportement documentés : au-delà des plafonds,
+    // TryAddTag refuse (retourne faux, le texte reste dans le
+    // champ) comme pour un doublon. Un Tags.Add direct en code
+    // contourne toujours les plafonds d'ajout (on ne peut pas
+    // intercepter l'ajout dans la collection, comme MaxTags) —
+    // mais le rendu reste borné (RebuildTags) et le texte des
+    // pastilles plafonné (TextePastille), donc même une
+    // collection hostile remplie par Binding ne gèle plus le
+    // contrôle. LongueurMaxTag : un tag est un mot ou une courte
+    // expression ; 1024 caractères est très au-delà de tout
+    // usage réel et borne la mesure de la pastille et de son
+    // info-bulle. PlafondAjoutsParLot : borne le travail d'un
+    // seul collage (le scénario VAL-36 colle 1000 tags : il
+    // reste entier) ; un deuxième collage peut ajouter les 1000
+    // suivants. PlafondMorceauxParLot : borne le balayage d'un
+    // lot même si presque tout est doublon ou vide (100 x 100
+    // cellules Excel). PlafondTotalTags : borne le nombre de
+    // pastilles (layout du WrapPanel) à 5 fois le plus gros
+    // collage testé.
     internal const int LongueurMaxTag = 1024;
     internal const int PlafondAjoutsParLot = 1000;
     internal const int PlafondMorceauxParLot = 10000;
@@ -1340,22 +1338,21 @@ public class TagBoxCustom : Control
     // Normalise un candidat tag (fonction pure, testée en
     // console) : rogné (même rognage que string.Trim), puis null
     // si vide ou plus long que LongueurMaxTag (refusé, jamais
-    // tronqué : tronquer changerait le tag en silence et pourrait
-    // créer un doublon). La plage rognée est calculée par indices
-    // (v59, lot 3B) : seul un candidat acceptable est matérialisé
+    // tronqué : tronquer changerait le tag en silence et
+    // pourrait créer un doublon). La plage rognée est calculée
+    // par indices : seul un candidat acceptable est matérialisé
     // — un candidat géant (collage, Binding) ne coûte que le
     // balayage de ses espaces de bord, pas une copie complète
-    // avant le verdict. Refusés aussi (audit v59) : un
-    // séparateur de tags embarqué (« a,b » — structurel, il
-    // rendrait la valeur UIA ambiguë et le round-trip
-    // SetValue destructeur), un caractère de contrôle C0/C1,
-    // un contrôle bidi d'incorporation/surcharge/isolement
-    // (U+202A-202E, U+2066-2069 : usurpation d'affichage de
-    // la pastille) et une paire de substitution orpheline
-    // (Unicode invalide, les stockages hôtes le mangent ou
-    // le refusent). Les lettres RTL et les jointures
-    // (U+200D, émojis) restent permises. Le balayage ne
-    // couvre que la plage rognée déjà bornée à 1024.
+    // avant le verdict. Refusés aussi : un séparateur de tags
+    // embarqué (« a,b » — structurel, il rendrait la valeur UIA
+    // ambiguë et le round-trip SetValue destructeur), un
+    // caractère de contrôle C0/C1, un contrôle bidi
+    // d'incorporation/surcharge/isolement (U+202A-202E,
+    // U+2066-2069 : usurpation d'affichage de la pastille) et
+    // une paire de substitution orpheline (Unicode invalide, les
+    // stockages hôtes le mangent ou le refusent). Les lettres
+    // RTL et les jointures (U+200D, émojis) restent permises. Le
+    // balayage ne couvre que la plage rognée déjà bornée à 1024.
     internal static string? NormaliserTag(string? texte)
     {
         if (texte == null) return null;
@@ -1397,8 +1394,7 @@ public class TagBoxCustom : Control
     // console) : mêmes frontières et même plafond que
     // DecouperEnMorceaux, mais sans matérialiser les morceaux —
     // l'appelant calcule la plage rognée par indices et ne
-    // construit que les candidats acceptables (v59, lot 3B :
-    // bornage avant allocation, sémantique inchangée).
+    // construit que les candidats acceptables.
     internal static IEnumerable<(int Debut, int Longueur)> DecouperEnPlages(string texte, int maxMorceaux)
     {
         int debut = 0;
@@ -1422,10 +1418,10 @@ public class TagBoxCustom : Control
     // découpage que string.Split(SeparateursTags) — mêmes
     // morceaux, même ordre, morceaux vides inclus — mais sans
     // allouer le tableau complet : au plus maxMorceaux morceaux
-    // sont produits et le reste du texte n'est même pas balayé. Un
-    // collage de plusieurs mégaoctets ne coûte donc que le
+    // sont produits et le reste du texte n'est même pas balayé.
+    // Un collage de plusieurs mégaoctets ne coûte donc que le
     // balayage des premiers morceaux. Réimplémenté sur
-    // DecouperEnPlages (lot 3B) : contrat inchangé.
+    // DecouperEnPlages : contrat inchangé.
     internal static IEnumerable<string> DecouperEnMorceaux(string texte, int maxMorceaux)
     {
         foreach ((int debut, int longueur) in DecouperEnPlages(texte, maxMorceaux))
@@ -1433,12 +1429,11 @@ public class TagBoxCustom : Control
     }
 
     // Le texte qui résulterait d'un collage contient-il un
-    // séparateur de tags ? (fonction pure, testée en console)
-    // Le candidat virtuel est actuel[0..debut) + colle +
+    // séparateur de tags ? (fonction pure, testée en console) Le
+    // candidat virtuel est actuel[0..debut) + colle +
     // actuel[debut+longueurSelection..] : le séparateur est
-    // cherché segment par segment, sans matérialiser le candidat
-    // (v59, lot 3B — avant, la concaténation allouait une copie
-    // complète du texte collé avant tout bornage).
+    // cherché segment par segment, sans matérialiser le
+    // candidat.
     internal static bool ContientSeparateurCollage(string actuel, string colle, int debut, int longueurSelection)
     {
         if (actuel.IndexOfAny(SeparateursTags, 0, debut) >= 0) return true;
@@ -1527,21 +1522,21 @@ public class TagBoxCustom : Control
     }
 
     // Texte affiché sur une pastille (fonction pure, testée en
-    // console) : le tag tel quel jusqu'à LongueurMaxTag ; au-delà
-    // (possible seulement par Tags.Add direct, TryAddTag refuse),
-    // les premiers LongueurMaxTag caractères suivis de « … » : la
-    // mesure d'un TextBlock de plusieurs mégaoctets gèlerait le
-    // layout. Le tag complet reste dans Tags et dans le Tag du
-    // bouton X (le retrait enlève le vrai tag). null (Tags.Add
-    // hostile) donne un texte vide, comme avant. Assainissement
-    // d'affichage (audit v59) : les caractères de contrôle
+    // console) : le tag tel quel jusqu'à LongueurMaxTag ;
+    // au-delà (possible seulement par Tags.Add direct, TryAddTag
+    // refuse), les premiers LongueurMaxTag caractères suivis de
+    // « … » : la mesure d'un TextBlock de plusieurs mégaoctets
+    // gèlerait le layout. Le tag complet reste dans Tags et dans
+    // le Tag du bouton X (le retrait enlève le vrai tag). null
+    // (Tags.Add hostile) donne un texte vide, comme avant.
+    // Assainissement d'affichage : les caractères de contrôle
     // C0/C1, les contrôles bidi d'incorporation/surcharge/
     // isolement et les paires de substitution orphelines —
-    // possibles seulement par Tags.Add direct, NormaliserTag
-    // les refuse — sont affichés « � » : la pastille ne peut
-    // ni usurper son texte ni casser la mesure, la donnée
-    // dans Tags n'est jamais touchée. La coupe à 1024 ne
-    // casse pas une paire de substitution.
+    // possibles seulement par Tags.Add direct, NormaliserTag les
+    // refuse — sont affichés « � » : la pastille ne peut ni
+    // usurper son texte ni casser la mesure, la donnée dans Tags
+    // n'est jamais touchée. La coupe à 1024 ne casse pas une
+    // paire de substitution.
     internal static string TextePastille(string? tag)
     {
         if (tag == null) return string.Empty;
@@ -1578,10 +1573,10 @@ public class TagBoxCustom : Control
         return tronque ? affiche + "…" : affiche;
     }
 
-    // Abonnement INCC lié à l'arbre (2026-12-05) : la
-    // référence suit toujours Tags, l'abonnement direct
-    // (délégué fort collection → contrôle) n'existe que
-    // pendant que le contrôle est dans l'arbre.
+    // Abonnement INCC lié à l'arbre : la référence suit toujours
+    // Tags, l'abonnement direct (délégué fort collection →
+    // contrôle) n'existe que pendant que le contrôle est dans
+    // l'arbre.
     private ObservableCollection<string>? _collectionTags;
     private bool _tagsAbonnee;
     // Dernier événement CollectionChanged traité (re-vérification
@@ -1687,12 +1682,11 @@ public class TagBoxCustom : Control
         ObservableCollection<string>? ancienne,
         ObservableCollection<string>? nouvelle)
     {
-        // Même collection reposée (re-vérification INCC faible) :
-        // garder l'abonnement tel quel au lieu du cycle
-        // désabonner/réabonner (double livraison du manager si
-        // un accesseur remove hostile lève). La reconstruction
-        // et le TagsChanged Reset ci-dessous gardent la
-        // sémantique de reposée (contenu égal : aucun événement).
+        // Même collection reposée : garder l'abonnement tel quel au
+        // lieu du cycle désabonner/réabonner (double livraison du
+        // manager si un accesseur remove hostile lève). La
+        // reconstruction et le TagsChanged Reset ci-dessous gardent
+        // la sémantique de reposée (contenu égal : aucun événement).
         if (nouvelle == null || !ReferenceEquals(nouvelle, _collectionTags))
         {
             DesabonnerTags();
@@ -1707,14 +1701,13 @@ public class TagBoxCustom : Control
             }
             _collectionTags = nouvelle;
         }
-        // Abonnement dès la pose, chargé ou non (TPL-10,
-        // 2026-12-06) : un TagBox jamais chargé (ApplyTemplate
-        // détaché, TryAddTag avant tout Loaded) n'était pas
-        // abonné — les mutations directes de Tags ne
-        // reconstruisaient jamais les pastilles. L'abonnement
-        // faible (CollectionChangedEventManager) ne retient pas
-        // le contrôle ; Unloaded désabonne toujours, et la
-        // sémantique VIE-16 (mutations absorbées hors arbre,
+        // Abonnement dès la pose, chargé ou non : un TagBox jamais
+        // chargé (ApplyTemplate détaché, TryAddTag avant tout
+        // Loaded) n'était pas abonné — les mutations directes de
+        // Tags ne reconstruisaient jamais les pastilles.
+        // L'abonnement faible (CollectionChangedEventManager) ne
+        // retient pas le contrôle ; Unloaded désabonne toujours, et
+        // la sémantique VIE-16 (mutations absorbées hors arbre,
         // resync au Loaded) est préservée par la garde
         // _desabonnementEchoue du handler.
         AbonnerTags();
@@ -1722,10 +1715,10 @@ public class TagBoxCustom : Control
         RebuildTags();
         RefreshWatermark();
 
-        // Remplacement complet de la collection (nouveau v56) :
-        // TagsChanged avec l'ancien contenu en RemovedTags et le
-        // nouveau en AddedTags. Rien si le contenu est le même
-        // (ex. la collection vide posée par le constructeur) : pas
+        // Remplacement complet de la collection : TagsChanged avec
+        // l'ancien contenu en RemovedTags et le nouveau en
+        // AddedTags. Rien si le contenu est le même (ex. la
+        // collection vide posée par le constructeur) : pas
         // d'événement pendant le chargement interne du contrôle.
         List<string> avant = ancienne == null ? new List<string>() : new List<string>(ancienne);
         List<string> apres = nouvelle == null ? new List<string>() : new List<string>(nouvelle);
@@ -1744,12 +1737,12 @@ public class TagBoxCustom : Control
     // TryAddTag) : on lève l'événement qui va avec, puis on
     // reconstruit les pastilles. C'est le SEUL endroit qui lève
     // TagAdded / TagRemoved : un ajout par le clavier passe par
-    // TryAddTag -> Tags.Add -> ici, donc un seul événement par tag.
-    // Lecture gardée des listes d'un événement INCC
-    // (balayage T2) : OldItems/NewItems viennent de la
-    // collection du consommateur ; un énumérateur hostile
-    // ne doit pas lever dans le handler. Lecture par
-    // index bornée, Count lu une fois.
+    // TryAddTag -> Tags.Add -> ici, donc un seul événement par
+    // tag. Lecture gardée des listes d'un événement INCC :
+    // OldItems/NewItems viennent de la collection du
+    // consommateur ; un énumérateur hostile ne doit pas lever
+    // dans le handler. Lecture par index bornée, Count lu une
+    // fois.
     private static List<object?> LireItemsEvenement(System.Collections.IList? liste)
     {
         var resultat = new List<object?>();
@@ -1767,48 +1760,44 @@ public class TagBoxCustom : Control
 
     private void Tags_CollectionChanged(object? sender, NotifyCollectionChangedEventArgs e)
     {
-        // Mutation depuis un autre thread (audit v59) :
-        // ObservableCollection ne vérifie pas le thread, mais
-        // tout ce handler touche l'interface — sans ce
-        // renvoi, un Tags.Add d'arrière-plan (même avec
-        // EnableCollectionSynchronization côté hôte, qui ne
-        // protège que le moteur de Binding, pas notre
-        // abonnement direct) levait InvalidOperationException
-        // (accès inter-thread) dans le handler. Le traitement
-        // est renvoyé sur le thread d'interface ; les charges
-        // utiles de l'événement sont des instantanés, et tout
-        // désordre d'indices éventuel retombe sur le filet
-        // RebuildTags de SynchroniserPastilles.
+        // Mutation depuis un autre thread : ObservableCollection ne
+        // vérifie pas le thread, mais tout ce handler touche
+        // l'interface — sans ce renvoi, un Tags.Add d'arrière-plan
+        // (même avec EnableCollectionSynchronization côté hôte, qui
+        // ne protège que le moteur de Binding, pas notre abonnement
+        // direct) levait InvalidOperationException (accès
+        // inter-thread) dans le handler. Le traitement est renvoyé
+        // sur le thread d'interface ; les charges utiles de
+        // l'événement sont des instantanés, et tout désordre
+        // d'indices éventuel retombe sur le filet RebuildTags de
+        // SynchroniserPastilles.
         if (!Dispatcher.CheckAccess())
         {
             try { Dispatcher.BeginInvoke(new Action(() => Tags_CollectionChanged(sender, e))); }
             catch (Exception) { /* Dispatcher en arrêt : rien à synchroniser */ }
             return;
         }
-        // Garde d'émetteur + déduplication (re-vérification INCC
-        // faible) : un événement d'une ancienne collection
-        // (livraison fantôme du manager) lèverait TagAdded pour
-        // des tags absents de la collection actuelle, et la
-        // double livraison du même événement (accesseur remove
-        // hostile) lèverait chaque événement deux fois.
-        // Émetteur null toléré.
+        // Garde d'émetteur + déduplication : un événement d'une
+        // ancienne collection (livraison fantôme du manager)
+        // lèverait TagAdded pour des tags absents de la collection
+        // actuelle, et la double livraison du même événement
+        // (accesseur remove hostile) lèverait chaque événement deux
+        // fois. Émetteur null toléré.
         if (sender != null && !ReferenceEquals(sender, Tags)) return;
         // Abonnement persistant (Remove hostile) : hors
         // arbre, absorber (resync au Loaded).
         if (_desabonnementEchoue && !IsLoaded) return;
-        // Garde de cohérence (re-vérification 2026-12-06,
-        // même patron que ComboBoxCustom) : une source qui
-        // réutilise la même instance d'arguments pour deux
-        // changements réels ne doit pas voir le second avalé
-        // par la déduplication — si le miroir ne compte plus
-        // comme la collection, ce n'est pas une double
-        // livraison, on traite.
-        // Cohérence par séquence, pas seulement par compte
-        // (re-vérification 2026-12-06) : une instance
-        // d'arguments réutilisée pour un changement à
-        // compte net nul (remplacement même nombre) passait
-        // la garde de compte et le second changement était
-        // avalé, miroir périmé en silence.
+        // Garde de cohérence (re-vérification 2026-12-06, même
+        // patron que ComboBoxCustom) : une source qui réutilise la
+        // même instance d'arguments pour deux changements réels ne
+        // doit pas voir le second avalé par la déduplication — si le
+        // miroir ne compte plus comme la collection, ce n'est pas
+        // une double livraison, on traite. Cohérence par séquence,
+        // pas seulement par compte : une instance d'arguments
+        // réutilisée pour un changement à compte net nul
+        // (remplacement même nombre) passait la garde de compte et
+        // le second changement était avalé, miroir périmé en
+        // silence.
         if (_dernierEvenementTraite != null
             && _dernierEvenementTraite.TryGetTarget(out NotifyCollectionChangedEventArgs? dernierEvenement)
             && ReferenceEquals(dernierEvenement, e)
@@ -1826,12 +1815,12 @@ public class TagBoxCustom : Control
         string? ancienJointUia = _suspensionsUia == 0
             && AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)
             ? JoindreTagsUIA(_contenuPrecedent) : null;
-        // Miroir de présence (v59, lot 2C), mis à jour AVANT de
-        // lever les événements : un handler TagAdded qui appelle
-        // TryAddTag en réentrance voit déjà le tag ajouté (comme
-        // avec l'ancien Tags.Contains). Move ne change pas le
-        // contenu (retrait + ajout du même item = net zéro) ;
-        // Reset (Clear) ne dit pas ce qui part : reconstruction.
+        // Miroir de présence, mis à jour AVANT de lever les
+        // événements : un handler TagAdded qui appelle TryAddTag en
+        // réentrance voit déjà le tag ajouté (comme avec l'ancien
+        // Tags.Contains). Move ne change pas le contenu (retrait +
+        // ajout du même item = net zéro) ; Reset (Clear) ne dit pas
+        // ce qui part : reconstruction.
         if (e.Action == NotifyCollectionChangedAction.Reset)
         {
             ReconstruireMiroir();
@@ -1843,14 +1832,13 @@ public class TagBoxCustom : Control
         }
 
         // Charges utiles de TagsChanged et photo du contenu,
-        // calculées AVANT de lever les événements (audit v59) :
-        // la photo est maintenue par delta (MajContenuPrecedent)
-        // au lieu d'une copie complète O(n) à chaque changement,
-        // et elle est à jour même si un handler consommateur
-        // lève ou modifie Tags en réentrance pendant les
-        // événements ci-dessous. Pour un Reset (Tags.Clear()),
-        // la collection ne dit pas ce qui a disparu : on le
-        // déduit de la photo d'avant.
+        // calculées AVANT de lever les événements : la photo est
+        // maintenue par delta (MajContenuPrecedent) au lieu d'une
+        // copie complète O(n) à chaque changement, et elle est à
+        // jour même si un handler consommateur lève ou modifie Tags
+        // en réentrance pendant les événements ci-dessous. Pour un
+        // Reset (Tags.Clear()), la collection ne dit pas ce qui a
+        // disparu : on le déduit de la photo d'avant.
         List<string> ajoutes = new();
         List<string> enleves = new();
         if (e.Action == NotifyCollectionChangedAction.Reset)
@@ -1882,9 +1870,8 @@ public class TagBoxCustom : Control
                     RaiseEvent(new TagEventArgs(TagRemovedEvent, enleve));
             }
 
-            // TagsChanged (nouveau v56) : un seul événement pour
-            // tout le changement, après les TagAdded / TagRemoved
-            // un par un.
+            // TagsChanged : un seul événement pour tout le changement,
+            // après les TagAdded / TagRemoved un par un.
             if (!SilentUpdate.IsSilent)
             {
                 RaiseEvent(new TagsChangedEventArgs(
@@ -1893,11 +1880,10 @@ public class TagBoxCustom : Control
         }
         finally
         {
-            // Synchronisation garantie (audit v59) : un handler
-            // consommateur qui lève ne doit pas laisser les
-            // pastilles désynchronisées de Tags — l'exception
-            // continue de se propager à l'appelant (c'est la
-            // sienne), mais l'état du contrôle reste exact.
+            // Synchronisation garantie : un handler consommateur qui
+            // lève ne doit pas laisser les pastilles désynchronisées de
+            // Tags — l'exception continue de se propager à l'appelant
+            // (c'est la sienne), mais l'état du contrôle reste exact.
             SynchroniserPastilles(e, generation);
             RefreshWatermark();
             if (ancienJointUia != null)
@@ -1906,14 +1892,14 @@ public class TagBoxCustom : Control
         }
     }
 
-    // Photo du contenu maintenue par delta (audit v59) :
-    // applique le changement à _contenuPrecedent au lieu de
-    // recopier toute la collection à chaque ajout (O(n) par
-    // frappe, O(n²) sur un remplissage par Binding). Tout
-    // delta incohérent (indices hors bornes, compte final
-    // différent de Tags.Count, exception) retombe sur la
-    // copie complète : la photo reste exacte, c'est elle qui
-    // remplit RemovedTags au prochain Reset.
+    // Photo du contenu maintenue par delta : applique le
+    // changement à _contenuPrecedent au lieu de recopier toute
+    // la collection à chaque ajout (O(n) par frappe, O(n²) sur
+    // un remplissage par Binding). Tout delta incohérent
+    // (indices hors bornes, compte final différent de
+    // Tags.Count, exception) retombe sur la copie complète : la
+    // photo reste exacte, c'est elle qui remplit RemovedTags au
+    // prochain Reset.
     private void MajContenuPrecedent(NotifyCollectionChangedEventArgs e)
     {
         try
@@ -2002,38 +1988,34 @@ public class TagBoxCustom : Control
             return;
         }
         if (_tagsPanel == null) return;
-        // Réentrance (re-vérification RenvoiUI 2026-12-06) :
-        // les événements ont été levés AVANT cette
-        // synchronisation (finally de Tags_CollectionChanged) ;
-        // un handler qui a modifié Tags entre-temps a fait
-        // passer une génération plus récente, et les indices
-        // de cet événement-ci ne décrivent plus le panneau
-        // (un retrait avant l'indice d'ajout insérait la
-        // pastille après le champ de saisie, compte final
-        // pourtant juste — le filet de compte ne voyait
-        // rien). Delta suspect : rebuild complet.
+        // Réentrance : les événements ont été levés AVANT cette
+        // synchronisation (finally de Tags_CollectionChanged) ; un
+        // handler qui a modifié Tags entre-temps a fait passer une
+        // génération plus récente, et les indices de cet
+        // événement-ci ne décrivent plus le panneau (un retrait
+        // avant l'indice d'ajout insérait la pastille après le champ
+        // de saisie, compte final pourtant juste — le filet de
+        // compte ne voyait rien). Delta suspect : rebuild complet.
         if (generation != _generationChangements)
         {
             RebuildTags();
             return;
         }
-        // Focus pastille avant synchronisation (v59, D18) :
-        // un retrait/remplacement de la pastille focalisée
-        // (Suppr au clavier, Remove en code) refocalise la
-        // voisine au lieu de perdre le focus sur la fenêtre.
+        // Focus pastille avant synchronisation : un
+        // retrait/remplacement de la pastille focalisée (Suppr au
+        // clavier, Remove en code) refocalise la voisine au lieu de
+        // perdre le focus sur la fenêtre.
         int focusPastilleAvant = IndexPastilleFocalisee();
         int compte = Tags?.Count ?? 0;
         // Plafond de rendu franchi (avant ou après) : le mapping
-        // index -> pastille n'est plus 1:1. Au-delà du plafond,
-        // un changement qui ne touche que des indices >= plafond
-        // ne change rien à l'écran (les pastilles dessinées sont
-        // les premières PlafondTotalTags) : reconstruire les
-        // 5 000 pastilles à chaque ajout direct au-delà du
-        // plafond coûtait O(n × plafond) sur une pose directe
-        // de 50 000 tags (balayage grosses collections,
-        // 2026-12-06). Tout changement qui touche la zone
-        // dessinée, franchit le plafond ou réinitialise
-        // retombe sur le rebuild complet.
+        // index -> pastille n'est plus 1:1. Au-delà du plafond, un
+        // changement qui ne touche que des indices >= plafond ne
+        // change rien à l'écran (les pastilles dessinées sont les
+        // premières PlafondTotalTags) : reconstruire les 5 000
+        // pastilles à chaque ajout direct au-delà du plafond coûtait
+        // O(n × plafond) sur une pose directe de 50 000 tags. Tout
+        // changement qui touche la zone dessinée, franchit le
+        // plafond ou réinitialise retombe sur le rebuild complet.
         int pastilles = _tagsPanel.Children.Count - (_inputBox == null ? 0 : 1);
         if (compte > PlafondTotalTags || pastilles > PlafondTotalTags)
         {
@@ -2074,12 +2056,10 @@ public class TagBoxCustom : Control
                 case NotifyCollectionChangedAction.Replace when e.NewItems != null && e.OldItems != null && e.NewStartingIndex >= 0:
                     for (int i = 0; i < e.NewItems.Count; i++)
                     {
-                        // null compris (audit v59) : sans cette
-                        // substitution, un Replace par null
-                        // laissait l'ancienne pastille affichée
-                        // (compte inchangé, le filet de compte
-                        // ne voyait rien) et son X visait un tag
-                        // absent.
+                        // null compris : sans cette substitution, un Replace par
+                        // null laissait l'ancienne pastille affichée (compte
+                        // inchangé, le filet de compte ne voyait rien) et son X
+                        // visait un tag absent.
                         _tagsPanel.Children[e.NewStartingIndex + i] =
                             BuildTagPill(e.NewItems[i] as string, fond, texte, espacement);
                     }
@@ -2116,7 +2096,7 @@ public class TagBoxCustom : Control
     /// <summary>
     /// Essaie d'ajouter un tag. Retourne vrai si le tag a été ajouté,
     /// faux s'il est refusé : texte vide (après Trim), tag de plus
-    /// de 1024 caractères (v59, lot 2C), séparateur de tags ou
+    /// de 1024 caractères, séparateur de tags ou
     /// caractère de contrôle / bidi embarqué (audit v59, voir
     /// NormaliserTag), doublon quand AllowDuplicates est faux, ou
     /// limite atteinte (MaxTags, jamais au-dessus du plafond de
@@ -2152,15 +2132,15 @@ public class TagBoxCustom : Control
         return true;
     }
 
-    // Séparateurs de tags (v58, W8) : virgule (historique),
-    // point-virgule, tabulation et retours de ligne — un collage
-    // Excel (cellules séparées par des tabulations, lignes par
-    // des retours) ou une liste « a; b; c » donne un tag par
+    // Séparateurs de tags : virgule (historique), point-virgule,
+    // tabulation et retours de ligne — un collage Excel
+    // (cellules séparées par des tabulations, lignes par des
+    // retours) ou une liste « a; b; c » donne un tag par
     // morceau. Les morceaux sont rognés par TryAddTag.
     private static readonly char[] SeparateursTags = { ',', ';', '\t', '\r', '\n' };
 
-    // Suspension de la reconstruction des pastilles (v58) :
-    // pendant un ajout en lot (collage), chaque Tags.Add levait
+    // Suspension de la reconstruction des pastilles : pendant un
+    // ajout en lot (collage), chaque Tags.Add levait
     // CollectionChanged -> RebuildTags complet, soit O(n²)
     // constructions de pastilles pour n tags collés. Le compteur
     // regroupe le lot : un seul RebuildTags à la fin. Les
@@ -2225,9 +2205,8 @@ public class TagBoxCustom : Control
     private bool EssayerSyncIncrementaleLot()
     {
         if (!_lotIncrementalPossible || _tagsPanel == null || Tags == null) return false;
-        // Lectures du panneau sous le même try que les
-        // insertions (re-vérification 2026-12-06) : tout
-        // écart ou exception retombe sur RebuildTags.
+        // Lectures du panneau sous le même try que les insertions :
+        // tout écart ou exception retombe sur RebuildTags.
         try
         {
         int compte = Tags.Count;
@@ -2261,7 +2240,7 @@ public class TagBoxCustom : Control
     /// Retourne le nombre de tags vraiment ajoutés (les doublons
     /// et les refusés ne comptent pas). L'ajout en lot reconstruit
     /// les pastilles une seule fois, à la fin.
-    /// Plafonds de sécurité (v59, lot 2C) : au plus 1000 ajouts et
+    /// Plafonds de sécurité : au plus 1000 ajouts et
     /// 10000 morceaux examinés par appel — au-delà, les morceaux
     /// restants sont ignorés (un deuxième appel peut continuer).
     /// Appelable depuis n'importe quel thread (TPL-10) : le
@@ -2317,33 +2296,29 @@ public class TagBoxCustom : Control
         return ajoutes;
     }
 
-    // Remplacement complet des tags depuis la valeur UIA
-    // (peer SetValue) : mêmes séparateurs et mêmes plafonds
-    // que le collage (DecouperEnPlages borné avant allocation,
+    // Remplacement complet des tags depuis la valeur UIA (peer
+    // SetValue) : mêmes séparateurs et mêmes plafonds que le
+    // collage (DecouperEnPlages borné avant allocation,
     // PlafondMorceauxParLot morceaux examinés), pastilles
-    // reconstruites une seule fois. Avant (audit v59), le
-    // peer découpait par string.Split (tableau complet alloué
-    // pour une valeur géante) et reconstruisait les pastilles
-    // à chaque ajout.
+    // reconstruites une seule fois. Avant, le peer découpait par
+    // string.Split (tableau complet alloué pour une valeur
+    // géante) et reconstruisait les pastilles à chaque ajout.
     internal void RemplacerTagsUIA(string? valeur)
         => RenvoiUI.Executer(this, () => RemplacerTagsUIACore(valeur), "TagBoxCustom.RemplacerTagsUIA");
 
-    // Corps UI de RemplacerTagsUIA (thread d'interface
-    // garanti par le renvoi ci-dessus) : le peer UIA appelle
-    // normalement sur le thread d'interface, mais un
-    // SetValue UIA d'arrière-plan ne doit pas lever
-    // VerifyAccess sur SetCurrentValue — même renvoi
-    // synchrone que les points d'entrée publics
-    // (re-vérification RenvoiUI 2026-12-06 : corps séparé,
-    // plus d'appel récursif au point d'entrée).
+    // Corps UI de RemplacerTagsUIA (thread d'interface garanti
+    // par le renvoi ci-dessus) : le peer UIA appelle normalement
+    // sur le thread d'interface, mais un SetValue UIA
+    // d'arrière-plan ne doit pas lever VerifyAccess sur
+    // SetCurrentValue — même renvoi synchrone que les points
+    // d'entrée publics.
     private void RemplacerTagsUIACore(string? valeur)
     {
-        // Pose Binding-safe (audit 2026-12-05) : le wrapper
-        // CLR détruisait un Binding TwoWay sur Tags quand la
-        // collection était null. Suspension UIA : un seul
-        // événement Value pour tout le remplacement (les
-        // événements routés TagAdded/TagRemoved par tag
-        // restent levés, eux).
+        // Pose Binding-safe : le wrapper CLR détruisait un Binding
+        // TwoWay sur Tags quand la collection était null. Suspension
+        // UIA : un seul événement Value pour tout le remplacement
+        // (les événements routés TagAdded/TagRemoved par tag restent
+        // levés, eux).
         string ancienJoint = TexteValeurUIA();
         _suspensionsUia++;
         try
@@ -2428,10 +2403,10 @@ public class TagBoxCustom : Control
     private Controls.TextBlock? _watermark;
     private Controls.TextBox? _inputBox;
 
-    // Roving tabindex des pastilles (v59, D18) : index de la
-    // pastille arrêt Tab (IsTabStop vrai) ; -1 = aucune
-    // désignée (ActualiserTabStopsPastilles retombe sur la
-    // première). Suit la dernière pastille focalisée.
+    // Roving tabindex des pastilles : index de la pastille arrêt
+    // Tab (IsTabStop vrai) ; -1 = aucune désignée
+    // (ActualiserTabStopsPastilles retombe sur la première).
+    // Suit la dernière pastille focalisée.
     private int _indexPastilleTabStop = -1;
 
     // Pastille badge (contrat Badge, comme le Néon) : créée une
@@ -2473,12 +2448,12 @@ public class TagBoxCustom : Control
     // « , » (vide sans tag).
     internal string TexteValeurUIA() => JoindreTagsUIA(Tags);
 
-    // Jointure bornée (audit v59) : au plus PlafondTotalTags
+    // Jointure bornée : au plus PlafondTotalTags
     // tags (le plafond de rendu), chacun assaini et plafonné
     // comme sur sa pastille (TextePastille) — une collection
     // hostile d'un million de tags ne produit plus une valeur
     // UIA de dizaines de mégaoctets à chaque lecture.
-    // IReadOnlyList (audit 2026-12-05) : la photo
+    // IReadOnlyList : la photo
     // _contenuPrecedent (List<string>) sert d'ancien joint
     // pour l'événement UIA de Tags_CollectionChanged.
     private static string JoindreTagsUIA(IReadOnlyList<string>? tags)
@@ -2513,20 +2488,20 @@ public class TagBoxCustom : Control
             DataObject.RemovePastingHandler(_inputBox, InputBox_Pasting);
         }
 
-        // Restauration de focus (audit v59) : si le champ (ou
-        // le contrôle, focus posé avant l'application du
-        // template) avait le focus clavier, le nouveau champ
-        // le reprend après la reconstruction.
+        // Restauration de focus : si le champ (ou le contrôle, focus
+        // posé avant l'application du template) avait le focus
+        // clavier, le nouveau champ le reprend après la
+        // reconstruction.
         bool focusSaisie = _inputBox?.IsKeyboardFocused == true || IsKeyboardFocused;
-        // Focus pastille (v59, D18) : si une pastille de
-        // l'ancien template avait le focus, la pastille du
-        // même index du nouveau template le reprend.
+        // Focus pastille : si une pastille de l'ancien template
+        // avait le focus, la pastille du même index du nouveau
+        // template le reprend.
         int focusPastilleAvant = IndexPastilleFocalisee();
 
         // Le template du bouton X est re-résolu à la prochaine
-        // pastille (audit v59) : un style consommateur qui
-        // remplace la ressource TagRemoveButtonTemplate ne
-        // doit pas rester sur l'ancienne instance cachée.
+        // pastille : un style consommateur qui remplace la ressource
+        // TagRemoveButtonTemplate ne doit pas rester sur l'ancienne
+        // instance cachée.
         _removeButtonTemplate = null;
         _pillStyle = null;
 
@@ -2560,9 +2535,8 @@ public class TagBoxCustom : Control
         // réappliqué — elle part avec l'ancien arbre visuel).
         if (_inputBox != null)
         {
-            // Nom UIA du composite transmis au champ focalisé
-            // (audit UIA 2026-12-05, équipe D) : l'événement de
-            // focus part du peer du champ interne.
+            // Nom UIA du composite transmis au champ focalisé :
+            // l'événement de focus part du peer du champ interne.
             UiaHelper.TransmettreNomUia(_inputBox);
             _inputBox.PreviewKeyDown += InputBox_PreviewKeyDown;
             // PreviewTextInput branché sur le TagBox, pas
@@ -2597,25 +2571,22 @@ public class TagBoxCustom : Control
             // valide.)
             AddHandler(TextCompositionManager.PreviewTextInputEvent, new TextCompositionEventHandler(InputBox_PreviewTextInput));
             _inputBox.TextChanged += InputBox_TextChanged;
-            // Suivi de composition IME (audit v59, voir
-            // _compositionEnCours) : début de composition,
-            // validation (TextInput) et perte de focus.
-            // TextInput en handledEventsToo : le TextEditor
-            // marque l'événement géré en insérant le texte,
-            // la remise à faux du suivi doit quand même
-            // arriver.
+            // Suivi de composition IME : début de composition,
+            // validation (TextInput) et perte de focus. TextInput en
+            // handledEventsToo : le TextEditor marque l'événement géré
+            // en insérant le texte, la remise à faux du suivi doit quand
+            // même arriver.
             _inputBox.AddHandler(TextCompositionManager.TextInputEvent, new TextCompositionEventHandler(InputBox_TextInput), true);
             _inputBox.LostKeyboardFocus += InputBox_LostKeyboardFocus;
             TextCompositionManager.AddPreviewTextInputStartHandler(_inputBox, InputBox_PreviewTextInputStart);
-            // Collage multi-séparateurs (v58, W8) : intercepté avant
-            // que le TextBox mono-ligne ne détruise les retours de
-            // ligne et les tabulations du texte collé.
+            // Collage multi-séparateurs : intercepté avant que le
+            // TextBox mono-ligne ne détruise les retours de ligne et les
+            // tabulations du texte collé.
             DataObject.AddPastingHandler(_inputBox, InputBox_Pasting);
-            // Dépôt hostile (équipe 3, 2026-12-06) : la sonde
-            // PreviewDrop partagée refuse avant le Drop natif
-            // (GetPasteApplyFormat lit GetDataPresent sans
-            // garde, sources WPF) ; le dépôt légitime suit
-            // son chemin Pasting inchangé.
+            // Dépôt hostile : la sonde PreviewDrop partagée refuse avant
+            // le Drop natif (GetPasteApplyFormat lit GetDataPresent sans
+            // garde, sources WPF) ; le dépôt légitime suit son chemin
+            // Pasting inchangé.
             CollageTextePlain.ProtegerDepot(_inputBox);
         }
 
@@ -2720,11 +2691,10 @@ public class TagBoxCustom : Control
     // de crash, rendu identique.
     private Controls.ControlTemplate? _removeButtonTemplate;
 
-    // Style des pastilles (v59, D18) : ressource XAML
-    // TagPillStyle (bordure de focus par trigger
-    // IsKeyboardFocused), résolue comme le template du X,
-    // avec repli code identique. Re-résolue à chaque
-    // OnApplyTemplate.
+    // Style des pastilles : ressource XAML TagPillStyle (bordure
+    // de focus par trigger IsKeyboardFocused), résolue comme le
+    // template du X, avec repli code identique. Re-résolue à
+    // chaque OnApplyTemplate.
     private Style? _pillStyle;
 
     private Controls.ControlTemplate RemoveButtonTemplate()
@@ -2786,16 +2756,15 @@ public class TagBoxCustom : Control
         ResolveBrush(TagForeground, Foreground, Media.Brushes.Black);
 
     // Rafraîchit l'apparence des pastilles existantes sans les
-    // reconstruire (audit v59) : un changement de
-    // TagBackground / TagForeground / TagCornerRadius /
-    // TagSpacing ne change ni le nombre ni le texte des
-    // pastilles — les reconstruire toutes (5000 pastilles =
-    // ~25 000 éléments) à chaque changement, par exemple un
-    // TagSpacing lié à un curseur, coûtait un rebuild complet
-    // par valeur. Mise à jour en place, structure vérifiée
-    // pastille par pastille ; tout écart (structure
-    // inattendue, compte désynchronisé) retombe sur
-    // RebuildTags complet.
+    // reconstruire : un changement de TagBackground /
+    // TagForeground / TagCornerRadius / TagSpacing ne change ni
+    // le nombre ni le texte des pastilles — les reconstruire
+    // toutes (5000 pastilles = ~25 000 éléments) à chaque
+    // changement, par exemple un TagSpacing lié à un curseur,
+    // coûtait un rebuild complet par valeur. Mise à jour en
+    // place, structure vérifiée pastille par pastille ; tout
+    // écart (structure inattendue, compte désynchronisé) retombe
+    // sur RebuildTags complet.
     private void RefreshTagVisuals()
     {
         if (_suspensionsRebuild > 0)
@@ -2852,20 +2821,19 @@ public class TagBoxCustom : Control
     // pastilles, pour que le texte tapé suive le dernier tag.
     private void RebuildTags()
     {
-        // Renvoi sur le thread d'interface (audit v59) : les
-        // appels publics (AddTagsFromText d'arrière-plan...)
-        // aboutissent ici après les renvois de
-        // Tags_CollectionChanged ; toucher _tagsPanel depuis
-        // un autre thread lèverait.
+        // Renvoi sur le thread d'interface : les appels publics
+        // (AddTagsFromText d'arrière-plan...) aboutissent ici après
+        // les renvois de Tags_CollectionChanged ; toucher _tagsPanel
+        // depuis un autre thread lèverait.
         if (!Dispatcher.CheckAccess())
         {
             try { Dispatcher.BeginInvoke(new Action(RebuildTags)); }
             catch (Exception) { /* Dispatcher en arrêt */ }
             return;
         }
-        // Ajout en lot en cours (v58) : on note qu'un rebuild est
-        // dû et on laisse AddTagsFromText / le collage le faire
-        // une seule fois à la fin du lot.
+        // Ajout en lot en cours : on note qu'un rebuild est dû et on
+        // laisse AddTagsFromText / le collage le faire une seule
+        // fois à la fin du lot.
         if (_suspensionsRebuild > 0)
         {
             _rebuildEnAttente = true;
@@ -2878,15 +2846,14 @@ public class TagBoxCustom : Control
         // RebuildTags au OnApplyTemplate s'en occupera.
         if (_tagsPanel == null) return;
 
-        // Restauration de focus (audit v59) : Children.Clear
-        // détache le champ de saisie ; s'il avait le focus
-        // clavier (changement visuel ou Reset pendant la
-        // frappe), le focus et la sélection sont restaurés
-        // après le rebuild au lieu d'être perdus.
+        // Restauration de focus : Children.Clear détache le champ de
+        // saisie ; s'il avait le focus clavier (changement visuel ou
+        // Reset pendant la frappe), le focus et la sélection sont
+        // restaurés après le rebuild au lieu d'être perdus.
         bool avaitFocus = _inputBox?.IsKeyboardFocused == true;
-        // Focus pastille (v59, D18) : Children.Clear détache
-        // aussi la pastille focalisée ; son index est repris
-        // après le rebuild (voisine bornée, champ si vide).
+        // Focus pastille : Children.Clear détache aussi la pastille
+        // focalisée ; son index est repris après le rebuild (voisine
+        // bornée, champ si vide).
         int focusPastilleAvant = IndexPastilleFocalisee();
         int debutSelection = avaitFocus ? _inputBox!.SelectionStart : 0;
         int longueurSelection = avaitFocus ? _inputBox!.SelectionLength : 0;
@@ -2902,13 +2869,12 @@ public class TagBoxCustom : Control
 
         if (Tags != null)
         {
-            // Plafond de rendu (v59, lot 2C) : au plus
-            // PlafondTotalTags pastilles sont construites.
-            // TryAddTag refuse déjà au-delà, mais une collection
-            // remplie par Binding ou Tags.Add direct peut dépasser :
-            // les tags excédentaires restent dans Tags (données
-            // intactes, événements inchangés) sans être dessinés —
-            // construire 50 000 pastilles gèlerait le layout.
+            // Plafond de rendu : au plus PlafondTotalTags pastilles sont
+            // construites. TryAddTag refuse déjà au-delà, mais une
+            // collection remplie par Binding ou Tags.Add direct peut
+            // dépasser : les tags excédentaires restent dans Tags
+            // (données intactes, événements inchangés) sans être
+            // dessinés — construire 50 000 pastilles gèlerait le layout.
             int aDessiner = Math.Min(Tags.Count, PlafondTotalTags);
             for (int i = 0; i < aDessiner; i++)
             {
@@ -2954,12 +2920,11 @@ public class TagBoxCustom : Control
     }
 
     // Noms UIA des boutons × rafraîchis au changement de
-    // Language (balayage anomalies latentes 2026-12-05) :
-    // posés à la construction des pastilles, ils restaient
-    // dans l'ancienne langue jusqu'à la prochaine
+    // Language : posés à la construction des pastilles, ils
+    // restaient dans l'ancienne langue jusqu'à la prochaine
     // reconstruction. Mise à jour en place (pas de
-    // reconstruction : le focus clavier d'une pastille
-    // survit), tag relu sur le Tag du bouton.
+    // reconstruction : le focus clavier d'une pastille survit),
+    // tag relu sur le Tag du bouton.
     private void RafraichirNomsPastillesUIA()
     {
         if (_tagsPanel == null) return;
@@ -2997,9 +2962,8 @@ public class TagBoxCustom : Control
             Padding = new Thickness(8, 2, 4, 2),
             Margin = new Thickness(0, 2, espacement, 2),
             VerticalAlignment = VerticalAlignment.Center,
-            // Focalisable au clavier (v59, D18) ; le style
-            // porte la bordure de focus (trigger
-            // IsKeyboardFocused, ressource TagPillStyle).
+            // Focalisable au clavier ; le style porte la bordure de
+            // focus (trigger IsKeyboardFocused, ressource TagPillStyle).
             // IsTabStop démarre faux : ActualiserTabStopsPastilles
             // désigne l'unique arrêt Tab après construction.
             Focusable = true,
@@ -3016,15 +2980,14 @@ public class TagBoxCustom : Control
         string texteAffiche = TextePastille(tag);
         Controls.TextBlock libelle = new()
         {
-            // Texte plafonné (v59, lot 2C, voir TextePastille) : un
-            // tag géant ajouté en direct ne doit pas geler la
-            // mesure de la pastille. Le bouton X garde le vrai tag.
-            // Largeur bornée + ellipse (audit v59) : sans borne,
-            // un tag de 1024 caractères donne une pastille plus
-            // large que le panneau, rognée par le défilement
-            // horizontal désactivé — son X devenait inatteignable
-            // à la souris. Le texte complet reste lisible en
-            // info-bulle (texte assaini, comme l'affichage).
+            // Texte plafonné (v59, lot 2C, voir TextePastille) : un tag
+            // géant ajouté en direct ne doit pas geler la mesure de la
+            // pastille. Le bouton X garde le vrai tag. Largeur bornée +
+            // ellipse : sans borne, un tag de 1024 caractères donne une
+            // pastille plus large que le panneau, rognée par le
+            // défilement horizontal désactivé — son X devenait
+            // inatteignable à la souris. Le texte complet reste lisible
+            // en info-bulle (texte assaini, comme l'affichage).
             Text = texteAffiche,
             Foreground = texte,
             VerticalAlignment = VerticalAlignment.Center,
@@ -3059,16 +3022,16 @@ public class TagBoxCustom : Control
             Template = RemoveButtonTemplate(),
             Content = croix
         };
-        // Nom UIA du X (audit UIA 2026-12-05, équipe D) : le
-        // contenu « × » seul s'annonçait « ×, bouton » sans
-        // dire quel tag part ; le libellé nomme le tag.
+        // Nom UIA du X : le contenu « × » seul s'annonçait « ×,
+        // bouton » sans dire quel tag part ; le libellé nomme le
+        // tag.
         AutomationProperties.SetName(boutonX, TexteRetirerTag(tag));
         boutonX.Click += RemoveButton_Click;
         ligne.Children.Add(boutonX);
 
-        // Nom UIA de la pastille (v59, D18) : focalisée au
-        // clavier, elle s'annonce par son tag (le X garde son
-        // propre libellé « retirer »).
+        // Nom UIA de la pastille : focalisée au clavier, elle
+        // s'annonce par son tag (le X garde son propre libellé «
+        // retirer »).
         AutomationProperties.SetName(pill, texteAffiche);
         pill.PreviewKeyDown += Pastille_PreviewKeyDown;
         pill.PreviewTextInput += Pastille_PreviewTextInput;
@@ -3082,10 +3045,9 @@ public class TagBoxCustom : Control
     {
         if (sender is Controls.Button bouton)
         {
-            // Tag null (Tags.Add hostile) : le X retire la
-            // première entrée null — sans ce cas, la pastille
-            // vide était impossible à enlever à la souris
-            // (audit v59).
+            // Tag null (Tags.Add hostile) : le X retire la première
+            // entrée null — sans ce cas, la pastille vide était
+            // impossible à enlever à la souris.
             if (bouton.Tag is string tag) RemoveTagCore(tag);
             else Tags?.Remove(null!);
             // Le focus revient au champ de saisie, pour enchaîner
@@ -3094,7 +3056,7 @@ public class TagBoxCustom : Control
         }
     }
 
-    // ---- Navigation clavier des pastilles (v59, D18) ----
+    // ---- Navigation clavier des pastilles ----
 
     // Style d'une pastille : ressource XAML TagPillStyle du
     // dictionnaire TagBoxCustom.xaml (bordure 1 px réservée,
@@ -3133,34 +3095,31 @@ public class TagBoxCustom : Control
         return style;
     }
 
-    // Résolution multi-source des ressources pastille
-    // (re-vérification ressources 2026-12-06) : TryFindResource
-    // depuis le contrôle seul ne voit pas une clé string d'un
-    // dictionnaire de thème (Generic.xaml) hors arbre logique
-    // ou sans fusion Generic dans Application — SystemResources
-    // ne sert que les clés Type/ResourceKey (cause racine
-    // prouvée TPL-13/16, voir ColorPickerCustom). Sans les
-    // sources suivantes, le repli code était pris en silence
-    // chez tout consommateur ThemeInfo seul. Ordre : arbre
-    // (priorité aux surcharges consommateur Application /
+    // Résolution multi-source des ressources pastille :
+    // TryFindResource depuis le contrôle seul ne voit pas une
+    // clé string d'un dictionnaire de thème (Generic.xaml) hors
+    // arbre logique ou sans fusion Generic dans Application —
+    // SystemResources ne sert que les clés Type/ResourceKey
+    // (cause racine prouvée TPL-13/16, voir ColorPickerCustom).
+    // Sans les sources suivantes, le repli code était pris en
+    // silence chez tout consommateur ThemeInfo seul. Ordre :
+    // arbre (priorité aux surcharges consommateur Application /
     // fenêtre), panneau des pastilles (dans le template),
     // ressources du template appliqué, puis style de thème par
     // clé Type (ressources du style et de son template, en
     // suivant BasedOn) — y compris avec un template
-    // consommateur. Garde (balayage démarrage 2026-12-06) :
-    // une ressource différée consommatrice qui lève à sa
-    // réalisation = source suivante, jamais une exception
-    // pendant OnApplyTemplate/RebuildTags.
+    // consommateur. Garde : une ressource différée consommatrice
+    // qui lève à sa réalisation = source suivante, jamais une
+    // exception pendant OnApplyTemplate/RebuildTags.
     private object? ResoudreRessourcePastille(string cle)
     {
-        // Marche Contains sans trace d'abord (audit partie B
-        // 2026-12-06, Warning 9) : TryFindResource traçait
-        // « Resource not found » à chaque instance (clé
-        // string de thème invisible à TryFindResource) avant
-        // les sondes Contains ci-dessous. La marche garde la
-        // priorité arbre/application du consommateur ; le
-        // TryFindResource final ne sert que les portées
-        // exotiques et ne trace qu'en vrai échec (repli code).
+        // Marche Contains sans trace d'abord : TryFindResource
+        // traçait « Resource not found » à chaque instance (clé
+        // string de thème invisible à TryFindResource) avant les
+        // sondes Contains ci-dessous. La marche garde la priorité
+        // arbre/application du consommateur ; le TryFindResource
+        // final ne sert que les portées exotiques et ne trace qu'en
+        // vrai échec (repli code).
         object? trouvee = RessourceTraceHelper.ChercherSansTrace(this, cle)
             ?? (_tagsPanel != null
                 ? RessourceTraceHelper.ChercherSansTrace(_tagsPanel, cle)
@@ -3219,11 +3178,11 @@ public class TagBoxCustom : Control
         return nombre;
     }
 
-    // Roving tabindex (v59, D18) : exactement une pastille
-    // IsTabStop vrai quand il y a des pastilles — la dernière
-    // focalisée (_indexPastilleTabStop), bornée, sinon la
-    // première. Les autres restent focalisables par flèches
-    // (Focusable vrai, IsTabStop faux).
+    // Roving tabindex : exactement une pastille IsTabStop vrai
+    // quand il y a des pastilles — la dernière focalisée
+    // (_indexPastilleTabStop), bornée, sinon la première. Les
+    // autres restent focalisables par flèches (Focusable vrai,
+    // IsTabStop faux).
     private void ActualiserTabStopsPastilles()
     {
         if (_tagsPanel == null) return;
@@ -3286,14 +3245,14 @@ public class TagBoxCustom : Control
         _inputBox.CaretIndex = Math.Clamp(curseur, 0, _inputBox.Text.Length);
     }
 
-    // Après un changement de collection ou un rebuild
-    // (v59, D18) : si une pastille avait le focus avant
-    // (focusAvant >= 0), le focus y revient — même pastille
-    // si elle a survécu (ajout, déplacement), voisine bornée
-    // si elle a été retirée ou remplacée (suivante, sinon
-    // précédente), champ de saisie s'il ne reste aucun tag.
-    // Sans focus pastille avant, rien ne bouge : la frappe
-    // en cours dans le champ n'est jamais interrompue.
+    // Après un changement de collection ou un rebuild : si une
+    // pastille avait le focus avant (focusAvant >= 0), le focus
+    // y revient — même pastille si elle a survécu (ajout,
+    // déplacement), voisine bornée si elle a été retirée ou
+    // remplacée (suivante, sinon précédente), champ de saisie
+    // s'il ne reste aucun tag. Sans focus pastille avant, rien
+    // ne bouge : la frappe en cours dans le champ n'est jamais
+    // interrompue.
     private void RestaurerFocusPastille(int focusAvant)
     {
         if (focusAvant < 0) return;
@@ -3349,13 +3308,12 @@ public class TagBoxCustom : Control
         }
     }
 
-    // Clavier sur une pastille focalisée (v59, D18) :
-    // flèches = pastille précédente / suivante (suivante
-    // depuis la dernière = retour au champ, curseur en
-    // début) ; Suppr / Backspace = retirer le tag ;
-    // Entrée / F2 / Échap = retour au champ (curseur en
-    // fin). En RightToLeft, gauche et droite sont inversées
-    // (le sens visuel suit l'ordre des pastilles).
+    // Clavier sur une pastille focalisée : flèches = pastille
+    // précédente / suivante (suivante depuis la dernière =
+    // retour au champ, curseur en début) ; Suppr / Backspace =
+    // retirer le tag ; Entrée / F2 / Échap = retour au champ
+    // (curseur en fin). En RightToLeft, gauche et droite sont
+    // inversées (le sens visuel suit l'ordre des pastilles).
     private void Pastille_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (sender is not Border pill || _tagsPanel == null) return;
@@ -3387,13 +3345,12 @@ public class TagBoxCustom : Control
         }
     }
 
-    // Frappe imprimable sur une pastille focalisée (v59,
-    // D18) : retour au champ et le caractère est tapé (à la
-    // sélection courante du champ, comme une vraie frappe) ;
-    // virgule / point-virgule valident le tag en cours,
-    // comme tapés dans le champ. Un caractère de contrôle
-    // ou un dépassement de MaxLength ne fait que redonner
-    // le focus au champ.
+    // Frappe imprimable sur une pastille focalisée : retour au
+    // champ et le caractère est tapé (à la sélection courante du
+    // champ, comme une vraie frappe) ; virgule / point-virgule
+    // valident le tag en cours, comme tapés dans le champ. Un
+    // caractère de contrôle ou un dépassement de MaxLength ne
+    // fait que redonner le focus au champ.
     private void Pastille_PreviewTextInput(object sender, TextCompositionEventArgs e)
     {
         if (_inputBox == null) return;
@@ -3415,8 +3372,7 @@ public class TagBoxCustom : Control
         }
         int max = _inputBox.MaxLength > 0 ? _inputBox.MaxLength : int.MaxValue;
         if (actuel.Length - longueur + texte.Length > max) return;
-        // Composition multi-caractères avec séparateur
-        // (re-vérification 2026-12-06, TPL-10) : même
+        // Composition multi-caractères avec séparateur : même
         // découpage que dans le champ.
         if (texte.Length > 1 && (texte.IndexOf(',') >= 0 || texte.IndexOf(';') >= 0))
         {
@@ -3433,25 +3389,25 @@ public class TagBoxCustom : Control
     #region Champ de saisie : clavier + watermark
 
     // Entrée : le texte devient un (ou plusieurs) tag(s) ; la
-    // virgule et le point-virgule sont gérés en
-    // PreviewTextInput (caractère tapé, voir plus bas).
-    // Géré en PreviewKeyDown (RA4.3) : on devance le TextBox interne
-    // avant qu'il insère le retour — sinon le caractère
-    // apparaîtrait dans le champ. Le champ se vide seulement si au
-    // moins un tag a été ajouté (sinon le texte reste, pour corriger
-    // un doublon ou attendre de la place sous MaxTags).
-    // Backspace sur champ vide : enlève le dernier tag (le TextBox
-    // de base ne fait rien sur un champ vide, donc pas de double
-    // action — mais on reste en Preview pour être sûr de passer avant).
-    // Composition IME en cours (audit v59) : pendant une
-    // composition (japonais, chinois, coréen, touches
-    // mortes), Entrée confirme la conversion et Backspace
-    // édite la composition — nos validations ne doivent pas
-    // les intercepter, sinon le texte composé est perdu et
-    // un tag prématuré part. Suivi par les événements de
-    // composition du champ (début : PreviewTextInputStart ;
-    // validation ou annulation : TextInput ; perte de focus :
-    // remise à faux en ceinture-bretelles).
+    // virgule et le point-virgule sont gérés en PreviewTextInput
+    // (caractère tapé, voir plus bas). Géré en PreviewKeyDown
+    // (RA4.3) : on devance le TextBox interne avant qu'il insère
+    // le retour — sinon le caractère apparaîtrait dans le champ.
+    // Le champ se vide seulement si au moins un tag a été ajouté
+    // (sinon le texte reste, pour corriger un doublon ou
+    // attendre de la place sous MaxTags). Backspace sur champ
+    // vide : enlève le dernier tag (le TextBox de base ne fait
+    // rien sur un champ vide, donc pas de double action — mais
+    // on reste en Preview pour être sûr de passer avant).
+    // Composition IME en cours : pendant une composition
+    // (japonais, chinois, coréen, touches mortes), Entrée
+    // confirme la conversion et Backspace édite la composition —
+    // nos validations ne doivent pas les intercepter, sinon le
+    // texte composé est perdu et un tag prématuré part. Suivi
+    // par les événements de composition du champ (début :
+    // PreviewTextInputStart ; validation ou annulation :
+    // TextInput ; perte de focus : remise à faux en
+    // ceinture-bretelles).
     private bool _compositionEnCours;
     private bool _traitementSeparateurs;
 
@@ -3487,11 +3443,10 @@ public class TagBoxCustom : Control
             && _inputBox.SelectionLength == 0 && _inputBox.CaretIndex == 0
             && NombrePastilles() > 0)
         {
-            // Vers les pastilles (v59, D18) : curseur en début
-            // de champ (champ vide compris) et pas de sélection
-            // à replier — la flèche « précédent » focalise la
-            // dernière pastille au lieu de ne rien faire. En
-            // RightToLeft, c'est la flèche droite.
+            // Vers les pastilles : curseur en début de champ (champ vide
+            // compris) et pas de sélection à replier — la flèche «
+            // précédent » focalise la dernière pastille au lieu de ne
+            // rien faire. En RightToLeft, c'est la flèche droite.
             FocaliserPastille(NombrePastilles() - 1);
             e.Handled = true;
         }
@@ -3512,17 +3467,16 @@ public class TagBoxCustom : Control
     {
         if (_inputBox == null) return;
         // Branché sur le TagBox (tunnel, voir OnApplyTemplate) :
-        // seules les frappes destinées au champ valident un
-        // tag ici — celles des pastilles passent par
-        // Pastille_PreviewTextInput. La garde lit
-        // OriginalSource, jamais Source : FrameworkElement
-        // .AdjustEventSource remplace Source par l'élément
-        // courant quand la source n'est pas son descendant
-        // LOGIQUE — le champ vit dans le template (descendant
-        // visuel seulement), donc au nœud TagBox Source vaut
-        // le TagBox et la garde sur Source rejetait toutes
-        // les frappes (TPL-10, 2026-12-05). OriginalSource
-        // n'est jamais ajusté.
+        // seules les frappes destinées au champ valident un tag ici
+        // — celles des pastilles passent par
+        // Pastille_PreviewTextInput. La garde lit OriginalSource,
+        // jamais Source : FrameworkElement.AdjustEventSource
+        // remplace Source par l'élément courant quand la source
+        // n'est pas son descendant LOGIQUE — le champ vit dans le
+        // template (descendant visuel seulement), donc au nœud
+        // TagBox Source vaut le TagBox et la garde sur Source
+        // rejetait toutes les frappes. OriginalSource n'est jamais
+        // ajusté.
         if (!ReferenceEquals(e.OriginalSource, _inputBox)) return;
         // Composition IME encore en cours : laisser passer.
         // TextComposition.Stage est interne à WPF ; le signal
@@ -3540,16 +3494,14 @@ public class TagBoxCustom : Control
             e.Handled = true;
             return;
         }
-        // Composition multi-caractères contenant un
-        // séparateur (re-vérification 2026-12-06, TPL-10) :
-        // un IME qui valide une phrase, la dictée ou un
-        // clavier virtuel livrent « abc, » en une seule
-        // composition — l'égalité stricte ci-dessus laissait
-        // la virgule entrer dans le champ sans créer de
-        // tag, alors que le collage du même texte découpait
-        // immédiatement. Même découpage ici : segments
-        // complets validés, reste après le dernier
-        // séparateur gardé dans le champ.
+        // Composition multi-caractères contenant un séparateur : un
+        // IME qui valide une phrase, la dictée ou un clavier virtuel
+        // livrent « abc, » en une seule composition — l'égalité
+        // stricte ci-dessus laissait la virgule entrer dans le champ
+        // sans créer de tag, alors que le collage du même texte
+        // découpait immédiatement. Même découpage ici : segments
+        // complets validés, reste après le dernier séparateur gardé
+        // dans le champ.
         if (e.Text.Length > 1 && (e.Text.IndexOf(',') >= 0 || e.Text.IndexOf(';') >= 0))
         {
             string actuel = _inputBox.Text ?? string.Empty;
@@ -3641,26 +3593,25 @@ public class TagBoxCustom : Control
         }
     }
 
-    // Collage (v58, W8 ; borné v59, lots 2C et 3B) : si le texte qui résulterait du collage
-    // contient un séparateur (virgule, point-virgule, tabulation,
-    // retour de ligne — le cas Excel), on le convertit tout de
-    // suite en tags au lieu de le laisser entrer tel quel : un
-    // TextBox mono-ligne détruirait les retours et les
-    // tabulations, et les morceaux fusionneraient. Les morceaux
-    // refusés (doublons, MaxTags) restent dans le champ, joints
-    // par « , », pour être corrigés — même philosophie que le
-    // texte qui reste quand Entrée refuse un tag. Sans
-    // séparateur, le collage ordinaire suit son cours.
-    // CHANGEMENT DE COMPORTEMENT (v58) : coller « a, b » crée
-    // les tags immédiatement (avant : le texte entrait dans le
-    // champ et Entrée le découpait).
+    // Collage : si le texte qui résulterait du collage contient
+    // un séparateur (virgule, point-virgule, tabulation, retour
+    // de ligne — le cas Excel), on le convertit tout de suite en
+    // tags au lieu de le laisser entrer tel quel : un TextBox
+    // mono-ligne détruirait les retours et les tabulations, et
+    // les morceaux fusionneraient. Les morceaux refusés
+    // (doublons, MaxTags) restent dans le champ, joints par «,
+    // », pour être corrigés — même philosophie que le texte qui
+    // reste quand Entrée refuse un tag. Sans séparateur, le
+    // collage ordinaire suit son cours. CHANGEMENT DE
+    // COMPORTEMENT : coller « a, b » crée les tags immédiatement
+    // (avant : le texte entrait dans le champ et Entrée le
+    // découpait).
     private void InputBox_Pasting(object sender, DataObjectPastingEventArgs e)
     {
         if (_inputBox == null) return;
-        // Presse-papiers hostile ou occupé (audit v59) :
-        // GetDataPresent/GetData peuvent lever (COM
-        // CLIPBRD_E_CANT_OPEN, rendu différé qui échoue,
-        // DataObject consommateur qui lève) — sans garde,
+        // Presse-papiers hostile ou occupé : GetDataPresent/GetData
+        // peuvent lever (COM CLIPBRD_E_CANT_OPEN, rendu différé qui
+        // échoue, DataObject consommateur qui lève) — sans garde,
         // l'exception remonte de la commande Coller et plante
         // l'hôte. Collage refusé proprement à la place.
         bool present;
@@ -3681,31 +3632,29 @@ public class TagBoxCustom : Control
         string actuel = _inputBox.Text ?? string.Empty;
         int debut = Math.Clamp(_inputBox.SelectionStart, 0, actuel.Length);
         int longueurSelection = Math.Clamp(_inputBox.SelectionLength, 0, actuel.Length - debut);
-        // Bornage avant allocation (v59, lot 3B) : le candidat
-        // (actuel[0..debut) + colle + actuel[debut+longueurSelection..])
-        // n'est jamais matérialisé — séparateur cherché segment par
-        // segment, morceaux bornés par MorceauxCollage. Sémantique
-        // du lot 2C inchangée (1000 ajouts / 10000 morceaux /
-        // 5000 total / 1024 caractères / refusés bornés).
+        // Bornage avant allocation : le candidat (actuel[0..debut) +
+        // colle + actuel[debut+longueurSelection..]) n'est jamais
+        // matérialisé — séparateur cherché segment par segment,
+        // morceaux bornés par MorceauxCollage. Sémantique du lot 2C
+        // inchangée (1000 ajouts / 10000 morceaux / 5000 total /
+        // 1024 caractères / refusés bornés).
         if (!ContientSeparateurCollage(actuel, colle, debut, longueurSelection)) return;
 
         var refuses = new List<string>();
         _suspensionsRebuild++;
         try
         {
-            // Plafonds du lot (v59, lot 2C ; bornage avant
-            // allocation au lot 3B) : au plus PlafondAjoutsParLot
-            // ajouts, PlafondMorceauxParLot morceaux examinés, et
-            // les refusés remis dans le champ sont bornés eux aussi
-            // (1000 morceaux, PlafondCaracteresRefuses caractères au
-            // total) — au-delà, le reste du collage est ignoré plutôt
-            // que de remplir le champ d'un texte géant ou de
-            // construire des milliers de pastilles. Un morceau de
-            // plus de LongueurMaxTag caractères serait refusé par
-            // TryAddTag de toute façon : il n'est matérialisé que
-            // s'il peut entrer dans les refusés bornés (Texte est
-            // null au-delà de PlafondCaracteresRefuses, et le garde
-            // ci-dessous casse avant de l'ajouter).
+            // Plafonds du lot : au plus PlafondAjoutsParLot ajouts,
+            // PlafondMorceauxParLot morceaux examinés, et les refusés
+            // remis dans le champ sont bornés eux aussi (1000 morceaux,
+            // PlafondCaracteresRefuses caractères au total) — au-delà,
+            // le reste du collage est ignoré plutôt que de remplir le
+            // champ d'un texte géant ou de construire des milliers de
+            // pastilles. Un morceau de plus de LongueurMaxTag caractères
+            // serait refusé par TryAddTag de toute façon : il n'est
+            // matérialisé que s'il peut entrer dans les refusés bornés
+            // (Texte est null au-delà de PlafondCaracteresRefuses, et le
+            // garde ci-dessous casse avant de l'ajouter).
             int ajoutes = 0;
             int caracteresRefuses = 0;
             foreach ((string? texteMorceau, int longueurRognee) in MorceauxCollage(actuel, colle, debut, longueurSelection, PlafondMorceauxParLot))
@@ -3835,13 +3784,13 @@ public class TagBoxCustom : Control
             : Math.Max(80, largeurPanneau - 1);
     }
 
-    // Gel anti-oscillation (v58, filet) : si, à largeur de
-    // panneau égale, la cible alterne A/B/A (deux mesures qui se
-    // renvoient la balle, ex. : scrollbar qui clignote), on fige
-    // la plus petite des deux — celle qui tient sur la ligne —
-    // jusqu'à ce que le panneau change vraiment de largeur ou
-    // que les pastilles soient reconstruites. Le Dispatcher ne
-    // peut plus être saturé par une boucle de layout.
+    // Gel anti-oscillation : si, à largeur de panneau égale, la
+    // cible alterne A/B/A (deux mesures qui se renvoient la
+    // balle, ex. : scrollbar qui clignote), on fige la plus
+    // petite des deux — celle qui tient sur la ligne — jusqu'à
+    // ce que le panneau change vraiment de largeur ou que les
+    // pastilles soient reconstruites. Le Dispatcher ne peut plus
+    // être saturé par une boucle de layout.
     private double _dernierPanneau = -1;
     private double _derniereCible = -1;
     private double _avantDerniereCible = -1;
@@ -3924,7 +3873,7 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -3947,7 +3896,7 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -4112,9 +4061,8 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        // ArgumentNullException (audit 2026-12-05) : null
-        // vidait tous les tags en silence (parité
-        // TextBoxAutomationPeer.SetValue).
+        // ArgumentNullException : null vidait tous les tags en
+        // silence (parité TextBoxAutomationPeer.SetValue).
         ArgumentNullException.ThrowIfNull(value);
         Controle.RemplacerTagsUIA(value);
     }

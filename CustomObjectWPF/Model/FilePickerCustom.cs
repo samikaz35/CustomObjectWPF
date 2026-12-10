@@ -1,14 +1,14 @@
 // CustomObjectWPF — FilePickerCustom
 //
-// Langue (v56) : les textes par défaut (bouton, titre et filtre
-// du dialogue, texte d'aide) suivent UiLanguage (ou la Language
+// Langue : les textes par défaut (bouton, titre et filtre du
+// dialogue, texte d'aide) suivent UiLanguage (ou la Language
 // héritée), textes FR/EN/DE/ES embarqués, repli anglais hors
-// des 4 langues — même mécanisme que RichTextBoxCustom (v55).
+// des 4 langues — même mécanisme que RichTextBoxCustom.
 // FilePicked transporte le chemin choisi (e.FilePath, v56).
-// Template en XAML (v59, lot 3) : Model/FilePickerCustom.xaml,
-// fusionne par Themes/Generic.xaml ; parties PART_... documentees
-// sur la classe. Dialogue durci (v59) : valeurs posees bornees
-// par FilePickerDialogue (logique pure, fin de fichier).
+// Template en XAML : Model/FilePickerCustom.xaml, fusionne
+// par Themes/Generic.xaml ; parties PART_... documentees sur
+// la classe. Dialogue durci : valeurs posees bornees par
+// FilePickerDialogue (logique pure, fin de fichier).
 
 using Microsoft.Win32;
 using System;
@@ -49,7 +49,7 @@ public enum FilePickerMode
 }
 
 /// <summary>
-/// Arguments de l'événement FilePicked (v56) : le chemin complet
+/// Arguments de l'événement FilePicked : le chemin complet
 /// du fichier choisi dans la boîte de dialogue, en plus des
 /// informations habituelles d'un événement routé (Source...).
 /// Avant la v56, il fallait relire SelectedFilePath dans le
@@ -88,7 +88,7 @@ public class FilePickedEventArgs : RoutedEventArgs
 }
 
 /// <summary>
-/// Handler de l'événement FilePicked (v56) : reçoit des
+/// Handler de l'événement FilePicked : reçoit des
 /// FilePickedEventArgs, donc e.FilePath est directement lisible.
 /// Les handlers existants en (object, RoutedEventArgs) et les
 /// lambdas (s, e) =&gt; continuent de compiler (contravariance :
@@ -104,11 +104,11 @@ public delegate void FilePickedEventHandler(object sender, FilePickedEventArgs e
 /// Le chemin choisi est dans SelectedFilePath (TwoWay : lisible et
 /// modifiable en code, bindable en XAML) et l'événement FilePicked
 /// est déclenché quand l'utilisateur choisit un fichier, avec le
-/// chemin dans e.FilePath (v56).
+/// chemin dans e.FilePath.
 /// Si l'utilisateur annule la boîte de dialogue, rien ne change.
 /// Ses textes par défaut (bouton, titre et filtre du dialogue,
 /// texte d'aide) suivent UiLanguage (ou la Language héritée),
-/// textes FR/EN/DE/ES embarqués (v56) ; une valeur explicite
+/// textes FR/EN/DE/ES embarqués ; une valeur explicite
 /// (Filter, DialogTitle, ButtonContent, Watermark) gagne toujours.
 /// Template en XAML (Model/FilePickerCustom.xaml, fusionné par
 /// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
@@ -119,7 +119,7 @@ public delegate void FilePickedEventHandler(object sender, FilePickedEventArgs e
 /// Expander lot 2) : le code n'accède jamais au template du
 /// bouton enfant, il ne pose que son contenu (langue) et écoute
 /// son clic.
-/// Sécurité (v59) : le contrôle ne fait aucune E/S fichier et
+/// Sécurité : le contrôle ne fait aucune E/S fichier et
 /// SelectedFilePath est une chaîne brute non validée — la
 /// validation à la consommation (extension, existence,
 /// canonisation) est la responsabilité de l'app hôte ; les
@@ -135,7 +135,7 @@ public delegate void FilePickedEventHandler(object sender, FilePickedEventArgs e
 [TemplatePart(Name = "PART_BrowseButtonBorder", Type = typeof(Border))]
 public class FilePickerCustom : Control
 {
-    // v59 : le template vit en XAML (Model/FilePickerCustom.xaml,
+    // Le template vit en XAML (Model/FilePickerCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur FilePickerCustom pour que WPF trouve le style par
     // défaut dans le dictionnaire générique de la librairie.
@@ -197,10 +197,10 @@ public class FilePickerCustom : Control
     private static object CoerceSelectedFilePath(DependencyObject d, object baseValue)
     {
         string chemin = (string?)baseValue ?? string.Empty;
-        // Borne anti-abus (audit v59) : au-delà de la limite des
-        // chemins longs Windows, la chaîne ne peut désigner
-        // aucun fichier ; ramenée à "" (échec fermé, jamais
-        // tronquée : un chemin tronqué pointerait ailleurs).
+        // Borne anti-abus : au-delà de la limite des chemins longs
+        // Windows, la chaîne ne peut désigner aucun fichier ;
+        // ramenée à "" (échec fermé, jamais tronquée : un chemin
+        // tronqué pointerait ailleurs).
         return chemin.Length <= FilePickerDialogue.MaxLongueurChemin ? chemin : string.Empty;
     }
 
@@ -266,10 +266,10 @@ public class FilePickerCustom : Control
     /// Dateien|*.*", ES "Todos los archivos|*.*") ; une valeur
     /// explicite gagne toujours. Ex. : "Images|*.png;*.jpg;*.jpeg|
     /// Tous les fichiers|*.*". Un filtre mal formé ne plante plus
-    /// (v57, W12) : à l'ouverture, le dialogue retombe sur le filtre
+    /// à l'ouverture, le dialogue retombe sur le filtre
     /// localisé « tous les fichiers » au lieu de lever
     /// ArgumentException comme un OpenFileDialog classique.
-    /// Correctif SEC-08 (v59) : un filtre non vide au nombre
+    /// Correctif SEC-08 : un filtre non vide au nombre
     /// impair de segments « | » (« a|b|c », « *.txt » seul) ou
     /// à segment vide (« |*.txt », « Images| », « ||| » —
     /// audit v59 : FileDialog lève à la confirmation, pas au
@@ -351,7 +351,7 @@ public class FilePickerCustom : Control
     /// FR/EN/DE/ES ; une autre langue retombe en anglais. Une
     /// valeur explicite (Filter, DialogTitle, ButtonContent,
     /// Watermark posés par l'app) gagne toujours sur la table.
-    /// Même mécanisme que RichTextBoxCustom (v55), étendu ici
+    /// Même mécanisme que RichTextBoxCustom, étendu ici
     /// en v56.
     /// </summary>
     public static readonly DependencyProperty UiLanguageProperty =
@@ -431,7 +431,7 @@ public class FilePickerCustom : Control
     /// "Aucun fichier choisi", EN "No file selected", DE "Keine
     /// Datei ausgewählt", ES "Ningún archivo seleccionado") ;
     /// une valeur explicite gagne toujours. Vide = pas de texte
-    /// d'aide. Plafond de sécurité (audit v59) : la valeur
+    /// d'aide. Plafond de sécurité : la valeur
     /// effective est tronquée à 256 caractères (comme
     /// TagBoxCustom) ; un texte d'aide légitime tient en
     /// quelques dizaines de caractères.
@@ -608,7 +608,7 @@ public class FilePickerCustom : Control
     /// boîte de dialogue, texte tapé, code ou Binding), avec
     /// l'ancien et le nouveau chemin ("" = aucun fichier).
     /// FilePicked, lui, se déclenche seulement quand un fichier
-    /// est choisi dans la boîte de dialogue (nouveau v54).
+    /// est choisi dans la boîte de dialogue.
     /// En XAML : SelectedFilePathChanged="MonFichier_SelectedFilePathChanged".
     /// En code : monFichier.SelectedFilePathChanged += (s, e) => { string n = e.NewValue; };
     /// </summary>
@@ -967,24 +967,23 @@ public class FilePickerCustom : Control
         // un Setter de Style, non (valeur locale).
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        // Navigation clavier (audit v59) : le contrôle n'est
-        // pas un arrêt Tab (IsTabStop faux) — Tab va droit au
-        // champ du chemin puis au bouton « Parcourir… » (rendu
-        // focusable, il ne l'était pas : le dialogue était
-        // inatteignable au clavier seul). Focusable reste vrai
-        // (défaut Control) : un Focus() programmatique sur le
-        // contrôle est redirigé vers le champ ou le bouton
-        // (OnGotKeyboardFocus), comme TagBoxCustom.
+        // Navigation clavier : le contrôle n'est pas un arrêt Tab
+        // (IsTabStop faux) — Tab va droit au champ du chemin puis au
+        // bouton « Parcourir… » (rendu focusable, il ne l'était pas
+        // : le dialogue était inatteignable au clavier seul).
+        // Focusable reste vrai (défaut Control) : un Focus()
+        // programmatique sur le contrôle est redirigé vers le champ
+        // ou le bouton (OnGotKeyboardFocus), comme TagBoxCustom.
         IsTabStop = false;
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
 
-        // Langue (v56) : le texte du bouton et le texte d'aide
-        // suivent UiLanguage (ou la Language héritée). Au Loaded,
-        // l'héritage de Language est résolu : on rafraîchit une
-        // fois ; ensuite OnPropertyChanged (LanguageProperty) et
-        // le callback de UiLanguage gardent tout à jour. Aucun
-        // abonnement statique : le contrôle se suffit à lui-même.
+        // Langue : le texte du bouton et le texte d'aide suivent
+        // UiLanguage (ou la Language héritée). Au Loaded, l'héritage
+        // de Language est résolu : on rafraîchit une fois ; ensuite
+        // OnPropertyChanged (LanguageProperty) et le callback de
+        // UiLanguage gardent tout à jour. Aucun abonnement statique
+        // : le contrôle se suffit à lui-même.
         Loaded += (_, _) => RefreshLangueUi();
     }
 
@@ -1000,10 +999,10 @@ public class FilePickerCustom : Control
         }
     }
 
-    // Épaisseur de bordure de pastille saine (audit v59) :
-    // chaque côté non fini ou négatif devient 0 (plafond
-    // 10000) — BadgeHelper bornait déjà les négatifs, mais
-    // une épaisseur infinie traversait jusqu'à la mesure.
+    // Épaisseur de bordure de pastille saine : chaque côté non
+    // fini ou négatif devient 0 (plafond 10000) — BadgeHelper
+    // bornait déjà les négatifs, mais une épaisseur infinie
+    // traversait jusqu'à la mesure.
     private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
     {
         Thickness epaisseur = (Thickness)baseValue;
@@ -1027,21 +1026,20 @@ public class FilePickerCustom : Control
         if (d is FilePickerCustom picker)
         {
             picker.RefreshLangueUi();
-            // Mot du point badge dans la nouvelle langue
-            // (re-vérification adverse 2026-12-06).
+            // Mot du point badge dans la nouvelle langue.
             UiaHelper.LeverChangementStatutBadgeLangue(
                 picker, picker.BadgeText, e.OldValue as string, e.NewValue as string);
         }
     }
 
-    // Étiquette de langue saine (audit v59) : null -> ""
-    // (sémantique « suit la Language héritée »), plafond 128
-    // caractères — une étiquette BCP 47 légitime tient en
-    // quelques dizaines de caractères et seule la
-    // sous-étiquette principale (avant le premier « - »)
-    // décide de la table : la troncature ne change aucune
-    // résolution, elle borne le coût des Trim/Replace de
-    // LanguageResolver sur une valeur venue de données.
+    // Étiquette de langue saine : null -> "" (sémantique « suit
+    // la Language héritée »), plafond 128 caractères — une
+    // étiquette BCP 47 légitime tient en quelques dizaines de
+    // caractères et seule la sous-étiquette principale (avant le
+    // premier « - ») décide de la table : la troncature ne
+    // change aucune résolution, elle borne le coût des
+    // Trim/Replace de LanguageResolver sur une valeur venue de
+    // données.
     private static object CoerceUiLanguage(DependencyObject d, object baseValue)
     {
         string langue = (string?)baseValue ?? string.Empty;
@@ -1058,9 +1056,9 @@ public class FilePickerCustom : Control
         if (d is FilePickerCustom picker) picker.RefreshWatermarkText();
     }
 
-    // Plafond du texte d'aide (audit v59) : 256 caractères,
-    // coupe sans casser une paire de substitution. null reste
-    // null (sémantique « texte localisé »).
+    // Plafond du texte d'aide : 256 caractères, coupe sans
+    // casser une paire de substitution. null reste null
+    // (sémantique « texte localisé »).
     private static object CoerceWatermark(DependencyObject d, object baseValue)
     {
         if (baseValue is not string texte || texte.Length <= 256) return baseValue;
@@ -1097,11 +1095,12 @@ public class FilePickerCustom : Control
 
     #region Badge (pastille en surimpression)
 
-    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
-    // et ajoutée à la grille racine du template, au-dessus du reste
-    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
-    // ne fait que l'attacher et la rafraîchir.
+    // Pastille badge, créée une seule fois (voir AttachBadge) et
+    // ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué
+    // (RA6.4). Le rendu est factorisé dans BadgeHelper
+    // (Common.cs) : ici, on ne fait que l'attacher et la
+    // rafraîchir.
     private Controls.Border? _badge;
 
     // Attache la pastille (créée une seule fois) à la grille racine
@@ -1153,7 +1152,7 @@ public class FilePickerCustom : Control
 
     #region Langue (textes par défaut localisés, v56)
 
-    // --- Langue de l'interface du contrôle (v56) ---
+    // --- Langue de l'interface du contrôle ---
     // Textes embarqués (FR/EN/DE/ES) : le contrôle se suffit à
     // lui-même, sans le gestionnaire de langue de la vitrine.
     // La langue effective vient de UiLanguage, sinon de la
@@ -1178,9 +1177,9 @@ public class FilePickerCustom : Control
     // repli anglais du site d'appel si la clé est absente.
     private string TexteLangue(string cle, string repliAnglais)
     {
-        // Table partagée (v59, Lot 2A) : StringTable (Common.cs)
-        // porte les textes FR/EN/DE/ES des trois contrôles à
-        // textes embarqués ; résolution et replis inchangés.
+        // Table partagée : StringTable (Common.cs) porte les textes
+        // FR/EN/DE/ES des trois contrôles à textes embarqués ;
+        // résolution et replis inchangés.
         return StringTable.Get(cle, repliAnglais, UiLanguage, Language.IetfLanguageTag);
     }
 
@@ -1208,24 +1207,21 @@ public class FilePickerCustom : Control
     {
         if (_browseButton == null) return;
         object contenu = ButtonContent ?? TexteLangue("FilePicker_Button_Browse", "Browse…");
-        // Plafond d'affichage (audit v59) : un contenu texte
-        // géant venu de données coûterait une mesure démesurée
-        // du bouton ; seul l'affichage est borné à 256
-        // caractères (coupe sans casser une paire de
-        // substitution), la valeur de ButtonContent n'est
-        // jamais touchée. Un contenu non texte (Image...)
+        // Plafond d'affichage : un contenu texte géant venu de
+        // données coûterait une mesure démesurée du bouton ; seul
+        // l'affichage est borné à 256 caractères (coupe sans casser
+        // une paire de substitution), la valeur de ButtonContent
+        // n'est jamais touchée. Un contenu non texte (Image...)
         // passe tel quel.
         if (contenu is string texte && texte.Length > 256)
             contenu = texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
         _browseButton.Content = contenu;
-        // Nom UIA du bouton (balayage anomalies latentes
-        // 2026-12-05, famille « noms UIA vides ») : un
-        // ButtonContent non texte (Image) laissait le peer
-        // du bouton sans nom — et un contenu objet hostile
-        // faisait lever son GetNameCore (Content.ToString).
-        // Contenu texte : le nom vient du contenu, comme
-        // un bouton natif ; sinon nom localisé « Parcourir… »
-        // (sans écraser un nom du consommateur).
+        // Nom UIA du bouton : un ButtonContent non texte (Image)
+        // laissait le peer du bouton sans nom — et un contenu objet
+        // hostile faisait lever son GetNameCore (Content.ToString).
+        // Contenu texte : le nom vient du contenu, comme un bouton
+        // natif ; sinon nom localisé « Parcourir… » (sans écraser un
+        // nom du consommateur).
         if (contenu is string)
         {
             string actuel = AutomationProperties.GetName(_browseButton);
@@ -1284,7 +1280,7 @@ public class FilePickerCustom : Control
 
     // La Language héritée change (xml:lang de la fenêtre, bascule
     // de langue de l'app hôte) : les textes par défaut suivent,
-    // comme au changement de UiLanguage (v56). Les méthodes de
+    // comme au changement de UiLanguage. Les méthodes de
     // rafraîchissement gardent leurs champs null (template pas
     // encore appliqué pendant le chargement : aucun plantage).
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
@@ -1298,10 +1294,10 @@ public class FilePickerCustom : Control
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new FilePickerCustomAutomationPeer(this);
 
-    // Accessibilité (UIA) : lève le changement de valeur pour les
-    // clients d'accessibilité, seulement si un client écoute.
-    // FromElement (audit 2026-12-05) : ne pas créer le peer
-    // pour un contrôle qu'aucun client n'a encore visité.
+    // Accessibilité (UIA) : lève le changement de valeur pour
+    // les clients d'accessibilité, seulement si un client
+    // écoute. FromElement : ne pas créer le peer pour un
+    // contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -1347,11 +1343,11 @@ public class FilePickerCustom : Control
     {
         base.OnApplyTemplate();
 
-        // Restauration de focus (audit v59) : si le champ, le
-        // bouton ou le contrôle avait le focus clavier, la
-        // réapplication du template (changement de Style en
-        // cours d'édition) ne doit pas le perdre — les
-        // anciennes instances partent avec l'ancien arbre.
+        // Restauration de focus : si le champ, le bouton ou le
+        // contrôle avait le focus clavier, la réapplication du
+        // template (changement de Style en cours d'édition) ne doit
+        // pas le perdre — les anciennes instances partent avec
+        // l'ancien arbre.
         bool focusChemin = _pathTextBox?.IsKeyboardFocused == true;
         bool focusBouton = _browseButton?.IsKeyboardFocused == true;
         bool focusControle = IsKeyboardFocused;
@@ -1365,12 +1361,11 @@ public class FilePickerCustom : Control
 
         _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
         _pathTextBox = GetTemplateChild("PART_PathTextBox") as Controls.TextBox;
-        // Dépôt hostile (équipe 3, 2026-12-06) : sonde
-        // PreviewDrop partagée (CollageTextePlain) ;
-        // ProtegerDepot est idempotent (RA6.3).
+        // Dépôt hostile : sonde PreviewDrop partagée
+        // (CollageTextePlain) ; ProtegerDepot est idempotent
+        // (RA6.3).
         if (_pathTextBox != null) CollageTextePlain.ProtegerDepot(_pathTextBox);
-        // Nom UIA du composite transmis au champ focalisé
-        // (audit UIA 2026-12-05, équipe D).
+        // Nom UIA du composite transmis au champ focalisé.
         UiaHelper.TransmettreNomUia(_pathTextBox);
         _watermarkText = GetTemplateChild("PART_Watermark") as Controls.TextBlock;
         _browseButton = GetTemplateChild("PART_BrowseButton") as Controls.Button;
@@ -1416,9 +1411,9 @@ public class FilePickerCustom : Control
         }
         else
         {
-            // Focus orphelin (audit v59) : masquer le champ qui
-            // a le focus clavier le perdrait — le bouton prend
-            // le relais (mode bouton seul).
+            // Focus orphelin : masquer le champ qui a le focus clavier
+            // le perdrait — le bouton prend le relais (mode bouton
+            // seul).
             bool focusChemin = _pathTextBox.IsKeyboardFocused;
             _pathTextBox.Visibility = Visibility.Collapsed;
             if (_glowBorder != null) _glowBorder.Visibility = Visibility.Collapsed;
@@ -1434,15 +1429,15 @@ public class FilePickerCustom : Control
     }
 
     // Clic sur « Parcourir… » : ouvre la boîte de dialogue.
-    // Handler d'entrée utilisateur après chargement : pas de null
-    // guard ici (RA6.1 — le clic n'arrive qu'une fois le contrôle
-    // chargé). Le clic est ignoré si IsEnabled est faux (RA7.3 :
-    // le bouton interne hérite IsEnabled, le Click n'arrive pas ;
-    // le test reste là en sécurité). Garde de réentrance (audit
-    // v59) : ShowDialog est modal pour sa fenêtre propriétaire,
-    // mais un Click levé par code ou par UIA pendant la boucle
-    // modale (pompage de messages) ouvrirait un second dialogue
-    // imbriqué — un seul dialogue à la fois.
+    // Handler d'entrée utilisateur après chargement : pas de
+    // null guard ici (RA6.1 — le clic n'arrive qu'une fois le
+    // contrôle chargé). Le clic est ignoré si IsEnabled est faux
+    // (RA7.3 : le bouton interne hérite IsEnabled, le Click
+    // n'arrive pas ; le test reste là en sécurité). Garde de
+    // réentrance : ShowDialog est modal pour sa fenêtre
+    // propriétaire, mais un Click levé par code ou par UIA
+    // pendant la boucle modale (pompage de messages) ouvrirait
+    // un second dialogue imbriqué — un seul dialogue à la fois.
     private bool _dialogueEnCours;
 
     private void BrowseButton_Click(object sender, RoutedEventArgs e)
@@ -1465,38 +1460,35 @@ public class FilePickerCustom : Control
         // Dossier de départ : InitialDirectory explicite s'il est
         // posable, sinon le dossier du fichier déjà choisi (pour
         // rester à côté). Aucune sonde disque ou réseau PAR LA
-        // LIBRAIRIE (v59, lot 3 ; le lot 2 avait déjà retiré la
-        // sonde UNC) — mais la résolution du dossier posé est
-        // faite par le shell dans PrepareDialog
+        // LIBRAIRIE — mais la résolution du dossier posé est faite
+        // par le shell dans PrepareDialog
         // (SHCreateItemFromParsingName, synchrone, sur le thread
-        // d'interface) : un dossier local inexistant y rend un
-        // item null et Windows retombe sur son défaut, un
-        // dossier réseau dérivé des données n'est jamais posé
-        // (connexion SMB initiée par la librairie), un
-        // InitialDirectory réseau explicite reste honoré (choix
-        // de l'app hôte). Résidu documenté (audit v59) : un
-        // dossier dérivé sur un lecteur réseau MAPPÉ déconnecté
-        // bloque cette résolution shell jusqu'au délai SMB —
-        // indétectable sans sonder, donc sans causer le mal.
+        // d'interface) : un dossier local inexistant y rend un item
+        // null et Windows retombe sur son défaut, un dossier réseau
+        // dérivé des données n'est jamais posé (connexion SMB
+        // initiée par la librairie), un InitialDirectory réseau
+        // explicite reste honoré (choix de l'app hôte). Résidu
+        // documenté : un dossier dérivé sur un lecteur réseau MAPPÉ
+        // déconnecté bloque cette résolution shell jusqu'au délai
+        // SMB — indétectable sans sonder, donc sans causer le mal.
         string? dossierInitial = FilePickerDialogue.DossierExpliciteAPoser(InitialDirectory)
             ?? FilePickerDialogue.DossierDerive(SelectedFilePath);
-        // Nom proposé : celui du fichier déjà choisi (utile en
-        // Save : « Enregistrer sous... » propose le même nom).
-        // Nom borné et assaini (v59) : un segment trop long, à
-        // caractères interdits (dont le « : » d'un flux
-        // alternatif NTFS), réservé ou terminé par point/espace
-        // n'est pas proposé, le dialogue s'ouvre sans nom.
+        // Nom proposé : celui du fichier déjà choisi (utile en Save
+        // : « Enregistrer sous... » propose le même nom). Nom borné
+        // et assaini : un segment trop long, à caractères interdits
+        // (dont le « : » d'un flux alternatif NTFS), réservé ou
+        // terminé par point/espace n'est pas proposé, le dialogue
+        // s'ouvre sans nom.
         string? nomPropose = FilePickerDialogue.NomFichierPropose(SelectedFilePath);
 
         // Mode hors énumération (cast venu de données) : seul Save
         // donne le dialogue d'enregistrement, tout le reste retombe
-        // sur Open (échec fermé, comportement établi).
-        // Résolution à l'usage (v56) + bornes (v59, lot 3) : les
-        // valeurs posées sur le dialogue passent par
-        // FilePickerDialogue (logique pure bornée, fin de fichier),
-        // et chaque pose reste gardée (RA5.8) : une valeur venue de
-        // données hostiles ne doit ni empêcher l'ouverture ni
-        // planter le handler de clic.
+        // sur Open (échec fermé, comportement établi). Résolution à
+        // l'usage + bornes : les valeurs posées sur le dialogue
+        // passent par FilePickerDialogue (logique pure bornée, fin
+        // de fichier), et chaque pose reste gardée (RA5.8) : une
+        // valeur venue de données hostiles ne doit ni empêcher
+        // l'ouverture ni planter le handler de clic.
         FileDialog CreerDialogue(bool poserDossierEtNom)
         {
             FileDialog dialog = Mode == FilePickerMode.Save
@@ -1508,11 +1500,10 @@ public class FilePickerCustom : Control
             }
             catch (Exception)
             {
-                // Second filet (v57, W12) : la coercition SEC-08 a
-                // déjà ramené tout filtre mal formé à null, mais si
-                // le setter de Filter lève malgré tout, on retombe
-                // sur le filtre localisé « tous les fichiers » au
-                // lieu de planter l'ouverture.
+                // Second filet : la coercition SEC-08 a déjà ramené tout
+                // filtre mal formé à null, mais si le setter de Filter lève
+                // malgré tout, on retombe sur le filtre localisé « tous les
+                // fichiers » au lieu de planter l'ouverture.
                 try { dialog.Filter = filtreLocalise; } catch (Exception) { }
             }
             try
@@ -1522,10 +1513,10 @@ public class FilePickerCustom : Control
             }
             catch (Exception) { }
             // Extension par défaut (Save surtout) : si l'utilisateur
-            // tape un nom sans extension, Windows ajoute celle-ci
-            // (si AddExtension est vrai). Extension assainie (v59) :
-            // une extension absurde (trop longue, caractères
-            // interdits) n'est pas posée, le dialogue garde son défaut.
+            // tape un nom sans extension, Windows ajoute celle-ci (si
+            // AddExtension est vrai). Extension assainie : une extension
+            // absurde (trop longue, caractères interdits) n'est pas
+            // posée, le dialogue garde son défaut.
             try
             {
                 string? ext = FilePickerDialogue.ExtensionSure(DefaultExt);
@@ -1555,13 +1546,13 @@ public class FilePickerCustom : Control
             return dialog;
         }
 
-        // Propriétaire explicite (audit v59) : ShowDialog() sans
-        // argument prend la fenêtre ACTIVE du thread, qui peut
-        // être une autre fenêtre de l'app (dialogues modeless) —
-        // le dialogue serait modal pour la mauvaise fenêtre et
-        // celle-ci resterait cliquable. On passe la fenêtre du
-        // contrôle quand elle a un handle ; sinon repli sur
-        // ShowDialog() (fenêtre de parking WPF).
+        // Propriétaire explicite : ShowDialog() sans argument prend
+        // la fenêtre ACTIVE du thread, qui peut être une autre
+        // fenêtre de l'app (dialogues modeless) — le dialogue serait
+        // modal pour la mauvaise fenêtre et celle-ci resterait
+        // cliquable. On passe la fenêtre du contrôle quand elle a un
+        // handle ; sinon repli sur ShowDialog() (fenêtre de parking
+        // WPF).
         bool? Afficher(FileDialog dialog)
         {
             Window? fenetre = Window.GetWindow(this);
@@ -1581,22 +1572,19 @@ public class FilePickerCustom : Control
         }
         catch (Exception)
         {
-            // Repli sans dossier ni nom (audit v59) :
-            // PrepareDialog résout InitialDirectory par
-            // SHCreateItemFromParsingName et laisse remonter
-            // tout HRESULT autre que FILE_NOT_FOUND /
-            // PATH_NOT_FOUND (dossier réseau injoignable,
-            // chemin refusé par le shell...) — sans ce repli,
-            // un dossier hostile ou simplement débranché
-            // rendait le bouton « Parcourir » muet (exception
-            // traitée en annulation, dialogue jamais ouvert).
-            // Un seul réessai, sans les valeurs suspectes : le
-            // dialogue s'ouvre sur le dossier par défaut de
-            // Windows. Si rien de suspect n'était posé, ou si
-            // le réessai lève aussi (thread non interactif,
-            // état refusé par Windows), traité comme une
-            // annulation — rien ne change, aucun événement,
-            // pas de crash dans le handler de clic (v59).
+            // Repli sans dossier ni nom : PrepareDialog résout
+            // InitialDirectory par SHCreateItemFromParsingName et laisse
+            // remonter tout HRESULT autre que FILE_NOT_FOUND /
+            // PATH_NOT_FOUND (dossier réseau injoignable, chemin refusé
+            // par le shell...) — sans ce repli, un dossier hostile ou
+            // simplement débranché rendait le bouton « Parcourir » muet
+            // (exception traitée en annulation, dialogue jamais ouvert).
+            // Un seul réessai, sans les valeurs suspectes : le dialogue
+            // s'ouvre sur le dossier par défaut de Windows. Si rien de
+            // suspect n'était posé, ou si le réessai lève aussi (thread
+            // non interactif, état refusé par Windows), traité comme une
+            // annulation — rien ne change, aucun événement, pas de crash
+            // dans le handler de clic.
             if (dossierInitial == null && nomPropose == null) return;
             dialogue = CreerDialogue(false);
             try
@@ -1624,7 +1612,7 @@ public class FilePickerCustom : Control
 
 /// <summary>
 /// Convertisseur des coins du bouton « Parcourir… » du
-/// FilePickerCustom (v59, lot 3) : ne garde que les coins de
+/// FilePickerCustom : ne garde que les coins de
 /// DROITE d'un CornerRadius (haut-droit et bas-droit), les
 /// coins de gauche passent à 0 — le bouton est collé au champ,
 /// pas au bord extérieur. Utilisé par le sous-template XAML du
@@ -1652,7 +1640,7 @@ public sealed class RightOnlyCornerRadiusConverter : IValueConverter
 
 // =====================================================================
 // FilePickerDialogue — valeurs posées sur le dialogue Windows
-// (v59, lot 3). Logique pure : chaînes seulement, aucun type WPF,
+// . Logique pure : chaînes seulement, aucun type WPF,
 // aucune E/S, aucun appel système dépendant de la plateforme (les
 // extractions de dossier/nom sont manuelles (séparateurs \ et /) :
 // même résultat que Path.GetDirectoryName/GetFileName sous
@@ -1915,7 +1903,7 @@ public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IV
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -1938,7 +1926,7 @@ public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IV
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -2015,7 +2003,7 @@ public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IV
         catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
     }
 
-    // Enfants visuels (audit UIA 2026-12-05, équipe D) : le
+    // Enfants visuels : le
     // champ du chemin (Edit + Text) et le bouton
     // « Parcourir… » (Invoke ouvre le dialogue) doivent être
     // atteignables au lecteur d'écran — avec GetChildrenCore
@@ -2047,12 +2035,11 @@ public class FilePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IV
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        // ArgumentNullException (audit 2026-12-05) : null
-        // vidait le chemin en silence (parité
-        // TextBoxAutomationPeer.SetValue). SetCurrentValue :
-        // un Binding TwoWay sur SelectedFilePath survit à
-        // l'écriture UIA (RA2.5). Contrat documenté inchangé :
-        // pose directe même si IsEditable est faux (UIA-08).
+        // ArgumentNullException : null vidait le chemin en silence
+        // (parité TextBoxAutomationPeer.SetValue). SetCurrentValue :
+        // un Binding TwoWay sur SelectedFilePath survit à l'écriture
+        // UIA (RA2.5). Contrat documenté inchangé : pose directe
+        // même si IsEditable est faux (UIA-08).
         ArgumentNullException.ThrowIfNull(value);
         Controle.SetCurrentValue(FilePickerCustom.SelectedFilePathProperty, value);
     }

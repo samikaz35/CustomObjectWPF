@@ -48,7 +48,7 @@ public enum ExpandDirection
 /// </code>
 /// </example>
 /// Néon disponible comme sur les autres contrôles.
-/// Clavier (nouveau v56) : l'en-tête est un vrai arrêt Tab —
+/// Clavier : l'en-tête est un vrai arrêt Tab —
 /// Tab y amène le focus (bordure FocusedBorderBrush visible),
 /// Entrée et Espace déplient / replient, comme l'Expander de WPF.
 /// HeaderHoverBackground colore le bandeau au survol de la souris.
@@ -81,10 +81,10 @@ public enum ExpandDirection
 public class ExpanderCustom : ContentControl
 {
 
-    // v59 : le template vit en XAML (Model/ExpanderCustom.xaml,
+    // Le template vit en XAML (Model/ExpanderCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur ExpanderCustom pour que WPF trouve le style par
-    // défaut dans le dictionnaire générique de la librairie.
+    // sur ExpanderCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
     static ExpanderCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -108,16 +108,15 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(null, OnHeaderChanged, FreezableHelper.CoercerContenuPour(() => HeaderProperty)));
 
-    // Le nom UIA du bouton d'en-tête suit le Header (audit
-    // UIA, équipe B) : sans ce callback, un Header posé
-    // après OnApplyTemplate laissait le bouton focalisé sans
-    // nom pour le lecteur d'écran.
+    // Le nom UIA du bouton d'en-tête suit le Header : sans ce
+    // callback, un Header posé après OnApplyTemplate laissait le
+    // bouton focalisé sans nom pour le lecteur d'écran.
     private static void OnHeaderChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is ExpanderCustom expander) expander.NommerBoutonEnTete();
     }
 
-    // E3 (audit 2026-12-05) : trio d'affichage de l'en-tête,
+    // E3 : trio d'affichage de l'en-tête,
     // parité HeaderedContentControl — avant, un Header non
     // textuel ne pouvait pas être mis en forme (pas de
     // template, pas de sélecteur, pas de format). AJOUT
@@ -135,12 +134,10 @@ public class ExpanderCustom : ContentControl
             typeof(ExpanderCustom),
             new PropertyMetadata(null, OnHeaderTemplateChangedGarde, FreezableHelper.CoercerTemplatePour(() => HeaderTemplateProperty)));
 
-    // Retrait préventif du sélecteur gardé du
-    // présentateur d'en-tête avant l'arrivée d'un
-    // HeaderTemplate consommateur (re-vérification
-    // 2026-12-06, VAL-62) : ce callback part avant la
-    // propagation du TemplateBinding vers le
-    // présentateur — zéro Error 25 sur pose dynamique.
+    // Retrait préventif du sélecteur gardé du présentateur
+    // d'en-tête avant l'arrivée d'un HeaderTemplate consommateur
+    // : ce callback part avant la propagation du TemplateBinding
+    // vers le présentateur — zéro Error 25 sur pose dynamique.
     private static void OnHeaderTemplateChangedGarde(
         DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -187,7 +184,7 @@ public class ExpanderCustom : ContentControl
 
     /// <summary>
     /// Couleur du bandeau de l'en-tête quand la souris est dessus
-    /// (nouveau v56). null (défaut) = aucun changement demandé :
+    /// . null (défaut) = aucun changement demandé :
     /// le survol garde le léger voile gris d'avant (RA5.1 : défaut
     /// neutre, pas de changement de look par défaut). Dès qu'une
     /// couleur est posée, elle remplace le voile au survol (la
@@ -448,13 +445,14 @@ public class ExpanderCustom : ContentControl
         }
     }
 
-    // HeaderHoverBackground (v56) : le voile gris de survol du
-    // bouton d'en-tête ne doit exister que quand aucune couleur de
-    // survol n'est demandée, sinon il teinterait la couleur posée.
-    // Depuis la v59, c'est un MultiTrigger du sous-template XAML
-    // (survol + HeaderHoverBackground null) qui porte cette
-    // condition : plus de reconstruction en code, donc plus de
-    // callback (même résultat observable, en direct).
+    // HeaderHoverBackground : le voile gris de survol du bouton
+    // d'en-tête ne doit exister que quand aucune couleur de
+    // survol n'est demandée, sinon il teinterait la couleur
+    // posée. Depuis la v59, c'est un MultiTrigger du
+    // sous-template XAML (survol + HeaderHoverBackground null)
+    // qui porte cette condition : plus de reconstruction en
+    // code, donc plus de callback (même résultat observable, en
+    // direct).
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -470,11 +468,10 @@ public class ExpanderCustom : ContentControl
     {
         if (d is ExpanderCustom expander)
         {
-            // E7 (audit 2026-12-05) : ordre visuel -> UIA ->
-            // événement routé. Un client d'accessibilité qui
-            // réagit au PropertyChanged UIA voit déjà l'état
-            // visuel à jour, et un handler Expanded/Collapsed
-            // qui interroge UIA voit l'état annoncé.
+            // E7 : ordre visuel -> UIA -> événement routé. Un client
+            // d'accessibilité qui réagit au PropertyChanged UIA voit
+            // déjà l'état visuel à jour, et un handler
+            // Expanded/Collapsed qui interroge UIA voit l'état annoncé.
             expander.RefreshExpanded();
             expander.LeverChangementExpansionUIA((bool)e.OldValue, (bool)e.NewValue);
             if (!SilentUpdate.IsSilent)
@@ -500,7 +497,7 @@ public class ExpanderCustom : ContentControl
     /// <summary>
     /// Se déclenche quand le contenu se déplie (IsExpanded passe
     /// à vrai : clic sur l'en-tête, code ou Binding), comme
-    /// l'Expander de WPF (nouveau v54).
+    /// l'Expander de WPF.
     /// En XAML : Expanded="MonExpander_Expanded".
     /// </summary>
     public static readonly RoutedEvent ExpandedEvent =
@@ -520,7 +517,7 @@ public class ExpanderCustom : ContentControl
     /// <summary>
     /// Se déclenche quand le contenu se replie (IsExpanded passe
     /// à faux : clic sur l'en-tête, code ou Binding), comme
-    /// l'Expander de WPF (nouveau v54).
+    /// l'Expander de WPF.
     /// En XAML : Collapsed="MonExpander_Collapsed".
     /// </summary>
     public static readonly RoutedEvent CollapsedEvent =
@@ -586,7 +583,7 @@ public class ExpanderCustom : ContentControl
         set => SetValue(HeaderBackgroundProperty, value);
     }
 
-    /// <summary>Couleur du bandeau de l'en-tête quand la souris est dessus (nouveau v56).</summary>
+    /// <summary>Couleur du bandeau de l'en-tête quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Couleur du bandeau de l'en-tête quand la souris est dessus (nouveau v56).")]
     public Brush? HeaderHoverBackground
@@ -769,9 +766,8 @@ public class ExpanderCustom : ContentControl
     // l'ancien SetValue(Foreground, Black) local.
     private readonly ThemeForegroundFallback _themeForeground;
 
-    // X4 (audit 2026-12-05) : pinceau de bordure par défaut
-    // partagé et gelé, une seule instance pour tous les
-    // expandeurs.
+    // X4 : pinceau de bordure par défaut partagé et gelé, une
+    // seule instance pour tous les expandeurs.
     private static readonly Brush BordureParDefaut = PinceauHelper.Gele("#FFABADB3");
 
     /// <summary>ExpanderCustom().</summary>
@@ -786,12 +782,12 @@ public class ExpanderCustom : ContentControl
         // Foreground clair de la fenêtre écraserait un SetCurrentValue).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         _themeForeground = new ThemeForegroundFallback(this);
-        // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
-        // épaisseur 1 (RA5.7, comme les autres contrôles). Avant,
-        // aucun défaut n'était posé (BorderBrush null, épaisseur
-        // 0) : aucune bordure visible tant que l'application n'en
-        // posait pas une, alors que l'Expander de WPF montre sa
-        // bordure par défaut. Posés en SetCurrentValue (RA5.3).
+        // Bordure par défaut : gris #FFABADB3, épaisseur 1 (RA5.7,
+        // comme les autres contrôles). Avant, aucun défaut n'était
+        // posé (BorderBrush null, épaisseur 0) : aucune bordure
+        // visible tant que l'application n'en posait pas une, alors
+        // que l'Expander de WPF montre sa bordure par défaut. Posés
+        // en SetCurrentValue (RA5.3).
         SetCurrentValue(BorderBrushProperty, BordureParDefaut);
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         // L'arrêt Tab, c'est l'en-tête (le bouton interne), pas le
@@ -868,14 +864,13 @@ public class ExpanderCustom : ContentControl
             : ComboBoxCustom.ResoudreTexteAffiche(header, null));
     }
 
-    // Nomme le bouton d'en-tête focalisé (audit UIA, équipe
-    // B) : son Content est un Grid (présentateur + flèche),
-    // donc son peer de base rend un nom vide — au Tab, le
-    // lecteur d'écran annonçait « bouton » sans libellé
-    // (TransmettreNomUia ne transmet que le Name posé par
-    // l'app sur l'Expander, pas le Header). SetCurrentValue
-    // par-dessus le Binding de TransmettreNomUia : un
-    // AutomationProperties.Name posé ou retiré après coup
+    // Nomme le bouton d'en-tête focalisé : son Content est un
+    // Grid (présentateur + flèche), donc son peer de base rend
+    // un nom vide — au Tab, le lecteur d'écran annonçait «
+    // bouton » sans libellé (TransmettreNomUia ne transmet que
+    // le Name posé par l'app sur l'Expander, pas le Header).
+    // SetCurrentValue par-dessus le Binding de TransmettreNomUia
+    // : un AutomationProperties.Name posé ou retiré après coup
     // re-déclenche ce nommage via OnPropertyChanged, et le
     // Binding continue de transmettre HelpText/LabeledBy.
     private void NommerBoutonEnTete()
@@ -910,7 +905,7 @@ public class ExpanderCustom : ContentControl
 
     // Retrait préventif du sélecteur gardé avant
     // l'arrivée d'un ContentTemplate consommateur
-    // (re-vérification 2026-12-06, VAL-62) : ce
+    // ce
     // callback part avant la propagation du
     // TemplateBinding vers le présentateur — le
     // template arrive sans sélecteur coexistant, zéro
@@ -930,10 +925,9 @@ public class ExpanderCustom : ContentControl
     {
         base.OnApplyTemplate();
         _themeForeground.Refresh();
-        // E10 (audit 2026-12-05) : si l'ancien bouton
-        // d'en-tête avait le focus clavier, le nouveau le
-        // reprend — sans ça, une réapplication de template
-        // (changement de Style/Template) perdait le focus
+        // E10 : si l'ancien bouton d'en-tête avait le focus clavier,
+        // le nouveau le reprend — sans ça, une réapplication de
+        // template (changement de Style/Template) perdait le focus
         // dans le vide.
         bool enteteAvaitFocus = _headerButton?.IsKeyboardFocused == true;
 
@@ -950,7 +944,7 @@ public class ExpanderCustom : ContentControl
         _headerFocusBorder = GetTemplateChild("PART_HeaderFocusBorder") as Controls.Border;
         _headerButton = GetTemplateChild("PART_HeaderButton") as Controls.Button;
         // Nom UIA du composite transmis au bouton d'en-tête
-        // focalisé (audit UIA 2026-12-05, équipe D).
+        // focalisé.
         UiaHelper.TransmettreNomUia(_headerButton);
         NommerBoutonEnTete();
         _contentHost = GetTemplateChild("PART_ContentHost") as Controls.Border;
@@ -968,7 +962,7 @@ public class ExpanderCustom : ContentControl
             _headerButton.GotKeyboardFocus += OnHeaderGotKeyboardFocus;
             _headerButton.LostKeyboardFocus += OnHeaderLostKeyboardFocus;
             // Le sous-template du bouton (voile de survol conditionnel)
-            // vient du template XAML : rien à poser ici (v59).
+            // vient du template XAML : rien à poser ici.
         }
 
         RefreshNeon();
@@ -1016,21 +1010,21 @@ public class ExpanderCustom : ContentControl
 
     #region Badge (pastille en surimpression)
 
-    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
-    // et ajoutée à la grille racine du template, au-dessus du reste
-    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
-    // ne fait que l'attacher et la rafraîchir.
+    // Pastille badge, créée une seule fois (voir AttachBadge) et
+    // ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué
+    // (RA6.4). Le rendu est factorisé dans BadgeHelper
+    // (Common.cs) : ici, on ne fait que l'attacher et la
+    // rafraîchir.
     private Controls.Border? _badge;
 
-    // Attache la pastille à la grille racine du template.
-    // E1 (audit 2026-12-05, critique) : Children.Add sur un
-    // élément déjà parenté à une AUTRE grille lève
-    // InvalidOperationException (« already has a parent »)
-    // — l'ancien code réutilisait la pastille et crashait
-    // à la réapplication du template. Patron Button/Card :
-    // pastille recréée quand la grille change (l'ancienne
-    // part avec l'ancien arbre visuel).
+    // Attache la pastille à la grille racine du template. E1 :
+    // Children.Add sur un élément déjà parenté à une AUTRE
+    // grille lève InvalidOperationException (« already has a
+    // parent ») — l'ancien code réutilisait la pastille et
+    // crashait à la réapplication du template. Patron
+    // Button/Card : pastille recréée quand la grille change
+    // (l'ancienne part avec l'ancien arbre visuel).
     private void AttachBadge(Grid? rootGrid)
     {
         if (rootGrid == null) return;
@@ -1073,12 +1067,12 @@ public class ExpanderCustom : ContentControl
     // PART_ContentHost / PART_ContentPresenter (marge ContentPadding).
     // Aucun trigger dans le template principal, comme avant.
 
-    // Focus clavier sur l'en-tête (nouveau v56) : la bordure de
-    // focus ne s'affiche que si le focus vient du clavier (Tab),
-    // pas après un clic souris — même règle que le
-    // FocusVisualStyle de WPF. IsKeyboardFocused seul ne suffit
-    // pas : un clic donne aussi le focus clavier au bouton. On
-    // regarde donc le dernier périphérique d'entrée utilisé.
+    // Focus clavier sur l'en-tête : la bordure de focus ne
+    // s'affiche que si le focus vient du clavier (Tab), pas
+    // après un clic souris — même règle que le FocusVisualStyle
+    // de WPF. IsKeyboardFocused seul ne suffit pas : un clic
+    // donne aussi le focus clavier au bouton. On regarde donc le
+    // dernier périphérique d'entrée utilisé.
     private void OnHeaderGotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (_headerFocusBorder == null) return;
@@ -1106,10 +1100,9 @@ public class ExpanderCustom : ContentControl
     // callback du DP) met à jour le contenu et la flèche.
     private void OnHeaderClick(object sender, RoutedEventArgs e)
     {
-        // E2 (audit 2026-12-05) : Click bulle — un bouton
-        // imbriqué dans le Header voyait son clic basculer
-        // aussi l'expandeur. Seul le clic du bouton d'en-tête
-        // lui-même bascule.
+        // E2 : Click bulle — un bouton imbriqué dans le Header
+        // voyait son clic basculer aussi l'expandeur. Seul le clic
+        // du bouton d'en-tête lui-même bascule.
         if (!ReferenceEquals(e.Source, _headerButton)) return;
         // SetCurrentValue : le clic met à jour la source du
         // Binding TwoWay au lieu de le détruire (RA2.5).
@@ -1118,13 +1111,12 @@ public class ExpanderCustom : ContentControl
 
     private void RefreshExpanded()
     {
-        // E6 (audit 2026-12-05) : gardes indépendantes par
-        // partie — un template sans PART_ArrowText (ou sans
-        // hôte) bascule quand même le contenu, au lieu de
-        // sortir avant tout rendu.
-        // E11 : avant de replier, un focus clavier dans le
-        // contenu replié partirait dans le vide (élément
-        // Collapsed focalisé) — il revient sur l'en-tête.
+        // E6 : gardes indépendantes par partie — un template sans
+        // PART_ArrowText (ou sans hôte) bascule quand même le
+        // contenu, au lieu de sortir avant tout rendu. E11 : avant
+        // de replier, un focus clavier dans le contenu replié
+        // partirait dans le vide (élément Collapsed focalisé) — il
+        // revient sur l'en-tête.
         if (!IsExpanded && _contentHost != null && _headerButton != null
             && Keyboard.FocusedElement is DependencyObject focus
             && EstDescendant(_contentHost, focus))
@@ -1164,13 +1156,12 @@ public class ExpanderCustom : ContentControl
         return false;
     }
 
-    // E12 (audit 2026-12-05) : coins du bandeau d'en-tête.
-    // Déplié Down : coins du haut seulement (le bas du
-    // bandeau touche le contenu) ; déplié Up : coins du bas
-    // seulement ; replié : les quatre coins (le bandeau EST
-    // le contrôle). La bordure de focus suit les mêmes
-    // coins. Posés en code (plus de TemplateBinding dans le
-    // XAML pour ces deux parties).
+    // E12 : coins du bandeau d'en-tête. Déplié Down : coins du
+    // haut seulement (le bas du bandeau touche le contenu) ;
+    // déplié Up : coins du bas seulement ; replié : les quatre
+    // coins (le bandeau EST le contrôle). La bordure de focus
+    // suit les mêmes coins. Posés en code (plus de
+    // TemplateBinding dans le XAML pour ces deux parties).
     private void RefreshHeaderCorners()
     {
         CornerRadius cr = CornerRadius;
@@ -1196,14 +1187,13 @@ public class ExpanderCustom : ContentControl
         if (_contentHost != null)
         {
             Controls.Grid.SetRow(_contentHost, up ? 0 : 1);
-            // E8 (audit 2026-12-05) : marge de l'hôte dérivée
-            // de Padding (défaut du style : 12 partout) au
-            // lieu des littéraux 12/4/8. Down : (L,0,R,B) —
-            // le haut est l'espace d'entre-deux, porté par
-            // ContentPadding. Up : (L,T,R,0).
-            // ComposanteSaine (fuzz équipe 4) : Padding fini énorme
-            // (1e308) donnait une marge dont la somme débordait
-            // Measure, comme ContentPadding déjà borné ci-dessous.
+            // E8 : marge de l'hôte dérivée de Padding (défaut du style :
+            // 12 partout) au lieu des littéraux 12/4/8. Down : (L,0,R,B)
+            // — le haut est l'espace d'entre-deux, porté par
+            // ContentPadding. Up : (L,T,R,0). ComposanteSaine (fuzz
+            // équipe 4) : Padding fini énorme (1e308) donnait une marge
+            // dont la somme débordait Measure, comme ContentPadding déjà
+            // borné ci-dessous.
             _contentHost.Margin = up
                 ? new Thickness(ComposanteSaine(Padding.Left), ComposanteSaine(Padding.Top), ComposanteSaine(Padding.Right), 0)
                 : new Thickness(ComposanteSaine(Padding.Left), 0, ComposanteSaine(Padding.Right), ComposanteSaine(Padding.Bottom));
@@ -1247,7 +1237,7 @@ public class ExpanderCustom : ContentControl
 /// [HeaderHoverBackground, HeaderBackground, IsMouseOver du bouton
 /// d'en-tête]. Au survol avec une couleur de survol posée, c'est
 /// elle ; sinon HeaderBackground (null accepté : bandeau
-/// transparent, comme avant). API additive (v59) : aucun membre
+/// transparent, comme avant). API additive : aucun membre
 /// existant n'est modifié.
 /// </summary>
 public sealed class HeaderHoverBrushConverter : IMultiValueConverter
@@ -1290,7 +1280,7 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1345,7 +1335,7 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -1389,7 +1379,7 @@ public class ExpanderCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
     }
 
-    // Focus composite (audit UIA 2026-12-05, équipe D) :
+    // Focus composite :
     // l'Expander n'est pas focusable (Focusable = false,
     // l'arrêt Tab est le bouton d'en-tête) — le SetFocusCore
     // de base levait donc toujours « SetFocusFailed », et

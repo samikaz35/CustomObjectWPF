@@ -33,7 +33,7 @@ namespace CustomObjectWPF.Model;
 /// en code (formes WPF) : sa couleur se change avec ClockIconColor
 /// (null = Foreground).
 /// SelectedTime = l'heure choisie (null = rien, bindable dans les
-/// deux sens) ; DropDownOpened / DropDownClosed (nouveau v56)
+/// deux sens) ; DropDownOpened / DropDownClosed
 /// signalent l'ouverture et la fermeture du sélecteur, comme le
 /// ComboBox de WPF ; TimeFormat = le format d'affichage (défaut "HH:mm",
 /// 24 h) ; Watermark = le texte d'aide quand le champ est vide ;
@@ -49,7 +49,7 @@ namespace CustomObjectWPF.Model;
 ///     accepté, v57 C14) ;
 ///   - heure hors journée (« 25:00 », « -01:00 », « 1.14:30 ») ->
 ///     rejetée comme une frappe invalide : SelectedTime reste
-///     dans [00:00, 24:00) (v57, C10) ;
+/// dans [00:00, 24:00) ;
 ///   - sinon        -> la frappe invalide est jetée : on remet le
 ///     texte de l'heure actuellement choisie (celle de SelectedTime,
 ///     pas 00:00).
@@ -57,7 +57,7 @@ namespace CustomObjectWPF.Model;
 /// "HH:mm:ss" ajoute une colonne secondes, "HH:mm:ss.fff" ajoute
 /// aussi une colonne millisecondes (pas de 100 ms par défaut, voir
 /// MillisecondStep). Les sections secondes / millisecondes suivent
-/// le format par triggers du template XAML (lot 5A), sans
+/// le format par triggers du template XAML, sans
 /// reconstruction du template. Le texte du sélecteur prend
 /// PopupForeground (null = Foreground).
 /// NOTE — fond avec une image : pas besoin d'une propriété pour le
@@ -123,7 +123,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_MillisecondDownButton", Type = typeof(Button))]
 public class TimePickerCustom : Control
 {
-    // v59 : le template vit en XAML (Model/TimePickerCustom.xaml,
+    // Le template vit en XAML (Model/TimePickerCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur TimePickerCustom pour que WPF trouve le style par
     // défaut dans le dictionnaire générique de la librairie.
@@ -276,7 +276,7 @@ public class TimePickerCustom : Control
             new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>
-    /// Fond du champ quand la souris est dessus (nouveau v53, P21).
+    /// Fond du champ quand la souris est dessus.
     /// null (défaut) = garde Background (RA5.1 : défaut neutre, le
     /// champ garde son fond tant qu'on n'a rien demandé d'autre —
     /// comme HoverBackground du ButtonCustom / FilePickerCustom).
@@ -383,7 +383,7 @@ public class TimePickerCustom : Control
     /// <summary>
     /// Le pas des flèches des minutes, en minutes (1 = une minute à
     /// la fois, 15 = par quarts d'heure — pratique pour un
-    /// rendez-vous). Défaut : 1. Respecté tel quel (v54) :
+    /// rendez-vous). Défaut : 1. Respecté tel quel :
     /// 0 laisse les flèches immobiles, un pas négatif
     /// inverse le sens, un pas de 90 avance d'1 h 30
     /// (boucle sur la journée, voir StepMinute).
@@ -398,7 +398,7 @@ public class TimePickerCustom : Control
     /// <summary>
     /// Le pas des flèches des millisecondes, en millisecondes
     /// (100 = un dixième de seconde à la fois). Défaut : 100.
-    /// Respecté tel quel (v54), comme MinuteStep. Ne sert que si
+    /// Respecté tel quel, comme MinuteStep. Ne sert que si
     /// le format contient les millisecondes ("fff").
     /// </summary>
     public static readonly DependencyProperty MillisecondStepProperty =
@@ -530,7 +530,7 @@ public class TimePickerCustom : Control
     /// <summary>
     /// Se déclenche quand le sélecteur d'heure s'ouvre
     /// (IsDropDownOpen passe à vrai), comme le ComboBox de WPF
-    /// (nouveau v56).
+    /// .
     /// En XAML : DropDownOpened="MonHeure_DropDownOpened".
     /// </summary>
     public static readonly RoutedEvent DropDownOpenedEvent =
@@ -551,7 +551,7 @@ public class TimePickerCustom : Control
     /// Se déclenche quand le sélecteur d'heure se ferme
     /// (IsDropDownOpen passe à faux : bouton horloge, clic
     /// extérieur, code ou Binding), comme le ComboBox de WPF
-    /// (nouveau v56). C'est le bon moment pour sauvegarder
+    /// . C'est le bon moment pour sauvegarder
     /// l'heure choisie une seule fois, là où TimeChanged se
     /// déclenche à chaque flèche.
     /// En XAML : DropDownClosed="MonHeure_DropDownClosed".
@@ -629,7 +629,7 @@ public class TimePickerCustom : Control
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
-    /// <summary>Fond du champ quand la souris est dessus (nouveau v53, P21).</summary>
+    /// <summary>Fond du champ quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Fond du champ quand la souris est dessus (nouveau v53, P21).")]
     public Brush? HoverBackground
@@ -638,7 +638,7 @@ public class TimePickerCustom : Control
         set => SetValue(HoverBackgroundProperty, value);
     }
 
-    /// <summary>Bordure du champ quand la souris est dessus (nouveau v53, P21).</summary>
+    /// <summary>Bordure du champ quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Bordure du champ quand la souris est dessus (nouveau v53, P21).")]
     public Brush? HoverBorderBrush
@@ -647,7 +647,7 @@ public class TimePickerCustom : Control
         set => SetValue(HoverBorderBrushProperty, value);
     }
 
-    /// <summary>Fond du bouton horloge quand la souris est dessus (nouveau v53, P21).</summary>
+    /// <summary>Fond du bouton horloge quand la souris est dessus.</summary>
     [Category("Apparence")]
     [Description("Fond du bouton horloge quand la souris est dessus (nouveau v53, P21).")]
     public Brush? ClockButtonHoverBackground
@@ -656,7 +656,7 @@ public class TimePickerCustom : Control
         set => SetValue(ClockButtonHoverBackgroundProperty, value);
     }
 
-    /// <summary>Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu de corner radius sur le bouton » — il était carré, 0).</summary>
+    /// <summary>Coins arrondis du bouton horloge.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du bouton horloge (nouveau v53, P21 : « un peu de corner radius sur le bouton » — il était carré, 0).")]
     public CornerRadius ButtonCornerRadius
@@ -843,24 +843,22 @@ public class TimePickerCustom : Control
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
 
-    // Dernière position du contrôle à l'écran (pour faire suivre la
-    // Popup quand on défile, nouveau v53, P21 — même principe que
-    // ComboBoxCustom).
-    // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
-    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
-    // la fermeture au déchargement — avant, ce mécanisme était
-    // recopié dans chaque contrôle à popup.
+    // Dernière position du contrôle à l'écran (pour faire suivre
+    // la Popup quand on défile, nouveau v53, P21 — même principe
+    // que ComboBoxCustom). Suivi de la Popup partagé :
+    // PopupFollowHelper (Common.cs) tient la garde VIE-02, le
+    // suivi LayoutUpdated et la fermeture au déchargement —
+    // avant, ce mécanisme était recopié dans chaque contrôle à
+    // popup.
     private readonly PopupFollowHelper _suiviPopup;
 
-    // Exemption capture Popup frère (re-vérification
-    // 2026-12-06, HORM-09 phase simultanée) : quand un
-    // Popup frère de la même fenêtre prend la capture
-    // (ouverture programmatique simultanée), on reste
-    // ouvert et on surveille la suite — capture rendue
-    // à null ou revenue chez nous : recapture ; capture
-    // partie hors de tout Popup : fermeture. Même
-    // philosophie que l'exemption clavier
-    // PopupFocusHelper (Popups.cs), côté souris.
+    // Exemption capture Popup frère : quand un Popup frère de la
+    // même fenêtre prend la capture (ouverture programmatique
+    // simultanée), on reste ouvert et on surveille la suite —
+    // capture rendue à null ou revenue chez nous : recapture ;
+    // capture partie hors de tout Popup : fermeture. Même
+    // philosophie que l'exemption clavier PopupFocusHelper
+    // (Popups.cs), côté souris.
     private bool _captureExemptee;
     private UIElement? _racineCapture;
     private MouseEventHandler? _surCaptureChangee;
@@ -897,9 +895,9 @@ public class TimePickerCustom : Control
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        // Retrait du parent sélecteur ouvert (v58, VIE-02) : on
-        // ferme proprement au déchargement (voir
-        // PopupFollowHelper). Branché ici, une fois pour toutes.
+        // Retrait du parent sélecteur ouvert : on ferme proprement
+        // au déchargement (voir PopupFollowHelper). Branché ici, une
+        // fois pour toutes.
         _suiviPopup = new PopupFollowHelper(this, () => _timePopup,
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
@@ -926,12 +924,12 @@ public class TimePickerCustom : Control
         }
     }
 
-    // Ouverture / fermeture du sélecteur (nouveau v56) : même
-    // patron que ComboBoxCustom / DatePickerCustom — le callback
-    // du DP est le seul endroit qui lève DropDownOpened /
-    // DropDownClosed, donc tous les chemins (bouton horloge, code,
-    // Binding, clic extérieur qui referme le Popup via le binding
-    // TwoWay) sont couverts, sans doublon.
+    // Ouverture / fermeture du sélecteur : même patron que
+    // ComboBoxCustom / DatePickerCustom — le callback du DP est
+    // le seul endroit qui lève DropDownOpened / DropDownClosed,
+    // donc tous les chemins (bouton horloge, code, Binding, clic
+    // extérieur qui referme le Popup via le binding TwoWay) sont
+    // couverts, sans doublon.
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is TimePickerCustom c)
@@ -967,23 +965,18 @@ public class TimePickerCustom : Control
                 c.Dispatcher.BeginInvoke(
                     System.Windows.Threading.DispatcherPriority.Background,
                     new Action(c.ResynchroniserPopup));
-                // Échap racine armé dès l'ouverture
-                // (itération popup #3) : voir
-                // ArmerEchapRacine.
+                // Échap racine armé dès l'ouverture : voir ArmerEchapRacine.
                 c.ArmerEchapRacine();
             }
             else
             {
                 c.DesarmerEchapRacine();
-                // Relâche de capture à la fermeture : toute
-                // capture de notre sous-arbre (contrôle ou
-                // appui tenu sur une flèche), pas seulement
-                // celle du contrôle — une fermeture
-                // programmatique pendant l'appui laissait
-                // sinon la capture à la flèche d'une Popup
-                // fermée (re-vérification 2026-12-06). Une
-                // capture frère exemptée n'est jamais
-                // touchée (hors sous-arbre).
+                // Relâche de capture à la fermeture : toute capture de notre
+                // sous-arbre (contrôle ou appui tenu sur une flèche), pas
+                // seulement celle du contrôle — une fermeture programmatique
+                // pendant l'appui laissait sinon la capture à la flèche
+                // d'une Popup fermée. Une capture frère exemptée n'est
+                // jamais touchée (hors sous-arbre).
                 c.DesarmerExemptionCapture();
                 c.RelacherCaptureNotre();
             }
@@ -997,11 +990,11 @@ public class TimePickerCustom : Control
         }
     }
 
-    // Plafond de longueur du format (v59, Lot 2A) : au-delà de
-    // 256 caractères, le format par défaut gagne (coercition :
-    // la valeur effective change, un Binding n'est pas détruit).
-    // Les formats légitimes sont très loin sous la borne ;
-    // null/vide gardent leur sémantique (repli au site d'usage).
+    // Plafond de longueur du format : au-delà de 256 caractères,
+    // le format par défaut gagne (coercition : la valeur
+    // effective change, un Binding n'est pas détruit). Les
+    // formats légitimes sont très loin sous la borne ; null/vide
+    // gardent leur sémantique (repli au site d'usage).
     private static object CoerceTimeFormat(DependencyObject d, object baseValue)
     {
         string? borne = BornesSecurite.FormatBorne(baseValue as string, "HH:mm");
@@ -1063,7 +1056,7 @@ public class TimePickerCustom : Control
     /// Une heure hors journée posée en code est d'abord ramenée
     /// dans la journée (DansJournee, modulo 24 h) : DateTime.Today
     /// + TimeSpan.MaxValue levait ArgumentOutOfRangeException, que
-    /// le catch FormatException ne couvrait pas (v57, C11b).
+    /// le catch FormatException ne couvrait pas.
     /// </summary>
     private void SyncText()
     {
@@ -1127,22 +1120,21 @@ public class TimePickerCustom : Control
     /// (null), la Popup montre 00:00 comme point de départ — c'est
     /// juste l'affichage, SelectedTime reste null tant qu'on ne touche
     /// pas à une flèche. Une heure hors journée est ramenée dans
-    /// la journée (DansJournee), comme dans le champ (v57).
+    /// la journée (DansJournee), comme dans le champ.
     /// </summary>
     private void RefreshPopup()
     {
         if (_hourText == null || _minuteText == null) return;
-        // DansJournee (v57) : les composantes Hours/Minutes d'une
-        // durée négative sont négatives (« -05 » dans la Popup) ;
-        // on affiche l'heure du jour, comme le champ.
+        // DansJournee : les composantes Hours/Minutes d'une durée
+        // négative sont négatives (« -05 » dans la Popup) ; on
+        // affiche l'heure du jour, comme le champ.
         TimeSpan time = DansJournee(SelectedTime ?? TimeSpan.Zero);
         _hourText.Text = time.Hours.ToString("00", CultureInfo.InvariantCulture);
         _minuteText.Text = time.Minutes.ToString("00", CultureInfo.InvariantCulture);
-        // Secondes / millisecondes (v59, lot 5A) : les sections
-        // existent toujours dans le template (masquées par
-        // trigger quand le format ne les contient pas) : on met
-        // leurs textes à jour quand même, ils sont justes dès
-        // que la section réapparaît.
+        // Secondes / millisecondes : les sections existent toujours
+        // dans le template (masquées par trigger quand le format ne
+        // les contient pas) : on met leurs textes à jour quand même,
+        // ils sont justes dès que la section réapparaît.
         if (_secondText != null)
         {
             _secondText.Text = time.Seconds.ToString("00", CultureInfo.InvariantCulture);
@@ -1174,7 +1166,7 @@ public class TimePickerCustom : Control
     /// reste ":" quelle que soit la culture (RA10.8).
     /// Un format invalide ne plante pas : TryParseExact retourne
     /// faux, on passe aux secours.
-    /// Contrat (v57, C10) : vrai seulement pour une heure du jour,
+    /// Contrat : vrai seulement pour une heure du jour,
     /// dans [00:00, 24:00). TimeSpan.TryParse accepte « -01:00 » et
     /// « 1.14:30 » (durées hors journée) : un tel résultat est
     /// rejeté ici, sans essayer l'analyse libre ensuite — le
@@ -1247,7 +1239,7 @@ public class TimePickerCustom : Control
     /// Analyse manuelle plutôt qu'un format TryParseExact : les
     /// bornes (heure 0-23, minutes/secondes 0-59) sont vérifiées
     /// explicitement, donc « 25h00 » et « 14h60 » sont rejetés
-    /// (v57, C14/C10). Espaces autour des nombres tolérés
+    /// . Espaces autour des nombres tolérés
     /// (« 14 h 30 ») ; tout autre texte retourne faux et laisse
     /// les secours de TryParseTime décider.
     /// </summary>
@@ -1324,12 +1316,12 @@ public class TimePickerCustom : Control
         return clone.DateTimeFormat;
     }
 
-    // Le pas des minutes est respecté tel quel (v54, lot G) :
-    // aucun plafond codé en dur. StepMinute travaille modulo la
-    // journée, donc un pas de 90 (rendez-vous d'1 h 30) fonctionne ;
-    // un pas de 0 laisse les flèches immobiles (choix de l'app) et
-    // un pas négatif inverse le sens. Avant la v54, le pas était
-    // borné à 1..60 : la propriété n'était pas respectée au-delà.
+    // Le pas des minutes est respecté tel quel : aucun plafond
+    // codé en dur. StepMinute travaille modulo la journée, donc
+    // un pas de 90 (rendez-vous d'1 h 30) fonctionne ; un pas de
+    // 0 laisse les flèches immobiles (choix de l'app) et un pas
+    // négatif inverse le sens. Avant la v54, le pas était borné
+    // à 1..60 : la propriété n'était pas respectée au-delà.
 
     /// <summary>
     /// Décale les heures de delta (boucle : 23 + 1 = 00, 00 − 1 = 23).
@@ -1361,8 +1353,8 @@ public class TimePickerCustom : Control
         SetCurrentValue(SelectedTimeProperty, new TimeSpan(0, (int)(total / 60), (int)(total % 60), current.Seconds, current.Milliseconds));
     }
 
-    // Le pas des millisecondes est respecté tel quel, comme celui
-    // des minutes (v54, lot G ; avant : borné à 1..1000).
+    // Le pas des millisecondes est respecté tel quel, comme
+    // celui des minutes.
 
     /// <summary>
     /// Décale les secondes de delta (boucle sur la journée).
@@ -1445,10 +1437,10 @@ public class TimePickerCustom : Control
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new TimePickerCustomAutomationPeer(this);
 
-    // Accessibilité (UIA) : lève le changement de valeur pour les
-    // clients d'accessibilité, seulement si un client écoute.
-    // FromElement (audit 2026-12-05) : ne pas créer le peer
-    // pour un contrôle qu'aucun client n'a encore visité.
+    // Accessibilité (UIA) : lève le changement de valeur pour
+    // les clients d'accessibilité, seulement si un client
+    // écoute. FromElement : ne pas créer le peer pour un
+    // contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -1491,12 +1483,11 @@ public class TimePickerCustom : Control
     // si le template consommateur n'en a pas posé un.
     private void NommerBoutonsUIA()
     {
-        // Noms localisés (audit UIA 2026-12-05, équipe D) :
-        // les libellés français codés en dur partaient tels
-        // quels chez un lecteur d'écran anglophone. Le nom
-        // est (re)posé seulement s'il est vide ou s'il est
-        // une de nos variantes (changement de Language) — un
-        // nom posé par le template consommateur gagne.
+        // Noms localisés : les libellés français codés en dur
+        // partaient tels quels chez un lecteur d'écran anglophone.
+        // Le nom est (re)posé seulement s'il est vide ou s'il est
+        // une de nos variantes (changement de Language) — un nom
+        // posé par le template consommateur gagne.
         Nommer(_clockButton, "TimePicker_ClockButton", "Time picker");
         Nommer(_hourUpButton, "TimePicker_HourUp", "Increase hour");
         Nommer(_hourDownButton, "TimePicker_HourDown", "Decrease hour");
@@ -1577,11 +1568,11 @@ public class TimePickerCustom : Control
             CollageTextePlain.Retirer(_timeTextBox);
         }
 
-        // Parties du template XAML (v59, lot 5A) : contrat
-        // PART_ déclaré par les [TemplatePart] de la classe.
-        // Les sections secondes / millisecondes existent
-        // toujours (masquées par trigger selon TimeFormat) :
-        // leurs parties sont donc toujours retrouvées.
+        // Parties du template XAML : contrat PART_ déclaré par les
+        // [TemplatePart] de la classe. Les sections secondes /
+        // millisecondes existent toujours (masquées par trigger
+        // selon TimeFormat) : leurs parties sont donc toujours
+        // retrouvées.
         _timeTextBox = GetTemplateChild("PART_TimeTextBox") as Controls.TextBox;
         UiaHelper.TransmettreNomUia(_timeTextBox);
         _clockButton = GetTemplateChild("PART_ClockButton") as Controls.Button;
@@ -1625,8 +1616,8 @@ public class TimePickerCustom : Control
             _timeTextBox.AddHandler(Keyboard.PreviewKeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown), true);
             _timeTextBox.AddHandler(Keyboard.KeyDownEvent, new KeyEventHandler(OnTextBoxKeyDown), true);
             _timeTextBox.TextChanged += OnTextBoxTextChanged;
-            // Dépôt hostile (équipe 3, 2026-12-06) : sonde
-            // PreviewDrop partagée (CollageTextePlain).
+            // Dépôt hostile : sonde PreviewDrop partagée
+            // (CollageTextePlain).
             CollageTextePlain.ProtegerDepot(_timeTextBox);
         }
         if (_timePopup != null)
@@ -1641,16 +1632,13 @@ public class TimePickerCustom : Control
             if (_timePopup.Child is UIElement contenuPopup)
             {
                 contenuPopup.PreviewKeyDown += OnPopupPreviewKeyDown;
-                // Recapture après appui tenu (triage run
-                // 0f2d321) : une flèche du sélecteur capture
-                // en Element pendant l'appui ; à la relâche,
-                // la capture tombe à null et le
-                // LostMouseCapture bulle dans l'arbre du
-                // Popup, pas jusqu'au contrôle (arbre
-                // séparé) — sans ce crochet, le clic
-                // extérieur suivant ne fermerait plus.
-                // handledEventsToo : la relâche marque
-                // l'événement traité.
+                // Recapture après appui tenu : une flèche du sélecteur
+                // capture en Element pendant l'appui ; à la relâche, la
+                // capture tombe à null et le LostMouseCapture bulle dans
+                // l'arbre du Popup, pas jusqu'au contrôle (arbre séparé) —
+                // sans ce crochet, le clic extérieur suivant ne fermerait
+                // plus. handledEventsToo : la relâche marque l'événement
+                // traité.
                 contenuPopup.AddHandler(Mouse.LostMouseCaptureEvent,
                     new MouseEventHandler(PopupChild_LostMouseCapture), true);
                 _contenuPopupCrochet = contenuPopup;
@@ -1712,13 +1700,11 @@ public class TimePickerCustom : Control
         ArmerEchapRacine();
         RecrocheterContenuPopup();
         _suiviPopup.DemarrerSuivi();
-        // Focus dans le sélecteur à toute ouverture
-        // (bouton, code, Binding, UIA) : avant, seule
-        // l'ouverture au bouton horloge focalisait la
-        // première flèche — une ouverture en code laissait
-        // le focus hors de la Popup, flèches et Échap
-        // inaccessibles au clavier.
-        // Focus différé façon native (renfort round 5) :
+        // Focus dans le sélecteur à toute ouverture (bouton, code,
+        // Binding, UIA) : avant, seule l'ouverture au bouton horloge
+        // focalisait la première flèche — une ouverture en code
+        // laissait le focus hors de la Popup, flèches et Échap
+        // inaccessibles au clavier. Focus différé façon native :
         // synchrone, il échouait fenêtre inactive.
         UiaHelper.FocaliserPopupDiffere(
             Dispatcher, () => _hourUpButton, () => _timePopup?.IsOpen == true);
@@ -1728,11 +1714,10 @@ public class TimePickerCustom : Control
     {
         if (_resyncPopupEnCours) return;
         _suiviPopup.ArreterSuivi();
-        // Focus orphelin (audit 2026-12-05, famille VAL-25) : les
-        // boutons de pas vivent dans la Popup (le chemin clavier
-        // y pose le focus) ; fermée avec le focus dedans, il
-        // retombe à null et la frappe dans le champ devient
-        // impossible sans clic. On rend le focus au contrôle
+        // Focus orphelin : les boutons de pas vivent dans la Popup
+        // (le chemin clavier y pose le focus) ; fermée avec le focus
+        // dedans, il retombe à null et la frappe dans le champ
+        // devient impossible sans clic. On rend le focus au contrôle
         // dans ce seul cas.
         if (Keyboard.FocusedElement == null && IsEnabled)
         {
@@ -1763,10 +1748,9 @@ public class TimePickerCustom : Control
         bool connectee = _timePopup.Child != null
             && PresentationSource.FromVisual(_timePopup.Child) != null;
         if (_timePopup.IsOpen && connectee) return;
-        // Bascule sans battement DP (re-vérification
-        // 2026-12-06) : voir ColorPickerCustom — délier,
-        // basculer IsOpen, relier ; IsDropDownOpen ne
-        // bouge pas, aucun événement parasite.
+        // Bascule sans battement DP : voir ColorPickerCustom —
+        // délier, basculer IsOpen, relier ; IsDropDownOpen ne bouge
+        // pas, aucun événement parasite.
         _resyncPopupEnCours = true;
         try
         {
@@ -1854,9 +1838,9 @@ public class TimePickerCustom : Control
         _racineEchap = null;
         _surEchapRacine = null;
     }
-    // Piège journal-seulement (itération popup #3) :
-    // dernière branche de TraiterCapturePerdue, relue
-    // par réflexion si un réarmement retombe.
+    // Piège journal-seulement : dernière branche de
+    // TraiterCapturePerdue, relue par réflexion si un réarmement
+    // retombe.
     internal static string DiagCapture = "aucune";
 
     private void DiagCaptureBranche(string branche)
@@ -1896,21 +1880,19 @@ public class TimePickerCustom : Control
                 DiagCaptureBranche("capture null: exemption focus frere");
                 ArmerExemptionCapture(focusFrere);
             }
-            // Fenêtre active exigée (re-vérification
-            // 2026-12-06) : DirectlyOver non nul vaut aussi
-            // souris sur une boîte modale ou fenêtre
-            // inactive (Alt+Tab) — recapturer là gardait la
-            // Popup ouverte derrière la modale.
+            // Fenêtre active exigée : DirectlyOver non nul vaut aussi
+            // souris sur une boîte modale ou fenêtre inactive (Alt+Tab)
+            // — recapturer là gardait la Popup ouverte derrière la
+            // modale.
             else if (Mouse.PrimaryDevice.DirectlyOver != null
                 && PresentationSource.FromVisual(this) != null
                 && Window.GetWindow(this)?.IsActive != false)
             {
                 DiagCaptureBranche("capture null: recapture");
                 DesarmerExemptionCapture();
-                // Échec de recapture (itération popup #2) :
-                // rester ouvert sans capture laisserait le
-                // clic extérieur inopérant indéfiniment —
-                // fermeture, comme le natif sans capture.
+                // Échec de recapture : rester ouvert sans capture laisserait
+                // le clic extérieur inopérant indéfiniment — fermeture,
+                // comme le natif sans capture.
                 if (!Mouse.Capture(this, CaptureMode.SubTree))
                     SetCurrentValue(IsDropDownOpenProperty, false);
             }
@@ -1944,37 +1926,29 @@ public class TimePickerCustom : Control
         TraiterCapturePerdue();
     }
 
-    // Capture relâchée ou volée dans le contenu du
-    // Popup (fin de drag, relâche, vol par un frère
-    // pendant le drag) : même discrimination que le
-    // contrôle, branchée sur le contenu parce que le
-    // LostMouseCapture du Thumb bulle dans l'arbre du
-    // Popup sans atteindre le contrôle (triage run
-    // 0f2d321 ; re-vérification 2026-12-06 : l'ancienne
-    // version ne traitait que la capture tombée à
-    // null — un vol hors sous-arbre pendant un drag
-    // laissait la Popup ouverte sans capture, clic
-    // extérieur inopérant).
+    // Capture relâchée ou volée dans le contenu du Popup (fin de
+    // drag, relâche, vol par un frère pendant le drag) : même
+    // discrimination que le contrôle, branchée sur le contenu
+    // parce que le LostMouseCapture du Thumb bulle dans l'arbre
+    // du Popup sans atteindre le contrôle.
     private void PopupChild_LostMouseCapture(object sender, MouseEventArgs e)
         => TraiterCapturePerdue();
 
-    // Focus revenu dans notre propre contenu pendant
-    // une exemption capture (itération popup #2) :
-    // la restauration de focus scope à la fermeture
-    // du frère peut atterrir dans notre Popup — ce
-    // GotKeyboardFocus bulle à notre PopupRoot, pas
-    // à la fenêtre hôte ; il relance la
-    // discrimination (recapture sur l'état courant).
+    // Focus revenu dans notre propre contenu pendant une
+    // exemption capture : la restauration de focus scope à la
+    // fermeture du frère peut atterrir dans notre Popup — ce
+    // GotKeyboardFocus bulle à notre PopupRoot, pas à la fenêtre
+    // hôte ; il relance la discrimination (recapture sur l'état
+    // courant).
     private void PopupChild_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (_captureExemptee) TraiterCapturePerdue();
     }
-    // Rebranchement du crochet capture sur le contenu
-    // courant (re-vérification 2026-12-06) : le crochet
-    // n'était branché qu'à OnApplyTemplate — un
+    // Rebranchement du crochet capture sur le contenu courant :
+    // le crochet n'était branché qu'à OnApplyTemplate — un
     // remplacement runtime de Popup.Child (template
-    // consommateur) laissait la relâche de drag sans
-    // recapture, Popup coincée ouverte.
+    // consommateur) laissait la relâche de drag sans recapture,
+    // Popup coincée ouverte.
     private UIElement? _contenuPopupCrochet;
 
     private void RecrocheterContenuPopup()
@@ -2033,17 +2007,14 @@ public class TimePickerCustom : Control
         _racineCapture = FenetreHote(this) as UIElement
             ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
         _surCaptureChangee = (_, _) => TraiterCapturePerdue();
-        // Signal focus de réarmement (itération popup
-        // #2, HORM-19 journal 78) : la fermeture du
-        // frère se termine par une retombée de focus
-        // (champ du frère, fenêtre principale, null)
-        // qui n'est ni un événement de capture ni le
-        // Closed déjà consommé — sans ce signal, la
-        // réévaluation unique se consommait avant la
-        // retombée et la capture restait à null,
-        // popup ouverte. Chaque transition de focus
-        // du contenu principal relance la
-        // discrimination sur l'état courant.
+        // Signal focus de réarmement : la fermeture du frère se
+        // termine par une retombée de focus (champ du frère, fenêtre
+        // principale, null) qui n'est ni un événement de capture ni
+        // le Closed déjà consommé — sans ce signal, la réévaluation
+        // unique se consommait avant la retombée et la capture
+        // restait à null, popup ouverte. Chaque transition de focus
+        // du contenu principal relance la discrimination sur l'état
+        // courant.
         _surFocusCapture = (_, _) => TraiterCapturePerdue();
         if (_racineCapture != null)
         {
@@ -2128,15 +2099,12 @@ public class TimePickerCustom : Control
                 Popup? frere = TrouverPopup(noeud);
                 if (frere == null) return true;
                 if (ReferenceEquals(frere, _timePopup)) return false;
-                // Exemption entre fenêtres (HORM-02) : la
-                // capture souris est globale au thread —
-                // exiger la même fenêtre fermait le premier
-                // popup dès qu'un frère d'une autre fenêtre
-                // capturait. Épisode vivant exigé
-                // (itération popup #2) : le contenu d'un
-                // frère déjà fermé par son DP n'exempte
-                // plus — le réarmement tranche alors sur
-                // l'état courant.
+                // Exemption entre fenêtres (HORM-02) : la capture souris est
+                // globale au thread — exiger la même fenêtre fermait le
+                // premier popup dès qu'un frère d'une autre fenêtre
+                // capturait. Épisode vivant exigé : le contenu d'un frère
+                // déjà fermé par son DP n'exempte plus — le réarmement
+                // tranche alors sur l'état courant.
                 return PopupFocusHelper.EpisodeFrereVivant(frere, this);
             }
         }
@@ -2156,12 +2124,11 @@ public class TimePickerCustom : Control
     private Popup? PopupFrereDuProprietaire(DependencyObject noeud)
     {
         DependencyObject? courant = noeud;
-        // Remontée jusqu'à la racine (re-vérification
-        // 2026-12-06) : la borne 32 classait une capture
-        // frère en « extérieur » dans un template
-        // consommateur profond (fermeture pendant une
-        // ouverture simultanée). Arbre acyclique : borne
-        // de sécurité large seulement.
+        // Remontée jusqu'à la racine : la borne 32 classait une
+        // capture frère en « extérieur » dans un template
+        // consommateur profond (fermeture pendant une ouverture
+        // simultanée). Arbre acyclique : borne de sécurité large
+        // seulement.
         for (int i = 0; i < 10000 && courant != null; i++)
         {
             if (courant is Window) return null;
@@ -2314,15 +2281,14 @@ public class TimePickerCustom : Control
         return false;
     }
 
-    // Échap et Tab dans le sélecteur (audit v59) : les
-    // touches dans un Popup ne remontent pas jusqu'au
-    // contrôle (fenêtre séparée), on écoute en
-    // PreviewKeyDown sur le contenu. Échap ferme et rend
-    // le focus au champ (avant : Échap ne faisait rien,
-    // le clavier seul ne pouvait pas refermer). Tab
-    // ferme et sort du contrôle (parité ComboBox) :
-    // sans lui, Tab déplace le focus hors de la Popup
-    // mais la laisse ouverte, capture souris engagée.
+    // Échap et Tab dans le sélecteur : les touches dans un Popup
+    // ne remontent pas jusqu'au contrôle (fenêtre séparée), on
+    // écoute en PreviewKeyDown sur le contenu. Échap ferme et
+    // rend le focus au champ (avant : Échap ne faisait rien, le
+    // clavier seul ne pouvait pas refermer). Tab ferme et sort
+    // du contrôle (parité ComboBox) : sans lui, Tab déplace le
+    // focus hors de la Popup mais la laisse ouverte, capture
+    // souris engagée.
     private void OnPopupPreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key == Key.Escape)
@@ -2435,7 +2401,7 @@ public class TimePickerCustom : Control
     // Up/Down pour le curseur et marque l'événement traité avant
     // les handlers d'instance (VAL-12) ; le curseur d'un champ
     // monoligne ne bouge pas visiblement (pas de double pas, RA4.3).
-    // Arrêt Tab unique (équipe 3, 2026-12-06) : le contrôle
+    // Arrêt Tab unique : le contrôle
     // est le seul arrêt (champ IsTabStop faux, bouton
     // horloge non focalisable dans le template) ; le focus
     // est transféré au champ (même patron que
@@ -2452,14 +2418,13 @@ public class TimePickerCustom : Control
     private void OnTextBoxKeyDown(object sender, KeyEventArgs e)
     {
         if (_timeTextBox == null) return;
-        // Échap sélecteur ouvert (re-vérification
-        // 2026-12-06) : le focus peut revenir au champ
-        // pendant l'ouverture (clic dans le champ, la
-        // capture SubTree laisse le sous-arbre cliquable)
-        // — sans ce branchement, Échap ne fermait plus
-        // rien depuis le champ (seul le contenu du Popup
-        // écoutait Échap). Ferme sans valider la frappe
-        // (Entrée/perte de focus valident, comme avant).
+        // Échap sélecteur ouvert : le focus peut revenir au champ
+        // pendant l'ouverture (clic dans le champ, la capture
+        // SubTree laisse le sous-arbre cliquable) — sans ce
+        // branchement, Échap ne fermait plus rien depuis le champ
+        // (seul le contenu du Popup écoutait Échap). Ferme sans
+        // valider la frappe (Entrée/perte de focus valident, comme
+        // avant).
         if (e.Key == Key.Escape && IsDropDownOpen)
         {
             SetCurrentValue(IsDropDownOpenProperty, false);
@@ -2562,9 +2527,9 @@ public class TimePickerCustom : Control
     }
 
     // Voile de survol du bouton horloge quand
-    // ClockButtonHoverBackground vaut null (nouveau v53, P21) : le
-    // même voile gris qu'avant (12 % noir), pour ne pas changer le
-    // look par défaut (RA5.1 / RA3.6.c).
+    // ClockButtonHoverBackground vaut null : le même voile gris
+    // qu'avant (12 % noir), pour ne pas changer le look par
+    // défaut (RA5.1 / RA3.6.c).
     private static readonly Brush DefaultClockButtonHoverBackground =
         PinceauHelper.Gele(Color.FromArgb(0x1F, 0x00, 0x00, 0x00));
 
@@ -2575,7 +2540,7 @@ public class TimePickerCustom : Control
     /// flèche ▲ / ▼) est affiché par le ContentPresenter.
     /// Coins arrondis : ButtonCornerRadius (nouveau v53, P21 — le
     /// bouton était carré) ; fond de survol : ClockButtonHoverBackground
-    /// (nouveau v53, P21), ou le voile gris d'avant si non défini.
+    /// , ou le voile gris d'avant si non défini.
     /// Méthode d'instance (comme le template du bouton du champ du
     /// ComboBoxCustom) : les bindings ont besoin de CE contrôle-ci
     /// (Source = this — le TemplatedParent de ce template est le
@@ -2591,7 +2556,7 @@ public class TimePickerCustom : Control
     /// </summary>
     /// <summary>
     /// Pose le template des boutons (horloge + flèches) sur les
-    /// boutons du template appliqué (v59, lot 5A). Un seul
+    /// boutons du template appliqué. Un seul
     /// template partagé, construit à la demande. Garde sur la
     /// source de valeur (patron ComboBox lot 4B) : un template
     /// posé par le template consommateur (valeur locale ou du
@@ -2735,7 +2700,7 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -2758,7 +2723,7 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -2834,11 +2799,10 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // Enfants réels (audit 2026-12-05) : le champ de
-        // frappe et le bouton horloge toujours, les boutons
-        // pas visibles quand le sélecteur est ouvert (leurs
-        // peers portent Invoke et leur Name dit l'action).
-        // Sans eux, le focus clavier atterrissait sur des
+        // Enfants réels : le champ de frappe et le bouton horloge
+        // toujours, les boutons pas visibles quand le sélecteur est
+        // ouvert (leurs peers portent Invoke et leur Name dit
+        // l'action). Sans eux, le focus clavier atterrissait sur des
         // peers orphelins sans étiquette.
         var enfants = new List<AutomationPeer>();
         AjouterEnfant(enfants, Controle.PartieChampUIA);
@@ -2850,9 +2814,8 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
         return UiaHelper.SansPastillesBadge(enfants);
     }
 
-    // Ajout gardé (balayage anomalies latentes
-    // 2026-12-05) : voir UiaHelper.AjouterEnfantGarde —
-    // une partie de template consommateur dont
+    // Ajout gardé : voir UiaHelper.AjouterEnfantGarde — une
+    // partie de template consommateur dont
     // OnCreateAutomationPeer lève ne doit pas casser
     // GetChildrenCore pendant UpdateSubtree.
     private static void AjouterEnfant(List<AutomationPeer> enfants, UIElement? element)
@@ -2899,9 +2862,9 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        // ArgumentNullException (audit 2026-12-05) : null
-        // suivait le chemin « vide » et effaçait l'heure en
-        // silence (parité TextBoxAutomationPeer.SetValue).
+        // ArgumentNullException : null suivait le chemin « vide » et
+        // effaçait l'heure en silence (parité
+        // TextBoxAutomationPeer.SetValue).
         ArgumentNullException.ThrowIfNull(value);
         if (string.IsNullOrWhiteSpace(value))
         {

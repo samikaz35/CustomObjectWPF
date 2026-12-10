@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- TextBoxCustom — template par défaut (v59, pilote templates XAML).
+    <!-- TextBoxCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory) : même structure (deux rangées :
          champ + message d'erreur ; deux colonnes : texte + bouton X),

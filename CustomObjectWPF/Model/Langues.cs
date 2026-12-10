@@ -27,7 +27,7 @@ using WPF = System.Windows;
 namespace CustomObjectWPF.Model;
 
 /// <summary>
-/// Résolution de langue partagée (nouveau v56) : l'extraction,
+/// Résolution de langue partagée : l'extraction,
 /// fidèle, de la logique v55 de RichTextBoxCustom, pour que les
 /// contrôles qui auront leurs propres textes (FilePicker en
 /// premier) résolvent la langue de la même façon au lieu de
@@ -87,7 +87,7 @@ internal static class LanguageResolver
     /// Étiquette du correcteur orthographique : culture
     /// canonique de la langue effective pour les 4 langues du
     /// correcteur WPF (fr-FR / en-US / de-DE / es-ES). Hors des
-    /// 4, l'étiquette effective telle quelle (v57, C12) : une
+    /// 4, l'étiquette effective telle quelle : une
     /// UiLanguage posée gagne (UiLanguage="it-IT" donne un
     /// correcteur italien même si la Language héritée est
     /// fr-FR) ; sans UiLanguage, l'héritée est gardée (pas de
@@ -143,7 +143,7 @@ internal static class LanguageResolver
     }
 }
 /// <summary>
-/// Table de chaînes partagée (nouveau v59, Lot 2A) : les textes
+/// Table de chaînes partagée : les textes
 /// embarqués FR/EN/DE/ES de RichTextBoxCustom, ColorPickerCustom
 /// et FilePickerCustom, fusionnés en un seul registre clé -> texte
 /// (les clés sont déjà préfixées par contrôle : RichTextBox_*,

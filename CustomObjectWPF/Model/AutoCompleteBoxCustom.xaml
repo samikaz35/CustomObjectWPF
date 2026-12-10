@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- AutoCompleteBoxCustom — template par défaut (v59, Lot 4C).
+    <!-- AutoCompleteBoxCustom — template par défaut.
          Remplace l'ancien template construit en code
          (FrameworkElementFactory) : même structure (grille racine :
          bordure Néon + grille de contenu margée du Padding + Popup
@@ -118,7 +118,7 @@
                                 <Binding Path="IsDropDownOpen" Mode="TwoWay"
                                          RelativeSource="{RelativeSource TemplatedParent}"/>
                             </Popup.IsOpen>
-                            <!-- Cadre du dropdown (v38) : fond =
+                            <!-- Cadre du dropdown : fond =
                                  DropdownBackground sinon
                                  SuggestionBackground ; bordure =
                                  DropdownBorderBrush sinon BorderBrush
@@ -157,11 +157,10 @@
                                      défilement. Template de liste et
                                      style des lignes : posés en code
                                      (voir l'en-tête). -->
-                                <!-- ListeSuggestions (audit v59, équipe A) : ListBox
-                                     interne au peer UIA gardé — les peers de base
-                                     appelaient item.ToString()/GetHashCode sans
-                                     garde et un item hostile plantait le lecteur
-                                     d'écran à l'ouverture des suggestions. -->
+                                <!-- ListeSuggestions : ListBox interne au peer UIA gardé — les peers
+                                     de base appelaient item.ToString()/GetHashCode sans garde et un
+                                     item hostile plantait le lecteur d'écran à l'ouverture des
+                                     suggestions. -->
                                 <local:ListeSuggestions x:Name="PART_SuggestionListBox" Background="Transparent"
                                          BorderThickness="0"
                                          Foreground="{TemplateBinding Foreground}"

@@ -1,6 +1,6 @@
-// CustomObjectWPF — MarkdownParser (nouveau v59)
+// CustomObjectWPF — MarkdownParser
 //
-// Parseur Markdown PUBLIC de la librairie (Lot 1B v59) :
+// Parseur Markdown PUBLIC de la librairie :
 // extraction de l'ancien MarkdownHelper interne de
 // RichTextBoxCustom en API publique réutilisable. Logique
 // pure : aucun type WPF dans ce fichier, le modèle

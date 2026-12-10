@@ -110,7 +110,7 @@ public class ColorChangedEventArgs : RoutedEventArgs
 public delegate void ColorChangedEventHandler(object sender, ColorChangedEventArgs e);
 
 /// <summary>
-/// Arguments de l'événement ColorConfirmed (nouveau v56) : la
+/// Arguments de l'événement ColorConfirmed : la
 /// couleur au moment où la Popup s'est ouverte et celle au moment
 /// où elle se referme avec un choix, plus l'état vide avant / après
 /// (OldIsEmpty / IsEmpty). La valeur courante est aussi lisible via
@@ -178,12 +178,12 @@ public delegate void ColorConfirmedEventHandler(object sender, ColorConfirmedEve
 ///   monPicker.ColorChanged += ... (e.NewColor).
 /// ColorChanged se déclenche en continu (chaque mouvement de
 /// curseur) ; pour réagir une seule fois, quand le choix est
-/// terminé, écoute ColorConfirmed (nouveau v56) : il se déclenche
+/// terminé, écoute ColorConfirmed : il se déclenche
 /// quand la Popup se referme avec un choix. Avec AllowEmpty = True,
 /// l'utilisateur peut aussi choisir « aucune couleur » (IsEmpty).
 /// Ses propres textes (« Aucune couleur », « Copier » / « Copié ! »,
 /// lettres des curseurs) suivent UiLanguage, textes FR/EN/DE/ES
-/// embarqués (v57).
+/// embarqués.
 ///
 /// Template en XAML (Model/ColorPickerCustom.xaml, fusionné par
 /// Themes/Generic.xaml, v59 lot 5B) : les parties nommées
@@ -226,10 +226,10 @@ public delegate void ColorConfirmedEventHandler(object sender, ColorConfirmedEve
 [TemplatePart(Name = "PART_PresetBorder", Type = typeof(Border))]
 public class ColorPickerCustom : Control
 {
-    // v59 : le template vit en XAML (Model/ColorPickerCustom.xaml,
+    // Le template vit en XAML (Model/ColorPickerCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur ColorPickerCustom pour que WPF trouve le style par défaut
-    // dans le dictionnaire générique de la librairie.
+    // sur ColorPickerCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
     static ColorPickerCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -303,7 +303,7 @@ public class ColorPickerCustom : Control
     }
 
     /// <summary>
-    /// Autorise l'état « aucune couleur » (nouveau v56). Faux
+    /// Autorise l'état « aucune couleur ». Faux
     /// (défaut) = comportement d'avant : il y a toujours une
     /// couleur choisie, et IsEmpty reste faux. Vrai : un bouton
     /// « Aucune couleur » apparaît dans la Popup ; il pose
@@ -318,7 +318,7 @@ public class ColorPickerCustom : Control
             new PropertyMetadata(false, OnAllowEmptyChanged));
 
     /// <summary>
-    /// Vrai = aucune couleur n'est choisie (nouveau v56). Ne peut
+    /// Vrai = aucune couleur n'est choisie. Ne peut
     /// être vrai que si AllowEmpty est vrai : poser IsEmpty = True
     /// avec AllowEmpty = False est coercé à False (la coercition
     /// du DP le ramène à faux, sans erreur — l'état vide n'existe
@@ -422,7 +422,7 @@ public class ColorPickerCustom : Control
             typeof(ColorPickerCustom),
             new PropertyMetadata("", OnUiLanguageChanged));
 
-    // ---- Dropdown (nouveau v53, P28) : customisation de
+    // ---- Dropdown : customisation de
     // l'intérieur du dropdown (cadre + pastilles de la palette).
     // Les curseurs R / V / B et le champ Hex suivent déjà Foreground ;
     // le cadre et les pastilles, eux, avaient leurs couleurs et leurs
@@ -556,8 +556,8 @@ public class ColorPickerCustom : Control
 
     private static void OnPresetSwatchChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        // Taille/espacement/bordure/coins/survol : mise à
-        // jour en place, pas reconstruction (2026-12-04).
+        // Taille/espacement/bordure/coins/survol : mise à jour en
+        // place, pas reconstruction.
         if (d is ColorPickerCustom picker) picker.MajPastillesEnPlace();
     }
 
@@ -680,7 +680,7 @@ public class ColorPickerCustom : Control
         set => SetValue(IsDropDownOpenProperty, value);
     }
 
-    /// <summary>Autorise l'état « aucune couleur » (nouveau v56).</summary>
+    /// <summary>Autorise l'état « aucune couleur ».</summary>
     [Category("Comportement")]
     [Description("Autorise l'état « aucune couleur » (nouveau v56).")]
     public bool AllowEmpty
@@ -689,7 +689,7 @@ public class ColorPickerCustom : Control
         set => SetValue(AllowEmptyProperty, value);
     }
 
-    /// <summary>Vrai = aucune couleur n'est choisie (nouveau v56).</summary>
+    /// <summary>Vrai = aucune couleur n'est choisie.</summary>
     [Category("Comportement")]
     [Description("Vrai = aucune couleur n'est choisie (nouveau v56).")]
     public bool IsEmpty
@@ -930,7 +930,7 @@ public class ColorPickerCustom : Control
 
     /// <summary>
     /// Se déclenche quand la Popup se referme AVEC un choix
-    /// (nouveau v56) : couleur choisie (pastille, curseurs, champ
+    /// couleur choisie (pastille, curseurs, champ
     /// Hex validé) ou couleur effacée (« Aucune couleur »). C'est
     /// l'événement « le choix est terminé » : parfait pour
     /// sauvegarder une seule fois, là où ColorChanged se déclenche
@@ -946,7 +946,7 @@ public class ColorPickerCustom : Control
     /// En XAML : ColorConfirmed="MonPicker_ColorConfirmed".
     /// En code : monPicker.ColorConfirmed += (s, e) => { if (e.IsEmpty) ... else Sauver(e.NewColor); };
     /// ColorConfirmed n'est PAS gardé par SilentUpdate
-    /// (décision 5.13, documentée en v57) : c'est un geste de
+    /// c'est un geste de
     /// l'utilisateur — comme un Click — pas un changement de
     /// valeur, donc même pendant un scope silencieux, une
     /// confirmation lève l'événement. ColorChanged,
@@ -964,7 +964,7 @@ public class ColorPickerCustom : Control
 
     /// <summary>
     /// Se déclenche quand la Popup s'ouvre (IsDropDownOpen passe
-    /// à vrai), comme le ComboBox de WPF (nouveau v56).
+    /// à vrai), comme le ComboBox de WPF.
     /// En XAML : DropDownOpened="MonPicker_DropDownOpened".
     /// </summary>
     public static readonly RoutedEvent DropDownOpenedEvent =
@@ -983,7 +983,7 @@ public class ColorPickerCustom : Control
 
     /// <summary>
     /// Se déclenche quand la Popup se ferme (IsDropDownOpen passe
-    /// à faux), comme le ComboBox de WPF (nouveau v56). Quand un
+    /// à faux), comme le ComboBox de WPF. Quand un
     /// choix est confirmé, ColorConfirmed se déclenche juste avant
     /// DropDownClosed.
     /// En XAML : DropDownClosed="MonPicker_DropDownClosed".
@@ -1009,10 +1009,9 @@ public class ColorPickerCustom : Control
     private Controls.Button? _fieldButton;
     private Popup? _popup;
     private UniformGrid? _presetGrid;
-    // Signature des pastilles affichées (2026-12-04,
-    // round 3) : RefreshPresets ne reconstruit plus les
-    // boutons si l'état affiché est déjà celui demandé.
-    // _sigCompte = -1 : rien de construit.
+    // Signature des pastilles affichées : RefreshPresets ne
+    // reconstruit plus les boutons si l'état affiché est déjà
+    // celui demandé. _sigCompte = -1 : rien de construit.
     private int _sigCompte = -1;
     // Reconstruction de palette planifiée (coalescence
     // des CollectionChanged : un remplissage en boucle
@@ -1023,8 +1022,8 @@ public class ColorPickerCustom : Control
     // Couleurs affichées (copie, plafond 512) : la signature
     // compare la SÉQUENCE, pas un hash 32 bits — une collision
     // de hash entre deux palettes différentes aurait gardé des
-    // pastilles périmées (audit round 5). 512 comparaisons de
-    // Color coûtent moins que la reconstruction évitée.
+    // pastilles périmées. 512 comparaisons de Color coûtent
+    // moins que la reconstruction évitée.
     private List<Media.Color>? _sigCouleurs;
     private double _sigTaille;
     private double _sigEspacement;
@@ -1057,8 +1056,8 @@ public class ColorPickerCustom : Control
     private Controls.TextBlock? _clearColorText;
     private DispatcherTimer? _copyFeedbackTimer;
     private Controls.TextBlock? _hexWatermark;
-    // Textes localisés (v57) : texte « Aucune couleur » du champ
-    // et lettres des curseurs, posés par RefreshLangueUi.
+    // Textes localisés : texte « Aucune couleur » du champ et
+    // lettres des curseurs, posés par RefreshLangueUi.
     private Controls.TextBlock? _emptyText;
     private Controls.TextBlock? _labelR;
     private Controls.TextBlock? _labelV;
@@ -1067,21 +1066,19 @@ public class ColorPickerCustom : Control
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
 
-    // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
-    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
-    // la fermeture au déchargement — avant, ce mécanisme était
+    // Suivi de la Popup partagé : PopupFollowHelper (Common.cs)
+    // tient la garde VIE-02, le suivi LayoutUpdated et la
+    // fermeture au déchargement — avant, ce mécanisme était
     // recopié dans chaque contrôle à popup.
     private readonly PopupFollowHelper _suiviPopup;
 
-    // Exemption capture Popup frère (re-vérification
-    // 2026-12-06, HORM-09 phase simultanée) : quand un
-    // Popup frère de la même fenêtre prend la capture
-    // (ouverture programmatique simultanée), on reste
-    // ouvert et on surveille la suite — capture rendue
-    // à null ou revenue chez nous : recapture ; capture
-    // partie hors de tout Popup : fermeture. Même
-    // philosophie que l'exemption clavier
-    // PopupFocusHelper (Popups.cs), côté souris.
+    // Exemption capture Popup frère : quand un Popup frère de la
+    // même fenêtre prend la capture (ouverture programmatique
+    // simultanée), on reste ouvert et on surveille la suite —
+    // capture rendue à null ou revenue chez nous : recapture ;
+    // capture partie hors de tout Popup : fermeture. Même
+    // philosophie que l'exemption clavier PopupFocusHelper
+    // (Popups.cs), côté souris.
     private bool _captureExemptee;
     private UIElement? _racineCapture;
     private MouseEventHandler? _surCaptureChangee;
@@ -1102,8 +1099,8 @@ public class ColorPickerCustom : Control
     // perte de focus (L2A-01, VAL-16).
     private bool _hexModifie;
 
-    // Photo de l'état à l'ouverture de la Popup (nouveau v56) :
-    // sert à décider, à la fermeture, si un choix a été fait
+    // Photo de l'état à l'ouverture de la Popup : sert à
+    // décider, à la fermeture, si un choix a été fait
     // (ColorConfirmed) et à restaurer l'état si l'utilisateur
     // annule avec Échap.
     private Media.Color _couleurOuverture;
@@ -1157,14 +1154,14 @@ public class ColorPickerCustom : Control
         if (PresetColors == null)
             SetCurrentValue(PresetColorsProperty, DefaultPresetColors());
 
-        // v45 : arrondit les positions au pixel entier — le petit
-        // carré d'aperçu (et les pastilles) paraissaient légèrement
-        // flous quand ils tombaient sur des demi-pixels.
+        // Arrondit les positions au pixel entier — le petit carré
+        // d'aperçu (et les pastilles) paraissaient légèrement flous
+        // quand ils tombaient sur des demi-pixels.
         UseLayoutRounding = true;
 
-        // Langue (v57) : au Loaded, l'héritage de Language est
-        // résolu ; ensuite OnPropertyChanged (LanguageProperty)
-        // et le callback de UiLanguage gardent les textes à jour.
+        // Langue : au Loaded, l'héritage de Language est résolu ;
+        // ensuite OnPropertyChanged (LanguageProperty) et le
+        // callback de UiLanguage gardent les textes à jour.
         Loaded += (_, _) => RefreshLangueUi();
         // Minuteur de retour « Copié ! » arrêté au déchargement
         // (re-vérification cycle de vie/hostiles 2026-12-06) :
@@ -1174,8 +1171,8 @@ public class ColorPickerCustom : Control
         // et le Tick reposait le texte du bouton détaché.
         Unloaded += (_, _) => _copyFeedbackTimer?.Stop();
 
-        // Retrait du parent Popup ouverte (v58, VIE-02) : on ferme
-        // proprement au déchargement (PopupFollowHelper, Common.cs).
+        // Retrait du parent Popup ouverte : on ferme proprement au
+        // déchargement (PopupFollowHelper, Common.cs).
         _suiviPopup = new PopupFollowHelper(this, () => _popup,
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
@@ -1226,10 +1223,10 @@ public class ColorPickerCustom : Control
             Media.Color ancienne = e.OldValue is Media.Color a ? a : Media.Colors.Black;
             Media.Color nouvelle = e.NewValue is Media.Color n ? n : Media.Colors.Black;
             picker.RefreshFromColor();
-            // Choisir une couleur sort de l'état vide (nouveau
-            // v56) : pastille, curseur, Hex ou code, tout passe par
-            // ici. Pendant la restauration d'Échap, on laisse
-            // AnnulerEtFermer reposer l'état vide d'ouverture.
+            // Choisir une couleur sort de l'état vide : pastille,
+            // curseur, Hex ou code, tout passe par ici. Pendant la
+            // restauration d'Échap, on laisse AnnulerEtFermer reposer
+            // l'état vide d'ouverture.
             bool etaitVide = picker.IsEmpty;
             if (picker.IsEmpty && !picker._restauration)
                 picker.SetCurrentValue(IsEmptyProperty, false);
@@ -1240,10 +1237,10 @@ public class ColorPickerCustom : Control
         }
     }
 
-    // Coercition d'IsEmpty (nouveau v56) : l'état vide n'existe
-    // que si AllowEmpty est vrai. Poser IsEmpty = True avec
-    // AllowEmpty = False donne False (pas d'erreur, pas d'état
-    // impossible à afficher).
+    // Coercition d'IsEmpty : l'état vide n'existe que si
+    // AllowEmpty est vrai. Poser IsEmpty = True avec AllowEmpty
+    // = False donne False (pas d'erreur, pas d'état impossible à
+    // afficher).
     private static object CoerceIsEmpty(DependencyObject d, object baseValue)
     {
         if (baseValue is true && d is ColorPickerCustom picker && !picker.AllowEmpty)
@@ -1258,11 +1255,11 @@ public class ColorPickerCustom : Control
         if (d is ColorPickerCustom picker) picker.CoerceValue(IsEmptyProperty);
     }
 
-    // Ouverture / fermeture de la Popup (nouveau v56) : même
-    // patron que ComboBoxCustom / DatePickerCustom — le callback
-    // du DP est le seul endroit qui lève DropDownOpened /
-    // DropDownClosed, donc tous les chemins (clic, code, Binding,
-    // clic extérieur qui referme le Popup) sont couverts.
+    // Ouverture / fermeture de la Popup : même patron que
+    // ComboBoxCustom / DatePickerCustom — le callback du DP est
+    // le seul endroit qui lève DropDownOpened / DropDownClosed,
+    // donc tous les chemins (clic, code, Binding, clic extérieur
+    // qui referme le Popup) sont couverts.
     private static void OnIsDropDownOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not ColorPickerCustom picker) return;
@@ -1301,9 +1298,7 @@ public class ColorPickerCustom : Control
             // réellement ouverte et connectée.
             picker.Dispatcher.BeginInvoke(DispatcherPriority.Background,
                 new Action(picker.ResynchroniserPopup));
-            // Échap racine armé dès l'ouverture
-            // (itération popup #3) : voir
-            // ArmerEchapRacine.
+            // Échap racine armé dès l'ouverture : voir ArmerEchapRacine.
             picker.ArmerEchapRacine();
             if (!SilentUpdate.IsSilent) picker.RaiseEvent(new RoutedEventArgs(DropDownOpenedEvent, picker));
         }
@@ -1324,15 +1319,12 @@ public class ColorPickerCustom : Control
                 || Keyboard.FocusedElement == null;
             if (picker._rendreFocusALaFermeture && picker.IsEnabled)
                 picker.FocaliserChamp();
-            // Relâche de capture à la fermeture : toute
-            // capture de notre sous-arbre (contrôle ou
-            // drag en cours dans la palette), pas
-            // seulement celle du contrôle — une fermeture
-            // programmatique ou Échap pendant un drag
-            // laissait sinon la capture au Thumb d'une
-            // Popup fermée (re-vérification 2026-12-06).
-            // Une capture frère exemptée n'est jamais
-            // touchée (hors sous-arbre).
+            // Relâche de capture à la fermeture : toute capture de notre
+            // sous-arbre (contrôle ou drag en cours dans la palette),
+            // pas seulement celle du contrôle — une fermeture
+            // programmatique ou Échap pendant un drag laissait sinon la
+            // capture au Thumb d'une Popup fermée. Une capture frère
+            // exemptée n'est jamais touchée (hors sous-arbre).
             picker.DesarmerEchapRacine();
             picker.DesarmerExemptionCapture();
             picker.RelacherCaptureNotre();
@@ -1401,8 +1393,7 @@ public class ColorPickerCustom : Control
         if (d is ColorPickerCustom picker)
         {
             picker.RefreshLangueUi();
-            // Mot du point badge dans la nouvelle langue
-            // (re-vérification adverse 2026-12-06).
+            // Mot du point badge dans la nouvelle langue.
             UiaHelper.LeverChangementStatutBadgeLangue(
                 picker, picker.BadgeText, e.OldValue as string, e.NewValue as string);
         }
@@ -1427,14 +1418,14 @@ public class ColorPickerCustom : Control
 
     #region Langue (textes embarqués, nouveau v57)
 
-    // --- Langue de l'interface du contrôle (v57) ---
+    // --- Langue de l'interface du contrôle ---
     // Textes embarqués (FR/EN/DE/ES) : le contrôle se suffit à
     // lui-même, sans le gestionnaire de langue de la vitrine.
     // La langue effective vient de UiLanguage, sinon de la
     // Language héritée ; hors des 4 langues, les textes
     // retombent en anglais (Samuel, 2026-12-01, décision v55
     // étendue à ColorPicker en v57). Même mécanisme que
-    // RichTextBoxCustom (v55) et FilePickerCustom (v56) :
+    // RichTextBoxCustom et FilePickerCustom :
     // résolution partagée LanguageResolver (Common.cs), textes
     // dans la table partagée StringTable (Common.cs, v59),
     // textes posés en code sur les parties du template
@@ -1451,9 +1442,9 @@ public class ColorPickerCustom : Control
     // repli anglais du site d'appel si la clé est absente.
     private string TexteLangue(string cle, string repliAnglais)
     {
-        // Table partagée (v59, Lot 2A) : StringTable (Common.cs)
-        // porte les textes FR/EN/DE/ES des trois contrôles à
-        // textes embarqués ; résolution et replis inchangés.
+        // Table partagée : StringTable (Common.cs) porte les textes
+        // FR/EN/DE/ES des trois contrôles à textes embarqués ;
+        // résolution et replis inchangés.
         return StringTable.Get(cle, repliAnglais, UiLanguage, Language.IetfLanguageTag);
     }
 
@@ -1475,11 +1466,10 @@ public class ColorPickerCustom : Control
         if (_labelR != null) _labelR.Text = TexteLangue("ColorPicker_Channel_Red", "R");
         if (_labelV != null) _labelV.Text = TexteLangue("ColorPicker_Channel_Green", "G");
         if (_labelB != null) _labelB.Text = TexteLangue("ColorPicker_Channel_Blue", "B");
-        // Noms UIA des curseurs de canal (balayage anomalies
-        // latentes 2026-12-05, famille « noms UIA vides ») :
-        // les lettres R/V/B sont des TextBlock voisins, pas
-        // des étiquettes — les curseurs s'annonçaient sans
-        // nom, impossibles à distinguer au lecteur d'écran.
+        // Noms UIA des curseurs de canal : les lettres R/V/B sont
+        // des TextBlock voisins, pas des étiquettes — les curseurs
+        // s'annonçaient sans nom, impossibles à distinguer au
+        // lecteur d'écran.
         UiaHelper.PoserNomLocaliseUia(_sliderR, "ColorPicker_SliderRed", "Red channel",
             TexteLangue("ColorPicker_SliderRed", "Red channel"));
         UiaHelper.PoserNomLocaliseUia(_sliderV, "ColorPicker_SliderGreen", "Green channel",
@@ -1489,15 +1479,13 @@ public class ColorPickerCustom : Control
         NommerBoutonChampUIA();
     }
 
-    // Nom du bouton du champ focalisé (balayage anomalies
-    // latentes 2026-12-05, famille « noms UIA vides ») :
-    // TransmettreNomUia ne transmet que le Name posé sur
-    // le ColorPicker — sans Name, le bouton (arrêt Tab,
-    // contenu Grid sans texte) s'annonçait « bouton »
-    // anonyme. Repli localisé « Choisir une couleur ».
-    // SetCurrentValue par-dessus le Binding (même patron
-    // que NommerBoutonEnTete de l'Expander) ; re-nommé au
-    // changement de Name et de langue.
+    // Nom du bouton du champ focalisé : TransmettreNomUia ne
+    // transmet que le Name posé sur le ColorPicker — sans Name,
+    // le bouton (arrêt Tab, contenu Grid sans texte) s'annonçait
+    // « bouton » anonyme. Repli localisé « Choisir une couleur
+    // ». SetCurrentValue par-dessus le Binding (même patron que
+    // NommerBoutonEnTete de l'Expander) ; re-nommé au changement
+    // de Name et de langue.
     private void NommerBoutonChampUIA()
     {
         if (_fieldButton == null) return;
@@ -1524,14 +1512,13 @@ public class ColorPickerCustom : Control
         _isSyncing = true;
         try
         {
-            // Boucle de re-synchronisation (audit v59) : un
-            // handler consommateur branché sur un curseur
-            // ou le champ Hex (template consommateur) peut
-            // changer SelectedColor pendant la recopie — la
-            // RefreshFromColor imbriquée sort aussitôt
-            // (_isSyncing), donc on relit la couleur et on
-            // recopie jusqu'à stabilité, borné pour qu'un
-            // handler qui oscille ne boucle pas sans fin.
+            // Boucle de re-synchronisation : un handler consommateur
+            // branché sur un curseur ou le champ Hex (template
+            // consommateur) peut changer SelectedColor pendant la
+            // recopie — la RefreshFromColor imbriquée sort aussitôt
+            // (_isSyncing), donc on relit la couleur et on recopie
+            // jusqu'à stabilité, borné pour qu'un handler qui oscille ne
+            // boucle pas sans fin.
             Media.Color couleur;
             int garde = 0;
             do
@@ -1588,11 +1575,10 @@ public class ColorPickerCustom : Control
         if (_presetGrid == null) return;
         double taille = BornesSecurite.TaillePastille(PresetSwatchSize);
         double espacement = BornesSecurite.EspacementPastille(PresetSwatchSpacing);
-        // Signature de l'état affiché (2026-12-04, round 3) :
-        // rouvrir la palette ou réappliquer le template ne
-        // reconstruit plus les pastilles si rien n'a changé
-        // (512 boutons recréés coûtaient ~1 s au round 3,
-        // L2A-01). Le hash couvre les couleurs affichées
+        // Signature de l'état affiché : rouvrir la palette ou
+        // réappliquer le template ne reconstruit plus les pastilles
+        // si rien n'a changé (512 boutons recréés coûtaient ~1 s au
+        // round 3, L2A-01). Le hash couvre les couleurs affichées
         // (plafond 512), dans l'ordre.
         var couleurs = new List<Media.Color>();
         if (PresetColors != null)
@@ -1628,30 +1614,28 @@ public class ColorPickerCustom : Control
         _sigTemplate = templatePastille;
         _presetGrid.Children.Clear();
         if (PresetColors == null) return;
-        // Taille / espacement pilotés par les propriétés (nouveau
-        // v53, P28), bornés pour rester cliquables et ne pas planter
-        // (une valeur NaN / négative / trop petite est ramenée dans
-        // l'intervalle, sans toucher à la propriété elle-même).
-        // Bornes finies (v59, Lot 2A) : avant, +Infini traversait
-        // Math.Max jusqu'à Width = +Infini et levait ici ; taille
-        // bornée à [8, 256], espacement à [0, 64], non fini -> défaut.
-        // Template partagé + affichage plafonné (v59, Lot 2A) : un
-        // seul ControlTemplate pour toutes les pastilles (coins et
-        // bordure de survol sont constants pendant la reconstruction ;
-        // avant : un template neuf par pastille), et au plus 512
-        // pastilles affichées — une palette de 100 000 couleurs
-        // venue de données gelait l'interface (100 000 Button +
-        // templates, reconstructions O(n²) aux ajouts un par un).
-        // Au-delà du plafond, les premières couleurs s'affichent ;
-        // la sélection par code (SelectedColor) reste possible
-        // pour les autres.
-        // Coins et bordure de survol de l'instance (v59,
-        // lot 5B) : posés en ressources sur la grille des
-        // pastilles — le sous-template XAML les lit en
+        // Taille / espacement pilotés par les propriétés, bornés
+        // pour rester cliquables et ne pas planter (une valeur NaN /
+        // négative / trop petite est ramenée dans l'intervalle, sans
+        // toucher à la propriété elle-même). Bornes finies : avant,
+        // +Infini traversait Math.Max jusqu'à Width = +Infini et
+        // levait ici ; taille bornée à [8, 256], espacement à [0,
+        // 64], non fini -> défaut. Template partagé + affichage
+        // plafonné : un seul ControlTemplate pour toutes les
+        // pastilles (coins et bordure de survol sont constants
+        // pendant la reconstruction ; avant : un template neuf par
+        // pastille), et au plus 512 pastilles affichées — une
+        // palette de 100 000 couleurs venue de données gelait
+        // l'interface (100 000 Button + templates, reconstructions
+        // O(n²) aux ajouts un par un). Au-delà du plafond, les
+        // premières couleurs s'affichent ; la sélection par code
+        // (SelectedColor) reste possible pour les autres. Coins et
+        // bordure de survol de l'instance : posés en ressources sur
+        // la grille des pastilles — le sous-template XAML les lit en
         // DynamicResource (la frontière du Popup bloque
-        // AncestorType, pas la recherche de ressource, qui
-        // remonte jusqu'à la grille). Posés avant l'ajout des
-        // pastilles ; DynamicResource les suit aussi à chaud.
+        // AncestorType, pas la recherche de ressource, qui remonte
+        // jusqu'à la grille). Posés avant l'ajout des pastilles ;
+        // DynamicResource les suit aussi à chaud.
         _presetGrid.Resources["ColorPickerPresetCornerRadius"] = PresetSwatchCornerRadius;
         _presetGrid.Resources["ColorPickerPresetHoverBrush"] = survol;
         int affichees = 0;
@@ -1672,11 +1656,10 @@ public class ColorPickerCustom : Control
                 BorderThickness = new Thickness(1),
                 Template = templatePastille
             };
-            // Nom accessible (audit 2026-12-05) : la pastille
-            // est un bouton sans contenu — sans Name, un
-            // lecteur d'écran annonce « bouton » sans dire
-            // quelle couleur il choisit. Le code hex est le
-            // nom (même texte que le motif Value du peer).
+            // Nom accessible : la pastille est un bouton sans contenu —
+            // sans Name, un lecteur d'écran annonce « bouton » sans dire
+            // quelle couleur il choisit. Le code hex est le nom (même
+            // texte que le motif Value du peer).
             AutomationProperties.SetName(pastille, ToHex(couleur));
             pastille.ToolTip = ToHex(couleur);
             pastille.Click += PresetButton_Click;
@@ -1684,16 +1667,15 @@ public class ColorPickerCustom : Control
         }
     }
 
-    // Mise à jour en place des pastilles (2026-12-04,
-    // round 3) : taille, espacement, bordure, coins et
-    // survol ne changent que des propriétés des boutons
-    // existants — les recréer (RefreshPresets) coûtait
-    // ~350 ms par pose sur 512 pastilles (L2A-01). Les
-    // coins et le survol passent par les ressources de la
-    // grille (DynamicResource du sous-template) ; taille,
-    // espacement et bordure sont posés sur chaque bouton.
-    // La signature suit, pour que RefreshPresets reste
-    // cohérent. Rien de construit : reconstruction.
+    // Mise à jour en place des pastilles : taille, espacement,
+    // bordure, coins et survol ne changent que des propriétés
+    // des boutons existants — les recréer (RefreshPresets)
+    // coûtait ~350 ms par pose sur 512 pastilles (L2A-01). Les
+    // coins et le survol passent par les ressources de la grille
+    // (DynamicResource du sous-template) ; taille, espacement et
+    // bordure sont posés sur chaque bouton. La signature suit,
+    // pour que RefreshPresets reste cohérent. Rien de construit
+    // : reconstruction.
     private void MajPastillesEnPlace()
     {
         if (_presetGrid == null) return;
@@ -1792,12 +1774,12 @@ public class ColorPickerCustom : Control
         if (_sliderR == null || _sliderV == null || _sliderB == null) return;
         // Bouger un curseur, c'est choisir une couleur : on sort de
         // l'état vide même si la couleur reconstruite égale celle
-        // gardée en mémoire (nouveau v56).
+        // gardée en mémoire.
         if (IsEmpty) SetCurrentValue(IsEmptyProperty, false);
-        // Alpha préservé (v58, W9) : les curseurs ne règlent que
-        // R/V/B, l'alpha de la couleur courante (posé par un code
-        // #AARRGGBB) survit au mouvement d'un curseur au lieu
-        // d'être ramené à opaque par FromRgb.
+        // Alpha préservé : les curseurs ne règlent que R/V/B,
+        // l'alpha de la couleur courante (posé par un code
+        // #AARRGGBB) survit au mouvement d'un curseur au lieu d'être
+        // ramené à opaque par FromRgb.
         Media.Color couleur = Media.Color.FromArgb(
             SelectedColor.A,
             CanalSur(_sliderR.Value),
@@ -1807,12 +1789,11 @@ public class ColorPickerCustom : Control
             SetCurrentValue(SelectedColorProperty, couleur);
     }
 
-    // Canal 0-255 sûr (v59, lot 5B) : une valeur non finie
-    // (NaN, infinis — le Slider de base borne déjà NaN à
-    // Minimum, ceinture en plus) retombe sur 0 au lieu de
-    // traverser la conversion en byte ; les valeurs finies
-    // sont bornées à [0, 255] puis tronquées comme avant
-    // (le snap à 1 donne déjà des entiers).
+    // Canal 0-255 sûr : une valeur non finie (NaN, infinis — le
+    // Slider de base borne déjà NaN à Minimum, ceinture en plus)
+    // retombe sur 0 au lieu de traverser la conversion en byte ;
+    // les valeurs finies sont bornées à [0, 255] puis tronquées
+    // comme avant (le snap à 1 donne déjà des entiers).
     private static byte CanalSur(double valeur)
     {
         return double.IsFinite(valeur) ? (byte)Math.Clamp(valeur, 0.0, 255.0) : (byte)0;
@@ -1992,11 +1973,12 @@ public class ColorPickerCustom : Control
 
     #region Badge (pastille en surimpression)
 
-    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
-    // et ajoutée à la grille racine du template, au-dessus du reste
-    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
-    // ne fait que l'attacher et la rafraîchir.
+    // Pastille badge, créée une seule fois (voir AttachBadge) et
+    // ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué
+    // (RA6.4). Le rendu est factorisé dans BadgeHelper
+    // (Common.cs) : ici, on ne fait que l'attacher et la
+    // rafraîchir.
     private Controls.Border? _badge;
 
     // Attache la pastille (créée une seule fois) à la grille racine
@@ -2031,7 +2013,7 @@ public class ColorPickerCustom : Control
 
     // La Language héritée change (xml:lang de la fenêtre, bascule
     // de langue de l'app hôte) : les textes suivent, comme au
-    // changement de UiLanguage (v57). RefreshLangueUi garde ses
+    // changement de UiLanguage. RefreshLangueUi garde ses
     // champs null (template pas encore appliqué).
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
@@ -2043,9 +2025,8 @@ public class ColorPickerCustom : Control
         // Se désactiver palette ouverte la referme
         // (re-coercition, parité ComboBox de base).
         if (e.Property == IsEnabledProperty) CoerceValue(IsDropDownOpenProperty);
-        // Ancêtre Collapsed (re-vérification 2026-12-06) :
-        // le collapse ne décharge pas — la Popup restait
-        // visible et la capture tenue. Fermer dès que le
+        // Ancêtre Collapsed : le collapse ne décharge pas — la Popup
+        // restait visible et la capture tenue. Fermer dès que le
         // contrôle devient invisible.
         if (e.Property == IsVisibleProperty && !(bool)e.NewValue && IsDropDownOpen)
             SetCurrentValue(IsDropDownOpenProperty, false);
@@ -2054,10 +2035,10 @@ public class ColorPickerCustom : Control
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new ColorPickerCustomAutomationPeer(this);
 
-    // Accessibilité (UIA) : lève le changement de valeur pour les
-    // clients d'accessibilité, seulement si un client écoute.
-    // FromElement (audit 2026-12-05) : ne pas créer le peer
-    // pour un contrôle qu'aucun client n'a encore visité.
+    // Accessibilité (UIA) : lève le changement de valeur pour
+    // les clients d'accessibilité, seulement si un client
+    // écoute. FromElement : ne pas créer le peer pour un
+    // contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -2128,11 +2109,10 @@ public class ColorPickerCustom : Control
             _copyFeedbackTimer.Stop();
         }
 
-        // Parties du template XAML (v59, lot 5B) : contrat
-        // PART_ déclaré par les [TemplatePart] de la classe.
+        // Parties du template XAML : contrat PART_ déclaré par les
+        // [TemplatePart] de la classe.
         _fieldButton = GetTemplateChild("PART_FieldButton") as Controls.Button;
-        // Nom UIA du composite transmis au bouton du champ
-        // focalisé (audit UIA 2026-12-05, équipe D).
+        // Nom UIA du composite transmis au bouton du champ focalisé.
         UiaHelper.TransmettreNomUia(_fieldButton);
         _popup = GetTemplateChild("PART_Popup") as Popup;
         _presetGrid = GetTemplateChild("PART_PresetGrid") as UniformGrid;
@@ -2164,15 +2144,12 @@ public class ColorPickerCustom : Control
             if (_popup.Child is UIElement contenuPopup)
             {
                 contenuPopup.PreviewKeyDown += PopupChild_PreviewKeyDown;
-                // Recapture après drag (triage run 0f2d321) :
-                // le Thumb d'un curseur capture en Element
-                // pendant le drag ; à la relâche, la capture
-                // tombe à null et le LostMouseCapture bulle
-                // dans l'arbre du Popup, pas jusqu'au
-                // contrôle (arbre séparé) — sans ce crochet,
-                // le clic extérieur suivant ne fermerait
-                // plus. handledEventsToo : la relâche du
-                // Thumb marque l'événement traité.
+                // Recapture après drag : le Thumb d'un curseur capture en
+                // Element pendant le drag ; à la relâche, la capture tombe à
+                // null et le LostMouseCapture bulle dans l'arbre du Popup,
+                // pas jusqu'au contrôle (arbre séparé) — sans ce crochet, le
+                // clic extérieur suivant ne fermerait plus. handledEventsToo
+                // : la relâche du Thumb marque l'événement traité.
                 contenuPopup.AddHandler(Mouse.LostMouseCaptureEvent,
                     new MouseEventHandler(PopupChild_LostMouseCapture), true);
                 _contenuPopupCrochet = contenuPopup;
@@ -2186,8 +2163,8 @@ public class ColorPickerCustom : Control
             _hexBox.TextChanged += HexBox_TextChanged;
             _hexBox.KeyDown += HexBox_KeyDown;
             _hexBox.LostFocus += HexBox_LostFocus;
-            // Dépôt hostile (équipe 3, 2026-12-06) : sonde
-            // PreviewDrop partagée (CollageTextePlain).
+            // Dépôt hostile : sonde PreviewDrop partagée
+            // (CollageTextePlain).
             CollageTextePlain.ProtegerDepot(_hexBox);
         }
         if (_copyHexButton != null) _copyHexButton.Click += CopyHexButton_Click;
@@ -2226,10 +2203,11 @@ public class ColorPickerCustom : Control
         SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
     }
 
-    // Bouton « Copier » (nouveau v46) : copie le code Hex de la
-    // couleur choisie dans le presse-papiers, et affiche « Copié ! »
-    // pendant un instant. Le presse-papiers peut être occupé par une
-    // autre appli : on ignore l'échec (meilleur effort, pas de crash).
+    // Bouton « Copier » : copie le code Hex de la couleur
+    // choisie dans le presse-papiers, et affiche « Copié ! »
+    // pendant un instant. Le presse-papiers peut être occupé par
+    // une autre appli : on ignore l'échec (meilleur effort, pas
+    // de crash).
     private void CopyHexButton_Click(object sender, RoutedEventArgs e)
     {
         try
@@ -2258,11 +2236,10 @@ public class ColorPickerCustom : Control
     private void Popup_Opened(object? sender, EventArgs e)
     {
         if (_resyncPopupEnCours) return;
-        // Capture posée avant chargement (re-vérification
-        // 2026-12-06) : IsDropDownOpen=True en XAML pose la
-        // capture avant connexion, son échec laissait la
-        // Popup ouverte sans capture (clic extérieur
-        // inopérant, aucun LostMouseCapture à venir).
+        // Capture posée avant chargement : IsDropDownOpen=True en
+        // XAML pose la capture avant connexion, son échec laissait
+        // la Popup ouverte sans capture (clic extérieur inopérant,
+        // aucun LostMouseCapture à venir).
         if (IsDropDownOpen && Mouse.Captured == null)
             Mouse.Capture(this, CaptureMode.SubTree);
         // Échap racine : réessayer l'armement à
@@ -2274,8 +2251,8 @@ public class ColorPickerCustom : Control
         // (coalescence des CollectionChanged) : la
         // palette affichée est à jour dès l'ouverture.
         RefreshPresets();
-        // Focus différé façon native (renfort round 5) :
-        // synchrone, il échouait fenêtre inactive.
+        // Focus différé façon native : synchrone, il échouait
+        // fenêtre inactive.
         UiaHelper.FocaliserPopupDiffere(
             Dispatcher, () => _hexBox, () => _popup?.IsOpen == true);
 
@@ -2289,13 +2266,11 @@ public class ColorPickerCustom : Control
     {
         if (_resyncPopupEnCours) return;
         _suiviPopup.ArreterSuivi();
-        // Focus orphelin (audit 2026-12-05, famille VAL-25 ;
-        // drapeau PERSO-09) : le champ hex et les curseurs
-        // vivent dans la Popup ; si le focus clavier y était
-        // à la fermeture, il retombe à null et l'utilisateur
-        // ne peut plus taper sans cliquer. Le drapeau posé à
-        // la fermeture DP couvre le cas où le focus n'est pas
-        // encore orphelin à cet instant.
+        // Focus orphelin : le champ hex et les curseurs vivent dans
+        // la Popup ; si le focus clavier y était à la fermeture, il
+        // retombe à null et l'utilisateur ne peut plus taper sans
+        // cliquer. Le drapeau posé à la fermeture DP couvre le cas
+        // où le focus n'est pas encore orphelin à cet instant.
         if ((_rendreFocusALaFermeture || Keyboard.FocusedElement == null) && IsEnabled)
             FocaliserChamp();
         _rendreFocusALaFermeture = false;
@@ -2326,16 +2301,14 @@ public class ColorPickerCustom : Control
         bool connectee = _popup.Child != null
             && PresentationSource.FromVisual(_popup.Child) != null;
         if (_popup.IsOpen && connectee) return;
-        // Bascule sans battement DP (re-vérification
-        // 2026-12-06) : SetCurrentValue(IsOpen) sur la
-        // liaison TwoWay faisait basculer IsDropDownOpen
-        // faux->vrai — callback de fermeture (ColorConfirmed
-        // parasite si la couleur avait bougé, capture
-        // relâchée) puis callback d'ouverture qui
-        // réinitialisait _couleurOuverture (la restauration
-        // Échap visait ensuite la couleur du resync).
-        // Délier, basculer IsOpen, relier : IsDropDownOpen
-        // ne bouge pas, aucun événement DP parasite.
+        // Bascule sans battement DP : SetCurrentValue(IsOpen) sur la
+        // liaison TwoWay faisait basculer IsDropDownOpen faux->vrai
+        // — callback de fermeture (ColorConfirmed parasite si la
+        // couleur avait bougé, capture relâchée) puis callback
+        // d'ouverture qui réinitialisait _couleurOuverture (la
+        // restauration Échap visait ensuite la couleur du resync).
+        // Délier, basculer IsOpen, relier : IsDropDownOpen ne bouge
+        // pas, aucun événement DP parasite.
         _resyncPopupEnCours = true;
         try
         {
@@ -2423,9 +2396,9 @@ public class ColorPickerCustom : Control
         _racineEchap = null;
         _surEchapRacine = null;
     }
-    // Piège journal-seulement (itération popup #3) :
-    // dernière branche de TraiterCapturePerdue, relue
-    // par réflexion si un réarmement retombe.
+    // Piège journal-seulement : dernière branche de
+    // TraiterCapturePerdue, relue par réflexion si un réarmement
+    // retombe.
     internal static string DiagCapture = "aucune";
 
     private void DiagCaptureBranche(string branche)
@@ -2465,21 +2438,19 @@ public class ColorPickerCustom : Control
                 DiagCaptureBranche("capture null: exemption focus frere");
                 ArmerExemptionCapture(focusFrere);
             }
-            // Fenêtre active exigée (re-vérification
-            // 2026-12-06) : DirectlyOver non nul vaut aussi
-            // souris sur une boîte modale ou fenêtre
-            // inactive (Alt+Tab) — recapturer là gardait la
-            // Popup ouverte derrière la modale.
+            // Fenêtre active exigée : DirectlyOver non nul vaut aussi
+            // souris sur une boîte modale ou fenêtre inactive (Alt+Tab)
+            // — recapturer là gardait la Popup ouverte derrière la
+            // modale.
             else if (Mouse.PrimaryDevice.DirectlyOver != null
                 && PresentationSource.FromVisual(this) != null
                 && Window.GetWindow(this)?.IsActive != false)
             {
                 DiagCaptureBranche("capture null: recapture");
                 DesarmerExemptionCapture();
-                // Échec de recapture (itération popup #2) :
-                // rester ouvert sans capture laisserait le
-                // clic extérieur inopérant indéfiniment —
-                // fermeture, comme le natif sans capture.
+                // Échec de recapture : rester ouvert sans capture laisserait
+                // le clic extérieur inopérant indéfiniment — fermeture,
+                // comme le natif sans capture.
                 if (!Mouse.Capture(this, CaptureMode.SubTree))
                     SetCurrentValue(IsDropDownOpenProperty, false);
             }
@@ -2513,37 +2484,29 @@ public class ColorPickerCustom : Control
         TraiterCapturePerdue();
     }
 
-    // Capture relâchée ou volée dans le contenu du
-    // Popup (fin de drag, relâche, vol par un frère
-    // pendant le drag) : même discrimination que le
-    // contrôle, branchée sur le contenu parce que le
-    // LostMouseCapture du Thumb bulle dans l'arbre du
-    // Popup sans atteindre le contrôle (triage run
-    // 0f2d321 ; re-vérification 2026-12-06 : l'ancienne
-    // version ne traitait que la capture tombée à
-    // null — un vol hors sous-arbre pendant un drag
-    // laissait la Popup ouverte sans capture, clic
-    // extérieur inopérant).
+    // Capture relâchée ou volée dans le contenu du Popup (fin de
+    // drag, relâche, vol par un frère pendant le drag) : même
+    // discrimination que le contrôle, branchée sur le contenu
+    // parce que le LostMouseCapture du Thumb bulle dans l'arbre
+    // du Popup sans atteindre le contrôle.
     private void PopupChild_LostMouseCapture(object sender, MouseEventArgs e)
         => TraiterCapturePerdue();
 
-    // Focus revenu dans notre propre contenu pendant
-    // une exemption capture (itération popup #2) :
-    // la restauration de focus scope à la fermeture
-    // du frère peut atterrir dans notre Popup — ce
-    // GotKeyboardFocus bulle à notre PopupRoot, pas
-    // à la fenêtre hôte ; il relance la
-    // discrimination (recapture sur l'état courant).
+    // Focus revenu dans notre propre contenu pendant une
+    // exemption capture : la restauration de focus scope à la
+    // fermeture du frère peut atterrir dans notre Popup — ce
+    // GotKeyboardFocus bulle à notre PopupRoot, pas à la fenêtre
+    // hôte ; il relance la discrimination (recapture sur l'état
+    // courant).
     private void PopupChild_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (_captureExemptee) TraiterCapturePerdue();
     }
-    // Rebranchement du crochet capture sur le contenu
-    // courant (re-vérification 2026-12-06) : le crochet
-    // n'était branché qu'à OnApplyTemplate — un
+    // Rebranchement du crochet capture sur le contenu courant :
+    // le crochet n'était branché qu'à OnApplyTemplate — un
     // remplacement runtime de Popup.Child (template
-    // consommateur) laissait la relâche de drag sans
-    // recapture, Popup coincée ouverte.
+    // consommateur) laissait la relâche de drag sans recapture,
+    // Popup coincée ouverte.
     private UIElement? _contenuPopupCrochet;
 
     private void RecrocheterContenuPopup()
@@ -2602,17 +2565,14 @@ public class ColorPickerCustom : Control
         _racineCapture = FenetreHote(this) as UIElement
             ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
         _surCaptureChangee = (_, _) => TraiterCapturePerdue();
-        // Signal focus de réarmement (itération popup
-        // #2, HORM-19 journal 78) : la fermeture du
-        // frère se termine par une retombée de focus
-        // (champ du frère, fenêtre principale, null)
-        // qui n'est ni un événement de capture ni le
-        // Closed déjà consommé — sans ce signal, la
-        // réévaluation unique se consommait avant la
-        // retombée et la capture restait à null,
-        // popup ouverte. Chaque transition de focus
-        // du contenu principal relance la
-        // discrimination sur l'état courant.
+        // Signal focus de réarmement : la fermeture du frère se
+        // termine par une retombée de focus (champ du frère, fenêtre
+        // principale, null) qui n'est ni un événement de capture ni
+        // le Closed déjà consommé — sans ce signal, la réévaluation
+        // unique se consommait avant la retombée et la capture
+        // restait à null, popup ouverte. Chaque transition de focus
+        // du contenu principal relance la discrimination sur l'état
+        // courant.
         _surFocusCapture = (_, _) => TraiterCapturePerdue();
         if (_racineCapture != null)
         {
@@ -2697,15 +2657,12 @@ public class ColorPickerCustom : Control
                 Popup? frere = TrouverPopup(noeud);
                 if (frere == null) return true;
                 if (ReferenceEquals(frere, _popup)) return false;
-                // Exemption entre fenêtres (HORM-02) : la
-                // capture souris est globale au thread —
-                // exiger la même fenêtre fermait le premier
-                // popup dès qu'un frère d'une autre fenêtre
-                // capturait. Épisode vivant exigé
-                // (itération popup #2) : le contenu d'un
-                // frère déjà fermé par son DP n'exempte
-                // plus — le réarmement tranche alors sur
-                // l'état courant.
+                // Exemption entre fenêtres (HORM-02) : la capture souris est
+                // globale au thread — exiger la même fenêtre fermait le
+                // premier popup dès qu'un frère d'une autre fenêtre
+                // capturait. Épisode vivant exigé : le contenu d'un frère
+                // déjà fermé par son DP n'exempte plus — le réarmement
+                // tranche alors sur l'état courant.
                 return PopupFocusHelper.EpisodeFrereVivant(frere, this);
             }
         }
@@ -2725,12 +2682,11 @@ public class ColorPickerCustom : Control
     private Popup? PopupFrereDuProprietaire(DependencyObject noeud)
     {
         DependencyObject? courant = noeud;
-        // Remontée jusqu'à la racine (re-vérification
-        // 2026-12-06) : la borne 32 classait une capture
-        // frère en « extérieur » dans un template
-        // consommateur profond (fermeture pendant une
-        // ouverture simultanée). Arbre acyclique : borne
-        // de sécurité large seulement.
+        // Remontée jusqu'à la racine : la borne 32 classait une
+        // capture frère en « extérieur » dans un template
+        // consommateur profond (fermeture pendant une ouverture
+        // simultanée). Arbre acyclique : borne de sécurité large
+        // seulement.
         for (int i = 0; i < 10000 && courant != null; i++)
         {
             if (courant is Window) return null;
@@ -2883,20 +2839,21 @@ public class ColorPickerCustom : Control
         return false;
     }
 
-    // Échap dans la Popup (nouveau v56) : annulation complète.
-    // Les curseurs appliquent en direct (ColorChanged en continu),
-    // donc annuler veut dire restaurer la couleur et l'état vide
-    // d'ouverture — ColorChanged se déclenche pour la restauration
-    // (la valeur finale redevient celle d'ouverture) — puis fermer
-    // sans ColorConfirmed. Avant la v56, Échap ne fermait que la
-    // Popup et gardait les mouvements de curseurs : c'est le seul
-    // changement de comportement, et il rend Échap cohérent avec
-    // « pas de choix ». Le clic extérieur, lui, confirme toujours
-    // les changements faits (modèle en direct inchangé).
-    // Annulation du choix en cours (interne, 2026-12-04) : le
-    // RichTextBox s'en sert pour son Échap quand le focus est
-    // hors de la palette — même effet que l'Échap du picker
-    // (restaure la couleur d'ouverture, ferme sans confirmer).
+    // Échap dans la Popup : annulation complète. Les curseurs
+    // appliquent en direct (ColorChanged en continu), donc
+    // annuler veut dire restaurer la couleur et l'état vide
+    // d'ouverture — ColorChanged se déclenche pour la
+    // restauration (la valeur finale redevient celle
+    // d'ouverture) — puis fermer sans ColorConfirmed. Avant la
+    // v56, Échap ne fermait que la Popup et gardait les
+    // mouvements de curseurs : c'est le seul changement de
+    // comportement, et il rend Échap cohérent avec « pas de
+    // choix ». Le clic extérieur, lui, confirme toujours les
+    // changements faits (modèle en direct inchangé). Annulation
+    // du choix en cours (interne, 2026-12-04) : le RichTextBox
+    // s'en sert pour son Échap quand le focus est hors de la
+    // palette — même effet que l'Échap du picker (restaure la
+    // couleur d'ouverture, ferme sans confirmer).
     internal void AnnulerChoix() => AnnulerEtFermer();
 
     private void AnnulerEtFermer()
@@ -3057,25 +3014,21 @@ public class ColorPickerCustom : Control
         // thème du parent) et les ressources du template lui-même.
         // Le repli code ne sert que si la ressource est réellement
         // absente partout (style consommateur sans le dictionnaire).
-        // Garde (balayage démarrage 2026-12-06) : TryFindResource
-        // peut lever si une ressource différée consommatrice lève
-        // à sa réalisation — le repli code ci-dessous doit
-        // gagner, jamais une exception pendant OnApplyTemplate.
-        // Sondes Contains sans trace d'abord (TPL-10,
-        // famille TagBox/ScrollViewer) : TryFindResource en
-        // premier traçait un Warning 9 à chaque instance —
-        // la clé string du dictionnaire de thème lui est
-        // invisible (SystemResources ne sert que les clés
-        // Type/ResourceKey, cause prouvée TPL-13). Ordre :
-        // marche Contains (contrôle, puis grille des
-        // pastilles dans le template), ressources du
-        // template, style de thème par clé Type, et
-        // TryFindResource gardé en dernier recours pour les
-        // portées exotiques — il ne trace alors qu'en vrai
-        // échec (repli code). Garde (balayage démarrage
-        // 2026-12-06) : une ressource différée consommatrice
-        // qui lève à sa réalisation ne doit jamais planter
-        // OnApplyTemplate.
+        // Garde : TryFindResource peut lever si une ressource
+        // différée consommatrice lève à sa réalisation — le repli
+        // code ci-dessous doit gagner, jamais une exception pendant
+        // OnApplyTemplate. Sondes Contains sans trace d'abord
+        // (TPL-10, famille TagBox/ScrollViewer) : TryFindResource en
+        // premier traçait un Warning 9 à chaque instance — la clé
+        // string du dictionnaire de thème lui est invisible
+        // (SystemResources ne sert que les clés Type/ResourceKey,
+        // cause prouvée TPL-13). Ordre : marche Contains (contrôle,
+        // puis grille des pastilles dans le template), ressources du
+        // template, style de thème par clé Type, et TryFindResource
+        // gardé en dernier recours pour les portées exotiques — il
+        // ne trace alors qu'en vrai échec (repli code). Garde : une
+        // ressource différée consommatrice qui lève à sa réalisation
+        // ne doit jamais planter OnApplyTemplate.
         object? trouvee = RessourceTraceHelper.ChercherSansTrace(this, "ColorPickerPresetButtonTemplate")
             ?? (_presetGrid != null
                 ? RessourceTraceHelper.ChercherSansTrace(_presetGrid, "ColorPickerPresetButtonTemplate")
@@ -3151,14 +3104,14 @@ public class ColorPickerCustom : Control
     }
 
     /// <summary>
-    /// Repli code du template d'une pastille (v59, lot 5B) :
+    /// Repli code du template d'une pastille :
     /// même rendu que la ressource XAML
     /// ColorPickerPresetButtonTemplate, construit seulement si
     /// la ressource est introuvable (voir PresetButtonTemplate).
     /// Une bordure dont le fond est la couleur (Background du
     /// Button), bordure grise, coins à 4 px ; au survol, la
     /// bordure devient noire. Coins et bordure de survol
-    /// pilotés par les propriétés (nouveau v53, P28) : passés
+    /// pilotés par les propriétés : passés
     /// en paramètres et figés à la reconstruction (pas de
     /// binding — le TemplatedParent est le Button de la
     /// pastille, qui n'a pas ces propriétés ; la ressource
@@ -3225,7 +3178,7 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -3248,7 +3201,7 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -3332,18 +3285,16 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // Enfants réels quand la palette est ouverte (audit
-        // 2026-12-05) : curseurs R/V/B (leurs peers portent
-        // RangeValue), champ hex, boutons Copier/Effacer et
-        // pastilles (boutons nommés par leur hex, motif
-        // Invoke). Sans eux, un lecteur d'écran ne pouvait
-        // ni régler un canal ni choisir une pastille, et le
-        // focus clavier atterrissait sur des peers orphelins.
+        // Enfants réels quand la palette est ouverte : curseurs
+        // R/V/B (leurs peers portent RangeValue), champ hex, boutons
+        // Copier/Effacer et pastilles (boutons nommés par leur hex,
+        // motif Invoke). Sans eux, un lecteur d'écran ne pouvait ni
+        // régler un canal ni choisir une pastille, et le focus
+        // clavier atterrissait sur des peers orphelins.
         var enfants = new List<AutomationPeer>();
-        // Bouton du champ toujours (audit UIA 2026-12-05,
-        // équipe D) : c'est l'arrêt Tab et l'action
-        // d'ouverture — fermé, il doit rester atteignable
-        // (Invoke) au lecteur d'écran.
+        // Bouton du champ toujours : c'est l'arrêt Tab et l'action
+        // d'ouverture — fermé, il doit rester atteignable (Invoke)
+        // au lecteur d'écran.
         AjouterEnfant(enfants, Controle.PartieBoutonUIA);
         if (!Controle.IsDropDownOpen) return enfants;
         AjouterEnfant(enfants, Controle.PartieCurseurRUIA);
@@ -3358,9 +3309,8 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
         return UiaHelper.SansPastillesBadge(enfants);
     }
 
-    // Ajout gardé (balayage anomalies latentes
-    // 2026-12-05) : voir UiaHelper.AjouterEnfantGarde —
-    // une partie de template consommateur dont
+    // Ajout gardé : voir UiaHelper.AjouterEnfantGarde — une
+    // partie de template consommateur dont
     // OnCreateAutomationPeer lève ne doit pas casser
     // GetChildrenCore pendant UpdateSubtree.
     private static void AjouterEnfant(List<AutomationPeer> enfants, UIElement? element)
@@ -3410,9 +3360,8 @@ public class ColorPickerCustomAutomationPeer : FrameworkElementAutomationPeer, I
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        // ArgumentNullException (audit 2026-12-05) : null
-        // suivait le chemin « vide » et effaçait la couleur
-        // en silence quand AllowEmpty est vrai.
+        // ArgumentNullException : null suivait le chemin « vide » et
+        // effaçait la couleur en silence quand AllowEmpty est vrai.
         ArgumentNullException.ThrowIfNull(value);
         if (string.IsNullOrWhiteSpace(value))
         {

@@ -27,7 +27,7 @@ using WPF = System.Windows;
 namespace CustomObjectWPF.Model;
 
 /// <summary>
-/// Suivi de cible partagé des popups (nouveau v59, Lot 2A) :
+/// Suivi de cible partagé des popups :
 /// l'extraction du mécanisme SuivreCible + garde VIE-02 +
 /// fermeture au déchargement, recopié dans sept contrôles
 /// (AutoComplete, ColorPicker, ComboBox, SearchBox, TimePicker,
@@ -35,7 +35,7 @@ namespace CustomObjectWPF.Model;
 /// page défile (c'est une fenêtre à part) : tant qu'il est
 /// ouvert, LayoutUpdated surveille la position écran du contrôle
 /// et force le repositionnement (décalage +1/-1 px, sans
-/// clignotement). Garde VIE-02 (v58) : sans PresentationSource
+/// clignotement). Garde VIE-02 : sans PresentationSource
 /// (contrôle déconnecté de l'arbre, retrait du parent en cours),
 /// PointToScreen lèverait — on ne démarre pas le suivi et on
 /// laisse passer le LayoutUpdated ; au Unloaded, on désabonne et
@@ -71,28 +71,26 @@ internal sealed class PopupFollowHelper
     private readonly Func<bool>? _suiviAutorise;
     private readonly bool _suivrePosition;
     private Point _dernierePosition;
-    // Taille du propriétaire capturée avec la position (audit
-    // v59, équipe A) : un changement de taille à position
-    // constante (hauteur du champ qui grandit pendant que la
-    // liste est ouverte) doit aussi repositionner le Popup —
-    // avant, seul le coin haut-gauche était surveillé et le
-    // Popup restait à l'ancienne hauteur, par-dessus le champ
-    // grandi.
+    // Taille du propriétaire capturée avec la position : un
+    // changement de taille à position constante (hauteur du
+    // champ qui grandit pendant que la liste est ouverte) doit
+    // aussi repositionner le Popup — avant, seul le coin
+    // haut-gauche était surveillé et le Popup restait à
+    // l'ancienne hauteur, par-dessus le champ grandi.
     private Size _derniereTaille;
-    // Écart écran entre le contenu du Popup et le
-    // propriétaire, capturé à l'ouverture EN DIP (équipe 3,
-    // 2026-12-06) : la position attendue du Popup = position
-    // du propriétaire + cet écart converti à l'échelle
-    // courante. Capturé en pixels physiques, l'écart devenait
-    // faux après un déplacement de fenêtre vers un écran à
-    // DPI différent (popup ouverte) : la correction ramenait
-    // le popup à l'ancien écart physique, décalé de la
-    // différence d'échelle (ex. écart 34 px à 100 % relu
-    // comme 34 px à 200 % au lieu de 68). La correction
-    // itérative (SuivreCible) ramène l'écart réel à l'écart
-    // capturé, quel que soit le comportement de
-    // repositionnement du Popup (le simple décalage +1/-1 ne
-    // déplaçait que partiellement, L2A-05 : +30/+20 pour +60/+40).
+    // Écart écran entre le contenu du Popup et le propriétaire,
+    // capturé à l'ouverture EN DIP : la position attendue du
+    // Popup = position du propriétaire + cet écart converti à
+    // l'échelle courante. Capturé en pixels physiques, l'écart
+    // devenait faux après un déplacement de fenêtre vers un
+    // écran à DPI différent (popup ouverte) : la correction
+    // ramenait le popup à l'ancien écart physique, décalé de la
+    // différence d'échelle (ex. écart 34 px à 100 % relu comme
+    // 34 px à 200 % au lieu de 68). La correction itérative
+    // (SuivreCible) ramène l'écart réel à l'écart capturé, quel
+    // que soit le comportement de repositionnement du Popup (le
+    // simple décalage +1/-1 ne déplaçait que partiellement,
+    // L2A-05 : +30/+20 pour +60/+40).
     private Vector _ecartPopup;
     private bool _ecartCapture;
     // Anti-dérive (gel L5F-04, angle popup) : dernière
@@ -118,13 +116,12 @@ internal sealed class PopupFollowHelper
     // déplacement/redimensionnement).
     private int _chaineRestante;
     private bool _correctionEnAttente;
-    // Échéance de la chaîne (DPI-01, journal 61) : les
-    // attentes de complétion native ne consomment plus le
-    // budget d'écritures — elles revérifient par minuteur
-    // (30 ms) jusqu'à l'échéance, réarmée par tout progrès
-    // mesuré. Avant, 12 itérations Background se
-    // consommaient en ~10 ms pendant que le Popup n'avait
-    // pas encore bougé, et le résidu restait figé.
+    // Échéance de la chaîne : les attentes de complétion native
+    // ne consomment plus le budget d'écritures — elles
+    // revérifient par minuteur (30 ms) jusqu'à l'échéance,
+    // réarmée par tout progrès mesuré. Avant, 12 itérations
+    // Background se consommaient en ~10 ms pendant que le Popup
+    // n'avait pas encore bougé, et le résidu restait figé.
     private long _chaineEcheanceMs;
     private double _derniereErreurNorme = double.NaN;
     private System.Windows.Threading.DispatcherTimer? _minuteurAttente;
@@ -143,19 +140,17 @@ internal sealed class PopupFollowHelper
     // réouverture. Un défilement réel dévie vite de plus de
     // 4 px et ne gèle jamais.
     private int _actionsFenetre;
-    // Attentes de complétion native sans mouvement du
-    // réel (DPI-01, journal 67) : au-delà de 3, la
-    // complétion ne viendra pas d'elle-même dans la
-    // fenêtre — escalade bornée (réécriture de
-    // l'erreur, fenêtre d'actions réarmée) au lieu
-    // d'attendre l'échéance avec un résidu figé.
+    // Attentes de complétion native sans mouvement du réel :
+    // au-delà de 3, la complétion ne viendra pas d'elle-même
+    // dans la fenêtre — escalade bornée (réécriture de l'erreur,
+    // fenêtre d'actions réarmée) au lieu d'attendre l'échéance
+    // avec un résidu figé.
     private int _attentesSansMouvement;
-    // Garde de réentrance (DPI-01, journal 67) :
-    // CorrigerPosition force des UpdateLayout, qui
-    // peuvent re-déclencher LayoutUpdated ->
-    // SuivreCible -> CorrigerPosition. L'appel imbriqué
-    // rend la main en attente native (le minuteur
-    // revérifiera) au lieu de s'empiler.
+    // Garde de réentrance : CorrigerPosition force des
+    // UpdateLayout, qui peuvent re-déclencher LayoutUpdated ->
+    // SuivreCible -> CorrigerPosition. L'appel imbriqué rend la
+    // main en attente native (le minuteur revérifiera) au lieu
+    // de s'empiler.
     private bool _correctionEnCours;
     // Diagnostic journal-seulement (DPI-01) : dernier
     // état de la chaîne, lu par le scénario.
@@ -333,10 +328,10 @@ internal sealed class PopupFollowHelper
         return true;
     }
 
-    // Écart physique -> DIP à l'échelle de la source du
-    // popup (équipe 3) : même extraction d'échelle gardée
-    // que CorrigerPosition (CompositionTarget peut être
-    // null sur une source en déconnexion : repli 1).
+    // Écart physique -> DIP à l'échelle de la source du popup :
+    // même extraction d'échelle gardée que CorrigerPosition
+    // (CompositionTarget peut être null sur une source en
+    // déconnexion : repli 1).
     private static Vector EcartEnDip(Vector ecartPx, PresentationSource source)
     {
         Matrix versAppareil = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
@@ -371,15 +366,13 @@ internal sealed class PopupFollowHelper
     private bool CorrigerPositionInterne(Popup popup, Point positionProprietaire, out bool attenteNative)
     {
         attenteNative = false;
-        // Stabilisation des layouts avant mesure (DPI-01,
-        // journal 67) : le reel lu par PointToScreen et
-        // les bornes de placement natives peuvent dater
-        // d'une passe de layout intermédiaire (le popup
-        // appliquait 107 des 150 px, puis le réel restait
-        // figé à 43 px pendant que les offsets
-        // décroissaient). Forcer les layouts propriétaire
-        // + popup + contenu avant de lire attendu/réel :
-        // la correction vise des bornes stabilisées.
+        // Stabilisation des layouts avant mesure : le reel lu par
+        // PointToScreen et les bornes de placement natives peuvent
+        // dater d'une passe de layout intermédiaire (le popup
+        // appliquait 107 des 150 px, puis le réel restait figé à 43
+        // px pendant que les offsets décroissaient). Forcer les
+        // layouts propriétaire + popup + contenu avant de lire
+        // attendu/réel : la correction vise des bornes stabilisées.
         try
         {
             _owner.UpdateLayout();
@@ -390,20 +383,19 @@ internal sealed class PopupFollowHelper
         if (_ecartCapture && popup.Child is FrameworkElement contenu
             && PresentationSource.FromVisual(contenu) is PresentationSource source)
         {
-            // Attendu recalculé à l'échelle courante (équipe
-            // 3) : après un changement de DPI, l'écart DIP
-            // capturé donne le bon attendu physique, là où
-            // l'ancien écart physique décalait le popup.
+            // Attendu recalculé à l'échelle courante : après un
+            // changement de DPI, l'écart DIP capturé donne le bon
+            // attendu physique, là où l'ancien écart physique décalait
+            // le popup.
             Matrix versAppareilAttendu = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
             Point attendu = new Point(
                 BornesSecurite.AttenduPopupPx(positionProprietaire.X, _ecartPopup.X, versAppareilAttendu.M11),
                 BornesSecurite.AttenduPopupPx(positionProprietaire.Y, _ecartPopup.Y, versAppareilAttendu.M22));
             Point reel = contenu.PointToScreen(new Point(0, 0));
             Vector erreur = attendu - reel;
-            // Gardes finies (audit v59, équipe A) : une erreur
-            // NaN (transform d'ancêtre hostile) empoisonnait
-            // HorizontalOffset/VerticalOffset en NaN pour
-            // toujours (chaque correction ajoutait du NaN, le
+            // Gardes finies : une erreur NaN (transform d'ancêtre
+            // hostile) empoisonnait HorizontalOffset/VerticalOffset en
+            // NaN pour toujours (chaque correction ajoutait du NaN, le
             // Popup ne se repositionnait plus jamais).
             if (!double.IsFinite(erreur.X) || !double.IsFinite(erreur.Y)) return true;
             if (BornesSecurite.ConvergencePopup(erreur.X, erreur.Y))
@@ -415,15 +407,13 @@ internal sealed class PopupFollowHelper
                     $"convergence erreur=({erreur.X:0.##},{erreur.Y:0.##}) offset=({popup.HorizontalOffset:0.##},{popup.VerticalOffset:0.##})";
                 return true;
             }
-            // Progrès mesuré (DPI-01, journal 61) : le réel a
-            // bougé et l'erreur a reculé de plus de 2 px —
-            // la complétion native avance par pas ; la garde
-            // anti-boucle (6 actions/2 s) gelait cette
-            // convergence légitime et la chaîne mourait avec
-            // un résidu de 43 px. Un progrès réarme la fenêtre
-            // d'actions et l'échéance ; l'oscillation d'1 px
-            // du gel L5F-04 ne produit aucun progrès > 2 px
-            // et reste gelée comme avant.
+            // Progrès mesuré : le réel a bougé et l'erreur a reculé de
+            // plus de 2 px — la complétion native avance par pas ; la
+            // garde anti-boucle (6 actions/2 s) gelait cette convergence
+            // légitime et la chaîne mourait avec un résidu de 43 px. Un
+            // progrès réarme la fenêtre d'actions et l'échéance ;
+            // l'oscillation d'1 px du gel L5F-04 ne produit aucun
+            // progrès > 2 px et reste gelée comme avant.
             double normeErreur = Math.Max(Math.Abs(erreur.X), Math.Abs(erreur.Y));
             if (_correctionPosee && reel != _dernierReel
                 && double.IsFinite(_derniereErreurNorme)
@@ -510,11 +500,10 @@ internal sealed class PopupFollowHelper
                     return false;
                 }
             }
-            // CompositionTarget peut être null sur une source en
-            // cours de déconnexion (fenêtre qui se ferme pendant
-            // un LayoutUpdated) : repli échelle 1 plutôt qu'une
-            // NullReferenceException dans le handler (audit
-            // profond 2026-12-05).
+            // CompositionTarget peut être null sur une source en cours
+            // de déconnexion (fenêtre qui se ferme pendant un
+            // LayoutUpdated) : repli échelle 1 plutôt qu'une
+            // NullReferenceException dans le handler.
             Matrix versAppareil = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
             double echelleX = versAppareil.M11;
             double echelleY = versAppareil.M22;
@@ -600,17 +589,15 @@ internal sealed class PopupFollowHelper
     private void SurAttenteNative(object? sender, EventArgs e)
     {
         _minuteurAttente?.Stop();
-        // DPI-01 (journal 63) : la complétion native du
-        // repositionnement exige un passage de layout du
-        // PopupRoot ; les pompes Background du scénario ne
-        // le déclenchaient pas toujours (convergence
-        // prouvée au journal 62, gelée à 43 px au journal
-        // 63, même code — complétion native livrée ou non
-        // selon le runner). Forcer le layout du contenu
-        // du popup avant de relire le réel : le
-        // repositionnement en attente se complète
-        // synchronement, la revérification converge ou
-        // progresse au lieu d'attendre l'échéance.
+        // DPI-01 : la complétion native du repositionnement exige un
+        // passage de layout du PopupRoot ; les pompes Background du
+        // scénario ne le déclenchaient pas toujours (convergence
+        // prouvée au journal 62, gelée à 43 px au journal 63, même
+        // code — complétion native livrée ou non selon le runner).
+        // Forcer le layout du contenu du popup avant de relire le
+        // réel : le repositionnement en attente se complète
+        // synchronement, la revérification converge ou progresse au
+        // lieu d'attendre l'échéance.
         try
         {
             Popup? popup = _getPopup?.Invoke();
@@ -629,9 +616,9 @@ internal sealed class PopupFollowHelper
         }
         Popup? popup = _getPopup?.Invoke();
         if (popup == null || !popup.IsOpen) return;
-        // Garde VIE-02 (v58) : déconnecté de l'arbre (retrait du
-        // parent en cours), PointToScreen lèverait — on laisse
-        // passer ce LayoutUpdated, la fermeture au Unloaded suit.
+        // Garde VIE-02 : déconnecté de l'arbre (retrait du parent en
+        // cours), PointToScreen lèverait — on laisse passer ce
+        // LayoutUpdated, la fermeture au Unloaded suit.
         if (PresentationSource.FromVisual(_owner) == null) return;
 
         Point position = _owner.PointToScreen(new Point(0, 0));
@@ -648,14 +635,12 @@ internal sealed class PopupFollowHelper
             _derniereErreurNorme = double.NaN;
             if (tailleChangee)
             {
-                // Taille changée (audit v59, équipe A) : l'écart
-                // capturé à l'ouverture ne vaut plus (un Popup
-                // Bottom suit le bas du champ, pas son haut).
-                // Le décalage +1/-1 force le Popup à recalculer
-                // son placement depuis les bornes actuelles du
-                // propriétaire ; l'écart est recapturé au cycle
-                // suivant (BeginInvoke ci-dessous), une fois le
-                // repositionnement appliqué.
+                // Taille changée : l'écart capturé à l'ouverture ne vaut
+                // plus (un Popup Bottom suit le bas du champ, pas son haut).
+                // Le décalage +1/-1 force le Popup à recalculer son
+                // placement depuis les bornes actuelles du propriétaire ;
+                // l'écart est recapturé au cycle suivant (BeginInvoke
+                // ci-dessous), une fois le repositionnement appliqué.
                 if (!ActionAutorisee(position, taille)) return;
                 double decalage = popup.HorizontalOffset;
                 popup.HorizontalOffset = decalage + 1;
@@ -721,8 +706,8 @@ internal sealed class PopupFollowHelper
     }
 }
 /// <summary>
-/// Ancrage de popup partagé (nouveau v59, Lot 2A) : la
-/// généralisation de CiblePopup du RichTextBox (v57/v58). Le
+/// Ancrage de popup partagé : la
+/// généralisation de CiblePopup du RichTextBox. Le
 /// bouton préféré n'est utilisable comme PlacementTarget que
 /// s'il vit encore dans son conteneur visible : un bouton
 /// relégué dans le menu hamburger (popup de débordement fermée)
@@ -756,58 +741,49 @@ internal sealed class PopupFollowHelper
 // déplacement de focus).
 internal static class PopupFocusHelper
 {
-    // Piège journal-seulement (itération popup #3,
-    // HORM-09 journal 82) : dernière branche prise par
-    // une surveillance de réarmement (focus courant,
-    // frère surveillé, épisode vivant, capture). Relu
-    // par réflexion si le filet réarmement retombe ;
-    // aucun effet de bord sur le comportement.
+    // Piège journal-seulement : dernière branche prise par une
+    // surveillance de réarmement (focus courant, frère
+    // surveillé, épisode vivant, capture). Relu par réflexion si
+    // le filet réarmement retombe ; aucun effet de bord sur le
+    // comportement.
     internal static string DiagSurveillance = "aucune";
 
     internal static bool FocusDansPopupFrere(DependencyObject nouveau, DependencyObject soi)
     {
         // Un focus sur un ContentElement (Hyperlink d'un
-        // FlowDocument hébergé dans un Popup frère) n'est pas
-        // un Visual : remonter au Visual hôte plutôt que
-        // refuser l'exemption (re-vérification 2026-12-06).
+        // FlowDocument hébergé dans un Popup frère) n'est pas un
+        // Visual : remonter au Visual hôte plutôt que refuser
+        // l'exemption.
         Visual? visuel = VersVisuel(nouveau);
         if (visuel == null) return false;
         Visual? racine = PresentationSource.FromVisual(visuel)?.RootVisual;
         if (racine == null || racine.GetType().Name != "PopupRoot") return false;
         Popup? frere = TrouverPopup(nouveau);
         if (frere == null) return true;
-        // Épisode frère vivant (itération popup #2,
-        // HORM-19 journal 78) : le contenu d'un Popup
-        // frère dont le propriétaire a déjà posé
-        // IsDropDownOpen=false garde son PopupRoot
-        // jusqu'à la destruction du HWND — attribuer
-        // encore le focus à cet épisode terminé
-        // exemptait à tort : la réévaluation de
-        // réarmement se consommait sur cette
-        // attribution périmée, puis le focus retombait
-        // sur la fenêtre principale sans aucun signal
-        // de capture, et le premier popup restait
-        // ouvert sans capture. Le propriétaire tranche :
-        // épisode fermé = focus en contenu principal.
+        // Épisode frère vivant : le contenu d'un Popup frère dont le
+        // propriétaire a déjà posé IsDropDownOpen=false garde son
+        // PopupRoot jusqu'à la destruction du HWND — attribuer
+        // encore le focus à cet épisode terminé exemptait à tort :
+        // la réévaluation de réarmement se consommait sur cette
+        // attribution périmée, puis le focus retombait sur la
+        // fenêtre principale sans aucun signal de capture, et le
+        // premier popup restait ouvert sans capture. Le propriétaire
+        // tranche : épisode fermé = focus en contenu principal.
         if (!EpisodeFrereVivant(frere, soi)) return false;
-        // Fenêtre hôte par remontée PlacementTarget
-        // (re-vérification 2026-12-06) : Window.GetWindow
-        // remonte l'arbre visuel et s'arrête à PopupRoot —
-        // un Popup imbriqué (liste police dans le
+        // Fenêtre hôte par remontée PlacementTarget :
+        // Window.GetWindow remonte l'arbre visuel et s'arrête à
+        // PopupRoot — un Popup imbriqué (liste police dans le
         // débordement hamburger du RichTextBox), un contrôle
-        // lui-même hébergé dans un Popup, ou un Popup
-        // consommateur posé par PlacementTarget seul
-        // rendaient une fenêtre nulle et perdaient
-        // l'exemption, alors qu'un Popup non attribuable la
-        // gardait. Fenêtre introuvable des deux côtés =
-        // exemption gardée, comme le non-attribuable.
-        // Exemption entre fenêtres (HORM-02) : un focus
-        // accueilli par le Popup ouvert d'une autre
-        // fenêtre ne ferme pas notre liste — le
-        // réarmement surveille la fermeture du frère et
-        // tranche alors sur le focus courant. Exiger la
-        // même fenêtre fermait les listes dès qu'une
-        // autre fenêtre ouvrait son popup.
+        // lui-même hébergé dans un Popup, ou un Popup consommateur
+        // posé par PlacementTarget seul rendaient une fenêtre nulle
+        // et perdaient l'exemption, alors qu'un Popup non
+        // attribuable la gardait. Fenêtre introuvable des deux côtés
+        // = exemption gardée, comme le non-attribuable. Exemption
+        // entre fenêtres (HORM-02) : un focus accueilli par le Popup
+        // ouvert d'une autre fenêtre ne ferme pas notre liste — le
+        // réarmement surveille la fermeture du frère et tranche
+        // alors sur le focus courant. Exiger la même fenêtre fermait
+        // les listes dès qu'une autre fenêtre ouvrait son popup.
         return true;
     }
 
@@ -853,43 +829,34 @@ internal static class PopupFocusHelper
         internal void Attribuer(DependencyObject? focus) => AttribuerAction?.Invoke(focus);
     }
 
-    // Réarmement après exemption (re-vérification
-    // 2026-12-06 ; itération popup #2, HORM-09
-    // journal 78) : l'exemption ne fait que ne pas
-    // fermer au départ du focus. Quand le Popup frère
-    // se ferme ensuite et rend le focus au contenu
-    // principal (Échap, choix Entrée, fermeture
-    // programmatique ou UIA), aucun
-    // OnLostKeyboardFocus ne repart chez nous : la
-    // liste restait ouverte indéfiniment, focus dans
-    // le contenu principal. On surveille donc la
-    // suite : GotKeyboardFocus à la fenêtre hôte (le
-    // focus revenu au contenu principal y bulle ; le
-    // focus dans un Popup bulle à son PopupRoot, pas
-    // à la fenêtre), LostKeyboardFocus à la fenêtre
-    // hôte (le départ du contenu principal vers un
-    // Popup frère y bulle avec le nouveau focus :
-    // l'attribution du frère suit le focus, et une
-    // chute de focus à null y déclenche la
-    // réévaluation différée), et Closed du Popup
-    // frère attribué (réévaluation différée
-    // Background, couvre le contrôle hébergé dans un
-    // Popup). Focus revenu chez nous ou liste fermée
-    // = désarmement ; focus dans un autre Popup frère
-    // vivant = on reste armé et l'attribution suit ;
-    // focus dans le contenu principal ou focus null
-    // = fermeture.
+    // Réarmement après exemption : l'exemption ne fait que ne
+    // pas fermer au départ du focus. Quand le Popup frère se
+    // ferme ensuite et rend le focus au contenu principal
+    // (Échap, choix Entrée, fermeture programmatique ou UIA),
+    // aucun OnLostKeyboardFocus ne repart chez nous : la liste
+    // restait ouverte indéfiniment, focus dans le contenu
+    // principal. On surveille donc la suite : GotKeyboardFocus à
+    // la fenêtre hôte (le focus revenu au contenu principal y
+    // bulle ; le focus dans un Popup bulle à son PopupRoot, pas
+    // à la fenêtre), LostKeyboardFocus à la fenêtre hôte (le
+    // départ du contenu principal vers un Popup frère y bulle
+    // avec le nouveau focus : l'attribution du frère suit le
+    // focus, et une chute de focus à null y déclenche la
+    // réévaluation différée), et Closed du Popup frère attribué
+    // (réévaluation différée Background, couvre le contrôle
+    // hébergé dans un Popup). Focus revenu chez nous ou liste
+    // fermée = désarmement ; focus dans un autre Popup frère
+    // vivant = on reste armé et l'attribution suit ; focus dans
+    // le contenu principal ou focus null = fermeture.
     //
-    // Armement à l'ouverture (HORM-09 journal 78) :
-    // une liste ouverte par code sans que le champ
-    // ait jamais eu le focus (SearchBox de la phase
-    // simultanée) ne reçoit aucun
-    // OnLostKeyboardFocus — armer seulement à
-    // l'exemption laissait la surveillance inexistante
-    // et le filet réarmement (frères fermés par code
-    // + focus au contenu principal) sans signal. Le
-    // contrôle arme donc dès l'ouverture et désarme à
-    // la fermeture ; l'exemption réattribue.
+    // Armement à l'ouverture : une liste ouverte par code sans
+    // que le champ ait jamais eu le focus (SearchBox de la phase
+    // simultanée) ne reçoit aucun OnLostKeyboardFocus — armer
+    // seulement à l'exemption laissait la surveillance
+    // inexistante et le filet réarmement (frères fermés par code
+    // + focus au contenu principal) sans signal. Le contrôle
+    // arme donc dès l'ouverture et désarme à la fermeture ;
+    // l'exemption réattribue.
     internal static SurveillanceExemption RearmerApresExemption(
         FrameworkElement soi,
         DependencyObject? nouveau,
@@ -906,9 +873,8 @@ internal static class PopupFocusHelper
         KeyboardFocusChangedEventHandler? surPerteFocus = null;
         EventHandler? surFermeture = null;
 
-        // Piège journal-seulement (itération popup #3) :
-        // nomme la branche prise, le focus courant, le
-        // frère surveillé et son épisode, la capture.
+        // Piège journal-seulement : nomme la branche prise, le focus
+        // courant, le frère surveillé et son épisode, la capture.
         void Diag(string branche)
         {
             DiagSurveillance =

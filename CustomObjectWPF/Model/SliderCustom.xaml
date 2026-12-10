@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- SliderCustom — template par défaut (v59, pilote templates XAML).
+    <!-- SliderCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory). Différence de mécanisme (résultat
          visuel identique) : avant, le template était RECONSTRUIT en
@@ -30,7 +30,7 @@
          est le Thumb). -->
     <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
 
-    <!-- Template nomme (TPL-02, 2026-12-05) : le style du
+    <!-- Template nomme : le style du
          Slider natif (Aero2) porte un Style.Trigger
          Orientation=Vertical qui pose SON template
          vertical natif. Notre style BasedOn herite ce
@@ -66,7 +66,7 @@
         </ControlTemplate.Resources>
         <!-- Dimensions piste/grille posées en code
              (AppliquerDimensionsPiste), aucun TemplateBinding
-             ici (re-vérification 2026-12-06) : le moteur de
+             ici : le moteur de
              propriétés notifie les dépendants (bindings)
              APRÈS le callback d'instance — un TrackHeight
              posé à l'exécution en vertical repoussait
@@ -122,7 +122,7 @@
     </ControlTemplate>
 
     <Style TargetType="{x:Type local:SliderCustom}" BasedOn="{StaticResource {x:Type Slider}}">
-        <!-- Pas de MinWidth/MinHeight de style (round 5, VIE-15) : ils
+        <!-- Pas de MinWidth/MinHeight de style : ils
              ecrasaient un Width/Height explicite du consommateur
              (ListBox Height=80 rendu 100). La taille au depot vient
              des initializers design-time (Width/Height explicites). -->

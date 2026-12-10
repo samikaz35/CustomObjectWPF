@@ -45,7 +45,7 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new RadioButtonCustomAutomationPeer(this);
 
-    // v59 : le template vit en XAML (Model/RadioButtonCustom.xaml,
+    // Le template vit en XAML (Model/RadioButtonCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur RadioButtonCustom pour que WPF trouve le style par
     // défaut dans le dictionnaire générique de la librairie.
@@ -73,10 +73,10 @@ public class RadioButtonCustom : Controls.RadioButton
     {
         base.OnKeyDown(e);
         if (e.Handled) return;
-        // RTL (audit exhaustif 2026-12-05) : en droite-à-gauche,
-        // le voisin visuel de droite est le PRÉCÉDENT du groupe
-        // (l'ordre visuel est miroir) — Left avance, Right
-        // recule, comme la navigation directionnelle native.
+        // RTL : en droite-à-gauche, le voisin visuel de droite est
+        // le PRÉCÉDENT du groupe (l'ordre visuel est miroir) — Left
+        // avance, Right recule, comme la navigation directionnelle
+        // native.
         bool rtl = FlowDirection == FlowDirection.RightToLeft;
         int pas = e.Key switch
         {
@@ -93,11 +93,10 @@ public class RadioButtonCustom : Controls.RadioButton
         int cible = ((index + pas) % groupe.Count + groupe.Count) % groupe.Count;
         Controls.RadioButton suivant = groupe[cible];
         suivant.Focus();
-        // SetCurrentValue (audit exhaustif 2026-12-05) : le
-        // wrapper CLR pose en SetValue et DÉTRUISAIT un Binding
-        // TwoWay sur IsChecked du radio suivant ; le natif pose
-        // en SetCurrentValueInternal (RadioButton.OnToggle,
-        // sources WPF).
+        // SetCurrentValue : le wrapper CLR pose en SetValue et
+        // DÉTRUISAIT un Binding TwoWay sur IsChecked du radio
+        // suivant ; le natif pose en SetCurrentValueInternal
+        // (RadioButton.OnToggle, sources WPF).
         suivant.SetCurrentValue(IsCheckedProperty, true);
         e.Handled = true;
     }
@@ -160,7 +159,7 @@ public class RadioButtonCustom : Controls.RadioButton
             new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.CoercerPour(() => CheckColorProperty)));
 
     /// <summary>
-    /// Fond du cercle au survol (v53, rapport v52). Défaut : null =
+    /// Fond du cercle au survol. Défaut : null =
     /// le cercle garde son Background (retombée via
     /// FirstNonNullBrushConverter, RA5.1 — comme HoverBackground du
     /// ButtonCustom). Vérifié RA4.1 : ni RadioButton ni Control ne
@@ -201,8 +200,8 @@ public class RadioButtonCustom : Controls.RadioButton
     // retombe sur le défaut, un négatif sur 0 — avant, BoxSize
     // NaN posait Width=NaN en code (absorbé en Auto par WPF) et
     // BoxSpacing NaN faisait lever le convertisseur de marge.
-    // CHANGEMENT DE COMPORTEMENT (v59) : BoxSize/BoxSpacing
-    // négatifs ou non finis sont bornés.
+    // CHANGEMENT DE COMPORTEMENT : BoxSize/BoxSpacing négatifs
+    // ou non finis sont bornés.
     private static object CoerceBoxSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
@@ -443,23 +442,22 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>RadioButtonCustom().</summary>
     public RadioButtonCustom()
     {
-        // V1 (v54, rapport v52 B6) : le libellé suit le thème (blanc
-        // en sombre, noir en clair) — même correctif que
-        // CheckBoxCustom (v53). Cause : le style implicite WPF du
-        // RadioButton pose Foreground = ControlTextBrush (noir) par
-        // un Setter, et un Setter de Style bat l'héritage — le
-        // libellé restait donc noir sur fond sombre, même avec le
-        // Foreground du thème sur la fenêtre. SetResourceReference
-        // pose une référence DynamicResource (niveau « valeur
-        // locale ») : elle bat le Setter du style implicite et suit
-        // ThemeManager.ApplyTheme. Compromis (RA5.4, dit franchement) :
-        // un attribut Foreground en XAML reprend toujours le dessus
-        // (posé après le constructeur), mais un Setter de Style ne
-        // le peut pas. Sans ThemeManager (projet externe sans
-        // ApplyTheme), la clé manque : la référence tomberait en
-        // UnsetValue et le Setter noir reprendrait — noir sur fond
-        // sombre, illisible. Depuis la v54 (lot H, mécanisme du
-        // lot G), ThemeForegroundFallback pose alors un Binding sur
+        // V1 : le libellé suit le thème (blanc en sombre, noir en
+        // clair) — même correctif que CheckBoxCustom. Cause : le
+        // style implicite WPF du RadioButton pose Foreground =
+        // ControlTextBrush (noir) par un Setter, et un Setter de
+        // Style bat l'héritage — le libellé restait donc noir sur
+        // fond sombre, même avec le Foreground du thème sur la
+        // fenêtre. SetResourceReference pose une référence
+        // DynamicResource (niveau « valeur locale ») : elle bat le
+        // Setter du style implicite et suit ThemeManager.ApplyTheme.
+        // Compromis (RA5.4, dit franchement) : un attribut
+        // Foreground en XAML reprend toujours le dessus (posé après
+        // le constructeur), mais un Setter de Style ne le peut pas.
+        // Sans ThemeManager (projet externe sans ApplyTheme), la clé
+        // manque : la référence tomberait en UnsetValue et le Setter
+        // noir reprendrait — noir sur fond sombre, illisible. Depuis
+        // la v54, ThemeForegroundFallback pose alors un Binding sur
         // le Foreground de l'ancêtre Control le plus proche (la
         // valeur héritée effective) : le libellé suit la fenêtre,
         // claire ou sombre, et la référence au thème revient toute
@@ -557,7 +555,7 @@ public class RadioButtonCustom : Controls.RadioButton
 
     // Retrait préventif du sélecteur gardé avant
     // l'arrivée d'un ContentTemplate consommateur
-    // (re-vérification 2026-12-06, VAL-62) : ce
+    // ce
     // callback part avant la propagation du
     // TemplateBinding vers le présentateur — le
     // template arrive sans sélecteur coexistant, zéro
@@ -578,7 +576,7 @@ public class RadioButtonCustom : Controls.RadioButton
         base.OnApplyTemplate();
         // Le XAML a posé ses attributs : si un Foreground
         // d'utilisateur est là, le helper se retire ; sinon il pose
-        // la référence au thème ou la retombée ancêtre (lot G/H).
+        // la référence au thème ou la retombée ancêtre.
         _themeForeground.Refresh();
         _glowCircle = GetTemplateChild("PART_RadioBorder") as Border;
         TexteAfficheGarde.PoserSelecteurContenuGarde(
@@ -613,11 +611,12 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #region Badge (pastille à côté du libellé)
 
-    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
-    // et ajoutée à la grille racine du template, au-dessus du reste
-    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
-    // ne fait que l'attacher et la rafraîchir.
+    // Pastille badge, créée une seule fois (voir AttachBadge) et
+    // ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué
+    // (RA6.4). Le rendu est factorisé dans BadgeHelper
+    // (Common.cs) : ici, on ne fait que l'attacher et la
+    // rafraîchir.
     private Controls.Border? _badge;
 
     // Attache la pastille (créée une seule fois) à la grille racine
@@ -688,7 +687,7 @@ public class RadioButtonCustomAutomationPeer : RadioButtonAutomationPeer
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -727,7 +726,7 @@ public class RadioButtonCustomAutomationPeer : RadioButtonAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -741,16 +740,15 @@ public class RadioButtonCustomAutomationPeer : RadioButtonAutomationPeer
     protected override List<AutomationPeer> GetChildrenCore()
     {
         // La marche visuelle de base
-        // (UIElementAutomationPeer.iterate) crée le peer de
-        // chaque enfant visuel sans garde : un enfant du
-        // contenu consommateur dont OnCreateAutomationPeer
-        // lève faisait échouer GetChildrenCore, donc
-        // UpdateSubtree à chaque layout. Repli gardé enfant
-        // par enfant (audit UIA, équipe B).
-        // Pastille Badge strictement Raw-only (UIA-12, run
-        // 97c6278) : la marche de base la promeut en enfant
-        // direct (les Grid/Border du template n'ont aucun
-        // peer) — écartée des enfants, ItemStatus la porte.
+        // (UIElementAutomationPeer.iterate) crée le peer de chaque
+        // enfant visuel sans garde : un enfant du contenu
+        // consommateur dont OnCreateAutomationPeer lève faisait
+        // échouer GetChildrenCore, donc UpdateSubtree à chaque
+        // layout. Repli gardé enfant par enfant. Pastille Badge
+        // strictement Raw-only (UIA-12, run 97c6278) : la marche de
+        // base la promeut en enfant direct (les Grid/Border du
+        // template n'ont aucun peer) — écartée des enfants,
+        // ItemStatus la porte.
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }

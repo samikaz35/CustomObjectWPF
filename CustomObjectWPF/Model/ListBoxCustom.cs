@@ -65,11 +65,12 @@ public class ListBoxCustom : Controls.ListBox
     }
 
     private bool _peerUiaCree;
-    // v59 : le template vit en XAML (Model/ListBoxCustom.xaml,
+    // Le template vit en XAML (Model/ListBoxCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur ListBoxCustom pour que WPF trouve le style par défaut
     // dans le dictionnaire générique de la librairie ; ce style
-    // est BasedOn le style ListBox de WPF (voir le fichier XAML).
+    // est BasedOn le style ListBox de WPF (voir le fichier
+    // XAML).
     static ListBoxCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -86,29 +87,27 @@ public class ListBoxCustom : Controls.ListBox
         // Selected/Unselected dérivés avant le handler natif.
         SelectionSelectorGarde.EnregistrerHandlersSelection(typeof(ListBoxCustom));
 
-        // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
-        // le mécanisme natif (ItemsControl.UpdateDisplayMember-
-        // TemplateSelector, sources WPF) pose un sélecteur qui
-        // génère un Binding PropertyPath sur le chemin — le
-        // moteur de binding énumère les items IDictionary sans
-        // protection et un dictionnaire hostile crashe le
-        // Measure (L2A-02, corrigé pour ComboBoxCustom mais
-        // pas pour les contrôles qui héritent d'ItemsControl).
-        // Même contrat que le natif (sélecteur posé/retiré,
-        // mêmes erreurs de combinaison), mais le template
-        // résout le texte par la résolution gardée du
-        // ComboBox. PropertyMetadata.Merge chaîne les
-        // callbacks, base d'abord : le callback natif pose
-        // SON sélecteur, le nôtre le remplace par le gardé.
-        // À la re-pose (DisplayMemberPath ou ItemStringFormat
-        // changés alors que le gardé est en place), le natif
-        // lèverait sur le nôtre avant notre callback : les
-        // virtuelles OnDisplayMemberPathChanged /
-        // OnItemStringFormatChanged ci-dessous, dispatchées
-        // par le callback natif AVANT son
+        // DisplayMemberPath gardé : le mécanisme natif
+        // (ItemsControl.UpdateDisplayMember- TemplateSelector,
+        // sources WPF) pose un sélecteur qui génère un Binding
+        // PropertyPath sur le chemin — le moteur de binding énumère
+        // les items IDictionary sans protection et un dictionnaire
+        // hostile crashe le Measure (L2A-02, corrigé pour
+        // ComboBoxCustom mais pas pour les contrôles qui héritent
+        // d'ItemsControl). Même contrat que le natif (sélecteur
+        // posé/retiré, mêmes erreurs de combinaison), mais le
+        // template résout le texte par la résolution gardée du
+        // ComboBox. PropertyMetadata.Merge chaîne les callbacks,
+        // base d'abord : le callback natif pose SON sélecteur, le
+        // nôtre le remplace par le gardé. À la re-pose
+        // (DisplayMemberPath ou ItemStringFormat changés alors que
+        // le gardé est en place), le natif lèverait sur le nôtre
+        // avant notre callback : les virtuelles
+        // OnDisplayMemberPathChanged / OnItemStringFormatChanged
+        // ci-dessous, dispatchées par le callback natif AVANT son
         // UpdateDisplayMemberTemplateSelector (sources WPF),
-        // échangent le gardé contre un sélecteur natif.
-        // Voir TexteAfficheGarde en fin de fichier.
+        // échangent le gardé contre un sélecteur natif. Voir
+        // TexteAfficheGarde en fin de fichier.
         DisplayMemberPathProperty.OverrideMetadata(
             typeof(ListBoxCustom),
             new FrameworkPropertyMetadata(null, OnDisplayMemberPathChangedGarde));
@@ -177,11 +176,10 @@ public class ListBoxCustom : Controls.ListBox
         // template arrive.
         TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
         TexteAfficheGarde.VerifierSourceTemplate(this);
-        // Base sûre DMP vide (re-vérification 2026-12-06) :
-        // CheckTemplateSource natif ne lève pas sans
-        // DisplayMemberPath et le générateur se rafraîchit
-        // par le chemin natif ; DMP actif, la base lèverait
-        // sur notre sélecteur gardé, Items.Refresh régénère.
+        // Base sûre DMP vide : CheckTemplateSource natif ne lève pas
+        // sans DisplayMemberPath et le générateur se rafraîchit par
+        // le chemin natif ; DMP actif, la base lèverait sur notre
+        // sélecteur gardé, Items.Refresh régénère.
         if (string.IsNullOrEmpty(DisplayMemberPath))
             base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate);
         else
@@ -277,7 +275,7 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(string.Empty, OnEmptyTextChanged));
 
-    // --- Scrollbar (nouveau v37, 4 de plus en v53, P22/P30) :
+    // --- Scrollbar :
     // les 12 propriétés de ScrollViewerCustom, exposées ici pour
     // qu'on puisse customiser
     // la scrollbar de la liste directement depuis la ListBox, sans
@@ -472,7 +470,7 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(true));
 
-    // --- Badge (nouveau v38) : comme le Neon, les 4 propriétés
+    // --- Badge : comme le Neon, les 4 propriétés
     // sont déclarées sur chaque contrôle, mais le rendu est
     // factorisé dans BadgeHelper (Common.cs). BadgeText null
     // (défaut) = pas de pastille du tout ; BadgeText vide = simple
@@ -559,19 +557,19 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(new Thickness(2), OnBadgeBorderThicknessChanged, CoerceBadgeBorderThickness));
 
-    // Garde géométrique (v56) : Border.BorderThickness refuse
-    // les composantes négatives — une épaisseur négative posée
-    // sur BadgeBorderThickness est ramenée à 0 par côté, en
-    // valeur effective (coercition : un Binding survit, comme
-    // Duration du ToastCustom en v54). BadgeHelper.UpdateBadge
-    // garde sa propre garde, en ceinture et bretelles.
+    // Garde géométrique : Border.BorderThickness refuse les
+    // composantes négatives — une épaisseur négative posée sur
+    // BadgeBorderThickness est ramenée à 0 par côté, en valeur
+    // effective (coercition : un Binding survit, comme Duration
+    // du ToastCustom en v54). BadgeHelper.UpdateBadge garde sa
+    // propre garde, en ceinture et bretelles.
     private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
     {
         Thickness t = (Thickness)baseValue;
-        // IsFinite (audit exhaustif 2026-12-05) : Math.Max(0, NaN)
-        // rend NaN — la valeur effective gardait un NaN relisible
-        // par l'app (BadgeHelper gardait le rendu, pas la valeur).
-        // Non fini -> 0, sinon [0, 10000], comme BadgeHelper.
+        // IsFinite : Math.Max(0, NaN) rend NaN — la valeur effective
+        // gardait un NaN relisible par l'app (BadgeHelper gardait le
+        // rendu, pas la valeur). Non fini -> 0, sinon [0, 10000],
+        // comme BadgeHelper.
         return new Thickness(
             CoteBordureSur(t.Left), CoteBordureSur(t.Top),
             CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
@@ -598,7 +596,7 @@ public class ListBoxCustom : Controls.ListBox
 
     /// <summary>
     /// Chemin de la propriété de CHAQUE item qui donne le texte
-    /// de sa pastille (nouveau v56, résolution revue en v58) :
+    /// de sa pastille :
     /// chaque ligne affiche alors sa propre pastille
     /// (BadgeHelper, comme celle du contrôle). Le chemin est lu
     /// sur l'ITEM lui-même (comme DisplayMemberPath), pas sur le
@@ -646,7 +644,7 @@ public class ListBoxCustom : Controls.ListBox
     }
 
     /// <summary>
-    /// Fond d'une ligne survolée par la souris (nouveau v58).
+    /// Fond d'une ligne survolée par la souris.
     /// null (défaut) = le bleu très clair historique #FFE5F1FB,
     /// via FirstNonNullBrushConverter (RA5.1 : le défaut reste
     /// null, la retombée vit dans le trigger, pas dans le DP —
@@ -753,8 +751,8 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(EmptyTextProperty, value);
     }
 
-    // Scrollbar (nouveau v37) : transmises au ScrollViewerCustom
-    // interne du template (voir ListBoxCustom.xaml).
+    // Scrollbar : transmises au ScrollViewerCustom interne du
+    // template (voir ListBoxCustom.xaml).
 
     /// <summary>Couleur de la pastille de la scrollbar.</summary>
     [Category("Apparence")]
@@ -864,7 +862,7 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
-    /// <summary>L'arbitrage molette maison de la liste est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF de la liste (bulle seule, pas de Shift+molette horizontal).</summary>
+    /// <summary>L'arbitrage molette maison de la liste est-il actif ? Vrai par défaut ; faux = défilement natif WPF de la liste (bulle seule, pas de Shift+molette horizontal).</summary>
     [Category("Comportement")]
     [Description("L'arbitrage molette maison de la liste est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF de la liste (bulle seule, pas de Shift+molette horizontal).")]
     public bool WheelScrollEnabled
@@ -873,7 +871,7 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(WheelScrollEnabledProperty, value);
     }
 
-    // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
+    // Badge : rendu factorisé dans BadgeHelper.
 
     /// <summary>Texte de la pastille (ex. « Nouveau »).</summary>
     [Category("Badge")]
@@ -933,7 +931,7 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
-    /// <summary>Chemin de la propriété de CHAQUE item qui donne le texte de sa pastille (nouveau v56, résolution revue en v58) : chaque ligne affiche alors sa propre pastille (BadgeHelper, comme celle du contrôle).</summary>
+    /// <summary>Chemin de la propriété de CHAQUE item qui donne le texte de sa pastille : chaque ligne affiche alors sa propre pastille (BadgeHelper, comme celle du contrôle).</summary>
     [Category("Données")]
     [Description("Chemin de la propriété de CHAQUE item qui donne le texte de sa pastille (nouveau v56, résolution revue en v58) : chaque ligne affiche alors sa propre pastille (BadgeHelper, comme celle du contrôle).")]
     public string? ItemBadgeTextPath
@@ -942,7 +940,7 @@ public class ListBoxCustom : Controls.ListBox
         set => SetValue(ItemBadgeTextPathProperty, value);
     }
 
-    /// <summary>Fond d'une ligne survolée par la souris (nouveau v58).</summary>
+    /// <summary>Fond d'une ligne survolée par la souris.</summary>
     [Category("Apparence")]
     [Description("Fond d'une ligne survolée par la souris (nouveau v58).")]
     public Brush? ItemHoverBackground
@@ -964,7 +962,7 @@ public class ListBoxCustom : Controls.ListBox
     private Controls.Panel? _emptyTextParent;
     private int _emptyTextIndex = -1;
 
-    // Pastille du badge (nouveau v38) : créée une seule fois par
+    // Pastille du badge : créée une seule fois par
     // BadgeHelper.CreateBadge, ajoutée à la grille racine du
     // template dans OnApplyTemplate (voir RefreshBadge).
     private Controls.Border? _badge;
@@ -984,30 +982,28 @@ public class ListBoxCustom : Controls.ListBox
         // illisibles sur fond blanc (texte clair sur fond clair).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
-        // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
-        // épaisseur 1 (RA5.7) — les mêmes valeurs que le thème WPF
-        // du ListBox fournissait déjà : aucun changement visuel,
-        // mais le défaut est maintenant posé par la librairie
-        // (SetCurrentValue, RA5.3) comme les autres contrôles, au
-        // lieu de dépendre du thème.
+        // Bordure par défaut : gris #FFABADB3, épaisseur 1 (RA5.7) —
+        // les mêmes valeurs que le thème WPF du ListBox fournissait
+        // déjà : aucun changement visuel, mais le défaut est
+        // maintenant posé par la librairie (SetCurrentValue, RA5.3)
+        // comme les autres contrôles, au lieu de dépendre du thème.
         SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
-        // Template (v59, lot 4D) : plus rien à poser ici — le
-        // style par défaut XAML (ListBoxCustom.xaml, via
-        // DefaultStyleKey) porte le template, le panneau
-        // d'items virtualisant et les setters de virtualisation
-        // (IsVirtualizing + Recycling, posés explicitement dans
-        // le style : la virtualisation ne dépend plus du style
-        // ListBox de l'hôte — un style global sans
-        // virtualisation transformait silencieusement une liste
-        // de 100 000 items en gel). Nuance assumée : en setters
-        // de style, un style consommateur peut surcharger la
-        // virtualisation (choix du consommateur, idiomatique
-        // WPF) ; en valeur locale de constructeur (avant le
-        // lot 4D), seul un attribut XAML explicite le pouvait.
-        // Recycling : les conteneurs sont réutilisés au
-        // défilement ; Prepare/ClearContainer ci-dessous
-        // relient déjà les pastilles d'item au recyclage.
+        // Template : plus rien à poser ici — le style par défaut
+        // XAML (ListBoxCustom.xaml, via DefaultStyleKey) porte le
+        // template, le panneau d'items virtualisant et les setters
+        // de virtualisation (IsVirtualizing + Recycling, posés
+        // explicitement dans le style : la virtualisation ne dépend
+        // plus du style ListBox de l'hôte — un style global sans
+        // virtualisation transformait silencieusement une liste de
+        // 100 000 items en gel). Nuance assumée : en setters de
+        // style, un style consommateur peut surcharger la
+        // virtualisation (choix du consommateur, idiomatique WPF) ;
+        // en valeur locale de constructeur (avant le lot 4D), seul
+        // un attribut XAML explicite le pouvait. Recycling : les
+        // conteneurs sont réutilisés au défilement ;
+        // Prepare/ClearContainer ci-dessous relient déjà les
+        // pastilles d'item au recyclage.
         //
         // Style des lignes : gardé en code (voir
         // BuildItemContainerStyle). Si tu définis ton propre
@@ -1015,44 +1011,40 @@ public class ListBoxCustom : Controls.ListBox
         // (posé après le constructeur).
         ItemContainerStyle = BuildItemContainerStyle();
 
-        // Molette (nouveau v38) : handledEventsToo = true, voir
-        // ListBox_PreviewMouseWheel — un ancêtre (le ScrollViewer
-        // de la page dans la vitrine) peut déjà avoir avalé
-        // l'événement en tunnel avant qu'il arrive ici.
+        // Molette : handledEventsToo = true, voir
+        // ListBox_PreviewMouseWheel — un ancêtre (le ScrollViewer de
+        // la page dans la vitrine) peut déjà avoir avalé l'événement
+        // en tunnel avant qu'il arrive ici.
         AddHandler(UIElement.PreviewMouseWheelEvent,
             new MouseWheelEventHandler(ListBox_PreviewMouseWheel), true);
 
-        // Sélection mnémonique (AK-01, journal 67) : le
-        // class handler natif ListBox.OnGotKeyboardFocus
-        // ne fait suivre la sélection que si le focus
-        // vient de l'intérieur de la liste (sources WPF).
-        // Un mnémonique d'item venu de l'extérieur (cible
-        // posée par PresentateurContenuGarde) focalise
-        // sans sélectionner côté natif ; ce handler
-        // consomme la cible mnémonique pendante et
-        // applique la sélection clavier native. Tout
-        // autre focus (souris, Tab, UIA SetFocus,
-        // Focus() programmatique) garde le comportement
-        // natif exact.
+        // Sélection mnémonique : le class handler natif
+        // ListBox.OnGotKeyboardFocus ne fait suivre la sélection que
+        // si le focus vient de l'intérieur de la liste (sources
+        // WPF). Un mnémonique d'item venu de l'extérieur (cible
+        // posée par PresentateurContenuGarde) focalise sans
+        // sélectionner côté natif ; ce handler consomme la cible
+        // mnémonique pendante et applique la sélection clavier
+        // native. Tout autre focus (souris, Tab, UIA SetFocus,
+        // Focus() programmatique) garde le comportement natif exact.
         AddHandler(Keyboard.GotKeyboardFocusEvent,
             new KeyboardFocusChangedEventHandler(SurFocusClavierMnemonique));
 
-        // Pastilles d'item (v58) : quand le générateur finit de
-        // réaliser les conteneurs, on répare les pastilles dont
-        // le Binding n'existe pas encore (conteneur réalisé après
-        // un changement de chemin, template de ligne réappliqué
-        // qui a remplacé la grille itemRoot...). PrepareContainer
-        // couvre le cas normal ; ceci couvre les arrivées tardives.
-        // Abonnement lié à l'arbre (triage run 0f2d321, VIE-16 :
-        // ListBoxCustom plafonnait sur collection partagée
-        // vivante pendant que le ListBox natif mourait) :
-        // StatusChanged est abonné au Loaded et désabonné au
-        // Unloaded, comme les abonnements INCC de la famille —
-        // aucun délégué du graphe ItemsControl ne survit au
-        // retrait de l'arbre. Au Loaded, RefreshItemBadges
-        // répare les pastilles des conteneurs réalisés pendant
-        // le détachement (aucun en pratique : pas de génération
-        // hors arbre, mais le filet reste idempotent).
+        // Pastilles d'item : quand le générateur finit de réaliser
+        // les conteneurs, on répare les pastilles dont le Binding
+        // n'existe pas encore (conteneur réalisé après un changement
+        // de chemin, template de ligne réappliqué qui a remplacé la
+        // grille itemRoot...). PrepareContainer couvre le cas normal
+        // ; ceci couvre les arrivées tardives. Abonnement lié à
+        // l'arbre (triage run 0f2d321, VIE-16 : ListBoxCustom
+        // plafonnait sur collection partagée vivante pendant que le
+        // ListBox natif mourait) : StatusChanged est abonné au
+        // Loaded et désabonné au Unloaded, comme les abonnements
+        // INCC de la famille — aucun délégué du graphe ItemsControl
+        // ne survit au retrait de l'arbre. Au Loaded,
+        // RefreshItemBadges répare les pastilles des conteneurs
+        // réalisés pendant le détachement (aucun en pratique : pas
+        // de génération hors arbre, mais le filet reste idempotent).
         Loaded += OnLoadedAbonnerGenerateur;
         Unloaded += OnUnloadedDesabonnerGenerateur;
     }
@@ -1083,13 +1075,12 @@ public class ListBoxCustom : Controls.ListBox
         if (ItemContainerGenerator.Status == GeneratorStatus.ContainersGenerated)
         {
             RefreshItemBadges(relier: false);
-            // Cache d'enfants UIA (UIA-15, journal 50) : un
-            // conteneur réalisé (Realize, défilement) doit
-            // rejoindre les enfants au prochain GetChildren —
-            // sans écouteur, UpdateSubtree ne rafraîchit pas
-            // le cache et la chaîne d'ancêtres du panneau
-            // n'atteint pas ce peer. Réinitialisation directe
-            // si le peer existe déjà (jamais créé ici).
+            // Cache d'enfants UIA : un conteneur réalisé (Realize,
+            // défilement) doit rejoindre les enfants au prochain
+            // GetChildren — sans écouteur, UpdateSubtree ne rafraîchit
+            // pas le cache et la chaîne d'ancêtres du panneau n'atteint
+            // pas ce peer. Réinitialisation directe si le peer existe
+            // déjà (jamais créé ici).
             if (_peerUiaCree)
             {
                 try { FrameworkElementAutomationPeer.FromElement(this)?.ResetChildrenCache(); }
@@ -1115,18 +1106,18 @@ public class ListBoxCustom : Controls.ListBox
             ? _emptyTextParent.Children.IndexOf(_emptyText) : -1;
         RefreshEmptyText();
 
-        // Badge (nouveau v38) : la pastille est créée une seule fois
-        // et ajoutée à la grille racine du template (par-dessus la
-        // liste, donc au-dessus en Z). Si le template est réappliqué,
-        // la grille est neuve : on y remet la même pastille (WPF la
-        // détache de l'ancienne grille tout seul).
+        // Badge : la pastille est créée une seule fois et ajoutée à
+        // la grille racine du template (par-dessus la liste, donc
+        // au-dessus en Z). Si le template est réappliqué, la grille
+        // est neuve : on y remet la même pastille (WPF la détache de
+        // l'ancienne grille tout seul).
         if (_badge == null) _badge = BadgeHelper.CreateBadge();
         Controls.Grid? grilleRacine = GetTemplateChild("PART_RootGrid") as Controls.Grid;
         if (grilleRacine != null && !grilleRacine.Children.Contains(_badge))
             grilleRacine.Children.Add(_badge);
         RefreshBadge();
-        // Conteneurs déjà réalisés avant l'application du
-        // template (v58) : leurs pastilles sont (re)liées ici.
+        // Conteneurs déjà réalisés avant l'application du template :
+        // leurs pastilles sont (re)liées ici.
         RefreshItemBadges(relier: true);
     }
 
@@ -1219,21 +1210,19 @@ public class ListBoxCustom : Controls.ListBox
         base.OnPreviewMouseRightButtonDown(e);
     }
 
-    // Pastille d'item (nouveau v56) : chaque conteneur généré
-    // reçoit sa pastille et son Binding dès sa préparation.
-    // Au recyclage (virtualisation), ClearContainerForItemOverride
-    // retire le Binding pour ne pas laisser la valeur de l'ancien
-    // item fuiter sur le nouveau.
-    // Sélection clavier d'un item focalisé par
-    // mnémonique (AK-01, journal 67) : réplique de
-    // ListBox.MakeKeyboardSelection (sources WPF) —
-    // Single : sélection unique sauf Ctrl ; Multiple :
-    // aucun changement de sélection (ancre seulement
-    // côté natif) ; Extended : Shift = sélection
-    // d'ancre, Ctrl seul = focus sans sélection, sinon
-    // sélection unique. IsSelected=true en Single passe
-    // par la sélection Selector gardée (désélection des
-    // autres + ancre via OnSelectionChanged natif).
+    // Pastille d'item : chaque conteneur généré reçoit sa
+    // pastille et son Binding dès sa préparation. Au recyclage
+    // (virtualisation), ClearContainerForItemOverride retire le
+    // Binding pour ne pas laisser la valeur de l'ancien item
+    // fuiter sur le nouveau. Sélection clavier d'un item
+    // focalisé par mnémonique : réplique de
+    // ListBox.MakeKeyboardSelection (sources WPF) — Single :
+    // sélection unique sauf Ctrl ; Multiple : aucun changement
+    // de sélection (ancre seulement côté natif) ; Extended :
+    // Shift = sélection d'ancre, Ctrl seul = focus sans
+    // sélection, sinon sélection unique. IsSelected=true en
+    // Single passe par la sélection Selector gardée (désélection
+    // des autres + ancre via OnSelectionChanged natif).
     private void SurFocusClavierMnemonique(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (e.NewFocus is not Controls.ListBoxItem item) return;
@@ -1294,24 +1283,21 @@ public class ListBoxCustom : Controls.ListBox
     protected override void PrepareContainerForItemOverride(DependencyObject element, object item)
     {
         base.PrepareContainerForItemOverride(element, item);
-        // UIA-11 (journal 72) : au Realize, un conteneur
-        // est mesuré avec le template ListBoxItem par
-        // défaut et un ContentPresenter nu (sélecteur
-        // null) alors que PrepareContentControl vient de
-        // poser Content=item hostile — ApplyItemContainer-
-        // Style n'a pas posé le style librairie sur ce
-        // conteneur (compteurs présentateur gardé à zéro
-        // défaut, aucune frame Grid dans la pile). La
-        // branche exacte n'est pas nommée : le piège
+        // UIA-11 : au Realize, un conteneur est mesuré avec le
+        // template ListBoxItem par défaut et un ContentPresenter nu
+        // (sélecteur null) alors que PrepareContentControl vient de
+        // poser Content=item hostile — ApplyItemContainer- Style n'a
+        // pas posé le style librairie sur ce conteneur (compteurs
+        // présentateur gardé à zéro défaut, aucune frame Grid dans
+        // la pile). La branche exacte n'est pas nommée : le piège
         // ci-dessous enregistre l'état laissé par
-        // ApplyItemContainerStyle sur tout item hostile
-        // (journal-seulement), et la ceinture réapplique
-        // le style en vigueur — le présentateur gardé
-        // substitue le DefaultTemplate sans condition,
-        // donc aucun conteneur préparé ne peut plus
-        // mesurer un item hostile en présentateur nu.
-        // ItemContainerStyle null (sélecteur consommateur
-        // seul) : aucun toucher, parité native.
+        // ApplyItemContainerStyle sur tout item hostile, et la
+        // ceinture réapplique le style en vigueur — le présentateur
+        // gardé substitue le DefaultTemplate sans condition, donc
+        // aucun conteneur préparé ne peut plus mesurer un item
+        // hostile en présentateur nu. ItemContainerStyle null
+        // (sélecteur consommateur seul) : aucun toucher, parité
+        // native.
         if (element is ListBoxItem conteneurDiag
             && item != null && item.GetType().Name.Contains("Hostile"))
         {
@@ -1341,12 +1327,11 @@ public class ListBoxCustom : Controls.ListBox
             }
             else if (CheminBadgeNormalise() != null)
             {
-                // Filet (round 2, L4D-02/VAL-38) : le template de
-                // ligne n'était pas encore instancié à la
-                // préparation (itemRoot introuvable), donc
-                // aucune pastille n'a pu naître. Loaded garantit
-                // un conteneur connecté et mesuré : on relance
-                // alors la création + liaison des pastilles.
+                // Filet : le template de ligne n'était pas encore instancié
+                // à la préparation (itemRoot introuvable), donc aucune
+                // pastille n'a pu naître. Loaded garantit un conteneur
+                // connecté et mesuré : on relance alors la création +
+                // liaison des pastilles.
                 conteneur.Loaded -= ConteneurChargePastilles;
                 conteneur.Loaded += ConteneurChargePastilles;
             }
@@ -1382,19 +1367,18 @@ public class ListBoxCustom : Controls.ListBox
     private void RefreshEmptyText()
     {
         if (_emptyText == null) return;
-        // VAL-62 bloc 16 (journal 62) : parité native rompue
-        // par un TextBlock vide en trop côté gardé — c'était
-        // PART_EmptyText, présent (Collapsed) dans l'arbre
-        // même avec des items, compté par les sondes de
-        // rendu là où le ListBox natif n'a aucun placeholder.
-        // Détaché de l'arbre dès qu'il y a des items, remis
-        // à sa place quand la liste redevient vide : la
+        // VAL-62 bloc 16 : parité native rompue par un TextBlock
+        // vide en trop côté gardé — c'était PART_EmptyText, présent
+        // (Collapsed) dans l'arbre même avec des items, compté par
+        // les sondes de rendu là où le ListBox natif n'a aucun
+        // placeholder. Détaché de l'arbre dès qu'il y a des items,
+        // remis à sa place quand la liste redevient vide : la
         // fonctionnalité texte-vide est inchangée.
         if (Items.Count > 0)
         {
-            // L4D-01 (journal 63) : détaché mais Visibility
-            // restait Visible (état de la liste vide) — le
-            // part reste lisible par GetTemplateChild.
+            // L4D-01 : détaché mais Visibility restait Visible (état de
+            // la liste vide) — le part reste lisible par
+            // GetTemplateChild.
             _emptyText.Visibility = Visibility.Collapsed;
             if (_emptyText.Parent is Controls.Panel parent)
             {
@@ -1426,22 +1410,21 @@ public class ListBoxCustom : Controls.ListBox
     // avant OnApplyTemplate, quand _badge n'existe pas encore.
     private void RefreshBadge()
     {
-        // Les pastilles d'item (v56) partagent pinceaux et coin
-        // avec celle du contrôle : même rafraîchissement. (Avant
-        // le null check : les lignes peuvent exister avant la
-        // pastille du contrôle, et RefreshItemBadges sans
-        // conteneur réalisé ne fait rien.)
+        // Les pastilles d'item partagent pinceaux et coin avec celle
+        // du contrôle : même rafraîchissement. (Avant le null check
+        // : les lignes peuvent exister avant la pastille du
+        // contrôle, et RefreshItemBadges sans conteneur réalisé ne
+        // fait rien.)
         RefreshItemBadges(relier: false);
         if (_badge == null) return;
         BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadge(_badge, BadgePosition);
-        // VAL-62 bloc 16 (journal 64) : la pastille du
-        // contrôle (Border + TextBlock vide, Collapsed)
-        // restait dans l'arbre et comptait comme entrée
-        // texte vide face au ListBox natif (aucune
-        // pastille). Même traitement que PART_EmptyText :
-        // détacher quand aucun texte de pastille, remettre
-        // à sa place quand le texte revient.
+        // VAL-62 bloc 16 : la pastille du contrôle (Border +
+        // TextBlock vide, Collapsed) restait dans l'arbre et
+        // comptait comme entrée texte vide face au ListBox natif
+        // (aucune pastille). Même traitement que PART_EmptyText :
+        // détacher quand aucun texte de pastille, remettre à sa
+        // place quand le texte revient.
         if (string.IsNullOrEmpty(BadgeText))
         {
             if (_badge.Parent is Controls.Panel parentBadge)
@@ -1489,11 +1472,11 @@ public class ListBoxCustom : Controls.ListBox
             typeof(ListBoxCustom),
             new PropertyMetadata(null, OnItemBadgeTextInternalChanged));
 
-    // Propriétaire de la pastille (v58) : la ListBoxCustom qui
-    // l'a créée, posée à la liaison. Le callback la lit
-    // directement au lieu de remonter l'arbre visuel — la
-    // remontée échoue tant que le conteneur n'est pas connecté,
-    // exactement au moment où la première valeur arrive.
+    // Propriétaire de la pastille : la ListBoxCustom qui l'a
+    // créée, posée à la liaison. Le callback la lit directement
+    // au lieu de remonter l'arbre visuel — la remontée échoue
+    // tant que le conteneur n'est pas connecté, exactement au
+    // moment où la première valeur arrive.
     private static readonly DependencyProperty ItemBadgeOwnerProperty =
         DependencyProperty.RegisterAttached(
             "ItemBadgeOwner",
@@ -1524,8 +1507,8 @@ public class ListBoxCustom : Controls.ListBox
         return BornesSecurite.CheminValide(chemin) ? chemin : null;
     }
 
-    // Résolution directe d'un chemin sur un item (v58) : sert de
-    // filet quand le Binding n'a pas encore produit de valeur
+    // Résolution directe d'un chemin sur un item : sert de filet
+    // quand le Binding n'a pas encore produit de valeur
     // (première évaluation en attente) et de preuve testable en
     // console. Retourne faux (valeur null) pour : source null,
     // chemin vide, propriété absente, index hors bornes, clé
@@ -1594,11 +1577,11 @@ public class ListBoxCustom : Controls.ListBox
         return cle;
     }
 
-    // Cache des propriétés de badge par (type, nom) (audit
-    // exhaustif 2026-12-05) : GetProperty à chaque résolution
-    // coûtait une recherche par réflexion par pastille et par
-    // rafraîchissement. Absences cachées aussi (null). Purge
-    // au seuil partagé (BornesSecurite.PurgerSiPlein).
+    // Cache des propriétés de badge par (type, nom) :
+    // GetProperty à chaque résolution coûtait une recherche par
+    // réflexion par pastille et par rafraîchissement. Absences
+    // cachées aussi (null). Purge au seuil partagé
+    // (BornesSecurite.PurgerSiPlein).
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesBadge = new();
 
     private static object? ResoudreProprieteBadge(object courant, string nom, out bool ok)
@@ -1798,11 +1781,10 @@ public class ListBoxCustom : Controls.ListBox
         string? texte = ReferenceEquals(valeur, DependencyProperty.UnsetValue)
             ? null
             : ConvertirValeurBadge(valeur);
-        // Ancien statut annoncé, lu sur la pastille AVANT
-        // réécriture (décision 19) : la levée ci-dessous
-        // compare l'annonce d'avant et d'après, quelle que
-        // soit la voie qui a produit la nouvelle valeur
-        // (callback du Binding, résolution directe de
+        // Ancien statut annoncé, lu sur la pastille AVANT réécriture
+        // : la levée ci-dessous compare l'annonce d'avant et
+        // d'après, quelle que soit la voie qui a produit la nouvelle
+        // valeur (callback du Binding, résolution directe de
         // LierBadgeItem, RefreshItemBadges).
         string? ancienTexte = TexteAfficheBadgeItem(badge);
         BadgeHelper.UpdateBadge(badge, texte, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
@@ -1829,15 +1811,14 @@ public class ListBoxCustom : Controls.ListBox
         catch { return null; }
     }
 
-    // Lève le PropertyChanged ItemStatus du peer d'item
-    // quand sa pastille change (décision 19) : peer déjà
-    // matérialisé seulement (PeerParReference, sans
-    // hachage ni Equals de l'item) — un item jamais
-    // interrogé par un client n'a rien à notifier, sa
-    // première lecture donnera le statut courant. Le
-    // statut posé sur le conteneur gagne, comme à la
-    // lecture (StatutBadge) : badge changé sous un statut
-    // posé = aucun événement.
+    // Lève le PropertyChanged ItemStatus du peer d'item quand sa
+    // pastille change : peer déjà matérialisé seulement
+    // (PeerParReference, sans hachage ni Equals de l'item) — un
+    // item jamais interrogé par un client n'a rien à notifier,
+    // sa première lecture donnera le statut courant. Le statut
+    // posé sur le conteneur gagne, comme à la lecture
+    // (StatutBadge) : badge changé sous un statut posé = aucun
+    // événement.
     private void LeverChangementStatutBadgeItem(Border badge, string? ancienTexte, string? nouveauTexte)
     {
         try
@@ -1881,7 +1862,7 @@ public class ListBoxCustom : Controls.ListBox
 
     /// <summary>
     /// Texte de la pastille d'un item, pour son ItemStatus
-    /// UIA (décision 19) : null = pas de pastille (aucun
+    /// UIA : null = pas de pastille (aucun
     /// chemin, valeur null, résolution refusée), "" = point,
     /// sinon le texte. Lit d'abord la valeur déjà déposée
     /// par le Binding sur la pastille du conteneur réalisé
@@ -1941,12 +1922,12 @@ public class ListBoxCustom : Controls.ListBox
     }
 
     // La grille « itemRoot » du template de ligne, retrouvée par
-    // marche visuelle (v59, lot 4D) : même grille que l'ancien
-    // FindName sur le template du conteneur, sans dépendre du
-    // namescope du template. Marche protégée : VisualTreeHelper
-    // exige des Visual (leçon v54) — un enfant non-Visual arrête
-    // sa branche, jamais de crash. Profondeur bornée par celle
-    // du template de ligne (quelques niveaux).
+    // marche visuelle : même grille que l'ancien FindName sur le
+    // template du conteneur, sans dépendre du namescope du
+    // template. Marche protégée : VisualTreeHelper exige des
+    // Visual (leçon v54) — un enfant non-Visual arrête sa
+    // branche, jamais de crash. Profondeur bornée par celle du
+    // template de ligne (quelques niveaux).
     private static Grid? TrouverItemRoot(DependencyObject racine)
     {
         // v59 round 4 (L4D-02/VAL-38) : le template de ligne est
@@ -2020,23 +2001,22 @@ public class ListBoxCustom : Controls.ListBox
     }
 
     // (Re)pose le Binding de la pastille : Source = l'item de la
-    // ligne (v58), chemin normalisé. Chemin null : Binding retiré
-    // et pastille masquée (elle reste dans la grille, prête à
+    // ligne, chemin normalisé. Chemin null : Binding retiré et
+    // pastille masquée (elle reste dans la grille, prête à
     // resservir si un chemin est reposé). Après SetBinding, on
     // applique tout de suite la valeur lue ; si le Binding n'a
     // pas encore évalué (UnsetValue : conteneur pas encore
-    // connecté), on résout le chemin directement sur l'item —
-    // la pastille est juste dès le premier affichage, et le
-    // callback prend le relais dès que le Binding évalue.
-    // État d'abonnement INPC d'une pastille d'item
-    // (VAL-62, T2) : remplace le Binding PropertyPath sur
-    // l'item, dont l'activation énumérait les items
-    // IDictionary hostiles pendant le Measure. Résolution
-    // directe gardée + re-résolution du chemin entier à
-    // chaque PropertyChanged de la racine (un intermédiaire
-    // remplacé notifie sa racine ; un intermédiaire muté
-    // sans notification racine n'est plus suivi — résidu
-    // documenté, le Binding natif le suivait).
+    // connecté), on résout le chemin directement sur l'item — la
+    // pastille est juste dès le premier affichage, et le
+    // callback prend le relais dès que le Binding évalue. État
+    // d'abonnement INPC d'une pastille d'item (VAL-62, T2) :
+    // remplace le Binding PropertyPath sur l'item, dont
+    // l'activation énumérait les items IDictionary hostiles
+    // pendant le Measure. Résolution directe gardée +
+    // re-résolution du chemin entier à chaque PropertyChanged de
+    // la racine (un intermédiaire remplacé notifie sa racine ;
+    // un intermédiaire muté sans notification racine n'est plus
+    // suivi — résidu documenté, le Binding natif le suivait).
     private sealed class EtatBadgeItem
     {
         public INotifyPropertyChanged? Source;
@@ -2109,37 +2089,35 @@ public class ListBoxCustom : Controls.ListBox
             return;
         }
         AbonnerBadgeItem(badge, item, chemin);
-        // Transfert forcé (round 2, L4D-02/VAL-38) : le moteur
-        // attache normalement le Binding de façon synchrone
-        // (AttachToContext First), mais si l'attache a été
-        // différée (conteneur pas encore connecté), GetValue
-        // rend le FallbackValue (null) — indistinguable d'une
-        // valeur légitimement null. UpdateTarget force le
-        // transfert quand le Worker existe ; si la valeur lue
-        // reste null ou UnsetValue, on résout le chemin
-        // directement sur l'item : une valeur null légitime
-        // (NombreNonLus = null) résout null et la pastille
-        // reste cachée, une valeur réelle s'affiche tout de
-        // suite, et le callback du Binding prend le relais dès
-        // que le moteur évalue (INPC à chaud inclus).
+        // Transfert forcé : le moteur attache normalement le Binding
+        // de façon synchrone (AttachToContext First), mais si
+        // l'attache a été différée (conteneur pas encore connecté),
+        // GetValue rend le FallbackValue (null) — indistinguable
+        // d'une valeur légitimement null. UpdateTarget force le
+        // transfert quand le Worker existe ; si la valeur lue reste
+        // null ou UnsetValue, on résout le chemin directement sur
+        // l'item : une valeur null légitime (NombreNonLus = null)
+        // résout null et la pastille reste cachée, une valeur réelle
+        // s'affiche tout de suite, et le callback du Binding prend
+        // le relais dès que le moteur évalue (INPC à chaud inclus).
         object? valeur = EssayerResoudreValeurBadge(item, chemin, out object? resolue)
             ? resolue
             : null;
         AppliquerBadgeItem(badge, valeur);
     }
 
-    // Borne de réalisation (v59, lot 4D) : ContainerFromIndex
-    // est une simple lecture du générateur — il retourne null
-    // pour un item non réalisé et ne déclenche aucune
-    // génération (seuls le panneau virtualisant, via
-    // IItemContainerGenerator, et ScrollIntoView réalisent des
-    // conteneurs ; aucun des deux n'est appelé ici). La boucle
-    // ci-dessous ne travaille donc que sur les conteneurs déjà
-    // réalisés (fenêtre visible + cache du panneau) : son coût
-    // est un balayage d'index en lecture seule, prouvé borné
-    // par le scénario 100 000 items du lot 4D (le nombre de
-    // conteneurs réalisés reste celui de la fenêtre, alors que
-    // ce rafraîchissement tourne à chaque génération).
+    // Borne de réalisation : ContainerFromIndex est une simple
+    // lecture du générateur — il retourne null pour un item non
+    // réalisé et ne déclenche aucune génération (seuls le
+    // panneau virtualisant, via IItemContainerGenerator, et
+    // ScrollIntoView réalisent des conteneurs ; aucun des deux
+    // n'est appelé ici). La boucle ci-dessous ne travaille donc
+    // que sur les conteneurs déjà réalisés (fenêtre visible +
+    // cache du panneau) : son coût est un balayage d'index en
+    // lecture seule, prouvé borné par le scénario 100 000 items
+    // du lot 4D (le nombre de conteneurs réalisés reste celui de
+    // la fenêtre, alors que ce rafraîchissement tourne à chaque
+    // génération).
     //
     // Rafraîchit les pastilles des lignes réalisées (celles que
     // le générateur a créées ; les autres naîtront avec leur
@@ -2181,21 +2159,20 @@ public class ListBoxCustom : Controls.ListBox
 
     private void RefreshItemBadges(bool relier)
     {
-        // Conteneurs RÉALISÉS seulement (audit exhaustif
-        // 2026-12-05) : boucler 0..Items.Count avec
-        // ContainerFromIndex coûtait O(Items.Count) à chaque
+        // Conteneurs RÉALISÉS seulement : boucler 0..Items.Count
+        // avec ContainerFromIndex coûtait O(Items.Count) à chaque
         // StatusChanged=ContainersGenerated — répété pendant le
-        // défilement, 100 000 items donnaient ~100 000
-        // recherches par passe de génération. On marche le
-        // panneau hôte (borné par les conteneurs réalisés).
+        // défilement, 100 000 items donnaient ~100 000 recherches
+        // par passe de génération. On marche le panneau hôte (borné
+        // par les conteneurs réalisés).
         foreach (ListBoxItem conteneur in ConteneursRealises())
         {
             Border? badge = TrouverBadgeItem(conteneur, creer: CheminBadgeNormalise() != null);
             if (badge == null) continue;
-            // Auto-guérison (v58) : une pastille sans Binding
-            // (créée après un changement de chemin, ou grille
-            // itemRoot remplacée par une réapplication du template
-            // de ligne) est reliée même sans demande explicite.
+            // Auto-guérison : une pastille sans Binding (créée après un
+            // changement de chemin, ou grille itemRoot remplacée par une
+            // réapplication du template de ligne) est reliée même sans
+            // demande explicite.
             bool liaisonAbsente = CheminBadgeNormalise() != null
                 && BindingOperations.GetBindingExpression(badge, ItemBadgeTextInternalProperty) == null;
             if (relier || liaisonAbsente)
@@ -2251,24 +2228,21 @@ public class ListBoxCustom : Controls.ListBox
         // son handler bulle (handledEventsToo) : Delta 0 n'y
         // change rien non plus.
         if (e.Delta == 0) { e.Handled = true; return; }
-        // WheelScrollEnabled = false (nouveau v59) : notre
-        // interception tunnel ne fait rien, le ScrollViewer
-        // interne (PART_Scroll, même valeur transmise) défile en
-        // bulle comme une ListBox WPF plain — la bulle donne
-        // alors naturellement la priorité aux défilables
-        // imbriqués, aucune déférence tunnel à faire.
+        // WheelScrollEnabled = false : notre interception tunnel ne
+        // fait rien, le ScrollViewer interne (PART_Scroll, même
+        // valeur transmise) défile en bulle comme une ListBox WPF
+        // plain — la bulle donne alors naturellement la priorité aux
+        // défilables imbriqués, aucune déférence tunnel à faire.
         if (!WheelScrollEnabled) return;
         ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(this);
         if (scroll == null) return;
-        // Déférence aux défilables imbriqués (re-vérification
-        // adverse 2026-12-06) : un viewer, une liste, un
-        // RichTextBox, un NumericUpDown à molette activée ou un
-        // ComboBox fermé + focusé (décision 17) hébergé dans une
-        // ligne consomme sa molette avant la liste — sans cette
-        // déférence, le tunnel de la liste défilait la liste
-        // par-dessus (le natif, en bulle, donne la priorité au
-        // plus profond capable ; ScrollViewerCustom arbitre
-        // déjà ainsi pour la page).
+        // Déférence aux défilables imbriqués : un viewer, une liste,
+        // un RichTextBox, un NumericUpDown à molette activée ou un
+        // ComboBox fermé + focusé hébergé dans une ligne consomme sa
+        // molette avant la liste — sans cette déférence, le tunnel
+        // de la liste défilait la liste par-dessus (le natif, en
+        // bulle, donne la priorité au plus profond capable ;
+        // ScrollViewerCustom arbitre déjà ainsi pour la page).
         if (WheelScrollHelper.SourceDansDefilableInterne(
                 e.OriginalSource as DependencyObject, this, scroll, e, out bool avale))
         {
@@ -2282,23 +2256,20 @@ public class ListBoxCustom : Controls.ListBox
 
     #region Helpers
 
-    // Binding vers une propriété de CE ListBoxCustom, par
-    // Source directe. (Dans le template d'une ligne,
-    // TemplatedParent = la ligne elle-même, pas la liste.)
-    // L'ancien FindAncestor traçait un Data Error 4
-    // « Cannot find source » chaque fois qu'un conteneur
-    // était préparé hors arbre — conteneur du
-    // RecyclableWrapper natif (lecture AutomationId d'un
-    // item non réalisé) ou PrepareContainerForItem avant
-    // insertion au panneau : ApplyTemplate y instancie le
-    // template de ligne et le binding ItemCornerRadius
-    // évalue sans ancêtre (run 97c6278, Data Error 4 x1).
-    // Source = this évalue proprement détaché comme
-    // connecté (même mécanisme que les listes de
-    // suggestions dans les Popup, ComboBox/SearchBox) :
-    // le style de ligne est construit par instance dans le
-    // constructeur et ne sert que les conteneurs de cette
-    // liste.
+    // Binding vers une propriété de CE ListBoxCustom, par Source
+    // directe. (Dans le template d'une ligne, TemplatedParent =
+    // la ligne elle-même, pas la liste.) L'ancien FindAncestor
+    // traçait un Data Error 4 « Cannot find source » chaque fois
+    // qu'un conteneur était préparé hors arbre — conteneur du
+    // RecyclableWrapper natif (lecture AutomationId d'un item
+    // non réalisé) ou PrepareContainerForItem avant insertion au
+    // panneau : ApplyTemplate y instancie le template de ligne
+    // et le binding ItemCornerRadius évalue sans ancêtre. Source
+    // = this évalue proprement détaché comme connecté (même
+    // mécanisme que les listes de suggestions dans les Popup,
+    // ComboBox/SearchBox) : le style de ligne est construit par
+    // instance dans le constructeur et ne sert que les
+    // conteneurs de cette liste.
     private WPF.Data.Binding AncestorBinding(string path)
     {
         return new WPF.Data.Binding(path) { Source = this };
@@ -2344,8 +2315,8 @@ public class ListBoxCustom : Controls.ListBox
             new Thickness(1)));
         style.Setters.Add(new Setter(Controls.ListBoxItem.PaddingProperty,
             new Thickness(8, 6, 8, 6)));
-        // Marge droite de 6 px (v44) : les lignes ne touchent plus
-        // la scrollbar — avant, elles la collaient (0 px à droite).
+        // Marge droite de 6 px : les lignes ne touchent plus la
+        // scrollbar — avant, elles la collaient (0 px à droite).
         style.Setters.Add(new Setter(Controls.ListBoxItem.MarginProperty,
             new Thickness(0, 0, 6, 4)));
         style.Setters.Add(new Setter(Controls.ListBoxItem.HorizontalContentAlignmentProperty,
@@ -2380,10 +2351,10 @@ public class ListBoxCustom : Controls.ListBox
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory presenter = new(typeof(PresentateurContenuGarde));
-        // Parité template ListBoxItem natif (re-vérification
-        // 2026-12-06) : sans RecognizesAccessKey, le
-        // sélecteur gardé rendait le template TextBlock et
-        // « _Fichier » s'affichait avec son marqueur.
+        // Parité template ListBoxItem natif : sans
+        // RecognizesAccessKey, le sélecteur gardé rendait le
+        // template TextBlock et « _Fichier » s'affichait avec son
+        // marqueur.
         presenter.SetValue(
             Controls.ContentPresenter.RecognizesAccessKeyProperty,
             true);
@@ -2405,11 +2376,11 @@ public class ListBoxCustom : Controls.ListBox
 
         itemBorder.AppendChild(presenter);
 
-        // Grille de la ligne (nouveau v56) : le Border de fond +
-        // la pastille d'item en surimpression (ajoutée en code
-        // par TrouverBadgeItem, BadgeHelper.CreateBadge). La
-        // grille ne rogne pas ses enfants : la pastille peut
-        // déborder du coin de la ligne, comme celle du contrôle.
+        // Grille de la ligne : le Border de fond + la pastille
+        // d'item en surimpression (ajoutée en code par
+        // TrouverBadgeItem, BadgeHelper.CreateBadge). La grille ne
+        // rogne pas ses enfants : la pastille peut déborder du coin
+        // de la ligne, comme celle du contrôle.
         FrameworkElementFactory itemRoot = new(typeof(Controls.Grid));
         itemRoot.Name = "itemRoot";
         itemRoot.SetValue(FrameworkElement.NameProperty, "itemRoot");
@@ -2442,17 +2413,16 @@ public class ListBoxCustom : Controls.ListBox
             Property = Controls.Control.ForegroundProperty,
             Value = AncestorBinding(nameof(SelectedItemForeground))
         });
-        // Survolé : fond ItemHoverBackground (nouveau v58), ou le
-        // bleu très clair historique #FFE5F1FB quand la propriété
-        // est null (retombée RA5.1 via FirstNonNullBrushConverter :
-        // aucun changement visuel par défaut) + texte noir. Le
-        // texte DOIT devenir noir : sinon un texte blanc (ex. : la
-        // navigation, Foreground="White" sur fond sombre) resterait
-        // blanc sur le fond clair du survol = illisible. Quand la
-        // souris part, le texte reprend sa couleur normale (le
-        // setter se retire tout seul). La sélection gagne toujours
-        // sur le survol (v16) : un élément choisi survolé garde son
-        // fond et son texte.
+        // Survolé : fond ItemHoverBackground, ou le bleu très clair
+        // historique #FFE5F1FB quand la propriété est null (retombée
+        // RA5.1 via FirstNonNullBrushConverter : aucun changement
+        // visuel par défaut) + texte noir. Le texte DOIT devenir
+        // noir : sinon un texte blanc (ex. : la navigation,
+        // Foreground="White" sur fond sombre) resterait blanc sur le
+        // fond clair du survol = illisible. Quand la souris part, le
+        // texte reprend sa couleur normale (le setter se retire tout
+        // seul). La sélection gagne toujours sur le survol : un
+        // élément choisi survolé garde son fond et son texte.
         Trigger hoverTrigger = new()
         {
             Property = UIElement.IsMouseOverProperty,
@@ -2519,7 +2489,7 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -2587,48 +2557,44 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         // doit déjà être inerte pour un item Equals-hostile.
         // Idempotent avec la neutralisation du constructeur.
         UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
-        // Peer sain créé pendant la marche de base groupée
-        // (journal 52) : la base appelle GetWrapperPeer dès
-        // le retour de CreateItemAutomationPeer — si le
-        // contrôle contient un item hostile, la recherche
-        // de wrapper de ce peer sain lèverait sur le
-        // conteneur hostile avant tout balayage de retour.
+        // Peer sain créé pendant la marche de base groupée : la base
+        // appelle GetWrapperPeer dès le retour de
+        // CreateItemAutomationPeer — si le contrôle contient un item
+        // hostile, la recherche de wrapper de ce peer sain lèverait
+        // sur le conteneur hostile avant tout balayage de retour.
         if (UiaHelper.ContientItemEqualsHostile(this, Controle))
             UiaHelper.NeutraliserWrapperForce(peer, this, ProviderFromPeer);
         return peer;
     }
 
-    // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
-    // B ; UIA-11/TPL-05, round 5) : la base lit
+    // FindOrCreateItemAutomationPeer gardé : la base lit
     // ItemPeers[item] — le stockage hache ou compare l'item
     // (ItemPeersStorage : WeakDictionary dès le premier item
     // stocké, sources WPF). Un GetHashCode/Equals hostile
-    // levait, et l'ancien repli « rendre null » écartait
-    // l'item hostile de toute lecture UIA :
-    // FindItemByProperty(nom vide) ne le trouvait jamais
-    // (UIA-11), et GetChildrenCore perdait l'item sain
-    // quand le branchement du wrapper de base comparait
-    // l'item hostile (TPL-05). Repli racine : créer le peer
-    // directement (CreateItemAutomationPeer ne touche ni
-    // hachage ni Equals de l'item) et le mettre en cache
-    // PAR RÉFÉRENCE (balayage ReferenceEquals, références
-    // faibles comme le stockage natif) — l'item hostile a
-    // un peer stable, nom gardé vide, sans jamais appeler
-    // son GetHashCode/Equals/ToString. Les items normaux
-    // gardent le chemin natif (stockage, réutilisation,
-    // doublons égaux partagés) : le cache par référence ne
-    // sert qu'aux items que le stockage natif rejette.
-    // RaiseSelectionEvents de base passe par ici pour
-    // chaque item ajouté/retiré/sélectionné : un peer réel
-    // vaut mieux que null, l'événement de sélection de
-    // l'item hostile part sur son fournisseur.
-    // Cache par référence partagé (UIA-11, réserve
-    // 2026-12-09, CachePeersParReference dans
-    // HelpersInternes) : épheméron O(1) — le peer survit
-    // au balayage FindItemByProperty tant que son item
-    // est dans Items (journal 64), l'entrée meurt avec
-    // l'item abandonné, et la purge proactive suit
-    // CollectionChanged au lieu d'attendre un appel UIA.
+    // levait, et l'ancien repli « rendre null » écartait l'item
+    // hostile de toute lecture UIA : FindItemByProperty(nom
+    // vide) ne le trouvait jamais (UIA-11), et GetChildrenCore
+    // perdait l'item sain quand le branchement du wrapper de
+    // base comparait l'item hostile (TPL-05). Repli racine :
+    // créer le peer directement (CreateItemAutomationPeer ne
+    // touche ni hachage ni Equals de l'item) et le mettre en
+    // cache PAR RÉFÉRENCE (balayage ReferenceEquals, références
+    // faibles comme le stockage natif) — l'item hostile a un
+    // peer stable, nom gardé vide, sans jamais appeler son
+    // GetHashCode/Equals/ToString. Les items normaux gardent le
+    // chemin natif (stockage, réutilisation, doublons égaux
+    // partagés) : le cache par référence ne sert qu'aux items
+    // que le stockage natif rejette. RaiseSelectionEvents de
+    // base passe par ici pour chaque item
+    // ajouté/retiré/sélectionné : un peer réel vaut mieux que
+    // null, l'événement de sélection de l'item hostile part sur
+    // son fournisseur. Cache par référence partagé (UIA-11,
+    // réserve 2026-12-09, CachePeersParReference dans
+    // HelpersInternes) : épheméron O(1) — le peer survit au
+    // balayage FindItemByProperty tant que son item est dans
+    // Items, l'entrée meurt avec l'item abandonné, et la purge
+    // proactive suit CollectionChanged au lieu d'attendre un
+    // appel UIA.
     private readonly CachePeersParReference _peersParReference;
 
     /// <inheritdoc/>
@@ -2671,12 +2637,10 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         try
         {
             ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
-            // Peer du stockage natif suivi par référence
-            // (re-vérification 2026-12-06) :
-            // EnfantsItemsGardes ne sondait que ce cache —
-            // un peer créé par FindItemByProperty pour un
-            // item non réalisé disparaissait de
-            // GetChildrenCore.
+            // Peer du stockage natif suivi par référence :
+            // EnfantsItemsGardes ne sondait que ce cache — un peer créé
+            // par FindItemByProperty pour un item non réalisé
+            // disparaissait de GetChildrenCore.
             if (peerBase != null)
             {
                 // Réentrance (UIA-11 local 2026-12-09) : entre
@@ -2774,10 +2738,10 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     private ItemAutomationPeer? PeerParReference(object? item)
         => _peersParReference.Trouver(item);
 
-    // Lève le PropertyChanged ItemStatus du peer d'un item
-    // déjà matérialisé (décision 19, pastilles d'item) :
-    // PeerParReference seulement — ni hachage ni Equals de
-    // l'item, et aucun peer créé pour une notification.
+    // Lève le PropertyChanged ItemStatus du peer d'un item déjà
+    // matérialisé : PeerParReference seulement — ni hachage ni
+    // Equals de l'item, et aucun peer créé pour une
+    // notification.
     internal void LeverChangementStatutBadgeItem(object item, string ancien, string nouveau)
     {
         try
@@ -2822,7 +2786,7 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -2832,34 +2796,31 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
     }
 
-    // Journal-seulement (journal 68) : dernier état de
-    // la branche groupement de GetChildrenCore, lu par
-    // réflexion par les scénarios (DIAG-UIA11-G).
+    // Journal-seulement : dernier état de la branche groupement
+    // de GetChildrenCore, lu par réflexion par les scénarios
+    // (DIAG-UIA11-G).
     internal static string DiagGroupeEnfants = "aucun";
 
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // Construction par index (renfort round 5, UIA-11/15
-        // + TPL-05) : la base rendait une liste non null
-        // mais incomplète sur item hostile (0 enfant alors
-        // que l'item sain était réalisé) — l'ancien repli
-        // « seulement si la base lève ou rend null » ne se
-        // déclenchait jamais.
+        // Construction par index : la base rendait une liste non
+        // null mais incomplète sur item hostile (0 enfant alors que
+        // l'item sain était réalisé) — l'ancien repli « seulement si
+        // la base lève ou rend null » ne se déclenchait jamais.
         List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
             Controle,
             item => FindOrCreateItemAutomationPeer(item));
         if (enfants != null)
             return UiaHelper.ReneutraliserEnfants(enfants, this, ProviderFromPeer);
-        // Groupement : la marche de base crée les peers de
-        // groupe natifs, dont le GetChildrenCore hache les
-        // items dans un stockage local (UIA-11/15) —
-        // substitution par les peers de groupe gardés.
-        // Groupement + hostile (journal 52) : la marche de
-        // base réutilise les peers en cache
-        // (ReusePeerForItem pose AncestorsInvalid=false ->
-        // GetWrapperPeer -> ContainerFromItem) avant notre
-        // balayage de retour — neutraliser le cache d'abord.
+        // Groupement : la marche de base crée les peers de groupe
+        // natifs, dont le GetChildrenCore hache les items dans un
+        // stockage local (UIA-11/15) — substitution par les peers de
+        // groupe gardés. Groupement + hostile : la marche de base
+        // réutilise les peers en cache (ReusePeerForItem pose
+        // AncestorsInvalid=false -> GetWrapperPeer ->
+        // ContainerFromItem) avant notre balayage de retour —
+        // neutraliser le cache d'abord.
         if (UiaHelper.ContientItemEqualsHostile(this, Controle))
         {
             foreach (ItemAutomationPeer peerCache in _peersParReference.PeersVivants())
@@ -2888,9 +2849,8 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         }
         catch (Exception ex)
         {
-            // Journal 68 : 0 enfant sans nom — enregistrer
-            // la cause (journal-seulement, DIAG-UIA11-G)
-            // au lieu de l'avaler.
+            // Journal 68 : 0 enfant sans nom — enregistrer la cause au
+            // lieu de l'avaler.
             DiagGroupeEnfants = "exception=" + ex.GetType().Name;
             return new List<AutomationPeer>();
         }
@@ -2906,14 +2866,13 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
         // levait à la lecture du client UIA.
         if (patternInterface == PatternInterface.Selection)
             return new FournisseurSelectionGarde(SelectionGardee, () => Controle.SelectionMode != SelectionMode.Single, () => false);
-        // ItemContainer gardé : FindItemByProperty de base
-        // compare les items hors garde (audit UIA, équipe B).
+        // ItemContainer gardé : FindItemByProperty de base compare
+        // les items hors garde.
         if (patternInterface == PatternInterface.ItemContainer)
             return new FournisseurItemContainerGarde(ChercherItemGarde);
-        // Scroll gardé (balayage anomalies latentes
-        // 2026-12-05) : la base rend le peer du ScrollViewer
-        // interne tel quel — son SetScrollPercent laisse
-        // passer NaN (voir FournisseurScrollGarde).
+        // Scroll gardé : la base rend le peer du ScrollViewer
+        // interne tel quel — son SetScrollPercent laisse passer NaN
+        // (voir FournisseurScrollGarde).
         if (patternInterface == PatternInterface.Scroll)
         {
             return base.GetPattern(patternInterface) is IScrollProvider interne
@@ -2999,15 +2958,13 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         _liste = (ListBoxCustom)peerListe.Owner;
         _peerListe = peerListe;
-        // UIA-15 (run CI 13) : neutralisation dès la
-        // naissance — un peer créé par le stockage natif
-        // pendant la génération de conteneur (Realize)
-        // atteignait le walk UpdateSubtree du layout
-        // avant tout retour de FindOrCreateItemAutomationPeer :
-        // AncestorsInvalid -> GetWrapperPeer ->
-        // ContainerFromItem levait l'Equals hostile vers
-        // le Dispatcher. Né neutralisé, le walk est
-        // inoffensif dès le premier layout.
+        // UIA-15 : neutralisation dès la naissance — un peer créé
+        // par le stockage natif pendant la génération de conteneur
+        // (Realize) atteignait le walk UpdateSubtree du layout avant
+        // tout retour de FindOrCreateItemAutomationPeer :
+        // AncestorsInvalid -> GetWrapperPeer -> ContainerFromItem
+        // levait l'Equals hostile vers le Dispatcher. Né neutralisé,
+        // le walk est inoffensif dès le premier layout.
         UiaHelper.NeutraliserWrapperHostile(this, peerListe, ProviderFromPeer);
     }
     // Parent UIA (VAL-63/UIA-11) : GetParentCore est interne
@@ -3109,15 +3066,13 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     {
         if (patternInterface == PatternInterface.SelectionItem)
             return FournisseurItemGarde();
-        // VirtualizedItem et ScrollItem (balayage anomalies
-        // latentes 2026-12-05) : le GetPattern de base passe
-        // par GetWrapperPeer() → ContainerFromItem (Equals
-        // des items) pour VirtualizedItem, et rend le peer
-        // lui-même pour ScrollItem, dont ScrollIntoView
-        // appelle parent.ScrollIntoView(Item) — même
-        // comparaison hostile. Le fournisseur gardé couvre
-        // les trois motifs ; le motif n'est offert que si
-        // la base l'offre (item virtualisé).
+        // VirtualizedItem et ScrollItem : le GetPattern de base
+        // passe par GetWrapperPeer() → ContainerFromItem (Equals des
+        // items) pour VirtualizedItem, et rend le peer lui-même pour
+        // ScrollItem, dont ScrollIntoView appelle
+        // parent.ScrollIntoView(Item) — même comparaison hostile. Le
+        // fournisseur gardé couvre les trois motifs ; le motif n'est
+        // offert que si la base l'offre (item virtualisé).
         if (patternInterface == PatternInterface.VirtualizedItem
             || patternInterface == PatternInterface.ScrollItem)
         {
@@ -3249,11 +3204,10 @@ public class ListBoxItemCustomAutomationPeer : ListBoxItemAutomationPeer
     /// <inheritdoc/>
     protected override string GetItemStatusCore()
     {
-        // Pastille d'item en ItemStatus (décision 19) : le
-        // statut posé sur le conteneur (base, via le wrapper)
-        // gagne ; sinon la pastille de la ligne est annoncée
-        // avec l'item — même sémantique partagée que le badge
-        // du contrôle (UiaHelper.StatutBadge).
+        // Pastille d'item en ItemStatus : le statut posé sur le
+        // conteneur (base, via le wrapper) gagne ; sinon la pastille
+        // de la ligne est annoncée avec l'item — même sémantique
+        // partagée que le badge du contrôle (UiaHelper.StatutBadge).
         string? pose;
         if (UiaHelper.ItemEqualsHostile(Item))
         {
@@ -3406,20 +3360,17 @@ internal static class TexteAfficheGarde
     // retiré (le template gagne, comme le natif) ;
     // template retiré -> sélecteur reposé.
     //
-    // Rétention du descripteur (triage run 97c6278,
-    // VIE-01/11/13) : AddValueChanged range un
-    // PropertyChangeTracker dans le dictionnaire
-    // _trackers du descripteur, clé FORTE sur le
-    // composant (sources WPF,
-    // DependencyObjectPropertyDescriptor) — le handler
-    // statique et la ConditionalWeakTable ne changent
-    // rien : sans RemoveValueChanged, le présentateur
-    // (donc son contrôle, donc sa page) reste vivant
-    // pour toujours. L'abonnement vit donc entre
-    // Loaded et Unloaded du présentateur, comme les
-    // autres abonnements de la librairie ; la règle
-    // est réappliquée au Loaded (un template posé
-    // hors arbre est rattrapé au retour).
+    // Rétention du descripteur : AddValueChanged range un
+    // PropertyChangeTracker dans le dictionnaire _trackers du
+    // descripteur, clé FORTE sur le composant (sources WPF,
+    // DependencyObjectPropertyDescriptor) — le handler statique
+    // et la ConditionalWeakTable ne changent rien : sans
+    // RemoveValueChanged, le présentateur (donc son contrôle,
+    // donc sa page) reste vivant pour toujours. L'abonnement vit
+    // donc entre Loaded et Unloaded du présentateur, comme les
+    // autres abonnements de la librairie ; la règle est
+    // réappliquée au Loaded (un template posé hors arbre est
+    // rattrapé au retour).
     private sealed class EtatPresentateurGarde
     {
         public bool Abonne;
@@ -3493,20 +3444,17 @@ internal static class TexteAfficheGarde
     }
 
     // Retrait préventif du gardé avant l'arrivée d'un
-    // ContentTemplate consommateur (re-vérification
-    // 2026-12-06, VAL-62 bloc Button) : le descripteur
-    // ci-dessus ne retire le gardé qu'APRÈS le callback
-    // natif du présentateur, qui trace Error 25 dès que
-    // template et sélecteur coexistent — une trace par
-    // pose dynamique de ContentTemplate. Les contrôles
-    // appellent ce retrait depuis leur
-    // OnContentTemplateChanged (callback du contrôle,
-    // avant la propagation du TemplateBinding vers le
-    // présentateur) : le template arrive sur un
-    // présentateur sans sélecteur, zéro trace. La
-    // repose au retrait du template reste au
-    // descripteur (après propagation, sinon le repose
-    // tracerait à son tour).
+    // ContentTemplate consommateur : le descripteur ci-dessus ne
+    // retire le gardé qu'APRÈS le callback natif du
+    // présentateur, qui trace Error 25 dès que template et
+    // sélecteur coexistent — une trace par pose dynamique de
+    // ContentTemplate. Les contrôles appellent ce retrait depuis
+    // leur OnContentTemplateChanged (callback du contrôle, avant
+    // la propagation du TemplateBinding vers le présentateur) :
+    // le template arrive sur un présentateur sans sélecteur,
+    // zéro trace. La repose au retrait du template reste au
+    // descripteur (après propagation, sinon le repose tracerait
+    // à son tour).
     internal static void RetirerGardeAvantTemplate(ContentPresenter? presentateur)
     {
         if (presentateur?.ContentTemplateSelector is SelecteurTexteAfficheGarde)
@@ -3516,11 +3464,10 @@ internal static class TexteAfficheGarde
 
     private static void AppliquerSelecteurContenu(ContentPresenter presentateur)
     {
-        // AK-01 (journal 65) : le repli texte gardé du
-        // présentateur (ContentTemplate interne, fenêtre
-        // sélecteur null) n'est pas un template
-        // consommateur — il ne doit pas bloquer la pose du
-        // sélecteur gardé (sa livraison restaure le choix
+        // AK-01 : le repli texte gardé du présentateur
+        // (ContentTemplate interne, fenêtre sélecteur null) n'est
+        // pas un template consommateur — il ne doit pas bloquer la
+        // pose du sélecteur gardé (sa livraison restaure le choix
         // normal, AccessText compris).
         if (presentateur.ContentTemplate != null
             && !(presentateur is PresentateurContenuGarde
@@ -3537,23 +3484,20 @@ internal static class TexteAfficheGarde
     }
 
     // En-tête d'onglet (TPL-05) : PrepareHeaderedContent-
-    // Control natif saute la propagation ItemTemplate-
-    // Selector -> HeaderTemplateSelector quand l'item EST
-    // le TabItem (item == this, sources WPF) — un Header
-    // hostile passait alors par le DefaultTemplate sans
-    // garde. Pose le sélecteur gardé quand l'app n'a posé
-    // ni HeaderTemplate ni HeaderTemplateSelector.
-    // Surveillance des en-têtes gardés : même logique que
-    // les présentateurs de contenu — un HeaderTemplate
-    // posé après PrepareContainer coexisterait avec
-    // notre sélecteur (Error 25 sur le présentateur
-    // d'en-tête) ; le descripteur retire/repose le gardé
-    // à chaque changement. Le mode chemin est conservé
-    // par onglet (explicite = sans chemin, généré =
-    // avec chemin).
-    // Même rétention forte du descripteur que pour les
-    // présentateurs de contenu (triage run 97c6278) :
-    // l'abonnement vit entre Loaded et Unloaded de
+    // Control natif saute la propagation ItemTemplate- Selector
+    // -> HeaderTemplateSelector quand l'item EST le TabItem
+    // (item == this, sources WPF) — un Header hostile passait
+    // alors par le DefaultTemplate sans garde. Pose le sélecteur
+    // gardé quand l'app n'a posé ni HeaderTemplate ni
+    // HeaderTemplateSelector. Surveillance des en-têtes gardés :
+    // même logique que les présentateurs de contenu — un
+    // HeaderTemplate posé après PrepareContainer coexisterait
+    // avec notre sélecteur (Error 25 sur le présentateur
+    // d'en-tête) ; le descripteur retire/repose le gardé à
+    // chaque changement. Le mode chemin est conservé par onglet
+    // (explicite = sans chemin, généré = avec chemin). Même
+    // rétention forte du descripteur que pour les présentateurs
+    // de contenu : l'abonnement vit entre Loaded et Unloaded de
     // l'onglet, la règle est réappliquée au Loaded.
     private sealed class EtatOngletGarde
     {
@@ -3723,12 +3667,11 @@ internal static class TexteAfficheGarde
         }
         if (onglet.HeaderTemplateSelector != null)
             return;
-        // TabItem explicite (re-vérification 2026-12-06) :
-        // le natif ignore DisplayMemberPath pour les
-        // en-têtes d'items TabItem (Header="abc",
-        // DMP="Length" affichait « 3 ») — sélecteur contenu
-        // sans chemin pour eux, sélecteur item pour les
-        // onglets générés depuis des données.
+        // TabItem explicite : le natif ignore DisplayMemberPath pour
+        // les en-têtes d'items TabItem (Header="abc", DMP="Length"
+        // affichait « 3 ») — sélecteur contenu sans chemin pour eux,
+        // sélecteur item pour les onglets générés depuis des
+        // données.
         onglet.SetCurrentValue(
             HeaderedContentControl.HeaderTemplateSelectorProperty,
             appliquerChemin ? Selecteur : SelecteurContenu);
@@ -3766,14 +3709,13 @@ internal static class TexteAfficheGarde
         }
     }
 
-    // Contrôles en échange gardé -> natif (PreparerAvant-
-    // Natif) ou en pose différée du gardé : ils sautent
-    // alors le Items.Refresh intermédiaire et la
-    // vérification silencieuse. Par contrôle, pas global
-    // (re-vérification 2026-12-06) : un handler consommateur
-    // synchrone (DependencyPropertyDescriptor) pendant
-    // l'échange d'un contrôle ne doit pas faire sauter la
-    // vérification d'un autre contrôle.
+    // Contrôles en échange gardé -> natif (PreparerAvant- Natif)
+    // ou en pose différée du gardé : ils sautent alors le
+    // Items.Refresh intermédiaire et la vérification
+    // silencieuse. Par contrôle, pas global : un handler
+    // consommateur synchrone (DependencyPropertyDescriptor)
+    // pendant l'échange d'un contrôle ne doit pas faire sauter
+    // la vérification d'un autre contrôle.
     private static readonly HashSet<ItemsControl> _echangesInternes = new();
 
     internal static bool EchangeInternePour(ItemsControl controle)
@@ -3805,11 +3747,10 @@ internal static class TexteAfficheGarde
         _echangesInternes.Add(controle);
         try
         {
-            // SetCurrentValue (re-vérification 2026-12-06) :
-            // poser le gardé par le wrapper CLR détruisait
-            // un Binding consommateur sur
-            // ItemTemplateSelector (Sel=null au départ, le
-            // VM posait ensuite son sélecteur sans effet).
+            // SetCurrentValue : poser le gardé par le wrapper CLR
+            // détruisait un Binding consommateur sur
+            // ItemTemplateSelector (Sel=null au départ, le VM posait
+            // ensuite son sélecteur sans effet).
             if (natif != null)
                 controle.SetCurrentValue(ItemsControl.ItemTemplateSelectorProperty, natif);
             else
@@ -3836,9 +3777,8 @@ internal static class TexteAfficheGarde
                 .GetType("MS.Internal.Data.DisplayMemberTemplateSelector");
             if (type == null)
             {
-                // GetTypes hors garde levait
-                // ReflectionTypeLoadException hors parité
-                // (re-vérification 2026-12-06).
+                // GetTypes hors garde levait ReflectionTypeLoadException
+                // hors parité.
                 try
                 {
                     type = typeof(ItemsControl).Assembly.GetTypes()
@@ -3895,72 +3835,59 @@ internal static class TexteAfficheGarde
             controle.Loaded -= NettoyerSelecteurSiDesign;
             controle.Loaded += NettoyerSelecteurSiDesign;
         }
-        // Le sélecteur gardé est posé par défaut (renfort
-        // round 5, TPL-05) : sans lui, un item dont le
-        // ToString lève casse le layout (ContentPresenter
-        // nu appelle ToString) et les conteneurs ne se
-        // génèrent plus — même sans DisplayMemberPath. Le
-        // sélecteur rend null quand un ItemTemplate
-        // consommateur ou un item FrameworkElement doit
-        // gagner (voir SelectTemplate), et un sélecteur
-        // consommateur n'est jamais écrasé.
-        // Exception (trace VS Error 25, 2026-12-06) : quand
-        // un ItemTemplate consommateur est présent, le
-        // sélecteur interne est retiré. ChooseTemplate
-        // donne priorité au template et n'appelle jamais
-        // le sélecteur, mais Helper.CheckTemplateAnd-
-        // TemplateSelector trace dès que les deux DP sont
-        // posés en valeurs locales — PrepareContentControl
-        // copie ItemTemplate + ItemTemplateSelector sur
-        // chaque conteneur, donc une trace par conteneur
-        // généré pour tout consommateur avec ItemTemplate.
-        // Le template explicite rend le sélecteur inutile :
-        // ses bindings évaluent l'item brut par le moteur
-        // de liaison — parité native exacte (le ListBox
-        // natif avec le même template paie les mêmes
-        // traces, et un IDictionary hostile peut y coûter
-        // des boucles de layout répétées, L2A-02 : la
-        // librairie ne peut pas intercepter les bindings
-        // d'un template scellé consommateur, et faire
-        // gagner le template gardé serait un écart de
-        // parité). Le sélecteur est reposé dès que le
-        // template disparaît (OnItemTemplateChanged).
-        // TabControl exclu : ItemTemplate y template le
-        // contenu sélectionné, mais les en-têtes lisent
-        // ItemTemplateSelector (copié en
-        // HeaderTemplateSelector) — retirer le sélecteur
-        // casserait la garde des en-têtes hostiles ; la
-        // trace du contenu sélectionné est traitée dans
-        // TabControlCustom. État refusé DisplayMemberPath
-        // + ItemTemplate local : le natif laisse son
-        // sélecteur DisplayMember en place après son
-        // throw ; on garde le nôtre pour le même état
-        // final (trace = parité native d'une combinaison
-        // déjà interdite).
-        // Pose du gardé en mode différé : l'affectation
-        // déclenche OnItemTemplateSelectorChanged ->
-        // VerifierSourceTemplate, qui lèverait sur un
-        // ItemTemplate local déjà présent (état laissé par
-        // un refus synchrone attrapé) — pendant
-        // ApplyTemplate/Measure, ce serait l'exception non
-        // gérée de VAL-60 sous une autre forme. Le natif
-        // n'assigne ItemTemplateSelector que dans Update
+        // Le sélecteur gardé est posé par défaut : sans lui, un item
+        // dont le ToString lève casse le layout (ContentPresenter nu
+        // appelle ToString) et les conteneurs ne se génèrent plus —
+        // même sans DisplayMemberPath. Le sélecteur rend null quand
+        // un ItemTemplate consommateur ou un item FrameworkElement
+        // doit gagner (voir SelectTemplate), et un sélecteur
+        // consommateur n'est jamais écrasé. Exception (trace VS
+        // Error 25, 2026-12-06) : quand un ItemTemplate consommateur
+        // est présent, le sélecteur interne est retiré.
+        // ChooseTemplate donne priorité au template et n'appelle
+        // jamais le sélecteur, mais Helper.CheckTemplateAnd-
+        // TemplateSelector trace dès que les deux DP sont posés en
+        // valeurs locales — PrepareContentControl copie ItemTemplate
+        // + ItemTemplateSelector sur chaque conteneur, donc une
+        // trace par conteneur généré pour tout consommateur avec
+        // ItemTemplate. Le template explicite rend le sélecteur
+        // inutile : ses bindings évaluent l'item brut par le moteur
+        // de liaison — parité native exacte (le ListBox natif avec
+        // le même template paie les mêmes traces, et un IDictionary
+        // hostile peut y coûter des boucles de layout répétées,
+        // L2A-02 : la librairie ne peut pas intercepter les bindings
+        // d'un template scellé consommateur, et faire gagner le
+        // template gardé serait un écart de parité). Le sélecteur
+        // est reposé dès que le template disparaît
+        // (OnItemTemplateChanged). TabControl exclu : ItemTemplate y
+        // template le contenu sélectionné, mais les en-têtes lisent
+        // ItemTemplateSelector (copié en HeaderTemplateSelector) —
+        // retirer le sélecteur casserait la garde des en-têtes
+        // hostiles ; la trace du contenu sélectionné est traitée
+        // dans TabControlCustom. État refusé DisplayMemberPath +
+        // ItemTemplate local : le natif laisse son sélecteur
+        // DisplayMember en place après son throw ; on garde le nôtre
+        // pour le même état final (trace = parité native d'une
+        // combinaison déjà interdite). Pose du gardé en mode différé
+        // : l'affectation déclenche OnItemTemplateSelectorChanged ->
+        // VerifierSourceTemplate, qui lèverait sur un ItemTemplate
+        // local déjà présent (état laissé par un refus synchrone
+        // attrapé) — pendant ApplyTemplate/Measure, ce serait
+        // l'exception non gérée de VAL-60 sous une autre forme. Le
+        // natif n'assigne ItemTemplateSelector que dans Update
         // (callbacks DMP/ISF) : en différé, on pose sous
-        // EchangeInterne (vérification silencieuse, comme
-        // l'échange gardé -> natif) et le rendu continue —
-        // SelectTemplate rend null quand un ItemTemplate
-        // consommateur doit gagner.
+        // EchangeInterne (vérification silencieuse, comme l'échange
+        // gardé -> natif) et le rendu continue — SelectTemplate rend
+        // null quand un ItemTemplate consommateur doit gagner.
         void PoserGarde()
         {
-            // Réentrance pendant l'échange gardé -> natif
-            // (re-vérification 2026-12-06) : un handler
-            // consommateur synchrone qui repose
-            // DisplayMemberPath pendant la fenêtre faisait
-            // poser le gardé par le callback imbriqué, puis
-            // l'UpdateDisplayMemberTemplateSelector externe
-            // levait sur une re-pose légale. Pendant
-            // l'échange, la pose du gardé est reportée après
-            // l'Update externe (Background, non levant).
+            // Réentrance pendant l'échange gardé -> natif : un handler
+            // consommateur synchrone qui repose DisplayMemberPath
+            // pendant la fenêtre faisait poser le gardé par le callback
+            // imbriqué, puis l'UpdateDisplayMemberTemplateSelector
+            // externe levait sur une re-pose légale. Pendant l'échange,
+            // la pose du gardé est reportée après l'Update externe
+            // (Background, non levant).
             if (_echangesInternes.Contains(controle))
             {
                 controle.Dispatcher.BeginInvoke(
@@ -3968,8 +3895,7 @@ internal static class TexteAfficheGarde
                     () => MettreAJourSelecteur(controle, leverSiInterdit: false));
                 return;
             }
-            // SetCurrentValue (re-vérification 2026-12-06) :
-            // le wrapper CLR détruisait un Binding
+            // SetCurrentValue : le wrapper CLR détruisait un Binding
             // consommateur sur ItemTemplateSelector.
             if (leverSiInterdit)
             {
@@ -4015,22 +3941,19 @@ internal static class TexteAfficheGarde
                 || selecteurActuel is SelecteurTexteAfficheGarde;
             if (selecteurInterne)
             {
-                // Sonde du sélecteur de style masqué
-                // (re-vérification 2026-12-06) : le gardé posé
-                // par SetCurrentValue occupe la valeur courante
-                // — un ItemTemplateSelector venu d'un Style
-                // appliqué après le premier OnApplyTemplate
-                // (swap de Style, dictionnaire de thème) a une
-                // précédence inférieure et ne devenait jamais
-                // effectif, sans callback pour le révéler. La
-                // sonde efface la valeur locale sous échange :
-                // si un sélecteur consommateur de style
-                // resurgit, il gagne (branche consommateur) ;
-                // sinon le gardé est reposé normalement. Sonde
-                // seulement quand le sélecteur sert (pas
-                // d'ItemTemplate : avec template, le masquage
-                // supprime le spam Error 25 et la sonde aura
-                // lieu au retrait du template).
+                // Sonde du sélecteur de style masqué : le gardé posé par
+                // SetCurrentValue occupe la valeur courante — un
+                // ItemTemplateSelector venu d'un Style appliqué après le
+                // premier OnApplyTemplate (swap de Style, dictionnaire de
+                // thème) a une précédence inférieure et ne devenait jamais
+                // effectif, sans callback pour le révéler. La sonde efface
+                // la valeur locale sous échange : si un sélecteur
+                // consommateur de style resurgit, il gagne (branche
+                // consommateur) ; sinon le gardé est reposé normalement.
+                // Sonde seulement quand le sélecteur sert (pas
+                // d'ItemTemplate : avec template, le masquage supprime le
+                // spam Error 25 et la sonde aura lieu au retrait du
+                // template).
                 if (controle.ItemTemplate == null && SelecteurStyleRevele(controle))
                     return;
                 bool templatePresent = controle.ItemTemplate != null;
@@ -4108,18 +4031,14 @@ internal static class TexteAfficheGarde
                     // l'exception pendant le layout.
                     return;
                 }
-                // Sélecteur venu d'un Style + DisplayMemberPath
-                // local : combinaison exemptée par le natif,
-                // et le sélecteur gagne le rendu
-                // (PrepareContentControl copie
-                // ItemTemplateSelector avant le sélecteur
-                // DisplayMemberPath interne). Poser le gardé
-                // ici écrasait le sélecteur de style en
-                // silence (re-vérification 2026-12-06) : on
-                // le laisse gagner, parité native — la garde
-                // hostile du rendu DisplayMemberPath ne
-                // s'applique plus, le consommateur a choisi
-                // ses templates.
+                // Sélecteur venu d'un Style + DisplayMemberPath local :
+                // combinaison exemptée par le natif, et le sélecteur gagne
+                // le rendu (PrepareContentControl copie ItemTemplateSelector
+                // avant le sélecteur DisplayMemberPath interne). Poser le
+                // gardé ici écrasait le sélecteur de style en silence : on
+                // le laisse gagner, parité native — la garde hostile du
+                // rendu DisplayMemberPath ne s'applique plus, le
+                // consommateur a choisi ses templates.
                 return;
             }
             PoserGarde();
@@ -4157,10 +4076,10 @@ internal static class TexteAfficheGarde
     // repose le sélecteur.
     private static bool SertConteneursGeneres(ItemsControl controle)
     {
-        // Énumération gardée (balayage T2) : appelé pendant
-        // OnApplyTemplate/OnItemsChanged (layout) ; un
-        // énumérateur de vue hostile ne doit pas partir
-        // vers le Dispatcher. Échec = le sélecteur sert.
+        // Énumération gardée : appelé pendant
+        // OnApplyTemplate/OnItemsChanged (layout) ; un énumérateur
+        // de vue hostile ne doit pas partir vers le Dispatcher.
+        // Échec = le sélecteur sert.
         try
         {
             foreach (object item in controle.Items)
@@ -4176,23 +4095,20 @@ internal static class TexteAfficheGarde
 
     // Exécute une mise à jour native qui copie
     // ItemTemplateSelector vers le contenu sélectionné
-    // (TabControl.UpdateSelectedContentTemplate) sans
-    // laisser le gardé transiter quand un template de
-    // contenu le rendrait traçant (re-vérification
-    // 2026-12-06) : le nettoyage après coup
-    // (NettoyerSelecteurContenuSelectionne) arrivait
-    // après la propagation du binding vers le
-    // présentateur — Error 25 à chaque changement de
-    // sélection avec ItemTemplate. Le gardé est retiré
-    // le temps de l'appel (échange interne silencieux),
-    // puis reposé seulement s'il est toujours absent :
-    // un sélecteur consommateur posé par un handler
-    // synchrone pendant l'appel gagne et n'est jamais
-    // écrasé.
-    // Révèle un ItemTemplateSelector consommateur venu
-    // d'un Style/Template masqué par notre valeur
-    // courante (gardé ou null de retrait). Rend true si
-    // un sélecteur consommateur resurgit et doit gagner.
+    // (TabControl.UpdateSelectedContentTemplate) sans laisser le
+    // gardé transiter quand un template de contenu le rendrait
+    // traçant : le nettoyage après coup
+    // (NettoyerSelecteurContenuSelectionne) arrivait après la
+    // propagation du binding vers le présentateur — Error 25 à
+    // chaque changement de sélection avec ItemTemplate. Le gardé
+    // est retiré le temps de l'appel (échange interne
+    // silencieux), puis reposé seulement s'il est toujours
+    // absent : un sélecteur consommateur posé par un handler
+    // synchrone pendant l'appel gagne et n'est jamais écrasé.
+    // Révèle un ItemTemplateSelector consommateur venu d'un
+    // Style/Template masqué par notre valeur courante (gardé ou
+    // null de retrait). Rend true si un sélecteur consommateur
+    // resurgit et doit gagner.
     private static bool SelecteurStyleRevele(ItemsControl controle)
     {
         BaseValueSource source = DependencyPropertyHelper
@@ -4230,16 +4146,14 @@ internal static class TexteAfficheGarde
         }
         finally
         {
-            // Repose dans le finally (re-vérification
-            // 2026-12-06) : si action() lève (handler
-            // SelectionChanged consommateur, génération de
-            // conteneur), la repose après action() dans le
-            // try ne tournait jamais — le gardé restait
-            // retiré et les en-têtes des conteneurs générés
-            // perdaient leur garde hostile jusqu'au prochain
-            // changement d'items/template. Un sélecteur
-            // consommateur posé pendant l'appel gagne
-            // toujours (repose seulement si absent).
+            // Repose dans le finally : si action() lève (handler
+            // SelectionChanged consommateur, génération de conteneur),
+            // la repose après action() dans le try ne tournait jamais —
+            // le gardé restait retiré et les en-têtes des conteneurs
+            // générés perdaient leur garde hostile jusqu'au prochain
+            // changement d'items/template. Un sélecteur consommateur
+            // posé pendant l'appel gagne toujours (repose seulement si
+            // absent).
             try
             {
                 if (controle.ItemTemplateSelector == null)
@@ -4343,13 +4257,12 @@ internal static class TexteAfficheGarde
 // les conteneurs).
 internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
 {
-    // Deux modes (re-vérification 2026-12-06) : item (le
-    // template lit DisplayMemberPath/ItemStringFormat sur
-    // l'ItemsControl ancêtre) et contenu (présentateurs de
-    // Button/Card/en-têtes TabItem explicites : aucun
-    // chemin — avant, un ButtonCustom dans un ItemTemplate
-    // de ListBox DisplayMemberPath="Nom" résolvait « Nom »
-    // sur son texte et s'affichait vide).
+    // Deux modes : item (le template lit
+    // DisplayMemberPath/ItemStringFormat sur l'ItemsControl
+    // ancêtre) et contenu (présentateurs de Button/Card/en-têtes
+    // TabItem explicites : aucun chemin — avant, un ButtonCustom
+    // dans un ItemTemplate de ListBox DisplayMemberPath="Nom"
+    // résolvait « Nom » sur son texte et s'affichait vide).
     private readonly bool _cheminItemsControl;
 
     internal SelecteurTexteAfficheGarde(bool cheminItemsControl)
@@ -4405,14 +4318,13 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
         bool cheminActif = _cheminItemsControl && controle != null
             && (!string.IsNullOrEmpty(controle.DisplayMemberPath)
                 || !string.IsNullOrEmpty(controle.ItemStringFormat));
-        // Templates implicites (re-vérification 2026-12-06) :
-        // ContentPresenter ne fait le lookup implicite
-        // (DataTemplateKey/DataType) que si le sélecteur
+        // Templates implicites : ContentPresenter ne fait le lookup
+        // implicite (DataTemplateKey/DataType) que si le sélecteur
         // rend null — le gardé toujours posé les bloquait
-        // (DataTemplate DataType ignoré, ToString affiché).
-        // Hors chemin DMP/ISF actif (où le sélecteur natif
-        // DisplayMember gagne aussi), un template implicite
-        // du type de l'item rend null.
+        // (DataTemplate DataType ignoré, ToString affiché). Hors
+        // chemin DMP/ISF actif (où le sélecteur natif DisplayMember
+        // gagne aussi), un template implicite du type de l'item rend
+        // null.
         if (!cheminActif && element != null && TemplateImpliciteExiste(element, item.GetType()))
         {
             DataTemplate? implicite = TrouverTemplateImplicite(element, item.GetType());
@@ -4535,11 +4447,10 @@ internal sealed class SelecteurTexteAfficheGarde : DataTemplateSelector
                 RelativeSource = new RelativeSource(
                     RelativeSourceMode.FindAncestor, typeof(ContentPresenter), 1)
             });
-        // Content par l'ancêtre présentateur, jamais par
-        // Binding() sur l'item : activer un binding sur
-        // un item énumérable hostile fait créer une
-        // EnumerableCollectionView (énumération) par le
-        // moteur pendant InstantiateTree (journal 60).
+        // Content par l'ancêtre présentateur, jamais par Binding()
+        // sur l'item : activer un binding sur un item énumérable
+        // hostile fait créer une EnumerableCollectionView
+        // (énumération) par le moteur pendant InstantiateTree.
         presentateur.SetBinding(ContentPresenter.ContentProperty,
             new Binding("Content")
             {
@@ -4835,22 +4746,19 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             new AccessKeyPressedEventHandler(SurAccessKeyPressed));
     }
 
-    // Cible mnémonique en attente (AK-01, journal 67) :
-    // le handler ci-dessous pose Target = ListBoxItem ;
-    // AccessKeyManager focalise ensuite la cible. Le
-    // ListBox natif ne fait suivre la sélection au focus
-    // que si le focus vient de l'intérieur de la liste
-    // (ListBox.OnGotKeyboardFocus, sources WPF : OldFocus
-    // dans la liste ou la liste elle-même, et clavier
-    // dernier périphérique) — un mnémonique venu de
-    // l'extérieur focalise sans sélectionner. La cible
-    // posée ici est consommée par le handler
-    // GotKeyboardFocus de ListBoxCustom, qui applique la
-    // sélection clavier native (MakeKeyboardSelection).
-    // Effacée au tick Background suivant : une sonde
-    // d'enregistrement (GetInfoForElement lève aussi
-    // l'événement) sans activation ne laisse aucune
-    // cible pendante.
+    // Cible mnémonique en attente : le handler ci-dessous pose
+    // Target = ListBoxItem ; AccessKeyManager focalise ensuite
+    // la cible. Le ListBox natif ne fait suivre la sélection au
+    // focus que si le focus vient de l'intérieur de la liste
+    // (ListBox.OnGotKeyboardFocus, sources WPF : OldFocus dans
+    // la liste ou la liste elle-même, et clavier dernier
+    // périphérique) — un mnémonique venu de l'extérieur focalise
+    // sans sélectionner. La cible posée ici est consommée par le
+    // handler GotKeyboardFocus de ListBoxCustom, qui applique la
+    // sélection clavier native (MakeKeyboardSelection). Effacée
+    // au tick Background suivant : une sonde d'enregistrement
+    // (GetInfoForElement lève aussi l'événement) sans activation
+    // ne laisse aucune cible pendante.
     private static WeakReference<Controls.ListBoxItem>? _cibleMnemonique;
 
     internal static bool ConsommerCibleMnemonique(Controls.ListBoxItem item)
@@ -4899,19 +4807,17 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     /// <inheritdoc/>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
-        // Ceinture (journal 68) : OnPreApplyTemplate
-        // n'est pas virtuel (interne au cadre, CS0115) —
-        // le dernier point avant BuildVisualTree est le
-        // changement de Template lui-même : EnsureTemplate
+        // Ceinture : OnPreApplyTemplate n'est pas virtuel (interne
+        // au cadre, CS0115) — le dernier point avant BuildVisualTree
+        // est le changement de Template lui-même : EnsureTemplate
         // pose Template (déclenche ce callback) AVANT
-        // ApplyTemplateContent dans le même ApplyTemplate
-        // (sources WPF). Si la valeur posée est le
-        // DefaultTemplate natif — choix contourné, cycle
-        // « current », binding tardif — elle est remplacée
-        // ici par le repli gardé, avant toute construction.
-        // TemplateProperty est interne au cadre : la
-        // propriété est reconnue par son nom, et la pose
-        // passe par e.Property lui-même.
+        // ApplyTemplateContent dans le même ApplyTemplate (sources
+        // WPF). Si la valeur posée est le DefaultTemplate natif —
+        // choix contourné, cycle « current », binding tardif — elle
+        // est remplacée ici par le repli gardé, avant toute
+        // construction. TemplateProperty est interne au cadre : la
+        // propriété est reconnue par son nom, et la pose passe par
+        // e.Property lui-même.
         if (e.Property.Name == "Template"
             && e.NewValue is DataTemplate nouveauTemplate
             && EstTemplateDefautNatif(nouveauTemplate)
@@ -4996,19 +4902,16 @@ public sealed class PresentateurContenuGarde : ContentPresenter
                 Replier();
                 return;
             }
-            // VAL-62 (journal 60) : ApplyTemplateContent
-            // (instanciation + activation des bindings du
-            // template consommateur) court dans
-            // FrameworkElement.ApplyTemplate AVANT
-            // OnApplyTemplate et MeasureOverride — ni le
-            // filet MeasureOverride ni l'override
-            // OnApplyTemplate ne voient l'exception quand
-            // le présentateur naît non chargé pendant une
-            // passe de layout. Forcer l'application ici,
-            // sous garde, quel que soit IsLoaded : le
-            // choix AccessText/TextBlock figé trop tôt
-            // (AK-01) est corrigé par le re-choix sur
-            // changement de RecognizesAccessKey ci-dessous.
+            // VAL-62 : ApplyTemplateContent (instanciation + activation
+            // des bindings du template consommateur) court dans
+            // FrameworkElement.ApplyTemplate AVANT OnApplyTemplate et
+            // MeasureOverride — ni le filet MeasureOverride ni
+            // l'override OnApplyTemplate ne voient l'exception quand le
+            // présentateur naît non chargé pendant une passe de layout.
+            // Forcer l'application ici, sous garde, quel que soit
+            // IsLoaded : le choix AccessText/TextBlock figé trop tôt
+            // (AK-01) est corrigé par le re-choix sur changement de
+            // RecognizesAccessKey ci-dessous.
             try
             {
                 ApplyTemplate();
@@ -5017,28 +4920,25 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             {
                 Replier();
             }
-            // Invariant post-base (UIA-11, journal 64) : le
-            // repli préemptif ci-dessus couvre les
-            // OnPropertyChanged, mais ChooseTemplate peut
-            // aussi être appelé par OnApplyTemplate /
-            // MeasureOverride du cadre (cache
-            // DefaultTemplate posé sans exception, construit
-            // au MeasureCore suivant — pile journal 64).
-            // Réimposer l'invariant après chaque base :
-            // contenu non visuel sans template ni sélecteur
-            // -> repli texte gardé, jamais DefaultTemplate.
+            // Invariant post-base : le repli préemptif ci-dessus couvre
+            // les OnPropertyChanged, mais ChooseTemplate peut aussi être
+            // appelé par OnApplyTemplate / MeasureOverride du cadre
+            // (cache DefaultTemplate posé sans exception, construit au
+            // MeasureCore suivant — pile journal 64). Réimposer
+            // l'invariant après chaque base : contenu non visuel sans
+            // template ni sélecteur -> repli texte gardé, jamais
+            // DefaultTemplate.
             AssurerRepliSiFenetreNull(sonderToujours: true);
         }
         else if (e.Property == RecognizesAccessKeyProperty)
         {
             base.OnPropertyChanged(e);
-            // AK-01 (journal 65, DIAG-AK01-CB) : repli posé
-            // avant la résolution de RecognizesAccessKey
-            // (TextBlock figé, recognizes=True ensuite) — le
-            // re-choix sélecteur ci-dessous exige
-            // ContentTemplate == null et ne voyait pas le
-            // repli. Re-choisir le repli avec la valeur
-            // résolue (AccessText si marqueur).
+            // AK-01 : repli posé avant la résolution de
+            // RecognizesAccessKey (TextBlock figé, recognizes=True
+            // ensuite) — le re-choix sélecteur ci-dessous exige
+            // ContentTemplate == null et ne voyait pas le repli.
+            // Re-choisir le repli avec la valeur résolue (AccessText si
+            // marqueur).
             if (_repliActif && !_repliEnCours)
                 Replier();
             // Re-choix AK-01 : le template a pu être
@@ -5075,36 +4975,32 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         }
     }
 
-    // Choix de template gardé (UIA-11, journal 67) :
-    // ChooseTemplate est protected virtual (sources WPF,
-    // ContentPresenter.cs) et n'est appelé que par
-    // EnsureTemplate, lui-même appelé par
-    // OnPreApplyTemplate juste avant la construction de
-    // l'arbre dans le même ApplyTemplate. Toutes nos
-    // sondes antérieures lisaient l'état à
-    // OnPropertyChanged / OnApplyTemplate /
+    // Choix de template gardé : ChooseTemplate est protected
+    // virtual (sources WPF, ContentPresenter.cs) et n'est appelé
+    // que par EnsureTemplate, lui-même appelé par
+    // OnPreApplyTemplate juste avant la construction de l'arbre
+    // dans le même ApplyTemplate. Toutes nos sondes antérieures
+    // lisaient l'état à OnPropertyChanged / OnApplyTemplate /
     // MeasureOverride — trop tôt (la boucle EnsureTemplate
-    // repose DataContext = Content, ce qui peut changer
-    // les bindings ContentTemplate/Selector entre la
-    // sonde et le choix) ou trop tard (OnApplyTemplate et
-    // MeasureOverride courent après BuildVisualTree).
-    // C'est pourquoi DIAG-UIA11 rendait « aucun » pendant
-    // que le cache DefaultTemplate se posait. Le choix
-    // est donc gardé à sa source : résultat du cadre
-    // conservé tel quel (template consommateur, sélecteur
+    // repose DataContext = Content, ce qui peut changer les
+    // bindings ContentTemplate/Selector entre la sonde et le
+    // choix) ou trop tard (OnApplyTemplate et MeasureOverride
+    // courent après BuildVisualTree). C'est pourquoi DIAG-UIA11
+    // rendait « aucun » pendant que le cache DefaultTemplate se
+    // posait. Le choix est donc gardé à sa source : résultat du
+    // cadre conservé tel quel (template consommateur, sélecteur
     // consommateur, template implicite, templates String/
     // AccessText/XmlNode/UIElement natifs), sauf le
-    // DefaultTemplate natif (expansion ToString non
-    // gardée pendant Measure) et un résultat null sur
-    // contenu non visuel, remplacés par le template
-    // texte gardé. Un sélecteur qui lève replie aussi
-    // (aucun throw ne doit sortir de Measure).
-    // Compteurs journal-seulement (journal 68 : le
-    // DefaultTemplate a encore construit malgré
-    // l'override — nommer le chemin : choix jamais
-    // appelé, base non-défaut, ou Template posé hors
-    // choix). Lus par réflexion par les scénarios
-    // (DIAG-UIA11), jamais par le produit.
+    // DefaultTemplate natif (expansion ToString non gardée
+    // pendant Measure) et un résultat null sur contenu non
+    // visuel, remplacés par le template texte gardé. Un
+    // sélecteur qui lève replie aussi (aucun throw ne doit
+    // sortir de Measure). Compteurs journal-seulement (journal
+    // 68 : le DefaultTemplate a encore construit malgré
+    // l'override — nommer le chemin : choix jamais appelé, base
+    // non-défaut, ou Template posé hors choix). Lus par
+    // réflexion par les scénarios (DIAG-UIA11), jamais par le
+    // produit.
     internal static int DiagChoixTotal;
     internal static int DiagChoixBaseDefaut;
     internal static int DiagChoixSubstitue;
@@ -5127,12 +5023,11 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     internal static string DiagMesureDefautDernier = "aucun";
     private bool _ceintureTemplateEnCours;
 
-    // Journal-seulement (UIA-11, journal 72) : état du
-    // conteneur d'un item hostile juste après
-    // PrepareContentControl, avant la ceinture style de
-    // PrepareContainerForItemOverride — nomme la branche
-    // d'ApplyItemContainerStyle qui a laissé le template
-    // par défaut (lu par réflexion par les scénarios).
+    // Journal-seulement : état du conteneur d'un item hostile
+    // juste après PrepareContentControl, avant la ceinture style
+    // de PrepareContainerForItemOverride — nomme la branche
+    // d'ApplyItemContainerStyle qui a laissé le template par
+    // défaut (lu par réflexion par les scénarios).
     internal static string DiagPreparationHostile = "aucun";
 
     /// <inheritdoc/>
@@ -5283,24 +5178,20 @@ public sealed class PresentateurContenuGarde : ContentPresenter
         }
     }
 
-    // Invariant présentateur (UIA-11) : un contenu non
-    // visuel ne doit jamais rencontrer ChooseTemplate
-    // avec ContentTemplate et ContentTemplateSelector
-    // tous deux null — le cadre choisirait son
-    // DefaultTemplate, dont l'expansion appelle
-    // ToString() sans garde pendant Measure. Repli texte
-    // gardé (Replier : restauration automatique dès
-    // qu'un sélecteur ou un template consommateur
-    // arrive). Appelé à chaque point d'entrée du cadre
-    // qui peut appeler ChooseTemplate
-    // (OnPropertyChanged, OnApplyTemplate,
-    // MeasureOverride, ArrangeOverride).
-    // Piège journal-seulement (UIA-11, journal 65) :
-    // dernier état d'invariant rompu vu par un point
-    // d'entrée du cadre, lu par le scénario après Realize
-    // pour nommer la fenêtre exacte où le cache
-    // DefaultTemplate a pu se poser. Assertions
-    // inchangées.
+    // Invariant présentateur (UIA-11) : un contenu non visuel ne
+    // doit jamais rencontrer ChooseTemplate avec ContentTemplate
+    // et ContentTemplateSelector tous deux null — le cadre
+    // choisirait son DefaultTemplate, dont l'expansion appelle
+    // ToString() sans garde pendant Measure. Repli texte gardé
+    // (Replier : restauration automatique dès qu'un sélecteur ou
+    // un template consommateur arrive). Appelé à chaque point
+    // d'entrée du cadre qui peut appeler ChooseTemplate
+    // (OnPropertyChanged, OnApplyTemplate, MeasureOverride,
+    // ArrangeOverride). Piège journal-seulement : dernier état
+    // d'invariant rompu vu par un point d'entrée du cadre, lu
+    // par le scénario après Realize pour nommer la fenêtre
+    // exacte où le cache DefaultTemplate a pu se poser.
+    // Assertions inchangées.
     internal static string? DiagDernierInvariant;
 
     private void AssurerRepliSiFenetreNull(bool sonderToujours = false)
@@ -5319,18 +5210,15 @@ public sealed class PresentateurContenuGarde : ContentPresenter
             if (!sonderToujours && VisualTreeHelper.GetChildrenCount(this) > 0
                 && ContentTemplateSelector != null)
                 return;
-            // Sonde sélecteur (UIA-11, journal 66) :
-            // l'invariant « template et sélecteur null »
-            // n'a jamais été vu rompu (DIAG aucun) alors que
-            // le cache DefaultTemplate se posait — le
-            // sélecteur présent rendait null (ou levait, le
-            // cadre retombant sur DefaultTemplate). Sonder
-            // le sélecteur : résultat null du sélecteur
-            // gardé sur contenu non visuel -> repli (le
-            // gardé ne rend null que pour item null/visuel,
-            // exclus ici) ; résultat null d'un sélecteur
-            // consommateur -> DIAG seulement (parité
-            // implicite native préservée).
+            // Sonde sélecteur : l'invariant « template et sélecteur null
+            // » n'a jamais été vu rompu (DIAG aucun) alors que le cache
+            // DefaultTemplate se posait — le sélecteur présent rendait
+            // null (ou levait, le cadre retombant sur DefaultTemplate).
+            // Sonder le sélecteur : résultat null du sélecteur gardé sur
+            // contenu non visuel -> repli (le gardé ne rend null que
+            // pour item null/visuel, exclus ici) ; résultat null d'un
+            // sélecteur consommateur -> DIAG seulement (parité implicite
+            // native préservée).
             DataTemplateSelector? selecteur = ContentTemplateSelector;
             bool selecteurRendNull = selecteur == null;
             if (selecteur != null)
@@ -5357,14 +5245,12 @@ public sealed class PresentateurContenuGarde : ContentPresenter
     // le canal natif _templateIsCurrent).
     private DataTemplate ChoisirRepliTemplate(bool pariteDefautNatif = false)
     {
-        // Parité DefaultTemplate (VAL-60, journal 68) :
-        // le sélecteur consommateur a rendu null, le
-        // cadre retomberait sur son expansion ToString
-        // nue — ni DisplayMemberPath ni ItemStringFormat
-        // ne s'y appliquent. Le repli contenu (chemin
-        // null) rend le même texte, gardé, avec
-        // AccessText si marqueur (DoDefaultExpansion
-        // crée aussi un AccessText quand
+        // Parité DefaultTemplate : le sélecteur consommateur a rendu
+        // null, le cadre retomberait sur son expansion ToString nue
+        // — ni DisplayMemberPath ni ItemStringFormat ne s'y
+        // appliquent. Le repli contenu (chemin null) rend le même
+        // texte, gardé, avec AccessText si marqueur
+        // (DoDefaultExpansion crée aussi un AccessText quand
         // RecognizesAccessKey).
         bool item = false;
         try

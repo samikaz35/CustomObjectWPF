@@ -25,7 +25,7 @@ namespace CustomObjectWPF.Model;
 /// Interrupteur on/off style mobile.
 /// Hérite de CheckBox : IsChecked, Checked/Unchecked, bindings TwoWay
 /// et clavier (Espace) fonctionnent sans aucun code supplémentaire.
-/// InvertOnOff (v53, sémantique revue v58) retourne l'affichage
+/// InvertOnOff retourne l'affichage
 /// comme une rotation de 180 degrés sans changer IsChecked : le
 /// libellé passe à gauche de la piste et le côté ON de la pastille
 /// devient la gauche, sans texte à l'envers (les couleurs et les
@@ -44,7 +44,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new ToggleSwitchCustomAutomationPeer(this);
-    // v59 : le template vit en XAML (Model/ToggleSwitchCustom.xaml,
+    // Le template vit en XAML (Model/ToggleSwitchCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur ToggleSwitchCustom pour que WPF trouve le style par
     // défaut dans le dictionnaire générique de la librairie.
@@ -224,7 +224,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     /// <summary>
     /// Retourne l'affichage comme une rotation de 180 degrés, sans
-    /// changer IsChecked (v58). Faux par défaut (libellé à droite,
+    /// changer IsChecked. Faux par défaut (libellé à droite,
     /// pastille à droite quand c'est ON).
     /// </summary>
     [Category("Comportement")]
@@ -258,7 +258,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// Checked/Unchecked n'est levé. Faux par défaut (affichage
     /// normal : piste à gauche, libellé à droite, pastille à
     /// droite quand c'est ON).
-    /// CHANGEMENT DE COMPORTEMENT (v58) : avant, InvertOnOff
+    /// CHANGEMENT DE COMPORTEMENT : avant, InvertOnOff
     /// échangeait les rôles (coché avait l'air éteint : piste
     /// OffBrush et OffContent). Depuis la v58, coché garde son
     /// air ON, montré de l'autre bord.
@@ -490,16 +490,16 @@ public class ToggleSwitchCustom : Controls.CheckBox
     public ToggleSwitchCustom()
     {
         // Le libellé à côté de la piste suit le thème, comme
-        // CheckBoxCustom (v54, lot G). L'ancien commentaire disait
-        // « le contrôle hérite celui de son parent » : c'est faux
-        // pour un dérivé de CheckBox — le style implicite WPF du
-        // CheckBox pose Foreground = ControlTextBrush (noir) par un
-        // Setter, et un Setter de Style bat l'héritage (constat V1
-        // de la v53 sur CheckBoxCustom). Le libellé restait donc
-        // noir sur fond sombre, avec ou sans ThemeManager.
-        // ThemeForegroundFallback pose la référence DynamicResource
-        // au thème (elle bat le Setter) ou, sans thème, un Binding
-        // sur le Foreground de l'ancêtre Control le plus proche.
+        // CheckBoxCustom. L'ancien commentaire disait « le contrôle
+        // hérite celui de son parent » : c'est faux pour un dérivé
+        // de CheckBox — le style implicite WPF du CheckBox pose
+        // Foreground = ControlTextBrush (noir) par un Setter, et un
+        // Setter de Style bat l'héritage (constat V1 de la v53 sur
+        // CheckBoxCustom). Le libellé restait donc noir sur fond
+        // sombre, avec ou sans ThemeManager. ThemeForegroundFallback
+        // pose la référence DynamicResource au thème (elle bat le
+        // Setter) ou, sans thème, un Binding sur le Foreground de
+        // l'ancêtre Control le plus proche.
         _themeForeground = new ThemeForegroundFallback(this);
         RefreshNeon();
     }
@@ -556,7 +556,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     // Retrait préventif du sélecteur gardé avant
     // l'arrivée d'un ContentTemplate consommateur
-    // (re-vérification 2026-12-06, VAL-62) : ce
+    // ce
     // callback part avant la propagation du
     // TemplateBinding vers le présentateur — le
     // template arrive sans sélecteur coexistant, zéro
@@ -575,7 +575,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _themeForeground.Refresh(); // thème ou retombée ancêtre (lot G)
+        _themeForeground.Refresh(); // thème ou retombée ancêtre
         _glowTrack = GetTemplateChild("PART_Track") as Border;
         _thumb = GetTemplateChild("PART_Thumb") as Border;
         _contentPresenter = GetTemplateChild("PART_ContentPresenter") as ContentPresenter;
@@ -591,18 +591,17 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshInvertLayout();
         RefreshContent();
 
-        // FIX (2026-11-05) : position initiale de la pastille.
-        // Au chargement, quand IsChecked vaut déjà True, aucune transition
-        // n'a lieu : on place donc la pastille ici, sans animation
-        // (c'est l'état initial, pas un mouvement) ; sinon, dans la
-        // Vitrine, les toggles avec IsChecked="True" affichent une piste
-        // cyan avec la pastille restée à gauche — incohérent, et ça ne
-        // se répare qu'au premier clic. Les clics suivants passent par
-        // l'animation en code de RefreshTrackAndThumb (v53 : plus de
-        // trigger de glisse, voir le template XAML).
-        // Nouvelle pastille (template réappliqué) : la cible
-        // suivie repart de zéro, sinon PoserPastille croirait la
-        // pastille déjà en place.
+        // FIX : position initiale de la pastille. Au chargement,
+        // quand IsChecked vaut déjà True, aucune transition n'a lieu
+        // : on place donc la pastille ici, sans animation (c'est
+        // l'état initial, pas un mouvement) ; sinon, dans la
+        // Vitrine, les toggles avec IsChecked="True" affichent une
+        // piste cyan avec la pastille restée à gauche — incohérent,
+        // et ça ne se répare qu'au premier clic. Les clics suivants
+        // passent par l'animation en code de RefreshTrackAndThumb.
+        // Nouvelle pastille (template réappliqué) : la cible suivie
+        // repart de zéro, sinon PoserPastille croirait la pastille
+        // déjà en place.
         _margeCiblePastille = null;
         PoserPastille(MargePastille(PastilleAGauche(EstOn(), InvertOnOff)), animer: false);
         RefreshTrackAndThumb();
@@ -621,11 +620,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
         }
     }
 
-    // État réel (v58) : ON = coché. IsChecked indéterminé (null,
-    // IsThreeState) compte comme OFF pour l'affichage, comme avant.
-    // InvertOnOff ne change pas cet état : il change seulement de
-    // quel bord il se montre (voir PastilleAGauche et
-    // RefreshInvertLayout).
+    // État réel : ON = coché. IsChecked indéterminé (null,
+    // IsThreeState) compte comme OFF pour l'affichage, comme
+    // avant. InvertOnOff ne change pas cet état : il change
+    // seulement de quel bord il se montre (voir PastilleAGauche
+    // et RefreshInvertLayout).
     private bool EstOn() => EstOnDepuis(IsChecked);
 
     internal static bool EstOnDepuis(bool? isChecked)
@@ -641,13 +640,13 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     // Marge gauche de la pastille selon le bord visé, bordure de
-    // piste comprise (v58) : la piste fait 46 px de large au
-    // total, bordure incluse, donc sa zone de contenu vaut
-    // 46 - Left - Right. À gauche : 3 px d'air après la bordure.
-    // À droite : zone - pastille (20) - 3 px d'air, soit
-    // 23 - Left - Right (23 sans bordure, comme avant). Bornée
-    // à [0, 23] : une épaisseur extrême ne pousse jamais la
-    // pastille hors de la piste du côté opposé.
+    // piste comprise : la piste fait 46 px de large au total,
+    // bordure incluse, donc sa zone de contenu vaut 46 - Left -
+    // Right. À gauche : 3 px d'air après la bordure. À droite :
+    // zone - pastille (20) - 3 px d'air, soit 23 - Left - Right
+    // (23 sans bordure, comme avant). Bornée à [0, 23] : une
+    // épaisseur extrême ne pousse jamais la pastille hors de la
+    // piste du côté opposé.
     private Thickness MargePastille(bool aGauche)
     {
         return aGauche
@@ -716,13 +715,13 @@ public class ToggleSwitchCustom : Controls.CheckBox
             PoserPastille(MargePastille(PastilleAGauche(EstOn(), InvertOnOff)), animer: false);
     }
 
-    // Ordre horizontal (v58, rotation 180 sans texte à l'envers) :
-    // normal = piste, libellé, badge ; inversé = badge, libellé,
-    // piste (le badge reste collé au libellé, du côté extérieur).
-    // Les marges d'écart suivent : libellé 8 px du côté de la
-    // piste, badge 6 px du côté du libellé. Appelé dans
-    // OnApplyTemplate (état initial, RA6.2) et quand InvertOnOff
-    // change. Ne réordonne que si l'ordre actuel diffère.
+    // Ordre horizontal : normal = piste, libellé, badge ;
+    // inversé = badge, libellé, piste (le badge reste collé au
+    // libellé, du côté extérieur). Les marges d'écart suivent :
+    // libellé 8 px du côté de la piste, badge 6 px du côté du
+    // libellé. Appelé dans OnApplyTemplate (état initial, RA6.2)
+    // et quand InvertOnOff change. Ne réordonne que si l'ordre
+    // actuel diffère.
     private void RefreshInvertLayout()
     {
         if (_contentPanel == null || _glowTrack == null || _contentPresenter == null) return;
@@ -763,18 +762,19 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshBadge();
     }
 
-    // Piste + pastille : l'image (si elle est définie pour cet état)
-    // remplace la couleur ; sinon c'est la couleur. L'ImageBrush est
-    // en UniformToFill (remplit, rogne ce qui dépasse) et le
-    // CornerRadius de la piste / pastille découpe l'image à la forme
-    // (pilule / cercle). Appelé au chargement, à chaque changement
-    // d'état et quand une couleur, une image ou InvertOnOff change.
-    // La glisse de la pastille est animée ici (150 ms, comme l'ancien
-    // trigger) : le trigger ne pouvait pas inverser son sens, alors
-    // que le code connaît l'état réel et le bord voulu (v53, bord
-    // revu en v58). Pas d'animation quand la pastille est déjà au
-    // bon endroit, ni avant le chargement (IsLoaded faux : pose
-    // directe, comme au départ).
+    // Piste + pastille : l'image (si elle est définie pour cet
+    // état) remplace la couleur ; sinon c'est la couleur.
+    // L'ImageBrush est en UniformToFill (remplit, rogne ce qui
+    // dépasse) et le CornerRadius de la piste / pastille découpe
+    // l'image à la forme (pilule / cercle). Appelé au
+    // chargement, à chaque changement d'état et quand une
+    // couleur, une image ou InvertOnOff change. La glisse de la
+    // pastille est animée ici (150 ms, comme l'ancien trigger) :
+    // le trigger ne pouvait pas inverser son sens, alors que le
+    // code connaît l'état réel et le bord voulu. Pas d'animation
+    // quand la pastille est déjà au bon endroit, ni avant le
+    // chargement (IsLoaded faux : pose directe, comme au
+    // départ).
     private void RefreshTrackAndThumb()
     {
         bool on = EstOn();
@@ -868,9 +868,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     // Libellé (à droite en normal, à gauche en inversé) :
     // OnContent quand c'est ON, OffContent quand c'est OFF, et
     // Content quand le texte de l'état est null. Le contenu suit
-    // l'état RÉEL dans les deux orientations (v58 : une rotation
-    // ne change pas ce que ON veut dire). Posé en code (pas de
-    // binding) pour pouvoir basculer selon l'état.
+    // l'état RÉEL dans les deux orientations. Posé en code (pas
+    // de binding) pour pouvoir basculer selon l'état.
     private void RefreshContent()
     {
         if (_contentPresenter == null) return;
@@ -946,9 +945,9 @@ public class ToggleSwitchCustom : Controls.CheckBox
         if (_badge == null) return;
         BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadgeInline(_badge);
-        // Inversé (v58) : le badge est à gauche du libellé, son
-        // écart de 6 px va donc à droite (PositionBadgeInline le
-        // pose à gauche, pour l'ordre normal piste-libellé-badge).
+        // Inversé : le badge est à gauche du libellé, son écart de 6
+        // px va donc à droite (PositionBadgeInline le pose à gauche,
+        // pour l'ordre normal piste-libellé-badge).
         if (InvertOnOff)
             _badge.Margin = new Thickness(0, 0, 6, 0);
     }
@@ -985,7 +984,7 @@ public class ToggleSwitchCustomAutomationPeer : CheckBoxAutomationPeer
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1024,7 +1023,7 @@ public class ToggleSwitchCustomAutomationPeer : CheckBoxAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -1038,16 +1037,15 @@ public class ToggleSwitchCustomAutomationPeer : CheckBoxAutomationPeer
     protected override List<AutomationPeer> GetChildrenCore()
     {
         // La marche visuelle de base
-        // (UIElementAutomationPeer.iterate) crée le peer de
-        // chaque enfant visuel sans garde : un enfant du
-        // contenu consommateur dont OnCreateAutomationPeer
-        // lève faisait échouer GetChildrenCore, donc
-        // UpdateSubtree à chaque layout. Repli gardé enfant
-        // par enfant (audit UIA, équipe B).
-        // Pastille Badge strictement Raw-only (UIA-12, run
-        // 97c6278) : la marche de base la promeut en enfant
-        // direct (les Grid/Border du template n'ont aucun
-        // peer) — écartée des enfants, ItemStatus la porte.
+        // (UIElementAutomationPeer.iterate) crée le peer de chaque
+        // enfant visuel sans garde : un enfant du contenu
+        // consommateur dont OnCreateAutomationPeer lève faisait
+        // échouer GetChildrenCore, donc UpdateSubtree à chaque
+        // layout. Repli gardé enfant par enfant. Pastille Badge
+        // strictement Raw-only (UIA-12, run 97c6278) : la marche de
+        // base la promeut en enfant direct (les Grid/Border du
+        // template n'ont aucun peer) — écartée des enfants,
+        // ItemStatus la porte.
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }

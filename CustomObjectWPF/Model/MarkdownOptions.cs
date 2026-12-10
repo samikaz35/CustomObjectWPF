@@ -1,9 +1,9 @@
-// CustomObjectWPF — MarkdownOptions (nouveau v59)
+// CustomObjectWPF — MarkdownOptions
 //
-// Options du parseur et du rendu Markdown publics (Lot 1B
-// v59) : limites de ressources pour MarkdownParser.Parse et
-// réglages visuels pour MarkdownRenderer. Les valeurs par
-// défaut reproduisent exactement le rendu actuel de l'aperçu
+// Options du parseur et du rendu Markdown publics : limites
+// de ressources pour MarkdownParser.Parse et réglages
+// visuels pour MarkdownRenderer. Les valeurs par défaut
+// reproduisent exactement le rendu actuel de l'aperçu
 // Markdown de RichTextBoxCustom (mêmes couleurs, même police
 // de code, mêmes tailles de titres, même espacement). Les
 // pinceaux par défaut sont gelés (PinceauHelper) : ils se

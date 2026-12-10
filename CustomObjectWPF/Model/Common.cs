@@ -72,13 +72,13 @@ public static class NeonHelper
             return;
         }
 
-        // Garde géométrique (audit v54, lot G) : un rayon NaN ou
-        // négatif n'a pas de sens pour un flou — NaN retombe sur le
-        // défaut 20 (RA5.8.1), négatif sur 0 (pas de flou). Plafond
-        // 256 (v59, lot 3) : un rayon fini énorme (1e9) ne change
-        // plus rien visuellement au-delà de la taille de l'élément
-        // mais coûte un tampon de flou démesuré — borné ici, au
-        // seul endroit où les 31 contrôles passent (RA5.8).
+        // Garde géométrique : un rayon NaN ou négatif n'a pas de
+        // sens pour un flou — NaN retombe sur le défaut 20
+        // (RA5.8.1), négatif sur 0 (pas de flou). Plafond 256 : un
+        // rayon fini énorme (1e9) ne change plus rien visuellement
+        // au-delà de la taille de l'élément mais coûte un tampon de
+        // flou démesuré — borné ici, au seul endroit où les 31
+        // contrôles passent (RA5.8).
         double rayon = double.IsFinite(radius) ? Math.Min(256.0, Math.Max(0, radius)) : 20.0;
 
         DropShadowEffect effet = new()
@@ -94,7 +94,7 @@ public static class NeonHelper
     }
 }
 /// <summary>
-/// Molette partagée (nouveau v53) : fait défiler le ScrollViewer
+/// Molette partagée : fait défiler le ScrollViewer
 /// interne d'une liste (ListBoxCustom, ComboBoxCustom) ou un
 /// ScrollViewerCustom lui-même, ligne par ligne via
 /// LineUp/LineDown (le pas réel de chaque IScrollInfo : item en
@@ -105,9 +105,9 @@ public static class NeonHelper
 /// cran de 120, sans dépasser les bouts (audit v59 équipe 3 :
 /// l'ancien pas déduit de CanContentScroll — 1 ou 16 — donnait
 /// 3 px/cran dans le RichTextBox et les VSP en mode Pixel).
-/// Factorisé ici (v53, audit architecture A1) : le même code
+/// Factorisé ici : le même code
 /// existait en deux copies identiques, une dans ListBoxCustom
-/// (v38) et une dans ComboBoxCustom (v38). Les contrôles qui
+/// et une dans ComboBoxCustom. Les contrôles qui
 /// s'en servent s'abonnent à PreviewMouseWheel avec
 /// handledEventsToo = true : leur handler tourne même si un
 /// ancêtre (le ScrollViewer de la page) a déjà avalé
@@ -143,15 +143,14 @@ public static class WheelScrollHelper
         // (FlowDocument, Run...) — une racine non visuelle n'a
         // aucun ScrollViewer visuel sous elle.
         if (racine is not Visual && racine is not Media.Media3D.Visual3D) return null;
-        // Parcours itératif (v59, Lot 2A) : même ordre DFS
-        // pré-ordre que l'ancienne récursion (enfants poussés en
-        // ordre inverse, premier ScrollViewer rencontré gagné,
-        // la racine elle-même jamais retournée), mais pile
-        // explicite bornée — un arbre visuel hostile profond ne
-        // peut plus partir en StackOverflowException, et 100 000
-        // visites bornent le coût (les templates réels sont très
-        // loin sous cette borne ; au-delà, null comme « pas
-        // trouvé »).
+        // Parcours itératif : même ordre DFS pré-ordre que
+        // l'ancienne récursion (enfants poussés en ordre inverse,
+        // premier ScrollViewer rencontré gagné, la racine elle-même
+        // jamais retournée), mais pile explicite bornée — un arbre
+        // visuel hostile profond ne peut plus partir en
+        // StackOverflowException, et 100 000 visites bornent le coût
+        // (les templates réels sont très loin sous cette borne ;
+        // au-delà, null comme « pas trouvé »).
         var pile = new Stack<DependencyObject>();
         int racineEnfants = VisualTreeHelper.GetChildrenCount(racine);
         for (int i = racineEnfants - 1; i >= 0; i--)
@@ -266,7 +265,7 @@ public static class WheelScrollHelper
     /// <summary>
     /// Arbitrage complet d'un événement molette sur un viewer
     /// vivant : Shift enfoncé arbitre sur l'axe horizontal,
-    /// sinon sur l'axe vertical (audit v59 équipe 3 C5). C'est
+    /// sinon sur l'axe vertical. C'est
     /// le test que le walk de ScrollViewerCustom applique aux
     /// viewers imbriqués avant de déférer ou de défiler
     /// lui-même. scroll ou e null : faux.
@@ -473,15 +472,15 @@ public static class WheelScrollHelper
         return Math.Clamp(cible, 0, max);
     }
 
-    // VAL-34 (round 5) : l'accumulateur par viewer (C9) est
-    // retiré — la production suit la parité native (cran
-    // minimum par événement, voir DefilerAxe). La fonction
-    // pure AccumulerDelta reste extraite pour la console.
+    // VAL-34 : l'accumulateur par viewer (C9) est retiré — la
+    // production suit la parité native (cran minimum par
+    // événement, voir DefilerAxe). La fonction pure
+    // AccumulerDelta reste extraite pour la console.
 
-    // Bornes d'itération (v57 W2, conservées) : au-delà, un
-    // seul saut au bout remplace la boucle — le résultat est
-    // le même (les lignes demandées couvrent largement la
-    // distance restante) sans enfiler des milliers de pas.
+    // Bornes d'itération : au-delà, un seul saut au bout
+    // remplace la boucle — le résultat est le même (les lignes
+    // demandées couvrent largement la distance restante) sans
+    // enfiler des milliers de pas.
     private const long PlafondIterations = 4096;
     private const long PlafondPages = 64;
 
@@ -504,7 +503,7 @@ public static class WheelScrollHelper
     /// pas partira au cran accumulé, et l'ancêtre ne doit pas
     /// voler les Delta fins entre-temps. scroll ou e null :
     /// ne fait rien.
-    /// Pas (audit v59 équipe 3 C1) : boucle LineUp/LineDown
+    /// Pas : boucle LineUp/LineDown
     /// (ou PageUp/PageDown en mode page) SANS relire l'offset
     /// entre les pas — l'IScrollInfo enfile les pas et définit
     /// lui-même la taille d'une ligne (item, 16 px SCP, ligne
@@ -540,14 +539,13 @@ public static class WheelScrollHelper
             : PeutDefiler(scroll.VerticalOffset, scroll.ScrollableHeight, e.Delta);
         if (!peut) return;
 
-        // VAL-34 (round 5) : parité native — ScrollViewer
-        // .OnMouseWheel appelle MouseWheelDown/Up une fois par
-        // événement dès que Delta != 0 (sources WPF), donc un
-        // Delta fin (-60, -1) vaut un cran plein, sans
-        // accumulation. L'accumulateur C9 déviait : un Delta
-        // isolé sous 120 ne défilait jamais. Cran minimum par
-        // événement ; au-delà, les multiples de 120 gardent
-        // leur magnitude (LignesPourDelta).
+        // VAL-34 : parité native — ScrollViewer.OnMouseWheel appelle
+        // MouseWheelDown/Up une fois par événement dès que Delta !=
+        // 0 (sources WPF), donc un Delta fin (-60, -1) vaut un cran
+        // plein, sans accumulation. L'accumulateur C9 déviait : un
+        // Delta isolé sous 120 ne défilait jamais. Cran minimum par
+        // événement ; au-delà, les multiples de 120 gardent leur
+        // magnitude (LignesPourDelta).
         long effectif = Math.Abs((long)e.Delta) < 120
             ? Math.Sign(e.Delta) * 120L
             : e.Delta;
@@ -642,16 +640,14 @@ internal static class PinceauHelper
         return Gele((Color)ColorConverter.ConvertFromString(hex));
     }
 
-    // Transfert inter-thread d'un pinceau (re-vérification
-    // 2026-12-06) : un Freezable non gelé créé sur un
-    // thread d'arrière-plan et assigné sur le thread UI
-    // lève InvalidOperationException — le patron naturel
-    // « construire le Theme en arrière-plan puis
-    // RegisterTheme » cassait dans le travail renvoyé.
-    // Pinceau gelé ou du thread courant : tel quel (la
-    // mutation en place continue de se refléter).
-    // Sinon copie gelée (GetAsFrozen, sans geler
-    // l'original) ; repli Clone, puis l'original avec
+    // Transfert inter-thread d'un pinceau : un Freezable non
+    // gelé créé sur un thread d'arrière-plan et assigné sur le
+    // thread UI lève InvalidOperationException — le patron
+    // naturel « construire le Theme en arrière-plan puis
+    // RegisterTheme » cassait dans le travail renvoyé. Pinceau
+    // gelé ou du thread courant : tel quel (la mutation en place
+    // continue de se refléter). Sinon copie gelée (GetAsFrozen,
+    // sans geler l'original) ; repli Clone, puis l'original avec
     // TraceWarning si les deux échouent.
     internal static Brush? Transfere(Brush? pinceau) =>
         (Brush?)FreezableHelper.Transfere(pinceau);
@@ -659,7 +655,7 @@ internal static class PinceauHelper
 
 /// <summary>
 /// Transfert inter-thread des Freezables à la pose
-/// (triage run 97c6278, FUZZ-01).
+/// .
 ///
 /// Mécanisme prouvé (sources WPF + journal) : poser un
 /// Freezable non gelé créé sur un thread d'arrière-plan ne
@@ -1698,13 +1694,11 @@ internal static class FreezableHelper
                 "FreezableHelper : contenu inter-thread refusé (contenu précédent conservé).");
             return DependencyProperty.UnsetValue;
         }
-        // Contenu plain hostile (run CI 25/26) : un
-        // objet dont ToString lève atteint la mesure
-        // (ContentPresenter convertit le contenu en
-        // texte) et lève au layout. Sonde gardée à la
-        // coercition : ToString qui lève = refus
-        // propre (contenu précédent conservé), jamais
-        // un throw en Measure.
+        // Contenu plain hostile : un objet dont ToString lève
+        // atteint la mesure (ContentPresenter convertit le contenu
+        // en texte) et lève au layout. Sonde gardée à la coercition
+        // : ToString qui lève = refus propre (contenu précédent
+        // conservé), jamais un throw en Measure.
         if (baseValue != null && baseValue is not string
             && baseValue is not System.Windows.Threading.DispatcherObject)
         {
@@ -1808,9 +1802,6 @@ internal static class FreezableHelper
 
     internal static CoerceValueCallback CoercerTemplatePour(Func<DependencyProperty?> dp)
         => Pour(dp, CoercerTemplate);
-
-    internal static CoerceValueCallback CoercerStylePour(Func<DependencyProperty?> dp)
-        => Pour(dp, CoercerStyle);
 
     internal static CoerceValueCallback CoercerSelecteurPour(Func<DependencyProperty?> dp)
         => Pour(dp, CoercerSelecteur);
@@ -2020,10 +2011,9 @@ internal static class FreezableHelper
         if (baseValue is not Style style) return baseValue;
         if (!EstEtranger(style))
         {
-            // Même reconstruction que CoercerStyle
-            // (run CI 23) : un ItemContainerStyle local
-            // dont un Setter porte un Freezable étranger
-            // levait au Seal natif à l'application.
+            // Même reconstruction que CoercerStyle : un
+            // ItemContainerStyle local dont un Setter porte un Freezable
+            // étranger levait au Seal natif à l'application.
             if (ReconstruireStyleLocal(d, style, 0, new HashSet<Style>(), out bool modifie) is Style copieLocale)
                 return modifie ? copieLocale : baseValue;
             return DependencyProperty.UnsetValue;
@@ -2085,28 +2075,25 @@ internal static class FreezableHelper
     internal static object? CoercerSelecteurTemplate(DependencyObject d, object? baseValue)
         => CoercerSelecteurTemplateInterne(d, baseValue, emballerBase: true);
 
-    // Variante contenu (TPL-06/07, journal 75) : la DP
-    // ContentControl.ContentTemplateSelectorProperty
-    // transmet le sélecteur du contrôle au présentateur
-    // par TemplateBinding, et la parité native exige
-    // l'identité du sélecteur relu sur le présentateur
-    // (preuve sentinelle TPL-06/07 : un
-    // DataTemplateSelector de base posé sur le parent
-    // doit se relire tel quel sur le présentateur).
-    // Emballé, le type de base cassait cette identité
-    // alors que le TemplateBinding transmettait — les
-    // deux scénarios échouaient sur la même phrase.
-    // Le type de base est inerte (SelectTemplate rend
-    // toujours null, aucun état, aucune affinité
-    // Dispatcher : l'appeler sur le thread UI est sûr
-    // même créé en arrière-plan) et ses seuls risques
-    // fonctionnels (throw, retour étranger) sont
-    // impossibles sans dérivation ; les dérivés gardent
-    // le traitement ci-dessous, et
-    // PresentateurContenuGarde attrape leurs throws au
-    // site d'appel (ChooseTemplate gardé). Le proxy
-    // ReferenceEquals de FUZZ-01 reste porté par
-    // ItemTemplateSelector, qui garde l'emballage.
+    // Variante contenu : la DP
+    // ContentControl.ContentTemplateSelectorProperty transmet le
+    // sélecteur du contrôle au présentateur par TemplateBinding,
+    // et la parité native exige l'identité du sélecteur relu sur
+    // le présentateur (preuve sentinelle TPL-06/07 : un
+    // DataTemplateSelector de base posé sur le parent doit se
+    // relire tel quel sur le présentateur). Emballé, le type de
+    // base cassait cette identité alors que le TemplateBinding
+    // transmettait — les deux scénarios échouaient sur la même
+    // phrase. Le type de base est inerte (SelectTemplate rend
+    // toujours null, aucun état, aucune affinité Dispatcher :
+    // l'appeler sur le thread UI est sûr même créé en
+    // arrière-plan) et ses seuls risques fonctionnels (throw,
+    // retour étranger) sont impossibles sans dérivation ; les
+    // dérivés gardent le traitement ci-dessous, et
+    // PresentateurContenuGarde attrape leurs throws au site
+    // d'appel (ChooseTemplate gardé). Le proxy ReferenceEquals
+    // de FUZZ-01 reste porté par ItemTemplateSelector, qui garde
+    // l'emballage.
     internal static object? CoercerSelecteurTemplateContenu(DependencyObject d, object? baseValue)
         => CoercerSelecteurTemplateInterne(d, baseValue, emballerBase: false);
 
@@ -2269,18 +2256,15 @@ internal static class FreezableHelper
         CoerceValueCallback composee = dp == Controls.ItemsControl.ItemsSourceProperty
             ? (d, v) => RefusSur(dp, SelectionSelectorGarde.CoerceItemsSource(d, coercion(d, existante != null ? existante(d, v) : v)), d)
             : (d, v) => RefusSur(dp, coercion(d, existante != null ? existante(d, v) : v), d);
-        // PropertyChangedCallback null (itération 7a) :
-        // le filet PC composé de l'itération 5 est
-        // retiré — A/B propre runs 7/8/9 (sans = 0 GEL,
-        // avec = famine de la pompe Background par
-        // re-pose synchrone dans le layout), et posé par
-        // le même canal métadonnées que la coercition
-        // absente il n'interceptait rien. Merge combine
-        // le PC de base avec le nouveau : repasser le
-        // callback effectif le dupliquerait
-        // (OnStyleChanged/OnContentChanged deux fois).
-        // Le transfert hérité vit dans le filet par
-        // instance.
+        // PropertyChangedCallback null : le filet PC composé de
+        // l'itération 5 est retiré — A/B propre runs 7/8/9 (sans = 0
+        // GEL, avec = famine de la pompe Background par re-pose
+        // synchrone dans le layout), et posé par le même canal
+        // métadonnées que la coercition absente il n'interceptait
+        // rien. Merge combine le PC de base avec le nouveau :
+        // repasser le callback effectif le dupliquerait
+        // (OnStyleChanged/OnContentChanged deux fois). Le transfert
+        // hérité vit dans le filet par instance.
         FrameworkPropertyMetadata nouvelles = actuel is FrameworkPropertyMetadata cadre
             ? new FrameworkPropertyMetadata(
                 cadre.DefaultValue,
@@ -2337,7 +2321,7 @@ internal static class FreezableHelper
 /// Coin de la pastille (comme Visibility en WPF : des options
 /// prédéfinies, pas du texte libre). TopRight = en haut à droite
 /// (défaut, le coin classique d'un badge de notification).
-/// Déplacé ici depuis l'ancien contrôle de badge (v38) : ce contrôle est
+/// Déplacé ici depuis l'ancien contrôle de badge : ce contrôle est
 /// supprimé, le badge devient une propriété partout, mais l'enum
 /// doit survivre pour BadgeHelper et les contrôles hôtes.
 /// </summary>
@@ -2527,12 +2511,12 @@ public static class BadgeHelper
         badge.Visibility = Visibility.Visible;
         badge.Background = PinceauHelper.Transfere(background) ?? RougeBadge;
         badge.BorderBrush = PinceauHelper.Transfere(borderBrush) ?? Media.Brushes.White;
-        // Garde géométrique (audit v54, lot G ; audit profond
-        // 2026-12-05) : Border.BorderThickness refuse les
-        // composantes négatives, NaN et infinies (ValidateValueCallback
-        // IsThicknessValid -> Thickness.IsValid(false,false,false,false),
-        // sources WPF Border.cs) — Math.Max(0, NaN) rend NaN, donc
-        // l'ancien garde laissait passer NaN et la pose levait
+        // Garde géométrique : Border.BorderThickness refuse les
+        // composantes négatives, NaN et infinies
+        // (ValidateValueCallback IsThicknessValid ->
+        // Thickness.IsValid(false,false,false,false), sources WPF
+        // Border.cs) — Math.Max(0, NaN) rend NaN, donc l'ancien
+        // garde laissait passer NaN et la pose levait
         // ArgumentException dans le callback du DP. Une valeur finie
         // énorme (1e308) passe IsValid mais additionnée des deux
         // côtés donne +Infini au layout, que UIElement.Measure
@@ -2584,16 +2568,15 @@ public static class BadgeHelper
         }
     }
 
-    // Texte AFFICHÉ d'un badge en mode texte (décision 19) :
-    // plafond d'affichage (v59, lot 3) — un BadgeText géant
-    // (données hostiles) coûterait un layout démesuré pour une
-    // pastille de notification. Seul le texte affiché est
-    // borné à 256 caractères (coupe sans casser une paire de
-    // substitution) ; la valeur de la propriété BadgeText de
-    // l'hôte n'est jamais touchée. Source unique du plafond :
-    // UpdateBadgeCore l'affiche, UiaHelper.StatutBadge
-    // l'annonce en ItemStatus — l'annonce dit exactement ce
-    // que l'écran montre.
+    // Texte AFFICHÉ d'un badge en mode texte : plafond
+    // d'affichage — un BadgeText géant (données hostiles)
+    // coûterait un layout démesuré pour une pastille de
+    // notification. Seul le texte affiché est borné à 256
+    // caractères (coupe sans casser une paire de substitution) ;
+    // la valeur de la propriété BadgeText de l'hôte n'est jamais
+    // touchée. Source unique du plafond : UpdateBadgeCore
+    // l'affiche, UiaHelper.StatutBadge l'annonce en ItemStatus —
+    // l'annonce dit exactement ce que l'écran montre.
     internal static string TexteAfficheBadge(string text)
         => text.Length <= 256
             ? text
@@ -2686,7 +2669,7 @@ public static class BadgeHelper
 
     /// <summary>
     /// Place la pastille sur le coin choisi (alignements et
-    /// marges de PlacementCoin). Correctif v58 (lot B1) : la
+    /// marges de PlacementCoin). Correctif v58 : la
     /// pastille couvre TOUTE la grille racine (rangée 0,
     /// colonne 0, span complet) avant d'être alignée. Sans ce
     /// span, la pastille restait dans la rangée 0 / colonne 0 de
@@ -2723,8 +2706,8 @@ public static class BadgeHelper
         badge.Margin = new Thickness(margeGauche, margeHaut, margeDroite, margeBas);
 
         // La cellule de la pastille = toute la grille racine :
-        // Bottom* doit viser le bas du contrôle, pas le bas de
-        // sa première rangée (v58, lot B1).
+        // Bottom* doit viser le bas du contrôle, pas le bas de sa
+        // première rangée.
         if (badge.Parent is Controls.Grid grille)
         {
             Controls.Grid.SetRow(badge, 0);
@@ -2743,7 +2726,7 @@ public static class BadgeHelper
 }
 /// <summary>
 /// Foreground qui suit le thème, avec retombée lisible sans thème
-/// (audit v54, lot G — « librairie seule »).
+/// .
 ///
 /// Le problème : CheckBoxCustom / ToggleSwitchCustom (et
 /// RadioButtonCustom) héritent du style implicite WPF du CheckBox,
@@ -2818,15 +2801,14 @@ internal sealed class ThemeForegroundFallback
     /// </summary>
     public void Refresh()
     {
-        // Défense en profondeur (audit profond 2026-12-05) :
-        // Refresh roule depuis OnLoaded et depuis l'événement
-        // statique ThemeChanged — une exception ici (ressource
-        // consommateur qui lève à la résolution, état d'arbre
-        // transitoire) remonterait dans le chargement de la
-        // fenêtre ou dans ApplyTheme et planterait l'hôte pour
-        // un simple repli de couleur de texte. En cas d'échec,
-        // on garde la source actuelle : le prochain Refresh
-        // (Loaded ou changement de thème) réessaiera.
+        // Défense en profondeur : Refresh roule depuis OnLoaded et
+        // depuis l'événement statique ThemeChanged — une exception
+        // ici (ressource consommateur qui lève à la résolution, état
+        // d'arbre transitoire) remonterait dans le chargement de la
+        // fenêtre ou dans ApplyTheme et planterait l'hôte pour un
+        // simple repli de couleur de texte. En cas d'échec, on garde
+        // la source actuelle : le prochain Refresh (Loaded ou
+        // changement de thème) réessaiera.
         try { RefreshInterne(); }
         catch (Exception) { /* repli de couleur : jamais planter l'hôte */ }
     }
@@ -2849,9 +2831,8 @@ internal sealed class ThemeForegroundFallback
             return;
         }
 
-        // Garde (balayage démarrage 2026-12-06) : une ressource
-        // différée qui lève à sa réalisation = clé absente,
-        // la retombée Binding ci-dessous s'applique.
+        // Garde : une ressource différée qui lève à sa réalisation =
+        // clé absente, la retombée Binding ci-dessous s'applique.
         bool cleThemePresente;
         try
         {
@@ -2882,7 +2863,7 @@ internal sealed class ThemeForegroundFallback
     }
 }
 /// <summary>
-/// Pose silencieuse de valeurs (nouveau v56) : charge des valeurs
+/// Pose silencieuse de valeurs : charge des valeurs
 /// dans des contrôles sans lever les événements CLR que la
 /// librairie lève depuis ses callbacks de DependencyProperty.
 /// C'est la réponse aux gardes « _chargement » que chaque projet
@@ -2919,7 +2900,7 @@ internal sealed class ThemeForegroundFallback
 ///   geste ne peut pas survenir pendant le scope (synchrone,
 ///   thread UI). ThemeManager.ThemeChanged (action de l'app)
 ///   n'est pas supprimé non plus. Cas limite documenté
-///   (décision v57, point 5.13) : ColorConfirmed du
+/// ColorConfirmed du
 ///   ColorPickerCustom n'est volontairement PAS gardé par
 ///   IsSilent — confirmer une couleur est un geste terminé,
 ///   comme Click, pas une pose de valeur. Poser Color pendant
@@ -2944,7 +2925,7 @@ internal sealed class ThemeForegroundFallback
 ///   thread (continuation d'await sans contexte), le scope se
 ///   ferme là où il s'est ouvert : le compteur du thread
 ///   créateur est décrémenté, donc ce thread ne reste pas
-///   silencieux pour toujours (v57, C20) — et un Debug.Assert
+/// silencieux pour toujours — et un Debug.Assert
 ///   signale l'usage hors contrat en débogage.
 /// </summary>
 /// <example>

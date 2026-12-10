@@ -60,7 +60,7 @@ public enum RatingShape
 /// Le clavier (flèches, Début, Fin) est géré ici : la base Control
 /// ne touche pas aux flèches, donc pas de double déplacement (RA4.3).
 ///
-/// Couleur des icônes : IconColor (v58) teinte la partie remplie
+/// Couleur des icônes : IconColor teinte la partie remplie
 /// (FilledBrush, plus spécifique, prime si elle est posée) ;
 /// EmptyBrush colore les icônes vides. BorderBrush /
 /// BorderThickness (héritées de Control) dessinent le CONTOUR des
@@ -98,10 +98,10 @@ public enum RatingShape
 public class RatingCustom : Control
 {
 
-    // v59 : le template vit en XAML (Model/RatingCustom.xaml,
-    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur RatingCustom pour que WPF trouve le style par
-    // défaut dans le dictionnaire générique de la librairie.
+    // Le template vit en XAML (Model/RatingCustom.xaml, fusionné
+    // par Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // RatingCustom pour que WPF trouve le style par défaut dans
+    // le dictionnaire générique de la librairie.
     static RatingCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -788,10 +788,10 @@ public class RatingCustom : Control
 
     // Maximum < 1 : ramené à 1 en valeur effective (avant : réécrit
     // via SetValue, même destruction de Binding que Value).
-    // Plafond 100 (v59, sécurité §2.8) : RebuildIcons crée une
+    // Plafond 100 : RebuildIcons crée une
     // cellule + 2 Path + un clip par icône ; un Maximum venu de
     // données (binding JSON, base) à 1 000 000 000 gelait l'UI.
-    // CHANGEMENT DE COMPORTEMENT (v59) : Maximum effectif borné à
+    // CHANGEMENT DE COMPORTEMENT : Maximum effectif borné à
     // [1, 100] ; au-delà de 100 icônes, une note n'est plus lisible
     // de toute façon (même plafond que Pagination, RA5.8).
     private static object CoerceMaximum(DependencyObject d, object baseValue)
@@ -805,16 +805,15 @@ public class RatingCustom : Control
         // La valeur reçue est déjà bornée et arrondie (coercition) :
         // oldValue / newValue sont les valeurs EFFECTIVES, donc
         // ValueChanged se lève une fois par changement effectif.
-        // Rafraîchissement visuel coalescé (PERF-09, 2026-12-05) :
-        // en rafale de bindings (10 000 poses), RefreshIcons
-        // reposait les découpes des icônes à chaque pose alors
-        // que seul l'état final de la trame compte — le travail
-        // visuel est différé à priorité Render, fusionné par
-        // drapeau (même patron que RefreshBarreOutils du
-        // RichTextBox). L'événement ValueChanged et les levées
-        // UIA restent synchrones ; les chemins structurels
-        // (RebuildIcons, pinceaux, template) gardent le
-        // rafraîchissement immédiat.
+        // Rafraîchissement visuel coalescé : en rafale de bindings
+        // (10 000 poses), RefreshIcons reposait les découpes des
+        // icônes à chaque pose alors que seul l'état final de la
+        // trame compte — le travail visuel est différé à priorité
+        // Render, fusionné par drapeau (même patron que
+        // RefreshBarreOutils du RichTextBox). L'événement
+        // ValueChanged et les levées UIA restent synchrones ; les
+        // chemins structurels (RebuildIcons, pinceaux, template)
+        // gardent le rafraîchissement immédiat.
         PlanifierRefreshIcons();
         LeverEvenementsValeurUia(oldValue, newValue);
         if (!SilentUpdate.IsSilent && oldValue != newValue)
@@ -860,14 +859,13 @@ public class RatingCustom : Control
 
     // Lève les événements de changement de propriété UIA de la
     // valeur (RangeValue + Value texte). Gardé par
-    // ListenerExists : sans client UIA, aucun coût et aucun
-    // peer créé. Les événements UIA se lèvent même sous
-    // SilentUpdate (ils décrivent l'état, pas l'interaction).
-    // Suspension de l'événement Name pendant un
-    // changement de Maximum (audit 2026-12-05) : le nom
-    // par défaut (« valeur / Maximum ») est alors annoncé
-    // une fois par OnMaximumChanged, avec l'ancien
-    // Maximum, au lieu d'un nom intermédiaire faux.
+    // ListenerExists : sans client UIA, aucun coût et aucun peer
+    // créé. Les événements UIA se lèvent même sous SilentUpdate
+    // (ils décrivent l'état, pas l'interaction). Suspension de
+    // l'événement Name pendant un changement de Maximum : le nom
+    // par défaut (« valeur / Maximum ») est alors annoncé une
+    // fois par OnMaximumChanged, avec l'ancien Maximum, au lieu
+    // d'un nom intermédiaire faux.
     private bool _suspensionNomUia;
 
     private void LeverEvenementsValeurUia(double oldValue, double newValue)
@@ -972,10 +970,10 @@ public class RatingCustom : Control
     {
         if (_starsPanel != null)
         {
-            // RA8.1 (v54) : un effet par icône, sur sa cellule — le
-            // panneau et la racine restent sans effet (pas de double
-            // lueur, RA8.2). Neon = faux : ApplyEffect met Effect à
-            // null sur chaque cellule, aucun effet, comme avant.
+            // RA8.1 : un effet par icône, sur sa cellule — le panneau et
+            // la racine restent sans effet (pas de double lueur, RA8.2).
+            // Neon = faux : ApplyEffect met Effect à null sur chaque
+            // cellule, aucun effet, comme avant.
             _starsPanel.Effect = null;
             Effect = null;
             foreach (Grid cell in _cells)
@@ -992,11 +990,12 @@ public class RatingCustom : Control
 
     #region Badge (pastille en surimpression)
 
-    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
-    // et ajoutée à la grille racine du template, au-dessus du reste
-    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
-    // ne fait que l'attacher et la rafraîchir.
+    // Pastille badge, créée une seule fois (voir AttachBadge) et
+    // ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué
+    // (RA6.4). Le rendu est factorisé dans BadgeHelper
+    // (Common.cs) : ici, on ne fait que l'attacher et la
+    // rafraîchir.
     private Controls.Border? _badge;
 
     // Attache la pastille (créée une seule fois) à la grille racine
@@ -1081,15 +1080,14 @@ public class RatingCustom : Control
         return Media.Brushes.Gray; // ne doit pas arriver (chaque chaîne finit par un pinceau)
     }
 
-    // Précédence des couleurs (v58) : le spécifique prime sur le
+    // Précédence des couleurs : le spécifique prime sur le
     // général. Rempli : FilledBrush, sinon IconColor, sinon or.
     // Survol : HoverBrush, sinon FilledBrush, sinon IconColor,
-    // sinon or. Vide : EmptyBrush, sinon gris clair (IconColor ne
-    // teinte pas les vides — voir la DP IconColor).
-    // Cache (2026-12-04, round 4, MAX-06/HORM-11) : les trois
-    // résolutions passaient par le convertisseur (tableau
-    // params alloué + Convert) à chaque RefreshIcons, soit
-    // 3 appels par cycle de binding. Les pinceaux effectifs
+    // sinon or. Vide : EmptyBrush, sinon gris clair (IconColor
+    // ne teinte pas les vides — voir la DP IconColor). Cache :
+    // les trois résolutions passaient par le convertisseur
+    // (tableau params alloué + Convert) à chaque RefreshIcons,
+    // soit 3 appels par cycle de binding. Les pinceaux effectifs
     // ne dépendent que des quatre entrées : on les recalcule
     // seulement quand une entrée change de référence (les
     // callbacks DP des pinceaux appellent RefreshIcons, qui
@@ -1168,13 +1166,11 @@ public class RatingCustom : Control
 
         if (shape == RatingShape.Flame)
         {
-            // Flamme : base large et arrondie, pointe en haut qui
-            // penche légèrement (Bézier), avec un TROU en bas : une
-            // petite flamme intérieure, creuse (v53, rapport v52 :
-            // sans trou, on dirait une feuille — le jaune d'une vraie
-            // flamme est vide). Le groupe utilise FillRule EvenOdd :
-            // la figure intérieure découpe un vide dans la figure
-            // extérieure, le fond transparaît au travers (remplie
+            // Flamme : base large et arrondie, pointe en haut qui penche
+            // légèrement (Bézier), avec un TROU en bas : une petite
+            // flamme intérieure, creuse. Le groupe utilise FillRule
+            // EvenOdd : la figure intérieure découpe un vide dans la
+            // figure extérieure, le fond transparaît au travers (remplie
             // comme vide, les deux Path partagent cette géométrie).
             StreamGeometry exterieur = new();
             using (StreamGeometryContext context = exterieur.Open())
@@ -1388,12 +1384,12 @@ public class RatingCustom : Control
         RefreshNeon();
     }
 
-    // Recalcule les couleurs et les découpes selon la valeur affichée
-    // (Value, ou la prévisualisation au survol). Appelée à chaque
-    // changement de Value / couleurs / survol / template.
-    // Coalescence du rafraîchissement visuel des icônes
-    // (PERF-09, 2026-12-05) : un seul RefreshIcons par trame
-    // au plus sur les chemins valeur/survol.
+    // Recalcule les couleurs et les découpes selon la valeur
+    // affichée (Value, ou la prévisualisation au survol).
+    // Appelée à chaque changement de Value / couleurs / survol /
+    // template. Coalescence du rafraîchissement visuel des
+    // icônes : un seul RefreshIcons par trame au plus sur les
+    // chemins valeur/survol.
     private bool _refreshIconesPlanifie;
 
     private void PlanifierRefreshIcons()
@@ -1423,15 +1419,14 @@ public class RatingCustom : Control
         double size = Math.Max(1.0, IconSize);
         bool preview = _isHovering && _hoverValue.HasValue;
         // Contour des icônes : BorderBrush / BorderThickness
-        // héritées de Control, comme le WPF standard (audit Bordure
-        // v58) : BorderBrush null (défaut) = pas de contour, et
-        // l'épaisseur est BorderThickness.Left TELLE QUELLE —
-        // 0 = pas de contour même si BorderBrush est posée, comme
-        // un Border WPF (avant v58, une épaisseur à 0 était
-        // remplacée par 1 en silence). Le contour d'un Path est
-        // uniforme : seul Left compte, les autres côtés sont
-        // ignorés (documenté dans le résumé de classe). Une
-        // épaisseur non finie ou négative vaut 0.
+        // héritées de Control, comme le WPF standard : BorderBrush
+        // null (défaut) = pas de contour, et l'épaisseur est
+        // BorderThickness.Left TELLE QUELLE — 0 = pas de contour
+        // même si BorderBrush est posée, comme un Border WPF (avant
+        // v58, une épaisseur à 0 était remplacée par 1 en silence).
+        // Le contour d'un Path est uniforme : seul Left compte, les
+        // autres côtés sont ignorés (documenté dans le résumé de
+        // classe). Une épaisseur non finie ou négative vaut 0.
         Brush? contour = BorderBrush;
         double epaisseurContour = contour == null
             || !double.IsFinite(BorderThickness.Left)
@@ -1520,10 +1515,9 @@ public class RatingCustom : Control
         double spacing = Math.Max(0.0, IconSpacing);
         double cell = size + spacing;
 
-        // RTL (audit exhaustif 2026-12-05) : le StackPanel
-        // horizontal miroir les cellules (la première étoile
-        // est à droite) mais GetPosition rend un X physique
-        // depuis la gauche — sans conversion, cliquer
+        // RTL : le StackPanel horizontal miroir les cellules (la
+        // première étoile est à droite) mais GetPosition rend un X
+        // physique depuis la gauche — sans conversion, cliquer
         // l'étoile visuellement première donnait Maximum. On
         // convertit en distance depuis le bord de départ.
         double x = position.X;
@@ -1554,7 +1548,7 @@ public class RatingCustom : Control
         // souris avant : MouseMove n'a pas forcément eu lieu).
         double value = ValueFromPosition(e.GetPosition(_starsPanel));
         // SetCurrentValue : le clic met à jour la source d'un
-        // Binding TwoWay sans le détruire (v54, lot H).
+        // Binding TwoWay sans le détruire.
         if (value != Value) SetCurrentValue(ValueProperty, value);
         else PlanifierRefreshIcons();
         e.Handled = true;
@@ -1607,8 +1601,7 @@ public class RatingCustom : Control
         }
 
         double step = AllowHalfIcons ? 0.5 : 1.0;
-        // RTL (audit exhaustif 2026-12-05) : Left augmente,
-        // Right diminue (parité Slider natif).
+        // RTL : Left augmente, Right diminue (parité Slider natif).
         Key touche = e.Key;
         if (FlowDirection == FlowDirection.RightToLeft)
         {
@@ -1617,9 +1610,9 @@ public class RatingCustom : Control
         }
         switch (touche)
         {
-            // SetCurrentValue partout (v54, lot H) : le clavier met
-            // à jour la source d'un Binding TwoWay sans le détruire.
-            // Le bornage / arrondi est fait par la coercition.
+            // SetCurrentValue partout : le clavier met à jour la source
+            // d'un Binding TwoWay sans le détruire. Le bornage / arrondi
+            // est fait par la coercition.
             case Key.Right:
             case Key.Up:
                 SetCurrentValue(ValueProperty, Value + step);
@@ -1677,7 +1670,7 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -1700,7 +1693,7 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1724,12 +1717,11 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        // Ancienne valeur réelle (audit 2026-12-05) :
-        // IsReadOnly dépend aussi du IsReadOnly propre du
-        // contrôle — l'ancien « !readOnly » fabriquait une
-        // transition fausse quand le contrôle était déjà
-        // en lecture seule (événement parasite, ancien
-        // faux). On recompose l'ancien état.
+        // Ancienne valeur réelle : IsReadOnly dépend aussi du
+        // IsReadOnly propre du contrôle — l'ancien « !readOnly »
+        // fabriquait une transition fausse quand le contrôle était
+        // déjà en lecture seule (événement parasite, ancien faux).
+        // On recompose l'ancien état.
         bool ancienReadOnly = _owner.IsReadOnly || !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
@@ -1760,9 +1752,8 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        // Chaîne de nom de la base (audit 2026-12-05) :
-        // Name, puis étiquette LabeledBy gardée, puis
-        // repli « valeur / Maximum » documenté.
+        // Chaîne de nom de la base : Name, puis étiquette LabeledBy
+        // gardée, puis repli « valeur / Maximum » documenté.
         string name = AutomationProperties.GetName(_owner);
         if (!string.IsNullOrEmpty(name)) return name;
         string etiquette = NomEtiquette();
@@ -1793,12 +1784,10 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
 
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
-        // Les étoiles sont décoratives (la valeur voyage
-        // par RangeValue) : sans cette surcharge, la
-        // marche visuelle de la base expose chaque
-        // cellule et chaque Path comme éléments Custom
-        // (audit 2026-12-05 — jusqu'à ~300 peers de bruit
-        // à Maximum = 100 dans l'arbre UIA).
+        // Les étoiles sont décoratives (la valeur voyage par
+        // RangeValue) : sans cette surcharge, la marche visuelle de
+        // la base expose chaque cellule et chaque Path comme
+        // éléments Custom.
         => new List<AutomationPeer>();
 
     /// <inheritdoc/>
@@ -1836,12 +1825,10 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
     /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
     public void SetValue(double value)
     {
-        // Désactivé = ElementNotEnabledException (peers
-        // de base), lecture seule propre =
-        // InvalidOperationException, non fini =
-        // ArgumentException (audit 2026-12-05). Hors
-        // bornes fini : coercition + arrondi, choix
-        // documenté du contrôle.
+        // Désactivé = ElementNotEnabledException (peers de base),
+        // lecture seule propre = InvalidOperationException, non fini
+        // = ArgumentException. Hors bornes fini : coercition +
+        // arrondi, choix documenté du contrôle.
         if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         if (_owner.IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
         if (!double.IsFinite(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
@@ -1858,9 +1845,8 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
         if (_owner.IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
         if (value == null) throw new ArgumentNullException(nameof(value));
         if (value.Length > 256) throw new ArgumentException("Invalid numeric value.", nameof(value));
-        // Invariant d'abord (aller-retour du getter),
-        // culture courante en secours (« 3,5 » fr-CA),
-        // non finis refusés (audit 2026-12-05).
+        // Invariant d'abord (aller-retour du getter), culture
+        // courante en secours (« 3,5 » fr-CA), non finis refusés.
         if ((!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
              && !double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed))
             || !double.IsFinite(parsed))

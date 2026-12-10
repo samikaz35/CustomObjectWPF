@@ -1,42 +1,46 @@
-// CustomObjectWPF — RichTextBoxCustom (nouveau v51)
+// CustomObjectWPF — RichTextBoxCustom
 //
-// Réinvention du RichTextBox, mode « Word » : une barre d'outils de mise
-// en forme (police, taille, gras/italique/souligné/barré, couleurs,
-// alignement, puces, numéros, annuler/rétablir, effacer la mise en forme)
-// au-dessus de la zone de texte, affichée par ShowToolbar, qui se
-// replie dans un menu hamburger (≡) quand le contrôle est trop étroit
-// (comme le collapse d'une navbar Bootstrap). Mode lecture Markdown
-// (MarkdownPreview, comme Obsidian) : le texte source s'affiche mis en
-// forme, avec un bouton de bascule visible « Source ⇄ Aperçu » dans
-// la barre (v53). En aperçu, un clic sur un bloc rendu révèle sa
-// source Markdown pour l'éditer sur place (v54) : en sortant du bloc,
-// il se re-rend et Text est mis à jour. Une barre de statut en bas
-// affiche les compteurs (ShowStatusBar, vrai par défaut, v53) :
-// elle reste visible avec la barre d'outils, dans tous les modes
-// (source, aperçu, édition de bloc), et les compteurs suivent la
-// frappe en direct, y compris pendant l'édition d'un bloc (v54).
-// Les textes du contrôle (infobulles, barre de statut,
-// correcteur) sont embarqués en FR/EN/DE/ES (v55) : la langue
-// suit UiLanguage (ou la Language héritée), repli anglais hors
-// des 4 langues. La résolution de langue vit dans
-// LanguageResolver (Common.cs, v56) ; Text est lié TwoWay par
-// défaut et les poses silencieuses passent par SilentUpdate
-// (Common.cs, v56).
-// Wrapper Control (comme PasswordBoxCustom) autour d'un vrai RichTextBox :
-// la barre d'outils et l'aperçu imposent un conteneur, et on garde le
-// Document / la sélection du RichTextBox d'origine.
-// UNE seule série de propriétés pour TOUS les boutons de la barre
-// (ToolbarButtonBackground / Hover / Pressed / Active / Foreground /
-// CornerRadius) : le même réglage pour chaque bouton, pas 60 propriétés.
-// Depuis le lot 5F (v59), les boutons, combos, séparateurs et
-// icônes de la barre sont déclarés dans le template XAML
-// (parties PART_*, restylables et réordonnables par un template
-// consommateur) ; le code câble les parties du template courant
-// (handlers, états actifs, infobulles localisées, ItemsSource des
-// combos, débordement hamburger). Les trois popups de la barre
-// (couleur du texte, surligneur, recherche) restent construites
-// en code et ancrées sur les parties. La couleur des icônes suit
-// le Foreground du bouton (liaisons AncestorType ButtonBase).
+// Réinvention du RichTextBox, mode « Word » : une barre
+// d'outils de mise en forme (police, taille,
+// gras/italique/souligné/barré, couleurs, alignement, puces,
+// numéros, annuler/rétablir, effacer la mise en forme)
+// au-dessus de la zone de texte, affichée par ShowToolbar,
+// qui se replie dans un menu hamburger (≡) quand le contrôle
+// est trop étroit (comme le collapse d'une navbar
+// Bootstrap). Mode lecture Markdown (MarkdownPreview, comme
+// Obsidian) : le texte source s'affiche mis en forme, avec
+// un bouton de bascule visible « Source ⇄ Aperçu » dans la
+// barre. En aperçu, un clic sur un bloc rendu révèle sa
+// source Markdown pour l'éditer sur place : en sortant du
+// bloc, il se re-rend et Text est mis à jour. Une barre de
+// statut en bas affiche les compteurs (ShowStatusBar, vrai
+// par défaut, v53) : elle reste visible avec la barre
+// d'outils, dans tous les modes (source, aperçu, édition de
+// bloc), et les compteurs suivent la frappe en direct, y
+// compris pendant l'édition d'un bloc. Les textes du
+// contrôle (infobulles, barre de statut, correcteur) sont
+// embarqués en FR/EN/DE/ES : la langue suit UiLanguage (ou
+// la Language héritée), repli anglais hors des 4 langues. La
+// résolution de langue vit dans LanguageResolver (Common.cs,
+// v56) ; Text est lié TwoWay par défaut et les poses
+// silencieuses passent par SilentUpdate (Common.cs, v56).
+// Wrapper Control (comme PasswordBoxCustom) autour d'un vrai
+// RichTextBox : la barre d'outils et l'aperçu imposent un
+// conteneur, et on garde le Document / la sélection du
+// RichTextBox d'origine. UNE seule série de propriétés pour
+// TOUS les boutons de la barre (ToolbarButtonBackground /
+// Hover / Pressed / Active / Foreground / CornerRadius) : le
+// même réglage pour chaque bouton, pas 60 propriétés. Depuis
+// le lot 5F, les boutons, combos, séparateurs et icônes de
+// la barre sont déclarés dans le template XAML (parties
+// PART_*, restylables et réordonnables par un template
+// consommateur) ; le code câble les parties du template
+// courant (handlers, états actifs, infobulles localisées,
+// ItemsSource des combos, débordement hamburger). Les trois
+// popups de la barre (couleur du texte, surligneur,
+// recherche) restent construites en code et ancrées sur les
+// parties. La couleur des icônes suit le Foreground du
+// bouton (liaisons AncestorType ButtonBase).
 
 using System;
 using System.Collections.Generic;
@@ -88,10 +92,10 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_StatusText", Type = typeof(Controls.TextBlock))]
 [TemplatePart(Name = "PART_OverflowPopup", Type = typeof(Controls.Primitives.Popup))]
 [TemplatePart(Name = "PART_OverflowPanel", Type = typeof(Controls.StackPanel))]
-// Barre d'outils (lot 5F) : parties déclarées dans
-// PART_ToolbarPanel, dans l'ordre d'affichage. Toutes sont
-// optionnelles : une partie absente du template consommateur
-// est simplement absente de la barre (le code garde le null).
+// Barre d'outils : parties déclarées dans PART_ToolbarPanel,
+// dans l'ordre d'affichage. Toutes sont optionnelles : une
+// partie absente du template consommateur est simplement
+// absente de la barre (le code garde le null).
 [TemplatePart(Name = "PART_ComboPolice", Type = typeof(Controls.ComboBox))]
 [TemplatePart(Name = "PART_ComboTaille", Type = typeof(Controls.ComboBox))]
 [TemplatePart(Name = "PART_BtnGras", Type = typeof(Controls.Primitives.ToggleButton))]
@@ -142,7 +146,7 @@ public class RichTextBoxCustom : Control
     /// interne. Poser Text remplace le document (mise en forme
     /// perdue) — sauf si le texte posé est le même que le texte
     /// actuel à retours de ligne près : le document, et son
-    /// historique Undo/Redo, sont alors conservés (v57, W10).
+    /// historique Undo/Redo, sont alors conservés.
     /// Lié TwoWay par défaut (BindsTwoWayByDefault, v56) : un Binding
     /// sans Mode explicite remonte la frappe dans la source, comme
     /// le TextBox de WPF — avant, il fallait écrire Mode=TwoWay ou
@@ -208,7 +212,7 @@ public class RichTextBoxCustom : Control
     /// Mode lecture Markdown (comme Obsidian) : le texte s'affiche mis
     /// en forme au lieu de la zone d'édition. Les boutons de mise en
     /// forme sont désactivés dans ce mode, sauf le bouton de bascule
-    /// « Source ⇄ Aperçu » (v53, P8) qui permet de revenir à l'édition
+    /// « Source ⇄ Aperçu » qui permet de revenir à l'édition
     /// et le bouton de recherche (v58 : la recherche agit alors sur
     /// le texte rendu de l'aperçu). La bascule n'apparaît qu'en mode
     /// Markdown (demande Samuel v58) : cachée tant que l'aperçu n'a
@@ -218,7 +222,7 @@ public class RichTextBoxCustom : Control
     /// la barre (jamais reléguée au menu hamburger).
     /// En aperçu, chaque bloc rendu (paragraphe, titre, liste,
     /// citation, bloc de code, règle) est éditable par révélation de
-    /// sa source (v54) : un clic sur le bloc affiche sa source
+    /// sa source : un clic sur le bloc affiche sa source
     /// Markdown dans un champ d'édition, et en sortant du bloc (clic
     /// ailleurs, Tab, Ctrl+Entrée) le bloc se re-rend et Text est mis
     /// à jour (TextChanged est levé). Échap annule l'édition du bloc.
@@ -228,7 +232,7 @@ public class RichTextBoxCustom : Control
     /// en forme. IsReadOnly = true désactive aussi l'édition de bloc
     /// (l'aperçu redevient une lecture seule, sélection et copie
     /// restent possibles) ; MarkdownBlockEditingEnabled = false
-    /// (v57) la désactive aussi, sans rendre le mode source en
+    /// la désactive aussi, sans rendre le mode source en
     /// lecture seule. Faux par défaut.
     /// </summary>
     public static readonly DependencyProperty MarkdownPreviewProperty =
@@ -239,7 +243,7 @@ public class RichTextBoxCustom : Control
             new PropertyMetadata(false, OnMarkdownPreviewChanged));
 
     /// <summary>
-    /// Édition de bloc dans l'aperçu Markdown (nouveau v57) :
+    /// Édition de bloc dans l'aperçu Markdown :
     /// vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu
     /// révèle sa source pour l'éditer sur place, comme depuis la
     /// v54, et un clic dans le vide sous le document commence un
@@ -492,10 +496,10 @@ public class RichTextBoxCustom : Control
             typeof(RichTextBoxCustom),
             new PropertyMetadata(Media.Colors.Cyan, OnNeonPropertyChanged));
 
-    // Scrollbar (nouveau v59) : mêmes noms, mêmes types, mêmes
-    // défauts que ScrollViewerCustom et ListBoxCustom (un seul
-    // design de scrollbar, RA5.8). Appliquées aux deux champs
-    // internes (éditeur et aperçu Markdown) par le style
+    // Scrollbar : mêmes noms, mêmes types, mêmes défauts que
+    // ScrollViewerCustom et ListBoxCustom (un seul design de
+    // scrollbar, RA5.8). Appliquées aux deux champs internes
+    // (éditeur et aperçu Markdown) par le style
     // RichTextBoxScrollBarStyle du template.
 
     /// <summary>
@@ -816,10 +820,10 @@ public class RichTextBoxCustom : Control
     /// Affiche la barre de statut en bas du controle (nombre de mots
     /// et de caracteres, comme dans Word). Les compteurs restent
     /// lisibles par les proprietes WordCount / CharacterCount, meme
-    /// quand la barre est cachee. Vrai par defaut (v53, P12).
+    /// quand la barre est cachee. Vrai par defaut.
     /// Visible dans tous les modes (barre d'outils affichee ou
     /// non, apercu Markdown, edition de bloc) : seul
-    /// ShowStatusBar = faux la cache (v54, lot J).
+    /// ShowStatusBar = faux la cache.
     /// </summary>
     public static readonly DependencyProperty ShowStatusBarProperty =
         DependencyProperty.Register(
@@ -902,7 +906,7 @@ public class RichTextBoxCustom : Control
         set => SetValue(MarkdownPreviewProperty, value);
     }
 
-    /// <summary>Édition de bloc dans l'aperçu Markdown (nouveau v57) : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.</summary>
+    /// <summary>Édition de bloc dans l'aperçu Markdown : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.</summary>
     [Category("Comportement")]
     [Description("Édition de bloc dans l'aperçu Markdown (nouveau v57) : vrai (défaut) = un clic (ou Entrée / F2) sur un bloc rendu révèle sa source pour l'éditer sur place, comme depuis la v54, et un clic dans le vide sous le document commence un nouveau bloc.")]
     public bool MarkdownBlockEditingEnabled
@@ -1164,7 +1168,7 @@ public class RichTextBoxCustom : Control
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
-    /// <summary>L'arbitrage molette maison est-il actif (éditeur, aperçu, listes de la barre d'outils) ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF du texte, sans relais maison aux bouts.</summary>
+    /// <summary>L'arbitrage molette maison est-il actif (éditeur, aperçu, listes de la barre d'outils) ? Vrai par défaut ; faux = défilement natif WPF du texte, sans relais maison aux bouts.</summary>
     [Category("Comportement")]
     [Description("L'arbitrage molette maison est-il actif (éditeur, aperçu, listes de la barre d'outils) ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF du texte, sans relais maison aux bouts.")]
     public bool WheelScrollEnabled
@@ -1376,7 +1380,7 @@ public class RichTextBoxCustom : Control
 
     /// <summary>
     /// Se déclenche quand un collage ou un dépôt est refusé EN
-    /// ENTIER par un plafond de la librairie (nouveau v59) :
+    /// ENTIER par un plafond de la librairie :
     /// capacité d'un champ plain descendant dépassée (combo
     /// taille, recherche, champ de bloc — e.Reason =
     /// FieldCapacity, e.AttemptedLength = longueur résultante
@@ -1436,25 +1440,24 @@ public class RichTextBoxCustom : Control
     // en boucle (voir PasswordBoxCustom).
     private bool _isSyncing;
     // Le document interne est le « texte brut » posé par
-    // SyncTextToInner (1 paragraphe, 1 Run) et n'a subi
-    // aucune édition ni mise en forme depuis : une pose
-    // externe qui ne fait qu'ajouter à la fin peut alors
-    // étendre le Run au lieu de reconstruire le document
-    // (2026-12-04, round 3). Retombé à toute édition
+    // SyncTextToInner (1 paragraphe, 1 Run) et n'a subi aucune
+    // édition ni mise en forme depuis : une pose externe qui ne
+    // fait qu'ajouter à la fin peut alors étendre le Run au lieu
+    // de reconstruire le document. Retombé à toute édition
     // interne et à toute pose de Document étranger.
     private bool _documentTexteBrut;
     // Le document interne appartient au contrôle (créé par
     // SyncTextToInner, par le champ natif, ou clone d'un
     // document hébergé ailleurs) plutôt qu'au consommateur
-    // (instance posée via Document). TXT-07 (2026-12-06) :
-    // une pose de texte différent remplace le CONTENU en
-    // place sous BeginChange/EndChange (une unité Undo,
-    // historique préservé, parité TextRange.Text natif) quand
-    // le document est le nôtre ; un document consommateur
-    // n'est jamais muté — l'instance est remplacée comme
-    // avant (parité RichTextBox.Document = : historique
-    // perdu). Vrai par défaut : avant toute pose, le document
-    // du champ interne est celui du RichTextBox natif.
+    // (instance posée via Document). TXT-07 : une pose de texte
+    // différent remplace le CONTENU en place sous
+    // BeginChange/EndChange (une unité Undo, historique
+    // préservé, parité TextRange.Text natif) quand le document
+    // est le nôtre ; un document consommateur n'est jamais muté
+    // — l'instance est remplacée comme avant (parité
+    // RichTextBox.Document = : historique perdu). Vrai par
+    // défaut : avant toute pose, le document du champ interne
+    // est celui du RichTextBox natif.
     private bool _documentInterne = true;
     // Première synchronisation du template faite (TXT-07) :
     // le texte posé en XAML/code avant l'application du
@@ -1467,38 +1470,36 @@ public class RichTextBoxCustom : Control
     // à toute édition interne non synchronisée.
     private bool _premiereSynchronisationFaite;
 
-    // Cache du texte brut du champ interne (2026-12-04,
-    // round 4, TXT-08/TXT-07) : LireTexteInner relisait tout
-    // le document (TextRange.Text, marche de l'arbre des
-    // symboles) à chaque frappe et à chaque pose externe —
-    // O(n) par frappe, O(n²) sur une rafale, et le coût par
-    // symbole grimpe avec le nombre de Run (document collé
-    // ou fragmenté : 4 000 Run ≈ 4 ms/frappe mesurés).
+    // Cache du texte brut du champ interne : LireTexteInner
+    // relisait tout le document (TextRange.Text, marche de
+    // l'arbre des symboles) à chaque frappe et à chaque pose
+    // externe — O(n) par frappe, O(n²) sur une rafale, et le
+    // coût par symbole grimpe avec le nombre de Run (document
+    // collé ou fragmenté : 4 000 Run ≈ 4 ms/frappe mesurés).
     // Invariant : quand _texteCache est non-null, il vaut
-    // LireTexteDocument(_innerBox.Document) au dernier point
-    // de synchronisation. Alimenté par lecture complète
+    // LireTexteDocument(_innerBox.Document) au dernier point de
+    // synchronisation. Alimenté par lecture complète
     // (LireTexteInner), par les poses (SyncTextToInner,
-    // AppliquerTexteDepuisDocument) et par le splice
-    // vérifié de InnerBox_TextChanged (changement unique) ;
-    // invalidé (null) à la réapplication du template et
-    // dès qu'un chemin de mutation n'est pas couvert par
-    // le splice (repli = lecture complète, toujours juste).
+    // AppliquerTexteDepuisDocument) et par le splice vérifié de
+    // InnerBox_TextChanged (changement unique) ; invalidé (null)
+    // à la réapplication du template et dès qu'un chemin de
+    // mutation n'est pas couvert par le splice (repli = lecture
+    // complète, toujours juste).
     private string? _texteCache;
 
-    // Carte des bords du splice (audit 2026-12-05, équipe 3) :
-    // positions symboles et deltas caractères (chars - 1) des
-    // bords non-texte du document interne, avec sommes préfixes.
-    // Elle donne debutChars/supprimesChars en O(log n) au lieu
-    // des marches O(n) par frappe (CompterCharsRestants
-    // supprimée) ; reconstruite à chaque lecture complète,
-    // mise à jour incrémentalement par chaque splice vérifié,
-    // invalidée avec _texteCache. _spliceAutorise tombe dès que
-    // la marche rencontre un élément dont GetTextInternal
-    // produit des caractères hors Paragraph-end/LineBreak
-    // (listes, tableaux, éléments embarqués...) : repli lecture
-    // complète. L'ancre (fin du dernier splice) rend la
-    // résolution du pointeur de début quasi O(1) en frappe
-    // séquentielle.
+    // Carte des bords du splice : positions symboles et deltas
+    // caractères (chars - 1) des bords non-texte du document
+    // interne, avec sommes préfixes. Elle donne
+    // debutChars/supprimesChars en O(log n) au lieu des marches
+    // O(n) par frappe (CompterCharsRestants supprimée) ;
+    // reconstruite à chaque lecture complète, mise à jour
+    // incrémentalement par chaque splice vérifié, invalidée avec
+    // _texteCache. _spliceAutorise tombe dès que la marche
+    // rencontre un élément dont GetTextInternal produit des
+    // caractères hors Paragraph-end/LineBreak (listes, tableaux,
+    // éléments embarqués...) : repli lecture complète. L'ancre
+    // (fin du dernier splice) rend la résolution du pointeur de
+    // début quasi O(1) en frappe séquentielle.
     private List<(int Symbole, int Delta)>? _carteBords;
     private List<int> _carteBordsPrefixe = new();
     private int _totalSymbolesCache;
@@ -1507,8 +1508,8 @@ public class RichTextBoxCustom : Control
     private int _ancreSpliceSymboles;
     private FlowDocument? _ancreSpliceDoc;
 
-    // --- Barre d'outils (lot 2) ---
-    private bool _barreBranchee; // parties de la barre du template courant câblées (lot 5F)
+    // --- Barre d'outils ---
+    private bool _barreBranchee; // parties de la barre du template courant câblées
     private bool _popupsBarreCreees; // popups de la barre construites (une fois ; elles survivent aux réapplications du template)
     private bool _majBarre; // garde : RefreshBarreOutils ne doit pas redéclencher les handlers des combos
     private bool _syncPicker; // garde : ne pas appliquer la couleur quand on synchronise le picker en code
@@ -1530,18 +1531,18 @@ public class RichTextBoxCustom : Control
     private Controls.Primitives.ToggleButton? _btnBarre;
     private Controls.Button? _btnCouleurTexte;
     private Controls.Primitives.ToggleButton? _btnSurligneur;
-    // Zone chevron des boutons couleur uniques (2026-12-04) :
-    // le bouton pressé est noté au PreviewMouseLeftButtonDown,
-    // la zone est tranchée à la position du relâchement
+    // Zone chevron des boutons couleur uniques : le bouton
+    // pressé est noté au PreviewMouseLeftButtonDown, la zone est
+    // tranchée à la position du relâchement
     // (PreviewMouseLeftButtonUp, capture du bouton : un
     // glisser-dehors annule la zone), consommée au Click. Un
-    // clic clavier ne passe pas par la souris : zone
-    // principale, donc application directe.
+    // clic clavier ne passe pas par la souris : zone principale,
+    // donc application directe.
     private bool _clicZoneChevron;
     private FrameworkElement? _boutonCouleurPresse;
     // Fenêtre surveillée pour fermer les popups de couleur au
-    // clic extérieur (2026-12-04) ; null quand aucune popup
-    // de couleur n'est ouverte.
+    // clic extérieur ; null quand aucune popup de couleur n'est
+    // ouverte.
     private Window? _fenetreSuiviPopups;
     private Controls.Primitives.ToggleButton? _btnAlignGauche;
     private Controls.Primitives.ToggleButton? _btnAlignCentre;
@@ -1577,18 +1578,17 @@ public class RichTextBoxCustom : Control
     // aucune). Sert de point de depart a la recherche suivante.
     private int _positionRecherche = -1;
 
-    // Reconnaissance de la dernière occurrence (renfort
-    // TXT-05/25, 2026-12-05) : motif pour lequel
-    // _positionRecherche vaut, et pointeurs exacts de la
+    // Reconnaissance de la dernière occurrence : motif pour
+    // lequel _positionRecherche vaut, et pointeurs exacts de la
     // sélection posée par SelectionnerOccurrence (document +
     // version de carte). La reconnaissance par
-    // IndexDepuisPointer(selDebut) == _positionRecherche
-    // ratait au runtime (chat : première occurrence sautée ;
-    // FindPrevious chevauchant : même occurrence rendue) ;
-    // la comparaison de pointeurs (positions symboles,
-    // insensible à la gravité) et le motif mémorisé rendent
-    // la machine à états indépendante du recalcul d'index
-    // et du moment du reset par OnSearchTextChanged.
+    // IndexDepuisPointer(selDebut) == _positionRecherche ratait
+    // au runtime (chat : première occurrence sautée ;
+    // FindPrevious chevauchant : même occurrence rendue) ; la
+    // comparaison de pointeurs (positions symboles, insensible à
+    // la gravité) et le motif mémorisé rendent la machine à
+    // états indépendante du recalcul d'index et du moment du
+    // reset par OnSearchTextChanged.
     private string? _motifPositionRecherche;
     private TextPointer? _debutOccurrenceRecherche;
     private TextPointer? _finOccurrenceRecherche;
@@ -1604,7 +1604,7 @@ public class RichTextBoxCustom : Control
     // (éditeur vs aperçu).
     private int _carteVersion;
     private Controls.RichTextBox? _carteBoite;
-    private FlowDocument? _carteDocument; // instance du document cartographié (audit 2026-12-05, équipe 3)
+    private FlowDocument? _carteDocument; // instance du document cartographié
     private int _carteVersionCache = -1;
     private string _carteTexteCache = string.Empty;
     private List<SegmentTexte> _carteSegmentsCache = new();
@@ -1622,16 +1622,16 @@ public class RichTextBoxCustom : Control
     private int _versionPointeurResolu = -1;
     private FlowDocument? _documentPointeurResolu;
 
-    // ScrollViewer interne de chaque zone (editeur / apercu), trouve
-    // paresseusement pour la molette (v53, C3).
+    // ScrollViewer interne de chaque zone (editeur / apercu),
+    // trouve paresseusement pour la molette.
     private ScrollViewer? _scrollEditeur;
     private ScrollViewer? _scrollApercu;
 
     // ScrollViewers des listes deroulantes police/taille deja
-    // branches sur la molette (v53, P10) : une seule fois chacun.
+    // branches sur la molette : une seule fois chacun.
     private readonly HashSet<ScrollViewer> _moletteListesAttachee = new();
 
-    // --- Aperçu Markdown éditable (v54) ---
+    // --- Aperçu Markdown éditable ---
     // Correspondance bloc rendu ↔ source du dernier rendu de
     // l'aperçu (remplie par RendreApercu via MarkdownParser/MarkdownRenderer).
     private List<BlocSource> _blocsApercu = new();
@@ -1643,19 +1643,18 @@ public class RichTextBoxCustom : Control
     // pendant l'édition ; _editionPrefixe = retours à la ligne à
     // insérer avant un nouveau bloc ajouté en fin de document.
     private bool _editionEnCours;
-    // Établissement de l'ouverture (audit 2026-12-05, TXT-14/17) :
-    // vrai seulement après un cycle Dispatcher complet à priorité
-    // Background suivant la focalisation différée de l'éditeur.
-    // Avant l'établissement, une perte de focus clavier ne
-    // confirme pas : en session complète, la réévaluation de
-    // focus WPF (ReevaluateFocusCallback, priorité Input) et les
+    // Établissement de l'ouverture : vrai seulement après un
+    // cycle Dispatcher complet à priorité Background suivant la
+    // focalisation différée de l'éditeur. Avant l'établissement,
+    // une perte de focus clavier ne confirme pas : en session
+    // complète, la réévaluation de focus WPF
+    // (ReevaluateFocusCallback, priorité Input) et les
     // re-layouts du document d'aperçu pendant l'ouverture
     // déplaçaient le focus (vers l'aperçu, la racine ou null)
     // avant que l'éditeur soit stable, et l'édition rouverte se
-    // confirmait toute seule avant d'être lue (journal round 4 :
-    // reprise F2/clic fermée en session, ouverte en relance
-    // isolée). Après l'établissement, la sémantique habituelle
-    // s'applique (NewFocus non-null confirme).
+    // confirmait toute seule avant d'être lue. Après
+    // l'établissement, la sémantique habituelle s'applique
+    // (NewFocus non-null confirme).
     private bool _editionEtablie;
     private Controls.TextBox? _editeurBloc;
     private int _editionDebut;
@@ -1685,13 +1684,13 @@ public class RichTextBoxCustom : Control
     private bool _basculeMarkdownVisible;
 
     // Plage de sélection capturée à l'ouverture d'une popup de
-    // couleur (v58) : les couleurs s'appliquent à cette plage
-    // pendant tout le choix (curseurs, pastilles répétées), sans
-    // réduire la sélection à chaque application — avant, la
-    // première application réduisait la sélection au curseur et
-    // les choix suivants ne recoloriaient plus le texte. La
-    // réduction (pour voir le résultat sans le bleu de sélection)
-    // se fait à la fermeture finale des popups de couleur.
+    // couleur : les couleurs s'appliquent à cette plage pendant
+    // tout le choix (curseurs, pastilles répétées), sans réduire
+    // la sélection à chaque application — avant, la première
+    // application réduisait la sélection au curseur et les choix
+    // suivants ne recoloriaient plus le texte. La réduction
+    // (pour voir le résultat sans le bleu de sélection) se fait
+    // à la fermeture finale des popups de couleur.
     private TextPointer? _plageCouleurDebut;
     private TextPointer? _plageCouleurFin;
     private FlowDocument? _plageCouleurDoc;
@@ -1703,7 +1702,7 @@ public class RichTextBoxCustom : Control
     private TextPointer? _groupePlageFin;
     private int _ticksCouleurTexte; // applications de session ayant créé une unité Undo (plage non vide), par propriété
     private int _ticksSurligneur;
-    private string? _debordementCle; // signature du dernier placement de débordement (audit 2026-12-05, équipe 3)
+    private string? _debordementCle; // signature du dernier placement de débordement
     private double _debordementLargeur = double.NaN;
     // Largeurs naturelles des éléments de barre, mesurées une
     // fois (gel L5F-04 round 2, 2026-12-05) : remesurer à
@@ -1726,19 +1725,18 @@ public class RichTextBoxCustom : Control
     private double _debordementLargeurGelee = double.NaN;
 
     // Compteurs de base (ceux de Text) capturés au début de
-    // l'édition d'un bloc (v58) : pendant la frappe dans le bloc,
-    // les compteurs provisoires se calculent par delta sur la
+    // l'édition d'un bloc : pendant la frappe dans le bloc, les
+    // compteurs provisoires se calculent par delta sur la
     // fenêtre du bloc (CompteursEditionBloc) au lieu de recopier
     // et recompter tout le document à chaque touche.
     private int _compteursBaseMots;
     private int _compteursBaseCaracteres;
 
-    // Format de la barre de statut mis en cache (v58) : la
-    // résolution de langue (TexteLangue) ne se refait qu'au
-    // changement de langue, pas à chaque frappe.
+    // Format de la barre de statut mis en cache : la résolution
+    // de langue (TexteLangue) ne se refait qu'au changement de
+    // langue, pas à chaque frappe.
     private string? _formatStatutCache;
-    // Mention « aperçu tronqué » mise en cache comme le
-    // format (décision D8, 2026-12-05).
+    // Mention « aperçu tronqué » mise en cache comme le format.
     private string? _texteTronqueCache;
 
     // Retombées neutres des boutons de la barre (DPs
@@ -1787,47 +1785,44 @@ public class RichTextBoxCustom : Control
         // Template = BuildTemplate() en code.
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
 
-        // Langue (v55) : les infobulles, la barre de statut et le
-        // correcteur suivent UiLanguage (ou la Language héritée).
-        // Au Loaded, l'héritage de Language est résolu : on
-        // rafraîchit une fois ; ensuite OnPropertyChanged
-        // (LanguageProperty) et le callback de UiLanguage gardent
-        // tout à jour. Aucun abonnement statique : le contrôle se
-        // suffit à lui-même : le gestionnaire de langue reste à
-        // la vitrine.
+        // Langue : les infobulles, la barre de statut et le
+        // correcteur suivent UiLanguage (ou la Language héritée). Au
+        // Loaded, l'héritage de Language est résolu : on rafraîchit
+        // une fois ; ensuite OnPropertyChanged (LanguageProperty) et
+        // le callback de UiLanguage gardent tout à jour. Aucun
+        // abonnement statique : le contrôle se suffit à lui-même :
+        // le gestionnaire de langue reste à la vitrine.
         Loaded += (_, _) =>
         {
             EntrerFenetrePose();
             try
             {
                 PlanifierRefreshLangueUi();
-                // MAX-04 (re-vérification 2026-12-06) :
-                // déchargement/rechargement sans réapplication
-                // du template — le ScrollViewer repart sans
-                // barre calculée ; re-préparer si le document
-                // affiché est gros (le saut « déjà Visible »
-                // rend l'appel gratuit en régime établi).
+                // MAX-04 : déchargement/rechargement sans réapplication du
+                // template — le ScrollViewer repart sans barre calculée ;
+                // re-préparer si le document affiché est gros (le saut «
+                // déjà Visible » rend l'appel gratuit en régime établi).
                 if (_innerBox != null && DocumentEstGros(_innerBox.Document))
                     PreparerBarrePourGrosDocument(_innerBox);
             }
             finally { SortirFenetrePose(); }
         };
 
-        // Garde des liens (v59, durcissement) : les liens créés par
-        // le rendu Markdown portent déjà leur handler (allowlist
-        // http/https/mailto, Handled = true). Ce handler-ci reçoit
-        // les RequestNavigate des liens venus d'un Document externe
-        // (posé par l'app hôte) : même allowlist, sinon le clic ne
-        // lance rien. Sans lui, un hôte Frame/NavigationWindow ou un
-        // pattern « RequestNavigate -> Process.Start » contournerait
-        // la garde du rendu Markdown.
+        // Garde des liens : les liens créés par le rendu Markdown
+        // portent déjà leur handler (allowlist http/https/mailto,
+        // Handled = true). Ce handler-ci reçoit les RequestNavigate
+        // des liens venus d'un Document externe (posé par l'app
+        // hôte) : même allowlist, sinon le clic ne lance rien. Sans
+        // lui, un hôte Frame/NavigationWindow ou un pattern «
+        // RequestNavigate -> Process.Start » contournerait la garde
+        // du rendu Markdown.
         AddHandler(Hyperlink.RequestNavigateEvent,
             new RequestNavigateEventHandler(LienExterne_RequestNavigate));
 
-        // Déchargement (audit 2026-12-05, équipe 3) : les popups
-        // de la barre (couleurs en StaysOpen=true, recherche,
-        // débordement) et le suivi de fenêtre ne survivent pas
-        // au retrait du contrôle de l'arbre.
+        // Déchargement : les popups de la barre (couleurs en
+        // StaysOpen=true, recherche, débordement) et le suivi de
+        // fenêtre ne survivent pas au retrait du contrôle de
+        // l'arbre.
         Unloaded += (_, _) =>
         {
             FermerPopupsCouleur();
@@ -1837,15 +1832,13 @@ public class RichTextBoxCustom : Control
             FermerGroupeCouleur();
         };
 
-        // Surfaces texte secondaires (audit B, 2026-12-05) :
-        // le champ de recherche et le champ éditable de la
-        // combo taille sont des TextBox plain — leur collage
-        // ne traversait aucun plafond (un texte géant y gelait
-        // la recherche et la barre). Le Pasting bouillonne
-        // jusqu'ici : même plafond de texte que les autres
-        // champs plain. Les RichTextBox (éditeur, aperçu,
-        // imbriqués) sont exclus : leur politique complète
-        // s'applique déjà en amont.
+        // Surfaces texte secondaires : le champ de recherche et le
+        // champ éditable de la combo taille sont des TextBox plain —
+        // leur collage ne traversait aucun plafond (un texte géant y
+        // gelait la recherche et la barre). Le Pasting bouillonne
+        // jusqu'ici : même plafond de texte que les autres champs
+        // plain. Les RichTextBox (éditeur, aperçu, imbriqués) sont
+        // exclus : leur politique complète s'applique déjà en amont.
         AddHandler(DataObject.PastingEvent,
             new DataObjectPastingEventHandler(DescendantTexte_Pasting));
         AddHandler(DragDrop.PreviewDragOverEvent,
@@ -1929,37 +1922,33 @@ public class RichTextBoxCustom : Control
         return null;
     }
 
-    // Déplacement interne (re-vérification 2026-12-06) :
-    // glisser la sélection du champ vers un autre point du
-    // même champ déduit la sélection source (longueur
-    // nette inchangée) — calculer le dépôt sans cette
-    // déduction refusait un déplacement que le natif
-    // accepte dès que texte + sélection dépassait
-    // MaxLength. Signature du déplacement interne : le
-    // texte déposé égale la sélection courante du champ
-    // et Move est permis. Un dépôt externe au texte
-    // identique par coïncidence déduit à tort : le natif
-    // tronquerait alors l'insertion à MaxLength au lieu
-    // du refus — écart borné à cette coïncidence.
+    // Déplacement interne : glisser la sélection du champ vers
+    // un autre point du même champ déduit la sélection source
+    // (longueur nette inchangée) — calculer le dépôt sans cette
+    // déduction refusait un déplacement que le natif accepte dès
+    // que texte + sélection dépassait MaxLength. Signature du
+    // déplacement interne : le texte déposé égale la sélection
+    // courante du champ et Move est permis. Un dépôt externe au
+    // texte identique par coïncidence déduit à tort : le natif
+    // tronquerait alors l'insertion à MaxLength au lieu du refus
+    // — écart borné à cette coïncidence.
     private static bool EstDeplacementInterne(
         Controls.TextBox champ, DragEventArgs e, string? texte)
         => CollageTextePlain.EstDeplacementInterne(champ, e, texte);
 
     // Plafond des surfaces plain (SEC-25, run 0f2d321) : un
     // collage/dépôt qui ferait dépasser la capacité du champ
-    // (MaxLength, sélection remplacée déduite au collage) ou
-    // le plafond global de texte est refusé en entier —
-    // rien n'est collé. Sans cette garde, le TextBox natif
-    // tronquait silencieusement à MaxLength : 1 000 001
-    // caractères collés dans la combo taille (MaxLength=10)
-    // donnaient « dddddddddd » au lieu d'un refus, et le
-    // plafond global (10 M) ne voyait rien.
-    // Logique partagée (CollageTextePlain, Securite.cs) :
-    // même contrat sur toutes les surfaces plain de la
-    // librairie (re-vérification 2026-12-06).
-    // Surfaces gardées du RichTextBox : la capacité
-    // MaxLength refuse en entier (SEC-40 C, inchangé par
-    // le verdict plain du 2026-12-08 19:03).
+    // (MaxLength, sélection remplacée déduite au collage) ou le
+    // plafond global de texte est refusé en entier — rien n'est
+    // collé. Sans cette garde, le TextBox natif tronquait
+    // silencieusement à MaxLength : 1 000 001 caractères collés
+    // dans la combo taille (MaxLength=10) donnaient « dddddddddd
+    // » au lieu d'un refus, et le plafond global (10 M) ne
+    // voyait rien. Logique partagée (CollageTextePlain,
+    // Securite.cs) : même contrat sur toutes les surfaces plain
+    // de la librairie. Surfaces gardées du RichTextBox : la
+    // capacité MaxLength refuse en entier (SEC-40 C, inchangé
+    // par le verdict plain du 2026-12-08 19:03).
     private static bool CollagePlainRefuse(
         Controls.TextBox champ, string? texte, bool remplaceSelection,
         out RefusCollage refus)
@@ -1986,12 +1975,12 @@ public class RichTextBoxCustom : Control
         return false;
     }
 
-    // Lève l'événement public PasteRefused (nouveau v59) :
-    // exactement une fois par tentative refusée en entier, sur
-    // le contrôle (les champs descendants ne sont pas le
-    // contrôle public). Jamais pendant Measure/layout : les
-    // points d'appel sont des gestes de collage/dépôt, plus la
-    // mesure différée qui annule un collage hors plafond.
+    // Lève l'événement public PasteRefused : exactement une fois
+    // par tentative refusée en entier, sur le contrôle (les
+    // champs descendants ne sont pas le contrôle public). Jamais
+    // pendant Measure/layout : les points d'appel sont des
+    // gestes de collage/dépôt, plus la mesure différée qui
+    // annule un collage hors plafond.
     private void LeverPasteRefused(RefusCollage refus, bool isDragDrop)
         => LeverPasteRefused(refus.Reason, refus.AttemptedLength, refus.Capacity, isDragDrop);
 
@@ -2005,12 +1994,11 @@ public class RichTextBoxCustom : Control
         }
         catch (Exception ex)
         {
-            // Un handler consommateur qui lève ne doit pas casser
-            // le geste de collage en cours (re-vérification
-            // adverse 2026-12-06) : le refus est déjà appliqué
-            // (CancelCommand ou Undo posé avant la levée sur tous
-            // les chemins), l'exception du handler est tracée,
-            // pas propagée dans la pile du TextEditor.
+            // Un handler consommateur qui lève ne doit pas casser le
+            // geste de collage en cours : le refus est déjà appliqué
+            // (CancelCommand ou Undo posé avant la levée sur tous les
+            // chemins), l'exception du handler est tracée, pas propagée
+            // dans la pile du TextEditor.
             System.Diagnostics.Trace.TraceWarning(
                 "RichTextBoxCustom : handler PasteRefused en exception ({0} : {1}) — refus déjà appliqué, geste terminé proprement.",
                 ex.GetType().Name, ex.Message);
@@ -2036,30 +2024,28 @@ public class RichTextBoxCustom : Control
             // dans InnerBox_TextChanged).
             bool poseExterne = !c._isSyncing;
             bool compteursFaits = c.SyncTextToInner();
-            // Les compteurs viennent de Text : on les recalcule
-            // meme si le template n'est pas encore applique (Text
-            // pose en XAML/code avant le chargement) — sinon
-            // WordCount / CharacterCount resteraient a 0 jusqu'a
-            // OnApplyTemplate (v54, lot J). Pose interne (v58) :
-            // l'appelant recalcule lui-meme (incremental a la
-            // frappe, complet a la confirmation d'un bloc et a la
-            // pose de Document) — recalculer ici aussi comptait
-            // les mots deux fois par touche.
+            // Les compteurs viennent de Text : on les recalcule meme si
+            // le template n'est pas encore applique (Text pose en
+            // XAML/code avant le chargement) — sinon WordCount /
+            // CharacterCount resteraient a 0 jusqu'a OnApplyTemplate.
+            // Pose interne : l'appelant recalcule lui-meme (incremental
+            // a la frappe, complet a la confirmation d'un bloc et a la
+            // pose de Document) — recalculer ici aussi comptait les mots
+            // deux fois par touche.
             if (poseExterne && !compteursFaits) c.RefreshCounts();
             if (poseExterne) c.LeverTextChanged();
         }
     }
 
-    // Document vide coercé (triage round 5, TXT-12) : poser
-    // Document=null quand la valeur effective est déjà null
-    // (défaut, avant template) ne déclenchait aucun callback —
-    // Text gardait l'ancien texte (« avant template » relu
-    // après Document=null). La coercition rend un document
-    // vide neuf quand null est posé sur un état non vide
-    // (Text ou document courant non vide) : le callback part
-    // et Text suit le vide. État déjà vide : l'instance
-    // coercée courante est rendue telle quelle (aucune
-    // re-coercition ne remplace le document pour rien).
+    // Document vide coercé : poser Document=null quand la valeur
+    // effective est déjà null (défaut, avant template) ne
+    // déclenchait aucun callback — Text gardait l'ancien texte
+    // (« avant template » relu après Document=null). La
+    // coercition rend un document vide neuf quand null est posé
+    // sur un état non vide (Text ou document courant non vide) :
+    // le callback part et Text suit le vide. État déjà vide :
+    // l'instance coercée courante est rendue telle quelle
+    // (aucune re-coercition ne remplace le document pour rien).
     private FlowDocument? _docVideCoerce;
 
     private static object? CoerceDocumentValue(DependencyObject d, object? baseValue)
@@ -2159,10 +2145,10 @@ public class RichTextBoxCustom : Control
         catch { return null; }
     }
 
-    // Coercition de Text (v56) : null -> "". Le setter CLR
-    // faisait déjà ce ménage, mais un Binding pose la valeur
-    // sans passer par le setter : sans coercition, Text pouvait
-    // valoir null pendant que le champ affichait "".
+    // Coercition de Text : null -> "". Le setter CLR faisait
+    // déjà ce ménage, mais un Binding pose la valeur sans passer
+    // par le setter : sans coercition, Text pouvait valoir null
+    // pendant que le champ affichait "".
     private static object CoerceTextValue(DependencyObject d, object baseValue)
         => baseValue as string ?? string.Empty;
 
@@ -2207,13 +2193,12 @@ public class RichTextBoxCustom : Control
         // OnApplyTemplate pose Document = _innerBox.Document) :
         // rien a synchroniser, Text garde sa valeur.
         if (c._innerBox != null && ReferenceEquals(c._innerBox.Document, doc)) return;
-        // Document déjà hébergé par un autre RichTextBox
-        // (audit 2026-12-05, équipe 3) : AppliquerTexteDepuisDocument
-        // clone le document (XamlPackage borné) au lieu de lever
-        // — poser le même FlowDocument sur deux contrôles
-        // affiche le texte des deux côtés, chacun sur son clone.
-        // Avant le template, le clonage se fait dans
-        // OnApplyTemplate.
+        // Document déjà hébergé par un autre RichTextBox :
+        // AppliquerTexteDepuisDocument clone le document
+        // (XamlPackage borné) au lieu de lever — poser le même
+        // FlowDocument sur deux contrôles affiche le texte des deux
+        // côtés, chacun sur son clone. Avant le template, le clonage
+        // se fait dans OnApplyTemplate.
         c.AppliquerTexteDepuisDocument(doc);
     }
 
@@ -2226,7 +2211,7 @@ public class RichTextBoxCustom : Control
     /// sous _isSyncing et ne synchronise rien, d'ou cette
     /// relecture — sans elle, Text, WordCount /
     /// CharacterCount et l'apercu Markdown resteraient sur
-    /// l'ancien texte (v54, lot J). Une edition de bloc en cours
+    /// l'ancien texte. Une edition de bloc en cours
     /// est abandonnee (ses bornes ne correspondent plus).
     /// </summary>
     private void AppliquerTexteDepuisDocument(FlowDocument? doc)
@@ -2238,8 +2223,8 @@ public class RichTextBoxCustom : Control
 
     private void AppliquerTexteDepuisDocumentInterne(FlowDocument? doc)
     {
-        // Document étranger posé de l'extérieur : plus le
-        // texte brut de SyncTextToInner (2026-12-04).
+        // Document étranger posé de l'extérieur : plus le texte brut
+        // de SyncTextToInner.
         _documentTexteBrut = false;
         if (_editionEnCours)
         {
@@ -2262,25 +2247,23 @@ public class RichTextBoxCustom : Control
             || ReferenceEquals(doc, _docVideCoerce);
         _documentInterne = effacement ? proprieteAvant : doc == null;
         // Le document interne change d'instance : la carte de
-        // recherche pointe dans l'ancien document (audit C,
-        // 2026-12-05). A invalider meme si le texte est le
-        // meme (texteChange faux ne leve pas LeverTextChanged,
-        // seul increment de _carteVersion avant ce correctif) :
-        // Selection.Select avec des pointeurs d'un autre
-        // conteneur leve ArgumentException (ValidateAndThrow).
+        // recherche pointe dans l'ancien document. A invalider meme
+        // si le texte est le meme (texteChange faux ne leve pas
+        // LeverTextChanged, seul increment de _carteVersion avant ce
+        // correctif) : Selection.Select avec des pointeurs d'un
+        // autre conteneur leve ArgumentException (ValidateAndThrow).
         InvaliderCarteRecherche();
         string nouveauTexte = LireTexteDocument(doc);
         bool texteChange = false;
-        // Instance de document effectivement remplacée dans
-        // le champ (re-vérification 2026-12-05, UIA-08) :
-        // une pose de Document au même texte mais à la mise
-        // en forme différente ne levait rien — ni TextChanged
-        // ni l'événement UIA — alors qu'une frappe
-        // formatage-seul lève les deux (InnerBox_TextChanged,
-        // texteChange: false). Le remplacement d'instance
-        // lève donc aussi, en formatage-seul. Avant le
-        // template, l'instance posée compte comme remplacée
-        // (elle sera posée au champ à l'application).
+        // Instance de document effectivement remplacée dans le champ
+        // : une pose de Document au même texte mais à la mise en
+        // forme différente ne levait rien — ni TextChanged ni
+        // l'événement UIA — alors qu'une frappe formatage-seul lève
+        // les deux (InnerBox_TextChanged, texteChange: false). Le
+        // remplacement d'instance lève donc aussi, en
+        // formatage-seul. Avant le template, l'instance posée compte
+        // comme remplacée (elle sera posée au champ à
+        // l'application).
         bool documentRemplace = _innerBox == null && doc != null;
         _isSyncing = true;
         try
@@ -2349,21 +2332,18 @@ public class RichTextBoxCustom : Control
                 DebutRemplacementPilote(_innerBox);
                 try
                 {
-                    // MAX-04 chemin Document (re-vérification
-                    // 2026-12-06) : préparer la barre avant la
-                    // pose, sinon double formatage.
+                    // MAX-04 chemin Document : préparer la barre avant la pose,
+                    // sinon double formatage.
                     if (DocumentEstGros(doc)) PreparerBarrePourGrosDocument(_innerBox, doc);
                     _innerBox.Document = doc;
                     documentRemplace = true;
                 }
                 catch (ArgumentException)
                 {
-                    // Document déjà hébergé par un autre
-                    // RichTextBox (audit 2026-12-05, équipe 3) :
-                    // cloner (XamlPackage borné) et afficher le
-                    // clone — poser le même FlowDocument sur deux
-                    // contrôles ne lève plus. Repli si le clonage
-                    // échoue : garder le document interne affiché,
+                    // Document déjà hébergé par un autre RichTextBox : cloner
+                    // (XamlPackage borné) et afficher le clone — poser le même
+                    // FlowDocument sur deux contrôles ne lève plus. Repli si le
+                    // clonage échoue : garder le document interne affiché,
                     // Document et le cache suivent le réel affiché.
                     FlowDocument? clone = ClonerDocumentBorne(doc);
                     bool clonePose = false;
@@ -2400,28 +2380,27 @@ public class RichTextBoxCustom : Control
                     FinRemplacementPilote(_innerBox);
                 }
             }
-            // Cache alimenté après l'assignation réussie (audit
-            // 2026-12-05, équipe 3) : avant, il était posé avant
-            // l'assignation et restait faux si elle levait.
+            // Cache alimenté après l'assignation réussie : avant, il
+            // était posé avant l'assignation et restait faux si elle
+            // levait.
             _texteCache = doc != null || effacement ? nouveauTexte : null;
             ReconstruireCarteBords();
             texteChange = Text != nouveauTexte;
-            // SetCurrentValue (v56) : Text est TwoWay par défaut,
-            // un SetValue détruirait le Binding de l'app dès le
-            // premier Document posé. La valeur effective change
-            // et la source liée reçoit le nouveau texte.
+            // SetCurrentValue : Text est TwoWay par défaut, un SetValue
+            // détruirait le Binding de l'app dès le premier Document
+            // posé. La valeur effective change et la source liée reçoit
+            // le nouveau texte.
             if (texteChange) SetCurrentValue(TextProperty, nouveauTexte);
         }
         finally
         {
             _isSyncing = false;
         }
-        // Mutation imbriquee pendant la fenetre _isSyncing
-        // (setter de Binding qui touche Document pendant la
-        // remontee de Text) : InnerBox_TextChanged a invalide
-        // le cache au lieu de synchroniser (audit C,
-        // 2026-12-05). On relit le champ et on adopte son
-        // texte pour ne pas laisser Text/compteurs perimes.
+        // Mutation imbriquee pendant la fenetre _isSyncing (setter
+        // de Binding qui touche Document pendant la remontee de
+        // Text) : InnerBox_TextChanged a invalide le cache au lieu
+        // de synchroniser. On relit le champ et on adopte son texte
+        // pour ne pas laisser Text/compteurs perimes.
         if (_texteCache == null && _innerBox != null)
         {
             string relu = LireTexteInner();
@@ -2447,13 +2426,12 @@ public class RichTextBoxCustom : Control
         if (_innerBox != null) PiegeMax04Noter(_innerBox, "finCallbackDocument");
     }
 
-    // Clone borné d'un FlowDocument déjà hébergé (audit
-    // 2026-12-05, équipe 3) : XamlPackage Save/Load interne,
-    // plafond 20 Mo ; null si le Save/Load échoue (l'appelant
-    // garde alors le document affiché). Le package est produit
-    // par notre Save depuis un document construit par l'app
-    // hôte (types déjà instanciés par elle), jamais depuis le
-    // presse-papiers.
+    // Clone borné d'un FlowDocument déjà hébergé : XamlPackage
+    // Save/Load interne, plafond 20 Mo ; null si le Save/Load
+    // échoue (l'appelant garde alors le document affiché). Le
+    // package est produit par notre Save depuis un document
+    // construit par l'app hôte (types déjà instanciés par elle),
+    // jamais depuis le presse-papiers.
     private static FlowDocument? ClonerDocumentBorne(FlowDocument doc)
     {
         try
@@ -2484,20 +2462,19 @@ public class RichTextBoxCustom : Control
 
     private static void OnMarkdownBlockEditingEnabledChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        // Édition de bloc coupée pendant une édition en cours
-        // (v57) : on confirme l'édition (le travail tapé n'est
-        // pas perdu), comme IsReadOnly, puis l'aperçu redevient
-        // une lecture (sélection et copie restent possibles).
+        // Édition de bloc coupée pendant une édition en cours : on
+        // confirme l'édition (le travail tapé n'est pas perdu),
+        // comme IsReadOnly, puis l'aperçu redevient une lecture
+        // (sélection et copie restent possibles).
         if (d is RichTextBoxCustom c && !c.MarkdownBlockEditingEnabled)
             c.TerminerEditionBloc(annuler: false);
     }
 
-    // Coercition de Zoom (audit C, 2026-12-05) : la valeur
-    // effective est toujours bornée, sans SetCurrentValue
-    // réentrant dans le callback de changement (l'ancien
-    // mécanisme redéclenchait OnZoomChanged et, en Binding
-    // TwoWay, pouvait ping-ponguer avec une source qui
-    // réécrit NaN). NaN (binding erroné) -> 1,0
+    // Coercition de Zoom : la valeur effective est toujours
+    // bornée, sans SetCurrentValue réentrant dans le callback de
+    // changement (l'ancien mécanisme redéclenchait OnZoomChanged
+    // et, en Binding TwoWay, pouvait ping-ponguer avec une
+    // source qui réécrit NaN). NaN (binding erroné) -> 1,0
     // (Math.Clamp(NaN) = NaN) ; ±Infini -> bornes (Clamp).
     private static object CoerceZoom(DependencyObject d, object baseValue)
     {
@@ -2516,12 +2493,12 @@ public class RichTextBoxCustom : Control
         {
             if (c._innerBox != null) c._innerBox.IsReadOnly = c.IsReadOnly;
             // Lecture seule activée pendant l'édition d'un bloc de
-            // l'aperçu (v54) : on confirme l'édition en cours (le
-            // travail tapé n'est pas perdu), puis l'aperçu redevient
-            // une lecture seule.
+            // l'aperçu : on confirme l'édition en cours (le travail tapé
+            // n'est pas perdu), puis l'aperçu redevient une lecture
+            // seule.
             if (c.IsReadOnly) c.TerminerEditionBloc(annuler: false);
-            // Barre d'outils (audit 2026-12-05, équipe 3) : la
-            // lecture seule désactive la mise en forme.
+            // Barre d'outils : la lecture seule désactive la mise en
+            // forme.
             c.RefreshEtatModeAffichage();
             c.RefreshBarreOutils();
         }
@@ -2540,8 +2517,7 @@ public class RichTextBoxCustom : Control
         if (d is RichTextBoxCustom c)
         {
             c.PlanifierRefreshLangueUi();
-            // Mot du point badge dans la nouvelle langue
-            // (re-vérification adverse 2026-12-06).
+            // Mot du point badge dans la nouvelle langue.
             UiaHelper.LeverChangementStatutBadgeLangue(
                 c, c.BadgeText, e.OldValue as string, e.NewValue as string);
         }
@@ -2600,18 +2576,17 @@ public class RichTextBoxCustom : Control
         return lu;
     }
 
-    // Retours de ligne ramenes a \n (v57, W10) : sert a comparer
+    // Retours de ligne ramenes a \n : sert a comparer
     // Text et le texte du champ sans qu'un simple \r\n <-> \n
     // passe pour un changement de contenu.
     private static string NormaliserRetoursLigne(string texte)
         => texte.Replace("\r\n", "\n").Replace("\r", "\n");
 
     // Comparaison sans allocation, insensible aux retours de
-    // ligne (2026-12-04, round 3) : même sémantique que
-    // NormaliserRetoursLigne des deux côtés (\r\n, \n et \r
-    // comptent pour un retour), sans créer les deux copies
-    // normalisées — 200 Ko chacune sur un journal affiché,
-    // à chaque pose de Text.
+    // ligne : même sémantique que NormaliserRetoursLigne des
+    // deux côtés (\r\n, \n et \r comptent pour un retour), sans
+    // créer les deux copies normalisées — 200 Ko chacune sur un
+    // journal affiché, à chaque pose de Text.
     private static bool TextesEgauxARetoursPres(string a, string b)
     {
         int i = 0, j = 0;
@@ -2632,10 +2607,10 @@ public class RichTextBoxCustom : Control
         return i == a.Length && j == b.Length;
     }
 
-    // Suffixe d'ajout (2026-12-04, round 3) : si « nouveau »
-    // prolonge « ancien » (à retours de ligne près), rend le
-    // suffixe brut de « nouveau » après le préfixe commun.
-    // Sert au chemin d'ajout incrémental de SyncTextToInner.
+    // Suffixe d'ajout : si « nouveau » prolonge « ancien » (à
+    // retours de ligne près), rend le suffixe brut de « nouveau
+    // » après le préfixe commun. Sert au chemin d'ajout
+    // incrémental de SyncTextToInner.
     private static bool EssayerSuffixeAjout(string ancien, string nouveau, out string suffixe)
     {
         suffixe = string.Empty;
@@ -2681,19 +2656,18 @@ public class RichTextBoxCustom : Control
         return t;
     }
 
-    // Splice vérifié du cache de texte (2026-12-04, round 4 ;
-    // carte des bords audit 2026-12-05, équipe 3) : après un
-    // changement unique du champ interne, le nouveau texte =
-    // préfixe du cache + segment ajouté relu dans l'arbre +
-    // suffixe du cache. Les offsets de TextChange sont en
-    // symboles : la carte des bords (reconstruite à chaque
-    // lecture complète) les convertit en caractères en O(log n)
-    // — debutChars et supprimesChars sans marche O(n), et le
-    // total de symboles vérifié borne les offsets. Le splice
-    // est interdit dès que le document contient un élément
-    // dont GetTextInternal produit des caractères hors du
-    // modèle Paragraph-end/LineBreak = 2 (marqueurs de liste,
-    // \t de cellule, éléments embarqués, BlockUIContainer,
+    // Splice vérifié du cache de texte : après un changement
+    // unique du champ interne, le nouveau texte = préfixe du
+    // cache + segment ajouté relu dans l'arbre + suffixe du
+    // cache. Les offsets de TextChange sont en symboles : la
+    // carte des bords (reconstruite à chaque lecture complète)
+    // les convertit en caractères en O(log n) — debutChars et
+    // supprimesChars sans marche O(n), et le total de symboles
+    // vérifié borne les offsets. Le splice est interdit dès que
+    // le document contient un élément dont GetTextInternal
+    // produit des caractères hors du modèle
+    // Paragraph-end/LineBreak = 2 (marqueurs de liste, \t de
+    // cellule, éléments embarqués, BlockUIContainer,
     // AnchoredBlock, AccessText) : la carte tombe alors et la
     // lecture complète prend le relais. Deux fenêtres de
     // contrôle relues dans l'arbre (64 caractères avant et
@@ -2715,24 +2689,20 @@ public class RichTextBoxCustom : Control
         foreach (TextChange c in changements) changement = c;
         FlowDocument doc = _innerBox.Document;
         string ancien = _texteCache;
-        // Espace document (2026-12-05, TXT-08) : le cache
-        // retire le retour final du document
-        // (LireTexteDocument), mais les offsets de la carte
-        // des bords comptent ce retour (fin de paragraphe =
-        // 2 caractères). Une insertion en fin de document
-        // (Offset après le symbole de fin de paragraphe,
-        // ex. Selection.Text à ContentEnd) donnait
-        // debutChars = cache.Length + 2 et un suffixe
-        // négatif : le splice échouait à chaque frappe et
+        // Espace document : le cache retire le retour final du
+        // document (LireTexteDocument), mais les offsets de la carte
+        // des bords comptent ce retour (fin de paragraphe = 2
+        // caractères). Une insertion en fin de document (Offset
+        // après le symbole de fin de paragraphe, ex. Selection.Text
+        // à ContentEnd) donnait debutChars = cache.Length + 2 et un
+        // suffixe négatif : le splice échouait à chaque frappe et
         // chaque frappe retombait sur lecture complète +
-        // reconstruction de carte O(n), soit O(n²) sur
-        // 4 000 frappes (gel TXT-08). Le splice travaille
-        // donc en espace document (retour final inclus,
-        // longueur déduite de la carte des bords vérifiée),
-        // puis retire le retour final comme
-        // LireTexteDocument. Longueur de retour hors
-        // 0..2 = cache et carte incohérents : repli lecture
-        // complète, comme avant.
+        // reconstruction de carte O(n), soit O(n²) sur 4 000 frappes
+        // (gel TXT-08). Le splice travaille donc en espace document
+        // (retour final inclus, longueur déduite de la carte des
+        // bords vérifiée), puis retire le retour final comme
+        // LireTexteDocument. Longueur de retour hors 0..2 = cache et
+        // carte incohérents : repli lecture complète, comme avant.
         int caracteresDoc = CharsAvantSymboles(_totalSymbolesCache);
         int suffixeRetire = caracteresDoc - ancien.Length;
         if (suffixeRetire < 0 || suffixeRetire > 2) return false;
@@ -2806,20 +2776,18 @@ public class RichTextBoxCustom : Control
         _ancreSplice = fin;
         _ancreSpliceSymboles = changement.Offset + changement.AddedLength;
         _ancreSpliceDoc = doc;
-        // Offsets rendus en espace cache (re-vérification
-        // 2026-12-05) : les compteurs incrémentaux travaillent
-        // sur les textes cache (retour final retiré). En
-        // espace document, une insertion en fin donnait
-        // offset+supprimes > ancien.Length : le garde de
-        // CompterMotsIncremental retombait sur le comptage
-        // complet O(n) à chaque frappe en fin de document —
-        // le chemin chaud de TXT-08. Conversion : la partie
-        // du changement qui tombe dans le suffixe retiré
-        // (retour final) ne compte pas en espace cache, et
-        // les ajoutés se déduisent des longueurs pour garder
-        // l'équation exacte (les fenêtres de contrôle du
-        // comptage incrémental vérifient ensuite l'alignement
-        // et replient en comptage complet au moindre doute).
+        // Offsets rendus en espace cache : les compteurs
+        // incrémentaux travaillent sur les textes cache (retour
+        // final retiré). En espace document, une insertion en fin
+        // donnait offset+supprimes > ancien.Length : le garde de
+        // CompterMotsIncremental retombait sur le comptage complet
+        // O(n) à chaque frappe en fin de document — le chemin chaud
+        // de TXT-08. Conversion : la partie du changement qui tombe
+        // dans le suffixe retiré (retour final) ne compte pas en
+        // espace cache, et les ajoutés se déduisent des longueurs
+        // pour garder l'équation exacte (les fenêtres de contrôle du
+        // comptage incrémental vérifient ensuite l'alignement et
+        // replient en comptage complet au moindre doute).
         int offsetCache = Math.Min(debutChars, ancien.Length);
         int chevauchement = Math.Max(0,
             Math.Min(debutChars + supprimes, ancienDoc.Length)
@@ -3192,7 +3160,7 @@ public class RichTextBoxCustom : Control
     /// Text change en code et au chargement du template. Remplace le
     /// contenu : la mise en forme est perdue (c'est le contrat de
     /// Text, comme sur un TextBox) — mais seulement si le texte
-    /// diffère vraiment (v57, W10) : poser le même texte, à
+    /// diffère vraiment : poser le même texte, à
     /// retours de ligne près, conserve le document et son
     /// historique Undo/Redo. Une pose différente est une unité
     /// Undo (TXT-07) : l'historique survit quand le document
@@ -3214,28 +3182,26 @@ public class RichTextBoxCustom : Control
         if (_isSyncing || _innerBox == null) return false;
         string texte = Text ?? string.Empty;
         // Pose du même texte (à retours de ligne près) : on ne
-        // remplace PAS le document (v57, W10) — le remplacer
-        // détruirait l'historique Undo/Redo du champ pour rien.
-        // Un Binding TwoWay qui re-pousse le texte avec d'autres
-        // retours (\n au lieu de \r\n) ne coûte donc plus
-        // l'annulation. TextChanged reste levé par OnTextChanged
-        // (décision 5.2) : seule la destruction du document est
-        // évitée. Les bornes de blocs de l'aperçu sont recalculées
-        // sur le nouveau Text (RendreApercu), et une édition de
-        // bloc en cours est abandonnée comme pour toute pose
-        // externe (ses bornes ne correspondent plus).
+        // remplace PAS le document — le remplacer détruirait
+        // l'historique Undo/Redo du champ pour rien. Un Binding
+        // TwoWay qui re-pousse le texte avec d'autres retours (\n au
+        // lieu de \r\n) ne coûte donc plus l'annulation. TextChanged
+        // reste levé par OnTextChanged : seule la destruction du
+        // document est évitée. Les bornes de blocs de l'aperçu sont
+        // recalculées sur le nouveau Text (RendreApercu), et une
+        // édition de bloc en cours est abandonnée comme pour toute
+        // pose externe (ses bornes ne correspondent plus).
         string actuel = LireTexteInner();
-        // Comparaison ordinale d'abord (v58) : le cas courant (même
-        // texte au caractère près) évite les deux normalisations
+        // Comparaison ordinale d'abord : le cas courant (même texte
+        // au caractère près) évite les deux normalisations
         // (allocations) ; la comparaison à retours près ne sert
-        // qu'au re-push TwoWay en \n contre \r\n (W10).
-        // Prolongement strict (TXT-08, journal 105) : si le
-        // nouveau texte prolonge l'ancien au caractère près,
-        // ils ne peuvent pas être égaux à retours près (le
-        // suffixe ajoute au moins un jeton normalisé, la
-        // garde !EndsWith('\r') exclut la paire \r\n à la
-        // frontière) — StartsWith vectorisé remplace la
-        // marche caractère par caractère O(n) à chaque pose.
+        // qu'au re-push TwoWay en \n contre \r\n (W10). Prolongement
+        // strict : si le nouveau texte prolonge l'ancien au
+        // caractère près, ils ne peuvent pas être égaux à retours
+        // près (le suffixe ajoute au moins un jeton normalisé, la
+        // garde !EndsWith('\r') exclut la paire \r\n à la frontière)
+        // — StartsWith vectorisé remplace la marche caractère par
+        // caractère O(n) à chaque pose.
         bool prolongeStrict = texte.Length > actuel.Length
             && !actuel.EndsWith('\r')
             && texte.StartsWith(actuel, StringComparison.Ordinal);
@@ -3257,7 +3223,7 @@ public class RichTextBoxCustom : Control
         // repartait d'un offset de l'ancien texte).
         _positionRecherche = -1;
         // Text vient de changer de l'extérieur pendant l'édition
-        // d'un bloc de l'aperçu (v54) : les bornes du bloc ne
+        // d'un bloc de l'aperçu : les bornes du bloc ne
         // correspondent plus au nouveau texte, l'édition en cours
         // est abandonnée (le changement externe gagne) et l'aperçu
         // est re-rendu plus bas.
@@ -3267,20 +3233,16 @@ public class RichTextBoxCustom : Control
             _editionEnCours = false;
             _editeurBloc = null;
         }
-        // Ajout incrémental (2026-12-04, round 3) : si le
-        // nouveau texte prolonge l'ancien et que le document
-        // interne est encore le texte brut posé ici, on
-        // étend le Run existant au lieu de remplacer le
-        // document. Remplacer reformatait tout le texte à
-        // chaque pose (journal de 200 Ko : ~180 ms par ligne
-        // au round 3, cause dominante des Lent VAL-*) ;
-        // étendre le Run ne reformate que la queue ajoutée.
-        // Changements assumés sur ce chemin : l'instance
-        // Document est conservée et le curseur n'est plus
-        // réinitialisé par une pose qui ne fait qu'ajouter
-        // à la fin. Dès qu'il existe un historique Undo/Redo
-        // ou une mise en forme, le remplacement complet
-        // ci-dessous s'applique comme avant.
+        // Ajout incrémental : si le nouveau texte prolonge l'ancien
+        // et que le document interne est encore le texte brut posé
+        // ici, on étend le Run existant au lieu de remplacer le
+        // document. Remplacer reformatait tout le texte à chaque
+        // pose ; étendre le Run ne reformate que la queue ajoutée.
+        // Changements assumés sur ce chemin : l'instance Document
+        // est conservée et le curseur n'est plus réinitialisé par
+        // une pose qui ne fait qu'ajouter à la fin. Dès qu'il existe
+        // un historique Undo/Redo ou une mise en forme, le
+        // remplacement complet ci-dessous s'applique comme avant.
         if (EssayerAjoutIncremental(texte, editionAbandonnee))
         {
             RefreshWatermark();
@@ -3297,17 +3259,14 @@ public class RichTextBoxCustom : Control
             DebutRemplacementPilote(_innerBox);
             try
             {
-                // Remplacement de CONTENU en place (TXT-07,
-                // 2026-12-06) : poser un texte différent est
-                // UNE unité Undo et l'historique survit —
-                // parité TextRange.Text natif (l'UndoManager
-                // vit sur le conteneur de texte, pas sur
-                // l'instance FlowDocument). Remplacer
-                // l'instance perdait tout l'historique (Undo
-                // après A/AB/ABC rendait « AB » au lieu de
-                // revenir dans l'historique). Document
-                // consommateur : jamais muté, l'instance est
-                // remplacée comme avant (parité
+                // Remplacement de CONTENU en place : poser un texte
+                // différent est UNE unité Undo et l'historique survit —
+                // parité TextRange.Text natif (l'UndoManager vit sur le
+                // conteneur de texte, pas sur l'instance FlowDocument).
+                // Remplacer l'instance perdait tout l'historique (Undo après
+                // A/AB/ABC rendait « AB » au lieu de revenir dans
+                // l'historique). Document consommateur : jamais muté,
+                // l'instance est remplacée comme avant (parité
                 // RichTextBox.Document =).
                 if (_documentInterne)
                 {
@@ -3381,7 +3340,7 @@ public class RichTextBoxCustom : Control
         // Le document interne vient d'etre remplace : Document suit
         // (sinon la propriete pointerait sur l'ancien document).
         // OnDocumentChanged voit la meme instance et ne fait rien.
-        // SetCurrentValue (v56) : un Binding sur Document survit.
+        // SetCurrentValue : un Binding sur Document survit.
         SetCurrentValue(DocumentProperty, _innerBox.Document);
         // Nouvelle instance de document : carte de recherche
         // perimee (audit C, 2026-12-05 ; LeverTextChanged
@@ -3390,24 +3349,22 @@ public class RichTextBoxCustom : Control
         InvaliderCarteRecherche();
         RefreshCounts();
         RefreshWatermark();
-        // En aperçu, le rendu suit Text (v54 : sans ça, la
-        // correspondance bloc ↔ source serait périmée).
+        // En aperçu, le rendu suit Text.
         if (MarkdownPreview) RendreApercu();
         return true;
     }
 
-    // Ajout incrémental (2026-12-04, round 3) : étend le Run
-    // du document texte brut quand le nouveau Text prolonge
-    // l'ancien. Conditions strictes : document posé par
-    // SyncTextToInner et intact (_documentTexteBrut), forme
-    // 1 paragraphe / 1 Run. L'insertion est une vraie
-    // édition (FUZZ-04, run 87032df : IsUndoEnabled=false
-    // rendait la pose externe non annulable — Undo après
-    // Text = départ + « AJOUT » ne restaurait rien) : elle
-    // crée une unité Undo, l'historique est préservé, et
-    // les ajouts suivants restent incrémentaux (le
-    // journal de 200 Ko du round 3 ne repaie pas un
-    // remplacement complet à chaque ligne).
+    // Ajout incrémental : étend le Run du document texte brut
+    // quand le nouveau Text prolonge l'ancien. Conditions
+    // strictes : document posé par SyncTextToInner et intact
+    // (_documentTexteBrut), forme 1 paragraphe / 1 Run.
+    // L'insertion est une vraie édition (FUZZ-04, run 87032df :
+    // IsUndoEnabled=false rendait la pose externe non annulable
+    // — Undo après Text = départ + « AJOUT » ne restaurait rien)
+    // : elle crée une unité Undo, l'historique est préservé, et
+    // les ajouts suivants restent incrémentaux (le journal de
+    // 200 Ko du round 3 ne repaie pas un remplacement complet à
+    // chaque ligne).
     private bool EssayerAjoutIncremental(string texte, bool editionAbandonnee = false)
     {
         if (_innerBox == null || !_documentTexteBrut) return false;
@@ -3457,11 +3414,10 @@ public class RichTextBoxCustom : Control
         _isSyncing = true;
         try
         {
-            // InsertTextInRun plutot que run.Text += (audit C,
-            // 2026-12-05) : aucun aller-retour par la chaine
-            // complete (run.Text allouait O(n) par pose), et
-            // les retours du suffixe restent des caracteres du
-            // Run (TextRange.Text les scinderait en
+            // InsertTextInRun plutot que run.Text += : aucun
+            // aller-retour par la chaine complete (run.Text allouait
+            // O(n) par pose), et les retours du suffixe restent des
+            // caracteres du Run (TextRange.Text les scinderait en
             // paragraphes, ce qui casserait la forme 1 Run).
             run.ContentEnd.InsertTextInRun(suffixe);
         }
@@ -3496,7 +3452,7 @@ public class RichTextBoxCustom : Control
         }
         // Le document reste le texte brut (un Run etendu) :
         // InnerBox_TextChanged imbrique a pu retomber
-        // _documentTexteBrut pendant l'insertion (audit C).
+        // _documentTexteBrut pendant l'insertion.
         _documentTexteBrut = true;
         // Même instance : OnDocumentChanged ne fait rien, mais
         // la pose garde le même contrat que le remplacement.
@@ -3568,37 +3524,32 @@ public class RichTextBoxCustom : Control
     private void InnerBox_TextChanged(object sender, TextChangedEventArgs e)
     {
         // Le document a changé : l'ancienne position de recherche ne
-        // veut plus rien dire (v53, P9). Capturee pour la
-        // branche mise-en-forme-seule, qui la restaure (audit
-        // C, 2026-12-05 : gras/couleur ne doit pas faire
-        // repartir FindNext du debut, le texte n'a pas bouge).
+        // veut plus rien dire. Capturee pour la branche
+        // mise-en-forme-seule, qui la restaure (audit C, 2026-12-05
+        // : gras/couleur ne doit pas faire repartir FindNext du
+        // debut, le texte n'a pas bouge).
         int positionAvant = _positionRecherche;
         _positionRecherche = -1;
         if (_isSyncing)
         {
-            // Changement imbrique pendant une fenetre de
-            // synchronisation (audit C, 2026-12-05) : un vrai
-            // changement de contenu (Changes non vide) venu
+            // Changement imbrique pendant une fenetre de synchronisation
+            // : un vrai changement de contenu (Changes non vide) venu
             // d'un setter de Binding ou d'un handler pendant
-            // SetCurrentValue(Text) ne doit pas laisser le
-            // cache perime — on l'invalide, l'appelant relit.
-            // L'evenement de remplacement de Document
-            // (UndoAction.Clear, zero changement,
-            // RichTextBox.cs:435-448) garde le cache que
+            // SetCurrentValue(Text) ne doit pas laisser le cache perime
+            // — on l'invalide, l'appelant relit. L'evenement de
+            // remplacement de Document (UndoAction.Clear, zero
+            // changement, RichTextBox.cs:435-448) garde le cache que
             // l'appelant pose lui-meme.
             if (e.Changes.Count > 0)
             {
-                // Formatage seul imbriqué (re-vérification
-                // 2026-12-06) : un handler consommateur qui
-                // applique du gras pendant un SetCurrentValue
-                // imbriqué perdait la position de recherche
-                // (FindNext repartait du curseur). Même
-                // verdict que le chemin principal : texte relu
-                // identique au cache = formatage seul (une
-                // scission de Run compte des symboles en
-                // AddedLength, le texte relu fait foi), la
-                // position est restaurée — la carte, elle,
-                // reste invalidée (les symboles ont bougé).
+                // Formatage seul imbriqué : un handler consommateur qui
+                // applique du gras pendant un SetCurrentValue imbriqué
+                // perdait la position de recherche (FindNext repartait du
+                // curseur). Même verdict que le chemin principal : texte
+                // relu identique au cache = formatage seul (une scission de
+                // Run compte des symboles en AddedLength, le texte relu fait
+                // foi), la position est restaurée — la carte, elle, reste
+                // invalidée (les symboles ont bougé).
                 string? texteAvantSync = _texteCache;
                 _texteCache = null;
                 InvaliderCarteBords();
@@ -3620,8 +3571,8 @@ public class RichTextBoxCustom : Control
             }
             return;
         }
-        // Édition ou mise en forme par l'utilisateur : le
-        // document n'est plus le texte brut intact (2026-12-04).
+        // Édition ou mise en forme par l'utilisateur : le document
+        // n'est plus le texte brut intact.
         _documentTexteBrut = false;
         // Une édition réelle établit aussi la base (TXT-07) :
         // aucune pose externe ultérieure ne sera traitée
@@ -3630,19 +3581,18 @@ public class RichTextBoxCustom : Control
 
         // Changement de mise en forme seulement (gras, couleur...) :
         // aucun caractère ajouté ni retiré, le texte est identique.
-        // Avant (v58, lag) : chaque application de format relisait
-        // tout le document (TextRange.Text), recomptait les mots et
+        // Avant : chaque application de format relisait tout le
+        // document (TextRange.Text), recomptait les mots et
         // renormalisait les retours de ligne, deux fois. Ici : seuls
         // les états de la barre suivent la mise en forme, et
         // TextChanged part comme avant (l'app observe le document).
-        // Remplacement de Document hors synchronisation
-        // (audit C, 2026-12-05) : le setter RichTextBox.Document
-        // leve TextChanged avec UndoAction.Clear et zero
-        // changement (RichTextBox.cs:435-448). Nos poses
-        // passent sous _isSyncing, mais un template
-        // consommateur peut poser PART_InnerBox.Document en
-        // code : sans cette branche, Text, le cache et les
-        // compteurs restaient sur l'ancien document.
+        // Remplacement de Document hors synchronisation : le setter
+        // RichTextBox.Document leve TextChanged avec
+        // UndoAction.Clear et zero changement
+        // (RichTextBox.cs:435-448). Nos poses passent sous
+        // _isSyncing, mais un template consommateur peut poser
+        // PART_InnerBox.Document en code : sans cette branche, Text,
+        // le cache et les compteurs restaient sur l'ancien document.
         if (e.Changes.Count == 0 && e.UndoAction == UndoAction.Clear)
         {
             _documentTexteBrut = false;
@@ -3695,14 +3645,13 @@ public class RichTextBoxCustom : Control
             return;
         }
 
-        // Mutation du champ interne pendant l'edition d'un
-        // bloc (audit C, 2026-12-05) : Undo()/Selection en
-        // code pendant l'aperçu. Les bornes du bloc et la
-        // base des compteurs provisoires ne valent plus :
-        // on abandonne l'edition (le re-rendu plus bas
-        // remplace le document d'aperçu) et les compteurs
-        // repartent en comptage complet (anciensMots est le
-        // provisoire du bloc, pas celui de Text).
+        // Mutation du champ interne pendant l'edition d'un bloc :
+        // Undo()/Selection en code pendant l'aperçu. Les bornes du
+        // bloc et la base des compteurs provisoires ne valent plus :
+        // on abandonne l'edition (le re-rendu plus bas remplace le
+        // document d'aperçu) et les compteurs repartent en comptage
+        // complet (anciensMots est le provisoire du bloc, pas celui
+        // de Text).
         bool editionInterrompue = _editionEnCours;
         if (editionInterrompue)
         {
@@ -3712,22 +3661,20 @@ public class RichTextBoxCustom : Control
 
         string ancienTexte = Text ?? string.Empty;
         int anciensMots = WordCount;
-        // Texte après changement (2026-12-04, round 4) : splice
-        // vérifié sur le cache quand le changement est unique
-        // (frappe, collage simple, Undo/Redo simple) — on ne
-        // relit en chaine que le segment ajouté et deux
-        // fenêtres de contrôle, au lieu de marcher tout
-        // l'arbre des symboles en TextRange.Text complet (la
-        // marche de verification des symboles reste O(n),
-        // sans allocation de chaine). Repli : lecture
-        // complète, toujours juste. Les offsets caractères du
-        // splice alimentent aussi les compteurs incrémentaux
-        // (les offsets de TextChange sont en symboles, pas en
-        // caractères : l'ancien appel les passait tels quels
-        // et le comptage incrémental retombait toujours sur
-        // le comptage complet).
+        // Texte après changement : splice vérifié sur le cache quand
+        // le changement est unique (frappe, collage simple,
+        // Undo/Redo simple) — on ne relit en chaine que le segment
+        // ajouté et deux fenêtres de contrôle, au lieu de marcher
+        // tout l'arbre des symboles en TextRange.Text complet (la
+        // marche de verification des symboles reste O(n), sans
+        // allocation de chaine). Repli : lecture complète, toujours
+        // juste. Les offsets caractères du splice alimentent aussi
+        // les compteurs incrémentaux (les offsets de TextChange sont
+        // en symboles, pas en caractères : l'ancien appel les
+        // passait tels quels et le comptage incrémental retombait
+        // toujours sur le comptage complet).
         string t;
-        int offsetChars = -1, supprimesChars = 0, ajoutesChars = 0;
+        int offsetChars, supprimesChars, ajoutesChars;
         if (EssayerSpliceTexte(e.Changes, out string splice,
                 out offsetChars, out supprimesChars, out ajoutesChars))
         {
@@ -3745,12 +3692,12 @@ public class RichTextBoxCustom : Control
         {
             // Le texte vient du champ : on le recopie dans Text (la
             // garde empêche OnTextChanged de le recopier en retour).
-            // SetCurrentValue (v56) : la frappe remonte dans la
-            // source du Binding TwoWay sans détruire le Binding
-            // (un SetValue le remplacerait par une valeur locale
-            // dès la première lettre). OnTextChanged ne recompte
-            // plus les mots sur cette pose interne (v58) : les
-            // compteurs incrémentaux ci-dessous s'en chargent.
+            // SetCurrentValue : la frappe remonte dans la source du
+            // Binding TwoWay sans détruire le Binding (un SetValue le
+            // remplacerait par une valeur locale dès la première
+            // lettre). OnTextChanged ne recompte plus les mots sur cette
+            // pose interne : les compteurs incrémentaux ci-dessous s'en
+            // chargent.
             if (ancienTexte != t) SetCurrentValue(TextProperty, t);
             RefreshWatermark();
         }
@@ -3758,11 +3705,10 @@ public class RichTextBoxCustom : Control
         {
             _isSyncing = false;
         }
-        // Mutation imbriquee pendant la remontee du Binding
-        // (audit C, 2026-12-05) : le cache a ete invalide par
-        // le handler imbrique, t est perime. Le document
-        // gagne : on adopte son texte relu et les compteurs
-        // repartent en comptage complet.
+        // Mutation imbriquee pendant la remontee du Binding : le
+        // cache a ete invalide par le handler imbrique, t est
+        // perime. Le document gagne : on adopte son texte relu et
+        // les compteurs repartent en comptage complet.
         if (_texteCache == null)
         {
             string relu = LireTexteInner();
@@ -3795,13 +3741,13 @@ public class RichTextBoxCustom : Control
         // version d'occurrence sur la carte invalidée.
         bool formatageSeul = t == ancienTexte;
         if (formatageSeul) _positionRecherche = positionAvant;
-        // Réconciliation (v56) : si la source du Binding TwoWay a
+        // Réconciliation : si la source du Binding TwoWay a
         // transformé la valeur pendant la remontée (setter qui
         // réécrit, ex. : tout en majuscules), Text diffère du
         // champ — la source gagne, le champ est resynchronisé.
         // Frappe normale : Text == champ (comparaison ordinale
         // d'abord, v58), aucun effet, le curseur ne bouge pas.
-        // Comparaison à retours de ligne près (v57, W10) : une
+        // Comparaison à retours de ligne près : une
         // source qui ne change que \r\n <-> \n ne resynchronise
         // pas et ne coûte pas l'Undo ; les mots sont les mêmes,
         // seul le nombre de caractères suit Text.
@@ -3809,9 +3755,9 @@ public class RichTextBoxCustom : Control
         if (texteActuel == t
             || TextesEgauxARetoursPres(texteActuel, t))
         {
-            // Texte inchange (mise en forme passee par le
-            // splice) : compteurs deja exacts, on evite les
-            // comparaisons O(n) du delta (audit C).
+            // Texte inchange (mise en forme passee par le splice) :
+            // compteurs deja exacts, on evite les comparaisons O(n) du
+            // delta.
             if (t != ancienTexte)
             {
                 AppliquerCompteursIncremental(ancienTexte, t, anciensMots,
@@ -3827,12 +3773,12 @@ public class RichTextBoxCustom : Control
         LeverTextChanged(texteChange: !formatageSeul);
     }
 
-    // Compteurs après une frappe (v58) : CharacterCount suit Text
+    // Compteurs après une frappe : CharacterCount suit Text
     // (longueur, O(1)) ; WordCount se calcule par delta sur la
-    // fenêtre du changement unique (CompterMotsIncremental) au lieu
-    // de recompter tout le document. Changement multiple ou delta
-    // inapplicable (offsets incohérents) : repli sur le comptage
-    // complet, toujours juste.
+    // fenêtre du changement unique (CompterMotsIncremental) au
+    // lieu de recompter tout le document. Changement multiple ou
+    // delta inapplicable (offsets incohérents) : repli sur le
+    // comptage complet, toujours juste.
     private void AppliquerCompteursIncremental(
         string ancienTexte, string nouveauTexte, int anciensMots,
         int offsetChars, int supprimesChars, int ajoutesChars)
@@ -3849,15 +3795,15 @@ public class RichTextBoxCustom : Control
         RefreshStatusBar();
     }
 
-    // Nombre de mots après un changement unique (v58, logique pure
-    // testable en console) : seuls les mots de la fenêtre touchée
-    // sont recomptés. La fenêtre inclut un caractère de contexte de
-    // chaque côté : un mot coupé par la fenêtre y compte pour un,
-    // comme dans le texte complet, donc le delta est exact (les
-    // fusions/séparations de mots aux bords sont couvertes).
-    // Retourne -1 si le changement ne colle pas aux deux textes
-    // (longueurs, préfixe/suffixe, caractères de contexte) :
-    // l'appelant retombe alors sur le comptage complet.
+    // Nombre de mots après un changement unique : seuls les mots
+    // de la fenêtre touchée sont recomptés. La fenêtre inclut un
+    // caractère de contexte de chaque côté : un mot coupé par la
+    // fenêtre y compte pour un, comme dans le texte complet,
+    // donc le delta est exact (les fusions/séparations de mots
+    // aux bords sont couvertes). Retourne -1 si le changement ne
+    // colle pas aux deux textes (longueurs, préfixe/suffixe,
+    // caractères de contexte) : l'appelant retombe alors sur le
+    // comptage complet.
     private static int CompterMotsIncremental(
         string ancien, string nouveau, int anciensMots,
         int offset, int supprimes, int ajoutes)
@@ -3904,22 +3850,20 @@ public class RichTextBoxCustom : Control
         LeverSelectionChanged();
     }
 
-    // Levées des événements CLR du contrôle (v56) : un seul
-    // endroit par événement, gardé par SilentUpdate. Pendant un
-    // scope silencieux (chargement d'une fiche, pose en code),
-    // les valeurs et les Bindings circulent mais les handlers de
+    // Levées des événements CLR du contrôle : un seul endroit
+    // par événement, gardé par SilentUpdate. Pendant un scope
+    // silencieux (chargement d'une fiche, pose en code), les
+    // valeurs et les Bindings circulent mais les handlers de
     // l'app ne sont pas déclenchés. Hors scope — frappe, clics,
-    // poses normales — tout part comme avant. La
-    // synchronisation interne (compteurs, aperçu, barre
-    // d'outils) n'est jamais retenue : seul l'événement l'est.
-    // Invalide la cartographie de recherche (audit C,
-    // 2026-12-05) : a appeler a chaque remplacement
-    // d'instance de document (interne ou aperçu) et a
-    // chaque mutation du document d'aperçu, pas seulement
-    // via LeverTextChanged — les segments gardent des
-    // TextPointer dans l'ancien document, et
-    // Selection.Select avec des pointeurs d'un autre
-    // conteneur leve ArgumentException (ValidateAndThrow,
+    // poses normales — tout part comme avant. La synchronisation
+    // interne (compteurs, aperçu, barre d'outils) n'est jamais
+    // retenue : seul l'événement l'est. Invalide la cartographie
+    // de recherche : a appeler a chaque remplacement d'instance
+    // de document (interne ou aperçu) et a chaque mutation du
+    // document d'aperçu, pas seulement via LeverTextChanged —
+    // les segments gardent des TextPointer dans l'ancien
+    // document, et Selection.Select avec des pointeurs d'un
+    // autre conteneur leve ArgumentException (ValidateAndThrow,
     // TextSelection.cs) ou tombe sur des pointeurs morts.
     private void InvaliderCarteRecherche()
     {
@@ -4007,16 +3951,15 @@ public class RichTextBoxCustom : Control
         if (!texteChange && _versionOccurrenceRecherche >= 0)
             _versionOccurrenceRecherche = _carteVersion;
         if (!SilentUpdate.IsSilent) TextChanged?.Invoke(this, EventArgs.Empty);
-        // Accessibilité (UIA) : le texte du document a changé.
-        // Le TextAdaptor natif lève déjà TextPatternOnTextChanged
-        // sur chaque changement du conteneur (TextAdaptor.cs:316)
-        // et son peer de boîte est agrégé sur celui-ci
-        // (EventsSource) : lever aussi ici doublait chaque
-        // frappe pour les lecteurs d'écran (audit UIA
-        // 2026-12-05, équipe C). On ne lève donc que quand
-        // l'adaptateur ne couvre pas le conteneur actif
-        // (remplacement de Document, adaptateur pas encore
-        // créé) — les cas où aucun événement natif ne part.
+        // Accessibilité (UIA) : le texte du document a changé. Le
+        // TextAdaptor natif lève déjà TextPatternOnTextChanged sur
+        // chaque changement du conteneur (TextAdaptor.cs:316) et son
+        // peer de boîte est agrégé sur celui-ci (EventsSource) :
+        // lever aussi ici doublait chaque frappe pour les lecteurs
+        // d'écran. On ne lève donc que quand l'adaptateur ne couvre
+        // pas le conteneur actif (remplacement de Document,
+        // adaptateur pas encore créé) — les cas où aucun événement
+        // natif ne part.
         LeverEvenementUiaSiNonCouvert(AutomationEvents.TextPatternOnTextChanged);
     }
 
@@ -4094,11 +4037,11 @@ public class RichTextBoxCustom : Control
     private void RefreshCounts() => AppliquerCompteurs(Text ?? string.Empty);
 
     // Pose WordCount / CharacterCount depuis un texte donne et
-    // rafraichit la barre de statut. RefreshCounts l'appelle avec
-    // Text ; pendant l'edition d'un bloc de l'apercu, on l'appelle
-    // avec le texte provisoire (bloc en cours de frappe splicé
-    // dans Text) pour que les compteurs suivent en direct, sans
-    // toucher Text avant la confirmation (v54, lot J).
+    // rafraichit la barre de statut. RefreshCounts l'appelle
+    // avec Text ; pendant l'edition d'un bloc de l'apercu, on
+    // l'appelle avec le texte provisoire (bloc en cours de
+    // frappe splicé dans Text) pour que les compteurs suivent en
+    // direct, sans toucher Text avant la confirmation.
     private void AppliquerCompteurs(string texte)
     {
         CharacterCount = texte.Length;
@@ -4150,15 +4093,15 @@ public class RichTextBoxCustom : Control
             + texteActuel[(debut + longueur)..];
     }
 
-    // Compteurs provisoires pendant l'édition d'un bloc (v58,
-    // logique pure testable en console) : même résultat que
-    // AppliquerCompteurs(TexteAvecEditionBloc(...)), mais par delta
-    // sur la fenêtre du bloc au lieu de recopier et recompter tout
-    // le document à chaque touche. baseMots / baseCaracteres =
-    // compteurs de texte au début de l'édition (Text ne change pas
-    // pendant l'édition). Mêmes gardes que TexteAvecEditionBloc :
-    // bornes invalides ou nouveau bloc laissé blanc = compteurs de
-    // base, tels quels.
+    // Compteurs provisoires pendant l'édition d'un bloc : même
+    // résultat que
+    // AppliquerCompteurs(TexteAvecEditionBloc(...)), mais par
+    // delta sur la fenêtre du bloc au lieu de recopier et
+    // recompter tout le document à chaque touche. baseMots /
+    // baseCaracteres = compteurs de texte au début de l'édition
+    // (Text ne change pas pendant l'édition). Mêmes gardes que
+    // TexteAvecEditionBloc : bornes invalides ou nouveau bloc
+    // laissé blanc = compteurs de base, tels quels.
     private static (int Mots, int Caracteres) CompteursEditionBloc(
         string texte, int baseMots, int baseCaracteres,
         int debut, int longueur, string prefixe, string texteEdite)
@@ -4183,15 +4126,15 @@ public class RichTextBoxCustom : Control
         return (mots >= 0 ? mots : baseMots, caracteres);
     }
 
-    // Retours de ligne du texte édité dans un bloc ramenés au style
-    // de la référence (v58, logique pure) : le champ d'édition
-    // (TextBox) rend toujours \r\n, alors que la source du bloc
-    // peut être en \n (texte posé en XAML/code). Sans ça, un bloc
-    // multi-lignes confirmé sans changement paraissait modifié
-    // (\r\n contre \n) : TextChanged partait pour rien et le bloc
-    // était réécrit dans l'autre style. Référence en \r\n (ou
-    // nouveau bloc dans un texte en \r\n) : le \r\n du champ est
-    // gardé ; sinon \r\n et \r deviennent \n.
+    // Retours de ligne du texte édité dans un bloc ramenés au
+    // style de la référence : le champ d'édition (TextBox) rend
+    // toujours \r\n, alors que la source du bloc peut être en \n
+    // (texte posé en XAML/code). Sans ça, un bloc multi-lignes
+    // confirmé sans changement paraissait modifié (\r\n contre
+    // \n) : TextChanged partait pour rien et le bloc était
+    // réécrit dans l'autre style. Référence en \r\n (ou nouveau
+    // bloc dans un texte en \r\n) : le \r\n du champ est gardé ;
+    // sinon \r\n et \r deviennent \n.
     private static string NormaliserRetoursEdition(string texteEdite, string reference)
     {
         if (reference.Contains("\r\n", StringComparison.Ordinal)) return texteEdite;
@@ -4209,8 +4152,8 @@ public class RichTextBoxCustom : Control
         Visibility visibilite = (string.IsNullOrEmpty(Text) && !MarkdownPreview)
             ? Visibility.Visible
             : Visibility.Collapsed;
-        // Pose seulement si ça change (v58) : RefreshWatermark part
-        // à chaque frappe, une pose identique invalide pour rien.
+        // Pose seulement si ça change : RefreshWatermark part à
+        // chaque frappe, une pose identique invalide pour rien.
         if (_watermark.Visibility != visibilite) _watermark.Visibility = visibilite;
     }
 
@@ -4228,12 +4171,12 @@ public class RichTextBoxCustom : Control
 
     private void RefreshModeAffichageInterne()
     {
-        // Bascule pendant l'édition d'un bloc (v54) : on confirme
+        // Bascule pendant l'édition d'un bloc : on confirme
         // l'édition d'abord, le travail tapé n'est pas perdu.
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
         // Source et aperçu ne partagent pas les mêmes offsets de
         // recherche (la source porte les marqueurs Markdown, le
-        // rendu non) : la position mémorisée repart de zéro (v58).
+        // rendu non) : la position mémorisée repart de zéro.
         _positionRecherche = -1;
         // Retour en source sur un gros texte : l'éditeur
         // redevient visible et serait remesuré en deux
@@ -4246,9 +4189,10 @@ public class RichTextBoxCustom : Control
         // modes, barre d'outils affichee ou non).
         RefreshCounts();
         RefreshWatermark();
-        // Bascule Source ⇄ Aperçu (v53, P8) : on referme les popups
-        // de la barre et on (dés)active les boutons de mise en forme
-        // (seule la bascule reste active, voir RefreshEtatModeAffichage).
+        // Bascule Source ⇄ Aperçu : on referme les popups de la
+        // barre et on (dés)active les boutons de mise en forme
+        // (seule la bascule reste active, voir
+        // RefreshEtatModeAffichage).
         FermerPopupsCouleur();
         if (_popupRecherche != null) _popupRecherche.IsOpen = false;
         RefreshEtatModeAffichage();
@@ -4291,9 +4235,8 @@ public class RichTextBoxCustom : Control
     /// <summary>Applique le zoom (ScaleTransform sur la zone d'édition : éditeur + aperçu).</summary>
     private void RefreshZoom()
     {
-        // Le zoom change les rectangles : le paragraphe
-        // memorise comme visible par la recherche ne l'est
-        // peut-etre plus (audit C, 2026-12-05).
+        // Le zoom change les rectangles : le paragraphe memorise
+        // comme visible par la recherche ne l'est peut-etre plus.
         _ameneParagrapheVisible = false;
         if (_editorGrid == null) return;
         _editorGrid.LayoutTransform = Math.Abs(Zoom - 1.0) < 0.001
@@ -4342,88 +4285,77 @@ public class RichTextBoxCustom : Control
     private string? _apercuSourceCache;
     private FlowDocument? _apercuDocCache;
     private bool _apercuEditionTouchee;
-    // Dernier rendu d'aperçu tronqué par les plafonds du
-    // parseur (décision D8, 2026-12-05) : la barre de
-    // statut le signale, sinon des blocs invisibles et
-    // non éditables passaient inaperçus.
+    // Dernier rendu d'aperçu tronqué par les plafonds du parseur
+    // : la barre de statut le signale, sinon des blocs
+    // invisibles et non éditables passaient inaperçus.
     private bool _apercuTronque;
 
-    // MAX-04 (2026-12-05) : ScrollViewer.MeasureOverride
-    // (sources WPF) mesure le contenu une première fois,
-    // puis, si la barre Auto devient visible, invalide et
-    // remesure à la largeur réduite — pour un RichTextBox,
-    // chaque mesure reformate tout le document. Un gros
-    // document paie donc DEUX formatages complets au
-    // premier affichage (coût dominant de MAX-04 : ~28 s
-    // de formatage sur 31 s au run du 2026-12-05). Poser
-    // la barre Visible AVANT la première mesure donne la
-    // largeur finale d'emblée : un seul formatage. Auto
-    // est restauré après le premier layout (Loaded) :
-    // gros document = barre toujours visible (remesure
-    // sur lignes en cache, même largeur), petit document
-    // = barre masquée comme avant. État stable identique,
-    // aucun changement de contrat.
-    // CORRECTION TXT-06 (2026-12-09, mécanisme prouvé par
-    // source ScrollViewer.MeasureOverride + journal 127) :
-    // la prémisse « remesure sur lignes en cache, même
-    // largeur » est fausse. Une mesure Auto réimpose la
-    // barre Collapsed en début de mesure, mesure le
-    // contenu à pleine largeur, puis le remesure à
-    // largeur finale si l'extent déborde : DEUX mesures
-    // de contenu à deux largeurs, chacune reformatant
-    // (le cache PTS est par largeur). Le transitoire
-    // Visible restauré au premier LayoutUpdated ajoute
-    // donc une TROISIÈME mesure (Visible à largeur
-    // finale) avant les deux mesures Auto : 3 formatages
-    // contre 2 pour un RichTextBox natif en Auto
-    // (journal 127 : pompe1 9 466 ms contre 2 890 ms à
-    // géométrie égale). La restauration part donc dès la
-    // sortie de la fenêtre de pose, différée à priorité
-    // Send : après le segment synchrone de la pose (la
-    // lecture « barre préparée dès la pose » du contrat
-    // MAX-04 voit toujours Visible), mais avant la
-    // première passe de layout (priorité Render) — la
-    // première passe est la mesure Auto unique, au coût
-    // du témoin natif. Le LayoutUpdated hors fenêtre et
-    // le repli Background restent en filet idempotent.
-    // MAX-04 (nuit 2026-12-08, it.2) : source sentinelle
-    // du transitoire Visible. La liaison OneWay vers cette
-    // source sert de discriminant : un SetValue
-    // consommateur pendant la fenêtre retire la liaison,
-    // ce qui rend l'intervention détectable même à valeur
-    // égale (voir RestaurerBarre). Chemin CLR simple
-    // (nom de propriété, mode source standard) : le
-    // chemin PropertyPath(DependencyProperty) de l'it.1
-    // est une convention cible/animation — en mode source
-    // il ne résout pas la DP attachée sur la boîte et le
-    // transfert ne poussait jamais Visible (journal 94 :
-    // barre lue Auto dès la pose synchrone du Document).
-    // Valeur constante, aucune notification : la source
-    // ne re-transfère jamais d'elle-même.
+    // MAX-04 : ScrollViewer.MeasureOverride (sources WPF) mesure
+    // le contenu une première fois, puis, si la barre Auto
+    // devient visible, invalide et remesure à la largeur réduite
+    // — pour un RichTextBox, chaque mesure reformate tout le
+    // document. Un gros document paie donc DEUX formatages
+    // complets au premier affichage (coût dominant de MAX-04 :
+    // ~28 s de formatage sur 31 s au run du 2026-12-05). Poser
+    // la barre Visible AVANT la première mesure donne la largeur
+    // finale d'emblée : un seul formatage. Auto est restauré
+    // après le premier layout (Loaded) : gros document = barre
+    // toujours visible (remesure sur lignes en cache, même
+    // largeur), petit document = barre masquée comme avant. État
+    // stable identique, aucun changement de contrat. CORRECTION
+    // TXT-06 (2026-12-09, mécanisme prouvé par source
+    // ScrollViewer.MeasureOverride + journal 127) : la prémisse
+    // « remesure sur lignes en cache, même largeur » est fausse.
+    // Une mesure Auto réimpose la barre Collapsed en début de
+    // mesure, mesure le contenu à pleine largeur, puis le
+    // remesure à largeur finale si l'extent déborde : DEUX
+    // mesures de contenu à deux largeurs, chacune reformatant
+    // (le cache PTS est par largeur). Le transitoire Visible
+    // restauré au premier LayoutUpdated ajoute donc une
+    // TROISIÈME mesure (Visible à largeur finale) avant les deux
+    // mesures Auto : 3 formatages contre 2 pour un RichTextBox
+    // natif en Auto. La restauration part donc dès la sortie de
+    // la fenêtre de pose, différée à priorité Send : après le
+    // segment synchrone de la pose (la lecture « barre préparée
+    // dès la pose » du contrat MAX-04 voit toujours Visible),
+    // mais avant la première passe de layout (priorité Render) —
+    // la première passe est la mesure Auto unique, au coût du
+    // témoin natif. Le LayoutUpdated hors fenêtre et le repli
+    // Background restent en filet idempotent. MAX-04 (nuit
+    // 2026-12-08, it.2) : source sentinelle du transitoire
+    // Visible. La liaison OneWay vers cette source sert de
+    // discriminant : un SetValue consommateur pendant la fenêtre
+    // retire la liaison, ce qui rend l'intervention détectable
+    // même à valeur égale (voir RestaurerBarre). Chemin CLR
+    // simple (nom de propriété, mode source standard) : le
+    // chemin PropertyPath(DependencyProperty) de l'it.1 est une
+    // convention cible/animation — en mode source il ne résout
+    // pas la DP attachée sur la boîte et le transfert ne
+    // poussait jamais Visible. Valeur constante, aucune
+    // notification : la source ne re-transfère jamais
+    // d'elle-même.
     private sealed class SentinelleBarre
     {
         public ScrollBarVisibility Valeur => ScrollBarVisibility.Visible;
     }
 
-    // Piège MAX-04 it.4 (journal seul, nuit 2026-12-08) :
-    // journaux 94-96 identiques (barre Auto dès la pose
-    // synchrone du Document) ; le piège it.3 a réfuté la
-    // restauration par déclencheur (layouts = 0, pompe =
-    // faux) sans discriminer « pose jamais effective » et
-    // « pose écrasée synchroniquement ». État de la pose
-    // consigné ici, relu par le scénario (réflexion) :
-    // gardes franchies, état après SetBinding, après
-    // SetCurrentValue, en fin de callback Document.
-    // Aucun comportement changé : écritures de chaînes
-    // seulement, à retirer à la fermeture de MAX-04.
+    // Piège MAX-04 it.4 : journaux 94-96 identiques (barre Auto
+    // dès la pose synchrone du Document) ; le piège it.3 a
+    // réfuté la restauration par déclencheur (layouts = 0, pompe
+    // = faux) sans discriminer « pose jamais effective » et «
+    // pose écrasée synchroniquement ». État de la pose consigné
+    // ici, relu par le scénario (réflexion) : gardes franchies,
+    // état après SetBinding, après SetCurrentValue, en fin de
+    // callback Document. Aucun comportement changé : écritures
+    // de chaînes seulement, à retirer à la fermeture de MAX-04.
     internal static string PiegeMax04EtatPose = "";
 
-    // Piège MAX-04 it.5 (journal seul) : entrées de
-    // l'estimation « tient sans défilement » consignées à
-    // chaque appel — viewport lu, taille réelle disposée
-    // de la boîte, hauteur utile retenue, hauteur estimée
-    // et blocs comptés. Le journal 97 a prouvé tient=True
-    // sans nommer ces entrées ; le journal 98 les nomme.
+    // Piège MAX-04 it.5 : entrées de l'estimation « tient sans
+    // défilement » consignées à chaque appel — viewport lu,
+    // taille réelle disposée de la boîte, hauteur utile retenue,
+    // hauteur estimée et blocs comptés. Le journal 97 a prouvé
+    // tient=True sans nommer ces entrées ; le journal 98 les
+    // nomme.
     private static double PiegeMax04ViewportLargeur;
     private static double PiegeMax04ViewportHauteur;
     private static double PiegeMax04BoiteLargeur;
@@ -4474,14 +4406,12 @@ public class RichTextBoxCustom : Control
     // prochain journal.
     private int _fenetrePoseProfondeur;
 
-    // Restaurations de transitoire barre en attente de
-    // sortie de fenêtre (TXT-06, 2026-12-09) : chaque
-    // PreparerBarrePourGrosDocument y inscrit sa
-    // RestaurerBarre (idempotente) ; à profondeur 0, la
-    // file part en BeginInvoke Send — après le segment
-    // synchrone de pose (contrat MAX-04), avant la
-    // première passe de layout (voir le commentaire du
-    // mécanisme ci-dessus).
+    // Restaurations de transitoire barre en attente de sortie de
+    // fenêtre : chaque PreparerBarrePourGrosDocument y inscrit
+    // sa RestaurerBarre (idempotente) ; à profondeur 0, la file
+    // part en BeginInvoke Send — après le segment synchrone de
+    // pose (contrat MAX-04), avant la première passe de layout
+    // (voir le commentaire du mécanisme ci-dessus).
     private readonly List<Action> _restaurationsBarreEnAttente = new();
 
     private void EntrerFenetrePose() => _fenetrePoseProfondeur++;
@@ -4751,14 +4681,13 @@ public class RichTextBoxCustom : Control
         Dispatcher.BeginInvoke(DispatcherPriority.Background, RepliBackground);
     }
 
-    // Chemin Document (re-vérification 2026-12-06) : la
-    // préparation MAX-04 ne partait que des poses de
-    // texte (SyncTextToInner, aperçu) — un gros
-    // FlowDocument posé par Document (runtime ou XAML au
-    // premier affichage) payait le double formatage que
-    // le mécanisme devait supprimer. Même seuil que les
-    // chemins texte : > 200 blocs ou > 50 000 caractères
-    // estimés (parcours borné, sortie dès le seuil).
+    // Chemin Document : la préparation MAX-04 ne partait que des
+    // poses de texte (SyncTextToInner, aperçu) — un gros
+    // FlowDocument posé par Document (runtime ou XAML au premier
+    // affichage) payait le double formatage que le mécanisme
+    // devait supprimer. Même seuil que les chemins texte : > 200
+    // blocs ou > 50 000 caractères estimés (parcours borné,
+    // sortie dès le seuil).
     private static bool DocumentEstGros(FlowDocument? doc)
     {
         if (doc == null) return false;
@@ -4787,8 +4716,8 @@ public class RichTextBoxCustom : Control
     private bool DocumentTientSansDefilement(Controls.RichTextBox boite, ScrollViewer? scroll,
         FlowDocument? documentEntrant, string? texteEntrant)
     {
-        // Compteurs du piège it.5 (journal seul) : entrées
-        // de l'estimation, consignées avant toute garde.
+        // Compteurs du piège it.5 : entrées de l'estimation,
+        // consignées avant toute garde.
         PiegeMax04ViewportLargeur = scroll?.ViewportWidth ?? -1;
         PiegeMax04ViewportHauteur = scroll?.ViewportHeight ?? -1;
         PiegeMax04BoiteLargeur = boite.ActualWidth;
@@ -4797,44 +4726,39 @@ public class RichTextBoxCustom : Control
         PiegeMax04HauteurEstimee = -1;
         PiegeMax04BlocsComptes = -1;
         if (scroll == null) return false;
-        // MAX-04 it.5 (journal 97) : tient=True pour
-        // docGros (3 000 paragraphes, boîte 520x320) —
-        // arithmétiquement impossible avec un viewport
-        // réel (~253 px : l'estimation vaut au moins
-        // 3 000 x 16,8 = 50 400 px, police >= 12 par
-        // PoliceSure, au moins une ligne par paragraphe) ;
-        // le ViewportHeight lu valait donc >= 50 410, ou
-        // NaN (toute comparaison contre NaN est fausse :
-        // « hauteur > hauteurUtile » ne part jamais et
+        // MAX-04 it.5 : tient=True pour docGros (3 000 paragraphes,
+        // boîte 520x320) — arithmétiquement impossible avec un
+        // viewport réel (~253 px : l'estimation vaut au moins 3 000
+        // x 16,8 = 50 400 px, police >= 12 par PoliceSure, au moins
+        // une ligne par paragraphe) ; le ViewportHeight lu valait
+        // donc >= 50 410, ou NaN (toute comparaison contre NaN est
+        // fausse : « hauteur > hauteurUtile » ne part jamais et
         // l'estimation rend « tient »). Sources WPF :
         // ScrollViewer.ViewportHeight n'est posé que dans
         // OnLayoutUpdated, depuis ScrollInfo.ViewportHeight
-        // (ScrollViewer.cs) ; ScrollInfo est le
-        // FlowDocumentView (CanContentScroll posé par
-        // TextBoxBase, HookupScrollingComponents de
-        // ScrollContentPresenter), dont le viewport est sa
-        // taille d'arrangement (FlowDocumentView.
-        // ArrangeOverride) — aucune chaîne d'arrangement
-        // ne produit un viewport plus grand que la boîte
-        // disposée, mais le journal prouve qu'une valeur
-        // incohérente avec la boîte a été lue. La garde ne
-        // fait donc plus confiance au viewport seul :
-        // viewport fini exigé, hauteur utile bornée par la
-        // hauteur réelle disposée de la boîte
-        // (ActualHeight — le viewport vit dedans, il ne
-        // peut pas légitimement la dépasser), largeur
-        // bornée de même. Viewport non fini ou boîte non
-        // disposée (ActualHeight = 0, premier affichage)
-        // -> transitoire posé, sens borné documenté
-        // ci-dessus. Le cas légitime survit : un viewport
-        // géant réel a un ActualHeight géant.
+        // (ScrollViewer.cs) ; ScrollInfo est le FlowDocumentView
+        // (CanContentScroll posé par TextBoxBase,
+        // HookupScrollingComponents de ScrollContentPresenter), dont
+        // le viewport est sa taille d'arrangement (FlowDocumentView.
+        // ArrangeOverride) — aucune chaîne d'arrangement ne produit
+        // un viewport plus grand que la boîte disposée, mais le
+        // journal prouve qu'une valeur incohérente avec la boîte a
+        // été lue. La garde ne fait donc plus confiance au viewport
+        // seul : viewport fini exigé, hauteur utile bornée par la
+        // hauteur réelle disposée de la boîte (ActualHeight — le
+        // viewport vit dedans, il ne peut pas légitimement la
+        // dépasser), largeur bornée de même. Viewport non fini ou
+        // boîte non disposée (ActualHeight = 0, premier affichage)
+        // -> transitoire posé, sens borné documenté ci-dessus. Le
+        // cas légitime survit : un viewport géant réel a un
+        // ActualHeight géant.
         if (!double.IsFinite(scroll.ViewportHeight) || !double.IsFinite(scroll.ViewportWidth)) return false;
         if (scroll.ViewportHeight <= 0 || scroll.ViewportWidth <= 0) return false;
         if (!double.IsFinite(boite.ActualHeight) || !double.IsFinite(boite.ActualWidth)) return false;
         if (boite.ActualHeight <= 0 || boite.ActualWidth <= 0) return false;
         FlowDocument? doc = documentEntrant ?? boite.Document;
         Thickness padding = doc?.PagePadding ?? new Thickness(5);
-        // MAX-04 it.6 (journal 98) : les compteurs it.5 ont
+        // MAX-04 it.6 : les compteurs it.5 ont
         // nommé la valeur fautive — vp=504x288,4 et
         // reel=504x288,4 finis, mais hUtile=NaN, et
         // tient=True avec hEst=134 400. Le terme NaN est
@@ -4892,13 +4816,12 @@ public class RichTextBoxCustom : Control
         double caracteresParLigne = Math.Max(1, largeur / (police * 0.54));
         if (!double.IsFinite(caracteresParLigne)) return false;
         double hauteurLigne = police * 1.4;
-        // MAX-04 attribution (journal 121) : le texte brut
-        // est posé en UN paragraphe (SyncTextToInner) dont
-        // les marges auto valent une hauteur de ligne en
-        // haut et en bas au formatage (voir
-        // MargeBlocEffective) — 2 lignes de marge que
-        // l'estimation ignorait. Négligeable sur un gros
-        // texte, compté pour la fidélité du modèle.
+        // MAX-04 attribution : le texte brut est posé en UN
+        // paragraphe (SyncTextToInner) dont les marges auto valent
+        // une hauteur de ligne en haut et en bas au formatage (voir
+        // MargeBlocEffective) — 2 lignes de marge que l'estimation
+        // ignorait. Négligeable sur un gros texte, compté pour la
+        // fidélité du modèle.
         double margesParagraphe = 2 * hauteurLigne;
         long lignes = 0;
         int longueurSegment = 0;
@@ -4919,26 +4842,23 @@ public class RichTextBoxCustom : Control
 
     private static bool EstimerHauteurBlocs(BlockCollection blocs, ref double hauteur, double largeur, double hauteurUtile, ref int blocsComptes)
     {
-        // MAX-04 attribution (journal 121) : les marges
-        // verticales de blocs adjacents ne s'additionnent
-        // pas au formatage WPF — l'espacement entre deux
-        // blocs vaut la plus grande des deux marges en
-        // regard (fusion des marges), la marge du haut du
-        // premier bloc et celle du bas du dernier comptent
-        // en entier. L'ancienne addition Top+Bottom par
-        // bloc surestimait les marges explicites, et
-        // MargeSure(NaN)=0 sous-estimait les marges « auto »
-        // (voir MargeBlocEffective) : les deux erreurs se
-        // compensent par hasard sur certains documents et
-        // se cumulent sur d'autres — le journal 121 mesure
-        // la sous-estimation (hEst 5 040 contre extent
-        // réel 9 560). Ici : espacement fusionné entre
-        // blocs voisins de cette collection, bords en
-        // entier ; les collections imbriquées (Section,
-        // ListItem) ajoutent leurs bords en entier sans
-        // fusionner avec le parent — surestimation bornée
-        // d'au plus une marge par frontière, sens
-        // conservateur (transitoire posé).
+        // MAX-04 attribution : les marges verticales de blocs
+        // adjacents ne s'additionnent pas au formatage WPF —
+        // l'espacement entre deux blocs vaut la plus grande des deux
+        // marges en regard (fusion des marges), la marge du haut du
+        // premier bloc et celle du bas du dernier comptent en
+        // entier. L'ancienne addition Top+Bottom par bloc
+        // surestimait les marges explicites, et MargeSure(NaN)=0
+        // sous-estimait les marges « auto » (voir
+        // MargeBlocEffective) : les deux erreurs se compensent par
+        // hasard sur certains documents et se cumulent sur d'autres
+        // — le journal 121 mesure la sous-estimation (hEst 5 040
+        // contre extent réel 9 560). Ici : espacement fusionné entre
+        // blocs voisins de cette collection, bords en entier ; les
+        // collections imbriquées (Section, ListItem) ajoutent leurs
+        // bords en entier sans fusionner avec le parent —
+        // surestimation bornée d'au plus une marge par frontière,
+        // sens conservateur (transitoire posé).
         double margeBasPrecedente = 0;
         bool premier = true;
         foreach (Block bloc in blocs)
@@ -5068,11 +4988,11 @@ public class RichTextBoxCustom : Control
     private static double MargeSure(double marge)
         => double.IsFinite(marge) && marge > 0 ? marge : 0;
 
-    // Composante de PagePadding pour l'estimation (it.6) :
-    // finie et >= 0 -> telle quelle (IsValidPagePadding
-    // n'admet que NaN « auto » ou fini >= 0) ; NaN ou toute
-    // valeur non finie/négative -> substitut 1 × hauteur de
-    // ligne, comme ComputePageMargin au formatage WPF.
+    // Composante de PagePadding pour l'estimation : finie et >=
+    // 0 -> telle quelle (IsValidPagePadding n'admet que NaN «
+    // auto » ou fini >= 0) ; NaN ou toute valeur non
+    // finie/négative -> substitut 1 × hauteur de ligne, comme
+    // ComputePageMargin au formatage WPF.
     private static double ComposantePaddingSure(double composante, double substitut)
         => double.IsFinite(composante) && composante >= 0 ? composante : substitut;
 
@@ -5140,18 +5060,17 @@ public class RichTextBoxCustom : Control
             }
             return;
         }
-        // Rendu via les pièces publiques (v59) : le même parseur et
-        // le même renderer que les consommateurs de la librairie.
-        // La correspondance bloc rendu ↔ source se reconstruit en
-        // zippant les blocs du modèle et ceux du document rendu
-        // (un Block WPF par bloc du modèle, dans l'ordre).
+        // Rendu via les pièces publiques : le même parseur et le
+        // même renderer que les consommateurs de la librairie. La
+        // correspondance bloc rendu ↔ source se reconstruit en
+        // zippant les blocs du modèle et ceux du document rendu (un
+        // Block WPF par bloc du modèle, dans l'ordre).
         string source = Text ?? string.Empty;
         MarkdownDocument modele = MarkdownParser.Parse(source);
-        // Troncature signalée (décision D8, 2026-12-05) :
-        // au-delà des plafonds (MaxBlocks/MaxInlines), des
-        // blocs manquent à l'aperçu sans le dire — la barre
-        // de statut porte la mention tant que le rendu est
-        // tronqué. Le chemin cache ci-dessus garde la même
+        // Troncature signalée : au-delà des plafonds
+        // (MaxBlocks/MaxInlines), des blocs manquent à l'aperçu sans
+        // le dire — la barre de statut porte la mention tant que le
+        // rendu est tronqué. Le chemin cache ci-dessus garde la même
         // source, donc le même état.
         if (modele.Truncated != _apercuTronque)
         {
@@ -5183,10 +5102,9 @@ public class RichTextBoxCustom : Control
         {
             FinRemplacementPilote(_previewBox);
         }
-        // Nouvelle instance : les segments de la carte de
-        // recherche pointent dans l'ancien rendu (audit C,
-        // 2026-12-05). Le chemin cache ci-dessus garde la
-        // meme instance et n'invalide pas.
+        // Nouvelle instance : les segments de la carte de recherche
+        // pointent dans l'ancien rendu. Le chemin cache ci-dessus
+        // garde la meme instance et n'invalide pas.
         InvaliderCarteRecherche();
         _apercuSourceCache = source;
         _apercuDocCache = rendu;
@@ -5219,7 +5137,7 @@ public class RichTextBoxCustom : Control
     private void PreviewBox_PreviewMouseLeftButtonUp(object sender, MouseButtonEventArgs e)
     {
         if (_previewBox == null || sender != _previewBox) return;
-        // Down non vu (v58) : si le PreviewMouseLeftButtonDown a été
+        // Down non vu : si le PreviewMouseLeftButtonDown a été
         // marqué traité avant notre handler malgré handledEventsToo
         // (capture prise par un autre élément), on traite quand même
         // le relâchement comme un clic (pas de test de glissement,
@@ -5258,18 +5176,16 @@ public class RichTextBoxCustom : Control
                 || Math.Abs(point.Y - _pointSourisApercu.Y) > 5)) return;
         if (_previewBox.Selection != null && !_previewBox.Selection.IsEmpty) return;
 
-        // Confirmation du clic dans l'aperçu (triage run
-        // 507d5b1, TXT-04) : la perte de focus clavier vers
-        // l'aperçu ne confirme PAS — NewFocus aperçu/fenêtre/
-        // null est la signature du vol de focus WPF
-        // (réévaluation pendant les re-layouts d'ouverture,
-        // TXT-17) et EditeurBloc_LostKeyboardFocus refocalise
-        // l'éditeur. C'est donc ce gestionnaire souris qui
-        // confirme un vrai clic dans l'aperçu, puis rouvre
-        // le bloc cliqué ; un geste vers un autre contrôle
-        // focalisable confirme par la perte de focus. On
-        // confirme ici, puis on refait le test de position
-        // sur le nouveau rendu.
+        // Confirmation du clic dans l'aperçu : la perte de focus
+        // clavier vers l'aperçu ne confirme PAS — NewFocus
+        // aperçu/fenêtre/ null est la signature du vol de focus WPF
+        // (réévaluation pendant les re-layouts d'ouverture, TXT-17)
+        // et EditeurBloc_LostKeyboardFocus refocalise l'éditeur.
+        // C'est donc ce gestionnaire souris qui confirme un vrai
+        // clic dans l'aperçu, puis rouvre le bloc cliqué ; un geste
+        // vers un autre contrôle focalisable confirme par la perte
+        // de focus. On confirme ici, puis on refait le test de
+        // position sur le nouveau rendu.
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
         _previewBox.UpdateLayout();
 
@@ -5372,12 +5288,11 @@ public class RichTextBoxCustom : Control
         }
         if (proche != null)
         {
-            // Garde (re-vérification cce4f8a) : TextRange lève
-            // ArgumentException si la position accrochée est
-            // avant le début du bloc le plus proche (frontière
-            // de structure, liste, conteneur) — un clic dans
-            // un interligne crashait le handler souris.
-            // Position avant le bloc : caret au début.
+            // Garde : TextRange lève ArgumentException si la position
+            // accrochée est avant le début du bloc le plus proche
+            // (frontière de structure, liste, conteneur) — un clic dans
+            // un interligne crashait le handler souris. Position avant
+            // le bloc : caret au début.
             offsetRendu = position.CompareTo(proche.Bloc.ContentStart) < 0
                 ? 0
                 : new TextRange(proche.Bloc.ContentStart, position).Text.Length;
@@ -5470,9 +5385,8 @@ public class RichTextBoxCustom : Control
         _editionEnCours = true;
         _editionEtablie = false;
         _apercuEditionTouchee = true; // le document d'aperçu va être muté (cache TXT-03)
-        // Le bloc rendu vient de quitter le document : la
-        // carte de recherche contient ses pointeurs morts
-        // (audit C, 2026-12-05).
+        // Le bloc rendu vient de quitter le document : la carte de
+        // recherche contient ses pointeurs morts.
         InvaliderCarteRecherche();
         _positionRecherche = -1;
 
@@ -5498,9 +5412,7 @@ public class RichTextBoxCustom : Control
         _editionDebut = texte.Length;
         _editionLongueur = 0;
         _editionSourceOriginale = string.Empty;
-        // Ligne vide deja presente, en \n ou \r\n (audit C,
-        // 2026-12-05 : "...\r\n\r\n" ne finit pas par "\n\n",
-        // l'ancien test ajoutait un retour de trop).
+        // Ligne vide deja presente, en \n ou \r\n.
         bool ligneVide = texte.EndsWith("\n\n", StringComparison.Ordinal)
             || texte.EndsWith("\r\n\r\n", StringComparison.Ordinal)
             || texte.EndsWith("\n\r\n", StringComparison.Ordinal)
@@ -5549,12 +5461,12 @@ public class RichTextBoxCustom : Control
         };
         editeur.PreviewKeyDown += EditeurBloc_PreviewKeyDown;
         editeur.LostKeyboardFocus += EditeurBloc_LostKeyboardFocus;
-        // Compteurs en direct pendant la frappe dans le bloc
-        // (v54, lot J) : branche apres la pose du Text initial,
-        // donc pas de recalcul parasite a la creation.
+        // Compteurs en direct pendant la frappe dans le bloc :
+        // branche apres la pose du Text initial, donc pas de
+        // recalcul parasite a la creation.
         editeur.TextChanged += EditeurBloc_TextChanged;
-        // Collage/dépôt bornés (v59, Lot 2E) : le TextBox ne lit
-        // que du texte, mais un collage géant gèlerait l'aperçu.
+        // Collage/dépôt bornés : le TextBox ne lit que du texte,
+        // mais un collage géant gèlerait l'aperçu.
         DataObject.AddPastingHandler(editeur, EditeurBloc_Pasting);
         editeur.PreviewDragOver += EditeurBloc_PreviewDragOver;
         editeur.PreviewDrop += EditeurBloc_PreviewDrop;
@@ -5569,13 +5481,13 @@ public class RichTextBoxCustom : Control
     private void EditeurBloc_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (!_editionEnCours || sender != _editeurBloc) return;
-        // Compteurs provisoires par delta sur la fenêtre du bloc
-        // (v58) : même résultat que le splice complet
-        // (TexteAvecEditionBloc + comptage), sans recopier tout le
-        // document à chaque touche. Le texte édité est d'abord
-        // ramené au style de retours de la source (le champ rend
-        // \r\n) pour que les compteurs provisoires soient
-        // exactement ceux d'après confirmation.
+        // Compteurs provisoires par delta sur la fenêtre du bloc :
+        // même résultat que le splice complet (TexteAvecEditionBloc
+        // + comptage), sans recopier tout le document à chaque
+        // touche. Le texte édité est d'abord ramené au style de
+        // retours de la source (le champ rend \r\n) pour que les
+        // compteurs provisoires soient exactement ceux d'après
+        // confirmation.
         string texte = Text ?? string.Empty;
         string edite = NormaliserRetoursEdition(
             _editeurBloc.Text ?? string.Empty,
@@ -5606,33 +5518,27 @@ public class RichTextBoxCustom : Control
         }
     }
 
-    // Sortie du champ d'édition (clic ailleurs, Tab, bouton de la
-    // barre...) : l'édition est confirmée et le bloc se re-rend.
-    // Perte de focus TRANSITOIRE (NewFocus null : fermeture d'une
-    // popup ailleurs, désactivation de la fenêtre, retrait du
-    // champ par un re-rendu externe) : l'utilisateur n'a pas
-    // quitté l'édition, on ne confirme pas (2026-12-04, TXT-14 :
-    // en session complète, l'éditeur rouvert se confirmait tout
-    // seul avant d'être lu — le focus clavier avait été effacé
-    // par l'environnement, pas déplacé par l'utilisateur). Un
-    // clic vers un élément focalisable donne toujours un
+    // Sortie du champ d'édition (clic ailleurs, Tab, bouton de
+    // la barre...) : l'édition est confirmée et le bloc se
+    // re-rend. Perte de focus TRANSITOIRE (NewFocus null :
+    // fermeture d'une popup ailleurs, désactivation de la
+    // fenêtre, retrait du champ par un re-rendu externe) :
+    // l'utilisateur n'a pas quitté l'édition, on ne confirme
+    // pas. Un clic vers un élément focalisable donne toujours un
     // NewFocus non-null et confirme comme avant ; les chemins
     // qui retirent le champ (pose externe, re-rendu) remettent
-    // _editionEnCours à false eux-mêmes.
-    // Focalisation différée de l'éditeur de bloc (audit
-    // 2026-12-05, TXT-14/17 ; établissement vérifié triage
-    // round 5) : Focus() à priorité Input (après le layout qui
-    // connecte le champ dans l'arbre), réessai unique à
-    // priorité Loaded si le premier Focus() échoue (champ pas
+    // _editionEnCours à false eux-mêmes. Focalisation différée
+    // de l'éditeur de bloc : Focus() à priorité Input (après le
+    // layout qui connecte le champ dans l'arbre), réessai unique
+    // à priorité Loaded si le premier Focus() échoue (champ pas
     // encore focalisable), puis établissement vérifié
     // (PlanifierEtablissement : deux cycles Background
-    // consécutifs où l'éditeur tient le focus) : passé là,
-    // les réévaluations de focus de l'ouverture sont derrière
-    // nous et une perte de focus vers un autre contrôle
-    // redevient un geste utilisateur. Toutes les étapes sont
-    // gardées par l'identité de l'éditeur : une édition
-    // terminée ou remplacée entre-temps rend les callbacks
-    // inertes.
+    // consécutifs où l'éditeur tient le focus) : passé là, les
+    // réévaluations de focus de l'ouverture sont derrière nous
+    // et une perte de focus vers un autre contrôle redevient un
+    // geste utilisateur. Toutes les étapes sont gardées par
+    // l'identité de l'éditeur : une édition terminée ou
+    // remplacée entre-temps rend les callbacks inertes.
     private void FocaliserEditeurBloc(Controls.TextBox editeur, BlockUIContainer conteneur, int caret)
     {
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
@@ -5653,15 +5559,14 @@ public class RichTextBoxCustom : Control
                 editeur.CaretIndex = Math.Clamp(caret, 0, editeur.Text.Length);
                 conteneur.BringIntoView();
             }
-            // Établissement vérifié (triage round 5, TXT-17) :
-            // un seul cycle Background ne suffisait pas — une
-            // réévaluation de focus WPF après ce cycle volait
-            // le focus de l'éditeur ouvert au clic et la perte
-            // confirmait l'édition aussitôt (focus relu
-            // MainWindow, éditeur fermé). On n'établit qu'après
-            // deux vérifications Background consécutives où
-            // l'éditeur tient le focus ; toute perte avant
-            // refocalise (EditeurBloc_LostKeyboardFocus).
+            // Établissement vérifié : un seul cycle Background ne
+            // suffisait pas — une réévaluation de focus WPF après ce
+            // cycle volait le focus de l'éditeur ouvert au clic et la
+            // perte confirmait l'édition aussitôt (focus relu
+            // MainWindow, éditeur fermé). On n'établit qu'après deux
+            // vérifications Background consécutives où l'éditeur tient
+            // le focus ; toute perte avant refocalise
+            // (EditeurBloc_LostKeyboardFocus).
             PlanifierEtablissement(editeur, 0);
         });
     }
@@ -5712,16 +5617,15 @@ public class RichTextBoxCustom : Control
     private void EditeurBloc_LostKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (!_editionEnCours || sender != _editeurBloc) return;
-        // Vol de focus (triage round 5, TXT-17) : la
-        // réévaluation de focus WPF pendant les re-layouts
-        // rend le focus à l'aperçu ou à la fenêtre — ce n'est
-        // pas un geste utilisateur, on refocalise l'éditeur
-        // au lieu de confirmer. Un clic dans l'aperçu passe
-        // par PreviewBox_PreviewMouseLeftButtonUp, qui
-        // confirme et rouvre le bloc cliqué (ce refocus gardé
-        // par l'identité de l'éditeur devient alors inerte).
-        // Un vrai geste vers un autre contrôle (barre
-        // d'outils, autre champ) confirme comme avant.
+        // Vol de focus : la réévaluation de focus WPF pendant les
+        // re-layouts rend le focus à l'aperçu ou à la fenêtre — ce
+        // n'est pas un geste utilisateur, on refocalise l'éditeur au
+        // lieu de confirmer. Un clic dans l'aperçu passe par
+        // PreviewBox_PreviewMouseLeftButtonUp, qui confirme et
+        // rouvre le bloc cliqué (ce refocus gardé par l'identité de
+        // l'éditeur devient alors inerte). Un vrai geste vers un
+        // autre contrôle (barre d'outils, autre champ) confirme
+        // comme avant.
         if (e.NewFocus == _previewBox || e.NewFocus is Window)
         {
             Controls.TextBox editeurVol = _editeurBloc;
@@ -5807,10 +5711,10 @@ public class RichTextBoxCustom : Control
         bool sansChangement = annuler
             || (_editionLongueur == 0 && string.IsNullOrWhiteSpace(texteEdite));
         string nouvelleSource = _editionPrefixe + texteEdite;
-        // A retours de ligne pres (audit C, 2026-12-05) : un
-        // bloc aux retours mixtes (\n et \r\n) confirme sans
-        // changement ressortait en \r\n uniforme du champ et
-        // paraissait modifie (TextChanged pour rien).
+        // A retours de ligne pres : un bloc aux retours mixtes (\n
+        // et \r\n) confirme sans changement ressortait en \r\n
+        // uniforme du champ et paraissait modifie (TextChanged pour
+        // rien).
         if (!sansChangement
             && (nouvelleSource == _editionSourceOriginale
                 || TextesEgauxARetoursPres(nouvelleSource, _editionSourceOriginale)))
@@ -5819,9 +5723,8 @@ public class RichTextBoxCustom : Control
         }
         if (sansChangement)
         {
-            // Annulation ou aucun changement : les compteurs
-            // provisoires de la frappe sont remplaces par ceux de
-            // Text, inchange (v54, lot J).
+            // Annulation ou aucun changement : les compteurs provisoires
+            // de la frappe sont remplaces par ceux de Text, inchange.
             RefreshCounts();
             RendreApercu();
             return;
@@ -5841,19 +5744,18 @@ public class RichTextBoxCustom : Control
             + nouvelleSource
             + texteActuel[(_editionDebut + _editionLongueur)..];
         _positionRecherche = -1;
-        // Confirmation annulable (décision D6, 2026-12-05) :
-        // appliquer d'abord la plage du bloc dans le champ
-        // interne (une unité Undo, historique conservé) ;
-        // SyncTextToInner ci-dessous verra alors le même
-        // texte à retours près et ne remplacera pas le
-        // document. Contexte non trivial ou échec : repli
-        // sur le remplacement complet, comme avant.
+        // Confirmation annulable : appliquer d'abord la plage du
+        // bloc dans le champ interne (une unité Undo, historique
+        // conservé) ; SyncTextToInner ci-dessous verra alors le même
+        // texte à retours près et ne remplacera pas le document.
+        // Contexte non trivial ou échec : repli sur le remplacement
+        // complet, comme avant.
         EssayerAppliquerEditionParPlage(texteActuel, nouvelleSource);
         _isSyncing = true;
         try
         {
-            // SetCurrentValue (v56) : le texte confirmé remonte
-            // dans la source du Binding TwoWay, Binding intact.
+            // SetCurrentValue : le texte confirmé remonte dans la source
+            // du Binding TwoWay, Binding intact.
             SetCurrentValue(TextProperty, nouveauTexte);
         }
         finally
@@ -5867,37 +5769,36 @@ public class RichTextBoxCustom : Control
         LeverTextChanged();
     }
 
-    // Confirmation de bloc annulable (décision D6, 2026-12-05) :
-    // remplace la plage du bloc dans le document interne par
-    // Selection.Text (chemin TextEditor : une seule unité
-    // Undo, Ctrl+Z restaure le texte d'origine du bloc, Ctrl+Y
-    // réapplique). Avant, la confirmation remplaçait tout le
-    // FlowDocument via SyncTextToInner et détruisait
-    // l'historique Undo/Redo. Conditions : le texte interne
-    // correspond à Text à retours près, les offsets du bloc
-    // se traduisent dans le texte cartographié, la plage relue
-    // vaut la source d'origine, et tout le contexte de la
-    // plage est trivial (même critère ContexteNonTrivial que
-    // le cache texte : aucun élément embarqué, tableau, liste
-    // ou BlockUIContainer dans la plage). L'édition part sous
-    // _isSyncing : InnerBox_TextChanged invalide le cache et
-    // laisse l'appelant poser Text exact et lever TextChanged
-    // une seule fois. Tout échec rend faux et l'appelant
-    // retombe sur le remplacement complet, qui répare aussi
-    // un document interne déjà touché.
+    // Confirmation de bloc annulable : remplace la plage du bloc
+    // dans le document interne par Selection.Text (chemin
+    // TextEditor : une seule unité Undo, Ctrl+Z restaure le
+    // texte d'origine du bloc, Ctrl+Y réapplique). Avant, la
+    // confirmation remplaçait tout le FlowDocument via
+    // SyncTextToInner et détruisait l'historique Undo/Redo.
+    // Conditions : le texte interne correspond à Text à retours
+    // près, les offsets du bloc se traduisent dans le texte
+    // cartographié, la plage relue vaut la source d'origine, et
+    // tout le contexte de la plage est trivial (même critère
+    // ContexteNonTrivial que le cache texte : aucun élément
+    // embarqué, tableau, liste ou BlockUIContainer dans la
+    // plage). L'édition part sous _isSyncing :
+    // InnerBox_TextChanged invalide le cache et laisse
+    // l'appelant poser Text exact et lever TextChanged une seule
+    // fois. Tout échec rend faux et l'appelant retombe sur le
+    // remplacement complet, qui répare aussi un document interne
+    // déjà touché.
     private bool EssayerAppliquerEditionParPlage(string texteActuel, string nouvelleSource)
     {
         if (_innerBox == null) return false;
         try
         {
             (string carto, List<SegmentTexte> segments) = CartographierTexte(_innerBox);
-            // Retours finaux tolérés (triage round 5, TXT-04) :
-            // la carte se termine par le \r\n du dernier
-            // paragraphe (TextRange.Text), Text non — l'égalité
-            // stricte échouait, le repli remplacement complet
-            // détruisait l'historique Undo et Ctrl+Z ne
-            // restaurait rien. Les offsets du bloc sont avant
-            // ces retours finaux : le mapping n'est pas affecté.
+            // Retours finaux tolérés : la carte se termine par le \r\n
+            // du dernier paragraphe (TextRange.Text), Text non —
+            // l'égalité stricte échouait, le repli remplacement complet
+            // détruisait l'historique Undo et Ctrl+Z ne restaurait rien.
+            // Les offsets du bloc sont avant ces retours finaux : le
+            // mapping n'est pas affecté.
             if (!TextesEgauxARetoursPres(
                     texteActuel.TrimEnd('\r', '\n'), carto.TrimEnd('\r', '\n')))
                 return false;
@@ -6051,25 +5952,25 @@ public class RichTextBoxCustom : Control
 
     private void ClearFormattingCore()
     {
-        // C1 (v53) : ApplyPropertyValue(..., DependencyProperty.UnsetValue)
-        // plantait (ArgumentException : le type 'NamedObject' n'est pas
-        // valide pour FontWeight, voir image15 du rapport) — UnsetValue
-        // n'est pas une valeur valide pour ApplyPropertyValue. La
-        // méthode prévue pour ça est ClearAllProperties : elle efface
-        // toutes les propriétés de mise en forme de la sélection
-        // (police, taille, gras, italique, soulignés, couleurs,
-        // surligneur), sans toucher aux listes ni au texte.
-        // Lecture seule (audit 2026-12-05, équipe 3) : retour
-        // silencieux, la barre ne contourne plus IsReadOnly.
+        // C1 : ApplyPropertyValue(...,
+        // DependencyProperty.UnsetValue) plantait (ArgumentException
+        // : le type 'NamedObject' n'est pas valide pour FontWeight,
+        // voir image15 du rapport) — UnsetValue n'est pas une valeur
+        // valide pour ApplyPropertyValue. La méthode prévue pour ça
+        // est ClearAllProperties : elle efface toutes les propriétés
+        // de mise en forme de la sélection (police, taille, gras,
+        // italique, soulignés, couleurs, surligneur), sans toucher
+        // aux listes ni au texte. Lecture seule : retour silencieux,
+        // la barre ne contourne plus IsReadOnly.
         if (_innerBox == null || IsReadOnly) return;
         TextSelection sel = _innerBox.Selection;
         _innerBox.BeginChange();
         try
         {
             sel.ClearAllProperties();
-            // Alignement (audit 2026-12-05, équipe 3) : tous les
-            // paragraphes touchés par la sélection, pas seulement
-            // celui du début, dans le même bloc d'annulation.
+            // Alignement : tous les paragraphes touchés par la
+            // sélection, pas seulement celui du début, dans le même bloc
+            // d'annulation.
             var vus = new HashSet<Paragraph>();
             TextPointer pointeur = sel.Start;
             const int PlafondPas = 100_000;
@@ -6100,7 +6001,7 @@ public class RichTextBoxCustom : Control
     /// curseur (retour au début en fin de document). Insensible à
     /// la casse. Faux si SearchText est vide ou introuvable. En
     /// aperçu Markdown, la recherche agit sur le texte rendu de
-    /// l'aperçu (v58) ; sinon sur le texte de la zone d'édition.
+    /// l'aperçu ; sinon sur le texte de la zone d'édition.
     /// L'occurrence trouvée est ramenée dans la vue.
     /// Appelable depuis n'importe quel thread : renvoyé en
     /// synchrone sur le thread d'interface, le retour est
@@ -6134,11 +6035,12 @@ public class RichTextBoxCustom : Control
         return RenvoiUI.Executer(this, () => FindPreviousCore(focus: true), false, "RichTextBoxCustom.FindPrevious");
     }
 
-    // Zone visée par la recherche (v58) : l'aperçu rendu en mode
+    // Zone visée par la recherche : l'aperçu rendu en mode
     // Markdown (c'est le texte que l'utilisateur voit), sinon la
-    // zone d'édition. Avant, la recherche en aperçu sélectionnait
-    // dans le champ interne caché : résultat invisible, et le
-    // bouton de recherche était désactivé en aperçu.
+    // zone d'édition. Avant, la recherche en aperçu
+    // sélectionnait dans le champ interne caché : résultat
+    // invisible, et le bouton de recherche était désactivé en
+    // aperçu.
     private Controls.RichTextBox? BoiteRecherche()
         => MarkdownPreview && _previewBox != null ? _previewBox : _innerBox;
 
@@ -6181,7 +6083,7 @@ public class RichTextBoxCustom : Control
         Controls.RichTextBox? boite = BoiteRecherche();
         if (boite == null || string.IsNullOrEmpty(SearchText)) return false;
         (string texte, List<SegmentTexte> segments) = CartographierTexte(boite);
-        // Départ (renfort TXT-05/25, 2026-12-05) :
+        // Départ :
         // - occurrence reconnue : avancer d'UN caractère
         //   après son début (chevauchements, décision D9 :
         //   « aa » dans « aaa » se trouve en 0 puis en 1) ;
@@ -6247,11 +6149,10 @@ public class RichTextBoxCustom : Control
                 ? texte.LastIndexOf(SearchText, startIndex, StringComparison.OrdinalIgnoreCase)
                 : -1;
         }
-        // Miroir de FindNextCore (renfort TXT-05/25) :
-        // occurrence reconnue -> strictement avant son
-        // début ; motif frais + sélection non vide -> retour
-        // à la fin (wrap) ; motif frais + curseur -> avant
-        // le curseur ; sinon avant le début de sélection.
+        // Miroir de FindNextCore : occurrence reconnue ->
+        // strictement avant son début ; motif frais + sélection non
+        // vide -> retour à la fin (wrap) ; motif frais + curseur ->
+        // avant le curseur ; sinon avant le début de sélection.
         if (OccurrenceReconnue(boite))
         {
             index = BornePrecedente(_positionRecherche);
@@ -6278,12 +6179,11 @@ public class RichTextBoxCustom : Control
         return SelectionnerOccurrence(boite, segments, texte, index, focus);
     }
 
-    // Index caractère d'un pointeur dans le texte cartographié
-    // (audit 2026-12-05, équipe 3) : segment contenant le
-    // pointeur par recherche binaire sur les débuts de segments ;
-    // un segment marqueur compte ses caractères dès son premier
-    // symbole franchi ; un pointeur entre segments relit l'écart
-    // borné en chaîne.
+    // Index caractère d'un pointeur dans le texte cartographié :
+    // segment contenant le pointeur par recherche binaire sur
+    // les débuts de segments ; un segment marqueur compte ses
+    // caractères dès son premier symbole franchi ; un pointeur
+    // entre segments relit l'écart borné en chaîne.
     private static int IndexDepuisPointer(
         Controls.RichTextBox boite, List<SegmentTexte> segments, TextPointer pointeur)
     {
@@ -6333,15 +6233,15 @@ public class RichTextBoxCustom : Control
         _finOccurrenceRecherche = boite.Selection.End;
         _documentOccurrenceRecherche = boite.Document;
         _versionOccurrenceRecherche = _carteVersion;
-        // Ramener l'occurrence dans la vue (v58) : sélectionner un
-        // texte hors écran ne faisait rien voir (constat v57 : « le
-        // bouton rechercher ne fait rien » quand le résultat était
-        // plus bas dans le document). Défilement calculé depuis le
-        // rectangle du caractère (correctif 2026-12-04) :
+        // Ramener l'occurrence dans la vue : sélectionner un texte
+        // hors écran ne faisait rien voir (constat v57 : « le bouton
+        // rechercher ne fait rien » quand le résultat était plus bas
+        // dans le document). Défilement calculé depuis le rectangle
+        // du caractère (correctif 2026-12-04) :
         // Paragraph.BringIntoView ne défilait pas de façon fiable
         // dans le ScrollViewer interne (offset resté à 0, TXT-16).
-        // Le défilement est planifié, pas synchrone (TXT-05,
-        // journal 83) : voir PlanifierAmenerOccurrenceEnVue.
+        // Le défilement est planifié, pas synchrone : voir
+        // PlanifierAmenerOccurrenceEnVue.
         PlanifierAmenerOccurrenceEnVue(boite, debut);
         if (focus && !boite.IsKeyboardFocusWithin) boite.Focus();
         return true;
@@ -6359,13 +6259,13 @@ public class RichTextBoxCustom : Control
     private Paragraph? _ameneParagraphe;
     private long _ameneVersion = -1;
     private double _ameneOffset;
-    // Hauteur de vue au moment de la memorisation (audit C,
-    // 2026-12-05) : un redimensionnement de fenetre change
-    // le viewport sans changer version ni offset, le
-    // paragraphe memorise comme visible peut ne plus tenir.
+    // Hauteur de vue au moment de la memorisation : un
+    // redimensionnement de fenetre change le viewport sans
+    // changer version ni offset, le paragraphe memorise comme
+    // visible peut ne plus tenir.
     private double _ameneViewport;
     private bool _ameneParagrapheVisible;
-    private double _ameneZoom; // clé du cache d'occurrence visible (audit 2026-12-05, équipe 3)
+    private double _ameneZoom; // clé du cache d'occurrence visible
 
     // Défilement d'occurrence planifié et coalescé (TXT-05,
     // journal 83 : GEL, rafale 206 145 ms). Mécanisme prouvé :
@@ -6563,8 +6463,8 @@ public class RichTextBoxCustom : Control
     // caractère visé dans le tiers supérieur de la vue. Repli
     // sur BringIntoView si la géométrie n'est pas encore prête.
     // Appelé seulement depuis l'action différée ci-dessus
-    // (layout valide) : aucun appel synchrone depuis
-    // FindNext / FindPrevious (TXT-05, journal 83).
+    // (layout valide) : aucun appel synchrone depuis FindNext /
+    // FindPrevious.
     private void AmenerOccurrenceEnVue(Controls.RichTextBox boite, TextPointer debut)
     {
         try
@@ -6649,15 +6549,15 @@ public class RichTextBoxCustom : Control
     // produit par un symbole (\r\n, marqueur de liste, \t,
     // espace d'élément embarqué), son index de premier caractère
     // dans le texte brut reconstruit et le nombre de symboles
-    // qu'il couvre (audit 2026-12-05, équipe 3).
+    // qu'il couvre.
     private sealed record SegmentTexte(TextPointer Debut, int IndexDebut, string Texte, int Symboles);
 
     /// <summary>
     /// Un bloc rendu de l'aperçu et sa source : bornes dans Text
     /// (début, longueur, texte source). C'est la correspondance qui
     /// permet d'éditer un bloc de l'aperçu en révélant sa source
-    /// (v54) ; reconstruite à chaque rendu depuis le modèle public
-    /// (v59).
+    /// reconstruite à chaque rendu depuis le modèle public
+    /// .
     /// </summary>
     private sealed class BlocSource
     {
@@ -6683,25 +6583,24 @@ public class RichTextBoxCustom : Control
     /// </summary>
     private (string Texte, List<SegmentTexte> Segments) CartographierTexte(Controls.RichTextBox boite)
     {
-        // Clé de carte (audit 2026-12-05, équipe 3) : l'instance
-        // du document fait partie de la clé — un Document remplacé
-        // sans LeverTextChanged ne sert plus des segments périmés.
+        // Clé de carte : l'instance du document fait partie de la
+        // clé — un Document remplacé sans LeverTextChanged ne sert
+        // plus des segments périmés.
         if (ReferenceEquals(_carteBoite, boite)
             && ReferenceEquals(_carteDocument, boite.Document)
             && _carteVersionCache == _carteVersion)
             return (_carteTexteCache, _carteSegmentsCache);
         var segments = new List<SegmentTexte>();
         var texte = new StringBuilder();
-        // Marche des symboles alignée sur GetTextInternal (audit
-        // 2026-12-05, équipe 3) : chaque symbole non-texte
-        // contribue exactement les caractères que TextRange.Text
-        // produit pour lui (marqueurs de liste, \t de cellule,
-        // \r\n de LineBreak/BlockUIContainer/AnchoredBlock,
-        // espace d'élément embarqué, marqueur AccessText), relus
-        // par un TextRange borné au symbole au lieu de recopier
-        // les règles à la main. La marche est itérative (aucune
-        // récursion sur la profondeur) et plafonnée : au-delà,
-        // la carte couvre le préfixe mappé.
+        // Marche des symboles alignée sur GetTextInternal : chaque
+        // symbole non-texte contribue exactement les caractères que
+        // TextRange.Text produit pour lui (marqueurs de liste, \t de
+        // cellule, \r\n de LineBreak/BlockUIContainer/AnchoredBlock,
+        // espace d'élément embarqué, marqueur AccessText), relus par
+        // un TextRange borné au symbole au lieu de recopier les
+        // règles à la main. La marche est itérative (aucune
+        // récursion sur la profondeur) et plafonnée : au-delà, la
+        // carte couvre le préfixe mappé.
         const int PlafondElements = 1_000_000;
         int elements = 0;
         TextPointer pointeur = boite.Document.ContentStart;
@@ -6744,7 +6643,7 @@ public class RichTextBoxCustom : Control
 
     /// <summary>
     /// TextPointer du caractère d'index donné dans le texte brut.
-    /// P9 (v53) : l'ancien code faisait
+    /// P9 : l'ancien code faisait
     /// Document.ContentStart.GetPositionAtOffset(index) — or un
     /// décalage de TextPointer compte aussi les balises (début de
     /// paragraphe, début de Run : 2 symboles avant le premier
@@ -6800,9 +6699,8 @@ public class RichTextBoxCustom : Control
                 }
                 else
                 {
-                    // Segment marqueur (audit 2026-12-05, équipe 3) :
-                    // début du marqueur, ou juste après lui si
-                    // l'index vise sa fin.
+                    // Segment marqueur : début du marqueur, ou juste après lui
+                    // si l'index vise sa fin.
                     resultat = delta <= 0
                         ? segment.Debut
                         : segment.Debut.GetPositionAtOffset(segment.Symboles);
@@ -6883,7 +6781,7 @@ public class RichTextBoxCustom : Control
 
     // La Language héritée change (xml:lang de la fenêtre, bascule
     // de langue de l'app hôte) : les textes du contrôle suivent,
-    // comme au changement de UiLanguage (v55). Les méthodes de
+    // comme au changement de UiLanguage. Les méthodes de
     // rafraîchissement gardent leurs champs null (template pas
     // encore appliqué pendant le chargement : aucun plantage).
     /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
@@ -6894,8 +6792,7 @@ public class RichTextBoxCustom : Control
         if (e.Property == LanguageProperty)
         {
             PlanifierRefreshLangueUi();
-            // Mot du point badge dans la nouvelle Language
-            // héritée (re-vérification adverse 2026-12-06) :
+            // Mot du point badge dans la nouvelle Language héritée :
             // sans effet si UiLanguage décide déjà.
             UiaHelper.LeverChangementStatutBadgeLangue(
                 this, BadgeText, UiLanguage, UiLanguage,
@@ -6919,10 +6816,10 @@ public class RichTextBoxCustom : Control
     // Boîte servie par le peer UIA : l'aperçu rendu en mode
     // Markdown (c'est le document que l'utilisateur voit et
     // sélectionne), sinon l'éditeur — même choix que la
-    // recherche (BoiteRecherche). Avant l'audit UIA
-    // 2026-12-05 (équipe C), le peer servait toujours
-    // l'éditeur, donc la source Markdown avec ses marqueurs
-    // pendant que l'écran montrait le rendu.
+    // recherche (BoiteRecherche). Avant l'audit UIA 2026-12-05,
+    // le peer servait toujours l'éditeur, donc la source
+    // Markdown avec ses marqueurs pendant que l'écran montrait
+    // le rendu.
     internal Controls.RichTextBox? BoiteActiveUIA => BoiteRecherche();
 
     // Boîte non servie (l'autre zone) : agrégée par le peer
@@ -6952,12 +6849,12 @@ public class RichTextBoxCustom : Control
         // ArgumentException « Le document appartient déjà à un
         // autre RichTextBox » (constat test v59).
         Controls.RichTextBox? ancienInner = _innerBox;
-        // Sélection sauvegardée en symboles (audit 2026-12-05,
-        // équipe 3) : le Document déménage vers le nouveau champ
-        // interne ; sans restauration, le curseur repartait au
-        // début. L'historique Undo/Redo, lui, appartient au
-        // TextEditor de l'ancien champ et ne se transfère pas :
-        // perte documentée, seule la sélection est restaurée.
+        // Sélection sauvegardée en symboles : le Document déménage
+        // vers le nouveau champ interne ; sans restauration, le
+        // curseur repartait au début. L'historique Undo/Redo, lui,
+        // appartient au TextEditor de l'ancien champ et ne se
+        // transfère pas : perte documentée, seule la sélection est
+        // restaurée.
         FlowDocument? docSauve = ancienInner?.Document;
         int selDebutSymboles = -1;
         int selFinSymboles = -1;
@@ -7004,29 +6901,26 @@ public class RichTextBoxCustom : Control
         }
         if (_hamburgerBtn != null) _hamburgerBtn.Click -= HamburgerBtn_Click;
         // Parties de la barre du template précédent : décâblées
-        // avant remplacement (lot 5F). _barreBranchee retombe
-        // jusqu'au branchement des nouvelles parties : les
-        // rafraîchissements intermédiaires (RefreshModeAffichage)
-        // ne touchent pas les anciennes instances abandonnées.
+        // avant remplacement. _barreBranchee retombe jusqu'au
+        // branchement des nouvelles parties : les rafraîchissements
+        // intermédiaires (RefreshModeAffichage) ne touchent pas les
+        // anciennes instances abandonnées.
         DesabonnerBarreOutils();
         _barreBranchee = false;
-        // Popups de couleur et groupe Undo de session (audit
-        // 2026-12-05, équipe 3) : fermés avant le remplacement
-        // du champ interne, le groupe ne doit pas rester ouvert
-        // sur l'ancienne boîte.
+        // Popups de couleur et groupe Undo de session : fermés avant
+        // le remplacement du champ interne, le groupe ne doit pas
+        // rester ouvert sur l'ancienne boîte.
         FermerPopupsCouleur();
         FermerGroupeCouleur();
 
         _innerBox = GetTemplateChild("PART_InnerBox") as Controls.RichTextBox;
         _previewBox = GetTemplateChild("PART_PreviewBox") as Controls.RichTextBox;
-        // Nom UIA du composite transmis aux boîtes focalisées
-        // (audit UIA 2026-12-05, équipe D) : l'événement de
-        // focus part du peer de la boîte active.
+        // Nom UIA du composite transmis aux boîtes focalisées :
+        // l'événement de focus part du peer de la boîte active.
         UiaHelper.TransmettreNomUia(_innerBox);
         UiaHelper.TransmettreNomUia(_previewBox);
         _editorGrid = GetTemplateChild("PART_EditorGrid") as Controls.Grid;
-        // Désabonnement de l'ancien cadre avant réassignation
-        // (audit 2026-12-05, équipe 3).
+        // Désabonnement de l'ancien cadre avant réassignation.
         if (_toolbarBorder != null)
             _toolbarBorder.IsVisibleChanged -= ToolbarBorder_IsVisibleChanged;
         _toolbarBorder = GetTemplateChild("PART_ToolbarBorder") as Controls.Border;
@@ -7078,22 +6972,20 @@ public class RichTextBoxCustom : Control
         {
             _innerBox.TextChanged += InnerBox_TextChanged;
             _innerBox.SelectionChanged += InnerBox_SelectionChanged;
-            // Molette (v53, C3) : l'éditeur fait défiler son propre
-            // texte au lieu de la page derrière (voir
-            // Editeur_PreviewMouseWheel). Clic : referme les popups
-            // de couleur (v53, P10).
+            // Molette : l'éditeur fait défiler son propre texte au lieu
+            // de la page derrière (voir Editeur_PreviewMouseWheel). Clic
+            // : referme les popups de couleur.
             _innerBox.PreviewMouseWheel += Editeur_PreviewMouseWheel;
             _innerBox.PreviewMouseLeftButtonDown += Editeur_PreviewMouseLeftButtonDown;
-            // Collage sécurisé (v59, Lot 2E) : Pasting assainit
-            // collage et dépôt (le TextEditor lève Pasting pour les
-            // deux) ; PreviewDragOver/PreviewDrop refusent tôt ce
-            // que la politique rejette (voir la région Collage
-            // sécurisé).
-            // Historique d'annulation relevé (2026-12-04) : le
-            // défaut WPF (100) tronquait l'Undo d'une longue
-            // session d'édition (500 frappes + 500 Undo laissaient
-            // 401 caractères, TXT-07). 1000 entrées bornent la
-            // mémoire (deltas de texte seulement).
+            // Collage sécurisé : Pasting assainit collage et dépôt (le
+            // TextEditor lève Pasting pour les deux) ;
+            // PreviewDragOver/PreviewDrop refusent tôt ce que la
+            // politique rejette (voir la région Collage sécurisé).
+            // Historique d'annulation relevé : le défaut WPF (100)
+            // tronquait l'Undo d'une longue session d'édition (500
+            // frappes + 500 Undo laissaient 401 caractères, TXT-07).
+            // 1000 entrées bornent la mémoire (deltas de texte
+            // seulement).
             _innerBox.UndoLimit = 1000;
             DataObject.AddPastingHandler(_innerBox, InnerBox_Pasting);
             _innerBox.PreviewDragOver += Editeur_PreviewDragOver;
@@ -7106,38 +6998,35 @@ public class RichTextBoxCustom : Control
         {
             _previewBox.PreviewMouseWheel += Editeur_PreviewMouseWheel;
             _previewBox.PreviewMouseLeftButtonDown += Editeur_PreviewMouseLeftButtonDown;
-            // Édition de bloc (v54) : clic simple = révéler la source
-            // du bloc ; Entrée / F2 = même chose au clavier.
-            // handledEventsToo (v58) : le TextEditor du RichTextBox
-            // peut marquer ces événements Preview comme traités
-            // (capture de la souris, pose du curseur) avant que nos
-            // handlers ne passent ; avec += ils seraient sautés et
-            // le clic n'ouvrirait jamais l'édition (constat v57 :
-            // « MarkdownBlockEditingEnabled fonctionne absolument
-            // pas » au clic, alors que F2 marchait). AddHandler avec
-            // handledEventsToo garantit notre passage ; nos handlers
-            // ne marquent Handled que quand ils ouvrent l'édition.
+            // Édition de bloc : clic simple = révéler la source du bloc
+            // ; Entrée / F2 = même chose au clavier. handledEventsToo :
+            // le TextEditor du RichTextBox peut marquer ces événements
+            // Preview comme traités (capture de la souris, pose du
+            // curseur) avant que nos handlers ne passent ; avec += ils
+            // seraient sautés et le clic n'ouvrirait jamais l'édition
+            // (constat v57 : « MarkdownBlockEditingEnabled fonctionne
+            // absolument pas » au clic, alors que F2 marchait).
+            // AddHandler avec handledEventsToo garantit notre passage ;
+            // nos handlers ne marquent Handled que quand ils ouvrent
+            // l'édition.
             _previewBox.AddHandler(UIElement.PreviewMouseLeftButtonDownEvent,
                 new MouseButtonEventHandler(PreviewBox_PreviewMouseLeftButtonDown), true);
             _previewBox.AddHandler(UIElement.PreviewMouseLeftButtonUpEvent,
                 new MouseButtonEventHandler(PreviewBox_PreviewMouseLeftButtonUp), true);
             _previewBox.AddHandler(Keyboard.PreviewKeyDownEvent,
                 new KeyEventHandler(PreviewBox_PreviewKeyDown), true);
-            // Aperçu en lecture seule (v59, Lot 2E) : garde
-            // explicite contre tout collage/dépôt, même si un
-            // consommateur restyle la partie ; seul le champ
-            // d'édition de bloc reçoit du texte (borné).
+            // Aperçu en lecture seule : garde explicite contre tout
+            // collage/dépôt, même si un consommateur restyle la partie ;
+            // seul le champ d'édition de bloc reçoit du texte (borné).
             DataObject.AddPastingHandler(_previewBox, Apercu_Pasting);
             _previewBox.PreviewDragOver += Apercu_PreviewDragOver;
             _previewBox.PreviewDrop += Apercu_PreviewDrop;
-            // Lecture seule forcée en code (audit 2026-12-05,
-            // équipes C et 3) : un template consommateur qui
-            // oublie IsReadOnly sur PART_PreviewBox rendrait
-            // l'aperçu éditable au clavier, hors de tout
-            // handler (aucun TextChanged branché sur
-            // _previewBox : bornes de blocs et carte
-            // périmées en silence). IsDocumentEnabled garde
-            // liens et sélection actifs en lecture seule.
+            // Lecture seule forcée en code : un template consommateur
+            // qui oublie IsReadOnly sur PART_PreviewBox rendrait
+            // l'aperçu éditable au clavier, hors de tout handler (aucun
+            // TextChanged branché sur _previewBox : bornes de blocs et
+            // carte périmées en silence). IsDocumentEnabled garde liens
+            // et sélection actifs en lecture seule.
             _previewBox.IsReadOnly = true;
             _previewBox.IsDocumentEnabled = true;
             _previewBox.Language = LangueCorrecteur();
@@ -7155,13 +7044,11 @@ public class RichTextBoxCustom : Control
         {
             _overflowPopup.PlacementTarget = _hamburgerBtn;
             _overflowPopup.Placement = PlacementMode.Bottom;
-            // StaysOpen=true (triage round 5, TXT-27) : à
-            // false, l'ouverture de la liste d'une combo du
-            // menu (sa propre Popup, capture native) fermait
-            // le débordement pendant le choix de police. La
-            // fermeture extérieure est manuelle, comme les
-            // popups de couleur (suivi de fenêtre : clic
-            // extérieur, Échap, désactivation).
+            // StaysOpen=true : à false, l'ouverture de la liste d'une
+            // combo du menu (sa propre Popup, capture native) fermait le
+            // débordement pendant le choix de police. La fermeture
+            // extérieure est manuelle, comme les popups de couleur
+            // (suivi de fenêtre : clic extérieur, Échap, désactivation).
             _overflowPopup.StaysOpen = true;
         }
 
@@ -7175,8 +7062,8 @@ public class RichTextBoxCustom : Control
         {
             if (Document == null)
             {
-                // SetCurrentValue (v56) : adopter le document du
-                // champ interne sans détruire un Binding.
+                // SetCurrentValue : adopter le document du champ interne
+                // sans détruire un Binding.
                 _documentInterne = true;
                 SetCurrentValue(DocumentProperty, _innerBox.Document);
             }
@@ -7193,23 +7080,19 @@ public class RichTextBoxCustom : Control
                 DebutRemplacementPilote(_innerBox);
                 try
                 {
-                    // MAX-04 chemin Document (re-vérification
-                    // 2026-12-06) : Document gros posé en XAML
-                    // au premier affichage — SyncTextToInner
-                    // prendra la branche « texte égal » sans
-                    // préparer ; préparer ici, avant la pose.
+                    // MAX-04 chemin Document : Document gros posé en XAML au
+                    // premier affichage — SyncTextToInner prendra la branche «
+                    // texte égal » sans préparer ; préparer ici, avant la pose.
                     if (DocumentEstGros(Document)) PreparerBarrePourGrosDocument(_innerBox, Document);
                     _innerBox.Document = Document;
                     _documentInterne = false;
                 }
                 catch (ArgumentException)
                 {
-                    // Document hébergé par un autre RichTextBox
-                    // (audit 2026-12-05, équipe 3) : cloner
-                    // (XamlPackage borné) plutôt que perdre le
-                    // texte ; OnApplyTemplate tourne pendant le
-                    // layout, il ne doit pas lever. Repli : le
-                    // champ garde son document, Document suit.
+                    // Document hébergé par un autre RichTextBox : cloner
+                    // (XamlPackage borné) plutôt que perdre le texte ;
+                    // OnApplyTemplate tourne pendant le layout, il ne doit pas
+                    // lever. Repli : le champ garde son document, Document suit.
                     FlowDocument? clone = ClonerDocumentBorne(Document);
                     bool clonePose = false;
                     if (clone != null)
@@ -7246,10 +7129,9 @@ public class RichTextBoxCustom : Control
         // La base initiale est établie (TXT-07) : les poses
         // différentes suivantes sont des unités Undo.
         _premiereSynchronisationFaite = true;
-        // Restauration de la sélection sauvegardée (audit
-        // 2026-12-05, équipe 3), seulement si le même document
-        // est toujours affiché (SyncTextToInner a pu le
-        // remplacer si Text différait).
+        // Restauration de la sélection sauvegardée, seulement si le
+        // même document est toujours affiché (SyncTextToInner a pu
+        // le remplacer si Text différait).
         if (_innerBox != null && docSauve != null
             && ReferenceEquals(_innerBox.Document, docSauve)
             && selDebutSymboles >= 0 && selFinSymboles >= selDebutSymboles)
@@ -7330,8 +7212,8 @@ public class RichTextBoxCustom : Control
 
         if (double.IsInfinity(availableSize.Width))
         {
-            // MinWidth NaN (audit 2026-12-05, équipe 3) : traité
-            // comme 0, jamais propagé en largeur désirée NaN.
+            // MinWidth NaN : traité comme 0, jamais propagé en largeur
+            // désirée NaN.
             size.Width = double.IsNaN(MinWidth) ? 0 : MinWidth;
         }
         if (double.IsNaN(size.Width))
@@ -9014,22 +8896,19 @@ public class RichTextBoxCustom : Control
             }
             if (PastePolicy.RepliRisque(input, decision))
             {
-                // Le repli natif de PasteContentData reviendrait
-                // à l'objet source et ressusciterait un format
-                // refusé (audit B) : insertion manuelle depuis
-                // la charge assainie mesurée, même chaîne de
-                // repli (XamlPackage, Xaml, RTF, texte, image)
-                // mais sans jamais relire la source.
+                // Le repli natif de PasteContentData reviendrait à l'objet
+                // source et ressusciterait un format refusé : insertion
+                // manuelle depuis la charge assainie mesurée, même chaîne de
+                // repli (XamlPackage, Xaml, RTF, texte, image) mais sans
+                // jamais relire la source.
                 e.CancelCommand();
-                // Plafond de texte d'instance avant insertion
-                // manuelle (SEC-40 A2/B, 2026-12-06) : chaque
-                // format riche gardé est borné puis, au besoin,
-                // mesuré en détaché ; un format refusé est
-                // sauté dans la chaîne de repli, le texte
-                // (longueur exacte) reste le dernier recours.
-                // Si rien ne peut passer, refus entier avant
-                // insertion. La mesure après insertion reste
-                // le filet (audit 2026-12-05, équipe 3).
+                // Plafond de texte d'instance avant insertion manuelle
+                // (SEC-40 A2/B, 2026-12-06) : chaque format riche gardé est
+                // borné puis, au besoin, mesuré en détaché ; un format
+                // refusé est sauté dans la chaîne de repli, le texte
+                // (longueur exacte) reste le dernier recours. Si rien ne
+                // peut passer, refus entier avant insertion. La mesure après
+                // insertion reste le filet.
                 var formatsRefuses = new System.Collections.Generic.HashSet<string>();
                 long tenteRefus = -1;
                 string? secoursRtf = null;
@@ -9108,14 +8987,14 @@ public class RichTextBoxCustom : Control
                 }
                 return;
             }
-            // Toujours reconstruire (audit B) : même sans format
-            // écarté, l'objet d'origine ne passe plus tel quel.
-            // Le TextEditor relisait la source (presse-papiers
-            // OLE à rendu différé, presse-papiers remplacé entre
-            // la lecture et le collage) sans repasser par les
-            // plafonds. La reconstruction contient exactement
-            // les formats retenus, déjà matérialisés et mesurés ;
-            // pour l'éditeur, le résultat est celui de la base.
+            // Toujours reconstruire : même sans format écarté, l'objet
+            // d'origine ne passe plus tel quel. Le TextEditor relisait
+            // la source (presse-papiers OLE à rendu différé,
+            // presse-papiers remplacé entre la lecture et le collage)
+            // sans repasser par les plafonds. La reconstruction contient
+            // exactement les formats retenus, déjà matérialisés et
+            // mesurés ; pour l'éditeur, le résultat est celui de la
+            // base.
             bool formatRiche = formatPrefere == DataFormats.XamlPackage
                 || formatPrefere == DataFormats.Xaml
                 || formatPrefere == DataFormats.Rtf;
@@ -9148,12 +9027,11 @@ public class RichTextBoxCustom : Control
     private static int LongueurTexteCible(Controls.RichTextBox cible)
         => new TextRange(cible.Document.ContentStart, cible.Document.ContentEnd).Text.Length;
 
-    // Bornes du texte d'un XamlPackage (SEC-40, 2026-12-06) :
-    // lit la partie /Xaml/Document.xaml du paquet déjà borné
-    // en décompression par LireCollage et applique
-    // l'estimateur XAML. Paquet illisible : borne 0 et
-    // plafond infini (pas de pré-refus sur la borne, mais la
-    // mesure détachée est déclenchée).
+    // Bornes du texte d'un XamlPackage : lit la partie
+    // /Xaml/Document.xaml du paquet déjà borné en décompression
+    // par LireCollage et applique l'estimateur XAML. Paquet
+    // illisible : borne 0 et plafond infini (pas de pré-refus
+    // sur la borne, mais la mesure détachée est déclenchée).
     private static (long Borne, long Plafond) EstimerTextePaquetBornes(
         byte[] paquet, long plafond)
     {
@@ -9250,15 +9128,12 @@ public class RichTextBoxCustom : Control
         {
             if (estRtf)
             {
-                // Arbitrage D itération 2 (journal 85) :
-                // mesure Load 4 (\pntextb matérialisé),
-                // réel pur 3, plafond 3 — le natif
-                // insérerait 4 et la mesure différée
-                // annulerait (refus à tort). Le secours
-                // insère le texte pur extrait (« abc »),
-                // borné au plafond. Plancher A3 et marge
-                // -2 (A2/B, D plafond 0) inchangés :
-                // voir ArbitrerMesureRtf.
+                // Arbitrage D itération 2 : mesure Load 4 (\pntextb
+                // matérialisé), réel pur 3, plafond 3 — le natif insérerait
+                // 4 et la mesure différée annulerait (refus à tort). Le
+                // secours insère le texte pur extrait (« abc »), borné au
+                // plafond. Plancher A3 et marge -2 (A2/B, D plafond 0)
+                // inchangés : voir ArbitrerMesureRtf.
                 switch (PastePolicy.ArbitrerMesureRtf(
                     mesure, reel, extrait?.Length ?? -1, plafond))
                 {
@@ -9365,27 +9240,26 @@ public class RichTextBoxCustom : Control
     }
 
     // Mesure différée du texte inséré par le collage natif
-    // reconstruit (audit 2026-12-05, équipe 3) : un RTF/XAML
-    // gardé peut insérer plus de texte que le plafond de texte.
-    // Annulation seulement si le dépassement est constaté et
-    // qu'aucune frappe intercalée n'a pu créer une autre unité
-    // (le dépassement reste borné par les plafonds RTF/XAML).
+    // reconstruit : un RTF/XAML gardé peut insérer plus de texte
+    // que le plafond de texte. Annulation seulement si le
+    // dépassement est constaté et qu'aucune frappe intercalée
+    // n'a pu créer une autre unité (le dépassement reste borné
+    // par les plafonds RTF/XAML).
     private void PlanifierMesureCollage(Controls.RichTextBox cible, int avant, int supprimes,
         bool isDragDrop, int plafondTexte)
     {
-        // Désarmement si une édition s'intercale (re-vérification
-        // adverse 2026-12-06) : la mesure différée Undo() la
-        // dernière unité d'annulation — si l'utilisateur a tapé
-        // (ou annulé, ou si l'hôte a remplacé le Document) entre
-        // le collage et ce rappel Background, Undo() déferait
-        // SON édition et PasteRefused accuserait le collage à
-        // tort. Le premier TextChanged après la planification
-        // est celui de l'insertion native elle-même (synchrone
-        // dans _DoPaste, avant ce rappel) ; tout TextChanged
-        // suivant, un Document remplacé, ou aucun TextChanged
-        // (collage annulé par un handler Pasting ultérieur :
-        // rien n'a été inséré, la formule de mesure accuserait
-        // la sélection capturée) désarment la mesure — le
+        // Désarmement si une édition s'intercale : la mesure
+        // différée Undo() la dernière unité d'annulation — si
+        // l'utilisateur a tapé (ou annulé, ou si l'hôte a remplacé
+        // le Document) entre le collage et ce rappel Background,
+        // Undo() déferait SON édition et PasteRefused accuserait le
+        // collage à tort. Le premier TextChanged après la
+        // planification est celui de l'insertion native elle-même
+        // (synchrone dans _DoPaste, avant ce rappel) ; tout
+        // TextChanged suivant, un Document remplacé, ou aucun
+        // TextChanged (collage annulé par un handler Pasting
+        // ultérieur : rien n'a été inséré, la formule de mesure
+        // accuserait la sélection capturée) désarment la mesure — le
         // collage reste alors borné par les plafonds RTF/XAML.
         FlowDocument documentCapture = cible.Document;
         int changements = 0;
@@ -9448,13 +9322,12 @@ public class RichTextBoxCustom : Control
         if (!insere && decision.KeepXaml && payload.Xaml != null
             && !formatsRefuses.Contains(DataFormats.Xaml))
         {
-            // Jamais Selection.Load(Xaml) : TextRange.Xml charge
-            // avec le lecteur XAML NON restrictif
-            // (_useRestrictiveXamlXmlReader faux hors StickyNotes),
-            // alors que PasteXaml de WPF utilise le lecteur
-            // restrictif. Le fragment est emballé en XamlPackage
-            // minimal : LoadElement charge alors en restrictif,
-            // comme le collage natif (audit B).
+            // Jamais Selection.Load(Xaml) : TextRange.Xml charge avec le
+            // lecteur XAML NON restrictif (_useRestrictiveXamlXmlReader
+            // faux hors StickyNotes), alors que PasteXaml de WPF utilise
+            // le lecteur restrictif. Le fragment est emballé en
+            // XamlPackage minimal : LoadElement charge alors en
+            // restrictif, comme le collage natif.
             System.IO.MemoryStream? paquet = CreerPaquetDepuisXaml(payload.Xaml);
             if (paquet != null)
             {
@@ -9546,14 +9419,14 @@ public class RichTextBoxCustom : Control
         }
     }
 
-    // Borne la taille d'affichage des images d'une plage
-    // collée (audit B) : une image de quelques pixels peut
-    // s'afficher à des millions de DIP (DPI mensonger, XAML
-    // Width géant) et geler la mise en page malgré le plafond
-    // de pixels. Planifié après le collage délégué (priorité
-    // Normal, avant le rendu) ; les pointeurs capturés
-    // encadrent le contenu inséré. Un échec (document
-    // remplacé entre-temps) laisse l'image telle quelle.
+    // Borne la taille d'affichage des images d'une plage collée
+    // : une image de quelques pixels peut s'afficher à des
+    // millions de DIP (DPI mensonger, XAML Width géant) et geler
+    // la mise en page malgré le plafond de pixels. Planifié
+    // après le collage délégué (priorité Normal, avant le rendu)
+    // ; les pointeurs capturés encadrent le contenu inséré. Un
+    // échec (document remplacé entre-temps) laisse l'image telle
+    // quelle.
     private static void PlanifierClampImages(
         Controls.RichTextBox cible, TextPointer debut, TextPointer fin)
     {
@@ -9615,10 +9488,10 @@ public class RichTextBoxCustom : Control
     {
         if (_innerBox == null || sender != _innerBox) return;
         // TextBox imbriqué : son éditeur plain gère le dépôt
-        // (plafond texte au Pasting). RichTextBox imbriqué :
-        // même refus précoce que l'éditeur principal, sinon
-        // son TextEditor efface la source d'un déplacement
-        // interne avant le Pasting qui refuserait (audit B).
+        // (plafond texte au Pasting). RichTextBox imbriqué : même
+        // refus précoce que l'éditeur principal, sinon son
+        // TextEditor efface la source d'un déplacement interne avant
+        // le Pasting qui refuserait.
         TextBoxBase? imbriquee = BoiteImbriquee(e.OriginalSource, _innerBox);
         if (imbriquee != null && imbriquee is not Controls.RichTextBox) return;
         if (_innerBox.IsReadOnly
@@ -9684,16 +9557,16 @@ public class RichTextBoxCustom : Control
     }
 
     // Décision de dépôt. Au survol (complet: false), présence
-    // des formats seulement, sans matérialiser les données
-    // (audit B) : PreviewDragOver se répète à chaque mouvement
-    // de souris et GetData sur un objet OLE à rendu différé
-    // forçait la source à rendre un contenu géant (gel au
-    // simple survol, et certaines sources refusent GetData
-    // avant le Drop). Le refus précoce reste honnête pour les
-    // cas décidables sans taille (XAML seul, format inconnu
-    // seul). Au Drop (complet: true), lecture complète et
-    // fraîche : c'est elle qui protège la sélection source
-    // d'un déplacement interne refusé, sans cache périmé.
+    // des formats seulement, sans matérialiser les données :
+    // PreviewDragOver se répète à chaque mouvement de souris et
+    // GetData sur un objet OLE à rendu différé forçait la source
+    // à rendre un contenu géant (gel au simple survol, et
+    // certaines sources refusent GetData avant le Drop). Le
+    // refus précoce reste honnête pour les cas décidables sans
+    // taille (XAML seul, format inconnu seul). Au Drop (complet:
+    // true), lecture complète et fraîche : c'est elle qui
+    // protège la sélection source d'un déplacement interne
+    // refusé, sans cache périmé.
     private PasteDecision DecisionDepot(IDataObject? donnees, bool complet)
         => DecisionDepot(donnees, complet, out _, out _);
 
@@ -9728,12 +9601,11 @@ public class RichTextBoxCustom : Control
         }
     }
 
-    // Sonde légère de dépôt (audit B présence seule ; tailles
-    // réelles audit 2026-12-05, équipe 3) : PreviewDragOver se
-    // répète à chaque mouvement — présence des formats et
-    // tailles sans conversion lourde (pas d'encodage PNG GDI) ;
-    // la lecture complète (LireCollage) ne sert qu'au Pasting et
-    // au Drop complet. Les tailles texte/RTF/XAML sont exactes
+    // Sonde légère de dépôt : PreviewDragOver se répète à chaque
+    // mouvement — présence des formats et tailles sans
+    // conversion lourde (pas d'encodage PNG GDI) ; la lecture
+    // complète (LireCollage) ne sert qu'au Pasting et au Drop
+    // complet. Les tailles texte/RTF/XAML sont exactes
     // (longueurs), les dimensions image viennent du
     // BitmapSource, de System.Drawing par réflexion ou de
     // l'en-tête DIB, sans décodage : le curseur au survol est
@@ -9920,10 +9792,10 @@ public class RichTextBoxCustom : Control
 
     private void EditeurBloc_PreviewDragOver(object sender, DragEventArgs e)
     {
-        // Présence seulement au survol (audit B) : LireTexteBrut
-        // à chaque mouvement de souris relisait le texte entier
-        // de la source OLE. Le plafond de taille s'applique au
-        // Drop et au Pasting, une seule fois.
+        // Présence seulement au survol : LireTexteBrut à chaque
+        // mouvement de souris relisait le texte entier de la source
+        // OLE. Le plafond de taille s'applique au Drop et au
+        // Pasting, une seule fois.
         if (e.Data == null
             || (!EstPresent(e.Data, DataFormats.UnicodeText)
                 && !EstPresent(e.Data, DataFormats.Text)))
@@ -9972,11 +9844,11 @@ public class RichTextBoxCustom : Control
         return null;
     }
 
-    // TextBoxBase imbriqué visé par un dépôt (champ d'édition
-    // de bloc dans l'aperçu, contrôle d'un Document externe),
-    // ou null si le dépôt vise l'éditeur lui-même. Un TextBox
+    // TextBoxBase imbriqué visé par un dépôt (champ d'édition de
+    // bloc dans l'aperçu, contrôle d'un Document externe), ou
+    // null si le dépôt vise l'éditeur lui-même. Un TextBox
     // imbriqué gère son dépôt (texte borné) ; un RichTextBox
-    // imbriqué reçoit les mêmes gardes que l'éditeur (audit B).
+    // imbriqué reçoit les mêmes gardes que l'éditeur.
     private static TextBoxBase? BoiteImbriquee(object? source, TextBoxBase editeur)
     {
         DependencyObject? courant = source as DependencyObject;
@@ -10030,11 +9902,10 @@ public class RichTextBoxCustom : Control
             if (payload.Rtf != null
                 && payload.Rtf.Length <= PastePolicy.MaxRtfChars)
             {
-                // Gardes RTF (audit B) : champ INCLUDEPICTURE
-                // (téléchargement distant au collage) et images
-                // \pict hors plafond de pixels refusent le RTF
-                // (rtfChars reste -1 : repli texte). Dimensions
-                // d'affichage bornées ensuite.
+                // Gardes RTF : champ INCLUDEPICTURE (téléchargement distant
+                // au collage) et images \pict hors plafond de pixels
+                // refusent le RTF (rtfChars reste -1 : repli texte).
+                // Dimensions d'affichage bornées ensuite.
                 if (PastePolicy.RtfContientIncludePicture(payload.Rtf)
                     || !PastePolicy.RtfImagesDansPlafond(payload.Rtf)
                     || (!allowXamlPaste && RtfContientObjet(payload.Rtf)))
@@ -10104,8 +9975,8 @@ public class RichTextBoxCustom : Control
             if (payload.XamlPackage != null
                 && !PaquetXamlDansPlafonds(payload.XamlPackage))
             {
-                // Zip bomb OPC ou partie XAML décompressée
-                // géante (audit B) : format refusé.
+                // Zip bomb OPC ou partie XAML décompressée géante : format
+                // refusé.
                 payload.XamlPackage = null;
                 xamlPackageBytes = -1;
             }
@@ -10290,14 +10161,13 @@ public class RichTextBoxCustom : Control
         return null;
     }
 
-    // Paquet XAML dans les plafonds décompressés (audit B) :
-    // le plafond de 20 000 000 borne le paquet compressé, pas
-    // le contenu OPC décompressé (zip bomb : le lecteur XAML
-    // et WIC décompresseraient des gigaoctets). Total
-    // décompressé borné (MaxXamlPackageDecompressedBytes) et
-    // partie XAML bornée à MaxXamlChars octets, comptés en
-    // flux avec arrêt dès le dépassement. Paquet illisible :
-    // refus (échec fermé).
+    // Paquet XAML dans les plafonds décompressés : le plafond de
+    // 20 000 000 borne le paquet compressé, pas le contenu OPC
+    // décompressé (zip bomb : le lecteur XAML et WIC
+    // décompresseraient des gigaoctets). Total décompressé borné
+    // (MaxXamlPackageDecompressedBytes) et partie XAML bornée à
+    // MaxXamlChars octets, comptés en flux avec arrêt dès le
+    // dépassement. Paquet illisible : refus (échec fermé).
     private static bool PaquetXamlDansPlafonds(byte[] paquet)
     {
         try
@@ -10342,10 +10212,10 @@ public class RichTextBoxCustom : Control
 
     // Lit au plus maxOctets d'un flux (plafond + 1 suffit à
     // prouver le dépassement sans matérialiser un flux géant).
-    // La position d'un flux seekable est restaurée (audit B) :
-    // LireCollage est appelé au Drop puis au Pasting sur le
-    // même objet — un flux consommé sans restauration rendait
-    // un paquet vide à la seconde lecture.
+    // La position d'un flux seekable est restaurée : LireCollage
+    // est appelé au Drop puis au Pasting sur le même objet — un
+    // flux consommé sans restauration rendait un paquet vide à
+    // la seconde lecture.
     private static byte[]? LireFluxBorne(System.IO.Stream flux, int maxOctets)
     {
         long positionInitiale = 0;
@@ -10399,9 +10269,9 @@ public class RichTextBoxCustom : Control
             Width = bitmap.Width,
             Height = bitmap.Height
         };
-        // Taille d'affichage bornée (audit B) : un DPI
-        // mensonger (DIB à 1 pels/mètre) donne une Width de
-        // millions de DIP malgré le plafond de pixels.
+        // Taille d'affichage bornée : un DPI mensonger (DIB à 1
+        // pels/mètre) donne une Width de millions de DIP malgré le
+        // plafond de pixels.
         ClamperImage(image);
         cible.BeginChange();
         try
@@ -10454,20 +10324,19 @@ public class RichTextBoxCustom : Control
     private static readonly double[] TaillesPolice =
         { 8, 9, 10, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 72 };
 
-    // Câble les parties de la barre du template courant (v59,
-    // lot 5F) : boutons, combos, séparateurs et icônes sont
-    // déclarés dans RichTextBoxCustom.xaml (PART_*) ; ici on
-    // pose ce qui reste dynamique — ItemsSource des combos
-    // (polices du système), handlers, popups (construites une
-    // fois, voir CreerPopupsBarre), placement initial et
-    // rafraîchissements d'état. Appelé dans OnApplyTemplate, à
-    // l'endroit exact où l'ancienne construction en code était
-    // appelée (document synchronisé, avant RefreshStatusBar),
-    // avec les mêmes rafraîchissements dans le même ordre.
-    // Une partie absente du template consommateur donne un
-    // champ null : tous les usages gardent le null (états,
-    // infobulles, débordement), le bouton manquant est
-    // simplement absent de la barre.
+    // Câble les parties de la barre du template courant :
+    // boutons, combos, séparateurs et icônes sont déclarés dans
+    // RichTextBoxCustom.xaml (PART_*) ; ici on pose ce qui reste
+    // dynamique — ItemsSource des combos (polices du système),
+    // handlers, popups (construites une fois, voir
+    // CreerPopupsBarre), placement initial et rafraîchissements
+    // d'état. Appelé dans OnApplyTemplate, à l'endroit exact où
+    // l'ancienne construction en code était appelée (document
+    // synchronisé, avant RefreshStatusBar), avec les mêmes
+    // rafraîchissements dans le même ordre. Une partie absente
+    // du template consommateur donne un champ null : tous les
+    // usages gardent le null (états, infobulles, débordement),
+    // le bouton manquant est simplement absent de la barre.
     private void BrancherBarreOutils()
     {
         // Bascule Source/Aperçu : visible dès que l'aperçu est
@@ -10478,11 +10347,11 @@ public class RichTextBoxCustom : Control
         CollecterItemsBarre();
 
         // Police : toutes les polices du système, triées par nom.
-        // MaxDropDownHeight (v53, P10) : la liste est bornée, avec
-        // sa propre barre de défilement (déclaré en XAML).
-        // ItemsSource posé avant le branchement des handlers
-        // (même ordre que l'ancienne construction : poser
-        // ItemsSource ne doit pas déclencher SelectionChanged).
+        // MaxDropDownHeight : la liste est bornée, avec sa propre
+        // barre de défilement (déclaré en XAML). ItemsSource posé
+        // avant le branchement des handlers (même ordre que
+        // l'ancienne construction : poser ItemsSource ne doit pas
+        // déclencher SelectionChanged).
         if (_comboPolice != null)
         {
             _comboPolice.ItemsSource =
@@ -10500,9 +10369,9 @@ public class RichTextBoxCustom : Control
             _comboTaille.LostFocus += ComboTaille_LostFocus;
             _comboTaille.DropDownOpened += Combo_DropDownOpened;
             _comboTaille.DropDownClosed += Combo_DropDownClosed;
-            // Champ éditable borné (audit B) : une taille de
-            // police tient en 10 caractères ; le collage y est
-            // filtré par MaxLength en plus du plafond Pasting.
+            // Champ éditable borné : une taille de police tient en 10
+            // caractères ; le collage y est filtré par MaxLength en plus
+            // du plafond Pasting.
             try
             {
                 _comboTaille.ApplyTemplate();
@@ -10570,12 +10439,12 @@ public class RichTextBoxCustom : Control
         CreerPopupsBarre();
 
         // Placement initial : les parties sont déjà enfants du
-        // panneau (template frais), dans l'ordre déclaré ; on
-        // pose l'alignement et la visibilité comme l'ancienne
+        // panneau (template frais), dans l'ordre déclaré ; on pose
+        // l'alignement et la visibilité comme l'ancienne
         // construction, puis le débordement remesurera au Loaded.
-        // Bascule Source/Aperçu (v58) : hors mode Markdown, elle
-        // reste cachée et hors des panneaux (RefreshDebordement
-        // la ré-épingle dès que le mode Markdown est actif).
+        // Bascule Source/Aperçu : hors mode Markdown, elle reste
+        // cachée et hors des panneaux (RefreshDebordement la
+        // ré-épingle dès que le mode Markdown est actif).
         foreach (FrameworkElement item in _barreItems)
         {
             item.HorizontalAlignment = HorizontalAlignment.Left;
@@ -10637,10 +10506,9 @@ public class RichTextBoxCustom : Control
     // CreerPopupsBarre) : leurs handlers restent branchés.
     private void DesabonnerBarreOutils()
     {
-        // Listes déroulantes de l'ancien template (audit
-        // 2026-12-05, équipe 3) : leurs ScrollViewer ne doivent
-        // pas garder le handler molette ni bloquer le
-        // ré-attachement des nouvelles combos.
+        // Listes déroulantes de l'ancien template : leurs
+        // ScrollViewer ne doivent pas garder le handler molette ni
+        // bloquer le ré-attachement des nouvelles combos.
         foreach (ScrollViewer scroll in _moletteListesAttachee)
             scroll.PreviewMouseWheel -= ListeDeroulante_PreviewMouseWheel;
         _moletteListesAttachee.Clear();
@@ -10775,7 +10643,7 @@ public class RichTextBoxCustom : Control
     {
         if (!_popupsBarreCreees)
         {
-            // Popup de recherche (v53, P9).
+            // Popup de recherche.
             CreerPopupRecherche();
 
             // Popups de couleur (ColorPickerCustom de la librairie, règle 8 de Samuel).
@@ -10800,14 +10668,13 @@ public class RichTextBoxCustom : Control
     // ToggleButton.OnClick lève Checked/Unchecked (OnToggle)
     // AVANT Click (sources WPF, ToggleButton.cs) — le Click
     // décrémente donc le compteur différé de SON bouton :
-    // l'action de ce Click est déjà appliquée en synchrone
-    // par son handler Btn*_Click. L'ancien marqueur unique
-    // _basculeClicRecu était écrasé par le second bouton
-    // cliqué dans la même frame Render : le différé du
-    // premier bouton réappliquait sa bascule et annulait
-    // son clic (audit UIA 2026-12-05, équipe D). Le
-    // décrément par bouton garde la parité exacte dans
-    // tous les entrelacements clic/UIA.
+    // l'action de ce Click est déjà appliquée en synchrone par
+    // son handler Btn*_Click. L'ancien marqueur unique
+    // _basculeClicRecu était écrasé par le second bouton cliqué
+    // dans la même frame Render : le différé du premier bouton
+    // réappliquait sa bascule et annulait son clic. Le décrément
+    // par bouton garde la parité exacte dans tous les
+    // entrelacements clic/UIA.
 
     private void BrancherBasculeUIA(Controls.Primitives.ToggleButton? bouton)
     {
@@ -10911,14 +10778,13 @@ public class RichTextBoxCustom : Control
 
     private void BtnBarre_Click(object sender, RoutedEventArgs e) => BasculerBarre();
 
-    // Boutons couleur uniques (2026-12-04, demandes de Samuel) :
-    // un seul bouton par couleur, deux zones — la principale
-    // applique la couleur courante d'un clic (surligneur en
-    // bascule, comme gras/italique : réappliquer la même couleur
-    // la retire), la zone chevron (15 derniers pixels) ouvre la
-    // palette. La zone est tranchée à la position du
-    // relâchement et consommée au Click ; au clavier, pas de
-    // souris donc zone principale.
+    // Boutons couleur uniques : un seul bouton par couleur, deux
+    // zones — la principale applique la couleur courante d'un
+    // clic (surligneur en bascule, comme gras/italique :
+    // réappliquer la même couleur la retire), la zone chevron
+    // (15 derniers pixels) ouvre la palette. La zone est
+    // tranchée à la position du relâchement et consommée au
+    // Click ; au clavier, pas de souris donc zone principale.
     private static bool ZoneChevron(Point position, double largeur)
         => position.X >= largeur - 13;
 
@@ -10956,10 +10822,9 @@ public class RichTextBoxCustom : Control
     {
         if (ConsommerZoneChevron())
         {
-            // Zone chevron (audit 2026-12-05, équipe 3) : le
-            // ToggleButton a déjà basculé son état coché avant
-            // Click, mais ouvrir la palette ne bascule pas le
-            // surligneur — reposer l'état depuis la sélection.
+            // Zone chevron : le ToggleButton a déjà basculé son état
+            // coché avant Click, mais ouvrir la palette ne bascule pas
+            // le surligneur — reposer l'état depuis la sélection.
             RestaurerCocheSurligneur();
             BasculerPopupSurligneur();
         }
@@ -11013,13 +10878,12 @@ public class RichTextBoxCustom : Control
         RefreshBarreOutils();
     }
 
-    // Un Click réel d'alignement purge l'alignement
-    // différé en attente (re-vérification 2026-12-06, P4) :
-    // sans purge, une bascule UIA AlignCenter planifiée
-    // (Render) écrasait un Click AlignLeft synchrone
-    // survenu entre les deux hops Render — l'action la
-    // plus récente perdait. Le compte _basculesEnAttente
-    // ne protégeait que le même bouton.
+    // Un Click réel d'alignement purge l'alignement différé en
+    // attente : sans purge, une bascule UIA AlignCenter
+    // planifiée (Render) écrasait un Click AlignLeft synchrone
+    // survenu entre les deux hops Render — l'action la plus
+    // récente perdait. Le compte _basculesEnAttente ne
+    // protégeait que le même bouton.
     private void BtnAlignGauche_Click(object sender, RoutedEventArgs e)
     {
         _alignementEnAttente = null;
@@ -11070,9 +10934,8 @@ public class RichTextBoxCustom : Control
 
     private void BtnRecherche_Click(object sender, RoutedEventArgs e) => BasculerPopupRecherche();
 
-    // Bascule Markdown (v53, P8) : le clic inverse
-    // MarkdownPreview ; l'état coché suit la propriété
-    // (RefreshBarreOutils).
+    // Bascule Markdown : le clic inverse MarkdownPreview ;
+    // l'état coché suit la propriété (RefreshBarreOutils).
     private void BtnBasculeApercu_Click(object sender, RoutedEventArgs e)
     {
         MarkdownPreview = !MarkdownPreview;
@@ -11136,19 +10999,19 @@ public class RichTextBoxCustom : Control
         {
             PlacementTarget = cible,
             Placement = PlacementMode.Bottom,
-            // StaysOpen = true (v53, P10) : à false, la Popup capte
-            // la souris et avale les clics sur la Popup du
-            // ColorPicker (ses pastilles sont dans leur propre
-            // Popup) — on ne pouvait jamais choisir de couleur, le
-            // surligneur (et la couleur de texte) semblaient ne pas
-            // marcher. Fermeture : bouton de la barre (bascule),
-            // clic dans l'éditeur, ou ouverture de l'autre popup.
+            // StaysOpen = true : à false, la Popup capte la souris et
+            // avale les clics sur la Popup du ColorPicker (ses pastilles
+            // sont dans leur propre Popup) — on ne pouvait jamais
+            // choisir de couleur, le surligneur (et la couleur de texte)
+            // semblaient ne pas marcher. Fermeture : bouton de la barre
+            // (bascule), clic dans l'éditeur, ou ouverture de l'autre
+            // popup.
             StaysOpen = true,
             AllowsTransparency = true,
             Child = cadre
         };
-        // Fermeture finale (v58) : focus rendu à l'éditeur et
-        // sélection réduite pour voir la couleur appliquée (voir
+        // Fermeture finale : focus rendu à l'éditeur et sélection
+        // réduite pour voir la couleur appliquée (voir
         // PopupCouleur_Closed). La cible d'ancrage est reposée à
         // chaque ouverture (CiblePopup) : ancrer sur un bouton
         // relégué au menu hamburger fermé perdait la popup.
@@ -11158,32 +11021,32 @@ public class RichTextBoxCustom : Control
         return popup;
     }
 
-    // Cible d'ancrage d'une popup de la barre (v58) : le bouton
+    // Cible d'ancrage d'une popup de la barre : le bouton
     // lui-même s'il est dans la barre visible, sinon le bouton
-    // hamburger. Cause racine v57 (surligneur, couleur de texte et
-    // recherche « ne font rien ») : à 400 px de large, les boutons
-    // couleur/surligneur/recherche débordent dans le menu hamburger ;
-    // les handlers refermaient le hamburger puis ouvraient leur
-    // popup ancrée sur le bouton, devenu invisible dans une popup
-    // fermée (sans source de présentation) — la popup s'ouvrait
-    // hors de portée (coin de l'écran) ou pas du tout. Ancrée sur
-    // le hamburger (toujours dans l'arbre principal quand un
-    // débordement existe), la popup s'ouvre sous la barre, visible.
-    // Ancrage partagé (v59, Lot 2A) : PopupAnchorHelper
-    // (Common.cs) généralise l'ancienne CiblePopup — bouton
-    // préféré seulement s'il vit encore dans le panneau de la
-    // barre, sinon le hamburger, sinon le cadre, sinon ce
-    // contrôle. Même décision, un seul endroit.
+    // hamburger. Cause racine v57 (surligneur, couleur de texte
+    // et recherche « ne font rien ») : à 400 px de large, les
+    // boutons couleur/surligneur/recherche débordent dans le
+    // menu hamburger ; les handlers refermaient le hamburger
+    // puis ouvraient leur popup ancrée sur le bouton, devenu
+    // invisible dans une popup fermée (sans source de
+    // présentation) — la popup s'ouvrait hors de portée (coin de
+    // l'écran) ou pas du tout. Ancrée sur le hamburger (toujours
+    // dans l'arbre principal quand un débordement existe), la
+    // popup s'ouvre sous la barre, visible. Ancrage partagé :
+    // PopupAnchorHelper (Common.cs) généralise l'ancienne
+    // CiblePopup — bouton préféré seulement s'il vit encore dans
+    // le panneau de la barre, sinon le hamburger, sinon le
+    // cadre, sinon ce contrôle. Même décision, un seul endroit.
     private FrameworkElement CiblePopup(FrameworkElement? bouton)
     {
         return PopupAnchorHelper.ChoisirCible(
             bouton, _toolbarPanel, _hamburgerBtn, _toolbarBorder) ?? this;
     }
 
-    // Capture la sélection à colorier (v58) : appelée à l'ouverture
+    // Capture la sélection à colorier : appelée à l'ouverture
     // d'une popup de couleur quand aucune plage n'est active. En
-    // bascule d'une popup de couleur à l'autre, la plage capturée
-    // est gardée (le texte choisi reste le même).
+    // bascule d'une popup de couleur à l'autre, la plage
+    // capturée est gardée (le texte choisi reste le même).
     private void CapturerPlageCouleur()
     {
         if (_innerBox == null) return;
@@ -11198,28 +11061,27 @@ public class RichTextBoxCustom : Control
         _plageCouleurDoc = _innerBox.Document;
     }
 
-    // Fermeture d'une popup de couleur (v58) : si c'est la
-    // fermeture finale (pas une bascule vers l'autre popup, et
-    // l'autre popup est fermée), le focus revient à l'éditeur et
-    // la sélection est réduite à son extrémité pour voir la
-    // couleur appliquée sans le bleu de sélection (intention v53
-    // P10, déplacée de chaque application vers la fermeture :
-    // pendant le choix, la plage reste sélectionnée et chaque
-    // curseur/pastille recolore le même texte).
-    // Fermeture des popups de couleur au clic extérieur
-    // (2026-12-04, demande de Samuel) : les popups restent
+    // Fermeture d'une popup de couleur : si c'est la fermeture
+    // finale (pas une bascule vers l'autre popup, et l'autre
+    // popup est fermée), le focus revient à l'éditeur et la
+    // sélection est réduite à son extrémité pour voir la couleur
+    // appliquée sans le bleu de sélection (intention v53 P10,
+    // déplacée de chaque application vers la fermeture : pendant
+    // le choix, la plage reste sélectionnée et chaque
+    // curseur/pastille recolore le même texte). Fermeture des
+    // popups de couleur au clic extérieur : les popups restent
     // StaysOpen=true (v53, P10 : à false, la popup parente
     // avalait les clics sur les pastilles du ColorPicker), donc
     // la fermeture extérieure est manuelle — surveillance des
     // PreviewMouseDown de la fenêtre pendant qu'une popup de
     // couleur est ouverte, test par bornes écran (popup, palette
     // interne du picker, boutons couleur exclus pour laisser la
-    // bascule au Click). Échap ferme aussi.
-    // Échap dans le contenu d'une popup de couleur (audit
-    // 2026-12-05, équipe 3) : le suivi fenêtre ne reçoit pas les
-    // touches de la fenêtre de la popup. Premier Échap : annule
-    // la palette interne du picker si elle est ouverte (comme
-    // son propre Échap) ; second Échap : ferme la popup externe.
+    // bascule au Click). Échap ferme aussi. Échap dans le
+    // contenu d'une popup de couleur : le suivi fenêtre ne
+    // reçoit pas les touches de la fenêtre de la popup. Premier
+    // Échap : annule la palette interne du picker si elle est
+    // ouverte (comme son propre Échap) ; second Échap : ferme la
+    // popup externe.
     private void PopupCouleurContenu_PreviewKeyDown(object sender, KeyEventArgs e)
     {
         if (e.Key != Key.Escape) return;
@@ -11235,19 +11097,18 @@ public class RichTextBoxCustom : Control
         e.Handled = true;
     }
 
-    // Fenêtre désactivée (audit 2026-12-05, équipe 3) : les
-    // popups de couleur StaysOpen=true ne se ferment pas toutes
-    // seules quand l'utilisateur change d'application.
-    // Transfert d'activation interne (TXT-27) : l'ouverture
-    // d'une liste déroulante native (combo police/taille,
-    // palette du picker) active sa propre fenêtre Popup et
-    // désactive la fenêtre hôte le temps du choix — fermer
-    // le débordement à ce moment arrachait le menu pendant
-    // le choix de police. La fermeture est donc différée
-    // d'un cycle et sautée si la fenêtre est redevenue
-    // active ou si une liste interne est ouverte ; un vrai
-    // changement d'application (aucune liste interne, fenêtre
-    // toujours inactive au cycle suivant) ferme comme avant.
+    // Fenêtre désactivée : les popups de couleur StaysOpen=true
+    // ne se ferment pas toutes seules quand l'utilisateur change
+    // d'application. Transfert d'activation interne (TXT-27) :
+    // l'ouverture d'une liste déroulante native (combo
+    // police/taille, palette du picker) active sa propre fenêtre
+    // Popup et désactive la fenêtre hôte le temps du choix —
+    // fermer le débordement à ce moment arrachait le menu
+    // pendant le choix de police. La fermeture est donc différée
+    // d'un cycle et sautée si la fenêtre est redevenue active ou
+    // si une liste interne est ouverte ; un vrai changement
+    // d'application (aucune liste interne, fenêtre toujours
+    // inactive au cycle suivant) ferme comme avant.
     private void Fenetre_DeactivatedPopups(object? sender, EventArgs e)
         => PlanifierFermetureSiInactive();
 
@@ -11386,11 +11247,11 @@ public class RichTextBoxCustom : Control
         return null;
     }
 
-    // Point écran dans un élément (audit 2026-12-05, équipe 3) :
-    // conversion en DIP par PointFromScreen — l'ancien calcul
-    // mélangeait coin écran en pixels physiques et taille en
-    // DIP, faux dès que le DPI diffère de 96. Garde VIE-02 :
-    // jamais de conversion sur un visuel déconnecté.
+    // Point écran dans un élément : conversion en DIP par
+    // PointFromScreen — l'ancien calcul mélangeait coin écran en
+    // pixels physiques et taille en DIP, faux dès que le DPI
+    // diffère de 96. Garde VIE-02 : jamais de conversion sur un
+    // visuel déconnecté.
     private static bool PointDansElement(FrameworkElement? element, Point pointEcran)
     {
         if (element == null || !element.IsVisible) return false;
@@ -11443,13 +11304,13 @@ public class RichTextBoxCustom : Control
         _plageCouleurDoc = null;
         _couleurAppliqueeSession = false;
         FermerGroupeCouleur();
-        // États de la barre à jour même sans application (audit
-        // 2026-12-05, équipe 3) : fermeture par chevron/Échap.
+        // États de la barre à jour même sans application : fermeture
+        // par chevron/Échap.
         RefreshBarreOutils();
         if (_innerBox == null || MarkdownPreview) return;
-        // Focus seulement s'il est orphelin (audit 2026-12-05,
-        // équipe 3) : fermer la popup ne doit pas voler le focus
-        // à un autre contrôle qui l'a pris entre-temps.
+        // Focus seulement s'il est orphelin : fermer la popup ne
+        // doit pas voler le focus à un autre contrôle qui l'a pris
+        // entre-temps.
         IInputElement? focusActuel = Keyboard.FocusedElement;
         if (focusActuel == null || FocusDansPopupCouleur(focusActuel))
             _innerBox.Focus();
@@ -11459,8 +11320,8 @@ public class RichTextBoxCustom : Control
     }
 
     // Ouvre la palette du picker dès l'ouverture de la popup de
-    // couleur (v58) : avant, il fallait cliquer le A, puis le champ
-    // du ColorPicker, puis une pastille — le premier clic semblait
+    // couleur : avant, il fallait cliquer le A, puis le champ du
+    // ColorPicker, puis une pastille — le premier clic semblait
     // ne rien faire. Le dropdown du picker s'ouvre en différé
     // (la popup parente doit exister à l'écran d'abord).
     private void OuvrirPalettePicker(ColorPickerCustom? picker, Controls.Primitives.Popup popup)
@@ -11482,7 +11343,7 @@ public class RichTextBoxCustom : Control
         if (_popupCouleurTexte == null) return;
         bool ouverture = !_popupCouleurTexte.IsOpen;
         // Le menu hamburger (StaysOpen=false) capte la souris : on
-        // le referme avant d'ouvrir la popup de couleur (v53, P10).
+        // le referme avant d'ouvrir la popup de couleur.
         FermerPopupDebordement();
         _changementPopupCouleur = true;
         try
@@ -11525,7 +11386,7 @@ public class RichTextBoxCustom : Control
         if (_popupSurligneur == null) return;
         bool ouverture = !_popupSurligneur.IsOpen;
         // Le menu hamburger (StaysOpen=false) capte la souris : on
-        // le referme avant d'ouvrir la popup de couleur (v53, P10).
+        // le referme avant d'ouvrir la popup de couleur.
         FermerPopupDebordement();
         _changementPopupCouleur = true;
         try
@@ -11557,10 +11418,10 @@ public class RichTextBoxCustom : Control
         if (ouverture) OuvrirPalettePicker(_pickerSurligneur, _popupSurligneur);
     }
 
-    // Icônes de la barre : déclarées en XAML dans le template
-    // (lot 5F) — formes géométriques et lettres, Fill / Stroke
-    // liés au Foreground du bouton englobant (AncestorType
-    // ButtonBase), barres de couleur PART_BarreCouleurTexte /
+    // Icônes de la barre : déclarées en XAML dans le template —
+    // formes géométriques et lettres, Fill / Stroke liés au
+    // Foreground du bouton englobant (AncestorType ButtonBase),
+    // barres de couleur PART_BarreCouleurTexte /
     // PART_BarreSurligneur repeintes par RefreshBarreOutils et
     // AppliquerCouleurTexte / AppliquerSurligneur.
 
@@ -11569,9 +11430,9 @@ public class RichTextBoxCustom : Control
     private void AppliquerProprieteCaractere(
         DependencyProperty propriete, object valeur, bool refocaliser = true)
     {
-        // Lecture seule (audit 2026-12-05, équipe 3) : garde
-        // silencieuse — les boutons sont désactivés, mais les
-        // chemins UIA/programmatiques ne doivent pas contourner.
+        // Lecture seule : garde silencieuse — les boutons sont
+        // désactivés, mais les chemins UIA/programmatiques ne
+        // doivent pas contourner.
         if (_innerBox == null || IsReadOnly) return;
         _innerBox.Selection.ApplyPropertyValue(propriete, valeur);
         if (refocaliser) _innerBox.Focus();
@@ -11632,14 +11493,13 @@ public class RichTextBoxCustom : Control
             AppliquerProprieteCaractere(Inline.TextDecorationsProperty, nouvelleVide);
             return;
         }
-        // Sélection mixte (audit 2026-12-05, équipe 3) : bascule
-        // par segments uniformes — chaque segment garde ses
-        // autres décorations ; si tous portent déjà la décoration
-        // visée, elle est retirée partout, sinon elle est ajoutée
-        // aux segments qui ne l'ont pas. L'ancien code repartait
-        // d'une collection neuve sur sélection mixte et perdait
-        // les autres décorations. Seuls les segments texte
-        // comptent (les bords ne portent pas de décoration).
+        // Sélection mixte : bascule par segments uniformes — chaque
+        // segment garde ses autres décorations ; si tous portent
+        // déjà la décoration visée, elle est retirée partout, sinon
+        // elle est ajoutée aux segments qui ne l'ont pas. L'ancien
+        // code repartait d'une collection neuve sur sélection mixte
+        // et perdait les autres décorations. Seuls les segments
+        // texte comptent (les bords ne portent pas de décoration).
         var segments = new List<(TextRange Plage, TextDecorationCollection Decorations)>();
         TextPointer pointeur = sel.Start;
         const int PlafondPas = 100_000;
@@ -11698,7 +11558,7 @@ public class RichTextBoxCustom : Control
         RefreshBarreOutils();
     }
 
-    // Application d'une couleur pendant le choix (v58) : la plage
+    // Application d'une couleur pendant le choix : la plage
     // capturée à l'ouverture est recoloriée à chaque curseur et
     // chaque pastille, sans prendre le focus (le focus reste au
     // picker : curseurs et champ Hex gardent la main) et sans
@@ -11721,9 +11581,9 @@ public class RichTextBoxCustom : Control
         TextRange plage = plageCapturee
             ? new TextRange(_plageCouleurDebut, _plageCouleurFin)
             : _innerBox.Selection;
-        // Garde même-valeur (audit 2026-12-05, équipe 3) : la
-        // plage porte déjà uniformément cette couleur — appliquer
-        // quand même créait une unité Undo par tick de curseur.
+        // Garde même-valeur : la plage porte déjà uniformément cette
+        // couleur — appliquer quand même créait une unité Undo par
+        // tick de curseur.
         if (plage.GetPropertyValue(propriete) is SolidColorBrush actuel
             && actuel.Color == couleur)
         {
@@ -11765,28 +11625,27 @@ public class RichTextBoxCustom : Control
         RefreshBarreOutils();
     }
 
-    // Session de choix de couleur (audit 2026-12-05, équipe 3) :
-    // une seule unité d'annulation pour toute la session
-    // (curseurs, pastilles répétées) au lieu d'une unité Undo
-    // par tick. Ouverte à l'ouverture d'une popup de couleur,
-    // fermée à la fermeture finale (PopupCouleur_Closed) ;
-    // l'annulation Échap restaure la couleur d'ouverture.
-    // Mécanisme revu (gel L5F-04 round 3, 2026-12-05) :
-    // l'ancien code tenait BeginChange ouvert pendant toute
-    // la session — or TextContainer.BeginChange appelle
-    // Dispatcher.DisableProcessing() et le tient jusqu'à
-    // EndChange (sources WPF, TextContainer.cs :3303/360) :
-    // le Dispatcher restait suspendu popup ouverte et chaque
-    // message pompé (popup, pompes du harnais) levait
-    // « Dispatcher processing has been suspended » en
-    // boucle. Désormais aucun bloc n'est tenu ouvert :
-    // chaque tick applique dans un bloc court compté
+    // Session de choix de couleur : une seule unité d'annulation
+    // pour toute la session (curseurs, pastilles répétées) au
+    // lieu d'une unité Undo par tick. Ouverte à l'ouverture
+    // d'une popup de couleur, fermée à la fermeture finale
+    // (PopupCouleur_Closed) ; l'annulation Échap restaure la
+    // couleur d'ouverture. Mécanisme revu (gel L5F-04 round 3,
+    // 2026-12-05) : l'ancien code tenait BeginChange ouvert
+    // pendant toute la session — or TextContainer.BeginChange
+    // appelle Dispatcher.DisableProcessing() et le tient jusqu'à
+    // EndChange (sources WPF, TextContainer.cs :3303/360) : le
+    // Dispatcher restait suspendu popup ouverte et chaque
+    // message pompé (popup, pompes du harnais) levait «
+    // Dispatcher processing has been suspended » en boucle.
+    // Désormais aucun bloc n'est tenu ouvert : chaque tick
+    // applique dans un bloc court compté
     // (AppliquerCouleurPlage), et la fermeture effondre les
-    // ticks — annulation des unités de session, puis une
-    // seule application finale (avant-plan et/ou fond dans
-    // le même bloc court) : Ctrl+Z ramène à l'état
-    // d'ouverture exact, Ctrl+Y à la couleur finale, comme
-    // avec l'ancien bloc unique.
+    // ticks — annulation des unités de session, puis une seule
+    // application finale (avant-plan et/ou fond dans le même
+    // bloc court) : Ctrl+Z ramène à l'état d'ouverture exact,
+    // Ctrl+Y à la couleur finale, comme avec l'ancien bloc
+    // unique.
     private void OuvrirGroupeCouleur()
     {
         if (_groupeCouleurOuvert || _innerBox == null) return;
@@ -11962,11 +11821,10 @@ public class RichTextBoxCustom : Control
     private void ComboTaille_LostFocus(object sender, RoutedEventArgs e)
     {
         // Taille tapée à la main (la combo est éditable) : on
-        // l'applique à la perte de focus. Bornée 6 à 200.
-        // Culture courante d'abord, invariante en repli (audit
-        // 2026-12-05, équipe 3) ; pas de refocalisation de
-        // l'éditeur sur ce chemin (le focus part ailleurs) et
-        // garde même-valeur.
+        // l'applique à la perte de focus. Bornée 6 à 200. Culture
+        // courante d'abord, invariante en repli ; pas de
+        // refocalisation de l'éditeur sur ce chemin (le focus part
+        // ailleurs) et garde même-valeur.
         if (_majBarre || _comboTaille == null || _innerBox == null) return;
         string saisie = _comboTaille.Text ?? string.Empty;
         if (!double.TryParse(saisie, NumberStyles.Float,
@@ -11985,13 +11843,14 @@ public class RichTextBoxCustom : Control
 
     #region États actifs de la barre
 
-    // Styles partagés de la barre (v58) : couleurs des boutons et
-    // des combos (DP ToolbarButtonForeground), style des listes
-    // déroulantes. Ne dépendent que des DPs Toolbar* : appliqués à
-    // le branchement de la barre et au changement d'un DP Toolbar*,
-    // plus à chaque frappe (avant, chaque touche refaisait des
-    // ClearValue et des retraits de ressources sur tous les
-    // boutons — invalidations en cascade, lag à la frappe).
+    // Styles partagés de la barre : couleurs des boutons et des
+    // combos (DP ToolbarButtonForeground), style des listes
+    // déroulantes. Ne dépendent que des DPs Toolbar* : appliqués
+    // à le branchement de la barre et au changement d'un DP
+    // Toolbar*, plus à chaque frappe (avant, chaque touche
+    // refaisait des ClearValue et des retraits de ressources sur
+    // tous les boutons — invalidations en cascade, lag à la
+    // frappe).
     private void AppliquerStylesBarre()
     {
         if (!_barreBranchee) return;
@@ -12013,38 +11872,38 @@ public class RichTextBoxCustom : Control
         AppliquerStyleListesDeroulantes();
     }
 
-    // Pose un état coché seulement s'il change (v58) : poser la
-    // même valeur à chaque frappe invalide le bouton pour rien.
+    // Pose un état coché seulement s'il change : poser la même
+    // valeur à chaque frappe invalide le bouton pour rien.
     private static void PoserCoche(Controls.Primitives.ToggleButton? bouton, bool valeur)
     {
         if (bouton != null && bouton.IsChecked != valeur) bouton.IsChecked = valeur;
     }
 
-    // Met à jour les états actifs de la barre (gras, alignement...)
-    // depuis la sélection courante. Appelé quand le texte change et
-    // quand la sélection change (donc à chaque frappe) : chaque pose
-    // est gardée par un test d'égalité (v58) pour ne pas invalider
-    // boutons et combos quand rien n'a changé. La garde _majBarre
-    // empêche les handlers des combos de se redéclencher pendant la
-    // mise à jour. Les styles (couleurs partagées) vivent dans
-    // AppliquerStylesBarre ; l'activation selon le mode d'affichage
-    // dans RefreshEtatModeAffichage.
+    // Met à jour les états actifs de la barre (gras,
+    // alignement...) depuis la sélection courante. Appelé quand
+    // le texte change et quand la sélection change (donc à
+    // chaque frappe) : chaque pose est gardée par un test
+    // d'égalité pour ne pas invalider boutons et combos quand
+    // rien n'a changé. La garde _majBarre empêche les handlers
+    // des combos de se redéclencher pendant la mise à jour. Les
+    // styles (couleurs partagées) vivent dans
+    // AppliquerStylesBarre ; l'activation selon le mode
+    // d'affichage dans RefreshEtatModeAffichage.
     // Rafraîchissement de la barre coalescé (optimisation
     // 2026-12-04, TXT-08/10) : RefreshBarreOutils est appelée à
     // chaque frappe (TextChanged + SelectionChanged, soit ~2×
     // par caractère) et relit ~9 propriétés de sélection. On la
     // planifie une seule fois par cycle de Dispatcher, à
-    // priorité Render : une rafale de frappes sans pompe ne
-    // paie qu'un seul rafraîchissement, et l'état affiché reste
-    // juste avant le prochain rendu (les lectures après
-    // PomperAsync, priorité Background, voient l'état à jour).
+    // priorité Render : une rafale de frappes sans pompe ne paie
+    // qu'un seul rafraîchissement, et l'état affiché reste juste
+    // avant le prochain rendu (les lectures après PomperAsync,
+    // priorité Background, voient l'état à jour).
     private bool _barreRafraichissementPlanifie;
     // Rafraîchissement de langue coalescé (mandat lents
     // 2026-12-05, TXT-09) : même patron Render que la barre.
     private bool _langueUiPlanifiee;
     // États de barre périmés pendant qu'elle était masquée
-    // (ShowToolbar=false) : recalculés à sa réapparition
-    // (2026-12-04, round 3).
+    // (ShowToolbar=false) : recalculés à sa réapparition.
     private bool _barreSale;
 
     private void ToolbarBorder_IsVisibleChanged(object sender, DependencyPropertyChangedEventArgs e)
@@ -12072,9 +11931,9 @@ public class RichTextBoxCustom : Control
     {
         if (!_barreBranchee || _innerBox == null) return;
         // Barre masquée (ShowToolbar=false) : les états sont
-        // recalculés à sa réapparition (IsVisibleChanged) ;
-        // les recalculer à chaque frappe d'un champ sans
-        // barre visible est du travail perdu (2026-12-04).
+        // recalculés à sa réapparition (IsVisibleChanged) ; les
+        // recalculer à chaque frappe d'un champ sans barre visible
+        // est du travail perdu.
         if (_toolbarBorder != null && _toolbarBorder.Visibility != Visibility.Visible)
         {
             _barreSale = true;
@@ -12157,14 +12016,14 @@ public class RichTextBoxCustom : Control
                     _barreSurligneur.Fill = PinceauHelper.Gele(couleur);
             }
 
-            // Bascule Markdown (v53, P8) : l'état coché suit la propriété.
+            // Bascule Markdown : l'état coché suit la propriété.
             PoserCoche(_btnBasculeApercu, MarkdownPreview);
         }
         finally
         {
             _majBarre = false;
         }
-        _barreSale = false; // états recalculés : plus rien de périmé (audit 2026-12-05, équipe 3)
+        _barreSale = false; // états recalculés : plus rien de périmé
     }
 
     private static bool DecorationPresente(TextSelection sel, TextDecorationLocation emplacement)
@@ -12225,7 +12084,7 @@ public class RichTextBoxCustom : Control
 
     #region Barre d'outils (langue embarquée v55, bascule, recherche, statut, molette)
 
-    // --- Langue de l'interface du contrôle (v55, résolveur v56) ---
+    // --- Langue de l'interface du contrôle ---
     // Textes embarqués (FR/EN/DE/ES) : le contrôle se suffit à
     // lui-même, sans le gestionnaire de langue (fonctionnalité
     // de la vitrine, déménagée en v55). La résolution — langue
@@ -12248,9 +12107,9 @@ public class RichTextBoxCustom : Control
     // repli anglais du site d'appel si la clé est absente.
     private string TexteLangue(string cle, string repliAnglais)
     {
-        // Table partagée (v59, Lot 2A) : StringTable (Common.cs)
-        // porte les textes FR/EN/DE/ES des trois contrôles à
-        // textes embarqués ; résolution et replis inchangés.
+        // Table partagée : StringTable (Common.cs) porte les textes
+        // FR/EN/DE/ES des trois contrôles à textes embarqués ;
+        // résolution et replis inchangés.
         return StringTable.Get(cle, repliAnglais, UiLanguage, Language.IetfLanguageTag);
     }
 
@@ -12282,13 +12141,11 @@ public class RichTextBoxCustom : Control
     // null), il repose tout au Render.
     private void PlanifierRefreshLangueUi()
     {
-        // Caches de la barre de statut invalidés tout de
-        // suite (re-vérification 2026-12-06, P2) : poser
-        // UiLanguage puis Text dans la même pile écrivait
-        // les compteurs dans l'ancien format jusqu'au
-        // Render. Nuller deux champs est gratuit ; le
-        // prochain RefreshStatusBar reconstruit dans la
-        // nouvelle langue.
+        // Caches de la barre de statut invalidés tout de suite :
+        // poser UiLanguage puis Text dans la même pile écrivait les
+        // compteurs dans l'ancien format jusqu'au Render. Nuller
+        // deux champs est gratuit ; le prochain RefreshStatusBar
+        // reconstruit dans la nouvelle langue.
         _formatStatutCache = null;
         _texteTronqueCache = null;
         // Noms UIA / infobulles / statut synchrones (voir
@@ -12311,7 +12168,7 @@ public class RichTextBoxCustom : Control
         // Les libellés de barre changent de langue : largeurs
         // naturelles à remesurer (gel L5F-04 round 2).
         _largeursBarreCache.Clear();
-        _formatStatutCache = null; // la langue a pu changer (v58)
+        _formatStatutCache = null; // la langue a pu changer
         _texteTronqueCache = null;
         RefreshTextesBarreOutils();
         RefreshStatusBar();
@@ -12324,9 +12181,8 @@ public class RichTextBoxCustom : Control
     // barre et à chaque changement de langue (RefreshLangueUi).
     private void RefreshTextesBarreOutils()
     {
-        // Nom UIA = même libellé localisé que l'infobulle
-        // (audit UIA 2026-12-05, équipe D) : sans Name, le
-        // peer du bouton annonce son glyphe (« B », « I »…)
+        // Nom UIA = même libellé localisé que l'infobulle : sans
+        // Name, le peer du bouton annonce son glyphe (« B », « I »…)
         // comme nom ; l'infobulle ne voyage qu'en HelpText.
         static void Nommer(FrameworkElement? element, string texte)
         {
@@ -12363,11 +12219,11 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>
-    /// En aperçu Markdown (v53, P8), les boutons de mise en forme
+    /// En aperçu Markdown, les boutons de mise en forme
     /// sont désactivés — sauf la bascule Source ⇄ Aperçu, qui doit
     /// rester cliquable pour revenir à l'édition (l'ancien trigger
     /// désactivait toute la barre, bascule comprise), et le bouton
-    /// de recherche (v58 : la recherche agit sur le texte rendu).
+    /// de recherche.
     /// La bascule n'est visible qu'en mode Markdown (v58, demande
     /// Samuel) : cachée tant que l'aperçu n'a jamais été activé,
     /// visible et épinglée ensuite (vue Source comprise, pour
@@ -12386,9 +12242,8 @@ public class RichTextBoxCustom : Control
         }
         foreach (FrameworkElement item in _barreItems)
         {
-            // Lecture seule (audit 2026-12-05, équipe 3) : la mise
-            // en forme est désactivée comme en aperçu ; recherche
-            // et bascule restent actives.
+            // Lecture seule : la mise en forme est désactivée comme en
+            // aperçu ; recherche et bascule restent actives.
             bool actif = item == _btnBasculeApercu
                 || item == _btnRecherche
                 || (!MarkdownPreview && !IsReadOnly);
@@ -12401,21 +12256,20 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>
-    /// Barre de statut (v53, P12) : visibilité (ShowStatusBar) et
+    /// Barre de statut : visibilité (ShowStatusBar) et
     /// texte des compteurs dans la langue effective (UiLanguage ou Language héritée).
     /// </summary>
     private void RefreshStatusBar()
     {
         // Visibilite : le trigger du template sur ShowStatusBar
         // (voir le template XAML) — elle ne depend que de
-        // ShowStatusBar, jamais de ShowToolbar ni de
-        // MarkdownPreview : barre d'outils et compteurs restent
-        // visibles ensemble, dans tous les modes (v54, lot J).
-        // Ici on ne pose que le texte.
+        // ShowStatusBar, jamais de ShowToolbar ni de MarkdownPreview
+        // : barre d'outils et compteurs restent visibles ensemble,
+        // dans tous les modes. Ici on ne pose que le texte.
         if (_statusText == null) return;
-        // Format mis en cache (v58) : RefreshStatusBar part à
-        // chaque frappe, la résolution de langue ne se refait
-        // qu'au changement de langue (RefreshLangueUi).
+        // Format mis en cache : RefreshStatusBar part à chaque
+        // frappe, la résolution de langue ne se refait qu'au
+        // changement de langue (RefreshLangueUi).
         string format = _formatStatutCache ??=
             TexteLangue("RichTextBox_StatusBar", "{0} words · {1} characters");
         string texteStatut;
@@ -12430,9 +12284,8 @@ public class RichTextBoxCustom : Control
             texteStatut = string.Format(CultureInfo.CurrentCulture,
                 "{0} words · {1} characters", WordCount, CharacterCount);
         }
-        // Aperçu tronqué par les plafonds du parseur
-        // (décision D8, 2026-12-05) : la mention suit les
-        // compteurs tant que le rendu est tronqué ; elle
+        // Aperçu tronqué par les plafonds du parseur : la mention
+        // suit les compteurs tant que le rendu est tronqué ; elle
         // disparaît dès que le rendu redevient complet.
         if (MarkdownPreview && _apercuTronque)
         {
@@ -12445,7 +12298,7 @@ public class RichTextBoxCustom : Control
 
     /// <summary>
     /// Repose la langue du correcteur sur la langue effective
-    /// (v55) et force le rechargement du dictionnaire.
+    /// et force le rechargement du dictionnaire.
     /// </summary>
     private void RefreshLangueCorrecteur()
     {
@@ -12465,7 +12318,7 @@ public class RichTextBoxCustom : Control
     /// Langue du correcteur : culture canonique de la langue
     /// effective pour les 4 langues du correcteur WPF (fr-FR /
     /// en-US / de-DE / es-ES). Hors des 4, une UiLanguage posée
-    /// gagne (v57, C12) : UiLanguage="it-IT" donne un correcteur
+    /// gagne : UiLanguage="it-IT" donne un correcteur
     /// italien même si la Language héritée est fr-FR — avant, la
     /// branche « hors des 4 » du résolveur retournait l'héritée
     /// en ignorant UiLanguage. Sans UiLanguage, l'héritée est
@@ -12494,12 +12347,12 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>
-    /// Molette sur l'éditeur ou l'aperçu (v53, C3) : elle fait
+    /// Molette sur l'éditeur ou l'aperçu : elle fait
     /// défiler le texte, pas la page derrière — le contrôle se
     /// suffit à lui-même, sans code dans la fenêtre hôte (A1). Quand
     /// l'éditeur est déjà en haut / en bas, la molette est relayée
     /// à la page (un seul défilement, jamais les deux — v54, lot J).
-    /// Même motif que ComboBoxCustom (v38).
+    /// Même motif que ComboBoxCustom.
     /// </summary>
     private void Editeur_PreviewMouseWheel(object sender, MouseWheelEventArgs e)
     {
@@ -12509,12 +12362,11 @@ public class RichTextBoxCustom : Control
         // interne ferait MouseWheelUp en bulle (Delta non < 0 =
         // haut) — un Delta 0 ne défile rien, ni ici ni à la page.
         if (e.Delta == 0) { e.Handled = true; return; }
-        // WheelScrollEnabled = false (nouveau v59) : notre
-        // interception tunnel ne fait rien — ni défilement
-        // maison, ni relais à la page. Le ScrollViewer interne
-        // défile en bulle comme un RichTextBox WPF plain ; un
-        // ancêtre ScrollViewerCustom relaie encore aux bouts
-        // par son propre arbitrage.
+        // WheelScrollEnabled = false : notre interception tunnel ne
+        // fait rien — ni défilement maison, ni relais à la page. Le
+        // ScrollViewer interne défile en bulle comme un RichTextBox
+        // WPF plain ; un ancêtre ScrollViewerCustom relaie encore
+        // aux bouts par son propre arbitrage.
         if (!WheelScrollEnabled) return;
         if (sender is not Controls.RichTextBox boite) return;
         ScrollViewer? scroll;
@@ -12531,25 +12383,23 @@ public class RichTextBoxCustom : Control
         // dans l'arbre) : on laisse la molette suivre son chemin
         // normal, aucun plantage.
         if (scroll == null) return;
-        // Déférence aux défilables imbriqués (re-vérification
-        // adverse 2026-12-06) : un ComboBox fermé + focusé
-        // (décision 17), une liste, un viewer ou un
-        // NumericUpDown hébergé dans un bloc (BlockUIContainer)
-        // consomme sa molette avant le texte — sans cette
-        // déférence, le tunnel de l'éditeur défilait le texte
-        // par-dessus (le natif, en bulle, donne la priorité au
-        // plus profond capable).
+        // Déférence aux défilables imbriqués : un ComboBox fermé +
+        // focusé, une liste, un viewer ou un NumericUpDown hébergé
+        // dans un bloc (BlockUIContainer) consomme sa molette avant
+        // le texte — sans cette déférence, le tunnel de l'éditeur
+        // défilait le texte par-dessus (le natif, en bulle, donne la
+        // priorité au plus profond capable).
         if (WheelScrollHelper.SourceDansDefilableInterne(
                 e.OriginalSource as DependencyObject, boite, scroll, e, out bool avale))
         {
             if (avale) e.Handled = true;
             return;
         }
-        // Molette sur le champ d'edition d'un bloc (v54) : le
-        // tunnel passe par previewBox avant d'atteindre le TextBox
-        // du bloc, donc c'est l'apercu qui defile (et e.Handled
-        // empeche le ScrollViewer interne du TextBox de defiler
-        // aussi). Aux bouts, on relaie a la page (voir ci-dessous).
+        // Molette sur le champ d'edition d'un bloc : le tunnel passe
+        // par previewBox avant d'atteindre le TextBox du bloc, donc
+        // c'est l'apercu qui defile (et e.Handled empeche le
+        // ScrollViewer interne du TextBox de defiler aussi). Aux
+        // bouts, on relaie a la page (voir ci-dessous).
         if (!DefilerMolette(scroll, e)) RelayerMoletteAuParent(e);
     }
 
@@ -12583,7 +12433,7 @@ public class RichTextBoxCustom : Control
     // chaque usage : si le template du RichTextBox interne a ete
     // reapplique (theme/style), l'ancien ScrollViewer n'est plus
     // dans l'arbre de boite — defiler dedans ne ferait rien en
-    // avalant la molette. On le re-cherche (v54, lot J).
+    // avalant la molette. On le re-cherche.
     private static ScrollViewer? ObtenirScrollViewerInterne(
         Controls.RichTextBox boite, ref ScrollViewer? cache)
     {
@@ -12646,11 +12496,11 @@ public class RichTextBoxCustom : Control
         return e.Handled;
     }
 
-    // Cherche le ScrollViewer interne dans l'arbre visuel (il n'a pas
-    // de nom : on descend depuis la racine). Même helper que dans
-    // ComboBoxCustom / ListBoxCustom. Gardes Visual / Visual3D : un
-    // FlowDocument (ni l'un ni l'autre) ferait planter
-    // VisualTreeHelper.GetChildrenCount (v53, C3).
+    // Cherche le ScrollViewer interne dans l'arbre visuel (il
+    // n'a pas de nom : on descend depuis la racine). Même helper
+    // que dans ComboBoxCustom / ListBoxCustom. Gardes Visual /
+    // Visual3D : un FlowDocument (ni l'un ni l'autre) ferait
+    // planter VisualTreeHelper.GetChildrenCount.
     private static ScrollViewer? TrouverScrollViewerInterne(DependencyObject? racine)
     {
         if (racine is not Visual && racine is not Media.Media3D.Visual3D) return null;
@@ -12709,10 +12559,9 @@ public class RichTextBoxCustom : Control
         // false (doctrine VAL-34, re-vérification adverse
         // 2026-12-06) : le natif ferait MouseWheelUp en bulle.
         if (e.Delta == 0) { e.Handled = true; return; }
-        // WheelScrollEnabled = false (nouveau v59) : le
-        // ScrollViewer de la liste défile en bulle comme un
-        // ComboBox WPF plain (il consomme aux bouts, la page
-        // derrière la Popup ne défile pas).
+        // WheelScrollEnabled = false : le ScrollViewer de la liste
+        // défile en bulle comme un ComboBox WPF plain (il consomme
+        // aux bouts, la page derrière la Popup ne défile pas).
         if (!WheelScrollEnabled) return;
         // Liste deroulante ouverte : pas de relais a la page (la
         // Popup est ouverte, la page derriere ne doit pas defiler).
@@ -12724,7 +12573,7 @@ public class RichTextBoxCustom : Control
     }
 
     /// <summary>
-    /// Style des listes déroulantes police/taille (v53, P32) : fond
+    /// Style des listes déroulantes police/taille : fond
     /// et texte via les pinceaux système de la liste (la Popup du
     /// template les lit en DynamicResource), bordure posée sur la
     /// combo (elle sert aussi au champ fermé — voir le doc de la DP).
@@ -12760,14 +12609,13 @@ public class RichTextBoxCustom : Control
         if (_overflowPopup != null) _overflowPopup.IsOpen = false;
     }
 
-    // Focus orphelin (audit 2026-12-05, famille VAL-25) : les
-    // boutons relégués au menu hamburger tiennent le focus
-    // clavier pendant l'ouverture ; fermé avec le focus dedans
-    // (bascule hamburger, fermeture programmatique avant
-    // l'ouverture d'une autre popup), il retombe à null. On
-    // rend le focus à la boîte active dans ce seul cas ; les
-    // chemins qui focalisent ensuite (recherche, couleurs)
-    // posent leur propre focus après.
+    // Focus orphelin : les boutons relégués au menu hamburger
+    // tiennent le focus clavier pendant l'ouverture ; fermé avec
+    // le focus dedans (bascule hamburger, fermeture
+    // programmatique avant l'ouverture d'une autre popup), il
+    // retombe à null. On rend le focus à la boîte active dans ce
+    // seul cas ; les chemins qui focalisent ensuite (recherche,
+    // couleurs) posent leur propre focus après.
     private void OverflowPopup_Opened(object? sender, EventArgs e)
         => AttacherSuiviPopups();
 
@@ -12783,11 +12631,12 @@ public class RichTextBoxCustom : Control
         }
     }
 
-    // Mini boîte de dialogue de recherche (v53, P9) : un champ, deux
-    // boutons Suivant / Précédent (FindNext / FindPrevious) et un
-    // message « Introuvable » quand il n'y a pas de match. La
-    // recherche est en direct : chaque frappe sélectionne la première
-    // occurrence (sans prendre le focus, on tape dans la popup).
+    // Mini boîte de dialogue de recherche : un champ, deux
+    // boutons Suivant / Précédent (FindNext / FindPrevious) et
+    // un message « Introuvable » quand il n'y a pas de match. La
+    // recherche est en direct : chaque frappe sélectionne la
+    // première occurrence (sans prendre le focus, on tape dans
+    // la popup).
     private void CreerPopupRecherche()
     {
         _texteTitreRecherche = new TextBlock
@@ -12800,23 +12649,20 @@ public class RichTextBoxCustom : Control
         {
             Width = 230,
             Margin = new Thickness(0, 0, 0, 6),
-            // Recherche bornée (audit B) : au-delà de 10 000
-            // caractères, un terme de recherche ne sert plus et
-            // le collage filtré par MaxLength ne gèle plus la
-            // recherche dans le document.
+            // Recherche bornée : au-delà de 10 000 caractères, un terme
+            // de recherche ne sert plus et le collage filtré par
+            // MaxLength ne gèle plus la recherche dans le document.
             MaxLength = 10_000
         };
-        // Nom UIA du champ (balayage anomalies latentes
-        // 2026-12-05, famille « noms UIA vides ») : sans
-        // étiquette, le champ focalisé s'annonçait sans
-        // nom ; le titre de la popup sert de libellé.
-        // Rafraîchi avec les textes de la barre
+        // Nom UIA du champ : sans étiquette, le champ focalisé
+        // s'annonçait sans nom ; le titre de la popup sert de
+        // libellé. Rafraîchi avec les textes de la barre
         // (RefreshTextesBarreOutils).
         AutomationProperties.SetName(_champRecherche,
             TexteLangue("RichTextBox_Search_Title", "Search in the text"));
         // La popup vit dans son propre arbre : les gardes du
-        // RichTextBoxCustom n'y descendent pas toujours, le
-        // champ porte donc ses propres gardes (audit B).
+        // RichTextBoxCustom n'y descendent pas toujours, le champ
+        // porte donc ses propres gardes.
         DataObject.AddPastingHandler(_champRecherche, EditeurBloc_Pasting);
         _champRecherche.PreviewDragOver += EditeurBloc_PreviewDragOver;
         _champRecherche.PreviewDrop += EditeurBloc_PreviewDrop;
@@ -12868,9 +12714,8 @@ public class RichTextBoxCustom : Control
             Padding = new Thickness(8),
             Child = panneau
         };
-        // Échap depuis les boutons aussi (audit 2026-12-05,
-        // équipe 3) : handler sur le contenu de la popup, pas
-        // seulement sur le champ.
+        // Échap depuis les boutons aussi : handler sur le contenu de
+        // la popup, pas seulement sur le champ.
         cadre.PreviewKeyDown += RecherchePopup_PreviewKeyDown;
 
         _popupRecherche = new Controls.Primitives.Popup
@@ -12881,13 +12726,12 @@ public class RichTextBoxCustom : Control
             AllowsTransparency = true,
             Child = cadre
         };
-        // Focus orphelin (audit 2026-12-05, famille VAL-25) : le
-        // champ de recherche tient le focus clavier pendant
-        // l'ouverture ; à la fermeture (Échap, clic extérieur,
-        // bascule), l'élément focalisé est déconnecté et le
-        // focus retombe à null — l'utilisateur ne peut plus
-        // taper dans l'éditeur sans cliquer. On rend le focus à
-        // la boîte active dans ce seul cas.
+        // Focus orphelin : le champ de recherche tient le focus
+        // clavier pendant l'ouverture ; à la fermeture (Échap, clic
+        // extérieur, bascule), l'élément focalisé est déconnecté et
+        // le focus retombe à null — l'utilisateur ne peut plus taper
+        // dans l'éditeur sans cliquer. On rend le focus à la boîte
+        // active dans ce seul cas.
         _popupRecherche.Closed += (s, e) =>
         {
             if (Keyboard.FocusedElement == null && IsEnabled)
@@ -12908,26 +12752,25 @@ public class RichTextBoxCustom : Control
         if (_popupRecherche == null) return;
         if (!_popupRecherche.IsOpen)
         {
-            // Le menu hamburger (StaysOpen=false) capte la souris :
-            // on le referme avant d'ouvrir la popup (v53, P10).
+            // Le menu hamburger (StaysOpen=false) capte la souris : on
+            // le referme avant d'ouvrir la popup.
             FermerPopupDebordement();
             FermerPopupsCouleur();
             if (_champRecherche != null)
             {
                 _champRecherche.Text = SearchText ?? string.Empty;
             }
-            // Ancrage reposé à chaque ouverture (v58) : le bouton
-            // de recherche déborde dans le hamburger aux largeurs
-            // courantes (400 px) ; ancrée sur le bouton invisible
-            // d'une popup fermée, la recherche ne s'ouvrait pas
-            // (« le bouton rechercher ne fait rien », v57). Voir
-            // CiblePopup.
+            // Ancrage reposé à chaque ouverture : le bouton de recherche
+            // déborde dans le hamburger aux largeurs courantes (400 px)
+            // ; ancrée sur le bouton invisible d'une popup fermée, la
+            // recherche ne s'ouvrait pas (« le bouton rechercher ne fait
+            // rien », v57). Voir CiblePopup.
             _popupRecherche.PlacementTarget = CiblePopup(_btnRecherche);
             _popupRecherche.IsOpen = true;
             if (_champRecherche != null)
             {
-                // Focus différé (v58) : la fenêtre de la popup doit
-                // exister avant de recevoir le focus clavier.
+                // Focus différé : la fenêtre de la popup doit exister avant
+                // de recevoir le focus clavier.
                 Controls.TextBox champ = _champRecherche;
                 Dispatcher.BeginInvoke(DispatcherPriority.Input, () =>
                 {
@@ -12948,9 +12791,9 @@ public class RichTextBoxCustom : Control
     private void Recherche_TextChanged(object sender, TextChangedEventArgs e)
     {
         if (_champRecherche == null) return;
-        // SetCurrentValue (v56) : la frappe dans le champ de
-        // recherche recopie SearchText sans détruire un Binding
-        // posé dessus par l'app (le setter CLR ferait un SetValue).
+        // SetCurrentValue : la frappe dans le champ de recherche
+        // recopie SearchText sans détruire un Binding posé dessus
+        // par l'app (le setter CLR ferait un SetValue).
         SetCurrentValue(SearchTextProperty, _champRecherche.Text ?? string.Empty);
         if (string.IsNullOrEmpty(SearchText))
         {
@@ -12973,8 +12816,8 @@ public class RichTextBoxCustom : Control
     {
         if (e.Key == Key.Enter)
         {
-            // Recherche vide (audit 2026-12-05, équipe 3) : Entrée
-            // ne doit pas afficher « Introuvable » pour rien.
+            // Recherche vide : Entrée ne doit pas afficher « Introuvable
+            // » pour rien.
             if (string.IsNullOrEmpty(SearchText))
             {
                 if (_texteResultatRecherche != null) _texteResultatRecherche.Text = string.Empty;
@@ -13007,13 +12850,13 @@ public class RichTextBoxCustom : Control
             : TexteLangue("RichTextBox_Search_NotFound", "Not found");
     }
 
-    // À la fermeture finale des popups de couleur (v58, avant :
-    // après chaque application), on réduit la sélection à son
-    // extrémité : tant que le texte est sélectionné, WPF le rend en
-    // bleu (couleur de sélection) et la couleur appliquée est
-    // masquée — l'utilisateur croit que ça n'a pas marché (v53,
-    // P10). Pendant le choix, la sélection reste entière pour que
-    // curseurs et pastilles recolorient le même texte.
+    // À la fermeture finale des popups de couleur, on réduit la
+    // sélection à son extrémité : tant que le texte est
+    // sélectionné, WPF le rend en bleu (couleur de sélection) et
+    // la couleur appliquée est masquée — l'utilisateur croit que
+    // ça n'a pas marché. Pendant le choix, la sélection reste
+    // entière pour que curseurs et pastilles recolorient le même
+    // texte.
     private void ReduireSelectionPourVoirResultat()
     {
         if (_innerBox == null) return;
@@ -13025,11 +12868,11 @@ public class RichTextBoxCustom : Control
 
     #region Débordement (hamburger)
 
-    // Mesure la barre et déplace les boutons qui dépassent dans la
-    // Popup du hamburger (mêmes instances, ordre gardé ; les
-    // séparateurs sont masqués dans le menu). Appelé sur SizeChanged
-    // de la barre et après le premier layout.
-    // Bascule Source/Aperçu (v58) : hors mode Markdown, elle est
+    // Mesure la barre et déplace les boutons qui dépassent dans
+    // la Popup du hamburger (mêmes instances, ordre gardé ; les
+    // séparateurs sont masqués dans le menu). Appelé sur
+    // SizeChanged de la barre et après le premier layout.
+    // Bascule Source/Aperçu : hors mode Markdown, elle est
     // exclue (cachée, ni barre ni menu) ; en mode Markdown, elle
     // est épinglée — sa largeur est réservée avant de remplir la
     // barre avec les autres éléments, donc elle reste visible en
@@ -13071,13 +12914,13 @@ public class RichTextBoxCustom : Control
             return;
         }
 
-        // Placement souhaité calculé sans déplacer (audit
-        // 2026-12-05, équipe 3) : mesures seules, puis seuls les
-        // éléments dont le panneau change sont déplacés ; si la
-        // signature (largeur + placement) est inchangée et le
-        // placement déjà conforme, aucun déplacement. L'ancien
-        // code retirait et ré-ajoutait tout à chaque SizeChanged,
-        // ce qui perdait le focus clavier de l'élément déplacé.
+        // Placement souhaité calculé sans déplacer : mesures seules,
+        // puis seuls les éléments dont le panneau change sont
+        // déplacés ; si la signature (largeur + placement) est
+        // inchangée et le placement déjà conforme, aucun
+        // déplacement. L'ancien code retirait et ré-ajoutait tout à
+        // chaque SizeChanged, ce qui perdait le focus clavier de
+        // l'élément déplacé.
         double reserveBascule = 0;
         if (basculeEpinglee)
         {
@@ -13386,7 +13229,7 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -13409,7 +13252,7 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -13441,11 +13284,11 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     private RichTextBoxCustom Controle => (RichTextBoxCustom)Owner;
 
     // Boîte servie par le motif Text (aperçu en mode Markdown,
-    // éditeur sinon). Avant l'audit UIA 2026-12-05 (équipe C),
-    // le peer servait toujours l'éditeur : en aperçu, un
-    // lecteur d'écran lisait la source Markdown (marqueurs
-    // **, #, [](...) compris) et la sélection d'un champ
-    // invisible, pendant que l'écran montrait le rendu.
+    // éditeur sinon). Avant l'audit UIA 2026-12-05, le peer
+    // servait toujours l'éditeur : en aperçu, un lecteur d'écran
+    // lisait la source Markdown (marqueurs **, #, [](...)
+    // compris) et la sélection d'un champ invisible, pendant que
+    // l'écran montrait le rendu.
     private Controls.RichTextBox? BoiteActive => Controle.BoiteActiveUIA;
 
     // Applique le template à la demande quand la boîte interne
@@ -13456,24 +13299,22 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     {
         // Un client UIA peut interroger le peer avant le premier
         // layout (template pas encore appliqué) : on applique le
-        // template à la demande plutôt que de lever (crash
-        // UIA-08). ApplyTemplate seul ne suffit pas sur un
-        // contrôle détaché : FrameworkElement.ApplyTemplate ne
-        // fait rien tant que TemplateInternal est null, et le
-        // style de thème (qui pose Template) n'est appliqué qu'à
-        // la connexion à l'arbre. On résout donc le style
-        // implicite (celui que WPF appliquerait : ressources de
-        // l'app, sinon Generic.xaml via DefaultStyleKey) et on
-        // le pose comme Style seulement si aucun Style local
-        // n'existe — un Style explicite du consommateur, posé
-        // avant ou après, garde toujours la main.
-        // Toute la résolution est gardée (audit 2026-12-05) :
-        // un template consommateur brisé (StaticResource
-        // manquante, élément qui lève à la construction) ne
-        // doit pas faire lever le peer avec l'exception brute ;
-        // l'échec est conservé et les méthodes du motif lèvent
-        // ElementNotAvailableException avec le diagnostic
-        // complet de chaque maillon.
+        // template à la demande plutôt que de lever (crash UIA-08).
+        // ApplyTemplate seul ne suffit pas sur un contrôle détaché :
+        // FrameworkElement.ApplyTemplate ne fait rien tant que
+        // TemplateInternal est null, et le style de thème (qui pose
+        // Template) n'est appliqué qu'à la connexion à l'arbre. On
+        // résout donc le style implicite (celui que WPF appliquerait
+        // : ressources de l'app, sinon Generic.xaml via
+        // DefaultStyleKey) et on le pose comme Style seulement si
+        // aucun Style local n'existe — un Style explicite du
+        // consommateur, posé avant ou après, garde toujours la main.
+        // Toute la résolution est gardée : un template consommateur
+        // brisé (StaticResource manquante, élément qui lève à la
+        // construction) ne doit pas faire lever le peer avec
+        // l'exception brute ; l'échec est conservé et les méthodes
+        // du motif lèvent ElementNotAvailableException avec le
+        // diagnostic complet de chaque maillon.
         try
         {
             if (Controle.BoiteInterneUIA == null)
@@ -13531,18 +13372,16 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
                     }
                 }
                 _dernierApplyTemplate = Controle.ApplyTemplate();
-                // Les valeurs locales posées ci-dessus ne servent
-                // qu'à forcer la construction pré-connexion : on
-                // les retire dès que la boîte existe, pour que le
-                // style implicite (app, thème dynamique) reprenne
-                // la main à la connexion au lieu de rester figé
-                // sur l'instantané résolu ici (audit UIA
-                // 2026-12-05, équipe C). L'arbre construit reste
-                // en place jusqu'à la réapplication au layout,
-                // et OnApplyTemplate transfère le Document.
-                // En cas d'échec on garde les valeurs posées :
-                // ApplyTemplate reste alors un no-op aux appels
-                // suivants au lieu de reconstruire en boucle.
+                // Les valeurs locales posées ci-dessus ne servent qu'à
+                // forcer la construction pré-connexion : on les retire dès
+                // que la boîte existe, pour que le style implicite (app,
+                // thème dynamique) reprenne la main à la connexion au lieu
+                // de rester figé sur l'instantané résolu ici. L'arbre
+                // construit reste en place jusqu'à la réapplication au
+                // layout, et OnApplyTemplate transfère le Document. En cas
+                // d'échec on garde les valeurs posées : ApplyTemplate reste
+                // alors un no-op aux appels suivants au lieu de reconstruire
+                // en boucle.
                 if (Controle.BoiteInterneUIA != null)
                 {
                     if (templatePose) Controle.ClearValue(Control.TemplateProperty);
@@ -13573,17 +13412,15 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
             if (Controle.RemplacementPiloteEnCours)
                 return AdaptateurExistant(boite);
             RafraichirAdaptateurSiPerime(boite);
-            // Le fournisseur s'obtient par GetPattern(Text) sur
-            // le peer natif, JAMAIS par cast du peer (round 5,
-            // cause racine UIA-08 des rounds 1-4) :
-            // RichTextBoxAutomationPeer (sources WPF) étend
-            // TextAutomationPeer, qui n'implémente pas
-            // ITextProvider — GetPattern(PatternInterface.Text)
-            // rend un TextAdaptor séparé. Le cast direct
-            // « peer as ITextProvider » rendait toujours null,
-            // quel que soit l'état du template : les correctifs
-            // template des rounds précédents traitaient un
-            // maillon réel mais pas celui qui levait.
+            // Le fournisseur s'obtient par GetPattern(Text) sur le peer
+            // natif, JAMAIS par cast du peer : RichTextBoxAutomationPeer
+            // (sources WPF) étend TextAutomationPeer, qui n'implémente
+            // pas ITextProvider — GetPattern(PatternInterface.Text) rend
+            // un TextAdaptor séparé. Le cast direct « peer as
+            // ITextProvider » rendait toujours null, quel que soit
+            // l'état du template : les correctifs template des rounds
+            // précédents traitaient un maillon réel mais pas celui qui
+            // levait.
             try
             {
                 return LierBoite(boite)?.GetPattern(PatternInterface.Text) as ITextProvider;
@@ -13597,13 +13434,12 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     }
 
     // Agrège une boîte interne sur ce peer : ses événements
-    // (TextChanged de l'adaptateur, focus) sont attribués à
-    // cet élément UIA, et ProviderFromPeer la remplace par ce
-    // peer (GetEnclosingElement d'une plage rend donc ce
-    // Document, pas le RichTextBox interne). Sans agrégation,
-    // l'arbre UIA montrait deux Documents imbriqués et le
-    // focus partait sur l'interne (audit UIA 2026-12-05,
-    // équipe C).
+    // (TextChanged de l'adaptateur, focus) sont attribués à cet
+    // élément UIA, et ProviderFromPeer la remplace par ce peer
+    // (GetEnclosingElement d'une plage rend donc ce Document,
+    // pas le RichTextBox interne). Sans agrégation, l'arbre UIA
+    // montrait deux Documents imbriqués et le focus partait sur
+    // l'interne.
     private AutomationPeer? LierBoite(Controls.RichTextBox? boite)
     {
         if (boite == null) return null;
@@ -13630,22 +13466,21 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         LierBoite(Controle.BoiteInactiveUIA);
     }
 
-    // Adaptateur texte périmé après remplacement du Document
-    // (audit 2026-12-05, maillon UIA-08 restant) : le setter
-    // RichTextBox.Document de WPF remplace le TextContainer
-    // (RichTextBox.cs:415, InitializeTextContainer), mais le
-    // peer natif met en cache son TextAdaptor lié au
-    // conteneur de sa création et ne le recrée que s'il est
-    // null (RichTextBoxAutomationPeer.cs:18, :40-43) — après
-    // un remplacement de Document, l'adaptateur lit l'ancien
-    // conteneur et rend un texte périmé. Le RichTextBox de
-    // base a le même défaut ; la librairie remplace le
-    // Document plus souvent (chaque pose externe de Text
-    // différente, chaque rendu d'aperçu), donc on force la
-    // recréation quand le conteneur de l'adaptateur n'est
-    // plus celui de la boîte : on remet le champ privé
-    // _textPattern du peer natif à null (GetPattern recrée
-    // l'adaptateur sur le conteneur courant).
+    // Adaptateur texte périmé après remplacement du Document :
+    // le setter RichTextBox.Document de WPF remplace le
+    // TextContainer (RichTextBox.cs:415,
+    // InitializeTextContainer), mais le peer natif met en cache
+    // son TextAdaptor lié au conteneur de sa création et ne le
+    // recrée que s'il est null (RichTextBoxAutomationPeer.cs:18,
+    // :40-43) — après un remplacement de Document, l'adaptateur
+    // lit l'ancien conteneur et rend un texte périmé. Le
+    // RichTextBox de base a le même défaut ; la librairie
+    // remplace le Document plus souvent (chaque pose externe de
+    // Text différente, chaque rendu d'aperçu), donc on force la
+    // recréation quand le conteneur de l'adaptateur n'est plus
+    // celui de la boîte : on remet le champ privé _textPattern
+    // du peer natif à null (GetPattern recrée l'adaptateur sur
+    // le conteneur courant).
     //
     // Le contrôle appelle cette méthode après chaque pose de
     // Document (éditeur et aperçu) : le correctif couvre
@@ -13719,34 +13554,33 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         }
     }
 
-    // Invalidation du cache d'enfants d'un peer (TXT-08,
-    // journal 140) : ResetChildrenCache recompute les enfants
-    // de façon synchrone (AutomationPeer.UpdateChildrenInternal
-    // -> EnsureChildren -> GetChildrenCore) puis ne lève
+    // Invalidation du cache d'enfants d'un peer :
+    // ResetChildrenCache recompute les enfants de façon
+    // synchrone (AutomationPeer.UpdateChildrenInternal ->
+    // EnsureChildren -> GetChildrenCore) puis ne lève
     // StructureChanged que si un auditeur est enregistré
     // (AutomationPeer.cs, UpdateChildrenInternal : retour
     // immédiat après le recompute quand
     // HasRegisteredEvent(StructureChanged) est faux). Pour le
-    // peer de la boîte, GetChildrenCore marche tout le
-    // conteneur (RichTextBoxAutomationPeer.cs:69-73 ->
+    // peer de la boîte, GetChildrenCore marche tout le conteneur
+    // (RichTextBoxAutomationPeer.cs:69-73 ->
     // TextContainerHelper.GetAutomationPeersFromRange) et le
     // saut de contexte parcourt les nœuds de texte un par un
     // (TextPointer.GetNextNodeAndEdge, boucle
-    // startedAdjacentToTextNode/endedAdjacentToTextNode) :
-    // les poses incrémentales fragmentent les nœuds (le
-    // pointeur d'insertion référence le bord AfterEnd, le
-    // compteur de références fuit faute de finaliseur —
-    // TextPointer.cs, REFCOUNT_DEAD_TEXTPOINTERS désactivé —
-    // et InsertTextInternal ne réutilise plus le nœud), donc
-    // chaque recompute coûte O(nœuds) et les poses coûtent
-    // O(L) sans aucun auditeur à servir. Sans auditeur
-    // StructureChanged, on invalide paresseusement
-    // (ChildrenValid=false, même sémantique que
-    // AutomationPeer.InvalidatePeer) : le prochain GetChildren
-    // recompute des enfants frais, résultat identique, et
-    // aucun événement n'était levé de toute façon. Avec un
-    // auditeur, le chemin synchrone d'origine est conservé
-    // tel quel (diff + StructureChanged immédiats).
+    // startedAdjacentToTextNode/endedAdjacentToTextNode) : les
+    // poses incrémentales fragmentent les nœuds (le pointeur
+    // d'insertion référence le bord AfterEnd, le compteur de
+    // références fuit faute de finaliseur — TextPointer.cs,
+    // REFCOUNT_DEAD_TEXTPOINTERS désactivé — et
+    // InsertTextInternal ne réutilise plus le nœud), donc chaque
+    // recompute coûte O(nœuds) et les poses coûtent O(L) sans
+    // aucun auditeur à servir. Sans auditeur StructureChanged,
+    // on invalide paresseusement (ChildrenValid=false, même
+    // sémantique que AutomationPeer.InvalidatePeer) : le
+    // prochain GetChildren recompute des enfants frais, résultat
+    // identique, et aucun événement n'était levé de toute façon.
+    // Avec un auditeur, le chemin synchrone d'origine est
+    // conservé tel quel (diff + StructureChanged immédiats).
     private static void InvaliderCacheEnfantsPeer(AutomationPeer? peer)
     {
         if (peer == null) return;
@@ -13924,19 +13758,16 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         {
             object? conteneur = ChampConteneurAdaptateur(adaptateur.GetType())?.GetValue(adaptateur);
             if (conteneur == null) return;
-            // Retrait par le champ délégué ChangedHandler du
-            // conteneur (triage round 5, UIA-08) : l'ancien
-            // retrait passait par Delegate.CreateDelegate sur
-            // TextContainerChangedEventHandler, type de délégué
-            // interne à PresentationFramework — la création
-            // levait en silence (catch), l'adaptateur restait
-            // abonné à l'ancien conteneur et levait
-            // TextPatternOnTextChanged à chaque propriété
-            // héritée retombée pendant le détachement du
-            // document (6 levées natives + la nôtre = 7 pour
-            // une pose de Text). Manipuler le champ délégué
-            // directement ne nomme jamais le type interne :
-            // on filtre la liste d'invocation par cible.
+            // Retrait par le champ délégué ChangedHandler du conteneur :
+            // l'ancien retrait passait par Delegate.CreateDelegate sur
+            // TextContainerChangedEventHandler, type de délégué interne
+            // à PresentationFramework — la création levait en silence
+            // (catch), l'adaptateur restait abonné à l'ancien conteneur
+            // et levait TextPatternOnTextChanged à chaque propriété
+            // héritée retombée pendant le détachement du document (6
+            // levées natives + la nôtre = 7 pour une pose de Text).
+            // Manipuler le champ délégué directement ne nomme jamais le
+            // type interne : on filtre la liste d'invocation par cible.
             FieldInfo? champ = null;
             for (Type? courant = conteneur.GetType(); courant != null && champ == null; courant = courant.BaseType)
                 champ = courant.GetField("ChangedHandler",
@@ -14178,10 +14009,8 @@ public class RichTextBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
                 object? scroll = LierBoite(boite)?.GetPattern(PatternInterface.Scroll);
                 if (scroll is AutomationPeer peerScroll)
                     peerScroll.EventsSource = this;
-                // Scroll gardé (balayage anomalies latentes
-                // 2026-12-05) : le ScrollViewer de la boîte
-                // rend son SetScrollPercent tel quel — NaN y
-                // passe les bornes (voir
+                // Scroll gardé : le ScrollViewer de la boîte rend son
+                // SetScrollPercent tel quel — NaN y passe les bornes (voir
                 // FournisseurScrollGarde).
                 return scroll is IScrollProvider fournisseur
                     ? new FournisseurScrollGarde(fournisseur)

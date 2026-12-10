@@ -65,7 +65,7 @@ namespace CustomObjectWPF.Model;
 /// TotalPages = 0 : aucune page n'existe, donc aucun bouton n'est
 /// affiché (même pas Précédent / Suivant). TotalPages = 1 : juste
 /// le numéro « 1 » sélectionné, toute la navigation désactivée.
-/// MaxVisiblePages est respecté tel quel (v54, lot G) : 0 = aucun
+/// MaxVisiblePages est respecté tel quel : 0 = aucun
 /// numéro (seuls les boutons de navigation), 1 = la page courante
 /// seule, 2 = la page courante + une ancre (première ou dernière),
 /// 3 et plus = première + fenêtre + dernière. Avant la v54, une
@@ -96,7 +96,7 @@ namespace CustomObjectWPF.Model;
 public class PaginationCustom : Control
 {
 
-    // v59 : le template vit en XAML (Model/PaginationCustom.xaml,
+    // Le template vit en XAML (Model/PaginationCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur PaginationCustom pour que WPF trouve le style par
     // défaut dans le dictionnaire générique de la librairie.
@@ -198,7 +198,7 @@ public class PaginationCustom : Control
 
     /// <summary>
     /// Le nombre de numéros de page affichés au maximum (les « … »
-    /// ne comptent pas). Défaut : 5. Respecté tel quel (v54) :
+    /// ne comptent pas). Défaut : 5. Respecté tel quel :
     /// 0 = aucun numéro, 1 = page courante seule, 2 = page courante
     /// + une ancre, 3+ = première + fenêtre + dernière (voir le
     /// commentaire de classe). Ex. : 5 pages au total ou moins =
@@ -743,18 +743,18 @@ public class PaginationCustom : Control
 
     #region Page : bornage + événement
 
-    // Bornage par coercition (v54, lot G) : la valeur EFFECTIVE est
-    // bornée, le Binding TwoWay de l'app survit. Avant, les
-    // callbacks reposaient la valeur corrigée via SetValue, ce qui
+    // Bornage par coercition : la valeur EFFECTIVE est bornée,
+    // le Binding TwoWay de l'app survit. Avant, les callbacks
+    // reposaient la valeur corrigée via SetValue, ce qui
     // détruisait le Binding dès le premier dépassement.
     //
-    // Borne la page à [1, max(1, TotalPages)] (v58, W5).
-    // TotalPages = 0 : aucune page n'existe et aucun bouton n'est
-    // affiché (voir RebuildButtons), mais CurrentPage reste
-    // bornée à 1 — avant, elle restait telle quelle (-5 / 99999
-    // relus tels quels, contrairement à la documentation).
-    // Quand TotalPages repasse à 1 ou plus, la page repart donc
-    // de 1, pas d'une valeur fantôme.
+    // Borne la page à [1, max(1, TotalPages)]. TotalPages = 0 :
+    // aucune page n'existe et aucun bouton n'est affiché (voir
+    // RebuildButtons), mais CurrentPage reste bornée à 1 —
+    // avant, elle restait telle quelle (-5 / 99999 relus tels
+    // quels, contrairement à la documentation). Quand TotalPages
+    // repasse à 1 ou plus, la page repart donc de 1, pas d'une
+    // valeur fantôme.
     private static object CoerceCurrentPage(DependencyObject d, object baseValue)
     {
         if (d is not PaginationCustom c) return baseValue;
@@ -791,16 +791,15 @@ public class PaginationCustom : Control
         return Math.Max(0, (int)baseValue);
     }
 
-    // MaxVisiblePages négatif : même garde de domaine -> 0 (aucun
-    // numéro). 0, 1 et 2 sont des usages légitimes respectés
-    // (voir ComputeVisiblePages) ; avant la v54, tout ce qui était
-    // sous 3 était ramené à 3.
-    // Plafond 100 (v59, sécurité §2.8) : ComputeVisiblePages
-    // remplit une liste de MaxVisiblePages entrées et
-    // RebuildButtons crée un bouton par numéro ; avec TotalPages
-    // et MaxVisiblePages proches de int.MaxValue (données), la
-    // liste faisait ~2,1 milliards d'entrées.
-    // CHANGEMENT DE COMPORTEMENT (v59) : MaxVisiblePages effectif
+    // MaxVisiblePages négatif : même garde de domaine -> 0
+    // (aucun numéro). 0, 1 et 2 sont des usages légitimes
+    // respectés (voir ComputeVisiblePages) ; avant la v54, tout
+    // ce qui était sous 3 était ramené à 3. Plafond 100 :
+    // ComputeVisiblePages remplit une liste de MaxVisiblePages
+    // entrées et RebuildButtons crée un bouton par numéro ; avec
+    // TotalPages et MaxVisiblePages proches de int.MaxValue
+    // (données), la liste faisait ~2,1 milliards d'entrées.
+    // CHANGEMENT DE COMPORTEMENT : MaxVisiblePages effectif
     // borné à [0, 100] (même plafond que Rating, RA5.8).
     private static object CoerceMaxVisiblePages(DependencyObject d, object baseValue)
     {
@@ -856,16 +855,15 @@ public class PaginationCustom : Control
 
     private void OnTotalPagesChangedInternal()
     {
-        // Persistance W5 AVANT re-bornage (round 2, VAL-06) :
-        // la coercition DP est paresseuse — à cet instant,
-        // CurrentPage rend encore la valeur effective calculée
-        // sous l'ANCIEN TotalPages, alors que sa valeur de base
-        // peut être un 99999 posé pendant TotalPages=0 (effectif
-        // resté 1, donc aucun callback, donc jamais persisté).
-        // Persister d'abord cet effectif réécrit la base (99999
-        // -> 1) ; CoerceValue re-borne ensuite contre le nouveau
-        // TotalPages sans faire ressusciter la base fantôme
-        // (99999 borné à 10 donnait 10 au lieu de 1).
+        // Persistance W5 AVANT re-bornage : la coercition DP est
+        // paresseuse — à cet instant, CurrentPage rend encore la
+        // valeur effective calculée sous l'ANCIEN TotalPages, alors
+        // que sa valeur de base peut être un 99999 posé pendant
+        // TotalPages=0 (effectif resté 1, donc aucun callback, donc
+        // jamais persisté). Persister d'abord cet effectif réécrit
+        // la base (99999 -> 1) ; CoerceValue re-borne ensuite contre
+        // le nouveau TotalPages sans faire ressusciter la base
+        // fantôme (99999 borné à 10 donnait 10 au lieu de 1).
         SetCurrentValue(CurrentPageProperty, CurrentPage);
         // TotalPages a bougé : CurrentPage se re-borne contre la
         // nouvelle valeur (si elle change, son callback reconstruit
@@ -897,13 +895,13 @@ public class PaginationCustom : Control
     private Border? _glowBorder;
     private StackPanel? _buttonsPanel;
 
-    // Discrimination pages / navigation (VAL-54, 2026-12-06) :
-    // les boutons nav portent leur page cible en Tag (« » » =
-    // TotalPages) — la restauration du focus confondait le
-    // bouton nav désactivé avec le bouton de la page courante
-    // et le focus devenait orphelin. Ces ensembles, repeuplés
-    // à chaque reconstruction, disent qui est une page et quel
-    // rôle porte chaque bouton nav.
+    // Discrimination pages / navigation : les boutons nav
+    // portent leur page cible en Tag (« » » = TotalPages) — la
+    // restauration du focus confondait le bouton nav désactivé
+    // avec le bouton de la page courante et le focus devenait
+    // orphelin. Ces ensembles, repeuplés à chaque
+    // reconstruction, disent qui est une page et quel rôle porte
+    // chaque bouton nav.
     private readonly System.Collections.Generic.HashSet<Controls.Button> _boutonsPages = new();
     private readonly System.Collections.Generic.Dictionary<Controls.Button, string> _rolesNav = new();
 
@@ -916,14 +914,13 @@ public class PaginationCustom : Control
     protected override AutomationPeer OnCreateAutomationPeer() => new PaginationCustomAutomationPeer(this);
 
     // Lève les événements de changement de propriété UIA de la
-    // page (RangeValue + Value texte). Gardé par
-    // ListenerExists : sans client UIA, aucun coût et aucun
-    // peer créé. Les événements UIA se lèvent même sous
-    // SilentUpdate (ils décrivent l'état, pas l'interaction).
-    // Suspension de l'événement Name pendant un
-    // changement de TotalPages (audit 2026-12-05) : le
-    // nom par défaut (« Page N sur M ») est alors
-    // annoncé une fois par OnTotalPagesChanged.
+    // page (RangeValue + Value texte). Gardé par ListenerExists
+    // : sans client UIA, aucun coût et aucun peer créé. Les
+    // événements UIA se lèvent même sous SilentUpdate (ils
+    // décrivent l'état, pas l'interaction). Suspension de
+    // l'événement Name pendant un changement de TotalPages : le
+    // nom par défaut (« Page N sur M ») est alors annoncé une
+    // fois par OnTotalPagesChanged.
     private bool _suspensionNomUia;
 
     private void LeverEvenementsPageUia(int oldValue, int newValue)
@@ -990,13 +987,14 @@ public class PaginationCustom : Control
         SyncGlowSize();
     }
 
-    // Taille du cadre néon (v53, V9) : le Border qui porte la lueur
-    // est une couche VIDE, sœur des boutons (RA8.1) — il ne se mesure
-    // donc plus sur son contenu. On recopie la taille du panneau des
-    // boutons (+ 2 × sa marge de 4 px) à chaque changement de taille
-    // du panneau (RebuildButtons reconstruit les boutons, la taille
-    // suit via SizeChanged). Sans bouton (TotalPages = 0), le cadre
-    // vaut 0 : pas de petit carré blanc vide.
+    // Taille du cadre néon : le Border qui porte la lueur est
+    // une couche VIDE, sœur des boutons (RA8.1) — il ne se
+    // mesure donc plus sur son contenu. On recopie la taille du
+    // panneau des boutons (+ 2 × sa marge de 4 px) à chaque
+    // changement de taille du panneau (RebuildButtons
+    // reconstruit les boutons, la taille suit via SizeChanged).
+    // Sans bouton (TotalPages = 0), le cadre vaut 0 : pas de
+    // petit carré blanc vide.
     private void ButtonsPanel_SizeChanged(object sender, SizeChangedEventArgs e)
     {
         SyncGlowSize();
@@ -1045,9 +1043,8 @@ public class PaginationCustom : Control
             RebuildButtons();
         if (e.Property == LanguageProperty)
         {
-            // Libellés localisés (audit UIA 2026-12-05,
-            // équipe D) : boutons reconstruits dans la
-            // nouvelle langue, nom UIA par défaut ré-annoncé.
+            // Libellés localisés : boutons reconstruits dans la nouvelle
+            // langue, nom UIA par défaut ré-annoncé.
             string ancienneEtiquette = (e.OldValue as System.Windows.Markup.XmlLanguage)?.IetfLanguageTag ?? string.Empty;
             RebuildButtons();
             (FrameworkElementAutomationPeer.FromElement(this) as PaginationCustomAutomationPeer)
@@ -1301,11 +1298,10 @@ public class PaginationCustom : Control
         return pages;
     }
 
-    // Texte localisé des libellés (audit UIA 2026-12-05,
-    // équipe D) : langue héritée, repli anglais
-    // (StringTable, Langues.cs) — les libellés français
-    // codés en dur partaient tels quels chez un lecteur
-    // d'écran anglophone.
+    // Texte localisé des libellés : langue héritée, repli
+    // anglais (StringTable, Langues.cs) — les libellés français
+    // codés en dur partaient tels quels chez un lecteur d'écran
+    // anglophone.
     internal string TexteLanguePagination(string cle, string repliAnglais)
         => StringTable.Get(cle, repliAnglais, null, Language.IetfLanguageTag);
 
@@ -1323,13 +1319,12 @@ public class PaginationCustom : Control
         // l'instant, le OnApplyTemplate s'en occupera.
         if (_buttonsPanel == null) return;
 
-        // Focus clavier (audit exhaustif 2026-12-05) : les
-        // boutons sont détruits et recréés à chaque changement
-        // de page — si le focus était sur un bouton (clic, Tab,
-        // flèche), il devenait orphelin et les flèches suivantes
-        // ne faisaient plus rien (même famille que VAL-25). On
-        // note la cible du focus (Tag du bouton) et on la
-        // restaure après reconstruction.
+        // Focus clavier : les boutons sont détruits et recréés à
+        // chaque changement de page — si le focus était sur un
+        // bouton (clic, Tab, flèche), il devenait orphelin et les
+        // flèches suivantes ne faisaient plus rien (même famille que
+        // VAL-25). On note la cible du focus (Tag du bouton) et on
+        // la restaure après reconstruction.
         int? pageFocalisee = null;
         string? roleNavFocalise = null;
         if (Keyboard.FocusedElement is Controls.Button boutonFocalise
@@ -1422,11 +1417,10 @@ public class PaginationCustom : Control
             last.Margin = new Thickness(0);
         }
 
-        // Restauration du focus (audit exhaustif 2026-12-05) :
-        // même Tag si le bouton existe encore et est actif,
-        // sinon le bouton de la page courante, sinon le premier
-        // bouton actif. Sans focus préalable dans le panneau,
-        // on ne touche à rien.
+        // Restauration du focus : même Tag si le bouton existe
+        // encore et est actif, sinon le bouton de la page courante,
+        // sinon le premier bouton actif. Sans focus préalable dans
+        // le panneau, on ne touche à rien.
         if (pageFocalisee.HasValue || roleNavFocalise != null)
         {
             // Chaîne de repli (VAL-54) : même cible activée,
@@ -1478,8 +1472,8 @@ public class PaginationCustom : Control
         Controls.Button button = CreateBaseButton(text);
         _rolesNav[button] = role;
         button.ToolTip = toolTip;
-        // UIA (v59) : le contenu est un glyphe (« ‹ », « » ») ;
-        // le nom accessible reprend le libellé de l'infobulle.
+        // UIA : le contenu est un glyphe (« ‹ », « » ») ; le nom
+        // accessible reprend le libellé de l'infobulle.
         AutomationProperties.SetName(button, toolTip);
         button.Tag = targetPage;
         button.IsEnabled = !disabled;
@@ -1498,9 +1492,8 @@ public class PaginationCustom : Control
         _boutonsPages.Add(button);
         button.ToolTip = string.Format(CultureInfo.InvariantCulture,
             TexteLanguePagination("Pagination_Page", "Page {0}"), page);
-        // UIA (v59) : nom accessible explicite, page actuelle
-        // signalée (le fond seul ne le dit pas à un lecteur
-        // d'écran). Localisé (audit UIA 2026-12-05, équipe D).
+        // UIA : nom accessible explicite, page actuelle signalée (le
+        // fond seul ne le dit pas à un lecteur d'écran). Localisé.
         AutomationProperties.SetName(button,
             TextePageSurUIA(page, TotalPages)
             + (page == CurrentPage
@@ -1522,9 +1515,8 @@ public class PaginationCustom : Control
         Controls.Button button = CreateBaseButton("…");
         string libelle = TexteLanguePagination("Pagination_HiddenPages", "Hidden pages");
         button.ToolTip = libelle;
-        // Nom UIA (audit UIA 2026-12-05, équipe D) : sans
-        // Name, le bouton désactivé s'annonçait « …, bouton,
-        // désactivé » — le marqueur visuel ne dit rien.
+        // Nom UIA : sans Name, le bouton désactivé s'annonçait « …,
+        // bouton, désactivé » — le marqueur visuel ne dit rien.
         AutomationProperties.SetName(button, libelle);
         button.IsEnabled = false;
         button.Background = Media.Brushes.Transparent;
@@ -1544,10 +1536,10 @@ public class PaginationCustom : Control
     // CreateEllipsisButton).
     private Controls.Button CreateBaseButton(string text)
     {
-        // Taille paramétrable (v38) : avant, 32 px fixes. Largeur =
+        // Taille paramétrable : avant, 32 px fixes. Largeur =
         // MinWidth (un numéro à 3 chiffres s'élargit), hauteur fixe.
         // NaN = 32 ; largeur négative = 0, hauteur <= 0 = 32.
-        // Non fini -> 32 (audit exhaustif 2026-12-05) : +Infini
+        // Non fini -> 32 : +Infini
         // passait le test NaN et donnait MinWidth/Height
         // infinis (layout cassé).
         double width = double.IsFinite(PageButtonWidth) ? Math.Max(0, PageButtonWidth) : 32;
@@ -1611,8 +1603,8 @@ public class PaginationCustom : Control
     {
         if (!IsEnabled || TotalPages < 1) return false;
 
-        // RTL (audit exhaustif 2026-12-05) : Left = page
-        // suivante, Right = précédente (parité Slider natif).
+        // RTL : Left = page suivante, Right = précédente (parité
+        // Slider natif).
         if (FlowDirection == FlowDirection.RightToLeft)
         {
             if (key == Key.Left) key = Key.Right;
@@ -1679,7 +1671,7 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -1702,7 +1694,7 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1756,9 +1748,8 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        // Chaîne de nom de la base (audit 2026-12-05) :
-        // Name, puis étiquette LabeledBy gardée, puis
-        // repli « Page N sur M » documenté.
+        // Chaîne de nom de la base : Name, puis étiquette LabeledBy
+        // gardée, puis repli « Page N sur M » documenté.
         string name = AutomationProperties.GetName(_owner);
         if (!string.IsNullOrEmpty(name)) return name;
         string etiquette = NomEtiquette();
@@ -1799,9 +1790,8 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
 
     /// <inheritdoc/>
     protected override string GetLocalizedControlTypeCore()
-        // Type Custom sans ceci = « custom » annoncé
-        // (audit 2026-12-05) ; libellé localisé (équipe D) :
-        // « pagination » FR/EN, « Seitennavigation » DE,
+        // Type Custom sans ceci = « custom » annoncé ; libellé
+        // localisé : « pagination » FR/EN, « Seitennavigation » DE,
         // « paginación » ES.
         => _owner.TexteLanguePagination("Pagination_Type", "pagination");
 
@@ -1821,19 +1811,15 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // La marche visuelle de base crée le peer de chaque
-        // enfant visuel sans garde : un enfant d'un
-        // template consommateur dont OnCreateAutomationPeer
-        // lève faisait échouer GetChildrenCore, donc
-        // UpdateSubtree à chaque layout (balayage anomalies
-        // latentes 2026-12-05 — ce peer n'avait pas de
-        // surcharge, les enfants internes n'existaient que
-        // par cette marche non gardée). Repli gardé enfant
-        // par enfant.
-        // Pastille Badge strictement Raw-only (UIA-12, run
-        // 97c6278) : la marche de base la promeut en enfant
-        // direct (les Grid/Border du template n'ont aucun
-        // peer) — écartée des enfants, ItemStatus la porte.
+        // La marche visuelle de base crée le peer de chaque enfant
+        // visuel sans garde : un enfant d'un template consommateur
+        // dont OnCreateAutomationPeer lève faisait échouer
+        // GetChildrenCore, donc UpdateSubtree à chaque layout. Repli
+        // gardé enfant par enfant. Pastille Badge strictement
+        // Raw-only (UIA-12, run 97c6278) : la marche de base la
+        // promeut en enfant direct (les Grid/Border du template
+        // n'ont aucun peer) — écartée des enfants, ItemStatus la
+        // porte.
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }

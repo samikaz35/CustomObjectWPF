@@ -45,10 +45,10 @@ public class ButtonCustom : Controls.Button
 
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new ButtonCustomAutomationPeer(this);
-    // v59 : le template vit en XAML (Model/ButtonCustom.xaml,
-    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur ButtonCustom pour que WPF trouve le style par défaut
-    // dans le dictionnaire générique de la librairie.
+    // Le template vit en XAML (Model/ButtonCustom.xaml, fusionné
+    // par Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // ButtonCustom pour que WPF trouve le style par défaut dans
+    // le dictionnaire générique de la librairie.
     static ButtonCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -58,14 +58,13 @@ public class ButtonCustom : Controls.Button
         // Background/BorderBrush/Foreground/OpacityMask/Effect/
         // RenderTransform/Clip coercés comme les DP librairie.
         FreezableHelper.AppliquerCoercitionHeritees(typeof(ButtonCustom));
-        // B4 (audit 2026-12-05) : IsLoading désactive réellement
-        // le bouton (coercition IsEnabled ci-dessous), pas
-        // seulement OnClick — un Invoke UIA ou un raccourci
-        // clavier contournait l'ancien garde. La métadonnée
-        // fusionne avec celle d'UIElement : seul le callback de
-        // coercition est remplacé (le callback de changement
-        // d'UIElement, qui propage l'état aux enfants et lève
-        // IsEnabledChanged, est conservé par la fusion), donc
+        // B4 : IsLoading désactive réellement le bouton (coercition
+        // IsEnabled ci-dessous), pas seulement OnClick — un Invoke
+        // UIA ou un raccourci clavier contournait l'ancien garde. La
+        // métadonnée fusionne avec celle d'UIElement : seul le
+        // callback de coercition est remplacé (le callback de
+        // changement d'UIElement, qui propage l'état aux enfants et
+        // lève IsEnabledChanged, est conservé par la fusion), donc
         // CoerceIsEnabled doit reproduire la règle de la base
         // (parent désactivé ou IsEnabledCore faux = désactivé).
         IsEnabledProperty.OverrideMetadata(
@@ -227,7 +226,7 @@ public class ButtonCustom : Controls.Button
     private static double RayonSur(double rayon) =>
         double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
 
-    // FIX (2026-11-05) : défaut null, pas gris clair imposé.
+    // FIX : défaut null, pas gris clair imposé.
     // Avant, HoverBackground valait #E4E4E4 et PressedBackground #A8A8A8
     // par défaut : dès qu'on survolait un bouton SANS avoir défini ces
     // propriétés, le trigger mettait ce gris clair — sur les boutons
@@ -253,7 +252,7 @@ public class ButtonCustom : Controls.Button
             new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => PressedBackgroundProperty)));
 
     /// <summary>
-    /// État « sélectionné » du bouton (nouveau v56) : pour les
+    /// État « sélectionné » du bouton : pour les
     /// chips / filtres / onglets maison. Faux par défaut.
     /// Contrôlé par l'APPLICATION : le bouton ne bascule jamais
     /// tout seul au clic — c'est ton code (ou ton Binding, la
@@ -325,17 +324,18 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => SelectedBorderBrushProperty)));
 
-    // FIX (2026-11-08) : « bouton toujours pressé » suivi par nous-mêmes.
-    // ButtonBase.IsPressed n'est PAS « bouton de souris enfoncé » : WPF le
-    // met à false dès que la souris sort du bouton, même si on tient
-    // toujours le clic (c'est le comportement normal d'un Button : le
-    // Click ne se déclenche que si on relâche AU-DESSUS du bouton).
-    // Donc le trigger sur IsPressed se désactivait quand on glissait
-    // hors du bouton, et le fond retombait sur Background. IsPressedHeld,
-    // lui, passe à true au PreviewMouseLeftButtonDown et ne retombe à
-    // false qu'au relâché (ou perte de capture) : il reste vrai tant
-    // qu'on tient le clic, souris dessus ou non. DP en lecture seule :
-    // seul le contrôle lui-même peut le changer.
+    // FIX : « bouton toujours pressé » suivi par nous-mêmes.
+    // ButtonBase.IsPressed n'est PAS « bouton de souris enfoncé
+    // » : WPF le met à false dès que la souris sort du bouton,
+    // même si on tient toujours le clic (c'est le comportement
+    // normal d'un Button : le Click ne se déclenche que si on
+    // relâche AU-DESSUS du bouton). Donc le trigger sur
+    // IsPressed se désactivait quand on glissait hors du bouton,
+    // et le fond retombait sur Background. IsPressedHeld, lui,
+    // passe à true au PreviewMouseLeftButtonDown et ne retombe à
+    // false qu'au relâché (ou perte de capture) : il reste vrai
+    // tant qu'on tient le clic, souris dessus ou non. DP en
+    // lecture seule : seul le contrôle lui-même peut le changer.
     private static readonly DependencyPropertyKey IsPressedHeldPropertyKey =
         DependencyProperty.RegisterReadOnly(
             nameof(IsPressedHeld),
@@ -369,9 +369,9 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(20.0, OnIconLayoutChanged, CoerceIconWidth));
 
-    // B7 (audit 2026-12-05) : IconWidth non fini retombe sur
-    // le défaut 20, fini borné à [0, 512] — une icône de
-    // 1e9 px ou NaN cassait la mesure du template.
+    // B7 : IconWidth non fini retombe sur le défaut 20, fini
+    // borné à [0, 512] — une icône de 1e9 px ou NaN cassait la
+    // mesure du template.
     private static object CoerceIconWidth(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : 20.0;
@@ -389,8 +389,8 @@ public class ButtonCustom : Controls.Button
             typeof(ButtonCustom),
             new PropertyMetadata(16.0, OnIconLayoutChanged, CoerceIconSpacing));
 
-    // B7 (audit 2026-12-05) : IconSpacing non fini retombe
-    // sur le défaut 16, fini borné à [0, 256].
+    // B7 : IconSpacing non fini retombe sur le défaut 16, fini
+    // borné à [0, 256].
     private static object CoerceIconSpacing(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : 16.0;
@@ -714,34 +714,36 @@ public class ButtonCustom : Controls.Button
     /// <summary>ButtonCustom().</summary>
     public ButtonCustom()
     {
-        // FIX (2026-11-07) : défauts posés avec SetCurrentValue, pas avec
-        // une affectation directe. Une affectation (Background = ...) crée
-        // une VALEUR LOCALE, qui a priorité sur les setters d'un Style
-        // (doc Microsoft : « Dependency property value precedence » —
-        // valeur locale = rang 3, setter de Style = rang 8). Conséquence :
-        // un Style implicite ou explicite qui définissait Background,
-        // Foreground, BorderThickness ou FontWeight était silencieusement
-        // ignoré — le bouton restait gris clair / texte noir, et ça ne se
-        // voyait pas dans InfiniteMouse ni dans la Vitrine parce que les
-        // deux mettent Background en attribut direct (valeur locale aussi,
-        // posée après le constructeur, donc elle gagne pareil). Avec
-        // SetCurrentValue, les défauts ci-dessous s'appliquent quand rien
-        // d'autre ne les définit, mais un Style, un trigger ou un binding
-        // reprend le dessus normalement. Les 4 autres contrôles ne posent
-        // pas de défauts dans leur constructeur, rien à changer pour eux.
+        // FIX : défauts posés avec SetCurrentValue, pas avec une
+        // affectation directe. Une affectation (Background =...)
+        // crée une VALEUR LOCALE, qui a priorité sur les setters
+        // d'un Style (doc Microsoft : « Dependency property value
+        // precedence » — valeur locale = rang 3, setter de Style =
+        // rang 8). Conséquence : un Style implicite ou explicite qui
+        // définissait Background, Foreground, BorderThickness ou
+        // FontWeight était silencieusement ignoré — le bouton
+        // restait gris clair / texte noir, et ça ne se voyait pas
+        // dans InfiniteMouse ni dans la Vitrine parce que les deux
+        // mettent Background en attribut direct (valeur locale
+        // aussi, posée après le constructeur, donc elle gagne
+        // pareil). Avec SetCurrentValue, les défauts ci-dessous
+        // s'appliquent quand rien d'autre ne les définit, mais un
+        // Style, un trigger ou un binding reprend le dessus
+        // normalement. Les 4 autres contrôles ne posent pas de
+        // défauts dans leur constructeur, rien à changer pour eux.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         _themeForeground = new ThemeForegroundFallback(this);
 
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
 
-        // FIX (2026-12-01, rapport v52 image 4 / V9) : hauteur minimale
-        // 32 (RA5.7 : taille de base 200 x 32 ; RA5.8 : MinHeight 32
-        // partout, comme les champs). Avant, le bouton n'avait ni
-        // MinHeight ni Padding appliqué (voir le template) : sa hauteur
-        // désirée valait le texte + la bordure (~18 px). Un usage
-        // normal sans Height (ex. : Width=240 dans le playground Néon)
-        // donnait donc un bouton écrasé, large et plat. SetCurrentValue :
-        // un Style ou un attribut MinHeight="0" reprend le dessus.
+        // FIX : hauteur minimale 32 (RA5.7 : taille de base 200 x 32
+        // ; RA5.8 : MinHeight 32 partout, comme les champs). Avant,
+        // le bouton n'avait ni MinHeight ni Padding appliqué (voir
+        // le template) : sa hauteur désirée valait le texte + la
+        // bordure (~18 px). Un usage normal sans Height (ex. :
+        // Width=240 dans le playground Néon) donnait donc un bouton
+        // écrasé, large et plat. SetCurrentValue : un Style ou un
+        // attribut MinHeight="0" reprend le dessus.
         SetCurrentValue(MinHeightProperty, 32.0);
 
         // Padding par défaut : de l'air autour du contenu, comme un
@@ -751,10 +753,10 @@ public class ButtonCustom : Controls.Button
 
         SetCurrentValue(FontWeightProperty, FontWeights.SemiBold);
 
-        // B1 (audit 2026-12-05) : plus de RenderTransformOrigin
-        // posé ici — l'échelle du clic vit sur PART_RootGrid
-        // (origine 0.5,0.5 déclarée dans le template), le
-        // RenderTransform du contrôle reste au consommateur.
+        // B1 : plus de RenderTransformOrigin posé ici — l'échelle du
+        // clic vit sur PART_RootGrid (origine 0.5,0.5 déclarée dans
+        // le template), le RenderTransform du contrôle reste au
+        // consommateur.
 
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
 
@@ -797,18 +799,17 @@ public class ButtonCustom : Controls.Button
     private Border? _glowBorder;
     private Controls.Grid? _rootGrid;
     private Controls.Grid? _contentPanel;
-    // Même partie vue comme FrameworkElement (round 5, TPL-02) :
-    // la visibilité du chargement se pilote sur la partie
-    // présente, même si un template consommateur pose le
-    // panneau dans un autre type que le Grid du contrat
-    // (RefreshIconPosition, lui, exige le Grid).
+    // Même partie vue comme FrameworkElement : la visibilité du
+    // chargement se pilote sur la partie présente, même si un
+    // template consommateur pose le panneau dans un autre type
+    // que le Grid du contrat (RefreshIconPosition, lui, exige le
+    // Grid).
     private FrameworkElement? _contentPanelElement;
     private WPF.Shapes.Ellipse? _spinner;
-    // Suivi du spinner (re-vérification 2026-12-05, TPL-02) :
-    // transform effectivement animé (l'arrêt vise celui-ci,
-    // un échange de RenderTransform pendant le chargement
-    // laissait l'horloge Forever orpheline), transform
-    // consommateur remplacé à restaurer à l'arrêt, et
+    // Suivi du spinner : transform effectivement animé (l'arrêt
+    // vise celui-ci, un échange de RenderTransform pendant le
+    // chargement laissait l'horloge Forever orpheline),
+    // transform consommateur remplacé à restaurer à l'arrêt, et
     // activité (pas de relance à angle 0 à chaque Loaded).
     private Media.RotateTransform? _spinnerRotate;
     private Media.Transform? _spinnerTransformRemplace;
@@ -832,7 +833,7 @@ public class ButtonCustom : Controls.Button
 
     // Retrait préventif du sélecteur gardé avant
     // l'arrivée d'un ContentTemplate consommateur
-    // (re-vérification 2026-12-06, VAL-62) : ce
+    // ce
     // callback part avant la propagation du
     // TemplateBinding vers le présentateur — le
     // template arrive sans sélecteur coexistant, zéro
@@ -851,12 +852,11 @@ public class ButtonCustom : Controls.Button
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        // B3/B13 (audit 2026-12-05) : l'ancien spinner et
-        // l'état pressé de l'ancien arbre sont arrêtés AVANT
-        // la réassignation des parties — sinon l'animation
-        // Forever de l'ancien spinner reste orpheline (horloge
-        // qui retient l'ancien arbre) et l'échelle du clic
-        // survit à la réapplication.
+        // B3/B13 : l'ancien spinner et l'état pressé de l'ancien
+        // arbre sont arrêtés AVANT la réassignation des parties —
+        // sinon l'animation Forever de l'ancien spinner reste
+        // orpheline (horloge qui retient l'ancien arbre) et
+        // l'échelle du clic survit à la réapplication.
         StopSpinner();
         ResetPressed();
         _themeForeground.Refresh();
@@ -871,13 +871,13 @@ public class ButtonCustom : Controls.Button
         // ToString() sans garde au Measure.
         TexteAfficheGarde.PoserSelecteurContenuGarde(_contentPresenter);
         _spinner = GetTemplateChild("PART_LoadingSpinner") as WPF.Shapes.Ellipse;
-        // Arrêt du spinner au déchargement (audit round 5) :
-        // l'animation de rotation est RepeatBehavior.Forever ;
-        // sans arrêt, son horloge retient le bouton retiré de
-        // l'arbre pour toujours (fuite + CPU). Même patron que
+        // Arrêt du spinner au déchargement : l'animation de rotation
+        // est RepeatBehavior.Forever ; sans arrêt, son horloge
+        // retient le bouton retiré de l'arbre pour toujours (fuite +
+        // CPU). Même patron que
         // CircularProgressBarCustom/ProgressBarCustom : arrêt au
-        // Unloaded, reprise au Loaded si IsLoading est toujours
-        // vrai (RefreshLoading relit l'état).
+        // Unloaded, reprise au Loaded si IsLoading est toujours vrai
+        // (RefreshLoading relit l'état).
         Unloaded -= OnUnloadedLoading;
         Unloaded += OnUnloadedLoading;
         Loaded -= OnLoadedLoading;
@@ -891,33 +891,30 @@ public class ButtonCustom : Controls.Button
         RefreshLoading();
     }
 
-    // Position de l'icône (B6, audit 2026-12-05) : la rangée
-    // est une Grid à 2 colonnes (Auto pour l'icône, * pour
-    // le présentateur) au lieu d'un StackPanel horizontal —
-    // le StackPanel mesurait le contenu en largeur infinie
-    // et ignorait HorizontalContentAlignment /
-    // VerticalContentAlignment. L'icône est à IconSpacing
-    // du texte (marge de l'icône), ET le texte reste centré
-    // par défaut : la rangée est décalée de la moitié de la
-    // place prise par l'icône + l'espacement, du côté
-    // opposé à l'icône (rendu par défaut identique à
-    // l'ancien StackPanel). Sans icône, pas de décalage.
-    // Marges et colonnes sont reposées à chaque changement
-    // d'IconPosition, d'IconSpacing, d'IconWidth ou d'Icon
-    // (callback OnIconLayoutChanged), et à chaque changement
-    // de Padding, BorderThickness ou
+    // Position de l'icône : la rangée est une Grid à 2 colonnes
+    // (Auto pour l'icône, * pour le présentateur) au lieu d'un
+    // StackPanel horizontal — le StackPanel mesurait le contenu
+    // en largeur infinie et ignorait HorizontalContentAlignment
+    // / VerticalContentAlignment. L'icône est à IconSpacing du
+    // texte (marge de l'icône), ET le texte reste centré par
+    // défaut : la rangée est décalée de la moitié de la place
+    // prise par l'icône + l'espacement, du côté opposé à l'icône
+    // (rendu par défaut identique à l'ancien StackPanel). Sans
+    // icône, pas de décalage. Marges et colonnes sont reposées à
+    // chaque changement d'IconPosition, d'IconSpacing,
+    // d'IconWidth ou d'Icon (callback OnIconLayoutChanged), et à
+    // chaque changement de Padding, BorderThickness ou
     // HorizontalContentAlignment (OnPropertyChanged).
     private void RefreshIconPosition()
     {
         if (_contentPanel == null) return;
-        // B9 (audit 2026-12-05) : la marge de base inclut
-        // BorderThickness — la rangée se centre dans la zone
-        // bouton moins bordure moins Padding, comme le
-        // ContentPresenter d'un Button WPF (dans un Border
-        // bordé + paddé). Le spinner prend la même marge.
-        // MargeFinie par terme (fuzz équipe 4) : Padding et
-        // BorderThickness finis énormes (1e308 chacun)
-        // additionnés donnaient +Infini, rejeté par Measure.
+        // B9 : la marge de base inclut BorderThickness — la rangée
+        // se centre dans la zone bouton moins bordure moins Padding,
+        // comme le ContentPresenter d'un Button WPF (dans un Border
+        // bordé + paddé). Le spinner prend la même marge. MargeFinie
+        // par terme (fuzz équipe 4) : Padding et BorderThickness
+        // finis énormes (1e308 chacun) additionnés donnaient
+        // +Infini, rejeté par Measure.
         Thickness baseMarge = new Thickness(
             BornesSecurite.MargeFinie(Padding.Left) + BornesSecurite.MargeFinie(BorderThickness.Left),
             BornesSecurite.MargeFinie(Padding.Top) + BornesSecurite.MargeFinie(BorderThickness.Top),
@@ -993,12 +990,11 @@ public class ButtonCustom : Controls.Button
         if (_glowBorder != null)
         {
             NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
-            // B11 (audit 2026-12-05) : on ne retire l'effet du
-            // contrôle que si le fallback l'y a posé — avant,
-            // Effect = null effaçait aussi un Effect posé par
-            // le consommateur sur le bouton. ClearValue
-            // restaure la valeur de Style/défaut au lieu
-            // d'imposer null en valeur locale.
+            // B11 : on ne retire l'effet du contrôle que si le fallback
+            // l'y a posé — avant, Effect = null effaçait aussi un Effect
+            // posé par le consommateur sur le bouton. ClearValue
+            // restaure la valeur de Style/défaut au lieu d'imposer null
+            // en valeur locale.
             if (_effectFallbackPose)
             {
                 ClearValue(EffectProperty);
@@ -1022,10 +1018,10 @@ public class ButtonCustom : Controls.Button
     {
         if (_iconImage == null) return;
         // Teinte effective : IconColor si posé ; sinon, chip
-        // sélectionné (v56) = la couleur du texte sélectionné
+        // sélectionné = la couleur du texte sélectionné
         // (SelectedForeground, ou noir sur cyan) — une icône
-        // monochrome blanche resterait illisible sur le fond
-        // cyan. Sans sélection ni IconColor : image telle quelle.
+        // monochrome blanche resterait illisible sur le fond cyan.
+        // Sans sélection ni IconColor : image telle quelle.
         Brush? teinte = IconColor ?? (IsSelected ? SelectedForeground ?? Media.Brushes.Black : null);
         if (teinte == null || Icon == null)
         {
@@ -1040,26 +1036,25 @@ public class ButtonCustom : Controls.Button
 
     // Vrai si tous les pixels opaques ont la même couleur (RVB).
     // Les pixels transparents sont ignorés. Délégué à
-    // IconTintHelper (v59, lot 2C) : garde de dimensions (un bitmap
-    // géant n'est plus lu en entier pour répondre) et verdict mis
-    // en cache pour les sources gelées.
+    // IconTintHelper : garde de dimensions (un bitmap géant
+    // n'est plus lu en entier pour répondre) et verdict mis en
+    // cache pour les sources gelées.
     private static bool IsMonochromeImage(Media.Imaging.BitmapSource bitmap) =>
         IconTintHelper.EstMonochrome(bitmap);
 
-    // Teinte une image : tous les pixels opaques prennent la couleur
-    // donnée (l'alpha est conservé). Délégué à IconTintHelper
-    // (v59, lot 2C) : garde de dimensions, arithmétique sûre,
+    // Teinte une image : tous les pixels opaques prennent la
+    // couleur donnée (l'alpha est conservé). Délégué à
+    // IconTintHelper : garde de dimensions, arithmétique sûre,
     // échec = source non teintée, cache borné. Mêmes pixels que
     // l'ancienne copie locale pour les images normales.
     private static Media.ImageSource? TintedButtonIcon(Media.ImageSource? source, Brush? brush) =>
         IconTintHelper.Teinter(source, brush);
 
-    // Chargement : le contenu (icône + texte) est caché, l'arc tourne
-    // au centre. Quand c'est fini, on remet le contenu et on arrête
-    // l'animation.
-    // B3 (audit 2026-12-05) : arrêt factorisé du spinner —
-    // même corps à l'Unloaded, à la réapplication du
-    // template et à la fin du chargement.
+    // Chargement : le contenu (icône + texte) est caché, l'arc
+    // tourne au centre. Quand c'est fini, on remet le contenu et
+    // on arrête l'animation. B3 : arrêt factorisé du spinner —
+    // même corps à l'Unloaded, à la réapplication du template et
+    // à la fin du chargement.
     private void StopSpinner()
     {
         _spinnerActif = false;
@@ -1104,14 +1099,13 @@ public class ButtonCustom : Controls.Button
 
     private void RefreshLoading()
     {
-        // Gardes par partie (round 5, TPL-02) : sans spinner, le
-        // contenu reste visible (un template sans la partie ne
-        // peut pas montrer le chargement ; masquer le contenu
-        // laisserait un bouton vide). Avec spinner, chaque
-        // partie présente est pilotée indépendamment — avant, le
-        // retour anticipé « spinner OU panneau Grid absent »
-        // laissait le spinner Collapsed d'un template
-        // consommateur dont le panneau n'est pas un Grid.
+        // Gardes par partie : sans spinner, le contenu reste visible
+        // (un template sans la partie ne peut pas montrer le
+        // chargement ; masquer le contenu laisserait un bouton
+        // vide). Avec spinner, chaque partie présente est pilotée
+        // indépendamment — avant, le retour anticipé « spinner OU
+        // panneau Grid absent » laissait le spinner Collapsed d'un
+        // template consommateur dont le panneau n'est pas un Grid.
         if (_spinner == null) return;
         if (IsLoading)
         {
@@ -1217,16 +1211,15 @@ public class ButtonCustom : Controls.Button
 
     #region Événements Souris
 
-    // B1 (audit 2026-12-05) : l'échelle du clic vit sur
-    // PART_RootGrid (origine 0.5,0.5 dans le template),
-    // jamais sur le contrôle — avant, MouseLeave/Up/
-    // LostMouseCapture posaient RenderTransform = null sur
-    // le bouton et détruisaient un transform posé par le
-    // consommateur (un ScaleTransform 1.2 d'agrandissement
-    // disparaissait au premier survol). ResetPressed
-    // restaure le transform que la grille racine avait
-    // avant le clic ; il est aussi appelé à l'Unloaded et
-    // à la réapplication du template (B13/B14).
+    // B1 : l'échelle du clic vit sur PART_RootGrid (origine
+    // 0.5,0.5 dans le template), jamais sur le contrôle — avant,
+    // MouseLeave/Up/ LostMouseCapture posaient RenderTransform =
+    // null sur le bouton et détruisaient un transform posé par
+    // le consommateur (un ScaleTransform 1.2 d'agrandissement
+    // disparaissait au premier survol). ResetPressed restaure le
+    // transform que la grille racine avait avant le clic ; il
+    // est aussi appelé à l'Unloaded et à la réapplication du
+    // template (B13/B14).
     private void AppliquerEchellePresse()
     {
         if (_rootGrid == null || _presseVisuelleActive) return;
@@ -1314,7 +1307,7 @@ public class ButtonCustomAutomationPeer : ButtonAutomationPeer
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1349,7 +1342,7 @@ public class ButtonCustomAutomationPeer : ButtonAutomationPeer
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
     }
 
-    // IsLoading (audit UIA, équipe B) : le bouton occupé
+    // IsLoading : le bouton occupé
     // avale les clics (OnClick retourne sans Click) mais
     // restait « activé » pour UIA — Invoke réussissait en
     // silence, sans aucun retour pour le lecteur d'écran.
@@ -1368,7 +1361,7 @@ public class ButtonCustomAutomationPeer : ButtonAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -1382,16 +1375,15 @@ public class ButtonCustomAutomationPeer : ButtonAutomationPeer
     protected override List<AutomationPeer> GetChildrenCore()
     {
         // La marche visuelle de base
-        // (UIElementAutomationPeer.iterate) crée le peer de
-        // chaque enfant visuel sans garde : un enfant du
-        // contenu consommateur dont OnCreateAutomationPeer
-        // lève faisait échouer GetChildrenCore, donc
-        // UpdateSubtree à chaque layout. Repli gardé enfant
-        // par enfant (audit UIA, équipe B).
-        // Pastille Badge strictement Raw-only (UIA-12, run
-        // 97c6278) : la marche de base la promeut en enfant
-        // direct (les Grid/Border du template n'ont aucun
-        // peer) — écartée des enfants, ItemStatus la porte.
+        // (UIElementAutomationPeer.iterate) crée le peer de chaque
+        // enfant visuel sans garde : un enfant du contenu
+        // consommateur dont OnCreateAutomationPeer lève faisait
+        // échouer GetChildrenCore, donc UpdateSubtree à chaque
+        // layout. Repli gardé enfant par enfant. Pastille Badge
+        // strictement Raw-only (UIA-12, run 97c6278) : la marche de
+        // base la promeut en enfant direct (les Grid/Border du
+        // template n'ont aucun peer) — écartée des enfants,
+        // ItemStatus la porte.
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }

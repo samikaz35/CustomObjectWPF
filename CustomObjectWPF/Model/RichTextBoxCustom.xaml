@@ -1,7 +1,7 @@
 <ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
-    <!-- RichTextBoxCustom — template par défaut (v59, lots 1B et 5F).
+    <!-- RichTextBoxCustom — template par défaut.
          BasedOn le style de thème de Control : seuls les setters
          d'origine du constructeur (posés en SetCurrentValue/SetValue)
          restent en code ; le template passe en XAML à parité exacte.
@@ -13,7 +13,7 @@
          PART_Watermark, PART_StatusBorder, PART_StatusText,
          PART_OverflowPopup, PART_OverflowPanel.
 
-         Barre d'outils (lot 5F) : les 26 éléments de la barre sont
+         Barre d'outils : les 26 éléments de la barre sont
          déclarés ici, enfants directs de PART_ToolbarPanel, dans
          l'ordre d'affichage — 2 combos (PART_ComboPolice,
          PART_ComboTaille), 17 boutons (PART_BtnGras, PART_BtnItalique,
@@ -404,7 +404,7 @@
                         </ControlTemplate>
 
                         <!-- Style des barres de défilement des champs internes
-                             (nouveau v59) : mêmes templates que ScrollViewerCustom,
+                             mêmes templates que ScrollViewerCustom,
                              liés aux propriétés ScrollBar* du RichTextBoxCustom. -->
                         <Style x:Key="RichTextBoxScrollBarStyle" TargetType="{x:Type ScrollBar}">
                             <Setter Property="Opacity" Value="{Binding ScrollBarOpacity, RelativeSource={RelativeSource AncestorType={x:Type local:RichTextBoxCustom}}}"/>
@@ -442,7 +442,7 @@
                                     <ColumnDefinition Width="*" />
                                     <ColumnDefinition Width="Auto" />
                                 </Grid.ColumnDefinitions>
-                                <!-- Éléments de la barre (lot 5F) : déclarés ici,
+                                <!-- Éléments de la barre : déclarés ici,
                                      dans l'ordre d'affichage. ItemsSource des
                                      combos, infobulles, états et débordement
                                      sont posés en code (voir l'en-tête). Les
@@ -484,7 +484,7 @@
                                     </ToggleButton>
                                     <Border x:Name="PART_Separateur2" Width="1" Height="20" Margin="4"
                                             VerticalAlignment="Center" Background="#FFE0E0E0" />
-                                    <!-- Boutons couleur uniques (2026-12-04) : zone principale
+                                    <!-- Boutons couleur uniques : zone principale
                                          (applique la couleur courante ; surligneur en bascule)
                                          + zone chevron à droite (ouvre la palette), séparées
                                          par un trait. La zone cliquée est détectée en code. -->

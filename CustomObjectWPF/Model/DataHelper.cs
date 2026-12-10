@@ -41,7 +41,7 @@ public class DataChangedEventArgs : EventArgs
 }
 
 /// <summary>
-/// Data-attributes, comme en HTML (nouveau v46) : on colle des paires
+/// Data-attributes, comme en HTML : on colle des paires
 /// nom=valeur sur N'IMPORTE quel objet — pas juste les contrôles de la
 /// librairie, aussi les Button / TextBox de base de WPF — puis on fait
 /// des groupes (tous les objets avec data-groupe = "menu") ou on lit
@@ -53,13 +53,13 @@ public class DataChangedEventArgs : EventArgs
 /// Les noms sont insensibles à la casse (Groupe = groupe), comme en
 /// HTML ; les valeurs, elles, sont sensibles à la casse.
 ///
-/// FORMAT D'ÉCRITURE (v59) : SetDataValue / RemoveDataValue écrivent
+/// FORMAT D'ÉCRITURE : SetDataValue / RemoveDataValue écrivent
 /// du JSON compact, via System.Text.Json (écrivain manuel, aucune
 /// réflexion) :
 ///   {"format":"CustomObjectWPF.Data;v1","data":{"groupe":"menu"}}
 /// Dictionnaire vide = null (propriété effacée), comme avant.
 /// LECTURE DOUBLE FORMAT : l'ancien format "nom=valeur;nom=valeur"
-/// (v46-v58) reste lu exactement comme avant — c'est le format
+/// reste lu exactement comme avant — c'est le format
 /// qu'on écrit en XAML (voir l'exemple ci-dessus). Détection :
 /// après avoir sauté les espaces et BOM de tête, une chaîne qui
 /// commence comme un objet JSON Data — « { », clé "format" ou
@@ -155,7 +155,7 @@ public class DataChangedEventArgs : EventArgs
 /// GetAllData en rend une copie, SetDataValue /
 /// RemoveDataValue copient avant de muter.
 ///
-/// THREADS (TPL-10, 2026-12-06) : tous les points d'entrée
+/// THREADS : tous les points d'entrée
 /// (GetData / SetData, GetDataValue / SetDataValue /
 /// RemoveDataValue / ClearDataValues, HasDataValue,
 /// GetAllData, FindByData / FindByDataName) sont appelables
@@ -205,11 +205,10 @@ public static class DataHelper
         return RenvoiUI.Executer(element, () => GetDataCore(element), null, "DataHelper.GetData");
     }
 
-    // Corps UI de GetData / SetData (thread d'interface
-    // garanti par le renvoi). Tous les autres corps et
-    // helpers internes passent par ces deux corps, jamais
-    // par les points d'entrée publics : un seul renvoi par
-    // appel (re-vérification RenvoiUI 2026-12-06).
+    // Corps UI de GetData / SetData (thread d'interface garanti
+    // par le renvoi). Tous les autres corps et helpers internes
+    // passent par ces deux corps, jamais par les points d'entrée
+    // publics : un seul renvoi par appel.
     private static string? GetDataCore(DependencyObject element)
         => (string?)element.GetValue(DataProperty);
 

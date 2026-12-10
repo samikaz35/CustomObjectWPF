@@ -1,16 +1,17 @@
-// CustomObjectWPF — MarkdownRenderer (nouveau v59)
+// CustomObjectWPF — MarkdownRenderer
 //
-// Rendu public du modèle Markdown (MarkdownParser) en FlowDocument
-// WPF, extrait de l'ancien MarkdownHelper interne de
-// RichTextBoxCustom (Lot 1B) : mêmes marges, mêmes couleurs, mêmes
-// polices et même comportement de liens qu'avant, mais le rendu
-// lit le modèle public (MarkdownDocument) au lieu de parser le
-// texte. Un bloc du modèle donne exactement un Block WPF, dans le
-// même ordre : c'est la correspondance bloc↔source dont le
-// RichTextBox se sert pour révéler la source d'un bloc de
-// l'aperçu. Les valeurs visuelles passent par MarkdownOptions
-// (défauts = anciens visuels). Aucune interprétation HTML : le
-// modèle ne contient que du texte, affiché tel quel dans des Run.
+// Rendu public du modèle Markdown (MarkdownParser) en
+// FlowDocument WPF, extrait de l'ancien MarkdownHelper
+// interne de RichTextBoxCustom : mêmes marges, mêmes
+// couleurs, mêmes polices et même comportement de liens
+// qu'avant, mais le rendu lit le modèle public
+// (MarkdownDocument) au lieu de parser le texte. Un bloc du
+// modèle donne exactement un Block WPF, dans le même ordre :
+// c'est la correspondance bloc↔source dont le RichTextBox se
+// sert pour révéler la source d'un bloc de l'aperçu. Les
+// valeurs visuelles passent par MarkdownOptions (défauts =
+// anciens visuels). Aucune interprétation HTML : le modèle
+// ne contient que du texte, affiché tel quel dans des Run.
 
 using System;
 using System.Collections.Generic;

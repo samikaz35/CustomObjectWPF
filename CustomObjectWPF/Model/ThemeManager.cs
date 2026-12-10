@@ -61,7 +61,7 @@ public class Theme
         (Color)ColorConverter.ConvertFromString("#FFFB8C00"));
 
     /// <summary>
-    /// Copie indépendante de ce thème (nouveau v56) : le Name et les
+    /// Copie indépendante de ce thème : le Name et les
     /// 10 pinceaux. La copie garde le Name d'origine (décision
     /// 5.12) : Clone ne renomme rien — pour enregistrer la copie
     /// sous un autre nom, c'est RegisterTheme(nom, copie) qui la
@@ -149,7 +149,7 @@ public class ThemeChangedEventArgs : EventArgs
 }
 
 /// <summary>
-/// Système de thèmes (nouveau v46) : on définit des thèmes nommés
+/// Système de thèmes : on définit des thèmes nommés
 /// (Theme) et on bascule de l'un à l'autre en une ligne, sans
 /// écrire de ResourceDictionary. Les pinceaux du thème actif
 /// vivent dans un dictionnaire fusionné de
@@ -169,7 +169,7 @@ public class ThemeChangedEventArgs : EventArgs
 ///   ThemeManager.ApplyTheme(new Theme { Name = "Green", Accent = ... });
 ///   ThemeManager.RegisterTheme("Green", monTheme);
 ///   ThemeManager.ApplyTheme("Green");
-///   var t = ThemeManager.CloneTheme("Dark"); // copie indépendante à personnaliser (nouveau v56)
+/// var t = ThemeManager.CloneTheme("Dark"); // copie indépendante à personnaliser
 /// Quatre thèmes sont fournis : Clair, Sombre, Vert et Coucher de soleil. Les contrôles de la
 /// librairie gardent leurs propres défauts (le thème fournit les
 /// pinceaux, il ne force rien) : on les utilise en liant Background /
@@ -182,7 +182,7 @@ public class ThemeChangedEventArgs : EventArgs
 /// travail ; sans Application (test console), l'exécution
 /// est directe. Dispatcher en arrêt : repli (faux / null /
 /// aucun effet) + TraceWarning. RÉENTRANCE
-/// (re-vérification adverse 2026-12-06) : ApplyTheme appelé
+/// ApplyTheme appelé
 /// depuis un handler ThemeChanged ne part plus en récursion —
 /// redemander le thème en cours d'annonce est un no-op,
 /// demander un autre thème le met en file (appliqué après
@@ -236,7 +236,7 @@ public static class ThemeManager
     public static Theme Light { get; } = new Theme { Name = "Light" };
 
     /// <summary>
-    /// Thème par défaut (nouveau v58, W15) : Light. C'est la
+    /// Thème par défaut : Light. C'est la
     /// retombée quand le thème actif est retiré du registre
     /// (UnregisterTheme) — l'application ne reste jamais sur les
     /// ressources d'un thème qui n'existe plus.
@@ -257,7 +257,7 @@ public static class ThemeManager
     };
 
     /// <summary>
-    /// Thème vert fourni (v53) : pas juste l'accent — tout est teinté
+    /// Thème vert fourni : pas juste l'accent — tout est teinté
     /// vert (fond #FFE3F2E3, surface #FFCDE8CD, texte #FF0B3D0B),
     /// avec l'accent vert FitTracker #FF42A227.
     /// </summary>
@@ -275,7 +275,7 @@ public static class ThemeManager
     };
 
     /// <summary>
-    /// Thème « Coucher de soleil » fourni (v53) : un thème sombre et
+    /// Thème « Coucher de soleil » fourni : un thème sombre et
     /// chaud pour montrer ce qu'on peut faire avec le système — fond
     /// brun #FF2E1B12, surface #FF3E2718, texte crème #FFFFF3E0,
     /// accent orange #FFFF8C42, avertissement #FFFFB74D.
@@ -293,10 +293,9 @@ public static class ThemeManager
         Warning = new SolidColorBrush((Color)ColorConverter.ConvertFromString("#FFFFB74D")),
     };
 
-    // Verrou du registre (re-vérification 2026-12-06) :
-    // sans Application (Dispatcher null), RenvoiUI exécute
-    // sur le thread appelant — deux RegisterTheme
-    // d'arrière-plan concurrents couraient sur le
+    // Verrou du registre : sans Application (Dispatcher null),
+    // RenvoiUI exécute sur le thread appelant — deux
+    // RegisterTheme d'arrière-plan concurrents couraient sur le
     // Dictionary sans verrou.
     private static readonly object _verrouThemes = new();
 
@@ -408,7 +407,7 @@ public static class ThemeManager
     /// <summary>
     /// Retire un thème du registre. Faux si le nom n'existe pas ou si
     /// c'est un thème fourni (les 4 thèmes fournis ne se retirent pas).
-    /// Retirer le thème ACTIF (v58, W15) : le thème par défaut
+    /// Retirer le thème ACTIF : le thème par défaut
     /// (Light, voir DefaultTheme) est appliqué immédiatement —
     /// Current, CurrentName et les ressources suivent, et
     /// ThemeChanged est levé. Avant, le retrait réussissait mais
@@ -483,7 +482,7 @@ public static class ThemeManager
     /// nom (voir Theme.Clone), ou null si le nom n'existe pas.
     /// Insensible à la casse, comme ApplyTheme. Sert à partir d'un
     /// thème fourni et à le personnaliser sans toucher à l'original
-    /// (nouveau v56) :
+    /// 
     ///   var t = ThemeManager.CloneTheme("Dark");
     ///   t.Accent = monPinceau;
     ///   ThemeManager.RegisterTheme("Perso", t);
@@ -531,8 +530,7 @@ public static class ThemeManager
         return true;
     }
 
-    // Nom canonique (re-vérification adverse 2026-12-06) :
-    // CurrentName gardait la casse de l'appelant
+    // Nom canonique : CurrentName gardait la casse de l'appelant
     // (ApplyTheme("dArK") -> CurrentName "dArK"), donc une
     // comparaison == "Dark" côté consommateur échouait.
     // CurrentName rend la casse de la clé du registre.
@@ -687,14 +685,14 @@ public static class ThemeManager
         erreurHandler?.Throw();
     }
 
-    // Émission isolée (re-vérification adverse 2026-12-06) :
-    // ThemeChanged?.Invoke (multicast) laissait un handler qui
-    // lève priver les handlers suivants de l'événement (prouvé
-    // en console : second handler jamais appelé). Chaque
-    // handler est maintenant appelé ; la première exception
-    // est relancée à l'appelant après l'émission complète et
-    // le drainage de la file — l'état est déjà cohérent et le
-    // bug du handler reste visible au lieu d'être avalé.
+    // Émission isolée : ThemeChanged?.Invoke (multicast)
+    // laissait un handler qui lève priver les handlers suivants
+    // de l'événement (prouvé en console : second handler jamais
+    // appelé). Chaque handler est maintenant appelé ; la
+    // première exception est relancée à l'appelant après
+    // l'émission complète et le drainage de la file — l'état est
+    // déjà cohérent et le bug du handler reste visible au lieu
+    // d'être avalé.
     private static System.Runtime.ExceptionServices.ExceptionDispatchInfo? EmettreThemeChanged(Theme? ancien, Theme theme, string? name)
     {
         EventHandler<ThemeChangedEventArgs>? handlers = ThemeChanged;
@@ -754,10 +752,10 @@ public static class ThemeManager
     // Construit le dictionnaire du thème hors arbre : poser ses
     // 10 entrées ne notifie personne (aucun hôte), le coût est
     // celui de 10 insertions dans un dictionnaire ordinaire.
-    // Transfert inter-thread (re-vérification 2026-12-06) : un
-    // pinceau non gelé construit en arrière-plan lève dès la
-    // lecture de Color — copie gelée pour les ressources ; le
-    // pinceau du thème (thread UI) reste tel quel.
+    // Transfert inter-thread : un pinceau non gelé construit en
+    // arrière-plan lève dès la lecture de Color — copie gelée
+    // pour les ressources ; le pinceau du thème (thread UI)
+    // reste tel quel.
     private static ResourceDictionary ConstruireDictionnaireTheme(Theme theme)
     {
         var dictionnaire = new ResourceDictionary();
@@ -823,30 +821,26 @@ public static class ThemeManager
             }
         }
 
-        // Repose du même thème (V15) : rien à invalider.
+        // Repose du même thème : rien à invalider.
         if (enPlace && !ombre && DictionnairesEquivalents(_dictionnaireTheme!, candidat))
             return;
 
-        // BeginInit imbriqué (re-vérification adverse
-        // 2026-12-06) : le consommateur peut déjà être dans
+        // BeginInit imbriqué : le consommateur peut déjà être dans
         // une transaction de ressources (chargement XAML de
-        // App.xaml, édition groupée) — ResourceDictionary.
-        // BeginInit lève alors InvalidOperationException
-        // (source WPF : NestedBeginInitNotSupported). On
-        // s'insère dans sa transaction : ses notifications
-        // sont déjà différées et son EndInit tirera la vague
-        // collective (NotifyOwners à EndInit, source WPF).
+        // App.xaml, édition groupée) — ResourceDictionary. BeginInit
+        // lève alors InvalidOperationException (source WPF :
+        // NestedBeginInitNotSupported). On s'insère dans sa
+        // transaction : ses notifications sont déjà différées et son
+        // EndInit tirera la vague collective (NotifyOwners à
+        // EndInit, source WPF).
         bool initPropre = false;
         try { ressources.BeginInit(); initPropre = true; }
         catch (InvalidOperationException) { /* transaction du consommateur en cours */ }
         try
         {
             // Clés étrangères de l'ancien dictionnaire de thème :
-            // recopiées, tout type de clé (re-vérification
-            // adverse 2026-12-06 : l'ancien filtre « is string »
-            // perdait en silence les entrées à clé Type —
-            // styles implicites — mises dans le dictionnaire).
-            // Le consommateur ne perd que les 10 clés Theme*.
+            // recopiées, tout type de clé. Le consommateur ne perd que
+            // les 10 clés Theme*.
             if (_dictionnaireTheme != null)
             {
                 foreach (System.Collections.DictionaryEntry entree in _dictionnaireTheme)
@@ -880,10 +874,10 @@ public static class ThemeManager
         }
     }
 
-    // V54 (V15), remonté au niveau dictionnaire : le candidat
-    // rend exactement comme l'installé → aucun remplacement,
-    // aucune invalidation. L'événement ThemeChanged part quand
-    // même, comme avant.
+    // V54, remonté au niveau dictionnaire : le candidat rend
+    // exactement comme l'installé → aucun remplacement, aucune
+    // invalidation. L'événement ThemeChanged part quand même,
+    // comme avant.
     private static bool DictionnairesEquivalents(ResourceDictionary installe, ResourceDictionary candidat)
     {
         foreach (string cle in ClesTheme)

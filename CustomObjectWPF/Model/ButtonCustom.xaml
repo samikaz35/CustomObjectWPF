@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- ButtonCustom — template par défaut (v59, pilote templates XAML).
+    <!-- ButtonCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory) : même structure, mêmes liaisons,
          mêmes triggers DANS LE MÊME ORDRE (l'ordre est la priorité :
@@ -40,11 +40,11 @@
     <SolidColorBrush x:Key="SelectedDefaultBackground" Color="#FF00D1FF"/>
 
     <Style TargetType="{x:Type local:ButtonCustom}" BasedOn="{StaticResource {x:Type Button}}">
-        <!-- Pas de MinWidth/MinHeight de style (round 5, VIE-15) : ils
+        <!-- Pas de MinWidth/MinHeight de style : ils
              écrasaient un Width/Height explicite du consommateur
              (ListBox Height=80 rendu 100). La taille au dépôt vient
              des initializers design-time (Width/Height explicites). -->
-        <!-- B10 (audit 2026-12-05) : plus de Setter Content
+        <!-- B10 : plus de Setter Content
              ici — le designer pose déjà « Button » au dépôt
              (CustomObjectInitializer, assemblage Design) et
              le Setter du style imposait un contenu à tout
@@ -129,7 +129,7 @@
                                     </MultiBinding>
                                 </Setter.Value>
                             </Setter>
-                            <!-- B2 (audit 2026-12-05) : le setter
+                            <!-- B2 : le setter
                                  cible le présentateur, pas le
                                  contrôle — le Foreground local
                                  du contrôle (valeur locale,

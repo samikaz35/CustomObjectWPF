@@ -31,7 +31,7 @@ namespace CustomObjectWPF.Model;
 /// flèche ▼, et une liste qui se déroule en dessous (Popup).
 /// ItemsSource = la liste, DisplayMemberPath = la propriété à afficher
 /// (sinon ToString()). La sélection se pilote de trois façons
-/// synchronisées (nouveau v56, comme le Selector de WPF) :
+/// synchronisées :
 /// SelectedItem (l'élément), SelectedIndex (sa position, -1 = rien)
 /// et SelectedValue + SelectedValuePath (une valeur extraite de
 /// l'élément, ex. son Id). Les trois sont bindables dans les deux sens
@@ -56,7 +56,7 @@ namespace CustomObjectWPF.Model;
 /// demande ne correspond à rien dans la liste arrivée, la sélection
 /// est effacée (précédent WPF).
 ///
-/// Hors limites : effacer, pas borner (décision v57, point 5.9).
+/// Hors limites : effacer, pas borner.
 /// Un SelectedIndex hors limites ou un SelectedValue sans
 /// correspondance EFFACE la sélection (SelectedIndex = -1),
 /// comme le Selector de WPF. SegmentedControlCustom fait le
@@ -76,7 +76,7 @@ namespace CustomObjectWPF.Model;
 /// le style des lignes (BuildDropDownItemStyle, couleurs de
 /// sélection).
 ///
-/// Vue dédiée (v59, lot 4B) : la liste déroulée affiche une
+/// Vue dédiée : la liste déroulée affiche une
 /// vue sûre propre au contrôle (VueSure, R-08), posée sur le cache
 /// stable des items — jamais la vue par défaut de la source
 /// de l'hôte. Le filtre du mode éditable ne touche donc ni
@@ -99,7 +99,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_ListBox", Type = typeof(ListeSuggestions))]
 public class ComboBoxCustom : Control
 {
-    // v59 : le template vit en XAML (Model/ComboBoxCustom.xaml,
+    // Le template vit en XAML (Model/ComboBoxCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur ComboBoxCustom pour que WPF trouve le style par défaut
     // dans le dictionnaire générique de la librairie.
@@ -156,7 +156,7 @@ public class ComboBoxCustom : Control
     /// <summary>
     /// La position de l'élément choisi dans ItemsSource (0 = le
     /// premier), -1 = rien de choisi (défaut). Bindable dans les deux
-    /// sens par défaut (nouveau v56). Poser un index valide choisit
+    /// sens par défaut. Poser un index valide choisit
     /// l'élément à cette position ; poser -1 ou un index hors limites
     /// efface la sélection et l'index effectif redevient -1 (précédent
     /// WPF Selector). Quand SelectedItem change (clic, code, Binding),
@@ -181,7 +181,7 @@ public class ComboBoxCustom : Control
     /// <summary>
     /// La valeur de l'élément choisi, extraite par SelectedValuePath
     /// (ex. l'Id d'une catégorie). Bindable dans les deux sens par
-    /// défaut (nouveau v56). Lecture : la valeur du chemin sur
+    /// défaut. Lecture : la valeur du chemin sur
     /// SelectedItem (l'élément lui-même si SelectedValuePath est vide,
     /// null si rien n'est choisi). Écriture : le premier élément dont
     /// la valeur de chemin égale la valeur posée (Equals) devient le
@@ -204,7 +204,7 @@ public class ComboBoxCustom : Control
 
     /// <summary>
     /// Le chemin de la propriété qui donne SelectedValue pour chaque
-    /// élément (nouveau v56). Défaut : "" (vide) = SelectedValue est
+    /// élément. Défaut : "" (vide) = SelectedValue est
     /// l'élément lui-même. Chemin simple ("Id"), pointé ("Genre.Id")
     /// ou avec indexeur ("Extra[note]") : propriétés publiques et
     /// indexeurs string/int, null-safe (un maillon null ou introuvable
@@ -658,7 +658,7 @@ public class ComboBoxCustom : Control
             typeof(ComboBoxCustom),
             new PropertyMetadata(true));
 
-    // --- Badge (nouveau v38) : comme le Neon, les 4 propriétés
+    // --- Badge : comme le Neon, les 4 propriétés
     // sont déclarées sur chaque contrôle, mais le rendu est
     // factorisé dans BadgeHelper (Common.cs). BadgeText null
     // (défaut) = pas de pastille du tout ; BadgeText vide = simple
@@ -777,14 +777,14 @@ public class ComboBoxCustom : Control
     /// posés en code ou par Binding, ItemsSource remplacé), avec
     /// l'élément retiré (RemovedItems) et l'élément ajouté
     /// (AddedItems) — même événement que le ComboBox de WPF
-    /// (Selector.SelectionChanged) (nouveau v54). Levée une seule fois
+    /// (Selector.SelectionChanged). Levée une seule fois
     /// par changement effectif de sélection : reposer la même
     /// sélection (même élément au même index), ou un remplacement
     /// de liste qui garde le même élément, ne lève rien. Passer
     /// d'un élément à un autre élément égal — doublons, ex.
     /// ["a", "a", "b"] de l'index 0 à l'index 1 — lève, comme le
     /// Selector de WPF : la comparaison tient compte de l'index,
-    /// pas seulement de l'égalité des éléments (v57, C19).
+    /// pas seulement de l'égalité des éléments.
     /// En XAML : SelectionChanged="MonCombo_SelectionChanged".
     /// En code : monCombo.SelectionChanged += (s, e) => { object? n = monCombo.SelectedItem; };
     /// </summary>
@@ -797,7 +797,7 @@ public class ComboBoxCustom : Control
     /// <summary>
     /// Se déclenche quand la liste déroulante s'ouvre
     /// (IsDropDownOpen passe à vrai), comme le ComboBox de WPF
-    /// (nouveau v54).
+    /// .
     /// En XAML : DropDownOpened="MonCombo_DropDownOpened".
     /// </summary>
     public static readonly RoutedEvent DropDownOpenedEvent =
@@ -817,7 +817,7 @@ public class ComboBoxCustom : Control
     /// <summary>
     /// Se déclenche quand la liste déroulante se ferme
     /// (IsDropDownOpen passe à faux), comme le ComboBox de WPF
-    /// (nouveau v54).
+    /// .
     /// En XAML : DropDownClosed="MonCombo_DropDownClosed".
     /// </summary>
     public static readonly RoutedEvent DropDownClosedEvent =
@@ -836,7 +836,7 @@ public class ComboBoxCustom : Control
 
     /// <summary>
     /// Se déclenche quand un collage ou un dépôt est refusé EN
-    /// ENTIER par un plafond de la librairie (nouveau v59) :
+    /// ENTIER par un plafond de la librairie :
     /// plafond global de texte dépassé (e.Reason = GlobalLimit,
     /// e.AttemptedLength = caractères tentés, e.Capacity = le
     /// plafond) ou contenu illisible (FormatRefused). Rien n'est
@@ -892,7 +892,7 @@ public class ComboBoxCustom : Control
 
     /// <summary>
     /// La position de l'élément choisi (0 = premier), -1 = rien
-    /// (défaut). Bindable dans les deux sens par défaut (nouveau v56).
+    /// (défaut). Bindable dans les deux sens par défaut.
     /// Poser un index hors limites efface la sélection (index effectif
     /// -1). Exemple XAML :
     /// &lt;custom:ComboBoxCustom ItemsSource="{Binding Genres}"
@@ -910,7 +910,7 @@ public class ComboBoxCustom : Control
     /// <summary>
     /// La valeur de l'élément choisi selon SelectedValuePath (l'élément
     /// lui-même si le chemin est vide, null si rien n'est choisi).
-    /// Bindable dans les deux sens par défaut (nouveau v56). Poser une
+    /// Bindable dans les deux sens par défaut. Poser une
     /// valeur choisit le premier élément qui la porte ; sans
     /// correspondance, la sélection est effacée. Exemple XAML :
     /// &lt;custom:ComboBoxCustom ItemsSource="{Binding Genres}"
@@ -928,7 +928,7 @@ public class ComboBoxCustom : Control
     /// <summary>
     /// Le chemin qui extrait SelectedValue de chaque élément : "Id",
     /// "Genre.Id", "Extra[note]"… Défaut : "" = l'élément lui-même
-    /// (nouveau v56). Null-safe : un maillon manquant donne null.
+    /// . Null-safe : un maillon manquant donne null.
     /// </summary>
     [Category("Données")]
     [Description("Le chemin qui extrait SelectedValue de chaque élément : \"Id\", \"Genre.Id\", \"Extra[note]\"… Défaut : \"\" = l'élément lui-même (nouveau v56).")]
@@ -939,7 +939,7 @@ public class ComboBoxCustom : Control
     }
 
     /// <summary>
-    /// Le texte du champ (nouveau v58) : le texte tapé en mode
+    /// Le texte du champ : le texte tapé en mode
     /// éditable, le texte de l'élément choisi sinon ("" si rien
     /// n'est choisi). Bindable dans les deux sens par défaut.
     /// Exemple XAML :
@@ -1068,9 +1068,9 @@ public class ComboBoxCustom : Control
         set => SetValue(NeonRadiusProperty, value);
     }
 
-    // Scrollbar de la liste déroulée (nouveau v37) : transmises
-    // au ScrollViewerCustom interne du template de la liste
-    // (voir BuildDropDownListTemplate).
+    // Scrollbar de la liste déroulée : transmises au
+    // ScrollViewerCustom interne du template de la liste (voir
+    // BuildDropDownListTemplate).
 
     /// <summary>Couleur de la pastille de la scrollbar de la liste déroulée.</summary>
     [Category("Apparence")]
@@ -1180,7 +1180,7 @@ public class ComboBoxCustom : Control
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
-    /// <summary>L'arbitrage molette maison de la liste déroulée est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF de la liste. Le changement de sélection à la molette fermé + focusé reste actif dans les deux cas (parité native).</summary>
+    /// <summary>L'arbitrage molette maison de la liste déroulée est-il actif ? Vrai par défaut ; faux = défilement natif WPF de la liste. Le changement de sélection à la molette fermé + focusé reste actif dans les deux cas (parité native).</summary>
     [Category("Comportement")]
     [Description("L'arbitrage molette maison de la liste déroulée est-il actif ? Vrai par défaut (nouveau v59) ; faux = défilement natif WPF de la liste. Le changement de sélection à la molette fermé + focusé reste actif dans les deux cas (parité native).")]
     public bool WheelScrollEnabled
@@ -1189,7 +1189,7 @@ public class ComboBoxCustom : Control
         set => SetValue(WheelScrollEnabledProperty, value);
     }
 
-    // Badge (nouveau v38) : rendu factorisé dans BadgeHelper.
+    // Badge : rendu factorisé dans BadgeHelper.
 
     /// <summary>Texte de la pastille (ex. « Nouveau »).</summary>
     [Category("Badge")]
@@ -1293,10 +1293,9 @@ public class ComboBoxCustom : Control
     private bool _retourFrereEnAttente;
     private Controls.ListBox? _listBox;
     private Controls.TextBlock? _displayText;
-    // AccessText superposé (AK-01, journal 71) : porte
-    // le marqueur et enregistre le mnemonic ; le
-    // TextBlock d'affichage garde le contrat de lecture
-    // TextBlock.Text (VAL-07 : la lecture sur AccessText
+    // AccessText superposé : porte le marqueur et enregistre le
+    // mnemonic ; le TextBlock d'affichage garde le contrat de
+    // lecture TextBlock.Text (VAL-07 : la lecture sur AccessText
     // levait NRE aux journaux 69-71).
     private Controls.AccessText? _displayAccess;
     // Mnemonic du champ fermé (AK-01) : touche parsée du
@@ -1309,60 +1308,59 @@ public class ComboBoxCustom : Control
     private Controls.TextBlock? _editWatermark;
     private bool _isUpdatingEditBox;
 
-    // Vrai pendant que le contrôle pose lui-même Text (nouveau
-    // v58) : le callback de Text ne doit pas relire cette pose
-    // comme une demande de l'application (boucle).
+    // Vrai pendant que le contrôle pose lui-même Text : le
+    // callback de Text ne doit pas relire cette pose comme une
+    // demande de l'application (boucle).
     private bool _isSyncingText;
 
-    // Synchronisation de la sélection (nouveau v56) : un seul cœur
+    // Synchronisation de la sélection : un seul cœur
     // (SyncSelection) met à jour SelectedItem / SelectedIndex /
     // SelectedValue ensemble. _isSyncingSelection empêche les
-    // callbacks des trois DPs de se relancer en boucle pendant que le
-    // cœur pose les valeurs. _itemsCache est la copie matérialisée de
-    // ItemsSource (les index et les recherches se font dedans, jamais
-    // dans la ListBox interne). Tant que le cache est vide, une
-    // demande de sélection est gardée en attente (_pendingKind) et
-    // appliquée quand les items arrivent (piège load-order, RA6.1) :
-    // la dernière demande gagnante écrase les précédentes.
+    // callbacks des trois DPs de se relancer en boucle pendant
+    // que le cœur pose les valeurs. _itemsCache est la copie
+    // matérialisée de ItemsSource (les index et les recherches
+    // se font dedans, jamais dans la ListBox interne). Tant que
+    // le cache est vide, une demande de sélection est gardée en
+    // attente (_pendingKind) et appliquée quand les items
+    // arrivent (piège load-order, RA6.1) : la dernière demande
+    // gagnante écrase les précédentes.
     private bool _isSyncingSelection;
-    // Dernier index posé par SyncSelection (v57, C19) : la
-    // comparaison d'index de SelectionChanged se fait contre
-    // lui, pas contre le DP SelectedIndex — quand l'app pose
-    // SelectedIndex, le DP vaut déjà la nouvelle valeur quand
-    // le callback roule, l'ancien index y est perdu.
+    // Dernier index posé par SyncSelection : la comparaison
+    // d'index de SelectionChanged se fait contre lui, pas contre
+    // le DP SelectedIndex — quand l'app pose SelectedIndex, le
+    // DP vaut déjà la nouvelle valeur quand le callback roule,
+    // l'ancien index y est perdu.
     private int _dernierIndexSynchronise = -1;
 
-    // Cache STABLE (v59, lot 4B) : la liste n'est jamais
-    // remplacée, seulement mutée en place (reconstruction au
-    // remplacement de source, application incrémentale sur
-    // CollectionChanged) — la vue dédiée ci-dessous, créée une
-    // fois sur ce cache, reste valide toute la vie du contrôle.
+    // Cache STABLE : la liste n'est jamais remplacée, seulement
+    // mutée en place (reconstruction au remplacement de source,
+    // application incrémentale sur CollectionChanged) — la vue
+    // dédiée ci-dessous, créée une fois sur ce cache, reste
+    // valide toute la vie du contrôle.
     private readonly ListeSure _itemsCache = new(silencieuse: true);
 
-    // Vue dédiée de la liste déroulée (v59, lot 4B) : posée sur
-    // le cache stable, reçue par la ListBox interne comme
-    // ItemsSource en code (OnApplyTemplate). Le filtre du mode
-    // éditable ne vit que sur cette vue : avant, il était posé
-    // sur la vue par défaut PARTAGÉE de la source hôte, ce qui
-    // filtrait les autres contrôles bindés sur la même
-    // collection et détruisait un filtre posé par l'hôte à la
-    // fermeture (corruption d'état hôte). VueSure (R-08,
-    // journal 36) : la ListCollectionView native hachait
-    // l'item hostile retiré pendant Refresh (carte de
-    // hachage activée par le premier item bénin restant) et
-    // levait avant le Reset — VueSure ne hache jamais.
+    // Vue dédiée de la liste déroulée : posée sur le cache
+    // stable, reçue par la ListBox interne comme ItemsSource en
+    // code (OnApplyTemplate). Le filtre du mode éditable ne vit
+    // que sur cette vue : avant, il était posé sur la vue par
+    // défaut PARTAGÉE de la source hôte, ce qui filtrait les
+    // autres contrôles bindés sur la même collection et
+    // détruisait un filtre posé par l'hôte à la fermeture
+    // (corruption d'état hôte). VueSure : la ListCollectionView
+    // native hachait l'item hostile retiré pendant Refresh
+    // (carte de hachage activée par le premier item bénin
+    // restant) et levait avant le Reset — VueSure ne hache
+    // jamais.
     private readonly CollectionView _vueDediee;
     // Vue dédiée à rafraîchir à la prochaine ouverture
     // (rafraîchissement différé liste fermée, VAL-08).
     private bool _vueSale;
-    // Pièges it.8 (journal 37) : opérande du raccourci
-    // SyncListBoxHighlight qui a levé ou valu null de
-    // façon inattendue (NRE 3979 : GroupDescriptions de
-    // la CollectionView de base vaut null, VueSure ne la
-    // redéfinit pas) et nombre de Refresh contenus
-    // (EqualsEx hostile pendant la dé-liaison d'un
-    // conteneur, R-08). Lus par le DIAG-R du harnais,
-    // journal seulement.
+    // Pièges it.8 : opérande du raccourci SyncListBoxHighlight
+    // qui a levé ou valu null de façon inattendue (NRE 3979 :
+    // GroupDescriptions de la CollectionView de base vaut null,
+    // VueSure ne la redéfinit pas) et nombre de Refresh contenus
+    // (EqualsEx hostile pendant la dé-liaison d'un conteneur,
+    // R-08). Lus par le DIAG-R du harnais, journal seulement.
     private string? _diagOperandeRaccourciVue;
     private int _diagRefreshContenus;
     // Texte posé par l'application liste fermée (Text DP ou
@@ -1378,49 +1376,45 @@ public class ComboBoxCustom : Control
     // rouvrait la liste et consommait _textePoseFerme avant un
     // remplacement de source fermé (L4B-01).
     private string _texteEditBoxProgramme = string.Empty;
-    // Frappe utilisateur en cours dans le champ (VAL-63 it.2,
-    // journal 100) : vrai de la première frappe réelle
-    // (EditBox_TextChanged hors écho programme) jusqu'à un
-    // geste de validation (Entrée, Échap, clic/flèches liste,
-    // molette) ou une pose programme (sélection, Text,
-    // bascule, nouveau focus). RefreshDisplayText ne saute
-    // l'écriture du texte de sélection que pendant une
-    // frappe en cours : un focus restauré (transfert de
-    // bascule it.1, Tab, retour de fermeture) n'est pas une
-    // frappe — la pose programme y écrit le texte et
-    // sélectionne tout (R-09).
+    // Frappe utilisateur en cours dans le champ : vrai de la
+    // première frappe réelle (EditBox_TextChanged hors écho
+    // programme) jusqu'à un geste de validation (Entrée, Échap,
+    // clic/flèches liste, molette) ou une pose programme
+    // (sélection, Text, bascule, nouveau focus).
+    // RefreshDisplayText ne saute l'écriture du texte de
+    // sélection que pendant une frappe en cours : un focus
+    // restauré (transfert de bascule it.1, Tab, retour de
+    // fermeture) n'est pas une frappe — la pose programme y
+    // écrit le texte et sélectionne tout (R-09).
     private bool _frappeEnCours;
-    private string _filtreApplique = string.Empty;
 
     private INotifyCollectionChanged? _observedCollection;
     private bool _collectionAbonnee;
-    // Dernier événement CollectionChanged traité (re-vérification
-    // INCC faible, triage run 0f2d321) : référence FAIBLE aux
-    // arguments — un accesseur remove hostile qui lève laisse le
-    // délégué du manager sur la source, et le réabonnement en
-    // ajoute un second : le même événement (même instance
-    // d'arguments, vivante sur la pile de l'émission) serait
-    // livré deux fois. La référence faible déduplique la double
-    // livraison sans retenir les arguments (et leurs items
-    // retirés) après l'émission.
+    // Dernier événement CollectionChanged traité : référence
+    // FAIBLE aux arguments — un accesseur remove hostile qui
+    // lève laisse le délégué du manager sur la source, et le
+    // réabonnement en ajoute un second : le même événement (même
+    // instance d'arguments, vivante sur la pile de l'émission)
+    // serait livré deux fois. La référence faible déduplique la
+    // double livraison sans retenir les arguments (et leurs
+    // items retirés) après l'émission.
     private WeakReference<NotifyCollectionChangedEventArgs>? _dernierEvenementTraite;
-    // Sélection absente gardée prouvée sans égal dans le cache
-    // (re-vérification INCC faible) : vrai seulement après un
-    // balayage complet qui n'a trouvé aucun égal (pose,
-    // Revalidate, croissance). Permet au chemin incrémental de
-    // ne tester que la tranche ajoutée/remplacée au lieu de
-    // rebalayer tout le cache à chaque Add (quadratique sur
-    // chargement avec sélection absente). Remis à faux par
-    // SyncSelection dès qu'une sélection présente ou effacée
-    // est posée.
+    // Sélection absente gardée prouvée sans égal dans le cache :
+    // vrai seulement après un balayage complet qui n'a trouvé
+    // aucun égal (pose, Revalidate, croissance). Permet au
+    // chemin incrémental de ne tester que la tranche
+    // ajoutée/remplacée au lieu de rebalayer tout le cache à
+    // chaque Add (quadratique sur chargement avec sélection
+    // absente). Remis à faux par SyncSelection dès qu'une
+    // sélection présente ou effacée est posée.
     private bool _selectionAbsenteSansEgal;
-    // Valeur en attente à rebalayer en entier (re-vérification
-    // INCC faible) : le chemin incrémental ne teste que la
-    // tranche ajoutée/remplacée (les items déjà présents ont
-    // déjà été balayés sans correspondance) ; un changement de
-    // SelectedValuePath invalide cette preuve (la
-    // correspondance se juge au nouveau chemin) et force un
-    // balayage complet au prochain changement de collection.
+    // Valeur en attente à rebalayer en entier : le chemin
+    // incrémental ne teste que la tranche ajoutée/remplacée (les
+    // items déjà présents ont déjà été balayés sans
+    // correspondance) ; un changement de SelectedValuePath
+    // invalide cette preuve (la correspondance se juge au
+    // nouveau chemin) et force un balayage complet au prochain
+    // changement de collection.
     private bool _rebalayerValeurEnAttente;
 
     private enum SelectionRequestKind { None, Item, Index, Value }
@@ -1434,7 +1428,7 @@ public class ComboBoxCustom : Control
     private object? _pendingItemOrValue;
     private int _pendingIndex;
 
-    // Pastille du badge (nouveau v38) : créée une seule fois par
+    // Pastille du badge : créée une seule fois par
     // BadgeHelper.CreateBadge, ajoutée à la grille racine du
     // template dans OnApplyTemplate (voir RefreshBadge).
     private Border? _badge;
@@ -1442,20 +1436,19 @@ public class ComboBoxCustom : Control
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
     private Border? _glowBorder;
 
-    // Dernière position du contrôle à l'écran (pour faire suivre la liste).
-    // Suivi de la Popup partagé (v59, Lot 2A) : PopupFollowHelper
-    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated et
-    // la fermeture au déchargement — avant, ce mécanisme était
-    // recopié dans chaque contrôle à popup.
+    // Dernière position du contrôle à l'écran (pour faire suivre
+    // la liste). Suivi de la Popup partagé : PopupFollowHelper
+    // (Common.cs) tient la garde VIE-02, le suivi LayoutUpdated
+    // et la fermeture au déchargement — avant, ce mécanisme
+    // était recopié dans chaque contrôle à popup.
     private readonly PopupFollowHelper _suiviPopup;
     private bool _rendreFocusALaFermeture;
-    // Suppression de la réouverture par GotFocus pendant
-    // une restauration de focus de fermeture
-    // (re-vérification 2026-12-06) : EditBox_GotFocus
-    // rouvrait immédiatement la liste que la fermeture
-    // venait de fermer (Échap/Entrée/clic depuis la liste
-    // en mode éditable : focus restauré sur l'EditBox ->
-    // GotFocus synchrone -> IsDropDownOpen vrai).
+    // Suppression de la réouverture par GotFocus pendant une
+    // restauration de focus de fermeture : EditBox_GotFocus
+    // rouvrait immédiatement la liste que la fermeture venait de
+    // fermer (Échap/Entrée/clic depuis la liste en mode éditable
+    // : focus restauré sur l'EditBox -> GotFocus synchrone ->
+    // IsDropDownOpen vrai).
     private int _restaurationFocusEnCours;
 
     #endregion
@@ -1486,16 +1479,16 @@ public class ComboBoxCustom : Control
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        // Retrait du parent popup ouvert (v58, VIE-02) : on ferme
-        // proprement au déchargement (PopupFollowHelper, Common.cs).
+        // Retrait du parent popup ouvert : on ferme proprement au
+        // déchargement (PopupFollowHelper, Common.cs).
         _suiviPopup = new PopupFollowHelper(this, () => _popup,
             () => { if (IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, false); });
         _suiviPopup.Attacher();
 
-        // Vue dédiée sur le cache stable (v59, lot 4B) : créée
-        // une fois ; la ListBox interne la reçoit en code dans
-        // OnApplyTemplate (le template XAML ne lie plus
-        // ItemsSource directement à la source hôte).
+        // Vue dédiée sur le cache stable : créée une fois ; la
+        // ListBox interne la reçoit en code dans OnApplyTemplate (le
+        // template XAML ne lie plus ItemsSource directement à la
+        // source hôte).
         _vueDediee = SelectionSelectorGarde.CreerVueSure(_itemsCache);
 
         // Abonnement INCC lié à l'arbre (2026-12-05, fuite
@@ -1511,16 +1504,15 @@ public class ComboBoxCustom : Control
             new AccessKeyPressedEventHandler(SurAccessKeyPressedChamp), true);
         Loaded += OnLoadedReabonnerCollection;
         Unloaded += OnUnloadedDesabonnerCollection;
-        // Mnemonic du champ : porté par l'AccessText
-        // d'affichage (AK-01, journal 68), plus
-        // d'enregistrement manuel.
+        // Mnemonic du champ : porté par l'AccessText d'affichage,
+        // plus d'enregistrement manuel.
 
-        // Molette fermé + focusé (nouveau v59, décision 17) :
-        // handler bulle avec handledEventsToo = true, même patron
-        // que le class handler du ComboBox WPF (sources
-        // dotnet/wpf, ComboBox.OnMouseWheel) — il tourne même si
-        // le ScrollViewer du champ éditable a déjà consommé
-        // l'événement en bulle. Voir ComboBox_MouseWheel.
+        // Molette fermé + focusé : handler bulle avec
+        // handledEventsToo = true, même patron que le class handler
+        // du ComboBox WPF (sources dotnet/wpf,
+        // ComboBox.OnMouseWheel) — il tourne même si le ScrollViewer
+        // du champ éditable a déjà consommé l'événement en bulle.
+        // Voir ComboBox_MouseWheel.
         AddHandler(UIElement.MouseWheelEvent,
             new MouseWheelEventHandler(ComboBox_MouseWheel), true);
 
@@ -1673,15 +1665,14 @@ public class ComboBoxCustom : Control
         if (indexPose < 0) _selectionAbsenteSansEgal = true;
     }
 
-    // Scrutation hors arbre avant résolution de sélection
-    // (re-vérification 2026-12-06) : Text scrutait déjà
-    // (OnTextChangedInternal) et Segmented aussi, mais
-    // SelectedIndex/SelectedValue posés détachés résolvaient
-    // contre le cache périmé — index hors bornes périmées
-    // effacé, attente annulée, le Loaded ne guérissait pas.
-    // Même resynchronisation complète que Text, avant la
-    // résolution ; garde de réentrance (la resync revalide
-    // la sélection, elle ne doit pas re-scruter).
+    // Scrutation hors arbre avant résolution de sélection : Text
+    // scrutait déjà (OnTextChangedInternal) et Segmented aussi,
+    // mais SelectedIndex/SelectedValue posés détachés
+    // résolvaient contre le cache périmé — index hors bornes
+    // périmées effacé, attente annulée, le Loaded ne guérissait
+    // pas. Même resynchronisation complète que Text, avant la
+    // résolution ; garde de réentrance (la resync revalide la
+    // sélection, elle ne doit pas re-scruter).
     private bool _resyncDetacheEnCours;
     private bool ResynchroniserSiDetache()
     {
@@ -1841,24 +1832,24 @@ public class ComboBoxCustom : Control
         return IndexOfItem(item);
     }
 
-    // Le cœur unique : pose les trois DPs ensemble (SetCurrentValue,
-    // donc les sources des Bindings TwoWay sont mises à jour au lieu
-    // d'être détruites), rafraîchit le champ et lève SelectionChanged
-    // une seule fois — seulement si la sélection a vraiment changé.
-    // comparerIndex (v57, C19) : vrai sur les demandes explicites
-    // (RequestItem / RequestIndex / RequestValue matérialisés, clic,
-    // Entrée) — un changement d'index lève alors aussi, même entre
-    // éléments égaux (doublons ["a", "a"] : 0 -> 1 lève, précédent
-    // Selector). Faux sur les resynchronisations internes
-    // (élément gardé déplacé par la collection, résolution d'une
-    // demande en attente déjà annoncée) : seul un changement
-    // d'élément lève, sans événement en double.
-    // Pose DP gardée contre l'ancien hostile (R-06) : le DP
-    // compare Object.Equals(ancien, nouveau) ; ancien
-    // hostile → la pose directe lève et la réparation
-    // repose la même valeur (lève encore). Null-d'abord :
-    // Object.Equals(hostile, null) est sûr (garde null),
-    // puis null→valeur est sûr.
+    // Le cœur unique : pose les trois DPs ensemble
+    // (SetCurrentValue, donc les sources des Bindings TwoWay
+    // sont mises à jour au lieu d'être détruites), rafraîchit le
+    // champ et lève SelectionChanged une seule fois — seulement
+    // si la sélection a vraiment changé. comparerIndex : vrai
+    // sur les demandes explicites (RequestItem / RequestIndex /
+    // RequestValue matérialisés, clic, Entrée) — un changement
+    // d'index lève alors aussi, même entre éléments égaux
+    // (doublons ["a", "a"] : 0 -> 1 lève, précédent Selector).
+    // Faux sur les resynchronisations internes (élément gardé
+    // déplacé par la collection, résolution d'une demande en
+    // attente déjà annoncée) : seul un changement d'élément
+    // lève, sans événement en double. Pose DP gardée contre
+    // l'ancien hostile (R-06) : le DP compare
+    // Object.Equals(ancien, nouveau) ; ancien hostile → la pose
+    // directe lève et la réparation repose la même valeur (lève
+    // encore). Null-d'abord : Object.Equals(hostile, null) est
+    // sûr (garde null), puis null→valeur est sûr.
     private void PoserValeurComboGardee(DependencyProperty dp, object? valeur)
     {
         object? actuel = GetValue(dp);
@@ -1942,20 +1933,17 @@ public class ComboBoxCustom : Control
         NommerBoutonChampUIA();
     }
 
-    // Nom du bouton du champ focalisé (balayage anomalies
-    // latentes 2026-12-05, famille « noms UIA vides ») :
-    // TransmettreNomUia ne transmet que le Name posé sur
-    // le ComboBox — sans Name, le bouton (arrêt Tab,
-    // contenu Grid sans texte) s'annonçait « bouton »
-    // anonyme alors que la valeur choisie est visible.
-    // Repli : le texte de la sélection, comme le nom de
-    // repli d'un ComboBox natif sans étiquette.
-    // SetCurrentValue par-dessus le Binding de
-    // TransmettreNomUia (même patron que
-    // NommerBoutonEnTete de l'Expander) : un Name posé ou
+    // Nom du bouton du champ focalisé : TransmettreNomUia ne
+    // transmet que le Name posé sur le ComboBox — sans Name, le
+    // bouton (arrêt Tab, contenu Grid sans texte) s'annonçait «
+    // bouton » anonyme alors que la valeur choisie est visible.
+    // Repli : le texte de la sélection, comme le nom de repli
+    // d'un ComboBox natif sans étiquette. SetCurrentValue
+    // par-dessus le Binding de TransmettreNomUia (même patron
+    // que NommerBoutonEnTete de l'Expander) : un Name posé ou
     // retiré après coup re-déclenche ce nommage via
-    // OnPropertyChanged, et le Binding continue de
-    // transmettre HelpText/LabeledBy.
+    // OnPropertyChanged, et le Binding continue de transmettre
+    // HelpText/LabeledBy.
     private void NommerBoutonChampUIA()
     {
         if (_fieldButton == null) return;
@@ -1977,26 +1965,25 @@ public class ComboBoxCustom : Control
             SetCurrentValue(IsDropDownOpenProperty, false);
     }
 
-    // Abonnement INCC lié à l'arbre (2026-12-05) : la
-    // référence à la collection (_observedCollection) suit
-    // toujours ItemsSource, mais l'abonnement direct — le
-    // délégué fort qui retient le contrôle depuis une
-    // collection partagée — n'existe que pendant que le
-    // contrôle est dans l'arbre. Hors arbre, le cache est
-    // resynchronisé au Loaded (OnLoadedReabonnerCollection).
-    // Abonnement FAIBLE (triage run 0f2d321, VIE-16 :
-    // ComboBoxCustom plafonnait après stabilisation pendant
-    // que le ListBox natif témoin mourait sur la même
-    // collection partagée vivante) : le délégué direct
-    // collection -> contrôle est remplacé par
+    // Abonnement INCC lié à l'arbre : la référence à la
+    // collection (_observedCollection) suit toujours
+    // ItemsSource, mais l'abonnement direct — le délégué fort
+    // qui retient le contrôle depuis une collection partagée —
+    // n'existe que pendant que le contrôle est dans l'arbre.
+    // Hors arbre, le cache est resynchronisé au Loaded
+    // (OnLoadedReabonnerCollection). Abonnement FAIBLE (triage
+    // run 0f2d321, VIE-16 : ComboBoxCustom plafonnait après
+    // stabilisation pendant que le ListBox natif témoin mourait
+    // sur la même collection partagée vivante) : le délégué
+    // direct collection -> contrôle est remplacé par
     // CollectionChangedEventManager, dont la table tient
     // l'écouteur en référence faible (même mécanisme que
     // ItemCollection face à sa vue, sources WPF). Le
-    // désabonnement au Unloaded reste (cache gelé hors
-    // arbre, resynchronisation au Loaded — comportement
-    // établi inchangé), mais la collection ne peut plus
-    // retenir le contrôle même si un Unloaded est manqué.
-    // Accesseurs add/remove hostiles gardés (même repli que
+    // désabonnement au Unloaded reste (cache gelé hors arbre,
+    // resynchronisation au Loaded — comportement établi
+    // inchangé), mais la collection ne peut plus retenir le
+    // contrôle même si un Unloaded est manqué. Accesseurs
+    // add/remove hostiles gardés (même repli que
     // SuggestionFilterHelper : source traitée comme non
     // observable).
     private void AbonnerCollection()
@@ -2037,12 +2024,11 @@ public class ComboBoxCustom : Control
     }
 
     // Remove hostile du manager : le délégué reste sur la
-    // source. _collectionAbonnee reste vrai (abonnement
-    // faible persistant) pour ne pas empiler un délégué
-    // par cycle Loaded/Unloaded ; les livraisons hors
-    // arbre sont absorbées par la garde du handler et la
-    // resync Loaded couvre le contenu (re-vérification
-    // 2026-12-06).
+    // source. _collectionAbonnee reste vrai (abonnement faible
+    // persistant) pour ne pas empiler un délégué par cycle
+    // Loaded/Unloaded ; les livraisons hors arbre sont absorbées
+    // par la garde du handler et la resync Loaded couvre le
+    // contenu.
     private bool _desabonnementEchoue;
 
     private void DesabonnerCollection()
@@ -2068,23 +2054,19 @@ public class ComboBoxCustom : Control
         // PopupFollowHelper désarme aussi, filet double).
         DesarmerExemptionCapture();
         DesabonnerCollection();
-        // Peers d'items libérés au détachement (push 144,
-        // FUZZ-03 journal 143) : la table épheméron
-        // _peersParItem garde sa valeur (les peers, qui
-        // retiennent ce contrôle par _owner/_peerParent)
-        // vivante tant que la clé (l'item) vit — un item
-        // raciné par le consommateur (collection du
-        // view-model, tableau du scénario) retenait donc
-        // le ComboBox retiré indéfiniment, là où
-        // l'ancien dictionnaire (interne au cluster
-        // contrôle/peer) ne racinait rien. Vider les
-        // tables au Unloaded casse la chaîne
-        // item -> valeur -> contrôle ; les peers se
-        // recréent à la demande après un retour dans
-        // l'arbre, et un peer détenu par un vrai client
-        // reste fonctionnel par sa résolution propre
-        // (il détient lui-même le contrôle : racine
-        // légitime du client, parité native).
+        // Peers d'items libérés au détachement : la table épheméron
+        // _peersParItem garde sa valeur (les peers, qui retiennent
+        // ce contrôle par _owner/_peerParent) vivante tant que la
+        // clé (l'item) vit — un item raciné par le consommateur
+        // (collection du view-model, tableau du scénario) retenait
+        // donc le ComboBox retiré indéfiniment, là où l'ancien
+        // dictionnaire (interne au cluster contrôle/peer) ne
+        // racinait rien. Vider les tables au Unloaded casse la
+        // chaîne item -> valeur -> contrôle ; les peers se recréent
+        // à la demande après un retour dans l'arbre, et un peer
+        // détenu par un vrai client reste fonctionnel par sa
+        // résolution propre (il détient lui-même le contrôle :
+        // racine légitime du client, parité native).
         try
         {
             if (FrameworkElementAutomationPeer.FromElement(this) is ComboBoxCustomAutomationPeer peerCombo)
@@ -2105,25 +2087,22 @@ public class ComboBoxCustom : Control
                 new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
             return;
         }
-        // Re-dérivation (re-vérification INCC faible) : un
-        // abonnement hostile raté a mis _observedCollection à
-        // null — sans re-dérivation, la resynchronisation au
-        // Loaded était sautée et les mutations hors arbre
-        // d'une source observable hostile restaient perdues.
-        // La source non observable (pas INCC) ne resynchronise
-        // pas : elle ne peut changer que par remplacement, déjà
-        // matérialisé à la pose (parité native).
+        // Re-dérivation : un abonnement hostile raté a mis
+        // _observedCollection à null — sans re-dérivation, la
+        // resynchronisation au Loaded était sautée et les mutations
+        // hors arbre d'une source observable hostile restaient
+        // perdues. La source non observable (pas INCC) ne
+        // resynchronise pas : elle ne peut changer que par
+        // remplacement, déjà matérialisé à la pose (parité native).
         _observedCollection ??= ItemsSource as INotifyCollectionChanged;
         if (_observedCollection == null)
         {
-            // Source non observable mutée hors arbre
-            // (re-vérification 2026-12-06) : une List mutable
-            // modifiée pendant le détachement restait
-            // invisible après retour (« ne peut changer que
-            // par remplacement » est faux pour une List ; la
-            // vue native lit la liste en direct). Comparaison
-            // de séquence par référence (IList) : inchangée =
-            // aucun coût de rematérialisation ; changée =
+            // Source non observable mutée hors arbre : une List mutable
+            // modifiée pendant le détachement restait invisible après
+            // retour (« ne peut changer que par remplacement » est faux
+            // pour une List ; la vue native lit la liste en direct).
+            // Comparaison de séquence par référence (IList) : inchangée
+            // = aucun coût de rematérialisation ; changée =
             // resynchronisation complète comme le Reset INCC.
             if (ItemsSource != null && !SequenceCacheCoherente())
                 OnItemsCollectionChanged(ItemsSource,
@@ -2131,17 +2110,15 @@ public class ComboBoxCustom : Control
             return;
         }
         AbonnerCollection();
-        // Resynchronisation : la collection a pu changer hors
-        // arbre. Reset = re-matérialisation complète +
-        // revalidation de la sélection (même chemin qu'un
-        // Reset reçu en direct). L'émetteur est ItemsSource
-        // (la garde d'émetteur du handler compare à lui ;
-        // _observedCollection peut être retombé à null si
-        // l'abonnement hostile a encore levé, la
+        // Resynchronisation : la collection a pu changer hors arbre.
+        // Reset = re-matérialisation complète + revalidation de la
+        // sélection (même chemin qu'un Reset reçu en direct).
+        // L'émetteur est ItemsSource (la garde d'émetteur du handler
+        // compare à lui ; _observedCollection peut être retombé à
+        // null si l'abonnement hostile a encore levé, la
         // resynchronisation par scrutation a quand même lieu).
-        // Séquence inchangée (re-vérification 2026-12-06) :
-        // pas de rematérialisation O(n) à chaque retour
-        // d'onglet quand rien n'a bougé hors arbre.
+        // Séquence inchangée : pas de rematérialisation O(n) à
+        // chaque retour d'onglet quand rien n'a bougé hors arbre.
         if (_sourceEchouee || !SequenceCacheCoherente())
             OnItemsCollectionChanged(ItemsSource,
                 new NotifyCollectionChangedEventArgs(NotifyCollectionChangedAction.Reset));
@@ -2457,14 +2434,12 @@ public class ComboBoxCustom : Control
         catch { return false; }
     }
 
-    // Séquence du cache == séquence de la source (par
-    // référence, IList seulement ; source non-IList :
-    // incohérente par prudence, la rematérialisation
-    // tranche). Sert à la resync Loaded non-INCC et à la
-    // garde de déduplication : un compte égal ne suffit
-    // pas quand une source réutilise une instance
-    // d'arguments pour un changement à compte net nul
-    // (re-vérification 2026-12-06).
+    // Séquence du cache == séquence de la source (par référence,
+    // IList seulement ; source non-IList : incohérente par
+    // prudence, la rematérialisation tranche). Sert à la resync
+    // Loaded non-INCC et à la garde de déduplication : un compte
+    // égal ne suffit pas quand une source réutilise une instance
+    // d'arguments pour un changement à compte net nul.
     private bool SequenceCacheCoherente()
     {
         if (ItemsSource is not System.Collections.IList liste) return false;
@@ -2538,16 +2513,15 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Résolution de la sélection après un changement
-    // incrémental appliqué (re-vérification INCC faible) :
-    // chaque cas coûte O(1) ou O(tranche) au lieu des
+    // Résolution de la sélection après un changement incrémental
+    // appliqué : chaque cas coûte O(1) ou O(tranche) au lieu des
     // balayages complets de RevalidateCurrentSelection /
     // TryResolvePendingLenient à chaque Add (quadratique sur
     // chargement : copie d'ancien cache + balayages EgalSur +
     // réflexions GetPathValue par ajout). Les sémantiques
-    // (apparition avec événement, effacement sur retrait,
-    // index qui suit sans événement, attente indulgente) sont
-    // celles des chemins complets, prouvées par les filets
+    // (apparition avec événement, effacement sur retrait, index
+    // qui suit sans événement, attente indulgente) sont celles
+    // des chemins complets, prouvées par les filets
     // L4B-03/L4B-04 et les tests console.
     private void ResoudreApresIncremental(
         NotifyCollectionChangedAction action,
@@ -2731,21 +2705,20 @@ public class ComboBoxCustom : Control
         return false;
     }
 
-    // Rafraîchit la vue dédiée après une mutation du cache ou
-    // un changement de filtre (v59, lot 4B). Le Refresh est
-    // synchrone : la ListBox interne met sa sélection à jour
-    // pendant l'appel, et son SelectionChanged remonterait
-    // dans ListBox_SelectionChanged -> RequestExplicitItem
-    // avant que la résolution de sélection ait décidé (avec
-    // des doublons égaux, la ListBox retombe sur la première
-    // occurrence : l'index choisi serait écrasé). On rafraîchit
-    // donc sous garde _isSyncingSelection, comme
-    // SyncListBoxHighlight pose son surlignage : la résolution
-    // décide ensuite, puis RefreshDisplayText ->
-    // SyncListBoxHighlight recale le surlignage sur la vue
-    // fraîche. Aucune sélection d'utilisateur ne peut arriver
-    // pendant un Refresh synchrone : la garde ne supprime
-    // rien de légitime.
+    // Rafraîchit la vue dédiée après une mutation du cache ou un
+    // changement de filtre. Le Refresh est synchrone : la
+    // ListBox interne met sa sélection à jour pendant l'appel,
+    // et son SelectionChanged remonterait dans
+    // ListBox_SelectionChanged -> RequestExplicitItem avant que
+    // la résolution de sélection ait décidé (avec des doublons
+    // égaux, la ListBox retombe sur la première occurrence :
+    // l'index choisi serait écrasé). On rafraîchit donc sous
+    // garde _isSyncingSelection, comme SyncListBoxHighlight pose
+    // son surlignage : la résolution décide ensuite, puis
+    // RefreshDisplayText -> SyncListBoxHighlight recale le
+    // surlignage sur la vue fraîche. Aucune sélection
+    // d'utilisateur ne peut arriver pendant un Refresh synchrone
+    // : la garde ne supprime rien de légitime.
     private void RafraichirVueDediee(bool forcer = false)
     {
         // Vue cohérente (VAL-08, run 0f2d321) : le détachement
@@ -2830,22 +2803,20 @@ public class ComboBoxCustom : Control
         MaterialiserIndexListeInterne();
     }
 
-    // Refresh contenu (R-08, journal 37) : le Reset de
-    // VueSure passe et le stockage interne est réparé,
-    // mais la dé-liaison du conteneur hostile pendant
-    // RemoveAll change son DataContext héritable et
-    // l'invalidation de binding compare l'ancien item
-    // par ItemsControl.EqualsEx — l'Equals hostile lève,
-    // le throw sortait de Refresh et la résolution
-    // externe (OnItemsCollectionChanged) n'était jamais
-    // atteinte : sélection ComboBox périmée index
-    // 0/hostileR, stockage interne déjà à 0. Containment :
-    // réparation interne, rejeu unique du Refresh (la
-    // carte du générateur est déjà réinitialisée par le
-    // finally de RemoveAll ; le rejeu lève ItemsChanged
-    // et le panneau retire les conteneurs restants),
-    // réparation, retour normal — la résolution externe
-    // décide ensuite (exception hostile absorbée après
+    // Refresh contenu : le Reset de VueSure passe et le stockage
+    // interne est réparé, mais la dé-liaison du conteneur
+    // hostile pendant RemoveAll change son DataContext héritable
+    // et l'invalidation de binding compare l'ancien item par
+    // ItemsControl.EqualsEx — l'Equals hostile lève, le throw
+    // sortait de Refresh et la résolution externe
+    // (OnItemsCollectionChanged) n'était jamais atteinte :
+    // sélection ComboBox périmée index 0/hostileR, stockage
+    // interne déjà à 0. Containment : réparation interne, rejeu
+    // unique du Refresh (la carte du générateur est déjà
+    // réinitialisée par le finally de RemoveAll ; le rejeu lève
+    // ItemsChanged et le panneau retire les conteneurs
+    // restants), réparation, retour normal — la résolution
+    // externe décide ensuite (exception hostile absorbée après
     // réparation, décision en attente n°4).
     private void RafraichirVueContenue()
     {
@@ -2867,20 +2838,19 @@ public class ComboBoxCustom : Control
     }
 
     // Application incrémentale d'un CollectionChanged au cache
-    // stable (v59, lot 4B) : vrai si les arguments ont été
-    // appliqués tels quels, faux si l'appelant doit retomber
-    // sur la re-matérialisation complète. Validation stricte
-    // avant toute mutation : indices dans les bornes, tranche
-    // retirée égale à celle du cache (EgalSur, élément par
-    // élément), comptes cohérents. Un Reset, une action
-    // inconnue, des arguments incohérents ou une liste
-    // d'arguments hostile (Count ou indexeur qui lève) donnent
-    // faux, sans mutation partielle : les copies sont faites
-    // avant d'écrire. La voie incrémentale fait confiance aux
-    // arguments validés, comme la CollectionView de WPF fait
-    // confiance à ceux qu'elle reçoit ; le filet de compte
-    // dans OnItemsCollectionChanged attrape une désync sur
-    // les sources IList.
+    // stable : vrai si les arguments ont été appliqués tels
+    // quels, faux si l'appelant doit retomber sur la
+    // re-matérialisation complète. Validation stricte avant
+    // toute mutation : indices dans les bornes, tranche retirée
+    // égale à celle du cache (EgalSur, élément par élément),
+    // comptes cohérents. Un Reset, une action inconnue, des
+    // arguments incohérents ou une liste d'arguments hostile
+    // (Count ou indexeur qui lève) donnent faux, sans mutation
+    // partielle : les copies sont faites avant d'écrire. La voie
+    // incrémentale fait confiance aux arguments validés, comme
+    // la CollectionView de WPF fait confiance à ceux qu'elle
+    // reçoit ; le filet de compte dans OnItemsCollectionChanged
+    // attrape une désync sur les sources IList.
     private static bool AppliquerChangementIncremental(
         ListeSure cache,
         NotifyCollectionChangedAction action,
@@ -3174,15 +3144,14 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Filet R-08 : après toute résolution de collection,
-    // une sélection qui était dans le cache (index
-    // synchronisé >= 0) et dont l'item n'y est plus (ni
-    // référence ni égal bénin, EgalSur) est un retrait —
-    // effacée, jamais transférée (décision 5). Couvre les
-    // chemins où le Refresh de la vue (dropdown ouvert)
-    // court-circuite la résolution : le journal 35
-    // montrait combo et liste interne périmés sur
-    // l'hostile retiré, avant et après pompe.
+    // Filet R-08 : après toute résolution de collection, une
+    // sélection qui était dans le cache (index synchronisé >= 0)
+    // et dont l'item n'y est plus (ni référence ni égal bénin,
+    // EgalSur) est un retrait — effacée, jamais transférée.
+    // Couvre les chemins où le Refresh de la vue (dropdown
+    // ouvert) court-circuite la résolution : le journal 35
+    // montrait combo et liste interne périmés sur l'hostile
+    // retiré, avant et après pompe.
     private void ReparerSelectionPerimeeCombo()
     {
         try
@@ -3295,20 +3264,17 @@ public class ComboBoxCustom : Control
         return -1;
     }
 
-    // Index de l'occurrence sélectionnée (re-vérification
-    // 2026-12-06, VAL-08) : IndexOfItem rend la première
-    // occurrence égale — avec des doublons égaux de
+    // Index de l'occurrence sélectionnée : IndexOfItem rend la
+    // première occurrence égale — avec des doublons égaux de
     // références distinctes, Revalidate/Resolve faisaient
-    // retomber SelectedIndex silencieusement sur la
-    // première occurrence après un Add ou un remplacement
-    // de source (2ᵉ occurrence cliquée, Add("c") ->
-    // index 0 sans événement). Le Selector natif préserve
-    // l'occurrence (ItemInfo indexé). Résolution : même
-    // référence à l'index synchronisé, puis même
-    // référence déplacée, puis même rang d'occurrence
-    // parmi les égaux (remplacement par une liste
-    // équivalente de nouvelles références), puis première
-    // occurrence égale.
+    // retomber SelectedIndex silencieusement sur la première
+    // occurrence après un Add ou un remplacement de source (2ᵉ
+    // occurrence cliquée, Add("c") -> index 0 sans événement).
+    // Le Selector natif préserve l'occurrence (ItemInfo indexé).
+    // Résolution : même référence à l'index synchronisé, puis
+    // même référence déplacée, puis même rang d'occurrence parmi
+    // les égaux (remplacement par une liste équivalente de
+    // nouvelles références), puis première occurrence égale.
     private int IndexOccurrence(object? item, List<object?>? oldCache)
     {
         int actuel = _dernierIndexSynchronise;
@@ -3415,15 +3381,15 @@ public class ComboBoxCustom : Control
         return false;
     }
 
-    // Caches de résolution de chemin (nouveau v58, W7) : la
-    // recherche PropertyInfo par réflexion (segments du chemin,
-    // propriété par (type, nom), indexeurs par type) est faite
-    // UNE fois par couple, pas à chaque élément à chaque frappe
-    // (GetDisplayText roule sur toute la liste au filtrage).
-    // Les absences sont cachées aussi (null) : un chemin
-    // introuvable ne relance pas GetProperty à chaque élément.
-    // Caches statiques partagés par tous les ComboBoxCustom :
-    // un type ne change pas de propriétés en cours de route.
+    // Caches de résolution de chemin : la recherche PropertyInfo
+    // par réflexion (segments du chemin, propriété par (type,
+    // nom), indexeurs par type) est faite UNE fois par couple,
+    // pas à chaque élément à chaque frappe (GetDisplayText roule
+    // sur toute la liste au filtrage). Les absences sont cachées
+    // aussi (null) : un chemin introuvable ne relance pas
+    // GetProperty à chaque élément. Caches statiques partagés
+    // par tous les ComboBoxCustom : un type ne change pas de
+    // propriétés en cours de route.
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<string, string[]> _cacheSegmentsChemin = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<(Type Type, string Nom), PropertyInfo?> _cacheProprietesChemin = new();
     private static readonly System.Collections.Concurrent.ConcurrentDictionary<Type, (PropertyInfo? Chaine, PropertyInfo? Entier, bool ChaineAmbigue)> _cacheIndexeursChemin = new();
@@ -3434,7 +3400,7 @@ public class ComboBoxCustom : Control
     /// une propriété publique ou un indexeur ("Extra[note]", "[note]").
     /// Null-safe : un maillon null, introuvable ou qui lève donne null.
     /// Sert à SelectedValue et à DisplayMemberPath. La résolution
-    /// par segments passe par les caches ci-dessus (v58, W7) :
+    /// par segments passe par les caches ci-dessus :
     /// "Nom.Length" se résout segment par segment (Nom, puis
     /// Length sur la chaîne), comme "Genre.Nom".
     /// </summary>
@@ -3636,24 +3602,20 @@ public class ComboBoxCustom : Control
             // appelaient Focus() à la main, pas celui-ci).
             if ((bool)e.NewValue)
             {
-                // Vue à jour dès l'ouverture (re-vérification
-                // 2026-12-06) : fenêtre IsDropDownOpen vrai
-                // avant Opened où GetSelection lirait une vue
-                // périmée ; un template consommateur sans
-                // PART_Popup lié ne passerait jamais par
-                // Popup_Opened. RafraichirVueDediee est
-                // idempotent (Popup_Opened le rejoue sans
-                // effet quand la vue est propre).
+                // Vue à jour dès l'ouverture : fenêtre IsDropDownOpen vrai
+                // avant Opened où GetSelection lirait une vue périmée ; un
+                // template consommateur sans PART_Popup lié ne passerait
+                // jamais par Popup_Opened. RafraichirVueDediee est
+                // idempotent (Popup_Opened le rejoue sans effet quand la vue
+                // est propre).
                 if (c._vueSale)
                     c.RafraichirVueDediee();
-                // Filtre du texte posé fermé dès l'ouverture
-                // DP (re-vérification 2026-12-06) :
-                // l'application ne vivait que dans
-                // Popup_Opened — un template consommateur
-                // sans PART_Popup lié (liste inline) ouvrait
-                // non filtré et le drapeau n'était jamais
-                // consommé. Popup_Opened reste le filet
-                // idempotent (drapeau déjà consommé).
+                // Filtre du texte posé fermé dès l'ouverture DP :
+                // l'application ne vivait que dans Popup_Opened — un
+                // template consommateur sans PART_Popup lié (liste inline)
+                // ouvrait non filtré et le drapeau n'était jamais consommé.
+                // Popup_Opened reste le filet idempotent (drapeau déjà
+                // consommé).
                 if (c.IsEditable && c._textePoseFerme)
                 {
                     c._textePoseFerme = false;
@@ -3669,29 +3631,23 @@ public class ComboBoxCustom : Control
                 // le menu se refermait pendant les pompes, la
                 // capture PopupRoot perdue sans recapture).
                 Mouse.Capture(c, CaptureMode.SubTree);
-                // Surveillance focus armée dès l'ouverture
-                // si le focus vit déjà dans l'épisode d'un
-                // frère (itération popup #2) :
-                // OnIsKeyboardFocusWithinChanged ne part
-                // que sur transition — ouvert par code
-                // pendant l'épisode frère, le retour au
-                // champ du frère à sa fermeture fermait la
-                // liste au lieu d'être consommé une fois
-                // (HORM-19, ordre d'ouverture inversé).
+                // Surveillance focus armée dès l'ouverture si le focus vit
+                // déjà dans l'épisode d'un frère :
+                // OnIsKeyboardFocusWithinChanged ne part que sur transition
+                // — ouvert par code pendant l'épisode frère, le retour au
+                // champ du frère à sa fermeture fermait la liste au lieu
+                // d'être consommé une fois (HORM-19, ordre d'ouverture
+                // inversé).
                 if (Keyboard.FocusedElement is DependencyObject focusEpisode
                     && c.FocusDansEpisodeFrere(focusEpisode, out Popup? popupEpisode, out DependencyObject? proprietaireEpisode))
                     c.ArmerSurveillanceFocus(popupEpisode, proprietaireEpisode);
-                // Échap à la racine armé dès l'ouverture
-                // (itération popup #3) : après le retour
-                // au champ d'un frère fermé (retour
-                // consommé une fois par la surveillance
-                // focus), le focus vit hors de notre
-                // sous-arbre et notre Échap ne partait
-                // plus — la liste restait ouverte sans
-                // aucun chemin Échap. Le signal racine
-                // ferme sans marquer l'événement traité :
-                // le frère focalisé traite aussi son
-                // Échap (annulation préservée).
+                // Échap à la racine armé dès l'ouverture : après le retour
+                // au champ d'un frère fermé (retour consommé une fois par la
+                // surveillance focus), le focus vit hors de notre sous-arbre
+                // et notre Échap ne partait plus — la liste restait ouverte
+                // sans aucun chemin Échap. Le signal racine ferme sans
+                // marquer l'événement traité : le frère focalisé traite
+                // aussi son Échap (annulation préservée).
                 c.ArmerEchapRacine();
                 // Resync Popup différée (même filet que
                 // Color/Time) : DP ouverte mais Popup
@@ -3747,11 +3703,9 @@ public class ComboBoxCustom : Control
                 // jamais volé.
                 c._rendreFocusALaFermeture = c._listBox?.IsKeyboardFocusWithin == true
                     || Keyboard.FocusedElement == null;
-                // Restaurer le focus MAINTENANT, avant que le
-                // binding ferme la Popup (parité ComboBox
-                // natif) : après destruction du HWND, le
-                // focus orphelin rend Focus() fragile
-                // (renfort round 5, PERSO-09). Popup_Closed
+                // Restaurer le focus MAINTENANT, avant que le binding ferme
+                // la Popup (parité ComboBox natif) : après destruction du
+                // HWND, le focus orphelin rend Focus() fragile. Popup_Closed
                 // garde le filet via le drapeau.
                 if (c._rendreFocusALaFermeture && c.IsEnabled)
                 {
@@ -3826,13 +3780,13 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Valeur brute d'affichage (audit exhaustif 2026-12-05) :
-    // la même résolution gardée que ResoudreTexteAffiche, mais
-    // l'objet résolu plutôt que son texte — le template gardé
-    // de ListBoxCustom / TabControlCustom applique
-    // ItemStringFormat à la VALEUR (comme le Binding natif de
-    // DisplayMemberPath), pas à sa chaîne déjà convertie (un
-    // format « {0:0.00} » doit arrondir le nombre).
+    // Valeur brute d'affichage : la même résolution gardée que
+    // ResoudreTexteAffiche, mais l'objet résolu plutôt que son
+    // texte — le template gardé de ListBoxCustom /
+    // TabControlCustom applique ItemStringFormat à la VALEUR
+    // (comme le Binding natif de DisplayMemberPath), pas à sa
+    // chaîne déjà convertie (un format « {0:0.00} » doit
+    // arrondir le nombre).
     internal static object? ResoudreValeurAffiche(object? item, string? displayMemberPath)
     {
         if (item == null) return null;
@@ -3848,28 +3802,25 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Mnemonic du champ fermé (AK-01, parité ComboBox
-    // natif) : la touche du texte affiché de l'item choisi
-    // focalise le contrôle (le champ éditable en mode
-    // éditable) sans ouvrir la liste. Enregistrement
-    // manuel : le champ est un TextBlock dans un Button —
-    // un AccessText y déclencherait le clic du bouton
-    // (ouverture) au lieu du focus. Mode éditable : aucun
-    // mnemonic de champ (le texte tapé n'en porte pas,
-    // comme le natif). L'enregistrement suit le Loaded ;
-    // hors arbre, la portée PresentationSource filtre de
-    // toute façon, le désenregistrement au Unloaded garde
-    // la table propre.
-    // AK-01 (journal 70) : l'AccessText d'affichage vit
-    // dans le contenu du bouton du champ ; le handler
-    // AccessKeyPressed de ButtonBase (plus proche dans
-    // le bubbling) pose Target=bouton et Handled, le
-    // clic ouvrait la liste au lieu de focaliser le
-    // champ. Le natif met la boîte de sélection HORS du
-    // ToggleButton (frère dans la grille) : aucun
+    // Mnemonic du champ fermé (AK-01, parité ComboBox natif) :
+    // la touche du texte affiché de l'item choisi focalise le
+    // contrôle (le champ éditable en mode éditable) sans ouvrir
+    // la liste. Enregistrement manuel : le champ est un
+    // TextBlock dans un Button — un AccessText y déclencherait
+    // le clic du bouton (ouverture) au lieu du focus. Mode
+    // éditable : aucun mnemonic de champ (le texte tapé n'en
+    // porte pas, comme le natif). L'enregistrement suit le
+    // Loaded ; hors arbre, la portée PresentationSource filtre
+    // de toute façon, le désenregistrement au Unloaded garde la
+    // table propre. AK-01 : l'AccessText d'affichage vit dans le
+    // contenu du bouton du champ ; le handler AccessKeyPressed
+    // de ButtonBase (plus proche dans le bubbling) pose
+    // Target=bouton et Handled, le clic ouvrait la liste au lieu
+    // de focaliser le champ. Le natif met la boîte de sélection
+    // HORS du ToggleButton (frère dans la grille) : aucun
     // handler bouton ne réclame la cible. Ici, handler
-    // handledEventsToo qui reprend la cible pour le
-    // ComboBox quand la source est notre AccessText.
+    // handledEventsToo qui reprend la cible pour le ComboBox
+    // quand la source est notre AccessText.
     private void SurAccessKeyPressedChamp(object sender, AccessKeyPressedEventArgs e)
     {
         if (ReferenceEquals(e.OriginalSource, _displayAccess))
@@ -3934,42 +3885,38 @@ public class ComboBoxCustom : Control
             _displayText.Foreground = Foreground;
             if (_displayAccess != null) _displayAccess.Text = texteChoisi ?? string.Empty;
         }
-        // En mode éditable, le champ de frappe suit la sélection — sauf
-        // pendant que l'utilisateur tape (IsFocused) : on n'écraserait
-        // pas sa frappe en cours. Le drapeau _isUpdatingEditBox évite
-        // que cette mise à jour relance le filtre (TextChanged).
-        // En mode éditable, le champ de frappe suit la sélection — sauf
-        // pendant que l'utilisateur tape (IsFocused). Et quand rien n'est
-        // choisi, le champ est VIDE : on n'y recopie pas le Placeholder
-        // (c'était le bug — le Placeholder se retrouvait écrit en noir
-        // dans le champ, par-dessus le watermark gris). Le Placeholder
-        // est le travail du watermark, pas du texte du champ.
-        // Texte posé liste fermée en attente de filtre
-        // (re-vérification 2026-12-06) : sans sélection, le
-        // rafraîchissement d'affichage (remplacement de
-        // source, synchronisation null->null) effaçait le
-        // Text posé par l'application et le champ avec —
-        // Text="Po" puis ItemsSource remplacé fermé perdait
-        // la frappe posée au lieu de filtrer la nouvelle
-        // source à l'ouverture (contrat v58 : le texte posé
-        // survit jusqu'à la sélection ou l'ouverture). Le
-        // drapeau ne survit qu'à l'absence de sélection :
-        // toute synchronisation de sélection le lève
-        // (SetTextInternal), donc ce cas est exactement
-        // « texte posé, rien de choisi ».
+        // En mode éditable, le champ de frappe suit la sélection —
+        // sauf pendant que l'utilisateur tape (IsFocused) : on
+        // n'écraserait pas sa frappe en cours. Le drapeau
+        // _isUpdatingEditBox évite que cette mise à jour relance le
+        // filtre (TextChanged). En mode éditable, le champ de frappe
+        // suit la sélection — sauf pendant que l'utilisateur tape
+        // (IsFocused). Et quand rien n'est choisi, le champ est VIDE
+        // : on n'y recopie pas le Placeholder (c'était le bug — le
+        // Placeholder se retrouvait écrit en noir dans le champ,
+        // par-dessus le watermark gris). Le Placeholder est le
+        // travail du watermark, pas du texte du champ. Texte posé
+        // liste fermée en attente de filtre : sans sélection, le
+        // rafraîchissement d'affichage (remplacement de source,
+        // synchronisation null->null) effaçait le Text posé par
+        // l'application et le champ avec — Text="Po" puis
+        // ItemsSource remplacé fermé perdait la frappe posée au lieu
+        // de filtrer la nouvelle source à l'ouverture (contrat v58 :
+        // le texte posé survit jusqu'à la sélection ou l'ouverture).
+        // Le drapeau ne survit qu'à l'absence de sélection : toute
+        // synchronisation de sélection le lève (SetTextInternal),
+        // donc ce cas est exactement « texte posé, rien de choisi ».
         bool textePoseEnAttente = IsEditable && SelectedItem == null && _textePoseFerme;
-        // VAL-63 it.2 (journal 100, sélection 0/0) : la garde
-        // « champ focalisé » sautait l'écriture dès que le
-        // champ détenait le focus — or le transfert de bascule
-        // (it.1) met le focus dans le champ AVANT la pose
-        // SelectedIndex du scénario : la synchro trouvait le
-        // champ focalisé, sautait l'écriture et le champ
-        // restait vide (0/0 ; au journal 99, champ non
-        // focalisé, écriture faite, 0/7). On ne saute que
-        // pendant une frappe réelle en cours
-        // (_frappeEnCours) : une pose programme pendant un
-        // focus restauré écrit le texte et laisse la
-        // sélection totale (R-09, parité OnGotFocus natif).
+        // VAL-63 it.2 : la garde « champ focalisé » sautait
+        // l'écriture dès que le champ détenait le focus — or le
+        // transfert de bascule met le focus dans le champ AVANT la
+        // pose SelectedIndex du scénario : la synchro trouvait le
+        // champ focalisé, sautait l'écriture et le champ restait
+        // vide (0/0 ; au journal 99, champ non focalisé, écriture
+        // faite, 0/7). On ne saute que pendant une frappe réelle en
+        // cours (_frappeEnCours) : une pose programme pendant un
+        // focus restauré écrit le texte et laisse la sélection
+        // totale (R-09, parité OnGotFocus natif).
         bool frappeProtegee = _editBox != null && _editBox.IsFocused && _frappeEnCours;
         if (IsEditable && _editBox != null && !frappeProtegee && !_isUpdatingEditBox
             && !textePoseEnAttente)
@@ -3982,12 +3929,12 @@ public class ComboBoxCustom : Control
             if (_editBox.IsFocused) _editBox.SelectAll();
             _isUpdatingEditBox = false;
         }
-        // Text (nouveau v58) suit la sélection, sauf pendant la
-        // frappe : pendant qu'on tape, Text vaut le texte tapé
-        // (posé par EditBox_TextChanged), pas celui de la
-        // sélection. Rien de choisi = "" (le Placeholder est un
-        // affichage, pas le texte du champ) — sauf texte posé
-        // en attente ci-dessus, qui reste le Text.
+        // Text suit la sélection, sauf pendant la frappe : pendant
+        // qu'on tape, Text vaut le texte tapé (posé par
+        // EditBox_TextChanged), pas celui de la sélection. Rien de
+        // choisi = "" (le Placeholder est un affichage, pas le texte
+        // du champ) — sauf texte posé en attente ci-dessus, qui
+        // reste le Text.
         if (!frappeProtegee && !textePoseEnAttente)
             SetTextInternal(SelectedItem == null ? string.Empty : _displayText.Text);
         RefreshEditWatermark();
@@ -4000,19 +3947,14 @@ public class ComboBoxCustom : Control
     // est mise à jour au lieu d'être détruite (RA2.5).
     private void SetTextInternal(string texte)
     {
-        // Le texte devient celui de la sélection (ou de la
-        // frappe, déjà filtrée en direct) : une demande de
-        // filtre posée liste fermée ne doit plus s'appliquer à
-        // l'ouverture sur le texte de sélection
-        // (re-vérification INCC faible : Text posé fermé puis
-        // sélection posée fermée ouvrait la liste filtrée sur
-        // l'élément choisi au lieu de la liste complète).
-        // Effacé AVANT le retour anticipé (re-vérification
-        // 2026-12-06) : Text posé fermé égal au texte de la
-        // sélection posée ensuite (« Pomme » puis sélection
-        // « Pomme ») sortait par le retour anticipé avec le
-        // drapeau encore levé — l'ouverture filtrait sur
-        // l'élément choisi au lieu de montrer la liste
+        // Le texte devient celui de la sélection (ou de la frappe,
+        // déjà filtrée en direct) : une demande de filtre posée
+        // liste fermée ne doit plus s'appliquer à l'ouverture sur le
+        // texte de sélection. Effacé AVANT le retour anticipé : Text
+        // posé fermé égal au texte de la sélection posée ensuite («
+        // Pomme » puis sélection « Pomme ») sortait par le retour
+        // anticipé avec le drapeau encore levé — l'ouverture
+        // filtrait sur l'élément choisi au lieu de montrer la liste
         // complète avec la sélection surlignée.
         _textePoseFerme = false;
         if (Text == texte) return;
@@ -4064,11 +4006,10 @@ public class ComboBoxCustom : Control
             return;
         }
 
-        // Scrutation hors arbre (re-vérification INCC faible) :
-        // désabonné hors arbre, le cache ne reflète pas les
-        // mutations de la collection — un Text posé détaché
-        // cherchait dans le cache périmé, ne trouvait rien et
-        // RefreshDisplayText écrasait le Text posé (perte de la
+        // Scrutation hors arbre : désabonné hors arbre, le cache ne
+        // reflète pas les mutations de la collection — un Text posé
+        // détaché cherchait dans le cache périmé, ne trouvait rien
+        // et RefreshDisplayText écrasait le Text posé (perte de la
         // demande, Binding TwoWay inclus). Resynchronisation
         // complète avant la recherche, comme au Loaded.
         if (!_collectionAbonnee && ItemsSource is INotifyCollectionChanged)
@@ -4088,20 +4029,19 @@ public class ComboBoxCustom : Control
     }
 
     // Surlignage de la liste sur la BONNE occurrence de
-    // l'élément choisi (v58, item 5) : la liste lue est la vue
-    // dédiée (_listBox.Items, v59 lot 4B) — le comptage
-    // d'occurrences est inchangé. Sans Binding SelectedItem
-    // (retiré, FUZZ-03 run 87032df : il faisait lever le
-    // Selector natif sur item hostile et choisissait le
-    // premier élément égal — doublons ["a", "a", "b"] :
-    // choisir l'index 1 surlignait la ligne 0), on pose
-    // ici l'index de la vue
-    // qui correspond à SelectedIndex (même occurrence comptée
-    // dans la vue filtrée), sous garde _isSyncingSelection pour
-    // ne pas relancer SelectionChanged : la sélection ne change
-    // pas, seul le surlignage se corrige. Élément filtré hors
-    // de la vue : on ne touche à rien (la ListBox gère son
-    // effacement, ignoré par ListBox_SelectionChanged).
+    // l'élément choisi : la liste lue est la vue dédiée
+    // (_listBox.Items, v59 lot 4B) — le comptage d'occurrences
+    // est inchangé. Sans Binding SelectedItem (retiré, FUZZ-03
+    // run 87032df : il faisait lever le Selector natif sur item
+    // hostile et choisissait le premier élément égal — doublons
+    // ["a", "a", "b"] : choisir l'index 1 surlignait la ligne
+    // 0), on pose ici l'index de la vue qui correspond à
+    // SelectedIndex (même occurrence comptée dans la vue
+    // filtrée), sous garde _isSyncingSelection pour ne pas
+    // relancer SelectionChanged : la sélection ne change pas,
+    // seul le surlignage se corrige. Élément filtré hors de la
+    // vue : on ne touche à rien (la ListBox gère son effacement,
+    // ignoré par ListBox_SelectionChanged).
     private void SyncListBoxHighlight(bool defiler = false)
     {
         if (_listBox == null) return;
@@ -4135,33 +4075,27 @@ public class ComboBoxCustom : Control
         }
         if (index >= _itemsCache.Count) return;
 
-        // Vue sans mise en forme (re-vérification INCC faible) :
-        // sans filtre, tri ni groupe, VueSure sert son
-        // instantané dans l'ordre du cache — l'ordre de la vue est celui du cache
-        // et la position visée est l'index du cache. Les deux
-        // balayages d'occurrences ci-dessous coûtaient O(n)
-        // par synchronisation, soit O(n²) sur un chargement
-        // avec sélection présente (10 000 Add + sélection du
-        // dernier item : balayages EgalSur et indexeur
-        // ItemCollection par ajout). Le raccourci vérifie le
-        // compte et l'élément à l'index ; tout écart retombe
-        // sur les balayages.
-        // Piège par opérande + garde avec repli (it.8,
-        // journal 37, NRE 3979) : la condition
-        // monolithique levait NullReferenceException —
-        // GroupDescriptions de la CollectionView de base
-        // vaut null (groupement non supporté ;
-        // ListCollectionView la redéfinit, VueSure non) et
-        // .Count levait dès que Filter était null. Chaque
-        // opérande est évalué sous garde : un opérande
-        // qui lève est nommé dans
-        // _diagOperandeRaccourciVue (DIAG-R harnais) et le
-        // raccourci retombe sur les balayages
-        // d'occurrences ci-dessous, qui donnent le même
-        // surlignage. SortDescriptions/GroupDescriptions
-        // null = aucune mise en forme (VueSure ne groupe
-        // jamais) : l'opérande est nommé et le raccourci
-        // reste valide.
+        // Vue sans mise en forme : sans filtre, tri ni groupe,
+        // VueSure sert son instantané dans l'ordre du cache —
+        // l'ordre de la vue est celui du cache et la position visée
+        // est l'index du cache. Les deux balayages d'occurrences
+        // ci-dessous coûtaient O(n) par synchronisation, soit O(n²)
+        // sur un chargement avec sélection présente (10 000 Add +
+        // sélection du dernier item : balayages EgalSur et indexeur
+        // ItemCollection par ajout). Le raccourci vérifie le compte
+        // et l'élément à l'index ; tout écart retombe sur les
+        // balayages. Piège par opérande + garde avec repli : la
+        // condition monolithique levait NullReferenceException —
+        // GroupDescriptions de la CollectionView de base vaut null
+        // (groupement non supporté ; ListCollectionView la
+        // redéfinit, VueSure non) et.Count levait dès que Filter
+        // était null. Chaque opérande est évalué sous garde : un
+        // opérande qui lève est nommé dans _diagOperandeRaccourciVue
+        // (DIAG-R harnais) et le raccourci retombe sur les balayages
+        // d'occurrences ci-dessous, qui donnent le même surlignage.
+        // SortDescriptions/GroupDescriptions null = aucune mise en
+        // forme (VueSure ne groupe jamais) : l'opérande est nommé et
+        // le raccourci reste valide.
         string? operandeFautif = null;
         bool Operande(Func<bool> evaluation, string nom)
         {
@@ -4281,13 +4215,12 @@ public class ComboBoxCustom : Control
             MaterialiserIndexListeInterne();
         }
 
-        // Défilement par conteneur d'index (re-vérification
-        // 2026-12-06) : ScrollIntoView(item) passe par
-        // IndexOf/Equals natif non gardé — un Equals hostile
-        // levait une exception Dispatcher non gérée dans
+        // Défilement par conteneur d'index : ScrollIntoView(item)
+        // passe par IndexOf/Equals natif non gardé — un Equals
+        // hostile levait une exception Dispatcher non gérée dans
         // l'action différée d'ouverture. Réalisation par index
-        // (RealiserConteneur, gardée) + BringIntoView : aucun
-        // appel natif de recherche par valeur.
+        // (RealiserConteneur, gardée) + BringIntoView : aucun appel
+        // natif de recherche par valeur.
         if (defiler)
         {
             try
@@ -4368,19 +4301,18 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Bornage de l'offset de la liste déroulée (triage run
-    // 97c6278, VIE-15) : un offset au-delà de l'étendue
-    // (molette au bout via le OnMouseWheel natif, PageDown,
-    // offset périmé après un Refresh qui rétrécit la vue)
-    // fait mesurer le VirtualizingStackPanel sur le
-    // chemin « dernière page » avec un état
+    // Bornage de l'offset de la liste déroulée : un offset
+    // au-delà de l'étendue (molette au bout via le OnMouseWheel
+    // natif, PageDown, offset périmé après un Refresh qui
+    // rétrécit la vue) fait mesurer le VirtualizingStackPanel
+    // sur le chemin « dernière page » avec un état
     // générateur/enfants désynchronisé par le Reset —
     // InsertContainer levait ArgumentOutOfRange dans le
-    // UpdateLayout différé d'InitializeViewport. L'offset
-    // ne persiste jamais au-delà de l'étendue : borné à
-    // l'ouverture (après UpdateLayout) et à chaque
-    // ScrollChanged de la liste ouverte. Le bornage pose
-    // l'offset maximal exact, le chemin mesuré normal.
+    // UpdateLayout différé d'InitializeViewport. L'offset ne
+    // persiste jamais au-delà de l'étendue : borné à l'ouverture
+    // (après UpdateLayout) et à chaque ScrollChanged de la liste
+    // ouverte. Le bornage pose l'offset maximal exact, le chemin
+    // mesuré normal.
     private ScrollViewer? _scrollListeSurveille;
 
     private void BornerOffsetListe()
@@ -4484,8 +4416,7 @@ public class ComboBoxCustom : Control
             _editBox.Visibility = Visibility.Visible;
             _isUpdatingEditBox = true;
             // Rien de choisi : le champ garde le Text posé par
-            // l'application (nouveau v58, ex. Text="abc" en XAML
-            // avant le chargement) au lieu d'être vidé.
+            // l'application au lieu d'être vidé.
             _texteEditBoxProgramme = SelectedItem == null ? Text : TexteSansMarqueurAcces(GetDisplayText(SelectedItem));
             _editBox.Text = _texteEditBoxProgramme;
             _isUpdatingEditBox = false;
@@ -4518,28 +4449,29 @@ public class ComboBoxCustom : Control
             _frappeEnCours = false;
             _editBox.Visibility = Visibility.Collapsed;
             _displayText.Visibility = Visibility.Visible;
-            // Le mode non éditable consomme le texte par la
-            // sélection : une demande de filtre posée en mode
-            // éditable ne survit pas au basculement
-            // (re-vérification INCC faible).
+            // Le mode non éditable consomme le texte par la sélection :
+            // une demande de filtre posée en mode éditable ne survit pas
+            // au basculement.
             _textePoseFerme = false;
             ClearFilter();
         }
         RefreshEditWatermark();
     }
 
-    // Clic dans le champ de frappe : la liste s'ouvre pour voir les choix.
-    // VAL-63 (run 221422) : GotFocus seul ne distingue pas un clic d'un
-    // focus clavier ou programmatique — editBox.Focus() ouvrait la liste
-    // et la molette fermé+focusé (décision 17, parité native) était
-    // avalée par la branche « liste ouverte » (index resté 5, attendu 6 ;
-    // la popup restée ouverte avalait ensuite les molettes des blocs
-    // suivants, hostiles inclus). Parité ComboBox natif (OnGotFocus,
-    // sources dotnet/wpf) : le focus sélectionne le texte, il n'ouvre
-    // jamais ; l'ouverture au clic direct est conservée en exigeant le
-    // bouton gauche enfoncé au moment du focus (un clic réel pose le
-    // focus bouton enfoncé ; Tab, Focus() et le focus UIA non). La
-    // frappe ouvre toujours (EditBox_TextChanged), F4/Alt+flèches aussi.
+    // Clic dans le champ de frappe : la liste s'ouvre pour voir
+    // les choix. VAL-63 : GotFocus seul ne distingue pas un clic
+    // d'un focus clavier ou programmatique — editBox.Focus()
+    // ouvrait la liste et la molette fermé+focusé (décision 17,
+    // parité native) était avalée par la branche « liste ouverte
+    // » (index resté 5, attendu 6 ; la popup restée ouverte
+    // avalait ensuite les molettes des blocs suivants, hostiles
+    // inclus). Parité ComboBox natif (OnGotFocus, sources
+    // dotnet/wpf) : le focus sélectionne le texte, il n'ouvre
+    // jamais ; l'ouverture au clic direct est conservée en
+    // exigeant le bouton gauche enfoncé au moment du focus (un
+    // clic réel pose le focus bouton enfoncé ; Tab, Focus() et
+    // le focus UIA non). La frappe ouvre toujours
+    // (EditBox_TextChanged), F4/Alt+flèches aussi.
     private void EditBox_GotFocus(object sender, RoutedEventArgs e)
     {
         if (!IsEditable || _editBox == null) return;
@@ -4586,7 +4518,7 @@ public class ComboBoxCustom : Control
         // qu'aucun geste de validation n'a clos l'épisode.
         _frappeEnCours = true;
         _texteEditBoxProgramme = texteChamp;
-        // Text (nouveau v58) vaut le texte tapé pendant la frappe.
+        // Text vaut le texte tapé pendant la frappe.
         SetTextInternal(_editBox?.Text ?? string.Empty);
         SetCurrentValue(IsDropDownOpenProperty, true);
         ApplyFilter();
@@ -4602,14 +4534,13 @@ public class ComboBoxCustom : Control
         if (e.Key == Key.Enter)
         {
             object? choix = _listBox?.SelectedItem ?? FirstVisibleItem();
-            // Synchro centrale (v57, C19) plutôt que poser
-            // SelectedItem seul : avec des doublons égaux, poser
-            // l'élément ne changerait pas le DP (valeur égale) et
-            // l'index surligné serait perdu. SyncSelection pose
-            // avec SetCurrentValue (RA2.5) et compare l'index.
-            // Validation (VAL-63 it.2) : la frappe se clôt,
-            // la synchro écrit le texte choisi et sélectionne
-            // tout avant le transfert de focus ci-dessous.
+            // Synchro centrale plutôt que poser SelectedItem seul : avec
+            // des doublons égaux, poser l'élément ne changerait pas le
+            // DP (valeur égale) et l'index surligné serait perdu.
+            // SyncSelection pose avec SetCurrentValue (RA2.5) et compare
+            // l'index. Validation (VAL-63 it.2) : la frappe se clôt, la
+            // synchro écrit le texte choisi et sélectionne tout avant le
+            // transfert de focus ci-dessous.
             _frappeEnCours = false;
             if (choix != null) RequestExplicitItem(choix);
             SetCurrentValue(IsDropDownOpenProperty, false);
@@ -4641,11 +4572,10 @@ public class ComboBoxCustom : Control
         }
         else if (e.Key == Key.Down && !IsDropDownOpen)
         {
-            // Bas liste fermée (équipe 3, 2026-12-06) : ouvre
-            // la liste (le champ de frappe garde le focus,
-            // Popup_Opened ne le déplace pas en éditable) —
-            // avant, Bas ne faisait rien liste fermée et seul
-            // le clic ou la frappe ouvrait.
+            // Bas liste fermée : ouvre la liste (le champ de frappe
+            // garde le focus, Popup_Opened ne le déplace pas en
+            // éditable) — avant, Bas ne faisait rien liste fermée et
+            // seul le clic ou la frappe ouvrait.
             SetCurrentValue(IsDropDownOpenProperty, true);
             e.Handled = true;
         }
@@ -4722,10 +4652,10 @@ public class ComboBoxCustom : Control
     {
         string texte = _editBox?.Text ?? string.Empty;
         if (string.IsNullOrEmpty(texte)) return true;
-        // Culture (équipe 3, 2026-12-06) : même comparaison
-        // que les suggestions (SuggestionFilterHelper.
-        // Correspond, parité TextSearch) — OrdinalIgnoreCase
-        // refusait « I » pour « ıspanak » en tr-TR.
+        // Culture : même comparaison que les suggestions
+        // (SuggestionFilterHelper. Correspond, parité TextSearch) —
+        // OrdinalIgnoreCase refusait « I » pour « ıspanak » en
+        // tr-TR.
         return SuggestionFilterHelper.Correspond(
             GetDisplayText(item), texte, AutoCompleteFilterMode.Contains);
     }
@@ -4741,17 +4671,14 @@ public class ComboBoxCustom : Control
     {
         if (_listBox == null) return;
         string filtre = _editBox?.Text ?? string.Empty;
-        _filtreApplique = filtre;
         _versionCacheUIA++;
         InvaliderEnfantsUIA();
         // Le setter Filter rafraîchit déjà la vue
         // (CollectionView.Filter appelle Refresh) : le
-        // RafraichirVueDediee qui suivait doublait le
-        // Refresh à chaque frappe (re-vérification
-        // 2026-12-05). L'assignation se fait maintenant
-        // sous la même garde de synchro que
-        // RafraichirVueDediee, pour que le Refresh du
-        // setter ne route aucun SelectionChanged fabriqué
+        // RafraichirVueDediee qui suivait doublait le Refresh à
+        // chaque frappe. L'assignation se fait maintenant sous la
+        // même garde de synchro que RafraichirVueDediee, pour que le
+        // Refresh du setter ne route aucun SelectionChanged fabriqué
         // avant la résolution de sélection.
         if (string.IsNullOrEmpty(filtre) && _vueDediee.Filter == null)
         {
@@ -4798,7 +4725,7 @@ public class ComboBoxCustom : Control
             ReparerInterneApresRefresh();
         }
         // La vue vient de changer : le surlignage doit viser la
-        // bonne occurrence dans la vue filtrée (v58, item 5).
+        // bonne occurrence dans la vue filtrée.
         SyncListBoxHighlight();
     }
 
@@ -4811,7 +4738,6 @@ public class ComboBoxCustom : Control
         // Filter=null inconditionnel + RafraichirVueDediee
         // re-salissait la vue à chaque fermeture.
         if (_vueDediee.Filter == null) return;
-        _filtreApplique = string.Empty;
         _versionCacheUIA++;
         InvaliderEnfantsUIA();
         bool etaitEnSynchro = _isSyncingSelection;
@@ -4905,18 +4831,17 @@ public class ComboBoxCustom : Control
         // 2026-12-06) : le OnMouseWheel natif du ScrollViewer de
         // la liste ferait MouseWheelUp en bulle.
         if (e.Delta == 0) { e.Handled = true; return; }
-        // WheelScrollEnabled = false (nouveau v59) : notre
-        // interception tunnel ne fait rien, le ScrollViewer de la
-        // liste défile en bulle comme un ComboBox WPF plain
-        // (son OnMouseWheel natif consomme aux bouts).
+        // WheelScrollEnabled = false : notre interception tunnel ne
+        // fait rien, le ScrollViewer de la liste défile en bulle
+        // comme un ComboBox WPF plain (son OnMouseWheel natif
+        // consomme aux bouts).
         if (!WheelScrollEnabled) return;
         if (_listBox == null) return;
         ScrollViewer? scroll = WheelScrollHelper.FindInnerScrollViewer(_listBox);
         if (scroll == null) return;
-        // Déférence aux défilables imbriqués (re-vérification
-        // adverse 2026-12-06) : un contenu de ligne défilable ou
-        // un ComboBox focusé dans la liste consomme sa molette
-        // avant la liste déroulée (même arbitrage que
+        // Déférence aux défilables imbriqués : un contenu de ligne
+        // défilable ou un ComboBox focusé dans la liste consomme sa
+        // molette avant la liste déroulée (même arbitrage que
         // ListBoxCustom).
         if (WheelScrollHelper.SourceDansDefilableInterne(
                 e.OriginalSource as DependencyObject, _listBox, scroll, e, out bool avale))
@@ -4925,21 +4850,19 @@ public class ComboBoxCustom : Control
             return;
         }
         WheelScrollHelper.ScrollInnerList(scroll, e);
-        // Au bout, consommer quand même (triage run 97c6278,
-        // VIE-15) : ScrollInnerList laisse l'événement libre
-        // au bout (relais aux ancêtres, doctrine des listes
-        // de page) — dans la Popup modale, le OnMouseWheel
-        // natif en bulle posait alors un offset au-delà de
-        // l'étendue (SetVerticalOffset sans bornage), le
-        // chemin de mesure fragile du VSP après Reset.
-        // Consommer ici : la page derrière ne défile pas
-        // (arbre Popup séparé) et l'offset ne dépasse
-        // jamais l'étendue par la molette.
+        // Au bout, consommer quand même : ScrollInnerList laisse
+        // l'événement libre au bout (relais aux ancêtres, doctrine
+        // des listes de page) — dans la Popup modale, le
+        // OnMouseWheel natif en bulle posait alors un offset au-delà
+        // de l'étendue (SetVerticalOffset sans bornage), le chemin
+        // de mesure fragile du VSP après Reset. Consommer ici : la
+        // page derrière ne défile pas (arbre Popup séparé) et
+        // l'offset ne dépasse jamais l'étendue par la molette.
         if (!e.Handled && !WheelScrollHelper.PeutDefilerSens(scroll, e))
             e.Handled = true;
     }
 
-    // Molette fermé + focusé (nouveau v59, décision 17) : parité
+    // Molette fermé + focusé : parité
     // ComboBox WPF prouvée dans les sources dotnet/wpf
     // (ComboBox.cs, OnMouseWheel, class handler bulle
     // handledEventsToo = true) :
@@ -5032,12 +4955,11 @@ public class ComboBoxCustom : Control
     // Construite avec _carteVueFiltre, même version.
     private int[]? _indexVueParCache;
     private int _versionCarteVue = -1;
-    // Comptes figés à la construction des cartes (VAL-65
-    // it.2, journal 105) : une carte construite pendant un
-    // état transitoire (Reset de Refresh, attache
-    // ItemsSource pas encore faite) gardait la version
-    // courante avec une vue vide ou partielle — tout écart
-    // de compte force la reconstruction.
+    // Comptes figés à la construction des cartes : une carte
+    // construite pendant un état transitoire (Reset de Refresh,
+    // attache ItemsSource pas encore faite) gardait la version
+    // courante avec une vue vide ou partielle — tout écart de
+    // compte force la reconstruction.
     private int _compteVueCarte = -1;
     private int _compteCacheCarte = -1;
 
@@ -5199,19 +5121,15 @@ public class ComboBoxCustom : Control
             if (index < 0 || index >= _itemsCache.Count) return false;
             if (_itemsCache[index] is UIElement element && !element.IsEnabled)
                 return false;
-            // Résolution cache -> vue (VAL-65 it.2,
-            // journal 105) : sans mise en forme, l'index
-            // vue est l'index cache (VueSansForme) — le
-            // chemin direct d'avant B, qui lisait le
-            // conteneur désactivé et sautait. Sinon, carte
-            // par occurrence (option B : la carte
-            // première-occurrence lisait le conteneur du
-            // premier doublon égal pour les suivants),
-            // vérifiée par référence : un -1 ou un index
-            // dont la référence ne correspond pas retombe
-            // sur le balayage d'occurrence de la vue
-            // actuelle — une carte figée sur un état
-            // transitoire ne peut plus convertir un
+            // Résolution cache -> vue : sans mise en forme, l'index vue
+            // est l'index cache (VueSansForme) — le chemin direct
+            // d'avant B, qui lisait le conteneur désactivé et sautait.
+            // Sinon, carte par occurrence (option B : la carte
+            // première-occurrence lisait le conteneur du premier doublon
+            // égal pour les suivants), vérifiée par référence : un -1 ou
+            // un index dont la référence ne correspond pas retombe sur
+            // le balayage d'occurrence de la vue actuelle — une carte
+            // figée sur un état transitoire ne peut plus convertir un
             // conteneur désactivé en sélectionnable.
             int indexVue = VueSansForme() ? index : IndexVueParCache(index);
             if (indexVue >= 0 && _listBox != null
@@ -5224,29 +5142,22 @@ public class ComboBoxCustom : Control
             // repli sélectionnable comme avant).
             if (indexVue < 0) return true;
             UIElement? conteneurBrut = _listBox?.ItemContainerGenerator.ContainerFromIndex(indexVue) as UIElement;
-            // Cache de verdicts avant réalisation
-            // (UIA-13, 2026-12-09) : chemin UIA seulement
-            // (cacheDAbord, posé par EstSelectionnableUIA).
-            // Une marche d'arbre UIA lit IsEnabled sur
-            // chaque peer d'item ; réaliser un
-            // conteneur par lecture (budget reposé à
-            // 1 par EstSelectionnableUIA) créait 5 000
-            // conteneurs pour des lectures. Le cache
-            // (validité : références style/sélecteur +
-            // item à l'index, jamais la version du cache
-            // UIA — VAL-65 it.5) rend le même verdict
-            // sans réalisation.
-            // Item INotifyPropertyChanged exclu : sa
-            // propriété peut changer et ré-évaluer un
-            // DataTrigger de style — le chemin
-            // réalisation/sonde reste autoritaire.
-            // En navigation (cacheDAbord faux), ce bloc est
-            // sauté : réalisation puis sonde décident avant
-            // toute lecture du cache (ordre it.4 restauré,
-            // régression VAL-65 E du journal 117) — un
-            // verdict périmé ne peut plus court-circuiter
-            // la sonde, qui ré-évalue le DataTrigger sur un
-            // conteneur frais mesuré.
+            // Cache de verdicts avant réalisation : chemin UIA seulement
+            // (cacheDAbord, posé par EstSelectionnableUIA). Une marche
+            // d'arbre UIA lit IsEnabled sur chaque peer d'item ;
+            // réaliser un conteneur par lecture (budget reposé à 1 par
+            // EstSelectionnableUIA) créait 5 000 conteneurs pour des
+            // lectures. Le cache (validité : références style/sélecteur
+            // + item à l'index, jamais la version du cache UIA — VAL-65
+            // it.5) rend le même verdict sans réalisation. Item
+            // INotifyPropertyChanged exclu : sa propriété peut changer
+            // et ré-évaluer un DataTrigger de style — le chemin
+            // réalisation/sonde reste autoritaire. En navigation
+            // (cacheDAbord faux), ce bloc est sauté : réalisation puis
+            // sonde décident avant toute lecture du cache (ordre it.4
+            // restauré, régression VAL-65 E du journal 117) — un verdict
+            // périmé ne peut plus court-circuiter la sonde, qui
+            // ré-évalue le DataTrigger sur un conteneur frais mesuré.
             if (cacheDAbord
                 && conteneurBrut == null
                 && _itemsCache[index] is not System.ComponentModel.INotifyPropertyChanged
@@ -5258,23 +5169,20 @@ public class ComboBoxCustom : Control
                 EnregistrerVerdictConteneur(index, conteneur.IsEnabled);
                 return conteneur.IsEnabled;
             }
-            // VAL-65 it.4 (journal 107) : liste fermée, le
-            // panneau virtualisant dé-réalise les conteneurs
-            // et GenerateNext rend null (générateur sans
-            // panneau) — le repli « null = vrai » choisissait
-            // l'index désactivé par le DataTrigger
-            // d'ItemContainerStyle, pourtant lu IsEnabled=False
-            // réalisé après fermeture. Parité native : le
-            // ComboBox WPF garde ses conteneurs (panneau non
-            // virtualisant) et SelectItemHelper lit leur
-            // IsEnabled ; sans conteneur il rend vrai (bug
-            // natif connu, conteneurs jamais générés). Ici le
-            // verdict sans conteneur vient de la sonde de
-            // style (génération réelle sur hôte détaché,
-            // PrepareItemContainer : style + DataContext +
-            // DataTriggers évalués), puis du cache
-            // d'occurrence pris à la fermeture ; repli vrai
-            // seulement si les deux échouent.
+            // VAL-65 it.4 : liste fermée, le panneau virtualisant
+            // dé-réalise les conteneurs et GenerateNext rend null
+            // (générateur sans panneau) — le repli « null = vrai »
+            // choisissait l'index désactivé par le DataTrigger
+            // d'ItemContainerStyle, pourtant lu IsEnabled=False réalisé
+            // après fermeture. Parité native : le ComboBox WPF garde ses
+            // conteneurs (panneau non virtualisant) et SelectItemHelper
+            // lit leur IsEnabled ; sans conteneur il rend vrai (bug
+            // natif connu, conteneurs jamais générés). Ici le verdict
+            // sans conteneur vient de la sonde de style (génération
+            // réelle sur hôte détaché, PrepareItemContainer : style +
+            // DataContext + DataTriggers évalués), puis du cache
+            // d'occurrence pris à la fermeture ; repli vrai seulement si
+            // les deux échouent.
             bool? sonde = SondeStyleConteneur(_itemsCache[index]);
             if (sonde.HasValue)
             {
@@ -5304,57 +5212,45 @@ public class ComboBoxCustom : Control
     private object?[]? _itemsVerdicts;
     private Style? _styleVerdicts;
     private StyleSelector? _selecteurVerdicts;
-    // Validité par références seulement (VAL-65
-    // it.5, journal 118) : un verdict est fonction de
-    // (item à l'index, ItemContainerStyle,
-    // ItemContainerStyleSelector) — LireVerdictCache
-    // vérifie ces trois références, Enregistrer
-    // efface le tableau quand le style/sélecteur a
-    // changé (anti-blanchiment). _versionCacheUIA ne
-    // fait PAS partie de la validité : il suit les
-    // enfants/cartes UIA et bumpe à chaque Refresh,
-    // y compris la re-synchronisation d'une source
-    // non-INCC à chaque pose de sélection
-    // (ResynchroniserSiDetache ->
-    // RafraichirVueDediee) — la porte version de
-    // l'UIA-13 durci (9021ced) rendait l'instantané
-    // de fermeture illisible dès la pose
-    // SelectedIndex=5 du scénario E, et le premier
-    // enregistrement post-bump effaçait le tableau :
-    // sonde et réalisation rendant null liste
-    // fermée (journal 108, source=cache), le repli
-    // vrai choisissait la ligne désactivée. Un bump
-    // sans changement d'item/style/sélecteur ne
-    // change aucun verdict ; un item remplacé ou
-    // décalé échoue la référence à son index.
+    // Validité par références seulement : un verdict est
+    // fonction de (item à l'index, ItemContainerStyle,
+    // ItemContainerStyleSelector) — LireVerdictCache vérifie ces
+    // trois références, Enregistrer efface le tableau quand le
+    // style/sélecteur a changé (anti-blanchiment).
+    // _versionCacheUIA ne fait PAS partie de la validité : il
+    // suit les enfants/cartes UIA et bumpe à chaque Refresh, y
+    // compris la re-synchronisation d'une source non-INCC à
+    // chaque pose de sélection (ResynchroniserSiDetache ->
+    // RafraichirVueDediee) — la porte version de l'UIA-13 durci
+    // (9021ced) rendait l'instantané de fermeture illisible dès
+    // la pose SelectedIndex=5 du scénario E, et le premier
+    // enregistrement post-bump effaçait le tableau : sonde et
+    // réalisation rendant null liste fermée, le repli vrai
+    // choisissait la ligne désactivée. Un bump sans changement
+    // d'item/style/sélecteur ne change aucun verdict ; un item
+    // remplacé ou décalé échoue la référence à son index.
 
     private void EnregistrerVerdictConteneur(int indexCache, bool verdict)
     {
         try
         {
             if (indexCache < 0 || indexCache >= _itemsCache.Count) return;
-            // ItemContainerStyle/sélecteur remplacé depuis
-            // le dernier enregistrement : effacer le
-            // tableau avant d'enregistrer (régression
-            // VAL-65 E, journal 117) — la pose directe du
-            // style sur la liste interne ne bumpe aucune
-            // version, et le re-tampon de _styleVerdicts
-            // en fin de méthode blanchissait des verdicts
-            // enregistrés avant l'évaluation du
-            // DataTrigger du nouveau style. Le premier
-            // enregistrement sous le nouveau style repart
-            // d'un tableau vide ; l'instantané
-            // ré-enregistre ensuite les conteneurs
-            // réalisés, frais. Aucun effacement sur bump
-            // de _versionCacheUIA (VAL-65 it.5) : un bump
-            // (Refresh, re-synchronisation de source
-            // non-INCC à chaque pose) ne change ni les
-            // items ni le style/sélecteur, et l'effacement
-            // sur bump détruisait l'instantané de
-            // fermeture avant la navigation liste fermée
-            // (journal 118) ; un item remplacé/décalé est
-            // invalidé par sa référence à l'index dans
-            // LireVerdictCache.
+            // ItemContainerStyle/sélecteur remplacé depuis le dernier
+            // enregistrement : effacer le tableau avant d'enregistrer
+            // (régression VAL-65 E, journal 117) — la pose directe du
+            // style sur la liste interne ne bumpe aucune version, et le
+            // re-tampon de _styleVerdicts en fin de méthode blanchissait
+            // des verdicts enregistrés avant l'évaluation du DataTrigger
+            // du nouveau style. Le premier enregistrement sous le
+            // nouveau style repart d'un tableau vide ; l'instantané
+            // ré-enregistre ensuite les conteneurs réalisés, frais.
+            // Aucun effacement sur bump de _versionCacheUIA (VAL-65
+            // it.5) : un bump (Refresh, re-synchronisation de source
+            // non-INCC à chaque pose) ne change ni les items ni le
+            // style/sélecteur, et l'effacement sur bump détruisait
+            // l'instantané de fermeture avant la navigation liste fermée
+            // ; un item remplacé/décalé est invalidé par sa référence à
+            // l'index dans LireVerdictCache.
             if (!ReferenceEquals(_styleVerdicts, _listBox?.ItemContainerStyle)
                 || !ReferenceEquals(_selecteurVerdicts, _listBox?.ItemContainerStyleSelector))
             {
@@ -5551,11 +5447,11 @@ public class ComboBoxCustom : Control
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new ComboBoxCustomAutomationPeer(this);
 
-    // Accessibilité (UIA) : lève le changement de valeur pour les
-    // clients d'accessibilité, seulement si un client écoute.
-    // FromElement (audit 2026-12-05) : ne pas créer le peer
-    // pour un contrôle qu'aucun client n'a encore visité
-    // (parité RangeBaseAutomationPeer).
+    // Accessibilité (UIA) : lève le changement de valeur pour
+    // les clients d'accessibilité, seulement si un client
+    // écoute. FromElement : ne pas créer le peer pour un
+    // contrôle qu'aucun client n'a encore visité (parité
+    // RangeBaseAutomationPeer).
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -5608,12 +5504,10 @@ public class ComboBoxCustom : Control
     // exposés par les peers virtuels directs du ComboBox,
     // liste fermée comme ouverte.
     internal UIElement? PartieEditionUIA => _editBox;
-    internal UIElement? PartieListeUIA => _listBox;
-    // Bouton du champ (balayage anomalies latentes
-    // 2026-12-05) : le peer y rattache son EventsSource —
-    // en mode non éditable, c'est l'arrêt Tab et ses
-    // événements de focus doivent porter le peer du
-    // ComboBox (nom + Value), pas un bouton anonyme.
+    // Bouton du champ : le peer y rattache son EventsSource — en
+    // mode non éditable, c'est l'arrêt Tab et ses événements de
+    // focus doivent porter le peer du ComboBox (nom + Value),
+    // pas un bouton anonyme.
     internal UIElement? PartieBoutonChampUIA => _fieldButton;
 
     // Accessibilité (UIA) : texte exposé par le motif Value — le
@@ -5627,29 +5521,24 @@ public class ComboBoxCustom : Control
     internal bool EssayerSelectionnerTexteUIA(string texte)
     {
         // Itère la copie matérialisée gardée (_itemsCache), pas
-        // ItemsSource brut (audit round 5) : un énumérateur
-        // hostile levait dans l'appel UIA SetValue, alors que
-        // tout le reste du contrôle passe par la matérialisation
-        // gardée (MaterializeItems absorbe l'échec en source
-        // vide). Même sémantique : premier item dont le texte
-        // affiché égale la valeur demandée.
+        // ItemsSource brut : un énumérateur hostile levait dans
+        // l'appel UIA SetValue, alors que tout le reste du contrôle
+        // passe par la matérialisation gardée (MaterializeItems
+        // absorbe l'échec en source vide). Même sémantique : premier
+        // item dont le texte affiché égale la valeur demandée.
         foreach (object? item in _itemsCache)
         {
-            // Insensible à la casse selon la culture (audit
-            // 2026-12-05, culture équipe 3) : le filtre de
-            // frappe compare sans casse ; l'égalité ordinale
-            // refusait en UIA un texte que le champ accepte
-            // (« pomme » pour « Pomme », « I » pour « ı » en
-            // tr-TR).
+            // Insensible à la casse selon la culture : le filtre de
+            // frappe compare sans casse ; l'égalité ordinale refusait en
+            // UIA un texte que le champ accepte (« pomme » pour « Pomme
+            // », « I » pour « ı » en tr-TR).
             if (item != null && BornesSecurite.EgauxCulture(
                     GetDisplayText(item), texte, CultureInfo.CurrentCulture))
             {
-                // SetCurrentValue (audit exhaustif 2026-12-05) :
-                // les wrappers CLR posent en SetValue, ce qui
-                // DÉTRUISAIT un Binding TwoWay sur SelectedItem /
-                // Text dès qu'un client UIA réglait la valeur —
-                // tout le reste du contrôle pose en
-                // SetCurrentValue (RA2.5).
+                // SetCurrentValue : les wrappers CLR posent en SetValue, ce
+                // qui DÉTRUISAIT un Binding TwoWay sur SelectedItem / Text
+                // dès qu'un client UIA réglait la valeur — tout le reste du
+                // contrôle pose en SetCurrentValue (RA2.5).
                 try { PoserValeurComboGardee(SelectedItemProperty, item); }
                 catch { return false; }
                 return true;
@@ -5664,7 +5553,7 @@ public class ComboBoxCustom : Control
     }
 
     // --- Accessibilité (UIA) : items du motif Selection
-    // (audit UIA 2026-12-05, équipe D). Les items sont des
+    // . Les items sont des
     // données : leurs peers sont virtuels (un par index du
     // cache matérialisé gardé), comme les ItemAutomationPeer
     // du Selector de base. Toutes les lectures passent par
@@ -5711,28 +5600,25 @@ public class ComboBoxCustom : Control
         return -1;
     }
 
-    // Cache des indices visibles (re-vérification
-    // 2026-12-06) : GetChildrenCore liste fermée énumère
-    // les peers virtuels (choix accessibilité équipe D) —
-    // PassesFilter par item à chaque lecture d'arbre
-    // coûtait 50 000 résolutions de texte sur un gros
-    // ComboBox fermé. Le cache est invalidé par
-    // _versionCacheUIA (RafraichirVueDediee, ApplyFilter,
-    // ClearFilter : mutations du cache et du filtre).
-    // Coût restant après ce cache (résiduels 2026-12-06) :
-    // l'énumération elle-même est en O(n) — inhérente,
-    // le SelectorAutomationPeer natif énumère aussi un
-    // peer par item — mais deux coûts évitables
-    // subsistaient : une copie de la liste d'indices à
-    // chaque lecture (50 000 entiers alloués par
-    // GetChildrenCore) et PositionInSet/SizeOfSet en
-    // O(n) par item lu (copie + IndexOf), soit O(n²)
-    // quand un client lit les positions de tous les
-    // items. Corrigé : la liste cachée est rendue en
-    // lecture seule sans copie (appelants internes
-    // audités, aucun ne la mute) et un tableau de
-    // positions par index (construit avec les indices)
-    // rend PositionInSet/SizeOfSet en O(1).
+    // Cache des indices visibles : GetChildrenCore liste fermée
+    // énumère les peers virtuels (choix accessibilité équipe D)
+    // — PassesFilter par item à chaque lecture d'arbre coûtait
+    // 50 000 résolutions de texte sur un gros ComboBox fermé. Le
+    // cache est invalidé par _versionCacheUIA
+    // (RafraichirVueDediee, ApplyFilter, ClearFilter : mutations
+    // du cache et du filtre). Coût restant après ce cache
+    // (résiduels 2026-12-06) : l'énumération elle-même est en
+    // O(n) — inhérente, le SelectorAutomationPeer natif énumère
+    // aussi un peer par item — mais deux coûts évitables
+    // subsistaient : une copie de la liste d'indices à chaque
+    // lecture (50 000 entiers alloués par GetChildrenCore) et
+    // PositionInSet/SizeOfSet en O(n) par item lu (copie +
+    // IndexOf), soit O(n²) quand un client lit les positions de
+    // tous les items. Corrigé : la liste cachée est rendue en
+    // lecture seule sans copie (appelants internes audités,
+    // aucun ne la mute) et un tableau de positions par index
+    // (construit avec les indices) rend PositionInSet/SizeOfSet
+    // en O(1).
     private List<int>? _indicesVisiblesCache;
     private int[]? _positionsVisiblesCache;
     private int _versionCacheUIA;
@@ -5919,11 +5805,9 @@ public class ComboBoxCustom : Control
         if (!IsDropDownOpen) SetCurrentValue(IsDropDownOpenProperty, true);
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
         {
-            // Défilement par index (balayage anomalies
-            // latentes 2026-12-05) : ScrollIntoView(item)
-            // passe par ContainerFromItem (Equals des
-            // items) — un Equals hostile levait une
-            // exception Dispatcher non gérée dans cette
+            // Défilement par index : ScrollIntoView(item) passe par
+            // ContainerFromItem (Equals des items) — un Equals hostile
+            // levait une exception Dispatcher non gérée dans cette
             // action différée. ConteneurItemUIA résout par
             // référence/occurrence, sans comparaison.
             try { (ConteneurItemUIA(index) as FrameworkElement)?.BringIntoView(); }
@@ -6153,12 +6037,11 @@ public class ComboBoxCustom : Control
             _editBox.KeyDown -= EditBox_KeyDown;
         }
 
-        // Parties du template XAML (v59, lot 4B) : contrat
-        // PART_ déclaré par les [TemplatePart] de la classe.
+        // Parties du template XAML : contrat PART_ déclaré par les
+        // [TemplatePart] de la classe.
         _fieldButton = GetTemplateChild("PART_FieldButton") as Controls.Button;
-        // Nom UIA du composite transmis au bouton du champ :
-        // c'est l'arrêt Tab, l'événement de focus part de
-        // son peer (audit UIA 2026-12-05, équipe D).
+        // Nom UIA du composite transmis au bouton du champ : c'est
+        // l'arrêt Tab, l'événement de focus part de son peer.
         UiaHelper.TransmettreNomUia(_fieldButton);
         NommerBoutonChampUIA();
         _popup = GetTemplateChild("PART_Popup") as Popup;
@@ -6211,20 +6094,19 @@ public class ComboBoxCustom : Control
         }
         if (_listBox != null)
         {
-            // Vue dédiée (v59, lot 4B) : posée en code, le
-            // template XAML ne lie plus ItemsSource à la source
-            // hôte (sa vue par défaut partagée ne doit jamais
-            // porter notre filtre). Posée avant l'abonnement
-            // SelectionChanged : l'attache de la vue ne doit pas
-            // router un changement de sélection fabriqué.
-            // Pas de synchronisation avec l'élément courant de la
-            // vue : par défaut (null), un Selector lié à une
-            // CollectionView suit sa monnaie — au Refresh du
-            // filtre, la monnaie saute au premier item visible et
-            // la ListBox « sélectionne » sans geste, ce que
-            // ListBox_SelectionChanged routait en choix explicite
-            // (L4B-06 : taper forçait la sélection). La sélection
-            // est pilotée par SyncSelection/SyncListBoxHighlight.
+            // Vue dédiée : posée en code, le template XAML ne lie plus
+            // ItemsSource à la source hôte (sa vue par défaut partagée
+            // ne doit jamais porter notre filtre). Posée avant
+            // l'abonnement SelectionChanged : l'attache de la vue ne
+            // doit pas router un changement de sélection fabriqué. Pas
+            // de synchronisation avec l'élément courant de la vue : par
+            // défaut (null), un Selector lié à une CollectionView suit
+            // sa monnaie — au Refresh du filtre, la monnaie saute au
+            // premier item visible et la ListBox « sélectionne » sans
+            // geste, ce que ListBox_SelectionChanged routait en choix
+            // explicite (L4B-06 : taper forçait la sélection). La
+            // sélection est pilotée par
+            // SyncSelection/SyncListBoxHighlight.
             _listBox.IsSynchronizedWithCurrentItem = false;
             // Vue dédiée toujours attachée (VAL-08) : liste
             // fermée, la liste interne n'est jamais mesurée
@@ -6236,10 +6118,9 @@ public class ComboBoxCustom : Control
             // construite avant l'attache (vue vide)
             // restait figée à la version courante.
             _versionCacheUIA++;
-            // Nom UIA gardé des items (audit UIA 2026-12-05,
-            // équipe D) : la liste interne est une
-            // ListeSuggestions dont le peer replie sur le
-            // texte affiché résolu.
+            // Nom UIA gardé des items : la liste interne est une
+            // ListeSuggestions dont le peer replie sur le texte affiché
+            // résolu.
             if (_listBox is ListeSuggestions listeSuggestions)
             {
                 listeSuggestions.CheminAffichage = DisplayMemberPath;
@@ -6274,23 +6155,22 @@ public class ComboBoxCustom : Control
                 _listBox.Template = BuildDropDownListTemplate();
             // Style des lignes : couleurs de sélection lisibles (voir
             // BuildDropDownItemStyle) — posé ici, pas dans le template,
-            // parce que les bindings ont besoin de ce ComboBox-ci.
-            // Même garde que le Template ci-dessus (audit exhaustif
-            // 2026-12-05) : un ItemContainerStyle posé par le template
-            // consommateur sur PART_ListBox (Local ou ParentTemplate)
-            // n'est plus écrasé en silence.
+            // parce que les bindings ont besoin de ce ComboBox-ci. Même
+            // garde que le Template ci-dessus : un ItemContainerStyle
+            // posé par le template consommateur sur PART_ListBox (Local
+            // ou ParentTemplate) n'est plus écrasé en silence.
             BaseValueSource sourceStyleLignes = DependencyPropertyHelper
                 .GetValueSource(_listBox, ItemsControl.ItemContainerStyleProperty).BaseValueSource;
             if (sourceStyleLignes != BaseValueSource.Local
                 && sourceStyleLignes != BaseValueSource.ParentTemplate)
                 _listBox.ItemContainerStyle = BuildDropDownItemStyle();
             // La sélection de la ListBox interne (clic, flèches) est
-            // routée vers la synchronisation centrale (v56) : voir
+            // routée vers la synchronisation centrale : voir
             // ListBox_SelectionChanged.
             _listBox.SelectionChanged += ListBox_SelectionChanged;
             _listBox.PreviewMouseLeftButtonUp += ListBox_PreviewMouseLeftButtonUp;
             _listBox.KeyDown += ListBox_KeyDown;
-            // Molette (nouveau v38) : handledEventsToo = true, voir
+            // Molette : handledEventsToo = true, voir
             // DropDownList_PreviewMouseWheel.
             _listBox.AddHandler(UIElement.PreviewMouseWheelEvent,
                 new MouseWheelEventHandler(DropDownList_PreviewMouseWheel), true);
@@ -6299,19 +6179,19 @@ public class ComboBoxCustom : Control
         RefreshDisplayText();
         RefreshNeon();
 
-        // Badge (nouveau v38) : la pastille est créée une seule fois
-        // et ajoutée à la grille racine du template (par-dessus le
-        // champ, donc au-dessus en Z). Si le template est réappliqué,
-        // la grille est neuve : on y remet la même pastille (WPF la
-        // détache de l'ancienne grille tout seul). La Popup de la
-        // liste n'est pas concernée : la pastille reste sur le champ.
+        // Badge : la pastille est créée une seule fois et ajoutée à
+        // la grille racine du template (par-dessus le champ, donc
+        // au-dessus en Z). Si le template est réappliqué, la grille
+        // est neuve : on y remet la même pastille (WPF la détache de
+        // l'ancienne grille tout seul). La Popup de la liste n'est
+        // pas concernée : la pastille reste sur le champ.
         if (_badge == null) _badge = BadgeHelper.CreateBadge();
         Controls.Grid? grilleRacine = GetTemplateChild("PART_FieldGrid") as Controls.Grid;
         if (grilleRacine != null && !grilleRacine.Children.Contains(_badge))
             grilleRacine.Children.Add(_badge);
         RefreshBadge();
-        // Parties neuves : les enfants UIA du peer pointent
-        // sur les nouvelles parties (audit 2026-12-05).
+        // Parties neuves : les enfants UIA du peer pointent sur les
+        // nouvelles parties.
         InvaliderPeerUIA();
     }
 
@@ -6320,16 +6200,14 @@ public class ComboBoxCustom : Control
         SetCurrentValue(IsDropDownOpenProperty, !IsDropDownOpen);
     }
 
-    // La liste vient de s'ouvrir : on donne le focus à la ListBox
-    // pour que les flèches naviguent tout de suite.
-    // Resync Popup (re-vérification 2026-12-06) : le
-    // Combo n'avait aucune resynchronisation (Color/Time
-    // oui) — une Popup déconnectée laissait
-    // IsDropDownOpen vrai invisible jusqu'à Échap/clic.
-    // Même bascule sans battement DP que
-    // ColorPickerCustom ; Popup_Closed/Opened ignorent
-    // la bascule technique (le filtre et le focus ne
-    // doivent pas être touchés).
+    // La liste vient de s'ouvrir : on donne le focus à la
+    // ListBox pour que les flèches naviguent tout de suite.
+    // Resync Popup : le Combo n'avait aucune resynchronisation
+    // (Color/Time oui) — une Popup déconnectée laissait
+    // IsDropDownOpen vrai invisible jusqu'à Échap/clic. Même
+    // bascule sans battement DP que ColorPickerCustom ;
+    // Popup_Closed/Opened ignorent la bascule technique (le
+    // filtre et le focus ne doivent pas être touchés).
     private bool _resyncPopupEnCours;
 
     private void ResynchroniserPopup()
@@ -6365,14 +6243,13 @@ public class ComboBoxCustom : Control
         // callback DP d'une liste ouverte en XAML).
         ArmerEchapRacine();
         RecrocheterContenuPopup();
-        // En mode éditable, le focus reste sur le champ de frappe (sinon
-        // l'utilisateur ne pourrait pas taper) ; sinon, il va à la liste
-        // pour naviguer aux flèches tout de suite.
-        // Focus différé façon native (renfort round 5,
-        // PERSO-09) : synchrone dans Popup.Opened, il
-        // échouait quand la fenêtre n'était pas au premier
-        // plan (AcquireFocus refusé, focus retombé à null,
-        // Échap inopérant).
+        // En mode éditable, le focus reste sur le champ de frappe
+        // (sinon l'utilisateur ne pourrait pas taper) ; sinon, il va
+        // à la liste pour naviguer aux flèches tout de suite. Focus
+        // différé façon native : synchrone dans Popup.Opened, il
+        // échouait quand la fenêtre n'était pas au premier plan
+        // (AcquireFocus refusé, focus retombé à null, Échap
+        // inopérant).
         if (!IsEditable)
             UiaHelper.FocaliserPopupDiffere(
                 Dispatcher, () => _listBox, () => IsDropDownOpen && _popup?.IsOpen == true);
@@ -6385,14 +6262,13 @@ public class ComboBoxCustom : Control
         if (_vueSale || (_listBox != null && _listBox.ItemsSource == null))
             RafraichirVueDediee();
 
-        // Filtre programmatique liste fermée (re-vérification
-        // 2026-12-06, corrigé L4B) : Text posé par code liste
-        // fermée ne filtrait pas (OnTextChangedInternal ne
-        // filtre qu'ouvert) et l'ouverture par la flèche
-        // montrait la liste non filtrée sous le texte. Le
-        // drapeau _textePoseFerme distingue ce cas du texte
-        // restant après une fermeture filtrante, qui ne doit
-        // pas ré-appliquer le filtre retiré.
+        // Filtre programmatique liste fermée : Text posé par code
+        // liste fermée ne filtrait pas (OnTextChangedInternal ne
+        // filtre qu'ouvert) et l'ouverture par la flèche montrait la
+        // liste non filtrée sous le texte. Le drapeau
+        // _textePoseFerme distingue ce cas du texte restant après
+        // une fermeture filtrante, qui ne doit pas ré-appliquer le
+        // filtre retiré.
         if (IsEditable && _textePoseFerme)
         {
             _textePoseFerme = false;
@@ -6401,29 +6277,25 @@ public class ComboBoxCustom : Control
 
         // Surlignage sur la bonne occurrence + défilement jusqu'à
         // elle (v58, item 5 : les doublons égaux surlignaient la
-        // première ligne au lieu de celle de SelectedIndex).
-        // Différé à Loaded (VAL-08, run 0f2d321) : synchrone
-        // dans Opened, ScrollIntoView(49999) forçait le
-        // générateur avant que le VirtualizingStackPanel ait
-        // un viewport — InsertContainer levait
-        // ArgumentOutOfRange pendant la première mesure.
-        // À Loaded, le premier layout du PopupRoot est fait
-        // et le défilement vise un panneau mesuré.
-        // Layout forcé + bornage d'offset (triage run
-        // 97c6278, VIE-15) : le VSP poste son
-        // InitializeViewport (UpdateLayout différé) à la
-        // première mesure ; un saut d'offset (ScrollToEnd,
-        // molette au bout) entre cette mesure et le
-        // UpdateLayout différé fait mesurer le panneau avec
-        // un état générateur/enfants désynchronisé —
-        // InsertContainer(childIndex > Children.Count)
-        // levait ArgumentOutOfRange dans le callback
-        // InitializeViewport. UpdateLayout synchrone ici
-        // termine l'initialisation du viewport à offset
-        // courant, puis l'offset est borné à l'étendue
-        // fraîche (une session précédente défilée au bout
-        // puis une source rétrécie laissaient un offset
-        // au-delà de l'étendue après le Refresh Reset).
+        // première ligne au lieu de celle de SelectedIndex). Différé
+        // à Loaded (VAL-08, run 0f2d321) : synchrone dans Opened,
+        // ScrollIntoView(49999) forçait le générateur avant que le
+        // VirtualizingStackPanel ait un viewport — InsertContainer
+        // levait ArgumentOutOfRange pendant la première mesure. À
+        // Loaded, le premier layout du PopupRoot est fait et le
+        // défilement vise un panneau mesuré. Layout forcé + bornage
+        // d'offset : le VSP poste son InitializeViewport
+        // (UpdateLayout différé) à la première mesure ; un saut
+        // d'offset (ScrollToEnd, molette au bout) entre cette mesure
+        // et le UpdateLayout différé fait mesurer le panneau avec un
+        // état générateur/enfants désynchronisé —
+        // InsertContainer(childIndex > Children.Count) levait
+        // ArgumentOutOfRange dans le callback InitializeViewport.
+        // UpdateLayout synchrone ici termine l'initialisation du
+        // viewport à offset courant, puis l'offset est borné à
+        // l'étendue fraîche (une session précédente défilée au bout
+        // puis une source rétrécie laissaient un offset au-delà de
+        // l'étendue après le Refresh Reset).
         Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Loaded, new Action(() =>
         {
             if (!IsDropDownOpen || _listBox == null) return;
@@ -6467,7 +6339,7 @@ public class ComboBoxCustom : Control
     //   OnLostMouseCapture fermait sur tout vol, sans
     //   crochet contenu pour la relâche de drag) ;
     // - capture hors de tout Popup -> fermeture.
-    // Piège journal-seulement (itération popup #3) :
+    // Piège journal-seulement :
     // dernière branche de TraiterCapturePerdue, relue
     // par réflexion si un réarmement retombe.
     internal static string DiagCapture = "aucune";
@@ -6509,21 +6381,19 @@ public class ComboBoxCustom : Control
                 DiagCaptureBranche("capture null: exemption focus frere");
                 ArmerExemptionCapture(focusFrere);
             }
-            // Fenêtre active exigée (re-vérification
-            // 2026-12-06) : DirectlyOver non nul vaut aussi
-            // souris sur une boîte modale ou fenêtre
-            // inactive (Alt+Tab) — recapturer là gardait la
-            // Popup ouverte derrière la modale.
+            // Fenêtre active exigée : DirectlyOver non nul vaut aussi
+            // souris sur une boîte modale ou fenêtre inactive (Alt+Tab)
+            // — recapturer là gardait la Popup ouverte derrière la
+            // modale.
             else if (Mouse.PrimaryDevice.DirectlyOver != null
                 && PresentationSource.FromVisual(this) != null
                 && Window.GetWindow(this)?.IsActive != false)
             {
                 DiagCaptureBranche("capture null: recapture");
                 DesarmerExemptionCapture();
-                // Échec de recapture (itération popup #2) :
-                // rester ouvert sans capture laisserait le
-                // clic extérieur inopérant indéfiniment —
-                // fermeture, comme le natif sans capture.
+                // Échec de recapture : rester ouvert sans capture laisserait
+                // le clic extérieur inopérant indéfiniment — fermeture,
+                // comme le natif sans capture.
                 if (!Mouse.Capture(this, CaptureMode.SubTree))
                     SetCurrentValue(IsDropDownOpenProperty, false);
             }
@@ -6567,23 +6437,21 @@ public class ComboBoxCustom : Control
     private void PopupChild_LostMouseCapture(object sender, MouseEventArgs e)
         => TraiterCapturePerdue();
 
-    // Focus revenu dans notre propre contenu pendant
-    // une exemption capture (itération popup #2) :
-    // la restauration de focus scope à la fermeture
-    // du frère peut atterrir dans notre Popup — ce
-    // GotKeyboardFocus bulle à notre PopupRoot, pas
-    // à la fenêtre hôte ; il relance la
-    // discrimination (recapture sur l'état courant).
+    // Focus revenu dans notre propre contenu pendant une
+    // exemption capture : la restauration de focus scope à la
+    // fermeture du frère peut atterrir dans notre Popup — ce
+    // GotKeyboardFocus bulle à notre PopupRoot, pas à la fenêtre
+    // hôte ; il relance la discrimination (recapture sur l'état
+    // courant).
     private void PopupChild_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         if (_captureExemptee) TraiterCapturePerdue();
     }
-    // Rebranchement du crochet capture sur le contenu
-    // courant (re-vérification 2026-12-06) : le crochet
-    // n'était branché qu'à OnApplyTemplate — un
+    // Rebranchement du crochet capture sur le contenu courant :
+    // le crochet n'était branché qu'à OnApplyTemplate — un
     // remplacement runtime de Popup.Child (template
-    // consommateur) laissait la relâche de drag sans
-    // recapture, Popup coincée ouverte.
+    // consommateur) laissait la relâche de drag sans recapture,
+    // Popup coincée ouverte.
     private UIElement? _contenuPopupCrochet;
 
     private void RecrocheterContenuPopup()
@@ -6642,17 +6510,14 @@ public class ComboBoxCustom : Control
         _racineCapture = FenetreHote(this) as UIElement
             ?? PresentationSource.FromVisual(this)?.RootVisual as UIElement;
         _surCaptureChangee = (_, _) => TraiterCapturePerdue();
-        // Signal focus de réarmement (itération popup
-        // #2, HORM-19 journal 78) : la fermeture du
-        // frère se termine par une retombée de focus
-        // (champ du frère, fenêtre principale, null)
-        // qui n'est ni un événement de capture ni le
-        // Closed déjà consommé — sans ce signal, la
-        // réévaluation unique se consommait avant la
-        // retombée et la capture restait à null,
-        // popup ouverte. Chaque transition de focus
-        // du contenu principal relance la
-        // discrimination sur l'état courant.
+        // Signal focus de réarmement : la fermeture du frère se
+        // termine par une retombée de focus (champ du frère, fenêtre
+        // principale, null) qui n'est ni un événement de capture ni
+        // le Closed déjà consommé — sans ce signal, la réévaluation
+        // unique se consommait avant la retombée et la capture
+        // restait à null, popup ouverte. Chaque transition de focus
+        // du contenu principal relance la discrimination sur l'état
+        // courant.
         _surFocusCapture = (_, _) => TraiterCapturePerdue();
         if (_racineCapture != null)
         {
@@ -6737,15 +6602,12 @@ public class ComboBoxCustom : Control
                 Popup? frere = TrouverPopup(noeud);
                 if (frere == null) return true;
                 if (ReferenceEquals(frere, _popup)) return false;
-                // Exemption entre fenêtres (HORM-02) : la
-                // capture souris est globale au thread —
-                // exiger la même fenêtre fermait le premier
-                // popup dès qu'un frère d'une autre fenêtre
-                // capturait. Épisode vivant exigé
-                // (itération popup #2) : le contenu d'un
-                // frère déjà fermé par son DP n'exempte
-                // plus — le réarmement tranche alors sur
-                // l'état courant.
+                // Exemption entre fenêtres (HORM-02) : la capture souris est
+                // globale au thread — exiger la même fenêtre fermait le
+                // premier popup dès qu'un frère d'une autre fenêtre
+                // capturait. Épisode vivant exigé : le contenu d'un frère
+                // déjà fermé par son DP n'exempte plus — le réarmement
+                // tranche alors sur l'état courant.
                 return PopupFocusHelper.EpisodeFrereVivant(frere, this);
             }
         }
@@ -6765,12 +6627,11 @@ public class ComboBoxCustom : Control
     private Popup? PopupFrereDuProprietaire(DependencyObject noeud)
     {
         DependencyObject? courant = noeud;
-        // Remontée jusqu'à la racine (re-vérification
-        // 2026-12-06) : la borne 32 classait une capture
-        // frère en « extérieur » dans un template
-        // consommateur profond (fermeture pendant une
-        // ouverture simultanée). Arbre acyclique : borne
-        // de sécurité large seulement.
+        // Remontée jusqu'à la racine : la borne 32 classait une
+        // capture frère en « extérieur » dans un template
+        // consommateur profond (fermeture pendant une ouverture
+        // simultanée). Arbre acyclique : borne de sécurité large
+        // seulement.
         for (int i = 0; i < 10000 && courant != null; i++)
         {
             if (courant is Window) return null;
@@ -6994,11 +6855,10 @@ public class ComboBoxCustom : Control
             new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
 
         FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        // Parité ListBoxCustom / ListBoxItem natif (triage
-        // run 97c6278, AK-01) : sans RecognizesAccessKey,
-        // « _Fichier » s'affichait avec son marqueur dans la
-        // liste ; avec, l'AccessText retire le souligné et
-        // Alt+touche sélectionne la ligne (ListBoxItem
+        // Parité ListBoxCustom / ListBoxItem natif : sans
+        // RecognizesAccessKey, « _Fichier » s'affichait avec son
+        // marqueur dans la liste ; avec, l'AccessText retire le
+        // souligné et Alt+touche sélectionne la ligne (ListBoxItem
         // natif gère AccessKeyPressed).
         presenter.SetValue(
             Controls.ContentPresenter.RecognizesAccessKeyProperty,
@@ -7051,7 +6911,7 @@ public class ComboBoxCustom : Control
         // Foreground="White" sur fond sombre) resterait blanc sur le
         // fond clair du survol = illisible. Quand la souris part, le
         // texte reprend sa couleur normale (le setter se retire tout
-        // seul). La sélection gagne toujours sur le survol (v16) : un
+        // seul). La sélection gagne toujours sur le survol : un
         // élément choisi survolé garde son fond et son texte.
         Trigger hoverTrigger = new()
         {
@@ -7099,9 +6959,9 @@ public class ComboBoxCustom : Control
         // la frappe éventuelle se clôt, le texte choisi
         // s'écrit dans le champ.
         _frappeEnCours = false;
-        // Index de la ligne cliquée, pas premier égal (v57, C19) :
-        // cliquer le deuxième « a » de ["a", "a", "b"] choisit
-        // l'index 1 et lève SelectionChanged, comme le Selector.
+        // Index de la ligne cliquée, pas premier égal : cliquer le
+        // deuxième « a » de ["a", "a", "b"] choisit l'index 1 et
+        // lève SelectionChanged, comme le Selector.
         RequestExplicitItem(e.AddedItems[0]);
     }
 
@@ -7163,7 +7023,7 @@ public class ComboBoxCustom : Control
         catch { return null; }
     }
 
-    // Arrêt Tab unique (équipe 3, 2026-12-06) : le contrôle
+    // Arrêt Tab unique : le contrôle
     // est le seul arrêt (bouton de champ et champ éditable
     // IsTabStop faux dans le template) ; en éditable, le
     // focus est transféré au champ de frappe sans rouvrir
@@ -7453,20 +7313,17 @@ public class ComboBoxCustom : Control
         e.Handled = true;
     }
 
-    // Échap à la racine de la fenêtre hôte (itération
-    // popup #3, déviation bornée du push 78) : liste
-    // ouverte par exemption frère, frère fermé, focus
-    // revenu à son champ (retour consommé une fois) —
-    // l'Échap de l'utilisateur part du champ frère et
-    // n'atteint aucun de nos gestionnaires. Le signal
-    // racine ferme notre liste sans marquer
-    // l'événement traité : le frère focalisé traite
-    // aussi son Échap. Focus chez nous = nos propres
-    // gestionnaires (Preview ci-dessus, champ
-    // éditable) gardent la main ; focus dans un Popup
-    // frère = la route part de son PopupRoot et ne
-    // passe pas par la fenêtre, son Échap ferme le
-    // frère et le réarmement tranche ensuite.
+    // Échap à la racine de la fenêtre hôte : liste ouverte par
+    // exemption frère, frère fermé, focus revenu à son champ
+    // (retour consommé une fois) — l'Échap de l'utilisateur part
+    // du champ frère et n'atteint aucun de nos gestionnaires. Le
+    // signal racine ferme notre liste sans marquer l'événement
+    // traité : le frère focalisé traite aussi son Échap. Focus
+    // chez nous = nos propres gestionnaires (Preview ci-dessus,
+    // champ éditable) gardent la main ; focus dans un Popup
+    // frère = la route part de son PopupRoot et ne passe pas par
+    // la fenêtre, son Échap ferme le frère et le réarmement
+    // tranche ensuite.
     private UIElement? _racineEchap;
     private KeyEventHandler? _surEchapRacine;
 
@@ -7566,12 +7423,12 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Déplacement de sélection au clavier (équipe 3) : liste
-    // fermée, SelectedIndex bouge (synchro centrale) ; liste
-    // ouverte avec le focus resté sur le contrôle (focus
-    // différé refusé), la sélection de la liste bouge et se
-    // synchronise comme un clic. int.MinValue/MaxValue =
-    // Début/Fin. Borné aux éléments du cache.
+    // Déplacement de sélection au clavier : liste fermée,
+    // SelectedIndex bouge (synchro centrale) ; liste ouverte
+    // avec le focus resté sur le contrôle (focus différé
+    // refusé), la sélection de la liste bouge et se synchronise
+    // comme un clic. int.MinValue/MaxValue = Début/Fin. Borné
+    // aux éléments du cache.
     private void DeplacerSelectionClavier(int delta)
     {
         if (_itemsCache.Count == 0) return;
@@ -7746,19 +7603,18 @@ public class ComboBoxCustom : Control
         }
     }
 
-    // Recherche par frappe (équipe 3, 2026-12-06) : parité
-    // TextSearch du ComboBox de base (IsTextSearchEnabled
-    // vrai par défaut, sources WPF ComboBox.cs:45) — avant,
-    // taper une lettre liste fermée ne faisait rien. Préfixe
-    // accumulé (réinitialisé après 1 s sans frappe, comme
-    // TextSearch), comparaison culture (CommenceParCulture),
-    // recherche depuis l'élément suivant avec retour au
-    // début ; un préfixe de plus d'un caractère qui
-    // correspond déjà à l'élément courant le garde. Liste
-    // fermée : la sélection change sans ouvrir. Liste
-    // ouverte : le surlignage bouge (la synchro suit, comme
-    // les flèches de la liste). Mode éditable : la frappe
-    // va au champ (filtre), pas ici.
+    // Recherche par frappe : parité TextSearch du ComboBox de
+    // base (IsTextSearchEnabled vrai par défaut, sources WPF
+    // ComboBox.cs:45) — avant, taper une lettre liste fermée ne
+    // faisait rien. Préfixe accumulé (réinitialisé après 1 s
+    // sans frappe, comme TextSearch), comparaison culture
+    // (CommenceParCulture), recherche depuis l'élément suivant
+    // avec retour au début ; un préfixe de plus d'un caractère
+    // qui correspond déjà à l'élément courant le garde. Liste
+    // fermée : la sélection change sans ouvrir. Liste ouverte :
+    // le surlignage bouge (la synchro suit, comme les flèches de
+    // la liste). Mode éditable : la frappe va au champ (filtre),
+    // pas ici.
     private string _prefixeRecherche = string.Empty;
     private long _derniereFrappeRechercheMs;
 
@@ -7883,7 +7739,7 @@ public class ComboBoxCustom : Control
     // Popup (précédent Pagination, lot 2).
 
     /// <summary>
-    /// Template de la ListBox de la liste déroulée (nouveau v37) :
+    /// Template de la ListBox de la liste déroulée :
     /// reprend le gabarit par défaut de la ListBox WPF (une bordure
     /// + un ScrollViewer + un ItemsPresenter), en remplaçant le
     /// ScrollViewer par un ScrollViewerCustom : c'est lui qui donne
@@ -7929,11 +7785,11 @@ public class ComboBoxCustom : Control
         border.SetBinding(
             Controls.Border.BorderThicknessProperty,
             new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        // Coins arrondis (nouveau v38) : la bordure interne de la
-        // liste suit le CornerRadius du ComboBox, comme le cadre
-        // externe (dropBorder) — sinon le rectangle interieur a les
-        // coins vifs en bas. Source = this : le TemplatedParent ici
-        // est la ListBox, qui n'a pas de CornerRadius.
+        // Coins arrondis : la bordure interne de la liste suit le
+        // CornerRadius du ComboBox, comme le cadre externe
+        // (dropBorder) — sinon le rectangle interieur a les coins
+        // vifs en bas. Source = this : le TemplatedParent ici est la
+        // ListBox, qui n'a pas de CornerRadius.
         border.SetBinding(
             Controls.Border.CornerRadiusProperty,
             new WPF.Data.Binding(nameof(CornerRadius)) { Source = this });
@@ -7988,10 +7844,9 @@ public class ComboBoxCustom : Control
         scroll.SetBinding(
             ScrollViewerCustom.ScrollBarArrowForegroundProperty,
             new WPF.Data.Binding(nameof(ScrollBarArrowForeground)) { Source = this });
-        // WheelScrollEnabled (nouveau v59) : transmis au
-        // ScrollViewerCustom de la liste, comme les 12
-        // propriétés ScrollBar* — faux désactive aussi son
-        // arbitrage tunnel (le natif de base s'applique).
+        // WheelScrollEnabled : transmis au ScrollViewerCustom de la
+        // liste, comme les 12 propriétés ScrollBar* — faux désactive
+        // aussi son arbitrage tunnel (le natif de base s'applique).
         scroll.SetBinding(
             ScrollViewerCustom.WheelScrollEnabledProperty,
             new WPF.Data.Binding(nameof(WheelScrollEnabled)) { Source = this });
@@ -8026,17 +7881,15 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <summary>Crée le peer pour le ComboBox donné.</summary>
     public ComboBoxCustomAutomationPeer(ComboBoxCustom owner) : base(owner)
     {
-        // IsReadOnly Value suit IsEnabled : annoncer son
-        // changement quand IsEnabled bascule (audit
-        // 2026-12-05, même patron que les peers de plage).
+        // IsReadOnly Value suit IsEnabled : annoncer son changement
+        // quand IsEnabled bascule.
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
-        // Retour dans l'arbre (push 144) : les enfants
-        // reconstruits hors arbre (marche UpdateSubtree
-        // d'un InvalidatePeer posté avant le détachement,
-        // auditeurs actifs) portent des peers non
-        // inscrits (garde IsLoaded de PeerItemUIA) —
-        // les marquer invalides force une reconstruction
-        // cohérente avec la table au premier accès.
+        // Retour dans l'arbre : les enfants reconstruits hors arbre
+        // (marche UpdateSubtree d'un InvalidatePeer posté avant le
+        // détachement, auditeurs actifs) portent des peers non
+        // inscrits (garde IsLoaded de PeerItemUIA) — les marquer
+        // invalides force une reconstruction cohérente avec la table
+        // au premier accès.
         owner.Loaded += OnOwnerLoadedRevaliderEnfants;
     }
 
@@ -8051,7 +7904,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -8074,7 +7927,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -8128,18 +7981,15 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             return this;
         if (patternInterface == PatternInterface.Scroll)
         {
-            // Scroll délégué au ScrollViewer de la liste
-            // interne, liste fermée comme ouverte (VAL-65,
-            // option B : la liste n'est plus un enfant UIA,
-            // le ComboBox porte Scroll dans les deux états,
-            // précédent ItemsControlAutomationPeer — le peer
-            // du ScrollViewer reçoit EventsSource = ce peer
-            // pour que ses événements partent du peer
-            // visible).
-            // Scroll gardé (balayage anomalies latentes
-            // 2026-12-05) : le peer du ScrollViewer rend son
-            // fournisseur tel quel — SetScrollPercent y
-            // laisse passer NaN (voir FournisseurScrollGarde).
+            // Scroll délégué au ScrollViewer de la liste interne, liste
+            // fermée comme ouverte (VAL-65, option B : la liste n'est
+            // plus un enfant UIA, le ComboBox porte Scroll dans les deux
+            // états, précédent ItemsControlAutomationPeer — le peer du
+            // ScrollViewer reçoit EventsSource = ce peer pour que ses
+            // événements partent du peer visible). Scroll gardé : le
+            // peer du ScrollViewer rend son fournisseur tel quel —
+            // SetScrollPercent y laisse passer NaN (voir
+            // FournisseurScrollGarde).
             try
             {
                 AutomationPeer? peerDefilement = Controle.PeerDefilementUIA();
@@ -8158,7 +8008,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         return base.GetPattern(patternInterface);
     }
 
-    // --- Motif Selection (audit UIA 2026-12-05, équipe D) :
+    // --- Motif Selection :
     // le ComboBox de base est un SelectorAutomationPeer —
     // Selection sur le contrôle et un peer par item. Sans
     // ce motif, un client UIA ne pouvait ni lire la
@@ -8207,13 +8057,12 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     // hachage d'identité interne seulement.
     private readonly System.Runtime.CompilerServices.ConditionalWeakTable<object, ComboBoxItemCustomAutomationPeer?[]> _peersParItem = new();
     private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersItemsNuls = new();
-    // Peers demandés hors plage (push 140) : un index
-    // périmé (ancien index de sélection après un
-    // rétrécissement) ne doit ni emprunter le peer du
-    // premier item nul (occurrence 0 par défaut hors
-    // plage) ni polluer sa file — il reçoit un peer
-    // dédié par index, comme l'ancien cache par index,
-    // élagué dès que l'index redevient valide.
+    // Peers demandés hors plage : un index périmé (ancien index
+    // de sélection après un rétrécissement) ne doit ni emprunter
+    // le peer du premier item nul (occurrence 0 par défaut hors
+    // plage) ni polluer sa file — il reçoit un peer dédié par
+    // index, comme l'ancien cache par index, élagué dès que
+    // l'index redevient valide.
     private readonly Dictionary<int, ComboBoxItemCustomAutomationPeer> _peersHorsPlage = new();
     private int _versionPeersItems = -1;
 
@@ -8321,12 +8170,10 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 return;
             }
             _elagagePlanifie = true;
-            // Capture faible (push 144) : la lambda ne
-            // retient plus le peer — la file du Dispatcher
-            // ne racine plus le contrôle retiré jusqu'au
-            // tick. L'opération est conservée pour
-            // l'annuler au Unloaded
-            // (LibererPeersItemsAuDechargement).
+            // Capture faible : la lambda ne retient plus le peer — la
+            // file du Dispatcher ne racine plus le contrôle retiré
+            // jusqu'au tick. L'opération est conservée pour l'annuler au
+            // Unloaded (LibererPeersItemsAuDechargement).
             var faible = new WeakReference<ComboBoxCustomAutomationPeer>(this);
             _operationElagage = dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
             {
@@ -8425,24 +8272,20 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         ReinitialiserEnfantsSiMaterialises();
     }
 
-    // Libération au détachement (push 144, FUZZ-03
-    // journal 143) : annule le tick d'élagage planifié
-    // et vide les trois tables de peers. Ordre : le
-    // ResetChildrenCache (si un client a matérialisé
-    // les enfants) lâche d'abord la liste d'enfants
-    // native — sa reconstruction repasse par
-    // PeerItemUIA et réinscrit transitoirement les
-    // items présents, d'où le vidage APRÈS le reset ;
-    // ChildrenValid repassé à faux ensuite pour que
-    // la prochaine lecture (après un éventuel retour
-    // dans l'arbre) reconstruise des enfants
-    // cohérents avec les tables vidées au lieu de
-    // rendre les peers orphelins du reset. La
-    // version est réarmée (-1) : le premier
-    // PeerItemUIA suivant réélague et réinscrit à la
-    // demande, identité par (item, occurrence)
-    // inchangée. Aucun handler ne lève vers le
-    // Dispatcher : chaque étape est gardée.
+    // Libération au détachement : annule le tick d'élagage
+    // planifié et vide les trois tables de peers. Ordre : le
+    // ResetChildrenCache (si un client a matérialisé les
+    // enfants) lâche d'abord la liste d'enfants native — sa
+    // reconstruction repasse par PeerItemUIA et réinscrit
+    // transitoirement les items présents, d'où le vidage APRÈS
+    // le reset ; ChildrenValid repassé à faux ensuite pour que
+    // la prochaine lecture (après un éventuel retour dans
+    // l'arbre) reconstruise des enfants cohérents avec les
+    // tables vidées au lieu de rendre les peers orphelins du
+    // reset. La version est réarmée (-1) : le premier
+    // PeerItemUIA suivant réélague et réinscrit à la demande,
+    // identité par (item, occurrence) inchangée. Aucun handler
+    // ne lève vers le Dispatcher : chaque étape est gardée.
     internal void LibererPeersItemsAuDechargement()
     {
         try { _operationElagage?.Abort(); }
@@ -8500,20 +8343,17 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             return peer;
         }
         var nouveau = new ComboBoxItemCustomAutomationPeer(Controle, this, item, index, occurrence);
-        // Garde détachement (push 144) : hors arbre,
-        // le peer est rendu sans inscription — une
-        // marche UpdateSubtree postée avant le
-        // détachement (InvalidatePeer Background,
-        // sources WPF) reconstruit les enfants du peer
-        // détaché sous auditeurs actifs et réinscrivait
-        // les items présents après le vidage du
-        // Unloaded, restaurant la chaîne épheméron
-        // item -> peer -> contrôle. Le peer rendu
-        // reste détenu par le cache d'enfants natif
-        // (cluster interne, collectable) ou par le
-        // client qui l'a demandé ; l'identité par
-        // (item, occurrence) reprend à la recharge
-        // (enfants marqués invalides au Loaded).
+        // Garde détachement : hors arbre, le peer est rendu sans
+        // inscription — une marche UpdateSubtree postée avant le
+        // détachement (InvalidatePeer Background, sources WPF)
+        // reconstruit les enfants du peer détaché sous auditeurs
+        // actifs et réinscrivait les items présents après le vidage
+        // du Unloaded, restaurant la chaîne épheméron item -> peer
+        // -> contrôle. Le peer rendu reste détenu par le cache
+        // d'enfants natif (cluster interne, collectable) ou par le
+        // client qui l'a demandé ; l'identité par (item, occurrence)
+        // reprend à la recharge (enfants marqués invalides au
+        // Loaded).
         if (!Controle.IsLoaded) return nouveau;
         if (peers == null)
         {
@@ -8601,7 +8441,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         return FournisseurItemUIA(index);
     }
 
-    // Motif ItemContainer (re-vérification 2026-12-06) :
+    // Motif ItemContainer :
     // le ComboBox natif (SelectorAutomationPeer) l'offre
     // liste fermée — sans lui, FindItemByProperty était
     // impossible fermé et les clients devaient énumérer
@@ -8723,27 +8563,21 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // Enfants (audit 2026-12-05 ; forme fermé/ouvert
-        // unifiée VAL-65, option B) : le champ d'édition en
-        // mode éditable (précédent
-        // ComboBoxAutomationPeer.GetChildrenCore, qui insère
-        // le TextBox avant les items de base), puis les
-        // peers d'items virtuels directs — liste fermée
-        // comme ouverte, comme les ItemAutomationPeer du
-        // Selector de base (le ComboBox natif n'expose
-        // aucun nœud List : ses items sont les enfants
-        // directs du peer ComboBox). Un seul fournisseur
-        // Selection visible (ce peer), une seule identité
-        // par item dans les deux états : GetSelection,
-        // FindItemByProperty et les événements de sélection
-        // rendent ces mêmes peers. La liste interne reste
-        // hors arbre ; ses conteneurs réalisés délèguent
-        // leurs enfants et leurs événements aux peers
-        // virtuels (EnfantsConteneurUIA,
-        // BrancherWrappersItemsUIA).
+        // Enfants : le champ d'édition en mode éditable (précédent
+        // ComboBoxAutomationPeer.GetChildrenCore, qui insère le
+        // TextBox avant les items de base), puis les peers d'items
+        // virtuels directs — liste fermée comme ouverte, comme les
+        // ItemAutomationPeer du Selector de base (le ComboBox natif
+        // n'expose aucun nœud List : ses items sont les enfants
+        // directs du peer ComboBox). Un seul fournisseur Selection
+        // visible (ce peer), une seule identité par item dans les
+        // deux états : GetSelection, FindItemByProperty et les
+        // événements de sélection rendent ces mêmes peers. La liste
+        // interne reste hors arbre ; ses conteneurs réalisés
+        // délèguent leurs enfants et leurs événements aux peers
+        // virtuels (EnfantsConteneurUIA, BrancherWrappersItemsUIA).
         var enfants = new List<AutomationPeer>();
-        // Créations de peers gardées (balayage anomalies
-        // latentes 2026-12-05) : GetChildrenCore tourne
+        // Créations de peers gardées : GetChildrenCore tourne
         // pendant UpdateSubtree sans filet d'exception.
         if (Controle.IsEditable)
             UiaHelper.AjouterEnfantGarde(enfants, Controle.PartieEditionUIA);
@@ -8754,16 +8588,13 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
         // focus des conteneurs ouverts partent des peers
         // présents dans l'arbre.
         Controle.BrancherWrappersItemsUIA(this);
-        // Bouton du champ (balayage anomalies latentes
-        // 2026-12-05, famille « enfants UIA manquants ») :
-        // en mode non éditable, c'est l'arrêt Tab — ses
-        // événements de focus partaient de son peer propre,
-        // anonyme et sans valeur, au lieu de ce peer
-        // (nom + Value + Selection). EventsSource le
-        // rattache ici, comme le bouton d'en-tête de
-        // l'Expander ; le bouton n'est pas ajouté aux
-        // enfants (les items virtuels portent déjà la
-        // navigation, précédent ComboBoxAutomationPeer).
+        // Bouton du champ : en mode non éditable, c'est l'arrêt Tab
+        // — ses événements de focus partaient de son peer propre,
+        // anonyme et sans valeur, au lieu de ce peer (nom + Value +
+        // Selection). EventsSource le rattache ici, comme le bouton
+        // d'en-tête de l'Expander ; le bouton n'est pas ajouté aux
+        // enfants (les items virtuels portent déjà la navigation,
+        // précédent ComboBoxAutomationPeer).
         _enfantsMaterialises = true;
         if (Controle.PartieBoutonChampUIA is UIElement boutonChamp)
         {
@@ -8869,11 +8700,10 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     private readonly ComboBoxCustom _owner;
     private readonly ComboBoxCustomAutomationPeer _peerParent;
     private int _indexConnu;
-    // Occurrence de référence de l'item (push 140) :
-    // constante pour ce peer (il occupe le slot
-    // (item, occurrence) de la carte du parent) ; la
-    // résolution d'index la valide au lieu de retomber
-    // sur la première occurrence.
+    // Occurrence de référence de l'item : constante pour ce peer
+    // (il occupe le slot (item, occurrence) de la carte du
+    // parent) ; la résolution d'index la valide au lieu de
+    // retomber sur la première occurrence.
     private readonly int _occurrence;
 
     internal ComboBoxItemCustomAutomationPeer(ComboBoxCustom owner, ComboBoxCustomAutomationPeer peerParent, object? item, int index, int occurrence)

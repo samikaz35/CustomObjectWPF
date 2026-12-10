@@ -42,10 +42,10 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new CheckBoxCustomAutomationPeer(this);
 
-    // v59 : le template vit en XAML (Model/CheckBoxCustom.xaml,
+    // Le template vit en XAML (Model/CheckBoxCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur CheckBoxCustom pour que WPF trouve le style par
-    // défaut dans le dictionnaire générique de la librairie.
+    // sur CheckBoxCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
     static CheckBoxCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -125,14 +125,14 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(5.0, null, CoerceBoxSpacing));
 
-    // Gardes géométriques (v59, sécurité §2.8) : une taille ou un
-    // espacement non fini (NaN / ±Infini, ex. : binding depuis des
-    // données) retombe sur le défaut, un négatif sur 0 — avant, le
-    // binding de template échouait en silence et le
+    // Gardes géométriques : une taille ou un espacement non fini
+    // (NaN / ±Infini, ex. : binding depuis des données) retombe
+    // sur le défaut, un négatif sur 0 — avant, le binding de
+    // template échouait en silence et le
     // DoubleToLeftMarginConverter levait sur Thickness(NaN).
-    // CHANGEMENT DE COMPORTEMENT (v59) : BoxSize/BoxSpacing
-    // négatifs ou non finis sont bornés au lieu d'être ignorés
-    // par le moteur de binding (même motif que CoerceBarHeight).
+    // CHANGEMENT DE COMPORTEMENT : BoxSize/BoxSpacing négatifs
+    // ou non finis sont bornés au lieu d'être ignorés par le
+    // moteur de binding (même motif que CoerceBarHeight).
     private static object CoerceBoxSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
@@ -368,35 +368,35 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>CheckBoxCustom().</summary>
     public CheckBoxCustom()
     {
-        // V1 (v53) : le libellé suit le thème (blanc en sombre, noir
-        // en clair). Cause trouvée : le style implicite WPF du CheckBox
-        // pose Foreground = ControlTextBrush (noir) par un Setter, et
-        // un Setter de Style bat l'héritage — le libellé restait donc
-        // noir sur fond sombre, même avec Foreground="ThemeForeground"
-        // sur la fenêtre. SetResourceReference pose une référence
-        // DynamicResource (niveau « valeur locale ») : elle bat le
-        // Setter du style implicite et suit ThemeManager.ApplyTheme.
-        // Compromis (RA5.4, dit franchement) : un attribut Foreground
-        // en XAML reprend toujours le dessus (posé après le
-        // constructeur), mais un Setter de Style ne le peut pas.
-        // Sans ThemeManager (projet externe sans ApplyTheme), la clé
-        // manque : la référence tomberait en UnsetValue et le Setter
-        // noir reprendrait — noir sur fond sombre, illisible. Depuis
-        // la v54 (lot G), ThemeForegroundFallback pose alors un
-        // Binding sur le Foreground de l'ancêtre Control le plus
-        // proche (la valeur héritée effective) : le libellé suit la
-        // fenêtre, claire ou sombre, et la référence au thème
-        // revient toute seule dès qu'ApplyTheme est appelé. (La v44
-        // avait retiré le SetValue noir en pensant que l'héritage
-        // suffirait : il ne suffit pas, voir ci-dessus.)
+        // V1 : le libellé suit le thème (blanc en sombre, noir en
+        // clair). Cause trouvée : le style implicite WPF du CheckBox
+        // pose Foreground = ControlTextBrush (noir) par un Setter,
+        // et un Setter de Style bat l'héritage — le libellé restait
+        // donc noir sur fond sombre, même avec
+        // Foreground="ThemeForeground" sur la fenêtre.
+        // SetResourceReference pose une référence DynamicResource
+        // (niveau « valeur locale ») : elle bat le Setter du style
+        // implicite et suit ThemeManager.ApplyTheme. Compromis
+        // (RA5.4, dit franchement) : un attribut Foreground en XAML
+        // reprend toujours le dessus (posé après le constructeur),
+        // mais un Setter de Style ne le peut pas. Sans ThemeManager
+        // (projet externe sans ApplyTheme), la clé manque : la
+        // référence tomberait en UnsetValue et le Setter noir
+        // reprendrait — noir sur fond sombre, illisible. Depuis la
+        // v54, ThemeForegroundFallback pose alors un Binding sur le
+        // Foreground de l'ancêtre Control le plus proche (la valeur
+        // héritée effective) : le libellé suit la fenêtre, claire ou
+        // sombre, et la référence au thème revient toute seule dès
+        // qu'ApplyTheme est appelé. (La v44 avait retiré le SetValue
+        // noir en pensant que l'héritage suffirait : il ne suffit
+        // pas, voir ci-dessus.)
         _themeForeground = new ThemeForegroundFallback(this);
-        // Bordure de la case par défaut (audit Bordure v58) : gris
-        // #FFABADB3, épaisseur 1 (RA5.7, harmonisation RA5.8 avec
-        // les autres contrôles). Avant, aucun défaut n'était posé :
-        // c'est le thème WPF du CheckBox qui fournissait la
-        // bordure de la case (gris plus foncé, même épaisseur).
-        // Posés en SetCurrentValue (RA5.3) : un Style ou un
-        // attribut XAML reprend le dessus.
+        // Bordure de la case par défaut : gris #FFABADB3, épaisseur
+        // 1 (RA5.7, harmonisation RA5.8 avec les autres contrôles).
+        // Avant, aucun défaut n'était posé : c'est le thème WPF du
+        // CheckBox qui fournissait la bordure de la case (gris plus
+        // foncé, même épaisseur). Posés en SetCurrentValue (RA5.3) :
+        // un Style ou un attribut XAML reprend le dessus.
         SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon();
@@ -478,7 +478,7 @@ public class CheckBoxCustom : Controls.CheckBox
 
     // Retrait préventif du sélecteur gardé avant
     // l'arrivée d'un ContentTemplate consommateur
-    // (re-vérification 2026-12-06, VAL-62) : ce
+    // ce
     // callback part avant la propagation du
     // TemplateBinding vers le présentateur — le
     // template arrive sans sélecteur coexistant, zéro
@@ -499,7 +499,7 @@ public class CheckBoxCustom : Controls.CheckBox
         base.OnApplyTemplate();
         // Le XAML a posé ses attributs : si un Foreground
         // d'utilisateur est là, le helper se retire ; sinon il pose
-        // la référence au thème ou la retombée ancêtre (lot G).
+        // la référence au thème ou la retombée ancêtre.
         _themeForeground.Refresh();
         _glowBox = GetTemplateChild("PART_CheckBoxBorder") as Border;
         TexteAfficheGarde.PoserSelecteurContenuGarde(
@@ -599,7 +599,7 @@ public class CheckBoxCustomAutomationPeer : CheckBoxAutomationPeer
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -638,7 +638,7 @@ public class CheckBoxCustomAutomationPeer : CheckBoxAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -652,16 +652,15 @@ public class CheckBoxCustomAutomationPeer : CheckBoxAutomationPeer
     protected override List<AutomationPeer> GetChildrenCore()
     {
         // La marche visuelle de base
-        // (UIElementAutomationPeer.iterate) crée le peer de
-        // chaque enfant visuel sans garde : un enfant du
-        // contenu consommateur dont OnCreateAutomationPeer
-        // lève faisait échouer GetChildrenCore, donc
-        // UpdateSubtree à chaque layout. Repli gardé enfant
-        // par enfant (audit UIA, équipe B).
-        // Pastille Badge strictement Raw-only (UIA-12, run
-        // 97c6278) : la marche de base la promeut en enfant
-        // direct (les Grid/Border du template n'ont aucun
-        // peer) — écartée des enfants, ItemStatus la porte.
+        // (UIElementAutomationPeer.iterate) crée le peer de chaque
+        // enfant visuel sans garde : un enfant du contenu
+        // consommateur dont OnCreateAutomationPeer lève faisait
+        // échouer GetChildrenCore, donc UpdateSubtree à chaque
+        // layout. Repli gardé enfant par enfant. Pastille Badge
+        // strictement Raw-only (UIA-12, run 97c6278) : la marche de
+        // base la promeut en enfant direct (les Grid/Border du
+        // template n'ont aucun peer) — écartée des enfants,
+        // ItemStatus la porte.
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }

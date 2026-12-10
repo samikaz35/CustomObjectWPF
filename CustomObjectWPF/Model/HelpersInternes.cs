@@ -32,13 +32,13 @@ using WPF = System.Windows;
 namespace CustomObjectWPF.Model;
 
 /// <summary>
-/// Filtrage des suggestions partagé (nouveau v59, Lot 4C) : le
+/// Filtrage des suggestions partagé : le
 /// mécanisme commun d'AutoCompleteBoxCustom et de SearchBoxCustom
 /// (RA5.8 : un seul mécanisme, pas deux copies). Avant, chaque
 /// frappe re-matérialisait toute la source et recalculait le texte
 /// affiché de chaque élément (réflexion + ToString) : une source
 /// de 100 000 éléments gelait l'interface à chaque touche
-/// (balayage sécurité v59, §2.8). Maintenant :
+/// . Maintenant :
 /// - la source est matérialisée UNE fois, puis cachée ; le cache
 ///   est invalidé quand la source change (DefinirSource, appelé
 ///   par le callback d'ItemsSource) et à chaque CollectionChanged
@@ -51,7 +51,7 @@ namespace CustomObjectWPF.Model;
 ///   en délégué) et caché par référence d'élément ; le cache est
 ///   invalidé avec la matérialisation et sur changement de
 ///   DisplayMemberPath (InvaliderTextes). Conséquence assumée et
-///   signalée (v59) : le texte d'un élément muté sans changement
+/// signalée : le texte d'un élément muté sans changement
 ///   de collection n'est reflété qu'à la prochaine invalidation,
 ///   pas à la frappe suivante ;
 /// - le filtrage est incrémental : si le nouveau filtre prolonge
@@ -70,7 +70,7 @@ namespace CustomObjectWPF.Model;
 /// - plafond effectif : MaxSuggestions > 0 est respecté tel
 ///   quel ; MaxSuggestions &lt;= 0 (0 = « pas de limite » avant)
 ///   donne PlafondDefaut (1000) au lieu d'illimité — changement
-///   de comportement signalé (v59) : au-delà de 1000 suggestions
+/// de comportement signalé : au-delà de 1000 suggestions
 ///   affichées, la liste ne montrait de toute façon que les
 ///   premières lignes défilantes, mais elle payait la
 ///   construction de toutes les lignes. Le balayage des
@@ -524,7 +524,7 @@ internal sealed class SuggestionFilterHelper
     }
 }
 /// <summary>
-/// Teinte d'icônes partagée (v59, lot 2C — sécurité) : recolore les
+/// Teinte d'icônes partagée : recolore les
 /// pixels opaques d'un bitmap avec une couleur unie, alpha conservé.
 /// Remplace les copies identiques qui vivaient dans ButtonCustom,
 /// TextBoxCustom, PasswordRevealCustom et SearchBoxCustom (les
@@ -546,7 +546,7 @@ internal sealed class SuggestionFilterHelper
 /// sont identiques à l'ancien code (même conversion Bgra32, même
 /// boucle, mêmes DPI).
 ///
-/// Une passe (décision 20, 2026-12-06) : la teinte s'écrit
+/// Une passe : la teinte s'écrit
 /// directement dans le backbuffer du WriteableBitmap résultat
 /// (CopyPixels vers le backbuffer, teinte en place ligne par
 /// ligne, AddDirtyRect, Unlock, Freeze) au lieu de l'ancien
@@ -566,7 +566,7 @@ internal sealed class SuggestionFilterHelper
 internal static class IconTintHelper
 {
     /// <summary>
-    /// Plafond de pixels teintés (v59, lot 2C) : 4 000 000 de
+    /// Plafond de pixels teintés : 4 000 000 de
     /// pixels (environ 4 Mpx, 16 Mio en Bgra32). Très au-dessus de
     /// toute icône réelle (les icônes intégrées font quelques
     /// dizaines de pixels, une icône haute résolution reste sous
@@ -732,19 +732,19 @@ internal static class IconTintHelper
         return true;
     }
 
-    // Teinte en une passe (décision 20) : les pixels convertis
-    // sont copiés directement dans le backbuffer du
-    // WriteableBitmap résultat, teintés en place, puis le
-    // bitmap est gelé — aucun byte[] intermédiaire, aucune
-    // recopie par BitmapSource.Create. Le seul tampon est
-    // celui du bitmap final (borné par PixelsMax, vérifié
-    // avant sa création). Null si les dimensions dépassent le
-    // plafond ou si le stride du backbuffer est incohérent
-    // (l'appelant retombe sur la source non teintée) ; toute
-    // autre erreur lève vers le catch de Teinter, même repli.
-    // Les pixels produits sont ceux de l'ancien enchaînement :
-    // même conversion Bgra32, même boucle, mêmes DPI, alpha
-    // conservé, transparents inchangés.
+    // Teinte en une passe : les pixels convertis sont copiés
+    // directement dans le backbuffer du WriteableBitmap
+    // résultat, teintés en place, puis le bitmap est gelé —
+    // aucun byte[] intermédiaire, aucune recopie par
+    // BitmapSource.Create. Le seul tampon est celui du bitmap
+    // final (borné par PixelsMax, vérifié avant sa création).
+    // Null si les dimensions dépassent le plafond ou si le
+    // stride du backbuffer est incohérent (l'appelant retombe
+    // sur la source non teintée) ; toute autre erreur lève vers
+    // le catch de Teinter, même repli. Les pixels produits sont
+    // ceux de l'ancien enchaînement : même conversion Bgra32,
+    // même boucle, mêmes DPI, alpha conservé, transparents
+    // inchangés.
     private static Media.Imaging.BitmapSource? TeinterUnePasse(
         Media.Imaging.BitmapSource bitmap, Color couleur)
     {
@@ -975,7 +975,7 @@ internal sealed class FournisseurSelectionGarde : ISelectionProvider
     /// <inheritdoc/>
     public bool CanSelectMultiple => _selectionMultiple();
 
-    // Audit UIA (équipe B) : IsSelectionRequired était codé
+    // Audit UIA : IsSelectionRequired était codé
     // « false » en dur — vrai pour ListBox (Selector de base),
     // faux pour TabControl : TabControlAutomationPeer de base
     // rend true (un onglet reste toujours sélectionné) et les
@@ -1046,11 +1046,10 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
         try
         {
             if (UiaHelper.ItemEqualsHostile(_item())) return true;
-            // Contrôle contenant un item hostile (journal 52) :
-            // le wrapper de ce peer sain est aussi inerte (sa
-            // recherche lèverait sur le conteneur hostile) —
-            // les lectures de base répondraient depuis
-            // l'inerte sans lever ; repli par index.
+            // Contrôle contenant un item hostile : le wrapper de ce peer
+            // sain est aussi inerte (sa recherche lèverait sur le
+            // conteneur hostile) — les lectures de base répondraient
+            // depuis l'inerte sans lever ; repli par index.
             if (_peer.GetParent() is ItemsControlAutomationPeer parentPeer
                 && parentPeer.Owner is ItemsControl controle)
                 return UiaHelper.ContientItemEqualsHostile(parentPeer, controle);
@@ -1132,16 +1131,15 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
             throw new ElementNotAvailableException();
     }
 
-    // Sonde préalable (audit UIA, équipe B) : Add/Remove de
-    // base font SelectionChange.Begin() PUIS
-    // NewItemInfo(Item) — si la construction ou le stockage
-    // lève sur l'item hostile (GetHashCode/Equals), End()
-    // n'est jamais appelé et le SelectionChanger reste
-    // actif (les changements suivants sont différés). La
-    // sonde détecte l'item hostile AVANT Begin : elle
-    // exerce GetHashCode et Equals (soi + objet neutre)
-    // sous garde, et rend ElementNotAvailable sans toucher
-    // l'état de sélection.
+    // Sonde préalable : Add/Remove de base font
+    // SelectionChange.Begin() PUIS NewItemInfo(Item) — si la
+    // construction ou le stockage lève sur l'item hostile
+    // (GetHashCode/Equals), End() n'est jamais appelé et le
+    // SelectionChanger reste actif (les changements suivants
+    // sont différés). La sonde détecte l'item hostile AVANT
+    // Begin : elle exerce GetHashCode et Equals (soi + objet
+    // neutre) sous garde, et rend ElementNotAvailable sans
+    // toucher l'état de sélection.
     private void SondeItem()
     {
         object? item = _item();
@@ -1240,7 +1238,7 @@ internal sealed class FournisseurSelectionItemGarde : ISelectionItemProvider, IV
 }
 
 /// <summary>
-/// Fournisseur ItemContainer gardé (audit UIA, équipe B) :
+/// Fournisseur ItemContainer gardé :
 /// FindItemByProperty de base
 /// (ItemsControlAutomationPeer) appelle
 /// FindOrCreateItemAutomationPeer HORS de son try (le try ne
@@ -1268,7 +1266,7 @@ internal sealed class FournisseurItemContainerGarde : IItemContainerProvider
 }
 
 /// <summary>
-/// Fournisseur Scroll gardé (audit UIA, équipe B) :
+/// Fournisseur Scroll gardé :
 /// ScrollViewerAutomationPeer.SetScrollPercent de base laisse
 /// passer NaN — ses bornes sont
 /// « scrollHorizontally &amp;&amp; (p &lt; 0) || (p &gt; 100) » :
@@ -1430,7 +1428,7 @@ internal sealed class FournisseurPlageGarde : IRangeValueProvider
 }
 
 /// <summary>
-/// ListBox interne des suggestions (audit v59, équipe A) :
+/// ListBox interne des suggestions :
 /// même ListBox que le template posait en XAML, mais son peer
 /// d'accessibilité est gardé comme celui de ListBoxCustom
 /// (TPL-05). Avant, la liste de suggestions utilisait les
@@ -1589,9 +1587,8 @@ internal sealed class ListeSuggestions : Controls.ListBox
                 SelectionSelectorGarde.ReparerApresSource(this);
             }
         }
-        // Cache d'enfants UIA : même raison que ListBoxCustom
-        // (UIA-15, journal 50) — réinitialisation si le peer
-        // existe déjà (jamais créé ici).
+        // Cache d'enfants UIA : même raison que ListBoxCustom —
+        // réinitialisation si le peer existe déjà (jamais créé ici).
         if (_peerUiaCree)
         {
             try { FrameworkElementAutomationPeer.FromElement(this)?.ResetChildrenCache(); }
@@ -1750,41 +1747,37 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         // doit déjà être inerte pour un item Equals-hostile.
         // Idempotent avec la neutralisation du constructeur.
         UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
-        // Peer sain créé pendant la marche de base groupée
-        // (journal 52) : la base appelle GetWrapperPeer dès
-        // le retour de CreateItemAutomationPeer — si le
-        // contrôle contient un item hostile, la recherche
-        // de wrapper de ce peer sain lèverait sur le
-        // conteneur hostile avant tout balayage de retour.
+        // Peer sain créé pendant la marche de base groupée : la base
+        // appelle GetWrapperPeer dès le retour de
+        // CreateItemAutomationPeer — si le contrôle contient un item
+        // hostile, la recherche de wrapper de ce peer sain lèverait
+        // sur le conteneur hostile avant tout balayage de retour.
         if (UiaHelper.ContientItemEqualsHostile(this, Liste))
             UiaHelper.NeutraliserWrapperForce(peer, this, ProviderFromPeer);
         return peer;
     }
 
-    // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
-    // B) : la base lit ItemPeers[item] — le stockage hache ou
-    // compare l'item (GetHashCode/Equals hostile = exception).
+    // FindOrCreateItemAutomationPeer gardé : la base lit
+    // ItemPeers[item] — le stockage hache ou compare l'item
+    // (GetHashCode/Equals hostile = exception).
     // RaiseSelectionEvents de base (appelé par
     // ListBox.OnSelectionChanged dès qu'un client UIA écoute)
-    // passe par FindOrCreateItemAutomationPeer pour chaque
-    // item ajouté/retiré/sélectionné. Harmonisation RA5.8
-    // (triage round 5, même trou que ListBox UIA-11 /
-    // TPL-05) : rendre null écartait l'item hostile de
-    // FindItemByProperty et de GetChildrenCore. Repli
-    // racine : créer le peer directement
-    // (CreateItemAutomationPeer ne touche ni hachage ni
-    // Equals de l'item) et le mettre en cache PAR RÉFÉRENCE
-    // (balayage ReferenceEquals, références faibles comme
-    // le stockage natif). Les items normaux gardent le
-    // chemin natif. Même garde sur ListBoxCustom et
-    // TabControlCustom.
-    // Cache par référence partagé (UIA-11, réserve
-    // 2026-12-09, CachePeersParReference dans
-    // HelpersInternes) : épheméron O(1) — le peer survit
-    // au balayage FindItemByProperty tant que son item
-    // est dans Items (journal 64), l'entrée meurt avec
-    // l'item abandonné, et la purge proactive suit
-    // CollectionChanged au lieu d'attendre un appel UIA.
+    // passe par FindOrCreateItemAutomationPeer pour chaque item
+    // ajouté/retiré/sélectionné. Harmonisation RA5.8 (triage
+    // round 5, même trou que ListBox UIA-11 / TPL-05) : rendre
+    // null écartait l'item hostile de FindItemByProperty et de
+    // GetChildrenCore. Repli racine : créer le peer directement
+    // (CreateItemAutomationPeer ne touche ni hachage ni Equals
+    // de l'item) et le mettre en cache PAR RÉFÉRENCE (balayage
+    // ReferenceEquals, références faibles comme le stockage
+    // natif). Les items normaux gardent le chemin natif. Même
+    // garde sur ListBoxCustom et TabControlCustom. Cache par
+    // référence partagé (UIA-11, réserve 2026-12-09,
+    // CachePeersParReference dans HelpersInternes) : épheméron
+    // O(1) — le peer survit au balayage FindItemByProperty tant
+    // que son item est dans Items, l'entrée meurt avec l'item
+    // abandonné, et la purge proactive suit CollectionChanged au
+    // lieu d'attendre un appel UIA.
     private readonly CachePeersParReference _peersParReference;
 
     /// <inheritdoc/>
@@ -1823,12 +1816,10 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
         try
         {
             ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
-            // Peer du stockage natif suivi par référence
-            // (re-vérification 2026-12-06) :
-            // EnfantsItemsGardes ne sondait que ce cache —
-            // un peer créé par FindItemByProperty pour un
-            // item non réalisé disparaissait de
-            // GetChildrenCore.
+            // Peer du stockage natif suivi par référence :
+            // EnfantsItemsGardes ne sondait que ce cache — un peer créé
+            // par FindItemByProperty pour un item non réalisé
+            // disparaissait de GetChildrenCore.
             if (peerBase != null)
             {
                 // Réentrance (UIA-11 local 2026-12-09, même
@@ -1970,7 +1961,7 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -1983,23 +1974,22 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // Construction par index (renfort round 5) : la base
-        // rendait une liste non null mais incomplète sur
-        // item hostile (même trou que ListBox, UIA-11/15).
+        // Construction par index : la base rendait une liste non
+        // null mais incomplète sur item hostile (même trou que
+        // ListBox, UIA-11/15).
         List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
             Liste,
             item => FindOrCreateItemAutomationPeer(item));
         if (enfants != null)
             return UiaHelper.ReneutraliserEnfants(enfants, this, ProviderFromPeer);
-        // Groupement : la marche de base crée les peers de
-        // groupe natifs, dont le GetChildrenCore hache les
-        // items dans un stockage local (UIA-11/15) —
-        // substitution par les peers de groupe gardés.
-        // Groupement + hostile (journal 52) : la marche de
-        // base réutilise les peers en cache
-        // (ReusePeerForItem pose AncestorsInvalid=false ->
-        // GetWrapperPeer -> ContainerFromItem) avant notre
-        // balayage de retour — neutraliser le cache d'abord.
+        // Groupement : la marche de base crée les peers de groupe
+        // natifs, dont le GetChildrenCore hache les items dans un
+        // stockage local (UIA-11/15) — substitution par les peers de
+        // groupe gardés. Groupement + hostile : la marche de base
+        // réutilise les peers en cache (ReusePeerForItem pose
+        // AncestorsInvalid=false -> GetWrapperPeer ->
+        // ContainerFromItem) avant notre balayage de retour —
+        // neutraliser le cache d'abord.
         if (UiaHelper.ContientItemEqualsHostile(this, Liste))
         {
             foreach (ItemAutomationPeer peerCache in _peersParReference.PeersVivants())
@@ -2040,10 +2030,9 @@ internal sealed class ListeSuggestionsAutomationPeer : ListBoxAutomationPeer
             return new FournisseurSelectionGarde(SelectionGardee, () => Liste.SelectionMode != SelectionMode.Single, () => false);
         if (patternInterface == PatternInterface.ItemContainer)
             return new FournisseurItemContainerGarde(ChercherItemGarde);
-        // Scroll gardé (balayage anomalies latentes
-        // 2026-12-05) : la base rend le peer du ScrollViewer
-        // interne tel quel — son SetScrollPercent laisse
-        // passer NaN (voir FournisseurScrollGarde).
+        // Scroll gardé : la base rend le peer du ScrollViewer
+        // interne tel quel — son SetScrollPercent laisse passer NaN
+        // (voir FournisseurScrollGarde).
         if (patternInterface == PatternInterface.Scroll)
         {
             return base.GetPattern(patternInterface) is IScrollProvider interne
@@ -2178,10 +2167,10 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
-        // Peer sain d'un contrôle contenant un hostile :
-        // wrapper neutralisé, la base répond -1 depuis le
-        // parent inerte (UIA-11 journal 61) — repli par
-        // référence, comme ListBoxItemCustomAutomationPeer.
+        // Peer sain d'un contrôle contenant un hostile : wrapper
+        // neutralisé, la base répond -1 depuis le parent inerte —
+        // repli par référence, comme
+        // ListBoxItemCustomAutomationPeer.
         if (UiaHelper.ItemEqualsHostile(Item)
             || UiaHelper.ContientItemEqualsHostile(_peerListe, _liste))
             return UiaHelper.PositionItemReference(_liste, Item);
@@ -2206,15 +2195,13 @@ internal sealed class ItemListeSuggestionsAutomationPeer : ListBoxItemAutomation
     {
         if (patternInterface == PatternInterface.SelectionItem)
             return FournisseurItemGarde();
-        // VirtualizedItem et ScrollItem (balayage anomalies
-        // latentes 2026-12-05) : le GetPattern de base passe
-        // par GetWrapperPeer() → ContainerFromItem (Equals
-        // des items) pour VirtualizedItem, et rend le peer
-        // lui-même pour ScrollItem, dont ScrollIntoView
-        // appelle parent.ScrollIntoView(Item) — même
-        // comparaison hostile. Le fournisseur gardé couvre
-        // les trois motifs ; le motif n'est offert que si
-        // la base l'offre (item virtualisé).
+        // VirtualizedItem et ScrollItem : le GetPattern de base
+        // passe par GetWrapperPeer() → ContainerFromItem (Equals des
+        // items) pour VirtualizedItem, et rend le peer lui-même pour
+        // ScrollItem, dont ScrollIntoView appelle
+        // parent.ScrollIntoView(Item) — même comparaison hostile. Le
+        // fournisseur gardé couvre les trois motifs ; le motif n'est
+        // offert que si la base l'offre (item virtualisé).
         if (patternInterface == PatternInterface.VirtualizedItem
             || patternInterface == PatternInterface.ScrollItem)
         {
@@ -2681,27 +2668,23 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
         // faible morte, jamais retrouvée — l'identité du
         // peer d'un item null reste au stockage natif.
         if (item == null) return;
-        // Garde détachement (push 144) : hors arbre,
-        // aucune inscription — une marche UpdateSubtree
-        // postée avant le détachement reconstruit les
-        // enfants du peer détaché sous auditeurs actifs
-        // et réinscrivait les items présents après le
-        // vidage du Unloaded (chaîne épheméron
-        // restaurée). Le peer reste retrouvable par le
-        // stockage natif faible et le cache d'enfants
-        // (cluster interne) ; l'inscription reprend à
-        // la recharge.
+        // Garde détachement : hors arbre, aucune inscription — une
+        // marche UpdateSubtree postée avant le détachement
+        // reconstruit les enfants du peer détaché sous auditeurs
+        // actifs et réinscrivait les items présents après le vidage
+        // du Unloaded (chaîne épheméron restaurée). Le peer reste
+        // retrouvable par le stockage natif faible et le cache
+        // d'enfants (cluster interne) ; l'inscription reprend à la
+        // recharge.
         if (!_controle.IsLoaded) return;
         _table.Remove(item);
         _table.Add(item, peer);
     }
 
-    // Retour dans l'arbre (push 144) : les enfants
-    // reconstruits hors arbre portent des peers non
-    // inscrits — les marquer invalides force une
-    // reconstruction cohérente avec la table au
-    // premier accès (même patron que le peer
-    // ComboBox).
+    // Retour dans l'arbre : les enfants reconstruits hors arbre
+    // portent des peers non inscrits — les marquer invalides
+    // force une reconstruction cohérente avec la table au
+    // premier accès (même patron que le peer ComboBox).
     private void SurChargement(object sender, RoutedEventArgs e)
     {
         try { ProprieteEnfantsValidesCache?.SetValue(_peerControle, false); }
@@ -2836,11 +2819,9 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
                 return;
             }
             _purgePlanifiee = true;
-            // Capture faible (push 144) : la file du
-            // Dispatcher ne racine plus le cache (donc
-            // le contrôle) jusqu'au tick ; l'opération
-            // est annulée au Unloaded
-            // (ViderAuDechargement).
+            // Capture faible : la file du Dispatcher ne racine plus le
+            // cache (donc le contrôle) jusqu'au tick ; l'opération est
+            // annulée au Unloaded (ViderAuDechargement).
             var faible = new WeakReference<CachePeersParReference>(this);
             _operationPurge = dispatcher.BeginInvoke(DispatcherPriority.Background, new Action(() =>
             {
@@ -3085,7 +3066,7 @@ internal static class UiaHelper
             throw new InvalidOperationException("SetFocus failed.");
     }
 
-    // ----- Items Selector gardés (audit UIA, équipe B) -----
+    // ----- Items Selector gardés -----
     // Balayages par index et par référence : aucun
     // GetHashCode/Equals d'item n'est jamais appelé sans
     // garde, donc un item hostile (TPL-05) ne peut pas
@@ -3147,16 +3128,16 @@ internal static class UiaHelper
         catch { return false; }
         VirtualizingPanel? panneau = PanneauVirtualisant(controle);
         if (panneau == null || MethodeBringIndexIntoView == null) return false;
-        // Étapes séparées (UIA-11, run 221422) : UpdateLayout
-        // déclenche fireAutomationEvents -> UpdateSubtree, qui
-        // levait sur l'Equals hostile voisin (AncestorsInvalid
-        // -> GetWrapper -> ContainerFromItem) AVANT la
-        // vérification du conteneur — le catch global rendait
-        // faux et Realize levait ElementNotAvailable alors que
-        // le conteneur 36 venait d'être généré par la mesure.
-        // Chaque étape est gardée et la vérification par index
-        // a toujours lieu : Realize ne lève que si le conteneur
-        // est réellement absent après la tentative.
+        // Étapes séparées : UpdateLayout déclenche
+        // fireAutomationEvents -> UpdateSubtree, qui levait sur
+        // l'Equals hostile voisin (AncestorsInvalid -> GetWrapper ->
+        // ContainerFromItem) AVANT la vérification du conteneur — le
+        // catch global rendait faux et Realize levait
+        // ElementNotAvailable alors que le conteneur 36 venait
+        // d'être généré par la mesure. Chaque étape est gardée et la
+        // vérification par index a toujours lieu : Realize ne lève
+        // que si le conteneur est réellement absent après la
+        // tentative.
         try { MethodeBringIndexIntoView.Invoke(panneau, new object[] { index }); }
         catch { /* Vérification par index ci-dessous. */ }
         try { controle.UpdateLayout(); }
@@ -3226,7 +3207,7 @@ internal static class UiaHelper
     /// égaux comme la base — avec l'index par référence,
     /// un doublon de référence distincte n'était jamais
     /// sauté et le même provider revenait en boucle
-    /// (re-vérification 2026-12-06).
+    /// .
     /// </summary>
     internal static int IndexEgaliteItem(ItemsControl controle, object? item)
     {
@@ -3336,7 +3317,7 @@ internal static class UiaHelper
     }
 
     /// <summary>
-    /// ItemStatus d'un badge (décision 19, Samuel 2026-12-06) :
+    /// ItemStatus d'un badge :
     /// la pastille reste Raw-only (BadgeBorder/BadgeTextBlock,
     /// Common.cs), son texte est annoncé avec son propriétaire
     /// par le GetItemStatusCore du peer hôte (ou du peer
@@ -3389,7 +3370,7 @@ internal static class UiaHelper
 
     /// <summary>
     /// Lève le PropertyChanged ItemStatus quand BadgeText
-    /// change (décision 19) : sans lui, un client UIA déjà
+    /// change : sans lui, un client UIA déjà
     /// attaché garderait l'ancien statut en cache. Ancien et
     /// nouveau statuts passent par StatutBadge (l'ItemStatus
     /// posé par l'app, prioritaire, rend le changement de
@@ -3423,7 +3404,7 @@ internal static class UiaHelper
 
     /// <summary>
     /// Lève le PropertyChanged ItemStatus quand la langue
-    /// change (re-vérification adverse 2026-12-06) : en mode
+    /// change : en mode
     /// point, le mot annoncé (« notification » /
     /// « Benachrichtigung »...) dépend de la langue — sans
     /// événement, un client UIA attaché garde l'ancien mot en
@@ -3531,14 +3512,13 @@ internal static class UiaHelper
         return true;
     }
 
-    // Lectures « hostile d'abord » (VAL-63/UIA-11, run 221422) :
-    // après neutralisation du wrapper (NeutraliserWrapperHostile),
-    // les cores de base d'ItemAutomationPeer répondent depuis un
-    // parent inerte (rectangle vide, SizeOfSet 0, enfants vides)
-    // SANS lever — le repli « seulement si la base lève » ne se
-    // déclenche plus. Ces lectures par conteneur réalisé
-    // (balayage d'index, aucune comparaison d'item) servent les
-    // cores des peers d'items quand ItemEqualsHostile est vrai.
+    // Lectures « hostile d'abord » : après neutralisation du
+    // wrapper (NeutraliserWrapperHostile), les cores de base
+    // d'ItemAutomationPeer répondent depuis un parent inerte
+    // (rectangle vide, SizeOfSet 0, enfants vides) SANS lever —
+    // le repli « seulement si la base lève » ne se déclenche
+    // plus. Ces lectures par conteneur réalisé servent les cores
+    // des peers d'items quand ItemEqualsHostile est vrai.
     private static AutomationPeer? PeerConteneurGarde(ItemsControl controle, object? item)
     {
         try
@@ -4007,22 +3987,20 @@ internal static class UiaHelper
             resultat = FournisseurGarde(peer, fournisseur);
             if (resultat != null) return resultat;
         }
-        // Racine HWND (UIA-06/11/13/15, journal 49) : en
-        // processus, aucun client UIA n'a interrogé le HWND
-        // (pas de WM_GETOBJECT, donc pas de
-        // GenericRootAutomationPeer) et la liste des racines
-        // de ValidateConnected (AutomationEvents) est vide au
-        // repos — fireAutomationEvents la vide à chaque passe
-        // de layout (LayoutManager, sources WPF). Le _hwnd
-        // racine n'existe alors nulle part : TrySetParentInfo
-        // rend faux sur toute la chaîne et ProviderFromPeer
-        // rend null. Un vrai client connecte la racine par
-        // GenericRootAutomationPeer (Hwnd = handle de la
-        // PresentationSource, enfants connectés par
-        // EnsureChildren) : même établissement ici, par
-        // réflexion gardée sur le setter interne Hwnd, puis
-        // GetChildren de haut en bas (EnsureChildren pose
-        // _parent/_hwnd/_index sur chaque niveau).
+        // Racine HWND : en processus, aucun client UIA n'a interrogé
+        // le HWND (pas de WM_GETOBJECT, donc pas de
+        // GenericRootAutomationPeer) et la liste des racines de
+        // ValidateConnected (AutomationEvents) est vide au repos —
+        // fireAutomationEvents la vide à chaque passe de layout
+        // (LayoutManager, sources WPF). Le _hwnd racine n'existe
+        // alors nulle part : TrySetParentInfo rend faux sur toute la
+        // chaîne et ProviderFromPeer rend null. Un vrai client
+        // connecte la racine par GenericRootAutomationPeer (Hwnd =
+        // handle de la PresentationSource, enfants connectés par
+        // EnsureChildren) : même établissement ici, par réflexion
+        // gardée sur le setter interne Hwnd, puis GetChildren de
+        // haut en bas (EnsureChildren pose _parent/_hwnd/_index sur
+        // chaque niveau).
         ConnecterChaineRacine(parent);
         ConnecterPeer(peer, parent);
         resultat = FournisseurGarde(peer, fournisseur);
@@ -4390,10 +4368,6 @@ internal static class UiaHelper
     // setter natif. Le stockage de proxys du peer inerte
     // partagé est évincé aussi (il porte les proxys des
     // items Equals-hostiles de tous les contrôles).
-    internal static void RetirerItemStockagesNatifs(
-        ItemsControlAutomationPeer peerControle, object item)
-        => RetirerItemsStockagesNatifs(peerControle, new[] { item });
-
     // Éviction par lot (Lent 146, P2) : une passe par
     // stockage au lieu d'un balayage linéaire par item
     // retiré (O(retraits × table) → O(table + retraits)).
@@ -4674,21 +4648,21 @@ internal static class UiaHelper
         }
     }
 
-    // Sonde Equals hostile (VAL-63/UIA-11/FUZZ-03, run 221422) :
-    // ItemAutomationPeer.AncestorsInvalid (setter internal
-    // override, sources WPF) appelle GetWrapperPeer() quand
-    // UpdateSubtree le pose à faux pendant fireAutomationEvents
-    // (UpdateLayout) — GetWrapper() ->
-    // ItemContainerGenerator.ContainerFromItem(item) ->
-    // DoLinearSearch compare EqualsEx(itemCherché, ItemAt(offset)) :
-    // un item cherché dont Equals lève fait partir l'exception
-    // consommateur vers le Dispatcher, hors de tout garde
-    // possible (le setter est interne, non remplaçable depuis
-    // notre assembly ; le walk natif atteint tout peer d'item
-    // présent dans l'arbre d'automatisation). Sonde gardée :
-    // Equals(soi) + Equals(sentinelle) — l'EqualsEx natif
-    // appelle item.Equals(autre) dès la première comparaison
-    // non-référence, la sonde exerce exactement cet appel.
+    // Sonde Equals hostile : ItemAutomationPeer.AncestorsInvalid
+    // (setter internal override, sources WPF) appelle
+    // GetWrapperPeer() quand UpdateSubtree le pose à faux
+    // pendant fireAutomationEvents (UpdateLayout) — GetWrapper()
+    // -> ItemContainerGenerator.ContainerFromItem(item) ->
+    // DoLinearSearch compare EqualsEx(itemCherché,
+    // ItemAt(offset)) : un item cherché dont Equals lève fait
+    // partir l'exception consommateur vers le Dispatcher, hors
+    // de tout garde possible (le setter est interne, non
+    // remplaçable depuis notre assembly ; le walk natif atteint
+    // tout peer d'item présent dans l'arbre d'automatisation).
+    // Sonde gardée : Equals(soi) + Equals(sentinelle) —
+    // l'EqualsEx natif appelle item.Equals(autre) dès la
+    // première comparaison non-référence, la sonde exerce
+    // exactement cet appel.
     private static readonly object SentinelleSondeEquals = new();
 
     /// <summary>Vrai si l'Equals de l'item lève (sonde gardée, aucun verdict caché : un hostile à état est re-sondé à chaque lecture).</summary>
@@ -4785,16 +4759,15 @@ internal static class UiaHelper
         return enfants;
     }
 
-    // Le contrôle contient-il un item Equals-hostile ?
-    // (journal 52) La recherche de wrapper d'un peer SAIN
-    // (ContainerFromItem) itère les conteneurs réalisés et
-    // compare chaque item de conteneur par EqualsEx : un
-    // item hostile réalisé fait lever la recherche d'un
-    // item sain situé après lui — neutraliser le seul peer
-    // hostile ne suffit pas. Mémoïsé par peer de contrôle
-    // (compte + source + premier/dernier item) : le balayage
-    // sonde Equals de chaque item, trop coûteux à répéter
-    // par lecture sur les grandes listes.
+    // Le contrôle contient-il un item Equals-hostile ? La
+    // recherche de wrapper d'un peer SAIN (ContainerFromItem)
+    // itère les conteneurs réalisés et compare chaque item de
+    // conteneur par EqualsEx : un item hostile réalisé fait
+    // lever la recherche d'un item sain situé après lui —
+    // neutraliser le seul peer hostile ne suffit pas. Mémoïsé
+    // par peer de contrôle (compte + source + premier/dernier
+    // item) : le balayage sonde Equals de chaque item, trop
+    // coûteux à répéter par lecture sur les grandes listes.
     private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<ItemsControlAutomationPeer, object[]> CacheContientHostile = new();
 
     internal static bool ContientItemEqualsHostile(
@@ -4849,17 +4822,16 @@ internal static class UiaHelper
         }
     }
 
-    // Sonde d'hostilité Equals sur les items du contrôle
-    // (journal 53) : la sonde par item (soi + sentinelle)
-    // manquait l'Equals asymétrique sélectif, qui ne lève
-    // que contre un autre item précis de la même liste
-    // (R-02 : lève contre la chaîne « C »). La recherche
-    // native du wrapper compare conteneurItem.Equals(item
-    // cherché) : la sonde doit couvrir les paires
-    // d'items du contrôle, dans les deux directions.
-    // Paires complètes jusqu'à 128 items ; au-delà, chaque
-    // item est sondé contre le premier, le dernier et son
-    // voisin (borne documentée, mémoïsée par empreinte).
+    // Sonde d'hostilité Equals sur les items du contrôle : la
+    // sonde par item (soi + sentinelle) manquait l'Equals
+    // asymétrique sélectif, qui ne lève que contre un autre item
+    // précis de la même liste (R-02 : lève contre la chaîne « C
+    // »). La recherche native du wrapper compare
+    // conteneurItem.Equals(item cherché) : la sonde doit couvrir
+    // les paires d'items du contrôle, dans les deux directions.
+    // Paires complètes jusqu'à 128 items ; au-delà, chaque item
+    // est sondé contre le premier, le dernier et son voisin
+    // (borne documentée, mémoïsée par empreinte).
     private static bool SonderItemsHostiles(ItemsControl controle, int compte)
     {
         var items = new List<object?>(Math.Min(compte, 512));
@@ -4911,11 +4883,11 @@ internal static class UiaHelper
         catch { return false; }
     }
 
-    // Neutralisation forcée (journal 52) : swap du champ
-    // _itemsControlAutomationPeer vers le peer inerte sans
-    // sonde d'hostilité propre — pour les peers sains d'un
-    // contrôle contenant un item hostile (leur recherche de
-    // wrapper lèverait sur le conteneur hostile).
+    // Neutralisation forcée : swap du champ
+    // _itemsControlAutomationPeer vers le peer inerte sans sonde
+    // d'hostilité propre — pour les peers sains d'un contrôle
+    // contenant un item hostile (leur recherche de wrapper
+    // lèverait sur le conteneur hostile).
     internal static void NeutraliserWrapperForce(
         ItemAutomationPeer peer,
         ItemsControlAutomationPeer parentReel,
@@ -4958,9 +4930,8 @@ internal static class UiaHelper
                 return;
             if (!ItemEqualsHostile(peer.Item))
             {
-                // Peer sain d'un contrôle contenant un item
-                // hostile (journal 52) : sa recherche de
-                // wrapper itérerait le conteneur hostile.
+                // Peer sain d'un contrôle contenant un item hostile : sa
+                // recherche de wrapper itérerait le conteneur hostile.
                 if (parentReel.Owner is ItemsControl controleHote
                     && ContientItemEqualsHostile(parentReel, controleHote))
                     NeutraliserWrapperForce(peer, parentReel, fournisseur);
@@ -5278,12 +5249,10 @@ internal static class UiaHelper
     /// </summary>
     internal static string TexteVisuelGarde(DependencyObject racine)
     {
-        // Présentateur de contenu préféré (re-vérification
-        // 2026-12-06) : la pastille de badge est une
-        // surimpression sœur du présentateur — le premier
-        // TextBlock non vide de l'arbre pouvait être le
-        // badge d'un item au texte vide, et
-        // FindItemByProperty("") échouait.
+        // Présentateur de contenu préféré : la pastille de badge est
+        // une surimpression sœur du présentateur — le premier
+        // TextBlock non vide de l'arbre pouvait être le badge d'un
+        // item au texte vide, et FindItemByProperty("") échouait.
         ContentPresenter? presentateur = PremierPresentateur(racine, 0);
         string? texte = presentateur != null
             ? PremierTexte(presentateur, 0)
@@ -5334,16 +5303,14 @@ internal static class UiaHelper
     {
         if (item == null) return string.Empty;
         UIElement? conteneur = ConteneurParBalayage(controle, item) as UIElement;
-        // Nom stable avec ItemTemplate (re-vérification
-        // 2026-12-06) : conteneur non réalisé, le repli
-        // DisplayMemberPath rendait un nom différent de
-        // celui du conteneur réalisé (texte du template) —
-        // le nom changeait à la réalisation. Avec un
-        // ItemTemplate ou un sélecteur consommateur, on
-        // réalise le conteneur comme la base (son
-        // FindItemByProperty réalise via le wrapper), sous
-        // garde ; le chemin DisplayMemberPath seul garde
-        // la résolution directe (même texte).
+        // Nom stable avec ItemTemplate : conteneur non réalisé, le
+        // repli DisplayMemberPath rendait un nom différent de celui
+        // du conteneur réalisé (texte du template) — le nom
+        // changeait à la réalisation. Avec un ItemTemplate ou un
+        // sélecteur consommateur, on réalise le conteneur comme la
+        // base (son FindItemByProperty réalise via le wrapper), sous
+        // garde ; le chemin DisplayMemberPath seul garde la
+        // résolution directe (même texte).
         if (conteneur == null && TemplateItemConsommateur(controle))
             conteneur = RealiserConteneurPourNom(controle, item);
         if (conteneur != null)
@@ -5439,10 +5406,10 @@ internal static class UiaHelper
         }
     }
 
-    // Marqueurs d'accès (_X -> X, __ -> _) : le nom natif
-    // passe par AccessText/GetPlainText qui les retire ;
-    // notre résolution DisplayMemberPath rendait le texte
-    // brut avec marqueur (re-vérification 2026-12-06).
+    // Marqueurs d'accès (_X -> X, __ -> _) : le nom natif passe
+    // par AccessText/GetPlainText qui les retire ; notre
+    // résolution DisplayMemberPath rendait le texte brut avec
+    // marqueur.
     private static int TrouverMarqueurAcces(string texte)
     {
         int debut = 0;
@@ -5486,9 +5453,8 @@ internal static class UiaHelper
     private static string? PremierTexte(DependencyObject noeud, int profondeur)
     {
         if (profondeur > 12) return null;
-        // Décorations non interactives (badge en
-        // surimpression, IsHitTestVisible=false) : jamais
-        // le nom de l'item (re-vérification 2026-12-06).
+        // Décorations non interactives (badge en surimpression,
+        // IsHitTestVisible=false) : jamais le nom de l'item.
         if (profondeur > 0 && noeud is UIElement element && !element.IsHitTestVisible)
             return null;
         if (noeud is AccessText acces)
@@ -5532,7 +5498,7 @@ internal static class UiaHelper
     /// <summary>
     /// Peer de l'élément étiquette (LabeledBy), miroir gardé
     /// de FrameworkElementAutomationPeer.GetLabeledByCore
-    /// (balayage anomalies latentes 2026-12-05) : la base
+    /// la base
     /// appelle CreatePeerForElement sans garde — un
     /// OnCreateAutomationPeer consommateur qui lève cassait
     /// la lecture directe de la propriété LabeledBy, alors
@@ -5725,29 +5691,25 @@ internal static class RenvoiUI
             Trace.TraceWarning("RenvoiUI : {0} appelé d'arrière-plan pendant l'arrêt du Dispatcher — appel abandonné, repli rendu.", nomMethode);
             return repli;
         }
-        // Propagation du silence (re-vérification
-        // 2026-12-06) : SilentUpdate est par thread — un
-        // scope ouvert par l'appelant d'arrière-plan ne
-        // rendait pas le thread UI silencieux, et le travail
-        // renvoyé levait ses événements (cascades de
-        // sauvegarde sur un chargement silencieux en masse).
-        // Capturer IsSilent côté appelant, rouvrir un scope
-        // dans le délégué UI (imbrication sûre, Dispose sur
-        // le thread UI qui l'a ouvert).
+        // Propagation du silence : SilentUpdate est par thread — un
+        // scope ouvert par l'appelant d'arrière-plan ne rendait pas
+        // le thread UI silencieux, et le travail renvoyé levait ses
+        // événements (cascades de sauvegarde sur un chargement
+        // silencieux en masse). Capturer IsSilent côté appelant,
+        // rouvrir un scope dans le délégué UI (imbrication sûre,
+        // Dispose sur le thread UI qui l'a ouvert).
         bool silencieuxAppelant = SilentUpdate.IsSilent;
         T resultat = repli;
-        // Exception du travail capturée DANS le délégué
-        // (re-vérification 2026-12-06) : sans cette capture,
-        // un InvalidOperationException levé par le travail
-        // lui-même (handler consommateur, pose refusée...)
-        // pendant un arrêt concurrent du Dispatcher était
-        // avalé par le filtre HasShutdownStarted ci-dessous
-        // et le repli rendu comme si l'appel n'avait jamais
-        // eu lieu, alors que le travail avait pu s'exécuter
-        // en partie. Capturée ici, l'exception du travail
-        // est relancée telle quelle (type et pile d'origine)
-        // et les catch ne voient plus que les échecs du
-        // renvoi lui-même (arrêt avant ou pendant l'Invoke).
+        // Exception du travail capturée DANS le délégué : sans cette
+        // capture, un InvalidOperationException levé par le travail
+        // lui-même (handler consommateur, pose refusée...) pendant
+        // un arrêt concurrent du Dispatcher était avalé par le
+        // filtre HasShutdownStarted ci-dessous et le repli rendu
+        // comme si l'appel n'avait jamais eu lieu, alors que le
+        // travail avait pu s'exécuter en partie. Capturée ici,
+        // l'exception du travail est relancée telle quelle (type et
+        // pile d'origine) et les catch ne voient plus que les échecs
+        // du renvoi lui-même (arrêt avant ou pendant l'Invoke).
         System.Runtime.ExceptionServices.ExceptionDispatchInfo? erreurTravail = null;
         try
         {
@@ -5850,14 +5812,12 @@ internal static class RessourceTraceHelper
                             return trouveStyle;
                         style = style.BasedOn;
                     }
-                    // Repli parent visuel (VAL-60, 2026-12-06) :
-                    // le panneau généré par ItemsPresenter est
-                    // enfant visuel sans parent logique — la
-                    // marche s'arrêtait avant les ressources du
-                    // ListBox et le template implicite DataType
-                    // y posé était manqué. Ordre natif de
-                    // FrameworkElement.GetParentCore : logique,
-                    // puis TemplatedParent, puis visuel.
+                    // Repli parent visuel : le panneau généré par ItemsPresenter
+                    // est enfant visuel sans parent logique — la marche
+                    // s'arrêtait avant les ressources du ListBox et le template
+                    // implicite DataType y posé était manqué. Ordre natif de
+                    // FrameworkElement.GetParentCore : logique, puis
+                    // TemplatedParent, puis visuel.
                     noeud = LogicalTreeHelper.GetParent(element)
                         ?? element.TemplatedParent
                         ?? VisualTreeHelper.GetParent(element);

@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- FilePickerCustom — template par défaut (v59, lot 3).
+    <!-- FilePickerCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory) : même structure (grille racine
          deux colonnes : couche bordure « glowBorder » + grille de
@@ -94,9 +94,7 @@
                                         </Setter.Value>
                                     </Setter>
                                 </Trigger>
-                                <!-- Focus clavier du bouton (audit v59 : le bouton est
-                                     focusable, le dialogue doit être atteignable au
-                                     clavier seul) : bordure de focus visible. -->
+                                <!-- Focus clavier du bouton : bordure de focus visible. -->
                                 <Trigger Property="IsKeyboardFocused" Value="True">
                                     <Setter TargetName="PART_BrowseButtonBorder" Property="BorderThickness" Value="1"/>
                                     <Setter TargetName="PART_BrowseButtonBorder" Property="BorderBrush">

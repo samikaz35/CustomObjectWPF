@@ -2,14 +2,14 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- RangeSliderCustom — template par défaut (v59, lot 5B).
+    <!-- RangeSliderCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory). Différence de mécanisme
          (résultat visuel identique) : avant, le template était
          RECONSTRUIT en code quand Orientation changeait ; ici,
          un seul template et un trigger Orientation=Vertical
          qui échange les alignements et les liaisons
-         Width/Height — patron SliderCustom (lot 1). Le code
+         Width/Height — patron SliderCustom. Le code
          repositionne les pastilles et la plage au changement
          d'orientation et à chaque changement de taille de la
          piste (PositionThumbs pose les deux dimensions de la
@@ -55,7 +55,7 @@
          BuildThumbTemplate(). -->
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <Style TargetType="{x:Type local:RangeSliderCustom}">
-        <!-- Pas de MinWidth/MinHeight de style (round 5, VIE-15) : ils
+        <!-- Pas de MinWidth/MinHeight de style : ils
              écrasaient un Width/Height explicite du consommateur
              (ListBox Height=80 rendu 100). La taille au dépôt vient
              des initializers design-time (Width/Height explicites). -->
@@ -69,9 +69,9 @@
                     <ControlTemplate.Resources>
                         <ControlTemplate x:Key="RangeSliderThumbTemplate" TargetType="Thumb">
                             <Grid>
-                                <!-- Halo de focus clavier (décision Samuel, 2026-12-05) :
-                                     anneau FillBrush autour de la pastille focalisée,
-                                     visible seulement IsKeyboardFocused. -->
+                                <!-- Halo de focus clavier : anneau FillBrush autour de la pastille
+
+                                     focalisée, visible seulement IsKeyboardFocused. -->
                                 <Border x:Name="FocusHalo" Margin="-3" BorderThickness="2"
                                         BorderBrush="{Binding FillBrush, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
                                         CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:RangeSliderCustom}}}"
@@ -106,9 +106,9 @@
                                 Height="6"
                                 Background="{TemplateBinding FillBrush}"
                                 CornerRadius="{TemplateBinding CornerRadius}"/>
-                        <!-- Cadre de piste (audit Bordure v58) : par-dessus piste +
-                             plage (une bordure sur la piste serait recouverte sur
-                             la partie remplie), sous les pastilles. -->
+                        <!-- Cadre de piste : par-dessus piste + plage (une bordure sur la
+                             piste serait recouverte sur la partie remplie), sous les
+                             pastilles. -->
                         <Border x:Name="PART_FrameBorder" VerticalAlignment="Center" HorizontalAlignment="Stretch"
                                 Height="6" IsHitTestVisible="False"
                                 BorderBrush="{TemplateBinding BorderBrush}"
@@ -120,8 +120,9 @@
                         <Thumb x:Name="PART_UpperThumb" Template="{StaticResource RangeSliderThumbTemplate}" Focusable="True" IsTabStop="True"
                                Width="{TemplateBinding ThumbSize}" Height="{TemplateBinding ThumbSize}"
                                HorizontalAlignment="Left" VerticalAlignment="Center"/>
-                        <!-- Label des valeurs (v53) : sous le slider, centré, caché
-                             tant que ShowValuesLabel est faux (code). -->
+                        <!-- Label des valeurs : sous le slider, centré, caché tant que
+
+                             ShowValuesLabel est faux (code). -->
                         <TextBlock x:Name="PART_ValuesLabel" Grid.Row="1"
                                    FontSize="{TemplateBinding FontSize}"
                                    HorizontalAlignment="Center" Margin="0,6,0,0"

@@ -35,7 +35,7 @@ namespace CustomObjectWPF.Model;
 ///     en octets, Value = octets déjà reçus.
 ///   — ShowPercentage : True pour afficher "42 %" centré sur la barre
 ///     (faux par défaut : juste la barre, sans texte).
-///   — IsIndeterminate : True = mode indéterminé (nouveau v56) : un
+/// — IsIndeterminate : True = mode indéterminé : un
 ///     bloc animé glisse en boucle, sans %, Value ignorée — pour les
 ///     attentes dont on ne connaît pas la durée (comme le
 ///     CircularProgressBarCustom).
@@ -64,7 +64,7 @@ namespace CustomObjectWPF.Model;
 public class ProgressBarCustom : Control
 {
 
-    // v59 : le template vit en XAML (Model/ProgressBarCustom.xaml,
+    // Le template vit en XAML (Model/ProgressBarCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur ProgressBarCustom pour que WPF trouve le style par
     // défaut dans le dictionnaire générique de la librairie.
@@ -185,17 +185,16 @@ public class ProgressBarCustom : Control
                     : RangeValuePatternIdentifiers.MaximumProperty,
                 e.Property == MinimumProperty ? ancienLo : ancienHi,
                 e.Property == MinimumProperty ? nouveauLo : nouveauHi);
-            // Bornes changées : Value est re-coercée dans le
-            // nouvel intervalle (v57, W3) — CoerceValue lève
-            // OnValueChanged si la valeur effective bouge.
+            // Bornes changées : Value est re-coercée dans le nouvel
+            // intervalle — CoerceValue lève OnValueChanged si la valeur
+            // effective bouge.
             control._suspensionNomUia = true;
             try
             {
                 control.CoerceValue(ValueProperty);
-                // Re-coercition propagée : la base suit la valeur
-                // effective re-bornée (VAL-24). Pendant une
-                // animation, la correction différée s'en charge
-                // à la fin (audit 2026-12-05).
+                // Re-coercition propagée : la base suit la valeur effective
+                // re-bornée (VAL-24). Pendant une animation, la correction
+                // différée s'en charge à la fin.
                 if (!control.ValeurAnimee)
                     control.SetCurrentValue(ValueProperty, control.Value);
                 else
@@ -207,7 +206,7 @@ public class ProgressBarCustom : Control
         }
     }
 
-    // Bornes effectives UIA (audit 2026-12-05) : même
+    // Bornes effectives UIA : même
     // assainissement que CoerceProgressValue (Minimum
     // NaN -> 0, Maximum NaN -> Minimum, inversion
     // ramenée) — le peer RangeValue expose ces bornes,
@@ -244,12 +243,11 @@ public class ProgressBarCustom : Control
         return (lo, hi);
     }
 
-    // Ratio de progression 0..1 insensible au débordement
-    // (audit 2026-12-05) : Minimum=-1e308, Maximum=1e308 donnait
-    // range=+Infini puis NaN (texte « -2147483648 % »).
-    // Normalisation par la plus grande magnitude. Plage nulle
-    // (Maximum == Minimum) : barre pleine, parité ProgressBar
-    // de base (percent = 1.0).
+    // Ratio de progression 0..1 insensible au débordement :
+    // Minimum=-1e308, Maximum=1e308 donnait range=+Infini puis
+    // NaN (texte « -2147483648 % »). Normalisation par la plus
+    // grande magnitude. Plage nulle (Maximum == Minimum) : barre
+    // pleine, parité ProgressBar de base (percent = 1.0).
     internal static double RatioProgression(double valeur, double lo, double hi)
     {
         if (hi <= lo) return 1.0;
@@ -260,9 +258,9 @@ public class ProgressBarCustom : Control
         return Math.Max(0, Math.Min(1, ratio));
     }
 
-    // Vrai si Value est portée par une animation (audit
-    // 2026-12-05) : la persistance VAL-24 doit alors attendre
-    // la fin de l'animation.
+    // Vrai si Value est portée par une animation : la
+    // persistance VAL-24 doit alors attendre la fin de
+    // l'animation.
     private bool ValeurAnimee =>
         DependencyPropertyHelper.GetValueSource(this, ValueProperty).IsAnimated;
 
@@ -275,7 +273,7 @@ public class ProgressBarCustom : Control
             .ToString("0", CultureInfo.InvariantCulture) + "%";
     }
 
-    // Coercition de Value (v57, W3), façon RangeBase : bornée à
+    // Coercition de Value, façon RangeBase : bornée à
     // [Minimum, Maximum], NaN -> Minimum, +∞ -> Maximum,
     // −∞ -> Minimum. Avant, l'affichage bornait mais Value
     // relue restait NaN / infinie / 150. Une borne NaN est
@@ -414,7 +412,7 @@ public class ProgressBarCustom : Control
     }
 
     /// <summary>
-    /// Vrai = mode indéterminé (nouveau v56) : un bloc animé glisse
+    /// Vrai = mode indéterminé : un bloc animé glisse
     /// en boucle le long de la piste (comme un gif de chargement),
     /// sans %. La Value est ignorée visuellement. Défaut : faux.
     /// Même nom et même comportement que
@@ -585,7 +583,7 @@ public class ProgressBarCustom : Control
     /// <summary>
     /// Se déclenche quand Value change (code ou Binding), avec
     /// l'ancienne et la nouvelle valeur — comme le ProgressBar
-    /// de WPF (RangeBase.ValueChanged) (nouveau v54).
+    /// de WPF (RangeBase.ValueChanged).
     /// En XAML : ValueChanged="MaBarre_ValueChanged".
     /// En code : maBarre.ValueChanged += (s, e) => { double n = e.NewValue; };
     /// </summary>
@@ -795,12 +793,13 @@ public class ProgressBarCustom : Control
         // un Style ou un attribut XAML reprend le dessus (avant :
         // SetValue, valeur locale qui battait un Style).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        // V2 (v53) : Foreground suit le thème (blanc en sombre, noir en
-        // clair) via la clé ThemeForeground — c'est lui que le % reprend
-        // quand PercentageForeground est null. Même mécanisme et même
-        // compromis RA5.4 que le CheckBoxCustom (v53) : un attribut
-        // Foreground en XAML reprend le dessus, un Setter de Style non ;
-        // sans ThemeManager, le Setter du style implicite (noir) reprend.
+        // V2 : Foreground suit le thème (blanc en sombre, noir en
+        // clair) via la clé ThemeForeground — c'est lui que le %
+        // reprend quand PercentageForeground est null. Même
+        // mécanisme et même compromis RA5.4 que le CheckBoxCustom :
+        // un attribut Foreground en XAML reprend le dessus, un
+        // Setter de Style non ; sans ThemeManager, le Setter du
+        // style implicite (noir) reprend.
         SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -840,15 +839,13 @@ public class ProgressBarCustom : Control
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new ProgressBarCustomAutomationPeer(this);
 
-    // Lève l'événement de changement de valeur UIA
-    // (RangeValue). Gardé par ListenerExists : sans client
-    // UIA, aucun coût et aucun peer créé. Les événements UIA
-    // se lèvent même sous SilentUpdate (ils décrivent l'état,
-    // pas l'interaction).
-    // Suspension de l'événement Name pendant un
-    // changement de bornes (audit 2026-12-05) : le nom
-    // par défaut (« % ») est alors annoncé une fois
-    // par OnRangeChanged, avec les anciennes bornes.
+    // Lève l'événement de changement de valeur UIA (RangeValue).
+    // Gardé par ListenerExists : sans client UIA, aucun coût et
+    // aucun peer créé. Les événements UIA se lèvent même sous
+    // SilentUpdate (ils décrivent l'état, pas l'interaction).
+    // Suspension de l'événement Name pendant un changement de
+    // bornes : le nom par défaut (« % ») est alors annoncé une
+    // fois par OnRangeChanged, avec les anciennes bornes.
     private bool _suspensionNomUia;
 
     private void LeverEvenementValeurUia(double oldValue, double newValue)
@@ -998,8 +995,8 @@ public class ProgressBarCustom : Control
     private static object CoerceBarHeight(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        // Plafond 1024 (audit 2026-12-05) : une hauteur finie
-        // énorme (données hostiles) forçait un layout démesuré.
+        // Plafond 1024 : une hauteur finie énorme (données hostiles)
+        // forçait un layout démesuré.
         return double.IsFinite(v) ? Math.Min(1024, Math.Max(0, v)) : 18.0;
     }
 
@@ -1082,8 +1079,8 @@ public class ProgressBarCustom : Control
         if (_percentageText != null)
         {
             // Arrondi à l'entier le plus proche ("42 %", pas "42,3 %").
-            // Cache du dernier entier : pas d'allocation de chaîne
-            // à chaque tick si le % ne change pas (audit 2026-12-05).
+            // Cache du dernier entier : pas d'allocation de chaîne à
+            // chaque tick si le % ne change pas.
             int pourcentage = (int)Math.Round(ratio * 100, MidpointRounding.AwayFromZero);
             if (pourcentage != _dernierPourcentage)
             {
@@ -1111,10 +1108,9 @@ public class ProgressBarCustom : Control
 
         if (_indeterminateClipGeometry != null && _indeterminateClip != null)
         {
-            // Repli BarHeight avant le premier arrangement
-            // (audit 2026-12-05) : le Rect ne reste jamais vide
-            // sur une réapplication à taille égale ; le
-            // SizeChanged du clip corrige ensuite au pixel.
+            // Repli BarHeight avant le premier arrangement : le Rect ne
+            // reste jamais vide sur une réapplication à taille égale ;
+            // le SizeChanged du clip corrige ensuite au pixel.
             double height = _indeterminateClip.ActualHeight;
             if (!double.IsFinite(height) || height <= 0) height = BarHeight;
             if (double.IsFinite(height) && height > 0 && width > 0)
@@ -1138,17 +1134,19 @@ public class ProgressBarCustom : Control
         }
     }
 
-    // Animation du mode indéterminé (v56) : fait glisser le bloc de
-    // -largeur-du-bloc à ActualWidth, en boucle (1,2 s, linéaire).
-    // Même pattern que CircularProgressBarCustom.RefreshSpin et
+    // Animation du mode indéterminé : fait glisser le bloc de
+    // -largeur-du-bloc à ActualWidth, en boucle (1,2 s,
+    // linéaire). Même pattern que
+    // CircularProgressBarCustom.RefreshSpin et
     // ButtonCustom.RefreshLoading : une DoubleAnimation lancée
     // directement sur le transform (BeginAnimation), pas de
     // Storyboard. Le TranslateTransform est créé en code : un
     // Freezable de template est gelé et ne peut pas être animé
     // (RA6.6). Appelée par le callback IsIndeterminate, par
-    // OnApplyTemplate, par Loaded et par le SizeChanged (nouvelle
-    // course). Arrêt propre : IsIndeterminate = faux ou déchargé
-    // (StopIndeterminateAnimation) — aucune horloge ne survit.
+    // OnApplyTemplate, par Loaded et par le SizeChanged
+    // (nouvelle course). Arrêt propre : IsIndeterminate = faux
+    // ou déchargé (StopIndeterminateAnimation) — aucune horloge
+    // ne survit.
     private double _courseDebut;
     private double _courseFin;
     private bool _animationIndeterminateActive;
@@ -1199,10 +1197,10 @@ public class ProgressBarCustom : Control
         double blockWidth = double.IsFinite(_indeterminateBorder.Width)
             ? _indeterminateBorder.Width : 0;
         double width = double.IsFinite(ActualWidth) ? Math.Max(0, ActualWidth) : 0;
-        // Phase préservée (audit 2026-12-05) : fraction courante
-        // de la course précédente -> BeginTime négatif, comme le
-        // ProgressBar de base ; sans cela, chaque redimensionnement
-        // épingle le bloc au départ.
+        // Phase préservée : fraction courante de la course
+        // précédente -> BeginTime négatif, comme le ProgressBar de
+        // base ; sans cela, chaque redimensionnement épingle le bloc
+        // au départ.
         double fraction = 0;
         double coursePrecedente = _courseFin - _courseDebut;
         if (_animationIndeterminateActive && coursePrecedente > 0)
@@ -1252,7 +1250,7 @@ public class ProgressBarCustom : Control
 }
 
 /// <summary>
-/// Peer UIA de <see cref="ProgressBarCustom"/> (v59, durcissement) :
+/// Peer UIA de <see cref="ProgressBarCustom"/> :
 /// RangeValue en lecture seule, comme le ProgressBar de
 /// base. IsReadOnly vaut toujours true et SetValue lève
 /// InvalidOperationException (contrat UIA d'une plage en
@@ -1286,7 +1284,7 @@ public class ProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, I
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -1309,7 +1307,7 @@ public class ProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, I
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1353,16 +1351,14 @@ public class ProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        // Chaîne de nom de la base (audit 2026-12-05) :
-        // Name, puis étiquette LabeledBy gardée, puis
-        // repli pourcentage / « Indeterminate ».
+        // Chaîne de nom de la base : Name, puis étiquette LabeledBy
+        // gardée, puis repli pourcentage / « Indeterminate ».
         string name = AutomationProperties.GetName(_owner);
         if (!string.IsNullOrEmpty(name)) return name;
         string etiquette = NomEtiquette();
         if (!string.IsNullOrEmpty(etiquette)) return etiquette;
-        // Nom indéterminé localisé (audit UIA 2026-12-05,
-        // équipe D) : « Indeterminate » anglais codé en dur
-        // partait tel quel chez un lecteur francophone.
+        // Nom indéterminé localisé : « Indeterminate » anglais codé
+        // en dur partait tel quel chez un lecteur francophone.
         if (_owner.IsIndeterminate)
             return StringTable.Get("Progress_Indeterminate", "Indeterminate", null, _owner.Language.IetfLanguageTag);
         (double lo, double hi) = _owner.BornesEffectivesUIA();
@@ -1390,10 +1386,9 @@ public class ProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
-        // Feuille UIA (audit 2026-12-05) : sans cette
-        // surcharge, la marche visuelle de la base expose
-        // les Border et le TextBlock du pourcentage comme
-        // éléments Custom/Texte en double du nom.
+        // Feuille UIA : sans cette surcharge, la marche visuelle de
+        // la base expose les Border et le TextBlock du pourcentage
+        // comme éléments Custom/Texte en double du nom.
         => new List<AutomationPeer>();
 
     /// <inheritdoc/>

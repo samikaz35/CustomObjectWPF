@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- ScrollViewerCustom — template par défaut (v59, lot 5C).
+    <!-- ScrollViewerCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code et ses
          sous-templates (BuildScrollBarTemplate,
          BuildThumbTemplate, styles de RepeatButton) : même
@@ -187,7 +187,7 @@
          verticale (colonnes au lieu de rangées,
          IsDirectionReversed=False). -->
     <Style TargetType="{x:Type local:ScrollViewerCustom}" BasedOn="{StaticResource {x:Type ScrollViewer}}">
-        <!-- Aucune taille dans le style (audit v59 équipe 3 C4) :
+        <!-- Aucune taille dans le style :
              les anciens Setter MinWidth=200/MinHeight=120
              « designer » étaient actifs au RUNTIME (un viewer
              Height=80 rendait 120, et les ScrollViewer internes

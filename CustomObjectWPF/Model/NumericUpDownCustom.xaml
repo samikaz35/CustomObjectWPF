@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- NumericUpDownCustom — template par défaut (v59, lot 3B).
+    <!-- NumericUpDownCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory) : même structure (deux couches
          superposées : bordure Néon + contenu ; contenu = champ
@@ -100,12 +100,10 @@
                                            Foreground="{TemplateBinding Foreground}"
                                            FontFamily="{TemplateBinding FontFamily}"
                                            FontSize="{TemplateBinding FontSize}"/>
-                                <!-- Taille fixe (v58) : le nombre défile
-                                     horizontalement dans le champ au lieu
-                                     d'élargir le contrôle (MeasureOverride) —
-                                     pas de retour à la ligne, pas de barre
-                                     visible. MaxLength 256 (v59, lot 3B) :
-                                     voir l'en-tête du fichier. -->
+                                <!-- Taille fixe : le nombre défile horizontalement dans le champ au
+                                     lieu d'élargir le contrôle (MeasureOverride) — pas de retour à
+                                     la ligne, pas de barre visible. MaxLength 256 : voir l'en-tête
+                                     du fichier. -->
                                 <TextBox x:Name="PART_ValueBox" Grid.Column="1"
                                          Background="Transparent" BorderThickness="0" Padding="0"
                                          TextWrapping="NoWrap" HorizontalScrollBarVisibility="Hidden"

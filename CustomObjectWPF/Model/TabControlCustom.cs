@@ -189,11 +189,12 @@ public class TabControlCustom : Controls.TabControl
     // peer de base.
     internal ContentPresenter? SelectedContentHostUIA =>
         GetTemplateChild("PART_SelectedContentHost") as ContentPresenter;
-    // v59 : le template vit en XAML (Model/TabControlCustom.xaml,
+    // Le template vit en XAML (Model/TabControlCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur TabControlCustom pour que WPF trouve le style par défaut
-    // dans le dictionnaire générique de la librairie ; ce style
-    // est BasedOn le style TabControl de WPF (voir le fichier XAML).
+    // sur TabControlCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie ; ce
+    // style est BasedOn le style TabControl de WPF (voir le
+    // fichier XAML).
     static TabControlCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -209,11 +210,10 @@ public class TabControlCustom : Controls.TabControl
         // IsSelected conteneur gardé (R-04).
         SelectionSelectorGarde.EnregistrerHandlersSelection(typeof(TabControlCustom));
 
-        // DisplayMemberPath gardé (audit exhaustif 2026-12-05) :
-        // même mécanisme que ListBoxCustom — le sélecteur natif
-        // de WPF lie le texte des en-têtes par un Binding
-        // PropertyPath qui énumère les items IDictionary sans
-        // protection (L2A-02). Le sélecteur gardé couvre aussi
+        // DisplayMemberPath gardé : même mécanisme que ListBoxCustom
+        // — le sélecteur natif de WPF lie le texte des en-têtes par
+        // un Binding PropertyPath qui énumère les items IDictionary
+        // sans protection (L2A-02). Le sélecteur gardé couvre aussi
         // les en-têtes : PrepareHeaderedContentControl copie
         // ItemTemplateSelector vers HeaderTemplateSelector du
         // TabItem généré (sources WPF). Voir TexteAfficheGarde
@@ -463,10 +463,10 @@ public class TabControlCustom : Controls.TabControl
                 SelectionSelectorGarde.ReparerApresSource(this);
             }
         }
-        // Cache d'enfants UIA : même raison que ListBoxCustom
-        // (UIA-15, journal 50) — sans écouteur, le cache
-        // gardait les anciens onglets après changement
-        // d'items. Réinitialisation si le peer existe déjà.
+        // Cache d'enfants UIA : même raison que ListBoxCustom — sans
+        // écouteur, le cache gardait les anciens onglets après
+        // changement d'items. Réinitialisation si le peer existe
+        // déjà.
         if (_peerUiaCree)
         {
             try { FrameworkElementAutomationPeer.FromElement(this)?.ResetChildrenCache(); }
@@ -495,18 +495,14 @@ public class TabControlCustom : Controls.TabControl
         TexteAfficheGarde.VerifierSourceTemplate(this);
         if (string.IsNullOrEmpty(DisplayMemberPath))
         {
-            // Base sûre DMP vide (re-vérification
-            // 2026-12-06) : CheckTemplateSource natif ne
-            // lève pas et TabControl met à jour
-            // SelectedContentTemplate — sans base, le
-            // contenu sélectionné gardait l'ancien template
+            // Base sûre DMP vide : CheckTemplateSource natif ne lève pas
+            // et TabControl met à jour SelectedContentTemplate — sans
+            // base, le contenu sélectionné gardait l'ancien template
             // jusqu'au prochain changement de sélection.
-            // SansSelecteurGarde : la base copie
-            // ItemTemplateSelector (gardé) vers
-            // SelectedContentTemplateSelector — avec le
-            // nouveau template, le présentateur tracerait
-            // Error 25 pendant la copie, avant le
-            // nettoyage ci-dessous.
+            // SansSelecteurGarde : la base copie ItemTemplateSelector
+            // (gardé) vers SelectedContentTemplateSelector — avec le
+            // nouveau template, le présentateur tracerait Error 25
+            // pendant la copie, avant le nettoyage ci-dessous.
             if (newItemTemplate != null && SelectedItem is not Controls.TabItem)
                 TexteAfficheGarde.SansSelecteurGarde(this,
                     () => base.OnItemTemplateChanged(oldItemTemplate, newItemTemplate));
@@ -525,21 +521,19 @@ public class TabControlCustom : Controls.TabControl
         NettoyerSelecteurContenuSelectionne();
     }
 
-    // Trace Error 25 sur le contenu sélectionné
-    // (2026-12-06) : UpdateSelectedContentTemplate natif
-    // copie ItemTemplateSelector (notre gardé) dans
-    // SelectedContentTemplateSelector ; avec un
-    // ItemTemplate présent, le présentateur de contenu
-    // reçoit ContentTemplate + ContentTemplateSelector
-    // et trace à chaque sélection. Le template gagne
-    // (ChooseTemplate n'appelle jamais le sélecteur) :
-    // effacer le sélecteur gardé du contenu sélectionné
-    // quand un template de contenu est présent. Les
-    // en-têtes gardent le sélecteur via
-    // ItemTemplateSelector. SelectedContentTemplate-
-    // Selector est en lecture seule : pose par la clé
-    // native (réflexion gardée, repli silencieux — la
-    // trace subsiste alors, aucun crash).
+    // Trace Error 25 sur le contenu sélectionné :
+    // UpdateSelectedContentTemplate natif copie
+    // ItemTemplateSelector (notre gardé) dans
+    // SelectedContentTemplateSelector ; avec un ItemTemplate
+    // présent, le présentateur de contenu reçoit ContentTemplate
+    // + ContentTemplateSelector et trace à chaque sélection. Le
+    // template gagne (ChooseTemplate n'appelle jamais le
+    // sélecteur) : effacer le sélecteur gardé du contenu
+    // sélectionné quand un template de contenu est présent. Les
+    // en-têtes gardent le sélecteur via ItemTemplateSelector.
+    // SelectedContentTemplate- Selector est en lecture seule :
+    // pose par la clé native (réflexion gardée, repli silencieux
+    // — la trace subsiste alors, aucun crash).
     private void NettoyerSelecteurContenuSelectionne()
     {
         if (SelectedContentTemplate != null
@@ -567,13 +561,12 @@ public class TabControlCustom : Controls.TabControl
 
     private void OnSelectionChangedInterne(SelectionChangedEventArgs e)
     {
-        // SansSelecteurGarde (re-vérification 2026-12-06) :
-        // la base copie ItemTemplateSelector (gardé) vers
-        // SelectedContentTemplateSelector à chaque
-        // sélection — avec un ItemTemplate présent, le
-        // présentateur de contenu traçait Error 25
-        // pendant la copie, avant le nettoyage ci-dessous
-        // (une trace par changement de sélection).
+        // SansSelecteurGarde : la base copie ItemTemplateSelector
+        // (gardé) vers SelectedContentTemplateSelector à chaque
+        // sélection — avec un ItemTemplate présent, le présentateur
+        // de contenu traçait Error 25 pendant la copie, avant le
+        // nettoyage ci-dessous (une trace par changement de
+        // sélection).
         if (ItemTemplate != null && SelectedItem is not Controls.TabItem)
             TexteAfficheGarde.SansSelecteurGarde(this,
                 () => base.OnSelectionChanged(e));
@@ -741,7 +734,7 @@ public class TabControlCustom : Controls.TabControl
     /// <summary>
     /// Coins arrondis des boutons d'onglet (et de la zone de contenu,
     /// qui reprend le même rayon). 0 = rectangles vifs. Si
-    /// CornerRadius (v58) est posée, c'est elle qui pilote.
+    /// CornerRadius est posée, c'est elle qui pilote.
     /// </summary>
     public static readonly DependencyProperty TabCornerRadiusProperty =
         DependencyProperty.Register(
@@ -751,7 +744,7 @@ public class TabControlCustom : Controls.TabControl
             new PropertyMetadata(new CornerRadius(8), null, CoerceCornerRadius));
 
     /// <summary>
-    /// Coins arrondis du contrôle entier (nouveau v58) : pilote les
+    /// Coins arrondis du contrôle entier : pilote les
     /// onglets ET la zone de contenu d'un coup, comme le
     /// CornerRadius des autres contrôles. Null par défaut (RA5.1,
     /// défaut neutre) = TabCornerRadius pilote, comportement
@@ -853,7 +846,7 @@ public class TabControlCustom : Controls.TabControl
 
     /// <summary>
     /// Couleur de la bordure de la zone de contenu. Null par défaut
-    /// (v58, audit Bordure) = BorderBrush du contrôle, comme le
+    /// = BorderBrush du contrôle, comme le
     /// TabControl WPF standard dont BorderBrush encadre le
     /// contenu. Le contrôle pose BorderBrush = #FF404040 et
     /// BorderThickness = 1 par défaut (SetCurrentValue, RA5.3 :
@@ -1245,13 +1238,13 @@ public class TabControlCustom : Controls.TabControl
         // sombre des onglets non sélectionnés).
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         SetValue(ForegroundProperty, Media.Brushes.Black);
-        // Bordure de la zone de contenu (v58, audit Bordure) : le
-        // TabControl WPF standard encadre son contenu avec
-        // BorderBrush / BorderThickness du contrôle. Posées en
-        // SetCurrentValue (RA5.3) : un Style ou un attribut XAML
-        // reprend le dessus normalement, et ContentBorderBrush
-        // (null par défaut) prime quand elle est posée. Valeurs
-        // = l'ancien visuel par défaut (#FF404040, 1 px).
+        // Bordure de la zone de contenu : le TabControl WPF standard
+        // encadre son contenu avec BorderBrush / BorderThickness du
+        // contrôle. Posées en SetCurrentValue (RA5.3) : un Style ou
+        // un attribut XAML reprend le dessus normalement, et
+        // ContentBorderBrush (null par défaut) prime quand elle est
+        // posée. Valeurs = l'ancien visuel par défaut (#FF404040, 1
+        // px).
         SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele(
             (Color)ColorConverter.ConvertFromString("#FF404040")));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
@@ -1259,20 +1252,18 @@ public class TabControlCustom : Controls.TabControl
         // pas les bords de la carte). C'est le Padding du TabControl :
         // change-le en XAML (Padding="...") pour l'ajuster.
         SetCurrentValue(PaddingProperty, new Thickness(12));
-        // Template et style des onglets (v59, lot 5C) : plus rien
-        // à poser ici — le style par défaut XAML
-        // (TabControlCustom.xaml, via DefaultStyleKey) porte le
-        // template et pose le style d'onglet
-        // (TabControlCustomItemStyle) par un setter
+        // Template et style des onglets : plus rien à poser ici — le
+        // style par défaut XAML (TabControlCustom.xaml, via
+        // DefaultStyleKey) porte le template et pose le style
+        // d'onglet (TabControlCustomItemStyle) par un setter
         // ItemContainerStyle. Si tu définis ton propre
         // ItemContainerStyle en XAML, le tien remplace celui-ci
-        // (valeur locale, elle bat le setter de style) ; un
-        // setter de Style consommateur gagne aussi (avant le
-        // lot 5C, la valeur locale du constructeur le battait :
-        // nuance signalée dans l'en-tête du fichier XAML).
-        // Cohérent avec TabPosition = Top (défaut) : la TabPanel oriente
-        // les onglets d'après cette propriété de base (voir
-        // RefreshTabPosition).
+        // (valeur locale, elle bat le setter de style) ; un setter
+        // de Style consommateur gagne aussi (avant le lot 5C, la
+        // valeur locale du constructeur le battait : nuance signalée
+        // dans l'en-tête du fichier XAML). Cohérent avec TabPosition
+        // = Top (défaut) : la TabPanel oriente les onglets d'après
+        // cette propriété de base (voir RefreshTabPosition).
         TabStripPlacement = Dock.Top;
     }
     /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
@@ -1329,11 +1320,11 @@ public class TabControlCustom : Controls.TabControl
         // ne doit pas relancer l'exception en non gérée
         // pendant le layout (VAL-60).
         TexteAfficheGarde.MettreAJourSelecteur(this, leverSiInterdit: false);
-        // Parties du template XAML (v59, lot 5C) : contrat PART_
-        // déclaré par les [TemplatePart] de la classe. La grille
-        // racine (PART_RootGrid) n'est pas récupérée : aucun
-        // badge sur ce contrôle, elle ne sert que de support
-        // structurel (l'ancien code la cherchait sans l'utiliser).
+        // Parties du template XAML : contrat PART_ déclaré par les
+        // [TemplatePart] de la classe. La grille racine
+        // (PART_RootGrid) n'est pas récupérée : aucun badge sur ce
+        // contrôle, elle ne sert que de support structurel (l'ancien
+        // code la cherchait sans l'utiliser).
         _tabPanel = GetTemplateChild("PART_TabPanel") as TabPanel;
         // (SelectedContentHostUIA ci-dessous relit la partie par
         // GetTemplateChild : aucun champ à synchroniser.)
@@ -1361,11 +1352,10 @@ public class TabControlCustom : Controls.TabControl
     //    quand on passe de Top à Left en cours de route.
     private void RefreshTabPosition()
     {
-        // SetCurrentValue (audit exhaustif 2026-12-05) : le
-        // wrapper posait en SetValue et détruisait un Binding
-        // consommateur sur TabStripPlacement. Le contrat reste
-        // TabPosition (elle pilote), mais le Binding survit et
-        // reçoit la valeur synchronisée.
+        // SetCurrentValue : le wrapper posait en SetValue et
+        // détruisait un Binding consommateur sur TabStripPlacement.
+        // Le contrat reste TabPosition (elle pilote), mais le
+        // Binding survit et reçoit la valeur synchronisée.
         SetCurrentValue(TabStripPlacementProperty, TabPosition switch
         {
             TabPosition.Bottom => Dock.Bottom,
@@ -1415,13 +1405,13 @@ public class TabControlCustom : Controls.TabControl
 
 
 
-    // Rayon effectif (v58) : CornerRadius (général, nullable)
-    // prime sur TabCornerRadius quand il est posé. Entrées des
-    // deux convertisseurs de coins : [0] CornerRadius,
-    // [1] TabCornerRadius, [2] TabPosition.
-    // Garde géométrique des rayons (v58, W8 — même garde que
-    // ScrollViewerCustom.CoerceCornerRadius, RA5.8) : chaque coin
-    // non fini ou négatif devient 0, pour que la Border ne
+    // Rayon effectif : CornerRadius (général, nullable) prime
+    // sur TabCornerRadius quand il est posé. Entrées des deux
+    // convertisseurs de coins : [0] CornerRadius, [1]
+    // TabCornerRadius, [2] TabPosition. Garde géométrique des
+    // rayons (v58, W8 — même garde que
+    // ScrollViewerCustom.CoerceCornerRadius, RA5.8) : chaque
+    // coin non fini ou négatif devient 0, pour que la Border ne
     // reçoive jamais un rayon illisible (NaN = géométrie NaN).
     private static object CoerceCornerRadius(DependencyObject d, object baseValue)
     {
@@ -1481,10 +1471,10 @@ public sealed class TabSpacingMarginConverter : IMultiValueConverter
     {
         double d = values.Length > 0 && values[0] is double v ? v : 0;
         TabPosition pos = values.Length > 1 && values[1] is TabPosition tp ? tp : TabPosition.Top;
-        // Garde (audit exhaustif 2026-12-05) : Thickness(NaN)
-        // fait échouer le binding de marge en silence. Plafond
-        // MargeFinie (fuzz équipe 4) : 1e308/2 restait fini
-        // énorme et la marge des deux côtés débordait Measure.
+        // Garde : Thickness(NaN) fait échouer le binding de marge en
+        // silence. Plafond MargeFinie (fuzz équipe 4) : 1e308/2
+        // restait fini énorme et la marge des deux côtés débordait
+        // Measure.
         double m = Math.Max(0, BornesSecurite.MargeFinie(d)) / 2;
         return pos is TabPosition.Left or TabPosition.Right
             ? new Thickness(0, m, 0, m)
@@ -1606,7 +1596,7 @@ public sealed class TabCornerRadiusConverter : IMultiValueConverter
 }
 
 // Coins arrondis de la ZONE DE CONTENU, avec les coins côté
-// onglets mis à 0 (v45). C'est l'inverse de
+// onglets mis à 0. C'est l'inverse de
 // TabCornerRadiusConverter (qui met les coins des ONGLETS à 0
 // côté contenu) : ici, c'est la zone de contenu qui se pose à
 // plat contre la barre d'onglets. Avant, ses 4 coins étaient
@@ -1707,42 +1697,38 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         // doit déjà être inerte pour un item Equals-hostile.
         // Idempotent avec la neutralisation du constructeur.
         UiaHelper.NeutraliserWrapperHostile(peer, this, ProviderFromPeer);
-        // Peer sain créé pendant la marche de base groupée
-        // (journal 52) : la base appelle GetWrapperPeer dès
-        // le retour de CreateItemAutomationPeer — si le
-        // contrôle contient un item hostile, la recherche
-        // de wrapper de ce peer sain lèverait sur le
-        // conteneur hostile avant tout balayage de retour.
+        // Peer sain créé pendant la marche de base groupée : la base
+        // appelle GetWrapperPeer dès le retour de
+        // CreateItemAutomationPeer — si le contrôle contient un item
+        // hostile, la recherche de wrapper de ce peer sain lèverait
+        // sur le conteneur hostile avant tout balayage de retour.
         if (UiaHelper.ContientItemEqualsHostile(this, Controle))
             UiaHelper.NeutraliserWrapperForce(peer, this, ProviderFromPeer);
         return peer;
     }
 
-    // FindOrCreateItemAutomationPeer gardé (audit UIA, équipe
-    // B) : la base lit ItemPeers[item] — le stockage hache ou
-    // compare l'item (GetHashCode/Equals hostile = exception).
+    // FindOrCreateItemAutomationPeer gardé : la base lit
+    // ItemPeers[item] — le stockage hache ou compare l'item
+    // (GetHashCode/Equals hostile = exception).
     // RaiseSelectionEvents de base (appelé par
-    // TabControl.OnSelectionChanged dès qu'un client UIA
-    // écoute) passe par FindOrCreateItemAutomationPeer pour
-    // chaque item ajouté/retiré/sélectionné. Harmonisation
-    // RA5.8 (triage round 5, même trou que ListBox UIA-11 /
-    // TPL-05) : rendre null écartait l'item hostile de
-    // FindItemByProperty et de GetChildrenCore. Repli
-    // racine : créer le peer directement
-    // (CreateItemAutomationPeer ne touche ni hachage ni
-    // Equals de l'item) et le mettre en cache PAR RÉFÉRENCE
-    // (balayage ReferenceEquals, références faibles comme
-    // le stockage natif) — l'item hostile a un peer stable,
-    // nom gardé vide, sans jamais appeler son
-    // GetHashCode/Equals/ToString. Les items normaux
-    // gardent le chemin natif.
-    // Cache par référence partagé (UIA-11, réserve
-    // 2026-12-09, CachePeersParReference dans
-    // HelpersInternes) : épheméron O(1) — le peer survit
-    // au balayage FindItemByProperty tant que son item
-    // est dans Items (journal 64), l'entrée meurt avec
-    // l'item abandonné, et la purge proactive suit
-    // CollectionChanged au lieu d'attendre un appel UIA.
+    // TabControl.OnSelectionChanged dès qu'un client UIA écoute)
+    // passe par FindOrCreateItemAutomationPeer pour chaque item
+    // ajouté/retiré/sélectionné. Harmonisation RA5.8 (triage
+    // round 5, même trou que ListBox UIA-11 / TPL-05) : rendre
+    // null écartait l'item hostile de FindItemByProperty et de
+    // GetChildrenCore. Repli racine : créer le peer directement
+    // (CreateItemAutomationPeer ne touche ni hachage ni Equals
+    // de l'item) et le mettre en cache PAR RÉFÉRENCE (balayage
+    // ReferenceEquals, références faibles comme le stockage
+    // natif) — l'item hostile a un peer stable, nom gardé vide,
+    // sans jamais appeler son GetHashCode/Equals/ToString. Les
+    // items normaux gardent le chemin natif. Cache par référence
+    // partagé (UIA-11, réserve 2026-12-09,
+    // CachePeersParReference dans HelpersInternes) : épheméron
+    // O(1) — le peer survit au balayage FindItemByProperty tant
+    // que son item est dans Items, l'entrée meurt avec l'item
+    // abandonné, et la purge proactive suit CollectionChanged au
+    // lieu d'attendre un appel UIA.
     private readonly CachePeersParReference _peersParReference;
 
     /// <inheritdoc/>
@@ -1781,12 +1767,10 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         try
         {
             ItemAutomationPeer peerBase = base.FindOrCreateItemAutomationPeer(item);
-            // Peer du stockage natif suivi par référence
-            // (re-vérification 2026-12-06) :
-            // EnfantsItemsGardes ne sondait que ce cache —
-            // un peer créé par FindItemByProperty pour un
-            // item non réalisé disparaissait de
-            // GetChildrenCore.
+            // Peer du stockage natif suivi par référence :
+            // EnfantsItemsGardes ne sondait que ce cache — un peer créé
+            // par FindItemByProperty pour un item non réalisé
+            // disparaissait de GetChildrenCore.
             if (peerBase != null)
             {
                 // Réentrance (UIA-11 local 2026-12-09, même
@@ -1900,7 +1884,7 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -1913,23 +1897,22 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // Construction par index (renfort round 5) : même
-        // trou que ListBox — la base rendait une liste non
-        // null mais incomplète sur item hostile.
+        // Construction par index : même trou que ListBox — la base
+        // rendait une liste non null mais incomplète sur item
+        // hostile.
         List<AutomationPeer>? enfants = UiaHelper.EnfantsItemsGardes(
             Controle,
             item => FindOrCreateItemAutomationPeer(item));
         if (enfants != null)
             return UiaHelper.ReneutraliserEnfants(enfants, this, ProviderFromPeer);
-        // Groupement : la marche de base crée les peers de
-        // groupe natifs, dont le GetChildrenCore hache les
-        // items dans un stockage local (UIA-11/15) —
-        // substitution par les peers de groupe gardés.
-        // Groupement + hostile (journal 52) : la marche de
-        // base réutilise les peers en cache
-        // (ReusePeerForItem pose AncestorsInvalid=false ->
-        // GetWrapperPeer -> ContainerFromItem) avant notre
-        // balayage de retour — neutraliser le cache d'abord.
+        // Groupement : la marche de base crée les peers de groupe
+        // natifs, dont le GetChildrenCore hache les items dans un
+        // stockage local (UIA-11/15) — substitution par les peers de
+        // groupe gardés. Groupement + hostile : la marche de base
+        // réutilise les peers en cache (ReusePeerForItem pose
+        // AncestorsInvalid=false -> GetWrapperPeer ->
+        // ContainerFromItem) avant notre balayage de retour —
+        // neutraliser le cache d'abord.
         if (UiaHelper.ContientItemEqualsHostile(this, Controle))
         {
             foreach (ItemAutomationPeer peerCache in _peersParReference.PeersVivants())
@@ -1966,14 +1949,13 @@ public class TabControlCustomAutomationPeer : TabControlAutomationPeer
         // onglet reste toujours sélectionné).
         if (patternInterface == PatternInterface.Selection)
             return new FournisseurSelectionGarde(SelectionGardee, () => false, () => true);
-        // ItemContainer gardé : FindItemByProperty de base
-        // compare les items hors garde (audit UIA, équipe B).
+        // ItemContainer gardé : FindItemByProperty de base compare
+        // les items hors garde.
         if (patternInterface == PatternInterface.ItemContainer)
             return new FournisseurItemContainerGarde(ChercherItemGarde);
-        // Scroll gardé (balayage anomalies latentes
-        // 2026-12-05) : la base rend le peer du ScrollViewer
-        // interne tel quel — son SetScrollPercent laisse
-        // passer NaN (voir FournisseurScrollGarde).
+        // Scroll gardé : la base rend le peer du ScrollViewer
+        // interne tel quel — son SetScrollPercent laisse passer NaN
+        // (voir FournisseurScrollGarde).
         if (patternInterface == PatternInterface.Scroll)
         {
             return base.GetPattern(patternInterface) is IScrollProvider interne
@@ -2142,10 +2124,10 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     /// <inheritdoc/>
     protected override int GetPositionInSetCore()
     {
-        // Peer sain d'un contrôle contenant un hostile :
-        // wrapper neutralisé, la base répond -1 depuis le
-        // parent inerte (UIA-11 journal 61) — repli par
-        // référence, comme ListBoxItemCustomAutomationPeer.
+        // Peer sain d'un contrôle contenant un hostile : wrapper
+        // neutralisé, la base répond -1 depuis le parent inerte —
+        // repli par référence, comme
+        // ListBoxItemCustomAutomationPeer.
         if (UiaHelper.ItemEqualsHostile(Item)
             || UiaHelper.ContientItemEqualsHostile(_peerControle, _controle))
             return UiaHelper.PositionItemReference(_controle, Item);
@@ -2170,15 +2152,13 @@ public class TabItemCustomAutomationPeer : TabItemAutomationPeer
     {
         if (patternInterface == PatternInterface.SelectionItem)
             return FournisseurItemGarde();
-        // VirtualizedItem et ScrollItem (balayage anomalies
-        // latentes 2026-12-05) : le GetPattern de base passe
-        // par GetWrapperPeer() → ContainerFromItem (Equals
-        // des items) pour VirtualizedItem, et rend le peer
-        // lui-même pour ScrollItem, dont ScrollIntoView
-        // appelle parent.ScrollIntoView(Item) — même
-        // comparaison hostile. Le fournisseur gardé couvre
-        // les trois motifs ; le motif n'est offert que si
-        // la base l'offre (item virtualisé).
+        // VirtualizedItem et ScrollItem : le GetPattern de base
+        // passe par GetWrapperPeer() → ContainerFromItem (Equals des
+        // items) pour VirtualizedItem, et rend le peer lui-même pour
+        // ScrollItem, dont ScrollIntoView appelle
+        // parent.ScrollIntoView(Item) — même comparaison hostile. Le
+        // fournisseur gardé couvre les trois motifs ; le motif n'est
+        // offert que si la base l'offre (item virtualisé).
         if (patternInterface == PatternInterface.VirtualizedItem
             || patternInterface == PatternInterface.ScrollItem)
         {

@@ -48,10 +48,10 @@ namespace CustomObjectWPF.Model;
 ///
 /// NOTE — pas de CornerRadius (RA4.5.a) : un anneau n'a pas de coins,
 /// la propriété n'aurait aucun sens ici. C'est volontaire, pas un oubli.
-/// NOTE (v53) : l'anneau reste un cercle même si Width != Height
+/// NOTE : l'anneau reste un cercle même si Width != Height
 /// (la piste est rendue carrée sur le plus petit côté, centrée) —
 /// sinon la piste s'étirait en ellipse et le néon suivait.
-/// NOTE (v53, V2) : le % suit le thème (PercentageForeground null =
+/// NOTE : le % suit le thème (PercentageForeground null =
 /// Foreground, qui suit ThemeForeground).
 /// NOTE — pas de Watermark (RA4.5) : un texte d'aide n'a pas de sens
 /// sur un indicateur de progression (ce n'est pas un champ de saisie).
@@ -74,9 +74,10 @@ namespace CustomObjectWPF.Model;
 public class CircularProgressBarCustom : Control
 {
 
-    // v59 : le template vit en XAML (Model/CircularProgressBarCustom.xaml,
-    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur CircularProgressBarCustom pour que WPF trouve le style par
+    // Le template vit en XAML
+    // (Model/CircularProgressBarCustom.xaml, fusionné par
+    // Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // CircularProgressBarCustom pour que WPF trouve le style par
     // défaut dans le dictionnaire générique de la librairie.
     static CircularProgressBarCustom()
     {
@@ -188,17 +189,16 @@ public class CircularProgressBarCustom : Control
                     : RangeValuePatternIdentifiers.MaximumProperty,
                 e.Property == MinimumProperty ? ancienLo : ancienHi,
                 e.Property == MinimumProperty ? nouveauLo : nouveauHi);
-            // Bornes changées : Value est re-coercée dans le
-            // nouvel intervalle (v57, W3) — CoerceValue lève
-            // OnValueChanged si la valeur effective bouge.
+            // Bornes changées : Value est re-coercée dans le nouvel
+            // intervalle — CoerceValue lève OnValueChanged si la valeur
+            // effective bouge.
             control._suspensionNomUia = true;
             try
             {
                 control.CoerceValue(ValueProperty);
-                // Re-coercition propagée : la base suit la valeur
-                // effective re-bornée (VAL-24). Pendant une
-                // animation, la correction différée s'en charge
-                // à la fin (audit 2026-12-05).
+                // Re-coercition propagée : la base suit la valeur effective
+                // re-bornée (VAL-24). Pendant une animation, la correction
+                // différée s'en charge à la fin.
                 if (!control.ValeurAnimee)
                     control.SetCurrentValue(ValueProperty, control.Value);
                 else
@@ -210,7 +210,7 @@ public class CircularProgressBarCustom : Control
         }
     }
 
-    // Bornes effectives UIA (audit 2026-12-05) : même
+    // Bornes effectives UIA : même
     // assainissement que CoerceProgressValue (Minimum
     // NaN -> 0, Maximum NaN -> Minimum, inversion
     // ramenée) — le peer RangeValue expose ces bornes,
@@ -247,9 +247,9 @@ public class CircularProgressBarCustom : Control
         return (lo, hi);
     }
 
-    // Ratio 0..1 insensible au débordement (audit 2026-12-05) :
-    // normalisation par la plus grande magnitude ; plage nulle
-    // = anneau plein (parité ProgressBar de base).
+    // Ratio 0..1 insensible au débordement : normalisation par
+    // la plus grande magnitude ; plage nulle = anneau plein
+    // (parité ProgressBar de base).
     internal static double RatioProgression(double valeur, double lo, double hi)
     {
         if (hi <= lo) return 1.0;
@@ -272,7 +272,7 @@ public class CircularProgressBarCustom : Control
             .ToString("0", CultureInfo.InvariantCulture) + "%";
     }
 
-    // Coercition de Value (v57, W3), façon RangeBase : bornée à
+    // Coercition de Value, façon RangeBase : bornée à
     // [Minimum, Maximum], NaN -> Minimum, +∞ -> Maximum,
     // −∞ -> Minimum. Même logique que ProgressBarCustom
     // (RA5.8). Avant, l'affichage bornait mais Value relue
@@ -579,7 +579,7 @@ public class CircularProgressBarCustom : Control
     /// <summary>
     /// Se déclenche quand Value change (code ou Binding), avec
     /// l'ancienne et la nouvelle valeur — comme le ProgressBar
-    /// de WPF (RangeBase.ValueChanged) (nouveau v54).
+    /// de WPF (RangeBase.ValueChanged).
     /// En XAML : ValueChanged="MonAnneau_ValueChanged".
     /// En code : monAnneau.ValueChanged += (s, e) => { double n = e.NewValue; };
     /// </summary>
@@ -797,12 +797,13 @@ public class CircularProgressBarCustom : Control
         // hérité : SetValue, comme ProgressBarCustom (RA5.4) — un
         // attribut en XAML reprend le dessus, un Setter de Style non.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
-        // V2 (v53) : Foreground suit le thème (blanc en sombre, noir en
-        // clair) via la clé ThemeForeground — c'est lui que le % reprend
-        // quand PercentageForeground est null. Même mécanisme et même
-        // compromis RA5.4 que le CheckBoxCustom (v53) : un attribut
-        // Foreground en XAML reprend le dessus, un Setter de Style non ;
-        // sans ThemeManager, le Setter du style implicite (noir) reprend.
+        // V2 : Foreground suit le thème (blanc en sombre, noir en
+        // clair) via la clé ThemeForeground — c'est lui que le %
+        // reprend quand PercentageForeground est null. Même
+        // mécanisme et même compromis RA5.4 que le CheckBoxCustom :
+        // un attribut Foreground en XAML reprend le dessus, un
+        // Setter de Style non ; sans ThemeManager, le Setter du
+        // style implicite (noir) reprend.
         SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -842,15 +843,13 @@ public class CircularProgressBarCustom : Control
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new CircularProgressBarCustomAutomationPeer(this);
 
-    // Lève l'événement de changement de valeur UIA
-    // (RangeValue). Gardé par ListenerExists : sans client
-    // UIA, aucun coût et aucun peer créé. Les événements UIA
-    // se lèvent même sous SilentUpdate (ils décrivent l'état,
-    // pas l'interaction).
-    // Suspension de l'événement Name pendant un
-    // changement de bornes (audit 2026-12-05) : le nom
-    // par défaut (« % ») est alors annoncé une fois
-    // par OnRangeChanged, avec les anciennes bornes.
+    // Lève l'événement de changement de valeur UIA (RangeValue).
+    // Gardé par ListenerExists : sans client UIA, aucun coût et
+    // aucun peer créé. Les événements UIA se lèvent même sous
+    // SilentUpdate (ils décrivent l'état, pas l'interaction).
+    // Suspension de l'événement Name pendant un changement de
+    // bornes : le nom par défaut (« % ») est alors annoncé une
+    // fois par OnRangeChanged, avec les anciennes bornes.
     private bool _suspensionNomUia;
 
     private void LeverEvenementValeurUia(double oldValue, double newValue)
@@ -934,11 +933,12 @@ public class CircularProgressBarCustom : Control
 
     #region Badge (pastille en surimpression)
 
-    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
-    // et ajoutée à la grille racine du template, au-dessus du reste
-    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
-    // ne fait que l'attacher et la rafraîchir.
+    // Pastille badge, créée une seule fois (voir AttachBadge) et
+    // ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué
+    // (RA6.4). Le rendu est factorisé dans BadgeHelper
+    // (Common.cs) : ici, on ne fait que l'attacher et la
+    // rafraîchir.
     private Controls.Border? _badge;
 
     // Attache la pastille (créée une seule fois) à la grille racine
@@ -1028,12 +1028,11 @@ public class CircularProgressBarCustom : Control
     // aucune horloge ne survit à la sortie du mode, au
     // déchargement ou au masquage.
     private bool _spinActif;
-    // Transform effectivement animé (re-vérification
-    // 2026-12-05, TPL-04) : StopSpin arrête l'horloge sur
-    // CELUI-CI, pas sur le RenderTransform courant — si le
-    // consommateur remplace le RenderTransform pendant le
-    // spin, l'ancienne horloge Forever restait orpheline
-    // (elle retient son transform pour toujours).
+    // Transform effectivement animé : StopSpin arrête l'horloge
+    // sur CELUI-CI, pas sur le RenderTransform courant — si le
+    // consommateur remplace le RenderTransform pendant le spin,
+    // l'ancienne horloge Forever restait orpheline (elle retient
+    // son transform pour toujours).
     private RotateTransform? _spinRotate;
     // Transform consommateur remplacé par le nôtre (gelé ou
     // non-rotation) : restauré à l'arrêt au lieu d'être
@@ -1152,8 +1151,8 @@ public class CircularProgressBarCustom : Control
     // Appelée par les callbacks Value / Minimum / Maximum /
     // FillBrush / TrackBrush / RingThickness / StartAngle /
     // ShowPercentage, par le SizeChanged et au OnApplyTemplate.
-    // Géométrie réutilisée (audit 2026-12-05) : une seule
-    // PathGeometry/PathFigure mutée par tick au lieu d'allocations
+    // Géométrie réutilisée : une seule PathGeometry/PathFigure
+    // mutée par tick au lieu d'allocations
     // PathFigure+ArcSegment+PathGeometry à chaque RefreshRing.
     private PathGeometry? _geometrieArc;
     private PathFigure? _figureArc;
@@ -1167,9 +1166,9 @@ public class CircularProgressBarCustom : Control
     private Brush? _sourcePisteCache;
     private Brush? _sourceArcCache;
 
-    // Angle de départ normalisé dans [0,360) (audit 2026-12-05) :
-    // StartAngle=1e308 donnait angle*π/180=+Infini puis des
-    // points NaN malgré la garde IsFinite.
+    // Angle de départ normalisé dans [0,360) : StartAngle=1e308
+    // donnait angle*π/180=+Infini puis des points NaN malgré la
+    // garde IsFinite.
     private static double AngleNormalise(double angle)
     {
         if (!double.IsFinite(angle)) return -90;
@@ -1237,9 +1236,8 @@ public class CircularProgressBarCustom : Control
             {
                 double depart = AngleNormalise(StartAngle);
                 Point pointDepart = PointOnCircle(_centreAnneauX, _centreAnneauY, rayon, depart);
-                // Garde finale (audit 2026-12-05) : aucun point
-                // non fini ne part dans la géométrie (une mesure
-                // NaN lève dans le layout).
+                // Garde finale : aucun point non fini ne part dans la
+                // géométrie (une mesure NaN lève dans le layout).
                 if (!double.IsFinite(pointDepart.X) || !double.IsFinite(pointDepart.Y))
                 {
                     _fillPath.Data = null;
@@ -1308,7 +1306,7 @@ public class CircularProgressBarCustom : Control
 }
 
 /// <summary>
-/// Peer UIA de <see cref="CircularProgressBarCustom"/> (v59, durcissement) :
+/// Peer UIA de <see cref="CircularProgressBarCustom"/> :
 /// RangeValue en lecture seule, comme le ProgressBar de
 /// base. IsReadOnly vaut toujours true et SetValue lève
 /// InvalidOperationException (contrat UIA d'une plage en
@@ -1342,7 +1340,7 @@ public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomatio
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -1365,7 +1363,7 @@ public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomatio
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1409,16 +1407,14 @@ public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomatio
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        // Chaîne de nom de la base (audit 2026-12-05) :
-        // Name, puis étiquette LabeledBy gardée, puis
-        // repli pourcentage / « Indeterminate ».
+        // Chaîne de nom de la base : Name, puis étiquette LabeledBy
+        // gardée, puis repli pourcentage / « Indeterminate ».
         string name = AutomationProperties.GetName(_owner);
         if (!string.IsNullOrEmpty(name)) return name;
         string etiquette = NomEtiquette();
         if (!string.IsNullOrEmpty(etiquette)) return etiquette;
-        // Nom indéterminé localisé (audit UIA 2026-12-05,
-        // équipe D) : « Indeterminate » anglais codé en dur
-        // partait tel quel chez un lecteur francophone.
+        // Nom indéterminé localisé : « Indeterminate » anglais codé
+        // en dur partait tel quel chez un lecteur francophone.
         if (_owner.IsIndeterminate)
             return StringTable.Get("Progress_Indeterminate", "Indeterminate", null, _owner.Language.IetfLanguageTag);
         (double lo, double hi) = _owner.BornesEffectivesUIA();
@@ -1446,10 +1442,9 @@ public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomatio
 
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
-        // Feuille UIA (audit 2026-12-05) : sans cette
-        // surcharge, la marche visuelle de la base expose
-        // les Border et le TextBlock du pourcentage comme
-        // éléments Custom/Texte en double du nom.
+        // Feuille UIA : sans cette surcharge, la marche visuelle de
+        // la base expose les Border et le TextBlock du pourcentage
+        // comme éléments Custom/Texte en double du nom.
         => new List<AutomationPeer>();
 
     /// <inheritdoc/>

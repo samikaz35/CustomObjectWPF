@@ -91,7 +91,7 @@ public enum DividerLineStyle
 ///
 /// NOTE — pas de Néon (RA4.5.a, volontaire) : un trait de 1 px n'a
 /// pas besoin de lueur, et un DropShadowEffect sur le trait
-/// flouterait le texte (RA8.1 / RA8.2). CornerRadius (v58)
+/// flouterait le texte (RA8.1 / RA8.2). CornerRadius
 /// arrondit la pastille de texte, comme TextCornerRadius (v38,
 /// 0 par défaut) : CornerRadius posée prime sur TextCornerRadius
 /// — il n'y a pas d'autre rectangle à arrondir sur un séparateur.
@@ -100,7 +100,7 @@ public enum DividerLineStyle
 /// survol : le contrôle ne prend pas le focus et ne réagit à aucune
 /// entrée (c'est la base Separator qui le garantit). BorderBrush /
 /// BorderThickness (hérités de Control) suivent le WPF standard
-/// (v58, audit Bordure) : ce sont les retombées du trait — couleur
+/// ce sont les retombées du trait — couleur
 /// = LineBrush, sinon BorderBrush, sinon gris #FFABADB3 ;
 /// épaisseur = Thickness quand elle est posée, sinon
 /// BorderThickness (côté du trait), sinon 1. Comme le Separator
@@ -131,7 +131,7 @@ public class DividerCustom : Separator
 
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new DividerCustomAutomationPeer(this);
-    // v59 : le template vit en XAML (Model/DividerCustom.xaml,
+    // Le template vit en XAML (Model/DividerCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur DividerCustom pour que WPF trouve le style par défaut
     // dans le dictionnaire générique de la librairie.
@@ -194,9 +194,9 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(1.0, OnVisualPropertyChanged, CoerceThickness));
 
-    // D5 (audit 2026-12-05) : Thickness non fini retombe
-    // sur 1, fini borné à [0, 10000] — la coercition
-    // remplace les gardes refaites à chaque RefreshVisual.
+    // D5 : Thickness non fini retombe sur 1, fini borné à [0,
+    // 10000] — la coercition remplace les gardes refaites à
+    // chaque RefreshVisual.
     private static object CoerceThickness(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : 1.0;
@@ -277,11 +277,10 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnLinePatternChanged));
 
-    // D3 (audit 2026-12-05) : le motif est parsé seulement
-    // quand LinePattern change et gardé en cache — avant,
-    // RefreshVisual (chaque SizeChanged, chaque callback)
-    // re-parsait la chaîne et allouait un tableau de
-    // segments à chaque appel.
+    // D3 : le motif est parsé seulement quand LinePattern change
+    // et gardé en cache — avant, RefreshVisual (chaque
+    // SizeChanged, chaque callback) re-parsait la chaîne et
+    // allouait un tableau de segments à chaque appel.
     private DoubleCollection? _motifPerso;
 
     private static void OnLinePatternChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -362,13 +361,12 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(double.NaN, OnVisualPropertyChanged, CoerceTextSpacing));
 
-    // D5 (audit 2026-12-05) : TextSpacing — NaN reste la
-    // sentinelle « automatique », ±infini devient NaN
-    // (automatique aussi, pas un Padding infini), négatif
-    // devient 0. Plafond layout (re-vérification cycle de
-    // vie/hostiles 2026-12-06) : un espacement fini extrême
-    // (1e308) des deux côtés donnait un Padding +Infini
-    // rejeté par Measure.
+    // D5 : TextSpacing — NaN reste la sentinelle « automatique
+    // », ±infini devient NaN (automatique aussi, pas un Padding
+    // infini), négatif devient 0. Plafond layout
+    // (re-vérification cycle de vie/hostiles 2026-12-06) : un
+    // espacement fini extrême (1e308) des deux côtés donnait un
+    // Padding +Infini rejeté par Measure.
     private static object CoerceTextSpacing(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : double.NaN;
@@ -389,7 +387,7 @@ public class DividerCustom : Separator
     /// Coins arrondis de la pastille de texte. Défaut : 0 (pastille
     /// rectangulaire, comme avant — la pastille n'avait pas de coins
     /// arrondis). 1000 = pilule. Sans effet quand Text est vide
-    /// (pas de pastille affichée). Si CornerRadius (v58) est
+    /// (pas de pastille affichée). Si CornerRadius est
     /// posée, c'est elle qui pilote la pastille.
     /// </summary>
     public static readonly DependencyProperty TextCornerRadiusProperty =
@@ -425,7 +423,7 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(null, OnVisualPropertyChanged, CoerceCornerRadius));
 
-    /// <summary>Coins arrondis de la zone de texte (nouveau v58, demande de Samuel : « ça devrait arrondir la zone de texte ») : pilote la pastille de texte, comme le CornerRadius des autres contrôles.</summary>
+    /// <summary>Coins arrondis de la zone de texte : pilote la pastille de texte, comme le CornerRadius des autres contrôles.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis de la zone de texte (nouveau v58, demande de Samuel : « ça devrait arrondir la zone de texte ») : pilote la pastille de texte, comme le CornerRadius des autres contrôles.")]
     public CornerRadius? CornerRadius
@@ -434,12 +432,12 @@ public class DividerCustom : Separator
         set => SetValue(CornerRadiusProperty, value);
     }
 
-    // Coin effectif de la pastille (v58) : CornerRadius posée
-    // prime sur TextCornerRadius.
-    // Garde géométrique des rayons (v58, W8 — même garde que
-    // ScrollViewerCustom.CoerceCornerRadius, RA5.8) : chaque coin
-    // non fini ou négatif devient 0, pour que la Border ne
-    // reçoive jamais un rayon illisible (NaN = géométrie NaN).
+    // Coin effectif de la pastille : CornerRadius posée prime
+    // sur TextCornerRadius. Garde géométrique des rayons (v58,
+    // W8 — même garde que ScrollViewerCustom.CoerceCornerRadius,
+    // RA5.8) : chaque coin non fini ou négatif devient 0, pour
+    // que la Border ne reçoive jamais un rayon illisible (NaN =
+    // géométrie NaN).
     private static object CoerceCornerRadius(DependencyObject d, object baseValue)
     {
         if (baseValue is not CornerRadius r) return baseValue;
@@ -499,8 +497,8 @@ public class DividerCustom : Separator
             typeof(DividerCustom),
             new PropertyMetadata(0.0, OnVisualPropertyChanged, CoerceTextLineGap));
 
-    // D5 (audit 2026-12-05) : TextLineGap non fini retombe
-    // sur 0, fini borné à [0, 10000].
+    // D5 : TextLineGap non fini retombe sur 0, fini borné à [0,
+    // 10000].
     private static object CoerceTextLineGap(DependencyObject d, object baseValue)
     {
         double v = baseValue is double valeur ? valeur : 0.0;
@@ -697,12 +695,11 @@ public class DividerCustom : Separator
     {
         bool horizontal = Orientation == Controls.Orientation.Horizontal;
 
-        // D2 (audit 2026-12-05) : gardes par partie — un
-        // template consommateur sans PART_Line2 (ou sans
-        // pastille) rend quand même le trait, au lieu de
-        // laisser le contrôle inerte. Avant, une seule
-        // partie manquante faisait sortir RefreshVisual
-        // avant tout rendu.
+        // D2 : gardes par partie — un template consommateur sans
+        // PART_Line2 (ou sans pastille) rend quand même le trait, au
+        // lieu de laisser le contrôle inerte. Avant, une seule
+        // partie manquante faisait sortir RefreshVisual avant tout
+        // rendu.
 
         // Marge autour du séparateur (Spacing) : sur la grille
         // racine, pour que le Margin du contrôle reste libre
@@ -717,13 +714,11 @@ public class DividerCustom : Separator
                 ComposanteMarge(Spacing.Right), ComposanteMarge(Spacing.Bottom));
         }
 
-        // Épaisseur du trait (v58, audit Bordure + D4/D5
-        // audit 2026-12-05) : Thickness quand elle est posée
-        // (source non par défaut ; coercée [0, 10000], non
-        // fini = 1), sinon BorderThickness côté trait quand
-        // elle est posée — y compris 0 explicite, qui donne
-        // un trait invisible (avant, 0 retombait sur 1) —,
-        // sinon 1.
+        // Épaisseur du trait : Thickness quand elle est posée
+        // (source non par défaut ; coercée [0, 10000], non fini =
+        // 1), sinon BorderThickness côté trait quand elle est posée
+        // — y compris 0 explicite, qui donne un trait invisible
+        // (avant, 0 retombait sur 1) —, sinon 1.
         double epaisseur;
         if (DependencyPropertyHelper.GetValueSource(this, ThicknessProperty).BaseValueSource
             != BaseValueSource.Default)
@@ -875,8 +870,8 @@ public class DividerCustom : Separator
     private void AppliquerStyleTrait(Line? seg, double epaisseur)
     {
         if (seg == null) return;
-        // Couleur du trait (v58, audit Bordure) : LineBrush,
-        // sinon BorderBrush héritée, sinon le gris standard.
+        // Couleur du trait : LineBrush, sinon BorderBrush héritée,
+        // sinon le gris standard.
         seg.Stroke = LineBrush ?? BorderBrush ?? DefaultLineBrush;
         seg.StrokeThickness = epaisseur;
         if (_motifPerso != null)
@@ -931,12 +926,12 @@ public class DividerCustom : Separator
         return repli;
     }
 
-    // Composante de marge assainie (v58, W8) : non finie -> 8,
-    // le défaut de Spacing. Une marge NaN / infinie casse la
-    // mesure WPF. Fini borné à ±1 000 000 (fuzz équipe 4,
-    // 2026-12-06 : 1e308 des deux côtés donnait un DesiredSize
-    // +Infini rejeté par Measure — même politique que
-    // BornesSecurite.MargeFinie, repli 8 conservé).
+    // Composante de marge assainie : non finie -> 8, le défaut
+    // de Spacing. Une marge NaN / infinie casse la mesure WPF.
+    // Fini borné à ±1 000 000 (fuzz équipe 4, 2026-12-06 : 1e308
+    // des deux côtés donnait un DesiredSize +Infini rejeté par
+    // Measure — même politique que BornesSecurite.MargeFinie,
+    // repli 8 conservé).
     private static double ComposanteMarge(double valeur) =>
         double.IsFinite(valeur) ? Math.Clamp(valeur, -1000000.0, 1000000.0) : 8.0;
 
@@ -1058,12 +1053,11 @@ public class DividerCustomAutomationPeer : SeparatorAutomationPeer
         string nom;
         try { nom = base.GetNameCore(); }
         catch { nom = AutomationProperties.GetName(Owner) ?? string.Empty; }
-        // Texte du séparateur (audit UIA, équipe B) : un
-        // Divider Text="OU" entre deux boutons s'annonçait
-        // « séparateur » sans le OU — le TextBlock du
-        // template est hors vue Control (TextBlock de
-        // template). Le texte devient le nom quand aucun nom
-        // ni étiquette n'est posé.
+        // Texte du séparateur : un Divider Text="OU" entre deux
+        // boutons s'annonçait « séparateur » sans le OU — le
+        // TextBlock du template est hors vue Control (TextBlock de
+        // template). Le texte devient le nom quand aucun nom ni
+        // étiquette n'est posé.
         if (string.IsNullOrEmpty(nom) && Owner is DividerCustom diviseur)
             return diviseur.Text ?? string.Empty;
         return nom;
@@ -1076,7 +1070,7 @@ public class DividerCustomAutomationPeer : SeparatorAutomationPeer
         catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
     }
 
-    // Orientation (audit UIA, équipe B) : le peer de base
+    // Orientation : le peer de base
     // rend None (le Separator de base n'a pas
     // d'orientation) — un Divider vertical était
     // indiscernable d'un horizontal pour les clients UIA.
@@ -1090,7 +1084,7 @@ public class DividerCustomAutomationPeer : SeparatorAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>

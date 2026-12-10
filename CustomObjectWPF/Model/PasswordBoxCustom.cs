@@ -32,7 +32,7 @@ namespace CustomObjectWPF.Model;
 /// en hériter (erreur CS0509 : "cannot derive from sealed type").
 /// Ce contrôle est donc un wrapper : il hérite de Control et contient
 /// un vrai PasswordBox dans son template.
-/// Mot de passe aligné sur le PasswordBox de WPF (v59, lot 3) :
+/// Mot de passe aligné sur le PasswordBox de WPF :
 /// Password est une propriété CLR NON bindable (il n'y a plus de
 /// PasswordProperty) — un Binding posé dessus n'a aucun effet, comme
 /// sur le PasswordBox natif. On lit le mot de passe en code
@@ -51,7 +51,7 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_InnerPwd", Type = typeof(Controls.PasswordBox))]
 public class PasswordBoxCustom : Control
 {
-    // v59 : le template vit en XAML (Model/PasswordBoxCustom.xaml,
+    // Le template vit en XAML (Model/PasswordBoxCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
     // sur PasswordBoxCustom pour que WPF trouve le style par
     // défaut dans le dictionnaire générique de la librairie.
@@ -157,7 +157,7 @@ public class PasswordBoxCustom : Control
 
     /// <summary>
     /// Longueur max du mot de passe (0 = illimitée, négatif ramené
-    /// à 0). Précédent WPF (v58, W14) : MaxLength contraint la
+    /// à 0). Précédent WPF : MaxLength contraint la
     /// frappe et le collage dans le champ interne, comme le
     /// PasswordBox natif — un Password posé en code plus long
     /// n'est PAS tronqué, il s'affiche en entier (SyncPasswordToInner
@@ -188,21 +188,21 @@ public class PasswordBoxCustom : Control
     private static void OnMaxLengthChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         // La limite a bougé : l'affichage se resynchronise sur
-        // Password (v58, W14) — sinon, baisser MaxLength sous la
-        // longueur actuelle laissait propriété et champ interne
+        // Password — sinon, baisser MaxLength sous la longueur
+        // actuelle laissait propriété et champ interne
         // désynchronisés jusqu'à la prochaine frappe.
         if (d is PasswordBoxCustom c) c.SyncPasswordToInner();
     }
 
     // Vrai si le mot de passe dépasse la limite (0 = illimitée).
-    // Logique pure, extraite en test console (v58, W14).
+    // Logique pure, extraite en test console.
     private static bool DepasseMaxLength(string? password, int maxLength) =>
         maxLength > 0 && (password?.Length ?? 0) > maxLength;
 
-    // Même verdict à partir de la seule longueur (v59, lot 3) :
-    // le chemin SecureString décide de lever la limite du champ
-    // interne sans matérialiser le mot de passe en chaîne.
-    // Logique pure, extraite en test console.
+    // Même verdict à partir de la seule longueur : le chemin
+    // SecureString décide de lever la limite du champ interne
+    // sans matérialiser le mot de passe en chaîne. Logique pure,
+    // extraite en test console.
     internal static bool DepasseMaxLengthLongueur(int longueur, int maxLength) =>
         maxLength > 0 && longueur > maxLength;
 
@@ -319,7 +319,7 @@ public class PasswordBoxCustom : Control
     #region Propriétés
 
     /// <summary>
-    /// Le mot de passe. Propriété CLR NON bindable (v59, lot 3),
+    /// Le mot de passe. Propriété CLR NON bindable,
     /// comme le PasswordBox de WPF : il n'existe pas de
     /// PasswordProperty, un Binding posé sur Password n'a donc
     /// aucun effet (le texte clair ne voyage jamais dans une
@@ -350,11 +350,10 @@ public class PasswordBoxCustom : Control
     {
         get
         {
-            // Affinité de thread (audit 2026-12-05) : le
-            // PasswordBox natif lève hors thread UI ; sans
-            // VerifyAccess, une lecture hors thread courait
-            // contre le remplacement du SecureString (lecture
-            // d'un SecureString disposé).
+            // Affinité de thread : le PasswordBox natif lève hors thread
+            // UI ; sans VerifyAccess, une lecture hors thread courait
+            // contre le remplacement du SecureString (lecture d'un
+            // SecureString disposé).
             VerifyAccess();
             return ExtraireMotDePasseTransitoire();
         }
@@ -408,14 +407,13 @@ public class PasswordBoxCustom : Control
     /// </summary>
     public void Clear()
     {
-        // Repli d'arrêt (re-vérification 2026-12-06) : le
-        // renvoi abandonné pendant l'arrêt du Dispatcher
-        // laissait le mot de passe en mémoire sans signal
+        // Repli d'arrêt : le renvoi abandonné pendant l'arrêt du
+        // Dispatcher laissait le mot de passe en mémoire sans signal
         // (le résumé promettait le vidage avant retour).
-        // SecureString.Clear est sûr hors thread : vider
-        // au moins le secret stocké ; les champs visuels
-        // et PasswordChanged ne peuvent plus partir (le
-        // Dispatcher s'arrête), TraceWarning le nomme.
+        // SecureString.Clear est sûr hors thread : vider au moins le
+        // secret stocké ; les champs visuels et PasswordChanged ne
+        // peuvent plus partir (le Dispatcher s'arrête), TraceWarning
+        // le nomme.
         if (!Dispatcher.CheckAccess() && Dispatcher.HasShutdownStarted)
         {
             try { _motDePasseSecurise.Clear(); } catch { /* déjà disposé */ }
@@ -587,9 +585,9 @@ public class PasswordBoxCustom : Control
     private Controls.PasswordBox? _innerPwd;
     private Controls.TextBlock? _watermark;
 
-    // Le mot de passe, en SecureString (v59, lot 3) : jamais
-    // stocké en string ni dans une DependencyProperty. Remplacé
-    // (et l'ancien disposé) à chaque changement effectif.
+    // Le mot de passe, en SecureString : jamais stocké en string
+    // ni dans une DependencyProperty. Remplacé (et l'ancien
+    // disposé) à chaque changement effectif.
     private SecureString _motDePasseSecurise = new();
 
     // Bordure du champ, pour la lueur néon (voir RefreshNeon).
@@ -656,7 +654,7 @@ public class PasswordBoxCustom : Control
     #region Callbacks
 
     /// <summary>
-    /// Regex personnalisé (nouveau v46) : ta propre règle pour le
+    /// Regex personnalisé : ta propre règle pour le
     /// mot de passe, vérifiée à chaque frappe. Le pattern est entouré
     /// de ^(?:...)$ en interne : il doit matcher le mot de passe EN
     /// ENTIER, pas juste un bout (comme InputMask sur TextBoxCustom).
@@ -665,7 +663,7 @@ public class PasswordBoxCustom : Control
     /// « format correct ou vide », pas « champ requis rempli » — une
     /// app qui exige un mot de passe doit vérifier la présence
     /// séparément. La saisie n'est jamais bloquée. Plafonds de
-    /// sécurité (v59, lot 2C) : un pattern de plus de 4096
+    /// sécurité : un pattern de plus de 4096
     /// caractères est invalide sans compilation (IsRegexValid faux,
     /// RegexError explique), un mot de passe de plus de
     /// 1 000 000 de caractères est invalide sans lancer le regex,
@@ -681,7 +679,7 @@ public class PasswordBoxCustom : Control
             typeof(PasswordBoxCustom),
             new PropertyMetadata(null, OnCustomRegexChanged));
 
-    /// <summary>Regex personnalisé (nouveau v46) : ta propre règle pour le mot de passe, vérifiée à chaque frappe.</summary>
+    /// <summary>Regex personnalisé : ta propre règle pour le mot de passe, vérifiée à chaque frappe.</summary>
     [Category("Comportement")]
     [Description("Regex personnalisé (nouveau v46) : ta propre règle pour le mot de passe, vérifiée à chaque frappe.")]
     public string? CustomRegex
@@ -726,11 +724,12 @@ public class PasswordBoxCustom : Control
         private set => SetValue(IsValidPropertyKey, value);
     }
 
-    // Validateur de regex (nouveau v46) : vrai quand CustomRegex est
-    // un pattern valide (ou quand il n'y en a pas). Faux quand le
-    // pattern est mal formé — dans ce cas le contrôle NE L'EXÉCUTE
-    // PAS, IsValid devient faux, et RegexError dit pourquoi.
-    // Ça te le dit juste en posant le regex, pas besoin d'essayer.
+    // Validateur de regex : vrai quand CustomRegex est un
+    // pattern valide (ou quand il n'y en a pas). Faux quand le
+    // pattern est mal formé — dans ce cas le contrôle NE
+    // L'EXÉCUTE PAS, IsValid devient faux, et RegexError dit
+    // pourquoi. Ça te le dit juste en posant le regex, pas
+    // besoin d'essayer.
     private static readonly DependencyPropertyKey IsRegexValidPropertyKey =
         DependencyProperty.RegisterReadOnly(
             nameof(IsRegexValid),
@@ -776,15 +775,15 @@ public class PasswordBoxCustom : Control
     private bool _customRegexInvalid;
     private string? _customRegexError;
 
-    // Plafonds regex (v59, lot 2C — rapport sécurité §2.4) : le
-    // timeout de 100 ms borne UN match, pas la compilation d'un
-    // pattern géant ni la somme des validations par frappe.
-    // LongueurMaxPatternRegex : au-delà, le pattern est invalide
-    // sans compilation. LongueurMaxTexteRegex : au-delà, le mot de
-    // passe est invalide sans lancer le regex. RegexCacheMax :
-    // nombre de patterns compilés gardés en cache (purge totale
-    // au-delà). Mêmes valeurs que TextBoxCustom et
-    // PasswordRevealCustom (RA5.8).
+    // Plafonds regex : le timeout de 100 ms borne UN match, pas
+    // la compilation d'un pattern géant ni la somme des
+    // validations par frappe. LongueurMaxPatternRegex : au-delà,
+    // le pattern est invalide sans compilation.
+    // LongueurMaxTexteRegex : au-delà, le mot de passe est
+    // invalide sans lancer le regex. RegexCacheMax : nombre de
+    // patterns compilés gardés en cache (purge totale au-delà).
+    // Mêmes valeurs que TextBoxCustom et PasswordRevealCustom
+    // (RA5.8).
     internal const int LongueurMaxPatternRegex = 4096;
     internal const int LongueurMaxTexteRegex = 1000000;
     internal const int RegexCacheMax = 32;
@@ -1035,7 +1034,7 @@ public class PasswordBoxCustom : Control
 
     #region Synchronisation
 
-    // Longueur du mot de passe sans le matérialiser (v59, lot 3).
+    // Longueur du mot de passe sans le matérialiser.
     private int LongueurMotDePasse => _motDePasseSecurise.Length;
 
     // Longueur de la dernière pose par la propriété Password
@@ -1051,12 +1050,12 @@ public class PasswordBoxCustom : Control
     private string ExtraireMotDePasseTransitoire() =>
         SecurePasswordHelper.ExtrairePrefixe(_motDePasseSecurise, int.MaxValue);
 
-    // Pose centrale (v59, lot 3) : remplace le SecureString si
-    // la valeur change vraiment (même valeur = aucun événement,
-    // comme l'ancien callback DP), synchronise le champ interne
-    // au besoin, rafraîchit le watermark, revalide, puis lève
-    // PasswordChanged (sauf SilentUpdate, comme avant).
-    // nouveau est consommé : disposé si inchangé, adopté sinon.
+    // Pose centrale : remplace le SecureString si la valeur
+    // change vraiment (même valeur = aucun événement, comme
+    // l'ancien callback DP), synchronise le champ interne au
+    // besoin, rafraîchit le watermark, revalide, puis lève
+    // PasswordChanged (sauf SilentUpdate, comme avant). nouveau
+    // est consommé : disposé si inchangé, adopté sinon.
     private void PoserMotDePasse(SecureString nouveau, bool synchroniserInterne)
     {
         // Frappe (synchroniserInterne faux) : le contenu stocké
@@ -1084,9 +1083,9 @@ public class PasswordBoxCustom : Control
     }
 
     // Le texte d'aide n'apparaît que champ vide. Piloté en code
-    // (v59, lot 3) : l'ancien trigger lisait la DP Password,
-    // qui n'existe plus — la longueur du SecureString suffit,
-    // sans matérialiser le mot de passe.
+    // : l'ancien trigger lisait la DP Password, qui n'existe
+    // plus — la longueur du SecureString suffit, sans
+    // matérialiser le mot de passe.
     private void RefreshWatermark()
     {
         if (_watermark != null)
@@ -1097,7 +1096,7 @@ public class PasswordBoxCustom : Control
     /// Copie le mot de passe dans le champ interne (si différent,
     /// comparé en SecureString). Appelé quand Password change en
     /// code, quand MaxLength change, et au chargement du template.
-    /// Précédent WPF (v58, W14) : un mot de passe posé en code
+    /// Précédent WPF : un mot de passe posé en code
     /// plus long que MaxLength s'affiche en entier — MaxLength ne
     /// contraint que la frappe. Pour que la pose ne soit pas
     /// tronquée par le champ interne, sa limite est levée le
@@ -1127,12 +1126,10 @@ public class PasswordBoxCustom : Control
                 }
                 finally
                 {
-                    // Repose plafonnée (audit 2026-12-05) : le
-                    // Binding du template plafonne à 65 536
-                    // (MaxLengthCapConverter) ; reposer la valeur
-                    // brute (0 = illimité) perdrait le plafond
-                    // jusqu'au prochain changement de MaxLength.
-                    // Le finally garantit la repose même si la
+                    // Repose plafonnée : le Binding du template plafonne à 65
+                    // 536 (MaxLengthCapConverter) ; reposer la valeur brute (0 =
+                    // illimité) perdrait le plafond jusqu'au prochain changement
+                    // de MaxLength. Le finally garantit la repose même si la
                     // pose lève (handler consommateur).
                     _innerPwd.SetCurrentValue(Controls.PasswordBox.MaxLengthProperty, MaxLengthCapConverter.Cap(MaxLength));
                 }
@@ -1215,10 +1212,10 @@ public class PasswordBoxCustom : Control
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new PasswordBoxCustomAutomationPeer(this);
 
-    // Accessibilité (UIA) : lève le changement de valeur pour les
-    // clients d'accessibilité, seulement si un client écoute.
-    // FromElement (audit 2026-12-05) : ne pas créer le peer
-    // pour un contrôle qu'aucun client n'a encore visité.
+    // Accessibilité (UIA) : lève le changement de valeur pour
+    // les clients d'accessibilité, seulement si un client
+    // écoute. FromElement : ne pas créer le peer pour un
+    // contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -1249,10 +1246,8 @@ public class PasswordBoxCustom : Control
         if (_innerPwd != null)
         {
             _innerPwd.PasswordChanged -= InnerPwd_PasswordChanged;
-            // L'ancien champ part avec l'ancien arbre : son
-            // contenu est vidé avant détachement (audit
-            // 2026-12-05 : un template réappliqué laissait le
-            // mot de passe dans le champ détaché).
+            // L'ancien champ part avec l'ancien arbre : son contenu est
+            // vidé avant détachement.
             _innerPwd.Password = string.Empty;
         }
 
@@ -1263,11 +1258,10 @@ public class PasswordBoxCustom : Control
         if (_innerPwd != null)
         {
             _innerPwd.PasswordChanged += InnerPwd_PasswordChanged;
-            // Accessibilité (audit 2026-12-05) : le focus clavier
-            // vit sur le champ interne, donc le lecteur d'écran
-            // annonce SON peer — sans relais, le nom posé sur le
-            // wrapper (AutomationProperties.Name / LabeledBy)
-            // n'était jamais annoncé. Les trois propriétés
+            // Accessibilité : le focus clavier vit sur le champ interne,
+            // donc le lecteur d'écran annonce SON peer — sans relais, le
+            // nom posé sur le wrapper (AutomationProperties.Name /
+            // LabeledBy) n'était jamais annoncé. Les trois propriétés
             // d'accessibilité du wrapper sont relayées au champ.
             _innerPwd.SetBinding(AutomationProperties.NameProperty,
                 new Binding { Path = new PropertyPath("(AutomationProperties.Name)"), RelativeSource = new RelativeSource(RelativeSourceMode.TemplatedParent) });
@@ -1359,7 +1353,7 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -1382,7 +1376,7 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1457,10 +1451,9 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
         // rend jamais le clair (IsPassword).
         if (patternInterface == PatternInterface.Text)
             return PeerInterne()?.GetPattern(patternInterface);
-        // Scroll gardé (balayage anomalies latentes
-        // 2026-12-05) : le peer interne rend son
-        // ScrollViewer tel quel — SetScrollPercent y laisse
-        // passer NaN (voir FournisseurScrollGarde).
+        // Scroll gardé : le peer interne rend son ScrollViewer tel
+        // quel — SetScrollPercent y laisse passer NaN (voir
+        // FournisseurScrollGarde).
         if (patternInterface == PatternInterface.Scroll)
         {
             return PeerInterne()?.GetPattern(patternInterface) is IScrollProvider interne
@@ -1494,7 +1487,7 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override bool IsPasswordCore() => true;
 
-    // Focus composite (audit UIA 2026-12-05, équipe D) : le
+    // Focus composite : le
     // wrapper reçoit le focus puis OnGotFocus le transfère au
     // champ interne — UIElement.Focus() rend alors faux
     // (Keyboard.Focus(this) != this, sources WPF) et le
@@ -1531,9 +1524,8 @@ public class PasswordBoxCustomAutomationPeer : FrameworkElementAutomationPeer, I
     public void SetValue(string value)
     {
         if (!Controle.IsEnabled) throw new ElementNotEnabledException();
-        // Parité PasswordBox natif (audit 2026-12-05) : null
-        // lève ArgumentNullException au lieu de vider le mot de
-        // passe en silence.
+        // Parité PasswordBox natif : null lève ArgumentNullException
+        // au lieu de vider le mot de passe en silence.
         ArgumentNullException.ThrowIfNull(value);
         Controle.Password = value;
     }

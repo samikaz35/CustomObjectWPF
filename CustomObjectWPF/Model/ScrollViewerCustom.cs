@@ -30,7 +30,7 @@ namespace CustomObjectWPF.Model;
 ///
 /// Classe de base (RA4.1) : ScrollViewer. Tout le défilement est
 /// hérité (contenu, clavier, ScrollTo*, CanContentScroll) : rien de
-/// tout ça n'est redéfini — sauf la molette (nouveau v53, A1/P31) :
+/// tout ça n'est redéfini — sauf la molette :
 /// un handler PreviewMouseWheel (handledEventsToo) fait défiler CE
 /// viewer même au-dessus d'un champ de texte, en laissant les
 /// contrôles défilables imbriqués gérer leur propre molette (voir
@@ -68,7 +68,7 @@ namespace CustomObjectWPF.Model;
 /// en code comme filet pour un template consommateur dont le
 /// PART_Track n'aurait pas de pastille.
 ///
-/// CornerRadius (nouveau v58, lot B1) : la classe de base
+/// CornerRadius : la classe de base
 /// ScrollViewer (via ContentControl/Control) n'a aucun
 /// CornerRadius (RA4.1 vérifié : CornerRadius vit sur Border,
 /// hors de cette lignée) — la propriété est donc propre à ce
@@ -94,7 +94,7 @@ namespace CustomObjectWPF.Model;
 /// arrondie » dans le dropdown du ComboBox, voir P17).
 /// Les flèches (quand ShowArrowButtons est vrai) ont aussi leurs
 /// propriétés : ScrollBarArrowBackground, ScrollBarArrowHoverBackground
-/// et ScrollBarArrowForeground (nouveau v53, P22).
+/// et ScrollBarArrowForeground.
 /// Pas de Néon non plus (RA4.5.a) :
 /// une lueur posée sur la zone de défilement flouterait le contenu
 /// (RA8.1 : l'effet va sur une couche de fond, jamais sur le
@@ -104,7 +104,7 @@ namespace CustomObjectWPF.Model;
 /// du conteneur ou de Background), sinon une enveloppe sur une
 /// fenêtre sombre deviendrait un rectangle blanc.
 ///
-/// Molette (audit v59 équipe 3) : deux chemins, un seul
+/// Molette : deux chemins, un seul
 /// arbitre (WheelScrollHelper). Le tunnel
 /// (ScrollViewer_PreviewMouseWheel, handledEventsToo) arbitre
 /// entre ce viewer et les zones défilables imbriquées : la
@@ -125,7 +125,7 @@ namespace CustomObjectWPF.Model;
 /// s'abonner en handledEventsToo sur un ancêtre du contenu
 /// ou poser Handled depuis un handler de classe ; aucune
 /// propriété d'opt-out n'est offerte pour l'instant
-/// (décision Samuel en attente, audit C10).
+/// .
 ///
 /// Utilisation de base (XAML) :
 ///   &lt;custom:ScrollViewerCustom Height="150"&gt;
@@ -147,12 +147,12 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new ScrollViewerCustomAutomationPeer(this);
-    // v59 : le template vit en XAML
-    // (Model/ScrollViewerCustom.xaml, fusionné par
-    // Themes/Generic.xaml). DefaultStyleKey pointe sur
-    // ScrollViewerCustom pour que WPF trouve le style par défaut
-    // dans le dictionnaire générique de la librairie ; ce style
-    // est BasedOn le style ScrollViewer de WPF (voir le XAML).
+    // Le template vit en XAML (Model/ScrollViewerCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ScrollViewerCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie ; ce
+    // style est BasedOn le style ScrollViewer de WPF (voir le
+    // XAML).
     static ScrollViewerCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -278,7 +278,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// avec une barre de 12 px). 0 = pastille rectangulaire.
     /// Posée explicitement, elle gagne toujours ; non posée, elle
     /// suit CornerRadius du viewer quand celui-ci est posé
-    /// (v58, lot B1).
+    /// .
     /// </summary>
     public static readonly DependencyProperty ScrollBarCornerRadiusProperty =
         DependencyProperty.Register(
@@ -296,7 +296,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// du ComboBox paraissait « mal arrondie »). 0 = piste
     /// rectangulaire (l'ancien look). Posée explicitement, elle
     /// gagne toujours ; non posée, elle suit CornerRadius du
-    /// viewer quand celui-ci est posé (v58, lot B1).
+    /// viewer quand celui-ci est posé.
     /// </summary>
     public static readonly DependencyProperty ScrollBarTrackCornerRadiusProperty =
         DependencyProperty.Register(
@@ -372,7 +372,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ScrollBarArrowForegroundProperty)));
 
     /// <summary>
-    /// Coins arrondis du cadre du viewer (nouveau v58, lot B1).
+    /// Coins arrondis du cadre du viewer.
     /// Défaut : 0 (coins vifs, le look historique). Posé sur la
     /// Border racine du template, avec un détourage du contenu
     /// aux mêmes rayons (voir UpdateClip) : le contenu qui
@@ -424,9 +424,9 @@ public class ScrollViewerCustom : Controls.ScrollViewer
 
     private static object CoerceCornerRadius(DependencyObject d, object baseValue)
     {
-        // Garde géométrique (v58, lot B1) : chaque rayon non fini
-        // ou négatif devient 0, pour que ni la Border ni le
-        // détourage ne reçoivent un rayon illisible.
+        // Garde géométrique : chaque rayon non fini ou négatif
+        // devient 0, pour que ni la Border ni le détourage ne
+        // reçoivent un rayon illisible.
         CornerRadius r = (CornerRadius)baseValue;
         return new CornerRadius(
             RayonSur(r.TopLeft), RayonSur(r.TopRight),
@@ -578,7 +578,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         set => SetValue(ScrollBarArrowForegroundProperty, value);
     }
 
-    /// <summary>Coins arrondis du cadre du viewer (nouveau v58, lot B1).</summary>
+    /// <summary>Coins arrondis du cadre du viewer.</summary>
     [Category("Apparence")]
     [Description("Coins arrondis du cadre du viewer (nouveau v58, lot B1).")]
     public CornerRadius CornerRadius
@@ -587,7 +587,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         set => SetValue(CornerRadiusProperty, value);
     }
 
-    /// <summary>L'arbitrage molette maison est-il actif ? Vrai par défaut (nouveau v59) ; faux = comportement natif WPF exact (bulle seule, pas de relais aux bouts, Shift+molette ignoré).</summary>
+    /// <summary>L'arbitrage molette maison est-il actif ? Vrai par défaut ; faux = comportement natif WPF exact (bulle seule, pas de relais aux bouts, Shift+molette ignoré).</summary>
     [Category("Comportement")]
     [Description("L'arbitrage molette maison est-il actif ? Vrai par défaut (nouveau v59) ; faux = comportement natif WPF exact (bulle seule, pas de relais aux bouts, Shift+molette ignoré).")]
     public bool WheelScrollEnabled
@@ -619,16 +619,16 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // Pas de Background imposé ici : une enveloppe de défilement
         // ne doit pas peindre un rectangle blanc sur une fenêtre
         // sombre (RA5.2) — le fond vient du conteneur ou de
-        // Background, posé par l'utilisateur.
-        // Template (v59, lot 5C) : plus rien à poser ici — le
-        // style par défaut XAML (ScrollViewerCustom.xaml, via
-        // DefaultStyleKey) porte le template, les templates des
-        // barres et les parties du Track.
+        // Background, posé par l'utilisateur. Template : plus rien à
+        // poser ici — le style par défaut XAML
+        // (ScrollViewerCustom.xaml, via DefaultStyleKey) porte le
+        // template, les templates des barres et les parties du
+        // Track.
 
-        // Molette (nouveau v53, A1/P31) : handledEventsToo = true,
-        // même patron que ListBoxCustom (v38) — un ancêtre peut
-        // déjà avoir avalé l'événement en tunnel avant qu'il
-        // arrive ici. Voir ScrollViewer_PreviewMouseWheel.
+        // Molette : handledEventsToo = true, même patron que
+        // ListBoxCustom — un ancêtre peut déjà avoir avalé
+        // l'événement en tunnel avant qu'il arrive ici. Voir
+        // ScrollViewer_PreviewMouseWheel.
         AddHandler(UIElement.PreviewMouseWheelEvent,
             new MouseWheelEventHandler(ScrollViewer_PreviewMouseWheel), true);
     }
@@ -643,11 +643,11 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
-        // Réapplication de template (audit v59 équipe 3 C23) :
-        // les offsets sont capturés AVANT base.OnApplyTemplate
-        // (le nouveau ScrollContentPresenter repart à 0 tant
-        // que le ScrollViewer n'a pas réappliqué sa position)
-        // et restaurés après le branchement des parties.
+        // Réapplication de template : les offsets sont capturés
+        // AVANT base.OnApplyTemplate (le nouveau
+        // ScrollContentPresenter repart à 0 tant que le ScrollViewer
+        // n'a pas réappliqué sa position) et restaurés après le
+        // branchement des parties.
         double offsetVerticalAvant = VerticalOffset;
         double offsetHorizontalAvant = HorizontalOffset;
 
@@ -660,19 +660,18 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         if (_barreHorizontale != null) _barreHorizontale.Loaded -= ScrollBar_Loaded;
         if (_rootBorder != null) _rootBorder.SizeChanged -= RootBorder_SizeChanged;
 
-        // Parties du template XAML (v59, lot 5C) : contrat PART_
-        // déclaré par les [TemplatePart] de la classe. La grille
-        // racine (PART_RootGrid) n'est pas récupérée : partie
-        // visuelle, les liaisons suffisent (l'ancien code la
-        // cherchait sans l'utiliser).
+        // Parties du template XAML : contrat PART_ déclaré par les
+        // [TemplatePart] de la classe. La grille racine
+        // (PART_RootGrid) n'est pas récupérée : partie visuelle, les
+        // liaisons suffisent (l'ancien code la cherchait sans
+        // l'utiliser).
         _barreVerticale = GetTemplateChild("PART_VerticalScrollBar") as ScrollBar;
         _barreHorizontale = GetTemplateChild("PART_HorizontalScrollBar") as ScrollBar;
 
-        // Cadre arrondi (v58, lot B1) : le détourage suit la
-        // taille de la Border racine (SizeChanged) et le rayon
-        // (OnCornerRadiusChanged). Premier détourage tout de
-        // suite : ActualWidth/Height peuvent déjà être connus si
-        // le template est réappliqué.
+        // Cadre arrondi : le détourage suit la taille de la Border
+        // racine (SizeChanged) et le rayon (OnCornerRadiusChanged).
+        // Premier détourage tout de suite : ActualWidth/Height
+        // peuvent déjà être connus si le template est réappliqué.
         _rootBorder = GetTemplateChild("PART_RootBorder") as Controls.Border;
         if (_rootBorder != null)
         {
@@ -755,15 +754,14 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             _rootBorder.Clip = null;
             return;
         }
-        // Détourage inset par BorderThickness (audit v59
-        // équipe 3 C17) : le clip épouse le bord INTÉRIEUR du
-        // cadre — rectangle réduit de l'épaisseur de chaque
-        // côté, rayons réduits d'autant par coin (max des deux
-        // côtés du coin, borné à 0). Sans l'inset, le clip
-        // suivait le bord extérieur : le contenu défilant
-        // pouvait peindre sous la bordure semi-transparente
-        // aux coins et le rayon de clip dépassait le rayon
-        // intérieur dessiné par la Border.
+        // Détourage inset par BorderThickness : le clip épouse le
+        // bord INTÉRIEUR du cadre — rectangle réduit de l'épaisseur
+        // de chaque côté, rayons réduits d'autant par coin (max des
+        // deux côtés du coin, borné à 0). Sans l'inset, le clip
+        // suivait le bord extérieur : le contenu défilant pouvait
+        // peindre sous la bordure semi-transparente aux coins et le
+        // rayon de clip dépassait le rayon intérieur dessiné par la
+        // Border.
         Thickness epaisseur = BorderThickness;
         double x = Math.Max(0, epaisseur.Left);
         double y = Math.Max(0, epaisseur.Top);
@@ -928,7 +926,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // on arrive jusqu'ici et la page défile — c'est le comportement
     // que la vitrine obtenait avec son handler contentScroll.
     //
-    // Pas (v58, lot B1) : 3 lignes par cran via
+    // Pas : 3 lignes par cran via
     // WheelScrollHelper.ScrollInnerList, comme les listes et
     // RichTextBoxCustom (RA5.8) — le même code, pas une copie.
     // Avant, ce viewer défilait du Delta brut
@@ -964,25 +962,23 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // ressuscite pas le défaut natif sur événement
         // synthétique ; VAL-64 corrigé en conséquence).
         if (e.Delta == 0) { e.Handled = true; return; }
-        // WheelScrollEnabled = false (nouveau v59) : notre
-        // interception tunnel ne fait rien. Le comportement
-        // natif de base s'applique en bulle (OnMouseWheel
-        // ci-dessous délègue alors à base).
+        // WheelScrollEnabled = false : notre interception tunnel ne
+        // fait rien. Le comportement natif de base s'applique en
+        // bulle (OnMouseWheel ci-dessous délègue alors à base).
         if (!WheelScrollEnabled) return;
         // Shift n'est plus un laissez-passer (C5) : l'arbitrage
         // ci-dessous et ScrollInnerList lisent Shift via
         // PeutDefilerSens / la branche horizontale du helper.
 
-        // Propriétaire unique (v58, lot B1) : un Handled déjà
-        // posé dans ce tunnel veut dire qu'un handler plus
-        // profond a déjà défilé pour CET événement (la liste via
-        // WheelScrollHelper, l'éditeur RichTextBox, le viewer
-        // ancêtre en relais). Redéfiler ici doublait le pas —
-        // avec l'ancien pas en Delta brut, la liste partait
-        // directement à la fin. L'abonnement reste en
-        // handledEventsToo = true (le handler tourne et constate
-        // le Handled), mais il ne redéfile plus jamais par-dessus
-        // un défilement déjà fait.
+        // Propriétaire unique : un Handled déjà posé dans ce tunnel
+        // veut dire qu'un handler plus profond a déjà défilé pour
+        // CET événement (la liste via WheelScrollHelper, l'éditeur
+        // RichTextBox, le viewer ancêtre en relais). Redéfiler ici
+        // doublait le pas — avec l'ancien pas en Delta brut, la
+        // liste partait directement à la fin. L'abonnement reste en
+        // handledEventsToo = true (le handler tourne et constate le
+        // Handled), mais il ne redéfile plus jamais par-dessus un
+        // défilement déjà fait.
         if (e.Handled) return;
 
         DependencyObject? source = e.OriginalSource as DependencyObject;
@@ -1015,16 +1011,14 @@ public class ScrollViewerCustom : Controls.ScrollViewer
             }
             if (source is ComboBoxCustom combo)
             {
-                // Fermé + focusé (décision 17) : la molette change
-                // la sélection (bulle, parité native) et avale
-                // l'événement, bornes incluses — ce viewer ne
-                // défile pas. Non focusé ou désactivé : on
-                // continue vers ce viewer (la page défile, comme
-                // le natif). Ouvert : la frontière Popup a déjà
-                // cassé la remontée. WheelScrollEnabled ne change
-                // rien ici : le changement de sélection est le
-                // comportement bulle natif, pas un arbitrage
-                // tunnel.
+                // Fermé + focusé : la molette change la sélection (bulle,
+                // parité native) et avale l'événement, bornes incluses — ce
+                // viewer ne défile pas. Non focusé ou désactivé : on
+                // continue vers ce viewer (la page défile, comme le natif).
+                // Ouvert : la frontière Popup a déjà cassé la remontée.
+                // WheelScrollEnabled ne change rien ici : le changement de
+                // sélection est le comportement bulle natif, pas un
+                // arbitrage tunnel.
                 if (combo.IsEnabled && combo.IsKeyboardFocusWithin) return;
             }
             if (source is Controls.ComboBox comboNatif)
@@ -1152,7 +1146,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     }
 
     /// <summary>
-    /// Bulle molette (audit v59 équipe 3 C2) : remplace le
+    /// Bulle molette : remplace le
     /// OnMouseWheel natif de ScrollViewer, qui pose
     /// e.Handled = true inconditionnellement (sources WPF) —
     /// au bout, ce viewer avalait la molette et un ancêtre
@@ -1173,12 +1167,11 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         // 2026-12-06) : le natif ferait MouseWheelUp. Couvre
         // aussi un MouseWheel levé en bulle seule (sans tunnel).
         if (e.Delta == 0) { e.Handled = true; return; }
-        // WheelScrollEnabled = false (nouveau v59) : repli sur
-        // le OnMouseWheel natif de ScrollViewer, tel quel —
-        // défilement en bulle, Handled posé même aux bouts (pas
-        // de relais), Shift ignoré. Un Handled déjà posé reste
-        // respecté (un viewer interne a déjà défilé pour cet
-        // événement).
+        // WheelScrollEnabled = false : repli sur le OnMouseWheel
+        // natif de ScrollViewer, tel quel — défilement en bulle,
+        // Handled posé même aux bouts (pas de relais), Shift ignoré.
+        // Un Handled déjà posé reste respecté (un viewer interne a
+        // déjà défilé pour cet événement).
         if (!WheelScrollEnabled)
         {
             if (!e.Handled) base.OnMouseWheel(e);
@@ -1222,7 +1215,7 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     #region Track des scrollbars (pastille + zones de page)
 
     /// <summary>
-    /// Filet (v59, lot 5C) : branche les trois parties du Track
+    /// Filet : branche les trois parties du Track
     /// d'une barre dont le template n'en a pas — la pastille
     /// (Thumb), la zone de page avant (clic = une page en
     /// arrière) et la zone de page après (clic = une page en
@@ -1251,18 +1244,15 @@ public class ScrollViewerCustom : Controls.ScrollViewer
     // les ressources du template directement.
     private object? ResoudreRessourceBarre(ScrollBar barre, string cle)
     {
-        // Garde (balayage démarrage 2026-12-06) : une ressource
-        // différée consommatrice qui lève à sa réalisation ne
-        // doit pas remonter pendant OnApplyTemplate — null =
-        // le Thumb garde son template de thème.
-        // Marche Contains sans trace d'abord (audit partie B
-        // 2026-12-06, Warning 9) : les TryFindResource
-        // traçaient « Resource not found » avant les sondes
-        // Contains du template/style ci-dessous (clé string
-        // de thème invisible à TryFindResource, voir cause
-        // racine plus bas). Même priorité arbre/application ;
-        // le TryFindResource final (avant le retour) ne sert
-        // que les portées exotiques.
+        // Garde : une ressource différée consommatrice qui lève à sa
+        // réalisation ne doit pas remonter pendant OnApplyTemplate —
+        // null = le Thumb garde son template de thème. Marche
+        // Contains sans trace d'abord : les TryFindResource
+        // traçaient « Resource not found » avant les sondes Contains
+        // du template/style ci-dessous (clé string de thème
+        // invisible à TryFindResource, voir cause racine plus bas).
+        // Même priorité arbre/application ; le TryFindResource final
+        // (avant le retour) ne sert que les portées exotiques.
         object? trouvee = RessourceTraceHelper.ChercherSansTrace(barre, cle)
             ?? RessourceTraceHelper.ChercherSansTrace(this, cle);
         if (trouvee == null && Template?.Resources is ResourceDictionary ressources
@@ -1270,16 +1260,15 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         {
             trouvee = ressources[cle];
         }
-        // Cause racine prouvée (2026-12-04, TPL-16 persistant) :
-        // SystemResources ne sert que les clés Type/ResourceKey —
-        // une clé string d'un dictionnaire de thème (Generic.xaml)
-        // est INVISIBLE à TryFindResource (source WPF
-        // SystemResources.FindResourceInternal). Avec un template
-        // consommateur (sans les copies locales du template de
-        // thème), la recherche ci-dessus échoue donc partout et
+        // Cause racine prouvée : SystemResources ne sert que les
+        // clés Type/ResourceKey — une clé string d'un dictionnaire
+        // de thème (Generic.xaml) est INVISIBLE à TryFindResource
+        // (source WPF SystemResources.FindResourceInternal). Avec un
+        // template consommateur (sans les copies locales du template
+        // de thème), la recherche ci-dessus échoue donc partout et
         // la pastille du filet restait sans template. Le style de
-        // thème se résout par clé Type ; ses ressources et celles
-        // de son template portent les clés string du dictionnaire.
+        // thème se résout par clé Type ; ses ressources et celles de
+        // son template portent les clés string du dictionnaire.
         if (trouvee == null)
         {
             Style? style;
@@ -1312,9 +1301,8 @@ public class ScrollViewerCustom : Controls.ScrollViewer
                 style = style.BasedOn;
             }
         }
-        // Portées exotiques restantes (audit partie B
-        // 2026-12-06) : TryFindResource en dernier recours —
-        // ne trace qu'en vrai échec (le Thumb garde alors
+        // Portées exotiques restantes : TryFindResource en dernier
+        // recours — ne trace qu'en vrai échec (le Thumb garde alors
         // son template de thème, comme avant).
         if (trouvee == null)
         {
@@ -1342,12 +1330,11 @@ public class ScrollViewerCustom : Controls.ScrollViewer
         }
         bool verticale = barre.Orientation == Controls.Orientation.Vertical;
 
-        // Filet partiel (audit v59 équipe 3 C19) : chaque
-        // partie manquante est configurée indépendamment.
-        // Avant, un Track avec boutons de page mais sans Thumb
-        // recevait les trois parties (les boutons consommateur
-        // étaient écrasés), et un Track avec Thumb mais sans
-        // boutons ne recevait rien (retour immédiat). Les
+        // Filet partiel : chaque partie manquante est configurée
+        // indépendamment. Avant, un Track avec boutons de page mais
+        // sans Thumb recevait les trois parties (les boutons
+        // consommateur étaient écrasés), et un Track avec Thumb mais
+        // sans boutons ne recevait rien (retour immédiat). Les
         // parties présentes ne sont jamais touchées.
         if (track.Thumb == null)
         {
@@ -1436,7 +1423,7 @@ public sealed class ScrollBarGlyphSizeConverter : IValueConverter
 
 /// <summary>
 /// Départage ScrollBarCornerRadius / ScrollBarTrackCornerRadius
-/// et CornerRadius (v58, lot B1) : « posée » = source de
+/// et CornerRadius : « posée » = source de
 /// valeur autre que le défaut de la DP
 /// (DependencyPropertyHelper.GetValueSource) — le
 /// convertisseur reçoit le viewer en troisième valeur pour
@@ -1537,7 +1524,7 @@ public class ScrollViewerCustomAutomationPeer : ScrollViewerAutomationPeer, IScr
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>
@@ -1558,7 +1545,7 @@ public class ScrollViewerCustomAutomationPeer : ScrollViewerAutomationPeer, IScr
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }
 
-    // Motif Scroll ré-implémenté (audit UIA, équipe B) :
+    // Motif Scroll ré-implémenté :
     // ScrollViewerAutomationPeer.SetScrollPercent de base
     // laisse passer NaN — ses bornes sont
     // « scrollHorizontally && (p < 0) || (p > 100) » : NaN

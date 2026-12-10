@@ -40,10 +40,10 @@ namespace CustomObjectWPF.Model;
 [TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 public class CardCustom : ContentControl
 {
-    // v59 : le template vit en XAML (Model/CardCustom.xaml,
-    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur CardCustom pour que WPF trouve le style par défaut
-    // dans le dictionnaire générique de la librairie.
+    // Le template vit en XAML (Model/CardCustom.xaml, fusionné
+    // par Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // CardCustom pour que WPF trouve le style par défaut dans le
+    // dictionnaire générique de la librairie.
     static CardCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -311,10 +311,10 @@ public class CardCustom : ContentControl
             typeof(CardCustom),
             new PropertyMetadata(string.Empty, null, CoerceTitle));
 
-    // C4 (audit 2026-12-05) : Title null devient chaîne
-    // vide — le trigger « titre vide » du template (qui
-    // replie le bandeau) ne voit qu'un seul état « pas de
-    // titre », et le wrapper string ne rend jamais null.
+    // C4 : Title null devient chaîne vide — le trigger « titre
+    // vide » du template (qui replie le bandeau) ne voit qu'un
+    // seul état « pas de titre », et le wrapper string ne rend
+    // jamais null.
     private static object CoerceTitle(DependencyObject d, object baseValue) =>
         baseValue as string ?? string.Empty;
 
@@ -420,9 +420,9 @@ public class CardCustom : ContentControl
     // Foreground posé par le consommateur reprend le dessus.
     private readonly ThemeForegroundFallback _themeForeground;
 
-    // X4 (audit 2026-12-05) : pinceau de bordure par défaut
-    // partagé et gelé — une seule instance pour toutes les
-    // cartes, au lieu d'un PinceauHelper.Gele par instance.
+    // X4 : pinceau de bordure par défaut partagé et gelé — une
+    // seule instance pour toutes les cartes, au lieu d'un
+    // PinceauHelper.Gele par instance.
     private static readonly Brush BordureParDefaut = PinceauHelper.Gele("#FFABADB3");
 
     /// <summary>CardCustom().</summary>
@@ -434,18 +434,18 @@ public class CardCustom : ContentControl
         // une valeur en XAML reprend le dessus normalement.
         SetCurrentValue(BackgroundProperty, Media.Brushes.White);
         _themeForeground = new ThemeForegroundFallback(this);
-        // C1 (audit 2026-12-05) : une carte est un conteneur,
-        // pas un arrêt Tab (même patron qu'ExpanderCustom et
-        // DividerCustom) — sans ça, Tab s'arrêtait sur la
-        // carte entière sans rien à y faire au clavier.
+        // C1 : une carte est un conteneur, pas un arrêt Tab (même
+        // patron qu'ExpanderCustom et DividerCustom) — sans ça, Tab
+        // s'arrêtait sur la carte entière sans rien à y faire au
+        // clavier.
         Focusable = false;
-        // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
-        // épaisseur 1 (RA5.7, comme les autres contrôles). Avant,
-        // aucun défaut n'était posé (BorderBrush null, épaisseur
-        // 0) : la carte n'avait aucun contour visible tant que
-        // l'application n'en posait pas un. Posés en
-        // SetCurrentValue (RA5.3) : un Style ou un attribut XAML
-        // reprend le dessus (BorderThickness="0" retire le contour).
+        // Bordure par défaut : gris #FFABADB3, épaisseur 1 (RA5.7,
+        // comme les autres contrôles). Avant, aucun défaut n'était
+        // posé (BorderBrush null, épaisseur 0) : la carte n'avait
+        // aucun contour visible tant que l'application n'en posait
+        // pas un. Posés en SetCurrentValue (RA5.3) : un Style ou un
+        // attribut XAML reprend le dessus (BorderThickness="0"
+        // retire le contour).
         SetCurrentValue(BorderBrushProperty, BordureParDefaut);
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
@@ -470,7 +470,7 @@ public class CardCustom : ContentControl
     // l'effet Néon sur le contrôle lui-même.
     private bool _effectFallbackPose;
 
-    // Accessibilité (v59 round 4, HORM-05) : ContentControl ne
+    // Accessibilité : ContentControl ne
     // fournit aucun peer (UIElement.OnCreateAutomationPeer rend
     // null, FrameworkElement ne le surcharge pas) — sans ce
     // surcharge, la carte est invisible pour un lecteur d'écran
@@ -482,7 +482,7 @@ public class CardCustom : ContentControl
 
     // Retrait préventif du sélecteur gardé avant
     // l'arrivée d'un ContentTemplate consommateur
-    // (re-vérification 2026-12-06, VAL-62) : ce
+    // ce
     // callback part avant la propagation du
     // TemplateBinding vers le présentateur — le
     // template arrive sans sélecteur coexistant, zéro
@@ -514,11 +514,10 @@ public class CardCustom : ContentControl
         if (_glowBorder != null)
         {
             NeonHelper.ApplyEffect(_glowBorder, Neon, NeonColor, NeonRadius);
-            // C7 (audit 2026-12-05) : on ne retire l'effet du
-            // contrôle que si le fallback l'y a posé — avant,
-            // Effect = null effaçait aussi un Effect posé par
-            // le consommateur. ClearValue restaure la valeur
-            // de Style/défaut.
+            // C7 : on ne retire l'effet du contrôle que si le fallback
+            // l'y a posé — avant, Effect = null effaçait aussi un Effect
+            // posé par le consommateur. ClearValue restaure la valeur de
+            // Style/défaut.
             if (_effectFallbackPose)
             {
                 ClearValue(EffectProperty);
@@ -576,7 +575,7 @@ public class CardCustom : ContentControl
 }
 
 /// <summary>
-/// Peer UIA de CardCustom (v59 round 4, HORM-05) : la carte est
+/// Peer UIA de CardCustom : la carte est
 /// un groupe nommé par son Title quand il est posé — un lecteur
 /// d'écran annonce « Options, groupe » au lieu de traverser la
 /// carte sans la voir. Les enfants ne sont pas filtrés
@@ -598,7 +597,7 @@ public class CardCustomAutomationPeer : FrameworkElementAutomationPeer
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -666,7 +665,7 @@ public class CardCustomAutomationPeer : FrameworkElementAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     /// <inheritdoc/>

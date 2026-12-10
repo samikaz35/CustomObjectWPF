@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- ColorPickerCustom — template par défaut (v59, lot 5B).
+    <!-- ColorPickerCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory) : même structure (grille racine
          à couches superposées : bordure Néon + bouton du champ
@@ -119,7 +119,6 @@
     <CornerRadius x:Key="ColorPickerPresetCornerRadius">4</CornerRadius>
     <SolidColorBrush x:Key="ColorPickerPresetHoverBrush" Color="Black"/>
 
-
     <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
     <local:ColorToBrushConverter x:Key="ColorToBrush"/>
 
@@ -218,7 +217,7 @@
              bordure dont le fond est la couleur (Background du
              Button), bordure et épaisseur du Button, coins et
              bordure de survol du ColorPicker. Template PARTAGÉ par
-             toutes les pastilles (lot 2A) ; résolu en code (recherche
+             toutes les pastilles ; résolu en code (recherche
              arbre, puis style de thème — les clés string d'un
              dictionnaire de thème sont invisibles à
              TryFindResource, voir PresetButtonTemplate), avec
@@ -258,7 +257,7 @@
                                 BorderThickness="{TemplateBinding BorderThickness}"
                                 CornerRadius="{TemplateBinding CornerRadius}"/>
                         <!-- Bouton du champ : transparent, il couvre tout le champ.
-                             Non focalisable (équipe 3) : le contrôle est le
+                             Non focalisable : le contrôle est le
                              seul arrêt Tab (Entrée/Espace/Bas/F4 ouvrent).
                              Contenu : [aperçu | code hex | flèche], marge = Padding. -->
                         <Button x:Name="PART_FieldButton" Background="Transparent" BorderThickness="0"
@@ -278,8 +277,9 @@
                                         BorderBrush="{TemplateBinding BorderBrush}"
                                         CornerRadius="{TemplateBinding CornerRadius}"
                                         Background="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ColorToBrush}}"/>
-                                <!-- Aperçu vide (v56) : damier barré par-dessus l'aperçu,
-                                     montré par le trigger IsEmpty ; ne capte pas les clics. -->
+                                <!-- Aperçu vide : damier barré par-dessus l'aperçu, montré par le
+
+                                     trigger IsEmpty ; ne capte pas les clics. -->
                                 <Border x:Name="PART_SwatchEmptyBorder" Grid.Column="0"
                                         Width="28" Height="28" VerticalAlignment="Center"
                                         BorderThickness="1" SnapsToDevicePixels="True"
@@ -352,9 +352,9 @@
                                     <!-- Palette prédéfinie : 8 pastilles par rangée,
                                          remplies en code (RefreshPresets). -->
                                     <UniformGrid x:Name="PART_PresetGrid" Columns="8" Margin="0,0,0,8"/>
-                                    <!-- Bouton « Aucune couleur » (v56) : visible seulement
-                                         si AllowEmpty (trigger ci-dessous). Contenu (v58) :
-                                         un cercle barré en géométrie + le texte. -->
+                                    <!-- Bouton « Aucune couleur » : visible seulement si AllowEmpty
+                                         (trigger ci-dessous). Contenu : un cercle barré en géométrie +
+                                         le texte. -->
                                     <Button x:Name="PART_ClearColorButton" HorizontalAlignment="Left"
                                             Margin="0,0,0,8" Padding="8,4,10,4"
                                             Background="White" BorderBrush="#FFABADB3"
@@ -444,14 +444,15 @@
                                                    Text="{TemplateBinding HexWatermark}"
                                                    Foreground="{TemplateBinding HexWatermarkColor}"
                                                    FontSize="{TemplateBinding FontSize}"/>
-                                        <!-- 9 = « #AARRGGBB » au complet (v58, W9). -->
+                                        <!-- 9 = « #AARRGGBB » au complet. -->
                                         <TextBox x:Name="PART_HexBox" Background="Transparent"
                                                  BorderBrush="#FFABADB3" BorderThickness="1"
                                                  Padding="4,2,4,2" MaxLength="9" FontFamily="Consolas"
                                                  Foreground="{TemplateBinding Foreground}"
                                                  FontSize="{TemplateBinding FontSize}"/>
-                                        <!-- Bouton « Copier » (v46) : copie le code Hex dans
-                                             le presse-papiers (contenu reposé en code). -->
+                                        <!-- Bouton « Copier » : copie le code Hex dans le presse-papiers
+
+                                             (contenu reposé en code). -->
                                         <Button x:Name="PART_CopyHexButton" Grid.Column="1" Content="Copy"
                                                 Margin="6,0,0,0" VerticalAlignment="Center"
                                                 Padding="8,2,8,2"
@@ -488,12 +489,13 @@
                                 </Setter.Value>
                             </Setter>
                         </Trigger>
-                        <!-- État vide autorisé (v56) : le bouton « Aucune couleur » apparaît. -->
+                        <!-- État vide autorisé : le bouton « Aucune couleur » apparaît. -->
                         <Trigger Property="AllowEmpty" Value="True">
                             <Setter TargetName="PART_ClearColorButton" Property="Visibility" Value="Visible"/>
                         </Trigger>
-                        <!-- État vide actif (v56) : damier barré + « Aucune couleur »
-                             à la place du code hex. -->
+                        <!-- État vide actif : damier barré + « Aucune couleur » à la place
+
+                             du code hex. -->
                         <Trigger Property="IsEmpty" Value="True">
                             <Setter TargetName="PART_SwatchEmptyBorder" Property="Visibility" Value="Visible"/>
                             <Setter TargetName="PART_HexText" Property="Visibility" Value="Collapsed"/>

@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- TagBoxCustom — template par défaut (v59, lot 3B).
+    <!-- TagBoxCustom — template par défaut.
          Remplace l'ancien BuildTemplate() en code
          (FrameworkElementFactory) : même structure (grille racine
          transparente + bordure Néon + watermark + zone défilante
@@ -92,7 +92,7 @@
     </Style>
 
     <Style TargetType="{x:Type local:TagBoxCustom}">
-        <!-- Pas de MinWidth/MinHeight de style (round 5, VIE-15) : ils
+        <!-- Pas de MinWidth/MinHeight de style : ils
              écrasaient un Width/Height explicite du consommateur
              (ListBox Height=80 rendu 100). La taille au dépôt vient
              des initializers design-time (Width/Height explicites). -->
@@ -153,7 +153,7 @@
                              barre verticale apparaît seulement si
                              besoin, l'horizontale est désactivée (sinon
                              le WrapPanel ne s'enroulerait jamais).
-                             Centré sur l'axe Y (v44) : à vide, la zone
+                             Centré sur l'axe Y : à vide, la zone
                              de texte ne flotte pas en haut. -->
                         <local:ScrollViewerCustom x:Name="PART_TagsScroll"
                                                   VerticalScrollBarVisibility="Auto"
@@ -179,7 +179,7 @@
                                      bordure, fond transparent. VerticalContentAlignment
                                      Center + marge haute 7 (v45/v53 : le texte
                                      et le curseur se centrent à côté des
-                                     pastilles). MaxLength 8192 (v59, lot 3B) :
+                                     pastilles). MaxLength 8192 :
                                      voir l'en-tête du fichier. -->
                                 <TextBox x:Name="PART_InputBox" BorderThickness="0" Background="Transparent"
                                          MinWidth="80" VerticalAlignment="Center"

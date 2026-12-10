@@ -28,12 +28,12 @@ namespace CustomObjectWPF.Model;
 /// LargeChange vers le point, comme le Slider de base),
 /// flèches du clavier. Une pose hors bornes renvoie la
 /// valeur coercée à la source TwoWay (décision 2026-12-05,
-/// aligné sur les autres contrôles de plage). CornerRadius (v58) pilote piste + pastille
+/// aligné sur les autres contrôles de plage). CornerRadius pilote piste + pastille
 /// d'un coup (null = TrackCornerRadius / ThumbCornerRadius) ;
 /// BorderBrush / BorderThickness héritées encadrent piste et
 /// pastille. Value/Minimum/Maximum/Ticks hérités de Slider
 /// (Value est donc déjà bindable dans les deux sens par défaut,
-/// comme tout RangeBase). DragCompleted (nouveau v56) signale le
+/// comme tout RangeBase). DragCompleted signale le
 /// relâchement de la pastille, une seule fois à la fin du geste.
 /// Template en XAML (Model/SliderCustom.xaml, fusionné par
 /// Themes/Generic.xaml, v59) : l'orientation est gérée par un
@@ -51,10 +51,10 @@ public class SliderCustom : Slider
 
     /// <inheritdoc/>
     protected override AutomationPeer OnCreateAutomationPeer() => new SliderCustomAutomationPeer(this);
-    // v59 : le template vit en XAML (Model/SliderCustom.xaml,
-    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur SliderCustom pour que WPF trouve le style par défaut
-    // dans le dictionnaire générique de la librairie.
+    // Le template vit en XAML (Model/SliderCustom.xaml, fusionné
+    // par Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // SliderCustom pour que WPF trouve le style par défaut dans
+    // le dictionnaire générique de la librairie.
     static SliderCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -65,7 +65,7 @@ public class SliderCustom : Slider
         // RenderTransform/Clip coercés comme les DP librairie.
         FreezableHelper.AppliquerCoercitionHeritees(typeof(SliderCustom));
 
-        // TwoWay aligné (décision Samuel, 2026-12-05) : la
+        // TwoWay aligné : la
         // coercition RangeBase borne sans réécrire la source —
         // poser 150 quand la valeur effective est déjà 100 ne
         // déclenche aucun callback et la source TwoWay garde
@@ -193,7 +193,7 @@ public class SliderCustom : Slider
     /// <summary>
     /// Forme de la piste : 0 = rectangle aux coins vifs,
     /// petite valeur = coins légèrement arrondis,
-    /// grande valeur = pilule (défaut). Si CornerRadius (v58) est
+    /// grande valeur = pilule (défaut). Si CornerRadius est
     /// posée, c'est elle qui pilote la piste (voir CornerRadius).
     /// </summary>
     public static readonly DependencyProperty TrackCornerRadiusProperty =
@@ -205,7 +205,7 @@ public class SliderCustom : Slider
 
     /// <summary>
     /// Forme de la pastille : 0 = carré, grande valeur = rond (défaut).
-    /// Si CornerRadius (v58) est posée, c'est elle qui pilote la
+    /// Si CornerRadius est posée, c'est elle qui pilote la
     /// pastille (voir CornerRadius).
     /// </summary>
     public static readonly DependencyProperty ThumbCornerRadiusProperty =
@@ -216,7 +216,7 @@ public class SliderCustom : Slider
             new PropertyMetadata(new CornerRadius(1000), null, CoerceCornerRadius));
 
     /// <summary>
-    /// Coins arrondis du slider entier (nouveau v58) : pilote la
+    /// Coins arrondis du slider entier : pilote la
     /// piste ET la pastille d'un coup, comme le CornerRadius des
     /// autres contrôles (et comme RangeSliderCustom.CornerRadius,
     /// RA5.8). Null par défaut (RA5.1, défaut neutre) = les
@@ -362,7 +362,7 @@ public class SliderCustom : Slider
 
     /// <summary>
     /// Se déclenche quand on RELÂCHE la pastille après un glissement
-    /// (nouveau v56) : une seule fois, à la fin du geste — pas à
+    /// une seule fois, à la fin du geste — pas à
     /// chaque pas comme ValueChanged. C'est l'événement à écouter
     /// pour sauvegarder ou filtrer une seule fois, au relâchement,
     /// au lieu de réagir à chaque valeur intermédiaire du drag.
@@ -681,12 +681,11 @@ public class SliderCustom : Slider
         FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
 
-        // Le layout dépend de l'orientation : le trigger du
-        // template XAML échange les alignements et les liaisons
-        // (v59 ; avant, le template était reconstruit en code).
-        // La pastille se replace tout de suite ; le SizeChanged
-        // de la piste la recale après le layout si la taille de
-        // la piste a changé dans l'échange.
+        // Le layout dépend de l'orientation : le trigger du template
+        // XAML échange les alignements et les liaisons. La pastille
+        // se replace tout de suite ; le SizeChanged de la piste la
+        // recale après le layout si la taille de la piste a changé
+        // dans l'échange.
         if (e.Property == OrientationProperty)
         {
             AppliquerDimensionsPiste();
@@ -704,13 +703,12 @@ public class SliderCustom : Slider
             PositionThumb();
         }
 
-        // VAL-53 (round 5) : IsDirectionReversed inverse le
-        // ratio sans changer ni la valeur ni la taille — sans
-        // repositionnement ici, la pastille restait à l'ancienne
-        // marge (70,5 des deux côtés). Minimum/Maximum changent
-        // le ratio à valeur égale : même repositionnement
-        // (garde d'égalité dans PositionThumb, coût nul si la
-        // marge ne bouge pas).
+        // VAL-53 : IsDirectionReversed inverse le ratio sans changer
+        // ni la valeur ni la taille — sans repositionnement ici, la
+        // pastille restait à l'ancienne marge (70,5 des deux côtés).
+        // Minimum/Maximum changent le ratio à valeur égale : même
+        // repositionnement (garde d'égalité dans PositionThumb, coût
+        // nul si la marge ne bouge pas).
         if (e.Property == IsDirectionReversedProperty
             || e.Property == MinimumProperty
             || e.Property == MaximumProperty)
@@ -752,8 +750,8 @@ public class SliderCustom : Slider
             _thumb.DragStarted += Thumb_DragStarted;
             _thumb.DragCompleted += Thumb_DragCompleted;
         }
-        // FIX (2026-11-05) : le clic est écouté sur la grille entière,
-        // pas juste sur la piste de 6 px (voir Track_MouseDown).
+        // FIX : le clic est écouté sur la grille entière, pas juste
+        // sur la piste de 6 px (voir Track_MouseDown).
         if (_grid != null) _grid.MouseLeftButtonDown += Track_MouseDown;
         // La piste a changé de taille (layout, bascule
         // d'orientation par trigger) : la course de la pastille
@@ -768,28 +766,25 @@ public class SliderCustom : Slider
 
     // Dimensions de la piste et minima de la grille selon
     // l'orientation (TPL-02, round 5). Posées en code : un
-    // Binding AncestorType dans un Setter.Value de trigger
-    // de template ne se rattache pas de façon fiable
-    // (l'expression est créée avant que la partie soit
-    // connectée à l'arbre, l'ancêtre n'est pas trouvé et
-    // Width reste NaN — constaté aux rounds 3-5 ; Self et
-    // TemplatedParent échouent aussi dans ce chemin, voir
-    // le commentaire du trigger dans SliderCustom.xaml).
-    // Le trigger ne garde que les alignements. Horizontal :
-    // Height = TrackHeight, Width libre (Stretch) ;
-    // vertical : Width = TrackHeight, Height libre
-    // (Stretch). Minima de grille : la dimension
-    // transversale réserve la place de la pastille
-    // (ThumbSize), l'autre repart à 0. Le corps du template
-    // ne porte AUCUN TemplateBinding sur ces dimensions
-    // (re-vérification 2026-12-06) : les dépendants sont
-    // notifiés après le callback d'instance, donc un
-    // TrackHeight posé à l'exécution en vertical
-    // repoussait Height=TrackHeight par-dessus le NaN posé
-    // ici — piste effondrée, course à 0. Le code est seul
-    // maître, appelé à l'application du template et à
-    // chaque changement de TrackHeight/ThumbSize/
-    // Orientation.
+    // Binding AncestorType dans un Setter.Value de trigger de
+    // template ne se rattache pas de façon fiable (l'expression
+    // est créée avant que la partie soit connectée à l'arbre,
+    // l'ancêtre n'est pas trouvé et Width reste NaN — constaté
+    // aux rounds 3-5 ; Self et TemplatedParent échouent aussi
+    // dans ce chemin, voir le commentaire du trigger dans
+    // SliderCustom.xaml). Le trigger ne garde que les
+    // alignements. Horizontal : Height = TrackHeight, Width
+    // libre (Stretch) ; vertical : Width = TrackHeight, Height
+    // libre (Stretch). Minima de grille : la dimension
+    // transversale réserve la place de la pastille (ThumbSize),
+    // l'autre repart à 0. Le corps du template ne porte AUCUN
+    // TemplateBinding sur ces dimensions : les dépendants sont
+    // notifiés après le callback d'instance, donc un TrackHeight
+    // posé à l'exécution en vertical repoussait
+    // Height=TrackHeight par-dessus le NaN posé ici — piste
+    // effondrée, course à 0. Le code est seul maître, appelé à
+    // l'application du template et à chaque changement de
+    // TrackHeight/ThumbSize/ Orientation.
     private void AppliquerDimensionsPiste()
     {
         if (_track == null || _grid == null) return;
@@ -830,14 +825,13 @@ public class SliderCustom : Slider
         }
         else
         {
-            // Hors drag (PERF-09, 2026-12-05) : poser la marge de
-            // la pastille à chaque pose (10 000 en rafale de
-            // bindings) ne sert qu'à invalider l'arrange — seul
-            // l'état final de la trame compte, comme le Slider
-            // natif qui place sa pastille dans l'arrange. Le
-            // placement est coalescé à priorité Render ; les
-            // chemins géométriques (taille, template, piste)
-            // gardent le placement immédiat.
+            // Hors drag : poser la marge de la pastille à chaque pose
+            // (10 000 en rafale de bindings) ne sert qu'à invalider
+            // l'arrange — seul l'état final de la trame compte, comme le
+            // Slider natif qui place sa pastille dans l'arrange. Le
+            // placement est coalescé à priorité Render ; les chemins
+            // géométriques (taille, template, piste) gardent le
+            // placement immédiat.
             PlanifierPositionThumb();
         }
     }
@@ -906,11 +900,11 @@ public class SliderCustom : Slider
         return Orientation == Orientation.Horizontal ? _track.ActualWidth : _track.ActualHeight;
     }
 
-    // Gardes géométriques (audit v54, lot G) : une taille NaN
-    // donnait une course NaN, donc une marge NaN (Thickness refuse
-    // NaN : plantage au premier ValueChanged). NaN retombe sur le
-    // défaut, négatif sur 0. La coercition borne la valeur
-    // effective sans détruire un Binding.
+    // Gardes géométriques : une taille NaN donnait une course
+    // NaN, donc une marge NaN (Thickness refuse NaN : plantage
+    // au premier ValueChanged). NaN retombe sur le défaut,
+    // négatif sur 0. La coercition borne la valeur effective
+    // sans détruire un Binding.
     private static object CoerceThumbSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
@@ -923,16 +917,16 @@ public class SliderCustom : Slider
         return BornesSecurite.TailleLayout(v, 6.0);
     }
 
-    // Coin effectif (v58) : CornerRadius (général, nullable) prime
-    // sur le réglage fin quand il est posé. Entrées :
-    // [0] CornerRadius (CornerRadius?), [1] TrackCornerRadius ou
+    // Coin effectif : CornerRadius (général, nullable) prime sur
+    // le réglage fin quand il est posé. Entrées : [0]
+    // CornerRadius (CornerRadius?), [1] TrackCornerRadius ou
     // ThumbCornerRadius (CornerRadius). Un CornerRadius ne peut
     // pas contenir de NaN (son constructeur le refuse) : rien à
-    // assainir ici.
-    // Garde géométrique des rayons (v58, W8 — même garde que
-    // ScrollViewerCustom.CoerceCornerRadius, RA5.8) : chaque coin
-    // non fini ou négatif devient 0, pour que la Border ne
-    // reçoive jamais un rayon illisible (NaN = géométrie NaN).
+    // assainir ici. Garde géométrique des rayons (v58, W8 — même
+    // garde que ScrollViewerCustom.CoerceCornerRadius, RA5.8) :
+    // chaque coin non fini ou négatif devient 0, pour que la
+    // Border ne reçoive jamais un rayon illisible (NaN =
+    // géométrie NaN).
     private static object CoerceCornerRadius(DependencyObject d, object baseValue)
     {
         if (baseValue is not CornerRadius r) return baseValue;
@@ -964,23 +958,22 @@ public class SliderCustom : Slider
 
         double range = Maximum - Minimum;
         double ratio = range <= 0 ? 0 : (Value - Minimum) / range;
-        // Ratio NaN (audit exhaustif 2026-12-05) : RangeBase
-        // refuse les bornes infinies, mais Minimum = -1e308 et
-        // Maximum = 1e308 donnent range = +Infini (débordement)
-        // et (Maximum - Minimum) / range = NaN — Math.Min(1, NaN)
-        // rend NaN et Thickness(NaN) levait ArgumentException
-        // dans OnValueChanged. Même repli que
+        // Ratio NaN : RangeBase refuse les bornes infinies, mais
+        // Minimum = -1e308 et Maximum = 1e308 donnent range =
+        // +Infini (débordement) et (Maximum - Minimum) / range = NaN
+        // — Math.Min(1, NaN) rend NaN et Thickness(NaN) levait
+        // ArgumentException dans OnValueChanged. Même repli que
         // RangeSliderCustom.RatioOf : à Maximum -> 1, sinon 0.
         if (double.IsNaN(ratio)) ratio = Value >= Maximum ? 1 : 0;
         ratio = Math.Max(0, Math.Min(1, ratio)); // clamp 0..1
-        // IsDirectionReversed (audit exhaustif 2026-12-05) : la
-        // propriété héritée du Slider de base inverse le rendu
-        // (Minimum à droite / en haut) ET le clavier (commandes
-        // de la base) — le rendu maison l'ignorait : clavier et
-        // pastille partaient en sens contraires. Le miroir RTL
-        // reste celui du layout (PERSO-06), l'inversion ici est
-        // orthogonale, comme IsInverted du natif (XOR RTL géré
-        // par le layout, pas par le ratio).
+        // IsDirectionReversed : la propriété héritée du Slider de
+        // base inverse le rendu (Minimum à droite / en haut) ET le
+        // clavier (commandes de la base) — le rendu maison
+        // l'ignorait : clavier et pastille partaient en sens
+        // contraires. Le miroir RTL reste celui du layout
+        // (PERSO-06), l'inversion ici est orthogonale, comme
+        // IsInverted du natif (XOR RTL géré par le layout, pas par
+        // le ratio).
         if (IsDirectionReversed) ratio = 1 - ratio;
 
         // La pastille voyage sur (piste - sa propre taille)
@@ -1020,7 +1013,7 @@ public class SliderCustom : Slider
         {
             // Vers le haut (VerticalChange négatif) = augmenter ;
             // IsDirectionReversed met Minimum en haut : le sens
-            // s'inverse (audit exhaustif 2026-12-05).
+            // s'inverse.
             newValue = IsDirectionReversed
                 ? Value + e.VerticalChange / travel * range
                 : Value - e.VerticalChange / travel * range;
@@ -1040,9 +1033,9 @@ public class SliderCustom : Slider
     {
         if (_track == null) return;
 
-        // FIX (2026-11-05) : le handler est sur la grille entière, donc
-        // un clic sur la pastille arrive aussi ici — on l'ignore, sinon
-        // la valeur sauterait avant même que le drag commence.
+        // FIX : le handler est sur la grille entière, donc un clic
+        // sur la pastille arrive aussi ici — on l'ignore, sinon la
+        // valeur sauterait avant même que le drag commence.
         if (_thumb != null && _thumb.IsMouseOver) return;
 
         // Le clic donne le focus au slider : les flèches ← → marchent
@@ -1074,17 +1067,17 @@ public class SliderCustom : Slider
         AppliquerClicPiste(Minimum + ratio * (Maximum - Minimum));
     }
 
-    // Clic sur la piste (décision Samuel, 2026-12-05) :
-    // IsMoveToPointEnabled honoré, comme le Slider de base
-    // (sources WPF, Slider.OnPreviewMouseLeftButtonDown +
-    // Track) — vrai : saut au point cliqué (snappé) ; faux
-    // (défaut) : un pas de LargeChange vers le point, sens
-    // selon la position relative à la valeur (les
-    // RepeatButtons DecreaseLarge / IncreaseLarge du natif
-    // déclenchent MoveToNextTick(±LargeChange)). La valeur
-    // cliquée est déjà en espace valeur (ratio corrigé RTL
-    // et IsDirectionReversed par l'appelant) : le sens du
-    // pas respecte donc les deux inversions.
+    // Clic sur la piste : IsMoveToPointEnabled honoré, comme le
+    // Slider de base (sources WPF,
+    // Slider.OnPreviewMouseLeftButtonDown + Track) — vrai : saut
+    // au point cliqué (snappé) ; faux (défaut) : un pas de
+    // LargeChange vers le point, sens selon la position relative
+    // à la valeur (les RepeatButtons DecreaseLarge /
+    // IncreaseLarge du natif déclenchent
+    // MoveToNextTick(±LargeChange)). La valeur cliquée est déjà
+    // en espace valeur (ratio corrigé RTL et IsDirectionReversed
+    // par l'appelant) : le sens du pas respecte donc les deux
+    // inversions.
     private void AppliquerClicPiste(double valeurCliquee)
     {
         if (IsMoveToPointEnabled)
@@ -1331,16 +1324,16 @@ public class SliderCustom : Slider
         HideValuePopup();
 
         // On relaye la fin du glissement comme événement du
-        // SliderCustom (nouveau v56) : la classe de base Slider
-        // n'expose pas de DragCompleted (RA4.1 — c'est le Thumb
-        // qui le lève, et notre template n'a pas de PART_Track au
-        // sens de la base : la pastille est « PART_Thumb », branchée dans
+        // SliderCustom : la classe de base Slider n'expose pas de
+        // DragCompleted (RA4.1 — c'est le Thumb qui le lève, et
+        // notre template n'a pas de PART_Track au sens de la base :
+        // la pastille est « PART_Thumb », branchée dans
         // OnApplyTemplate avec désabonnement préalable, RA6.3).
-        // Nouveaux arguments (on ne mute pas ceux du Thumb) :
-        // même déplacement total et même Canceled, mais
-        // l'événement levé est DragCompletedEvent et la source
-        // est le SliderCustom — en XAML, DragCompleted="..."
-        // marche directement sur le contrôle.
+        // Nouveaux arguments (on ne mute pas ceux du Thumb) : même
+        // déplacement total et même Canceled, mais l'événement levé
+        // est DragCompletedEvent et la source est le SliderCustom —
+        // en XAML, DragCompleted="..." marche directement sur le
+        // contrôle.
         var args = new DragCompletedEventArgs(
             e.HorizontalChange, e.VerticalChange, e.Canceled)
         {
@@ -1370,12 +1363,11 @@ public class SliderCustomAutomationPeer : SliderAutomationPeer
     /// <summary>Crée le peer pour le contrôle donné.</summary>
     public SliderCustomAutomationPeer(SliderCustom owner) : base(owner)
     {
-        // Harmonisation librairie (audit 2026-12-05) :
-        // les autres peers de plage annoncent le
-        // changement IsReadOnly quand IsEnabled bascule
-        // (le peer RangeBase de base ne le fait pas —
-        // seul IsEnabled est annoncé par UpdatePeer).
-        // Même patron que RangeSliderCustom.
+        // Harmonisation librairie : les autres peers de plage
+        // annoncent le changement IsReadOnly quand IsEnabled bascule
+        // (le peer RangeBase de base ne le fait pas — seul IsEnabled
+        // est annoncé par UpdatePeer). Même patron que
+        // RangeSliderCustom.
         owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
     }
 
@@ -1383,7 +1375,7 @@ public class SliderCustomAutomationPeer : SliderAutomationPeer
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -1406,7 +1398,7 @@ public class SliderCustomAutomationPeer : SliderAutomationPeer
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -1470,18 +1462,15 @@ public class SliderCustomAutomationPeer : SliderAutomationPeer
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
     {
-        // La marche visuelle de base crée le peer de chaque
-        // enfant visuel sans garde : un enfant d'un
-        // template consommateur dont OnCreateAutomationPeer
-        // lève faisait échouer GetChildrenCore, donc
-        // UpdateSubtree à chaque layout (balayage anomalies
-        // latentes 2026-12-05 — même garde que les autres
-        // peers à marche de base). Repli gardé enfant par
-        // enfant.
-        // Pastille Badge strictement Raw-only (UIA-12, run
-        // 97c6278) : la marche de base la promeut en enfant
-        // direct (les Grid/Border du template n'ont aucun
-        // peer) — écartée des enfants, ItemStatus la porte.
+        // La marche visuelle de base crée le peer de chaque enfant
+        // visuel sans garde : un enfant d'un template consommateur
+        // dont OnCreateAutomationPeer lève faisait échouer
+        // GetChildrenCore, donc UpdateSubtree à chaque layout. Repli
+        // gardé enfant par enfant. Pastille Badge strictement
+        // Raw-only (UIA-12, run 97c6278) : la marche de base la
+        // promeut en enfant direct (les Grid/Border du template
+        // n'ont aucun peer) — écartée des enfants, ItemStatus la
+        // porte.
         try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
         catch { return UiaHelper.CollecterPeersVisuels(Owner); }
     }

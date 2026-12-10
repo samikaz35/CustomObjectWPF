@@ -40,7 +40,7 @@ public enum RangeThumb
 
 /// <summary>
 /// Arguments de l'événement DragCompleted du RangeSliderCustom
-/// (nouveau v56) : quelle pastille vient d'être relâchée, si le
+/// quelle pastille vient d'être relâchée, si le
 /// glissement a été annulé, et le déplacement total du geste.
 /// Les valeurs finales sont dans LowerValue / UpperValue du
 /// contrôle (sender) : elles sont déjà bornées au relâchement.
@@ -116,7 +116,7 @@ public delegate void RangeDragCompletedEventHandler(object sender, RangeDragComp
 /// déplacement (RA4.3). Les pas du clavier sont réglables
 /// (SmallChange / LargeChange, nouveau v54 — mêmes noms et mêmes
 /// défauts 1 / 10 que RangeBase / SliderCustom).
-/// DragCompleted (nouveau v56) signale le relâchement d'une
+/// DragCompleted signale le relâchement d'une
 /// pastille, une seule fois à la fin du geste (e.DraggedThumb
 /// dit laquelle : RangeThumb.Lower ou RangeThumb.Upper).
 ///
@@ -139,14 +139,14 @@ public delegate void RangeDragCompletedEventHandler(object sender, RangeDragComp
 /// la piste garde 6 px comme le SliderCustom (volontaire, pour
 /// garder la même silhouette ; une propriété TrackHeight pourra
 /// s'ajouter plus tard si on la demande). ValueTooltip (bulle de
-/// valeur) : comme le SliderCustom, une bulle par pastille (v45) ou
-/// une seule bulle « 20 – 80 » avec ValueTooltipCombined (v46).
-/// ShowValuesLabel (v53) : le même « 20 – 80 », mais en label permanent sous le slider.
+/// valeur) : comme le SliderCustom, une bulle par pastille ou
+/// une seule bulle « 20 – 80 » avec ValueTooltipCombined.
+/// ShowValuesLabel : le même « 20 – 80 », mais en label permanent sous le slider.
 /// Pas de Background blanc posé (comme SliderCustom) : le fond reste
 /// transparent, la partie visible c'est la piste — un fond blanc
 /// peindrait un rectangle derrière le slider sur une fenêtre sombre.
 /// Foreground noir par défaut (SetValue, RA5.4, comme SliderCustom).
-/// Badge (v38, comme le Néon) : BadgeText / BadgePosition /
+/// Badge : BadgeText / BadgePosition /
 /// BadgeBackground / BadgeForeground — pastille factorisée via
 /// BadgeHelper (Common.cs), une seule instance rattachée à la grille
 /// racine du template. BadgeText null = pas de badge.
@@ -196,10 +196,10 @@ public delegate void RangeDragCompletedEventHandler(object sender, RangeDragComp
 [TemplatePart(Name = "PART_ValuesLabel", Type = typeof(TextBlock))]
 public class RangeSliderCustom : Control
 {
-    // v59 : le template vit en XAML (Model/RangeSliderCustom.xaml,
+    // Le template vit en XAML (Model/RangeSliderCustom.xaml,
     // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
-    // sur RangeSliderCustom pour que WPF trouve le style par défaut
-    // dans le dictionnaire générique de la librairie.
+    // sur RangeSliderCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
     static RangeSliderCustom()
     {
         DefaultStyleKeyProperty.OverrideMetadata(
@@ -275,12 +275,10 @@ public class RangeSliderCustom : Control
     {
         if (d is RangeSliderCustom control)
         {
-            // Pas d'événement Maximum ici (audit
-            // 2026-12-05) : le Maximum RangeValue du peer
-            // est UpperValue (la borne atteignable par
-            // LowerValue), pas le Maximum du contrôle —
-            // son événement part quand UpperValue bouge
-            // (LeverEvenementTexteUia). Le Maximum du
+            // Pas d'événement Maximum ici : le Maximum RangeValue du
+            // peer est UpperValue (la borne atteignable par LowerValue),
+            // pas le Maximum du contrôle — son événement part quand
+            // UpperValue bouge (LeverEvenementTexteUia). Le Maximum du
             // contrôle reste visible dans le texte Value.
             control.OnMaximumChangedInternal();
         }
@@ -338,7 +336,7 @@ public class RangeSliderCustom : Control
     }
 
     /// <summary>
-    /// Pas des flèches du clavier (nouveau v54). Défaut : 1 — la
+    /// Pas des flèches du clavier. Défaut : 1 — la
     /// valeur codée en dur avant, donc aucun changement de
     /// comportement par défaut. Mêmes nom et défaut que
     /// RangeBase.SmallChange (SliderCustom l'hérite ; ce contrôle
@@ -356,7 +354,7 @@ public class RangeSliderCustom : Control
             new PropertyMetadata(1.0, OnPasChanged, CoerceSmallChange));
 
     /// <summary>
-    /// Pas de PgHaut / PgBas au clavier (nouveau v54). Défaut : 10
+    /// Pas de PgHaut / PgBas au clavier. Défaut : 10
     /// — la valeur codée en dur avant. Mêmes nom et défaut que
     /// RangeBase.LargeChange. Négatif / 0 respectés, NaN / infini
     /// retombe sur le défaut 10 (coercition, style lot G).
@@ -580,7 +578,7 @@ public class RangeSliderCustom : Control
     /// pastille par défaut : celle qu'on glisse montre sa valeur
     /// (LowerValue pour la basse, UpperValue pour la haute) ; avec
     /// ValueTooltipCombined, une seule bulle « 20 – 80 ». Même
-    /// pattern que le SliderCustom (v45).
+    /// pattern que le SliderCustom.
     /// </summary>
     public static readonly DependencyProperty ValueTooltipProperty =
         DependencyProperty.Register(
@@ -669,7 +667,7 @@ public class RangeSliderCustom : Control
 
     /// <summary>
     /// Se déclenche quand on RELÂCHE une pastille après un
-    /// glissement (nouveau v56) : une seule fois, à la fin du
+    /// glissement : une seule fois, à la fin du
     /// geste — pas à chaque pas comme LowerValueChanged /
     /// UpperValueChanged. C'est l'événement à écouter pour
     /// sauvegarder ou filtrer une seule fois, au relâchement,
@@ -743,7 +741,7 @@ public class RangeSliderCustom : Control
     }
 
     /// <summary>
-    /// Pas des flèches du clavier (nouveau v54). Défaut : 1.
+    /// Pas des flèches du clavier. Défaut : 1.
     /// </summary>
     [Category("Données")]
     [Description("Pas des flèches du clavier (nouveau v54).")]
@@ -754,7 +752,7 @@ public class RangeSliderCustom : Control
     }
 
     /// <summary>
-    /// Pas de PgHaut / PgBas au clavier (nouveau v54). Défaut : 10.
+    /// Pas de PgHaut / PgBas au clavier. Défaut : 10.
     /// </summary>
     [Category("Données")]
     [Description("Pas de PgHaut / PgBas au clavier (nouveau v54).")]
@@ -1005,16 +1003,16 @@ public class RangeSliderCustom : Control
     private Thumb? _upperThumb;
     private Grid? _grid;
     private TextBlock? _valuesLabel;
-    private Border? _badge; // pastille badge (v38), créée une seule fois
+    private Border? _badge; // pastille badge, créée une seule fois
 
     // Épaisseur de la piste et de la plage : 6 px, posée dans
     // le template XAML (comme le TrackHeight par défaut du
     // SliderCustom ; avant la v59, constante TrackThickness
     // lue par BuildTemplate).
 
-    // Pas du clavier : propriétés SmallChange (flèches, défaut 1)
-    // et LargeChange (PgHaut / PgBas, défaut 10) depuis la v54
-    // (lot H) — avant, des constantes codées en dur 1 / 10, les
+    // Pas du clavier : propriétés SmallChange (flèches, défaut
+    // 1) et LargeChange (PgHaut / PgBas, défaut 10) depuis la
+    // v54 — avant, des constantes codées en dur 1 / 10, les
     // défauts sont donc inchangés.
 
     // La pastille que le clavier déplace : la dernière
@@ -1038,22 +1036,22 @@ public class RangeSliderCustom : Control
     {
         // Le contrôle doit pouvoir prendre le focus pour que les
         // flèches marchent après un clic (le clic focalise la
-        // pastille déplacée, voir le handler). Assignation
-        // directe : c'est un comportement, aucun Style n'est
-        // censé le définir (RA5.5). IsTabStop = false
-        // (décision 2026-12-05) : les arrêts de tabulation
-        // sont les deux pastilles, pas le contrôle — sinon Tab
-        // s'arrêterait d'abord sur un contrôle sans visuel de
-        // focus propre. Focus() programmatique reste possible.
+        // pastille déplacée, voir le handler). Assignation directe :
+        // c'est un comportement, aucun Style n'est censé le définir
+        // (RA5.5). IsTabStop = false : les arrêts de tabulation sont
+        // les deux pastilles, pas le contrôle — sinon Tab
+        // s'arrêterait d'abord sur un contrôle sans visuel de focus
+        // propre. Focus() programmatique reste possible.
         Focusable = true;
         IsTabStop = false;
-        // V13 (v53) : Foreground suit le thème (blanc en sombre, noir en
-        // clair) via la clé ThemeForeground — le label des valeurs en
-        // hérite, sinon il resterait noir sur fond sombre (même cause
-        // que V1 du CheckBoxCustom). Même mécanisme et même compromis
-        // RA5.4 que le CheckBoxCustom (v53) : un attribut Foreground en
-        // XAML reprend le dessus, un Setter de Style non ; sans
-        // ThemeManager, le Setter du style implicite (noir) reprend.
+        // V13 : Foreground suit le thème (blanc en sombre, noir en
+        // clair) via la clé ThemeForeground — le label des valeurs
+        // en hérite, sinon il resterait noir sur fond sombre (même
+        // cause que V1 du CheckBoxCustom). Même mécanisme et même
+        // compromis RA5.4 que le CheckBoxCustom : un attribut
+        // Foreground en XAML reprend le dessus, un Setter de Style
+        // non ; sans ThemeManager, le Setter du style implicite
+        // (noir) reprend.
         SetResourceReference(ForegroundProperty, ThemeManager.ForegroundKey);
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
@@ -1062,7 +1060,7 @@ public class RangeSliderCustom : Control
 
     #region Valeurs : bornage + événements
 
-    // Bornage par coercition (v54, lot G) : les valeurs EFFECTIVES
+    // Bornage par coercition : les valeurs EFFECTIVES
     // sont bornées, les Bindings TwoWay de l'app survivent. Avant,
     // les callbacks reposaient la valeur corrigée via SetValue, ce
     // qui détruisait le Binding dès le premier dépassement (même
@@ -1236,11 +1234,11 @@ public class RangeSliderCustom : Control
         return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
     }
 
-    // Pas du clavier (nouveau v54, lot H) : NaN / infini -> défaut
-    // (un pas NaN donnerait une cible NaN, que la coercition des
-    // valeurs transformerait en saut à la borne). Négatif et 0
-    // sont respectés tels quels (sens inversé / immobile, comme
-    // les pas du TimePicker corrigés au lot G) : le pas est la
+    // Pas du clavier : NaN / infini -> défaut (un pas NaN
+    // donnerait une cible NaN, que la coercition des valeurs
+    // transformerait en saut à la borne). Négatif et 0 sont
+    // respectés tels quels (sens inversé / immobile, comme les
+    // pas du TimePicker corrigés au lot G) : le pas est la
     // propriété de l'app, la librairie ne le « corrige » pas.
     private static object CoerceSmallChange(DependencyObject d, object baseValue)
     {
@@ -1259,12 +1257,11 @@ public class RangeSliderCustom : Control
     private void OnLowerValueChangedInternal(double oldValue, double newValue)
     {
         // La valeur reçue est déjà bornée par CoerceLowerValue.
-        // VAL-28 (round 5) : la haute se re-borne depuis sa
-        // valeur de base — une base haute écrasée par l'ancienne
-        // basse (ou l'inverse) doit revivre quand l'autre
-        // pastille bouge, sinon poser Lower=20 puis Upper=80
-        // depuis 0/0 laissait Lower à 0 (bornée par l'ancien
-        // Upper=0, jamais re-coercée).
+        // VAL-28 : la haute se re-borne depuis sa valeur de base —
+        // une base haute écrasée par l'ancienne basse (ou l'inverse)
+        // doit revivre quand l'autre pastille bouge, sinon poser
+        // Lower=20 puis Upper=80 depuis 0/0 laissait Lower à 0
+        // (bornée par l'ancien Upper=0, jamais re-coercée).
         if (!_recoercitionCroisee)
         {
             _recoercitionCroisee = true;
@@ -1283,8 +1280,8 @@ public class RangeSliderCustom : Control
 
     private void OnUpperValueChangedInternal(double oldValue, double newValue)
     {
-        // VAL-28 (round 5) : symétrique — la basse se re-borne
-        // depuis sa base quand la haute bouge.
+        // VAL-28 : symétrique — la basse se re-borne depuis sa base
+        // quand la haute bouge.
         if (!_recoercitionCroisee)
         {
             _recoercitionCroisee = true;
@@ -1395,12 +1392,11 @@ public class RangeSliderCustom : Control
         FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
 
-        // Le layout dépend de l'orientation : le trigger du
-        // template XAML échange les alignements et les liaisons
-        // (v59 ; avant, le template était reconstruit en code).
-        // Les pastilles se replacent tout de suite ; le
-        // SizeChanged de la piste les recale après le layout si
-        // la taille de la piste a changé dans l'échange.
+        // Le layout dépend de l'orientation : le trigger du template
+        // XAML échange les alignements et les liaisons. Les
+        // pastilles se replacent tout de suite ; le SizeChanged de
+        // la piste les recale après le layout si la taille de la
+        // piste a changé dans l'échange.
         if (e.Property == OrientationProperty)
         {
             PositionThumbs();
@@ -1420,11 +1416,10 @@ public class RangeSliderCustom : Control
         }
     }
 
-    // Noms UIA localisés des pastilles (balayage anomalies
-    // latentes 2026-12-05) : pose initiale et
-    // rafraîchissement au changement de Language, sans
-    // écraser un nom du consommateur (variantes connues,
-    // voir UiaHelper.PoserNomLocaliseUia).
+    // Noms UIA localisés des pastilles : pose initiale et
+    // rafraîchissement au changement de Language, sans écraser
+    // un nom du consommateur (variantes connues, voir
+    // UiaHelper.PoserNomLocaliseUia).
     private void NommerPoucesUIA()
     {
         UiaHelper.PoserNomLocaliseUia(_lowerThumb, "RangeSlider_LowerThumb", "Lower bound",
@@ -1445,15 +1440,14 @@ public class RangeSliderCustom : Control
     // RangeValue ne porte qu'une valeur : c'est la borne basse
     // (LowerValue) ; la borne haute voyage dans le texte Value
     // (« bas - haut »). Gardé par ListenerExists : sans client
-    // UIA, aucun coût et aucun peer créé. Les événements UIA
-    // se lèvent même sous SilentUpdate (ils décrivent l'état,
-    // pas l'interaction).
-    // Suspension des événements de valeur pendant une
-    // pose de plage en paire par UIA (audit 2026-12-05) :
-    // poser la haute puis la basse levait deux
-    // événements Value (texte intermédiaire annoncé par
-    // les lecteurs d'écran) pour un seul SetValue. Le
-    // peer suspend, pose, puis annonce une fois.
+    // UIA, aucun coût et aucun peer créé. Les événements UIA se
+    // lèvent même sous SilentUpdate (ils décrivent l'état, pas
+    // l'interaction). Suspension des événements de valeur
+    // pendant une pose de plage en paire par UIA : poser la
+    // haute puis la basse levait deux événements Value (texte
+    // intermédiaire annoncé par les lecteurs d'écran) pour un
+    // seul SetValue. Le peer suspend, pose, puis annonce une
+    // fois.
     internal bool SuspensionEvenementsValeurUia { get; set; }
 
     private void LeverEvenementsBasseUia(double oldValue, double newValue)
@@ -1477,8 +1471,8 @@ public class RangeSliderCustom : Control
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
         {
-            // Le Maximum RangeValue est UpperValue (audit
-            // 2026-12-05) : sa borne bouge avec la haute.
+            // Le Maximum RangeValue est UpperValue : sa borne bouge avec
+            // la haute.
             peer.RaisePropertyChangedEvent(
                 RangeValuePatternIdentifiers.MaximumProperty, oldUpperValue, newUpperValue);
             peer.RaisePropertyChangedEvent(
@@ -1489,9 +1483,9 @@ public class RangeSliderCustom : Control
         }
     }
 
-    // Annonce groupée d'une pose de plage en paire
-    // (audit 2026-12-05) : un seul événement par
-    // propriété, anciennes valeurs d'avant la paire.
+    // Annonce groupée d'une pose de plage en paire : un seul
+    // événement par propriété, anciennes valeurs d'avant la
+    // paire.
     internal void LeverEvenementsPlageUia(double ancienneBasse, double ancienneHaute)
     {
         if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
@@ -1555,8 +1549,8 @@ public class RangeSliderCustom : Control
         if (_grid != null) _grid.MouseLeftButtonDown -= Track_MouseDown;
         if (_track != null) _track.SizeChanged -= Track_SizeChanged;
 
-        // Parties du template XAML (v59, lot 5B) : contrat
-        // PART_ déclaré par les [TemplatePart] de la classe.
+        // Parties du template XAML : contrat PART_ déclaré par les
+        // [TemplatePart] de la classe.
         _track = GetTemplateChild("PART_TrackBorder") as Border;
         _fill = GetTemplateChild("PART_FillBorder") as Border;
         _lowerThumb = GetTemplateChild("PART_LowerThumb") as Thumb;
@@ -1575,12 +1569,11 @@ public class RangeSliderCustom : Control
             _lowerThumb.DragStarted += Thumb_DragStarted;
             _lowerThumb.DragCompleted += Thumb_DragCompleted;
             _lowerThumb.GotKeyboardFocus += Thumb_GotKeyboardFocus;
-            // Accessibilité clavier (décision 2026-12-05) :
-            // les pastilles sont les arrêts de tabulation,
-            // même avec un template consommateur qui les
-            // déclarerait non focusables (comportement, pas
-            // un réglage de style — même raison que
-            // Focusable = true au constructeur).
+            // Accessibilité clavier : les pastilles sont les arrêts de
+            // tabulation, même avec un template consommateur qui les
+            // déclarerait non focusables (comportement, pas un réglage
+            // de style — même raison que Focusable = true au
+            // constructeur).
             _lowerThumb.Focusable = true;
             _lowerThumb.IsTabStop = true;
         }
@@ -1593,12 +1586,9 @@ public class RangeSliderCustom : Control
             _upperThumb.Focusable = true;
             _upperThumb.IsTabStop = true;
         }
-        // Noms UIA des pastilles (balayage anomalies
-        // latentes 2026-12-05, famille « noms UIA vides ») :
-        // « Borne basse/haute » en dur, en français, jamais
-        // rafraîchis — noms localisés par la table de
-        // chaînes, posés après GetTemplateChild (piège
-        // UIA-10).
+        // Noms UIA des pastilles : « Borne basse/haute » en dur, en
+        // français, jamais rafraîchis — noms localisés par la table
+        // de chaînes, posés après GetTemplateChild (piège UIA-10).
         NommerPoucesUIA();
         // Le clic est écouté sur la grille entière, pas juste sur
         // la piste de 6 px (RA7.1, même fix que le SliderCustom).
@@ -1719,15 +1709,14 @@ public class RangeSliderCustom : Control
         double posUpper = ratioUpper * travel;
         double halfThumb = ThumbSize / 2.0;
 
-        // La dimension transversale de la plage est libérée
-        // dans chaque orientation (v59, lot 5B) : l'orientation
-        // est un trigger du template XAML, et une valeur locale
-        // (Width/Height posées ici) gagne sur le setter du
-        // trigger — sans ce ClearValue, la dimension de
-        // l'orientation précédente survivrait à la bascule
-        // (l'ancien template reconstruit repartait d'éléments
-        // neufs, sans valeur locale). ClearValue rend la main
-        // au template (6 px par défaut, ou la valeur d'un
+        // La dimension transversale de la plage est libérée dans
+        // chaque orientation : l'orientation est un trigger du
+        // template XAML, et une valeur locale (Width/Height posées
+        // ici) gagne sur le setter du trigger — sans ce ClearValue,
+        // la dimension de l'orientation précédente survivrait à la
+        // bascule (l'ancien template reconstruit repartait
+        // d'éléments neufs, sans valeur locale). ClearValue rend la
+        // main au template (6 px par défaut, ou la valeur d'un
         // template consommateur) au lieu d'imposer 6 en code.
         if (Orientation == Orientation.Horizontal)
         {
@@ -1764,9 +1753,7 @@ public class RangeSliderCustom : Control
     }
 
     // Focus clavier sur une pastille (Tab, clic, code) : elle
-    // devient la pastille active — les flèches la déplacent
-    // (décision 2026-12-05 ; avant, la borne haute était
-    // inaccessible au clavier seul, audit 2.36).
+    // devient la pastille active — les flèches la déplacent.
     private void Thumb_GotKeyboardFocus(object sender, KeyboardFocusChangedEventArgs e)
     {
         _activeIsUpper = sender == _upperThumb;
@@ -1791,20 +1778,19 @@ public class RangeSliderCustom : Control
         double range = Maximum - Minimum;
         bool isUpper = sender == _upperThumb;
 
-        // RTL horizontal : tirer vers la droite diminue
-        // (minimum à droite, rendu miroir par le layout) —
-        // même inversion que le SliderCustom (PERSO-06) ;
-        // sans elle, le drag partait en sens contraire du
-        // clavier déjà inversé (audit 2.37).
+        // RTL horizontal : tirer vers la droite diminue (minimum à
+        // droite, rendu miroir par le layout) — même inversion que
+        // le SliderCustom (PERSO-06) ; sans elle, le drag partait en
+        // sens contraire du clavier déjà inversé.
         double changement = Orientation == Orientation.Horizontal
             ? (FlowDirection == FlowDirection.RightToLeft ? -e.HorizontalChange : e.HorizontalChange)
             : e.VerticalChange;
         double? delta = DeltaGlissement(
             changement,
             travel, range, Orientation == Orientation.Vertical);
-        // Delta NaN ignoré (v59, lot 5B) : plage infinie et
-        // changement nul sur l'axe du slider (0 × ∞ = NaN)
-        // envoyaient la pastille à la borne par coercition.
+        // Delta NaN ignoré : plage infinie et changement nul sur
+        // l'axe du slider (0 × ∞ = NaN) envoyaient la pastille à la
+        // borne par coercition.
         if (delta.HasValue)
         {
             // SetCurrentValue : le drag met à jour la source du
@@ -1816,7 +1802,7 @@ public class RangeSliderCustom : Control
         PositionValuePopup();
     }
 
-    // Delta de valeur d'un glissement (v59, lot 5B) :
+    // Delta de valeur d'un glissement :
     // changement / course × plage, signe inversé en vertical
     // (vers le haut = augmenter). Null quand le delta vaut
     // NaN (plage infinie × changement nul) : l'appelant ignore
@@ -1895,18 +1881,17 @@ public class RangeSliderCustom : Control
             return;
         }
 
-        // Pas réglables (nouveau v54) : flèches = SmallChange,
-        // PgHaut / PgBas = LargeChange (défauts 1 / 10 = avant).
+        // Pas réglables : flèches = SmallChange, PgHaut / PgBas =
+        // LargeChange (défauts 1 / 10 = avant).
         double step = SmallChange;
         double? target = null;
 
-        // RTL (audit exhaustif 2026-12-05) : en horizontal
-        // droite-à-gauche, Left augmente et Right diminue
-        // (parité Slider natif : SliderGesture inverse
-        // Left/Right en RTL, sources WPF). Rendu, clic et
-        // drag suivent la même convention depuis le
-        // 2026-12-05 (miroir du layout + ratio et sens de
-        // drag inversés, comme le SliderCustom).
+        // RTL : en horizontal droite-à-gauche, Left augmente et
+        // Right diminue (parité Slider natif : SliderGesture inverse
+        // Left/Right en RTL, sources WPF). Rendu, clic et drag
+        // suivent la même convention depuis le 2026-12-05 (miroir du
+        // layout + ratio et sens de drag inversés, comme le
+        // SliderCustom).
         Key touche = e.Key;
         if (Orientation == Orientation.Horizontal
             && FlowDirection == FlowDirection.RightToLeft)
@@ -2118,14 +2103,14 @@ public class RangeSliderCustom : Control
         HideValuePopup();
 
         // On relaye la fin du glissement comme événement du
-        // RangeSliderCustom (nouveau v56), en disant quelle
-        // pastille vient d'être relâchée : les deux pastilles
-        // partagent ce handler (branchées dans OnApplyTemplate
-        // avec désabonnement préalable, RA6.3), sender dit
-        // laquelle — même test que Thumb_DragStarted /
-        // Thumb_DragDelta. La source de l'événement levé est
-        // le contrôle : en XAML, DragCompleted="..." marche
-        // directement sur le RangeSliderCustom.
+        // RangeSliderCustom, en disant quelle pastille vient d'être
+        // relâchée : les deux pastilles partagent ce handler
+        // (branchées dans OnApplyTemplate avec désabonnement
+        // préalable, RA6.3), sender dit laquelle — même test que
+        // Thumb_DragStarted / Thumb_DragDelta. La source de
+        // l'événement levé est le contrôle : en XAML,
+        // DragCompleted="..." marche directement sur le
+        // RangeSliderCustom.
         RaiseEvent(new RangeDragCompletedEventArgs(
             DragCompletedEvent,
             sender == _upperThumb ? RangeThumb.Upper : RangeThumb.Lower,
@@ -2192,7 +2177,7 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
     // AccessKeyManager.GetAccessKeyCharacter, qui lève
     // l'événement AccessKeyPressed sur l'élément : le
     // handler du consommateur s'exécute pendant la lecture
-    // UIA (audit UIA, équipe B) — un handler qui lève
+    // UIA — un handler qui lève
     // cassait la lecture de la propriété AccessKey. Repli :
     // la valeur AutomationProperties.AccessKey posée.
     // (Balayage anomalies latentes 2026-12-05 : garde
@@ -2215,7 +2200,7 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
     protected override AutomationPeer GetLabeledByCore()
         => UiaHelper.EtiquetteGardee(Owner)!;
 
-    // Badge en ItemStatus (décision 19, Samuel 2026-12-06) :
+    // Badge en ItemStatus :
     // la pastille reste Raw-only, son texte est annoncé
     // avec le contrôle — sémantique partagée
     // UiaHelper.StatutBadge (texte affiché, point =
@@ -2269,9 +2254,8 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <inheritdoc/>
     protected override string GetNameCore()
     {
-        // Chaîne de nom de la base (audit 2026-12-05) :
-        // Name, puis étiquette LabeledBy gardée, puis
-        // repli texte de plage documenté.
+        // Chaîne de nom de la base : Name, puis étiquette LabeledBy
+        // gardée, puis repli texte de plage documenté.
         string name = AutomationProperties.GetName(_owner);
         if (!string.IsNullOrEmpty(name)) return name;
         string etiquette = NomEtiquette();
@@ -2299,14 +2283,13 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     /// <inheritdoc/>
     protected override List<AutomationPeer> GetChildrenCore()
-        // Feuille UIA (audit 2026-12-05) : les Thumb
-        // internes n'apportent rien aux clients — la plage
-        // voyage par RangeValue + Value sur ce peer. Ils
-        // sont focusables au clavier depuis le 2026-12-05
-        // (arrêts de tabulation) ; le focus UIA qui y
-        // atterrit lit leur AutomationProperties.Name
-        // (« Borne basse » / « Borne haute », posés dans
-        // OnApplyTemplate si l'app n'en pose pas).
+        // Feuille UIA : les Thumb internes n'apportent rien aux
+        // clients — la plage voyage par RangeValue + Value sur ce
+        // peer. Ils sont focusables au clavier depuis le 2026-12-05
+        // (arrêts de tabulation) ; le focus UIA qui y atterrit lit
+        // leur AutomationProperties.Name (« Borne basse » / « Borne
+        // haute », posés dans OnApplyTemplate si l'app n'en pose
+        // pas).
         => new List<AutomationPeer>();
 
     /// <inheritdoc/>
@@ -2350,12 +2333,11 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
     /// <summary>Règle la borne basse par UIA, dans [Minimum, UpperValue].</summary>
     public void SetValue(double value)
     {
-        // Contrat RangeBase (audit 2026-12-05) :
-        // désactivé = ElementNotEnabledException, hors
-        // [Minimum, Maximum] = ArgumentOutOfRangeException
-        // (ici Maximum = UpperValue), non fini =
-        // ArgumentException. Avant : coercition silencieuse
-        // vers UpperValue, le client relisait une autre
+        // Contrat RangeBase : désactivé =
+        // ElementNotEnabledException, hors [Minimum, Maximum] =
+        // ArgumentOutOfRangeException (ici Maximum = UpperValue),
+        // non fini = ArgumentException. Avant : coercition
+        // silencieuse vers UpperValue, le client relisait une autre
         // valeur sans erreur.
         if (!_owner.IsEnabled) throw new ElementNotEnabledException();
         if (!double.IsFinite(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
@@ -2378,9 +2360,8 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
             throw new ArgumentException("Invalid range value.", nameof(value));
         if (paire)
         {
-            // Paire inversée refusée (audit 2026-12-05) :
-            // avant, la coercition la réduisait en silence
-            // à un point (50,50) sans erreur.
+            // Paire inversée refusée : avant, la coercition la réduisait
+            // en silence à un point (50,50) sans erreur.
             if (bas > haut) throw new ArgumentException("Invalid range value.", nameof(value));
             // Haute d'abord : la coercition borne ensuite la
             // basse contre la nouvelle haute. Événements
@@ -2413,12 +2394,11 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
         haut = 0;
         paire = false;
         if (string.IsNullOrWhiteSpace(texte)) return false;
-        // Borne de longueur (audit exhaustif 2026-12-05) : la
-        // boucle ci-dessous essaie chaque '-' avec deux
-        // TryParse sur des sous-chaînes croissantes — un texte
-        // UIA hostile d'un million de '-' coûtait O(n²). Une
-        // plage « bas - haut » légitime tient en quelques
-        // dizaines de caractères.
+        // Borne de longueur : la boucle ci-dessous essaie chaque '-'
+        // avec deux TryParse sur des sous-chaînes croissantes — un
+        // texte UIA hostile d'un million de '-' coûtait O(n²). Une
+        // plage « bas - haut » légitime tient en quelques dizaines
+        // de caractères.
         if (texte.Length > 128) return false;
         string valeur = texte.Trim();
         for (int i = 1; i < valeur.Length; i++)

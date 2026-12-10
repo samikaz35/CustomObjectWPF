@@ -2,7 +2,7 @@
                     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
                     xmlns:local="clr-namespace:CustomObjectWPF.Model">
 
-    <!-- TimePickerCustom — template par défaut (v59, lot 5A).
+    <!-- TimePickerCustom — template par défaut.
          Remplace l'ancien template construit en code
          (FrameworkElementFactory), qui était RECONSTRUIT à
          chaque changement de TimeFormat pour faire apparaître
@@ -139,7 +139,7 @@
                             <!-- Champ de frappe : texte posé en code (SyncText),
                                  pas lié. Fond transparent, sans bordure :
                                  c'est PART_GlowBorder qui fait le cadre.
-                                 Plafond de frappe 64 (Lot 2A) : borne la
+                                 Plafond de frappe 64 : borne la
                                  frappe et le collage, pas les poses de
                                  SyncText. -->
                             <TextBox x:Name="PART_TimeTextBox" Grid.Column="0"
@@ -404,8 +404,9 @@
                                 </Setter.Value>
                             </Setter>
                         </Trigger>
-                        <!-- Survol du champ (v53, P21) : fond HoverBackground,
-                             ou Background si non défini. -->
+                        <!-- Survol du champ : fond HoverBackground, ou Background si non
+
+                             défini. -->
                         <Trigger Property="IsMouseOver" Value="True">
                             <Setter TargetName="PART_GlowBorder" Property="Background">
                                 <Setter.Value>
@@ -445,13 +446,13 @@
                         <Trigger Property="IsEnabled" Value="False">
                             <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
                         </Trigger>
-                        <!-- Sections du sélecteur (lot 5A) : visibles selon
+                        <!-- Sections du sélecteur : visibles selon
                              TimeFormat. RelativeSource Self (pas TemplatedParent) :
                              le binding d'un DataTrigger de template est attaché au
                              conteneur (le contrôle), TemplatedParent viserait un
                              niveau trop haut et le trigger ne tirerait jamais
                              (correctif 2026-12-04, TPL-12). -->
-                        <!-- (ancien commentaire) Sections du sélecteur (lot 5A) : visibles selon
+                        <!-- (ancien commentaire) Sections du sélecteur : visibles selon
                              TimeFormat, sans reconstruction du template.
                              Détection Contains ordinale, comme l'ancien
                              code ("ss" / "fff" ; "ff" seul non détecté). -->
