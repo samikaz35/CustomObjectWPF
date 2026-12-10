@@ -2669,11 +2669,38 @@ internal static class SelectionSelectorGarde
         return indice;
     }
 
+    // Champs du stockage natif résolus une fois par type
+    // (Lent 146, P3) : InstallerStockageSur tourne à
+    // chaque changement de collection gardé.
+    private static Type? _typeStockageSurCache;
+    private static FieldInfo? _champSetCache;
+    private static FieldInfo? _champListeCache;
+    private static FieldInfo? _champUsesItemHashCodesCache;
+    private static System.Reflection.MethodInfo? _methodeAddDicoSurCache;
+
     private static void InstallerStockageSur(object? stockage, bool indiceNonResolu, bool forcer)
     {
         if (stockage == null || TypeItemInfo == null || _typeDictionnaireSur == null) return;
-        FieldInfo? champSet = stockage.GetType().GetField(
-            "_set", BindingFlags.NonPublic | BindingFlags.Instance);
+        Type typeStockageSur = stockage.GetType();
+        if (!ReferenceEquals(typeStockageSur, _typeStockageSurCache))
+        {
+            _champSetCache = typeStockageSur.GetField(
+                "_set", BindingFlags.NonPublic | BindingFlags.Instance);
+            _champListeCache = typeStockageSur.GetField(
+                "_list", BindingFlags.NonPublic | BindingFlags.Instance);
+            _champUsesItemHashCodesCache = null;
+            foreach (FieldInfo f in typeStockageSur.GetFields(
+                BindingFlags.NonPublic | BindingFlags.Instance))
+            {
+                if (f.FieldType == typeof(bool)
+                    && f.Name.IndexOf("usesItemHashCodes", StringComparison.OrdinalIgnoreCase) >= 0)
+                    _champUsesItemHashCodesCache = f;
+            }
+            _methodeAddDicoSurCache = _typeDictionnaireSur.GetMethod("Add",
+                new[] { TypeItemInfo, TypeItemInfo });
+            _typeStockageSurCache = typeStockageSur;
+        }
+        FieldInfo? champSet = _champSetCache;
         if (champSet == null) return;
         FieldInfo? champEgalite = ChampEgaliteStockage(stockage);
         object? comparateurActuel = null;
@@ -2690,12 +2717,10 @@ internal static class SelectionSelectorGarde
             if (ReferenceEquals(compDico, comparateur)
                 && ReferenceEquals(comparateurActuel, comparateur)) return;
         }
-        FieldInfo? champListe = stockage.GetType().GetField(
-            "_list", BindingFlags.NonPublic | BindingFlags.Instance);
+        FieldInfo? champListe = _champListeCache;
         if (champListe?.GetValue(stockage) is not IList liste) return;
         object dico = Activator.CreateInstance(_typeDictionnaireSur, comparateur)!;
-        MethodInfo? add = _typeDictionnaireSur.GetMethod("Add",
-            new[] { TypeItemInfo, TypeItemInfo });
+        MethodInfo? add = _methodeAddDicoSurCache;
         if (add == null) return;
         for (int i = 0; i < liste.Count; i++)
         {
@@ -2712,13 +2737,7 @@ internal static class SelectionSelectorGarde
         // (R-09, journal 35).
         try { champEgalite?.SetValue(stockage, comparateur); }
         catch { /* Dictionary sûr posé : copies couvertes par l'installateur de PreparerItemsChanged. */ }
-        foreach (FieldInfo f in stockage.GetType().GetFields(
-            BindingFlags.NonPublic | BindingFlags.Instance))
-        {
-            if (f.FieldType == typeof(bool)
-                && f.Name.IndexOf("usesItemHashCodes", StringComparison.OrdinalIgnoreCase) >= 0)
-                f.SetValue(stockage, true);
-        }
+        _champUsesItemHashCodesCache?.SetValue(stockage, true);
     }
 
     /// <summary>Installe le comparateur sûr sur les stockages natifs du Selector (principal + fenêtre SelectionChange). Repli : UsesItemHashCodes=false si l'émission est indisponible.</summary>

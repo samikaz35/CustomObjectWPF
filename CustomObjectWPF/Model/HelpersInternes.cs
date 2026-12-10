@@ -2813,8 +2813,7 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
         foreach (KeyValuePair<object, ItemAutomationPeer> entree in _table)
             cles.Add(entree.Key);
         _table.Clear();
-        foreach (object item in cles)
-            UiaHelper.RetirerItemStockagesNatifs(_peerControle, item);
+        UiaHelper.RetirerItemsStockagesNatifs(_peerControle, cles);
         try { ProprieteEnfantsValidesCache?.SetValue(_peerControle, false); }
         catch { /* Au mieux : la relecture client reconstruit. */ }
     }
@@ -2904,8 +2903,7 @@ internal sealed class CachePeersParReference : System.Collections.ICollection,
             // Coût O(n) par tick coalescé, seulement quand
             // des peers existaient (session UIA active).
             try { _peerControle.ResetChildrenCache(); } catch { /* Au mieux. */ }
-            foreach (object item in aRetirer)
-                UiaHelper.RetirerItemStockagesNatifs(_peerControle, item);
+            UiaHelper.RetirerItemsStockagesNatifs(_peerControle, aRetirer);
         }
         catch { /* Purge au mieux : l'épheméron borne la rétention. */ }
         finally { _purgeEnCours = false; }
@@ -4214,16 +4212,60 @@ internal static class UiaHelper
 
     private static readonly ComparateurIdentiteFaible ComparateurIdentite = new();
 
+    // Cache des FieldInfo résolus (Lent 146, P3) : les
+    // chemins stockages UIA appelaient GetField à chaque
+    // accès (~600 lookups/lot cache-churn). Même résolution
+    // (DeclaredOnly en remontant la hiérarchie), résultat
+    // mémoïsé par (type, nom) — les types du cadre ne
+    // changent pas pendant le processus.
+    private static readonly System.Collections.Generic.Dictionary<(Type, string), System.Reflection.FieldInfo?> CacheChampsPrives = new();
+    private static readonly object VerrouCacheChampsPrives = new();
+
     private static System.Reflection.FieldInfo? ChampPrive(Type type, string nom)
     {
-        for (Type? t = type; t != null; t = t.BaseType)
+        lock (VerrouCacheChampsPrives)
         {
-            System.Reflection.FieldInfo? champ = t.GetField(nom,
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
-                | System.Reflection.BindingFlags.DeclaredOnly);
-            if (champ != null) return champ;
+            if (CacheChampsPrives.TryGetValue((type, nom), out System.Reflection.FieldInfo? enCache))
+                return enCache;
+            System.Reflection.FieldInfo? trouve = null;
+            for (Type? t = type; t != null; t = t.BaseType)
+            {
+                trouve = t.GetField(nom,
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.DeclaredOnly);
+                if (trouve != null) break;
+            }
+            CacheChampsPrives[(type, nom)] = trouve;
+            return trouve;
         }
-        return null;
+    }
+
+    // Champ IEqualityComparer de la Hashtable (nom variable
+    // selon le runtime) : résolu une fois par type de table
+    // (Lent 146, P3) au lieu d'un balayage GetFields par appel.
+    private static System.Reflection.FieldInfo? ChampComparateurTable(Type typeTable)
+    {
+        lock (VerrouCacheChampsPrives)
+        {
+            if (CacheChampsPrives.TryGetValue((typeTable, "\0comparateur"), out System.Reflection.FieldInfo? enCache))
+                return enCache;
+            System.Reflection.FieldInfo? trouve = null;
+            for (Type? t = typeTable; t != null && trouve == null; t = t.BaseType)
+            {
+                foreach (System.Reflection.FieldInfo champ in t.GetFields(
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
+                    | System.Reflection.BindingFlags.DeclaredOnly))
+                {
+                    if (champ.FieldType == typeof(System.Collections.IEqualityComparer))
+                    {
+                        trouve = champ;
+                        break;
+                    }
+                }
+            }
+            CacheChampsPrives[(typeTable, "\0comparateur")] = trouve;
+            return trouve;
+        }
     }
 
     private static System.Collections.Hashtable? TableStockage(object stockage)
@@ -4237,38 +4279,11 @@ internal static class UiaHelper
     }
 
     private static System.Collections.IEqualityComparer? ComparateurTable(System.Collections.Hashtable table)
-    {
-        // Comparateur de Hashtable : champ IEqualityComparer
-        // (nom variable selon le runtime — trouvé par type).
-        for (Type? t = table.GetType(); t != null; t = t.BaseType)
-        {
-            foreach (System.Reflection.FieldInfo champ in t.GetFields(
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
-                | System.Reflection.BindingFlags.DeclaredOnly))
-            {
-                if (champ.FieldType == typeof(System.Collections.IEqualityComparer))
-                    return champ.GetValue(table) as System.Collections.IEqualityComparer;
-            }
-        }
-        return null;
-    }
+        => ChampComparateurTable(table.GetType())?.GetValue(table)
+            as System.Collections.IEqualityComparer;
 
     private static void PoserComparateurIdentite(System.Collections.Hashtable table)
-    {
-        for (Type? t = table.GetType(); t != null; t = t.BaseType)
-        {
-            foreach (System.Reflection.FieldInfo champ in t.GetFields(
-                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance
-                | System.Reflection.BindingFlags.DeclaredOnly))
-            {
-                if (champ.FieldType == typeof(System.Collections.IEqualityComparer))
-                {
-                    champ.SetValue(table, ComparateurIdentite);
-                    return;
-                }
-            }
-        }
-    }
+        => ChampComparateurTable(table.GetType())?.SetValue(table, ComparateurIdentite);
 
     // Compteurs diag journal-seul (piège Lent 146, 2026-12-09) :
     // incréments seulement, aucun comportement changé. Lus par
@@ -4282,30 +4297,55 @@ internal static class UiaHelper
     internal static long DiagNeutralisations;
     internal static long DiagSondesEqualsHostile;
 
+    // Propriété Target du wrapper résolue une fois par type
+    // (Lent 146, P1) : GetProperty par entrée balayée
+    // dominait les balayages de stockages.
+    private static Type? _typeWrapperDeballe;
+    private static System.Reflection.PropertyInfo? _propCibleWrapper;
+
     private static object? DeballerCle(object? cle)
     {
         if (cle == null) return null;
-        if (cle.GetType().Name != "EqualityWeakReference") return cle;
+        Type typeCle = cle.GetType();
+        if (typeCle.Name != "EqualityWeakReference") return cle;
         try
         {
-            return cle.GetType().GetProperty("Target",
-                System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance)
-                ?.GetValue(cle);
+            if (!ReferenceEquals(typeCle, _typeWrapperDeballe))
+            {
+                _propCibleWrapper = typeCle.GetProperty("Target",
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.Instance);
+                _typeWrapperDeballe = typeCle;
+            }
+            return _propCibleWrapper?.GetValue(cle);
         }
         catch { return null; }
     }
+
+    // Type wrapper + champs résolus une fois par type de
+    // table (Lent 146, P1).
+    private static Type? _typeTableWrapper;
+    private static Type? _typeWrapperIdentite;
+    private static System.Reflection.FieldInfo? _champHashWrapper;
+    private static System.Reflection.FieldInfo? _champWeakRefWrapper;
 
     private static object? CreerWrapperIdentite(System.Collections.Hashtable table, object item)
     {
         // Wrapper EqualityWeakReference construit sans son
         // constructeur (qui hache l'item) : hash d'identité
         // + WeakReference posés par réflexion.
-        Type? typeWrapper = table.GetType().GetNestedType("EqualityWeakReference",
-            System.Reflection.BindingFlags.NonPublic);
-        if (typeWrapper == null) return null;
-        object wrapper = RuntimeHelpers.GetUninitializedObject(typeWrapper);
-        ChampPrive(typeWrapper, "_hashCode")?.SetValue(wrapper, RuntimeHelpers.GetHashCode(item));
-        ChampPrive(typeWrapper, "_weakRef")?.SetValue(wrapper, new WeakReference(item));
+        Type typeTable = table.GetType();
+        if (!ReferenceEquals(typeTable, _typeTableWrapper))
+        {
+            _typeWrapperIdentite = typeTable.GetNestedType("EqualityWeakReference",
+                System.Reflection.BindingFlags.NonPublic);
+            _champHashWrapper = _typeWrapperIdentite == null ? null : ChampPrive(_typeWrapperIdentite, "_hashCode");
+            _champWeakRefWrapper = _typeWrapperIdentite == null ? null : ChampPrive(_typeWrapperIdentite, "_weakRef");
+            _typeTableWrapper = typeTable;
+        }
+        if (_typeWrapperIdentite == null) return null;
+        object wrapper = RuntimeHelpers.GetUninitializedObject(_typeWrapperIdentite);
+        _champHashWrapper?.SetValue(wrapper, RuntimeHelpers.GetHashCode(item));
+        _champWeakRefWrapper?.SetValue(wrapper, new WeakReference(item));
         return wrapper;
     }
 
@@ -4436,35 +4476,50 @@ internal static class UiaHelper
     // items Equals-hostiles de tous les contrôles).
     internal static void RetirerItemStockagesNatifs(
         ItemsControlAutomationPeer peerControle, object item)
+        => RetirerItemsStockagesNatifs(peerControle, new[] { item });
+
+    // Éviction par lot (Lent 146, P2) : une passe par
+    // stockage au lieu d'un balayage linéaire par item
+    // retiré (O(retraits × table) → O(table + retraits)).
+    // Mêmes retraits (clé déballée comparée par identité),
+    // même _count final.
+    internal static void RetirerItemsStockagesNatifs(
+        ItemsControlAutomationPeer peerControle,
+        System.Collections.Generic.IReadOnlyCollection<object> items)
     {
+        if (items.Count == 0) return;
         try
         {
-            RetirerItemStockage(peerControle, "_dataChildren", item);
-            RetirerItemStockage(peerControle, "_reusablePeers", item);
-            RetirerItemStockage(peerControle, "_WeakRefElementProxyStorage", item);
-            RetirerItemStockage(PeerInerte(), "_WeakRefElementProxyStorage", item);
+            var cibles = new System.Collections.Generic.HashSet<object>(
+                items, System.Collections.Generic.ReferenceEqualityComparer.Instance);
+            RetirerItemsStockage(peerControle, "_dataChildren", cibles);
+            RetirerItemsStockage(peerControle, "_reusablePeers", cibles);
+            RetirerItemsStockage(peerControle, "_WeakRefElementProxyStorage", cibles);
+            RetirerItemsStockage(PeerInerte(), "_WeakRefElementProxyStorage", cibles);
         }
         catch { /* Au mieux : les références faibles bornent la rétention. */ }
     }
 
-    private static void RetirerItemStockage(
-        ItemsControlAutomationPeer proprietaire, string nomChamp, object item)
+    private static void RetirerItemsStockage(
+        ItemsControlAutomationPeer proprietaire, string nomChamp,
+        System.Collections.Generic.HashSet<object> cibles)
     {
         object? stockage = ChampPrive(typeof(ItemsControlAutomationPeer), nomChamp)?.GetValue(proprietaire);
         if (stockage == null) return;
         System.Collections.Hashtable? table = TableStockage(stockage);
         if (table == null) return;
-        object? cleARetirer = null;
+        var clesARetirer = new System.Collections.Generic.List<object>();
         foreach (System.Collections.DictionaryEntry entree in table)
         {
             DiagRetirerEntreesBalayees++;
-            if (ReferenceEquals(DeballerCle(entree.Key), item)) { cleARetirer = entree.Key; break; }
+            object? cible = DeballerCle(entree.Key);
+            if (cible != null && cibles.Contains(cible)) clesARetirer.Add(entree.Key);
         }
-        if (cleARetirer == null) return;
-        table.Remove(cleARetirer);
+        if (clesARetirer.Count == 0) return;
+        foreach (object cle in clesARetirer) table.Remove(cle);
         System.Reflection.FieldInfo? champCompte = ChampPrive(stockage.GetType(), "_count");
         if (champCompte?.GetValue(stockage) is int compte && compte > 0)
-            champCompte.SetValue(stockage, compte - 1);
+            champCompte.SetValue(stockage, Math.Max(0, compte - clesARetirer.Count));
     }
 
     private static readonly System.Reflection.PropertyInfo? ProprieteProxyFaible =
@@ -4590,6 +4645,20 @@ internal static class UiaHelper
             if (stockage == null) return;
             System.Reflection.FieldInfo? champCompte = ChampPrive(stockage.GetType(), "_count");
             if (champCompte?.GetValue(stockage) is not int compte || compte <= 32) return;
+            // Hystérésis (Lent 146, P1) : le balayage complet
+            // partait à chaque pré-insertion de proxy
+            // (O(hostiles × taille globale du stockage inerte
+            // partagé)). Les entrées sont faibles des deux
+            // côtés (clé EqualityWeakReference, valeur
+            // WeakReference proxy) : différer la compaction
+            // ne retient ni item ni proxy. Borne : les
+            // entrées mortes résiduelles sont bornées par
+            // les items encore présents (entrées légitimes)
+            // + 32 insertions nettes depuis le dernier
+            // balayage ; l'éviction explicite par item purgé
+            // (RetirerItemsStockagesNatifs) retire de toute
+            // façon l'entrée des items retirés.
+            if (compte < _dernierCompteInerteApresBalayage + 32) return;
             System.Collections.Hashtable? table = TableStockage(stockage);
             if (table == null) return;
             DiagInerteBalayages++;
@@ -4601,7 +4670,11 @@ internal static class UiaHelper
                 if (cible != null && entree.Value is WeakReference reference && reference.IsAlive)
                     vivantes.Add(new KeyValuePair<object, WeakReference>(cible, reference));
             }
-            if (vivantes.Count == compte) return;
+            if (vivantes.Count == compte)
+            {
+                _dernierCompteInerteApresBalayage = compte;
+                return;
+            }
             DiagInerteReconstructions++;
             table.Clear();
             foreach (KeyValuePair<object, WeakReference> vivante in vivantes)
@@ -4610,6 +4683,7 @@ internal static class UiaHelper
                 if (wrapper != null) table[wrapper] = vivante.Value;
             }
             champCompte.SetValue(stockage, vivantes.Count);
+            _dernierCompteInerteApresBalayage = vivantes.Count;
         }
         catch
         {
@@ -4617,6 +4691,10 @@ internal static class UiaHelper
             // déjà la rétention des items et des proxys.
         }
     }
+
+    // Compte du stockage inerte après le dernier balayage
+    // (hystérésis P1 ci-dessus).
+    private static int _dernierCompteInerteApresBalayage;
 
     // Sonde GetHashCode hostile (UIA-11/15, run 97c6278) :
     // base.FindOrCreateItemAutomationPeer RÉUSSIT pour un
