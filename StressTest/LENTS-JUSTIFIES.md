@@ -62,3 +62,5 @@ seulement sur nouvelle preuve.
 - Run 153 (code 0f505d4) : 304/304 — Preuve ×5 = 1/5. Relance du run 2/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur 0f505d4.
 - Run 154 (code 0f505d4) : 304/304 — Preuve ×5 = 2/5. Relance du run 3/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur 0f505d4.
 - Run 155 (code 0f505d4) : 304/304 — Preuve ×5 = 3/5. Relance du run 4/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur 0f505d4.
+- Run 156 (code 0f505d4) : 302/304, 2 Lent (UIA-13 flip G1, MAX-06 épisode) — Preuve ×5 cassée à 3/5 ; branche UIA-13 approuvée appliquée au push 157 (b9c2adf, seuil normalisé 3 300 → 4 300 + piège MAX-06), compteur reparti à zéro sur b9c2adf.
+- Run 157 (code b9c2adf) : 304/304 — Preuve ×5 = 1/5 sur b9c2adf. Relance du run 2/5 par ce commit de documentation (workflow_dispatch et rerun refusés 403, PAT sans scope Actions) ; code compilé inchangé, compteur keyé sur b9c2adf.
