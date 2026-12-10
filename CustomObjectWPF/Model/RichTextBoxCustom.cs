@@ -4375,6 +4375,21 @@ public class RichTextBoxCustom : Control
     // porte refusée, par chemin.
     private static string PiegeMax04RaisonPreuve = "";
     private static string PiegeMax04SourceDimensions = "";
+    // Compteurs engagement A1 (journal 187) : le journal
+    // 187 a prouve scroll == null au rendu froid
+    // (computed vide, vp=-1) — le ScrollViewer interne de
+    // PART_PreviewBox n'existe pas encore (template non
+    // applique, boite Collapsed jamais mesuree) et le
+    // retour anticipe sur scroll null court-circuitait le
+    // repli slot-soeur du push 187. Ces compteurs nomment
+    // scrollNull et les dimensions de la soeur pour que le
+    // journal 188 prouve le chemin pris.
+    private static bool PiegeMax04ScrollBoiteNull;
+    private static bool PiegeMax04ScrollSoeurNull;
+    private static double PiegeMax04SoeurViewportLargeur;
+    private static double PiegeMax04SoeurViewportHauteur;
+    private static double PiegeMax04SoeurBoiteLargeur;
+    private static double PiegeMax04SoeurBoiteHauteur;
 
     private static string PiegeMax04Nombre(double valeur)
         => valeur.ToString("0.0", CultureInfo.InvariantCulture);
@@ -4539,7 +4554,9 @@ public class RichTextBoxCustom : Control
         // reste respectée par les mêmes discriminants que
         // le transitoire (descripteur + liaison sentinelle).
         bool debordementProuve = DebordementProuve(boite, scroll, documentEntrant, texteEntrant);
-        PiegeMax04EtatPose += $" [prouve={debordementProuve} raison={PiegeMax04RaisonPreuve} dims={PiegeMax04SourceDimensions}]";
+        PiegeMax04EtatPose += $" [prouve={debordementProuve} raison={PiegeMax04RaisonPreuve} dims={PiegeMax04SourceDimensions}" +
+            $" scrollNull={PiegeMax04ScrollBoiteNull} soeurScrollNull={PiegeMax04ScrollSoeurNull} soeurVp={PiegeMax04Nombre(PiegeMax04SoeurViewportLargeur)}x{PiegeMax04Nombre(PiegeMax04SoeurViewportHauteur)}" +
+            $" soeurReel={PiegeMax04Nombre(PiegeMax04SoeurBoiteLargeur)}x{PiegeMax04Nombre(PiegeMax04SoeurBoiteHauteur)}]";
         if (!debordementProuve
             && scroll?.ComputedVerticalScrollBarVisibility == Visibility.Visible) return;
         // Restauration non aveugle, sans le piège ReadLocalValue
@@ -4902,7 +4919,25 @@ public class RichTextBoxCustom : Control
         largeurUtile = -1;
         hauteurUtile = -1;
         PiegeMax04SourceDimensions = "boite";
-        if (scroll == null) return false;
+        PiegeMax04ScrollBoiteNull = scroll == null;
+        PiegeMax04ScrollSoeurNull = true;
+        PiegeMax04SoeurViewportLargeur = -1;
+        PiegeMax04SoeurViewportHauteur = -1;
+        PiegeMax04SoeurBoiteLargeur = -1;
+        PiegeMax04SoeurBoiteHauteur = -1;
+        // Journal 187 : au rendu froid, le ScrollViewer
+        // interne de la boite n'existe pas encore
+        // (PART_PreviewBox Collapsed, template jamais
+        // applique faute de mesure : TrouverScrollViewerInterne
+        // parcourt un arbre visuel vide et rend null —
+        // computed vide et vp=-1 au journal). L'ancien
+        // retour anticipe sur scroll null partait AVANT le
+        // repli slot-soeur du push 187, qui n'etait donc
+        // jamais atteint sur ce chemin. scroll null est
+        // maintenant traite comme des dimensions boite non
+        // fiables : le repli ci-dessous decide (soeur
+        // disposee -> dimensions du slot ; aucune boite
+        // disposee -> faux, comportement d'avant).
         // MAX-04 it.5 : tient=True pour docGros (3 000 paragraphes,
         // boîte 520x320) — arithmétiquement impossible avec un
         // viewport réel (~253 px : l'estimation vaut au moins 3 000
@@ -4929,12 +4964,13 @@ public class RichTextBoxCustom : Control
         // -> transitoire posé, sens borné documenté ci-dessus. Le
         // cas légitime survit : un viewport géant réel a un
         // ActualHeight géant.
-        double viewportLargeur = scroll.ViewportWidth;
-        double viewportHauteur = scroll.ViewportHeight;
+        double viewportLargeur = scroll?.ViewportWidth ?? double.NaN;
+        double viewportHauteur = scroll?.ViewportHeight ?? double.NaN;
         double boiteLargeur = boite.ActualWidth;
         double boiteHauteur = boite.ActualHeight;
         bool dimensionsBoiteFiables =
-            double.IsFinite(viewportHauteur) && double.IsFinite(viewportLargeur)
+            scroll != null
+            && double.IsFinite(viewportHauteur) && double.IsFinite(viewportLargeur)
             && viewportHauteur > 0 && viewportLargeur > 0
             && double.IsFinite(boiteHauteur) && double.IsFinite(boiteLargeur)
             && boiteHauteur > 0 && boiteLargeur > 0;
@@ -4966,20 +5002,33 @@ public class RichTextBoxCustom : Control
             // slot estimé trop petit (hauteur auto) :
             // pire cas = un reformatage ponctuel.
             Controls.RichTextBox? soeur = ReferenceEquals(boite, _previewBox) ? _innerBox : _previewBox;
-            if (soeur == null) return false;
+            if (soeur == null)
+            {
+                PiegeMax04SourceDimensions = "slot-soeur-absente";
+                return false;
+            }
             ScrollViewer? scrollSoeur = ReferenceEquals(soeur, _previewBox)
                 ? ObtenirScrollViewerInterne(soeur, ref _scrollApercu)
                 : ObtenirScrollViewerInterne(soeur, ref _scrollEditeur);
+            PiegeMax04ScrollSoeurNull = scrollSoeur == null;
             viewportLargeur = scrollSoeur?.ViewportWidth ?? double.NaN;
             viewportHauteur = scrollSoeur?.ViewportHeight ?? double.NaN;
             boiteLargeur = soeur.ActualWidth;
             boiteHauteur = soeur.ActualHeight;
+            PiegeMax04SoeurViewportLargeur = viewportLargeur;
+            PiegeMax04SoeurViewportHauteur = viewportHauteur;
+            PiegeMax04SoeurBoiteLargeur = boiteLargeur;
+            PiegeMax04SoeurBoiteHauteur = boiteHauteur;
             if (!double.IsFinite(viewportLargeur) || viewportLargeur <= 0) viewportLargeur = boiteLargeur;
             if (!double.IsFinite(viewportHauteur) || viewportHauteur <= 0) viewportHauteur = boiteHauteur;
-            if (!double.IsFinite(viewportHauteur) || !double.IsFinite(viewportLargeur)) return false;
-            if (viewportHauteur <= 0 || viewportLargeur <= 0) return false;
-            if (!double.IsFinite(boiteHauteur) || !double.IsFinite(boiteLargeur)) return false;
-            if (boiteHauteur <= 0 || boiteLargeur <= 0) return false;
+            if (!double.IsFinite(viewportHauteur) || !double.IsFinite(viewportLargeur)
+                || viewportHauteur <= 0 || viewportLargeur <= 0
+                || !double.IsFinite(boiteHauteur) || !double.IsFinite(boiteLargeur)
+                || boiteHauteur <= 0 || boiteLargeur <= 0)
+            {
+                PiegeMax04SourceDimensions = "slot-soeur-inconnu";
+                return false;
+            }
             PiegeMax04SourceDimensions = "slot-soeur";
         }
         Thickness padding = doc?.PagePadding ?? new Thickness(5);
