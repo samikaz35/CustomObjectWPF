@@ -94,6 +94,42 @@ internal static class SecEAide
         catch { /* restauration best effort : ne masque pas le verdict */ }
     }
 
+    // Piège PIEGE-SEC25/27 (2026-12-09, étendu 2026-12-10) :
+    // le presse-papiers est RÉEL — un autre processus
+    // (historique Windows, gestionnaire de presse-papiers)
+    // peut le tenir ouvert ou écrire entre la pose du
+    // scénario et le collage. Le numéro de séquence système
+    // change à chaque écriture : un écart nomme une
+    // écriture externe. Lectures journal-seul : aucune
+    // pose, aucun Focus, aucun seuil touché.
+    [DllImport("user32.dll")]
+    private static extern uint GetClipboardSequenceNumber();
+
+    public static uint SequencePressePapiers()
+    {
+        try { return GetClipboardSequenceNumber(); }
+        catch { return 0; }
+    }
+
+    /// <summary>Relit le presse-papiers (format donné) sans lever : (lisible, longueur, extrait, type d'exception).</summary>
+    public static (bool Lisible, int Longueur, string Extrait, string Erreur) RelirePressePapiers(string format)
+    {
+        try
+        {
+            IDataObject? actuel = Clipboard.GetDataObject();
+            if (actuel == null || !actuel.GetDataPresent(format))
+                return (false, -1, string.Empty, "format absent");
+            string? texte = actuel.GetData(format) as string;
+            if (texte == null) return (false, -1, string.Empty, "donnée non texte");
+            return (true, texte.Length,
+                texte[..Math.Min(24, texte.Length)], string.Empty);
+        }
+        catch (Exception ex)
+        {
+            return (false, -1, string.Empty, ex.GetType().Name);
+        }
+    }
+
     /// <summary>Pose un objet au presse-papiers (quelques essais si occupé).</summary>
     public static async Task PoserPressePapiersAsync(ContexteScenario ctx, DataObject donnees)
     {
@@ -947,12 +983,69 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
             var champTaille = comboTaille.Template.FindName("PART_EditableTextBox", comboTaille) as Controls.TextBox;
             ctx.Verifier(champTaille != null, "Partie éditable de la combo taille introuvable");
             string tailleAvant = champTaille!.Text;
+            // Piège PIEGE-SEC25 (2026-12-09, étendu 2026-12-10
+            // après récurrence locale au collage de 11 :
+            // tronqué f×10 au lieu du refus entier, garde
+            // arithmétiquement incapable d'accepter — résultat
+            // = 10 + 11 − sélection ≤ 10 vaut toujours > 10).
+            // Lectures journal-seul avant/après chaque collage
+            // combo, seuils pré-enregistrés :
+            // H-A partie détachée : memePartie=False ou
+            //   arbreConnecte=False au collage fautif (le
+            //   Pasting ne bouillonne plus jusqu'au
+            //   RichTextBoxCustom) ;
+            // H-B Pasting jamais levé sur la partie :
+            //   pastingPartie inchangé pendant que le texte
+            //   change (Paste() contourne le chemin TextEditor,
+            //   route focus à nommer) ;
+            // H-C Pasting levé sur la partie mais garde non
+            //   atteinte : pastingPartie +1, refus inchangé,
+            //   memePartie=True, arbreConnecte=True (bouillonnement
+            //   rompu = défaut librairie candidat) ;
+            // H-D garde atteinte mais calcul acceptant :
+            //   pastingPartie +1, refus inchangé, et les
+            //   lectures (maxLen, sélection, longueur presse-
+            //   papiers) donnent un résultat ≤ maxLen ;
+            // H-E presse-papiers substitué/contenu : seq
+            //   changée entre pose et collage, ou relecture
+            //   non conforme (longueur/extrait) ;
+            // H-F frappe réelle : textChanged delta >= 2 sur
+            //   le collage fautif (un collage = 1 bloc de
+            //   changement ; une frappe tronquée = 1 par
+            //   caractère accepté) ;
+            // H-G focus perdu : champFocalise=False au
+            //   collage fautif (à croiser avec H-B/H-C).
+            // Aucun Focus reposé, aucune pose changée :
+            // durcir avant de nommer la route masquerait la
+            // preuve. Assertions et plafonds inchangés.
+            int changementsTexte = 0;
+            int pastingPartie = 0;
+            champTaille.TextChanged += (_, _) => changementsTexte++;
+            DataObject.AddPastingHandler(champTaille, (_, _) => pastingPartie++);
+            void PiegeSec25(string etape)
+            {
+                var frais = comboTaille!.Template.FindName("PART_EditableTextBox", comboTaille) as Controls.TextBox;
+                var comboFrais = rtb.Template.FindName("PART_ComboTaille", rtb) as Controls.ComboBox;
+                bool arbreConnecte = false;
+                DependencyObject? ancetre = champTaille;
+                while (ancetre != null)
+                {
+                    if (ReferenceEquals(ancetre, rtb)) { arbreConnecte = true; break; }
+                    ancetre = ancetre is Visual || ancetre is System.Windows.Media.Media3D.Visual3D
+                        ? VisualTreeHelper.GetParent(ancetre)
+                        : LogicalTreeHelper.GetParent(ancetre);
+                }
+                var (lisible, longueur, extrait, erreur) = SecEAide.RelirePressePapiers(DataFormats.UnicodeText);
+                ctx.Journal($"PIEGE-SEC25 {etape} : focus=[{Keyboard.FocusedElement?.GetType().Name}] champFocalise={champTaille.IsKeyboardFocused} champCharge={champTaille.IsLoaded} sel={champTaille.SelectionStart}+{champTaille.SelectionLength} texteLen={champTaille.Text.Length} maxLen={champTaille.MaxLength} memePartie={ReferenceEquals(frais, champTaille)} memeCombo={ReferenceEquals(comboFrais, comboTaille)} arbreConnecte={arbreConnecte} refus={refusEvenements.Count} textChanged={changementsTexte} pastingPartie={pastingPartie} pressePapiers(lisible={lisible} longueur={longueur} extrait=[{extrait}] erreur=[{erreur}] seq={SecEAide.SequencePressePapiers()})");
+            }
             var trop = new DataObject();
             trop.SetData(DataFormats.UnicodeText, new string('d', 1_000_001));
             await SecEAide.PoserPressePapiersAsync(ctx, trop);
             champTaille.Focus();
+            PiegeSec25("avant collage trop");
             champTaille.Paste();
             await ctx.PomperAsync();
+            PiegeSec25("apres collage trop");
             ctx.VerifierEgal(tailleAvant, champTaille.Text,
                 "Combo taille : collage > plafond refusé (plafond surfaces plain)");
             ctx.VerifierEgal(3, refusEvenements.Count,
@@ -979,8 +1072,10 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
                 dix.SetData(DataFormats.UnicodeText, new string('e', 10));
                 await SecEAide.PoserPressePapiersAsync(ctx, dix);
                 champTaille.Focus();
+                PiegeSec25("avant collage 10e");
                 champTaille.Paste();
                 await ctx.PomperAsync();
+                PiegeSec25("apres collage 10e");
                 ctx.VerifierEgal(new string('e', 10), champTaille.Text,
                     "Combo taille : collage de 10 (capacité exacte) accepté");
                 ctx.VerifierEgal(3, refusEvenements.Count,
@@ -989,8 +1084,10 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
                 onze.SetData(DataFormats.UnicodeText, new string('f', 11));
                 await SecEAide.PoserPressePapiersAsync(ctx, onze);
                 champTaille.SelectAll();
+                PiegeSec25("avant collage 11f");
                 champTaille.Paste();
                 await ctx.PomperAsync();
+                PiegeSec25("apres collage 11f");
                 ctx.VerifierEgal(new string('e', 10), champTaille.Text,
                     "Combo taille : collage de 11 sur sélection totale refusé en entier (résultat 11 > 10)");
                 ctx.VerifierEgal(4, refusEvenements.Count,
@@ -1003,16 +1100,20 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
                 var quatre = new DataObject();
                 quatre.SetData(DataFormats.UnicodeText, "GGGG");
                 await SecEAide.PoserPressePapiersAsync(ctx, quatre);
+                PiegeSec25("avant collage GGGG");
                 champTaille.Paste();
                 await ctx.PomperAsync();
+                PiegeSec25("apres collage GGGG");
                 ctx.VerifierEgal("eeGGGGeeee", champTaille.Text,
                     "Combo taille : sélection de 4 remplacée par 4 acceptée (résultat 10)");
                 champTaille.Select(2, 4);
                 var cinq = new DataObject();
                 cinq.SetData(DataFormats.UnicodeText, "HHHHH");
                 await SecEAide.PoserPressePapiersAsync(ctx, cinq);
+                PiegeSec25("avant collage HHHHH");
                 champTaille.Paste();
                 await ctx.PomperAsync();
+                PiegeSec25("apres collage HHHHH");
                 ctx.Verifier(champTaille.Text.Contains("GGGG") && !champTaille.Text.Contains("HHHHH"),
                     $"Combo taille : sélection de 4 remplacée par 5 refusée (résultat 11), texte [{champTaille.Text}]");
                 ctx.VerifierEgal(5, refusEvenements.Count,
@@ -1037,8 +1138,10 @@ public sealed class Sec25PlafondsCollage : ScenarioBase
                 retours.SetData(DataFormats.UnicodeText, "ab\r\ncd");
                 await SecEAide.PoserPressePapiersAsync(ctx, retours);
                 champTaille.Focus();
+                PiegeSec25("avant collage retours");
                 champTaille.Paste();
                 await ctx.PomperAsync();
+                PiegeSec25("apres collage retours");
                 ctx.Journal($"Collage retours mono-ligne : texte [{champTaille.Text}] longueur {champTaille.Text.Length}");
                 // Parité native prouvée au run 87032df : le
                 // TextEditor mono-ligne insère la première
@@ -1369,7 +1472,17 @@ public sealed class Sec27RepliEtRtfHostile : ScenarioBase
                 "010009000003130000000000070000000000" +
                 "070000001B046400640000000000030000000000} metafile-ok}");
             metafile.SetData(DataFormats.UnicodeText, "repli-metafile");
+            // Piège PIEGE-SEC27 (2026-12-09, journal-seul) :
+            // séquence presse-papiers et relecture RTF avant
+            // collage — un écart de seq ou une relecture sans
+            // wmetafile nomme la contention/écriture externe
+            // (mécanisme du local 146) ; seq stable + relecture
+            // conforme + repli quand même = rouvrirait la
+            // lecture librairie. Aucun Focus reposé.
+            ctx.Journal($"PIEGE-SEC27 avant pose : seq={SecEAide.SequencePressePapiers()} focus=[{Keyboard.FocusedElement?.GetType().Name}] interneFocalise={interne.IsKeyboardFocused}");
             await SecEAide.PoserPressePapiersAsync(ctx, metafile);
+            var (rtfLisible, rtfLongueur, rtfExtrait, rtfErreur) = SecEAide.RelirePressePapiers(DataFormats.Rtf);
+            ctx.Journal($"PIEGE-SEC27 avant collage : seq={SecEAide.SequencePressePapiers()} interneFocalise={interne.IsKeyboardFocused} rtf(lisible={rtfLisible} longueur={rtfLongueur} extrait=[{rtfExtrait}] erreur=[{rtfErreur}])");
             interne.Paste();
             await ctx.PomperAsync();
             string apresMetafile = SecEAide.TexteNormalise(rtb);

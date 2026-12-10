@@ -431,6 +431,7 @@ public sealed class PerfComboBox50000 : ScenarioBase
         }
         var elements = Enumerable.Range(0, 50000).Select(i => $"Produit {i:00000}").ToList();
         var combo = new ComboBoxCustom { Width = 380, IsEditable = true, MaxDropDownHeight = 320 };
+        System.Windows.Automation.AutomationProperties.SetAutomationId(combo, "PERF02-JUGE");
         ctx.Zone.Children.Add(combo);
         await ctx.PomperAsync();
 
@@ -451,8 +452,227 @@ public sealed class PerfComboBox50000 : ScenarioBase
         int layoutsCombo = 0;
         EventHandler surLayoutCombo = (_, _) => layoutsCombo++;
         combo.LayoutUpdated += surLayoutCombo;
+        // Piège PASSES (2026-12-09, journal-seul, analyse
+        // journal local 142637 §1.4 point 1) : compter les
+        // passes UpdateSubtree du client UIA pendant le
+        // chargement et la réouverture jugés, pour trancher
+        // coalescence (passes nombreuses) vs coût de contrat
+        // (une passe chère). Comptage harnais seul : aucun
+        // crochet librairie (les entrées GetChildrenCore
+        // directes exigeraient un compteur dans le peer —
+        // signalé bloquant, non appliqué ; proxy retenu =
+        // événements StructureChanged ChildrenInvalidated
+        // du combo, croisé avec ops Render, LayoutUpdated
+        // et passes estimées segment/cores). Les gestionnaires
+        // d'événements UIA ne sont enregistrés que si un
+        // auditeur préexiste (ListenerExists vrai avant le
+        // segment) : en CI headless la porte reste fermée et
+        // le compteur est inerte (aucun changement du chemin
+        // jugé) ; localement la porte est déjà ouverte et le
+        // gestionnaire ne fait que des incréments O(1) sur le
+        // fil client, sans lecture de propriété. Le combo
+        // jugé n'est jamais sondé par GetChildren avant ses
+        // pompes jugées (règle F50000) : la résolution de
+        // l'élément client descend la fenêtre sans jamais
+        // énumérer les peers items d'un ComboBox.
+        long passesChargementMs = -1, passesReouvertureMs = -1;
+        long passesChargementInvalidees = -1, passesReouvertureInvalidees = -1;
+        long passesChargementStructure = -1, passesReouvertureStructure = -1;
+        long passesChargementPropriete = -1, passesReouverturePropriete = -1;
+        long passesChargementOpsRender = -1, passesReouvertureOpsRender = -1;
+        long passesChargementLayouts = -1, passesReouvertureLayouts = -1;
+        bool passesEvenementsChargement = false, passesEvenementsReouverture = false;
+        string passesIntervallesChargement = "n/a", passesIntervallesReouverture = "n/a";
+        long compteurEvtStructure = 0, compteurEvtInvalidees = 0, compteurEvtPropriete = 0;
+        long compteurOpsRender = 0, compteurLayouts = 0;
+        long compteurDebutTimestamp = 0;
+        bool compteurPassesActif = false, compteurEvenementsActifs = false;
+        var compteurHorodatages = new System.Collections.Generic.List<long>();
+        var compteurVerrou = new object();
+        System.Windows.Automation.AutomationElement? compteurElement = null;
+        System.Windows.Automation.StructureChangedEventHandler? compteurSurStructure = null;
+        System.Windows.Automation.AutomationPropertyChangedEventHandler? compteurSurPropriete = null;
+        System.Windows.Threading.DispatcherHookEventHandler? compteurSurDebutOp = null;
+        EventHandler? compteurSurLayout = null;
+        System.Windows.Automation.AutomationElement? ResoudreElementParIdDirect(string automationId, string etiquette, long plafondMs = 15000)
+        {
+            var swResolution = Stopwatch.StartNew();
+            int visites = 0;
+            try
+            {
+                var fenetreResolution = System.Windows.Window.GetWindow(ctx.Zone);
+                if (fenetreResolution == null)
+                {
+                    ctx.Journal($"PASSES résolution {etiquette} : fenêtre introuvable, élément {automationId} non résolu — sonde n/a, verdict inchangé");
+                    return null;
+                }
+                var handleResolution = new System.Windows.Interop.WindowInteropHelper(fenetreResolution).Handle;
+                if (handleResolution == IntPtr.Zero)
+                {
+                    ctx.Journal($"PASSES résolution {etiquette} : handle fenêtre nul, élément {automationId} non résolu — sonde n/a, verdict inchangé");
+                    return null;
+                }
+                var racineResolution = System.Windows.Automation.AutomationElement.FromHandle(handleResolution);
+                var marcheurResolution = System.Windows.Automation.TreeWalker.RawViewWalker;
+                var pileResolution = new System.Collections.Generic.Stack<System.Windows.Automation.AutomationElement>();
+                pileResolution.Push(racineResolution);
+                while (pileResolution.Count > 0)
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    if (swResolution.ElapsedMilliseconds > plafondMs)
+                    {
+                        ctx.Journal($"PASSES résolution {etiquette} : plafond {plafondMs} ms atteint après {visites} nœuds visités, élément {automationId} non résolu — sonde n/a, verdict inchangé");
+                        return null;
+                    }
+                    var noeudResolution = pileResolution.Pop();
+                    visites++;
+                    if (visites % 50 == 0)
+                        ctx.Journal($"PASSES résolution {etiquette} : {visites} nœuds visités, {swResolution.ElapsedMilliseconds} ms (plafond {plafondMs} ms)");
+                    string? idNoeud = null;
+                    try { idNoeud = noeudResolution.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.AutomationIdProperty) as string; } catch { }
+                    if (idNoeud == automationId)
+                    {
+                        ctx.Journal($"PASSES résolution {etiquette} : élément {automationId} résolu par descente fenêtre élaguée en {swResolution.ElapsedMilliseconds} ms ({visites} nœuds, sans FindFirst global ni énumération de peers items)");
+                        return noeudResolution;
+                    }
+                    bool descendreResolution = true;
+                    try
+                    {
+                        var typeNoeud = noeudResolution.GetCurrentPropertyValue(System.Windows.Automation.AutomationElement.ControlTypeProperty) as System.Windows.Automation.ControlType;
+                        if (typeNoeud == System.Windows.Automation.ControlType.ComboBox || typeNoeud == System.Windows.Automation.ControlType.List || typeNoeud == System.Windows.Automation.ControlType.DataGrid || typeNoeud == System.Windows.Automation.ControlType.Tree)
+                            descendreResolution = false;
+                    }
+                    catch { }
+                    if (!descendreResolution) continue;
+                    var enfantsResolution = new System.Collections.Generic.List<System.Windows.Automation.AutomationElement>();
+                    var enfantResolution = marcheurResolution.GetFirstChild(noeudResolution);
+                    while (enfantResolution != null && enfantsResolution.Count < 5000)
+                    {
+                        enfantsResolution.Add(enfantResolution);
+                        enfantResolution = marcheurResolution.GetNextSibling(enfantResolution);
+                    }
+                    for (int i = enfantsResolution.Count - 1; i >= 0; i--) pileResolution.Push(enfantsResolution[i]);
+                }
+                ctx.Journal($"PASSES résolution {etiquette} : élément {automationId} introuvable après {visites} nœuds en {swResolution.ElapsedMilliseconds} ms — sonde n/a, verdict inchangé");
+                return null;
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PASSES résolution {etiquette} : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — sonde n/a, verdict inchangé");
+                return null;
+            }
+        }
+        void DemarrerCompteurPasses(string segment)
+        {
+            try
+            {
+                compteurEvtStructure = 0; compteurEvtInvalidees = 0; compteurEvtPropriete = 0;
+                compteurOpsRender = 0; compteurLayouts = 0;
+                lock (compteurVerrou) compteurHorodatages.Clear();
+                compteurElement = null; compteurEvenementsActifs = false;
+                compteurDebutTimestamp = Stopwatch.GetTimestamp();
+                compteurSurDebutOp = (_, e) =>
+                {
+                    try { if (e.Operation.Priority == System.Windows.Threading.DispatcherPriority.Render) System.Threading.Interlocked.Increment(ref compteurOpsRender); } catch { }
+                };
+                compteurSurLayout = (_, _) => { try { System.Threading.Interlocked.Increment(ref compteurLayouts); } catch { } };
+                ctx.Zone.Dispatcher.Hooks.OperationStarted += compteurSurDebutOp;
+                combo.LayoutUpdated += compteurSurLayout;
+                bool auditeurStructurePreexistant = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged);
+                bool auditeurProprietePreexistant = System.Windows.Automation.Peers.AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged);
+                if (auditeurStructurePreexistant && auditeurProprietePreexistant)
+                {
+                    compteurElement = ResoudreElementParIdDirect("PERF02-JUGE", $"compteur passes {segment}");
+                    if (compteurElement != null)
+                    {
+                        compteurSurStructure = (_, e) =>
+                        {
+                            try
+                            {
+                                System.Threading.Interlocked.Increment(ref compteurEvtStructure);
+                                if (e.StructureChangeType == System.Windows.Automation.StructureChangeType.ChildrenInvalidated)
+                                {
+                                    System.Threading.Interlocked.Increment(ref compteurEvtInvalidees);
+                                    long msDepuisDebut = (Stopwatch.GetTimestamp() - compteurDebutTimestamp) * 1000 / Stopwatch.Frequency;
+                                    lock (compteurVerrou) { if (compteurHorodatages.Count < 200) compteurHorodatages.Add(msDepuisDebut); }
+                                }
+                            }
+                            catch { }
+                        };
+                        compteurSurPropriete = (_, _) => { try { System.Threading.Interlocked.Increment(ref compteurEvtPropriete); } catch { } };
+                        System.Windows.Automation.Automation.AddStructureChangedEventHandler(compteurElement, System.Windows.Automation.TreeScope.Subtree, compteurSurStructure);
+                        System.Windows.Automation.Automation.AddAutomationPropertyChangedEventHandler(compteurElement, System.Windows.Automation.TreeScope.Subtree, compteurSurPropriete,
+                            System.Windows.Automation.AutomationElement.NameProperty,
+                            System.Windows.Automation.AutomationElement.IsEnabledProperty,
+                            System.Windows.Automation.AutomationElement.IsOffscreenProperty);
+                        compteurEvenementsActifs = true;
+                    }
+                }
+                compteurPassesActif = true;
+                ctx.Journal($"PASSES compteur {segment} démarré : auditeurs préexistants structure={auditeurStructurePreexistant} propriété={auditeurProprietePreexistant}, comptage événements={(compteurEvenementsActifs ? "actif" : "inactif (porte fermée ou élément non résolu : aucun auditeur ajouté, chemin jugé inchangé)")}");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                compteurPassesActif = false;
+                ctx.Journal($"PASSES compteur {segment} : échec de démarrage ({ex.GetType().Name} : {ex.Message}) — comptage n/a, verdict inchangé");
+            }
+        }
+        void ArreterCompteurPasses(string segment, long segmentMs)
+        {
+            try
+            {
+                if (!compteurPassesActif)
+                {
+                    ctx.Journal($"PASSES {segment} : compteur inactif, passes n/a (segment {segmentMs} ms) — verdict inchangé");
+                    return;
+                }
+                try { if (compteurSurDebutOp != null) ctx.Zone.Dispatcher.Hooks.OperationStarted -= compteurSurDebutOp; } catch { }
+                try { if (compteurSurLayout != null) combo.LayoutUpdated -= compteurSurLayout; } catch { }
+                try { if (compteurElement != null && compteurSurStructure != null) System.Windows.Automation.Automation.RemoveStructureChangedEventHandler(compteurElement, compteurSurStructure); } catch { }
+                try { if (compteurElement != null && compteurSurPropriete != null) System.Windows.Automation.Automation.RemoveAutomationPropertyChangedEventHandler(compteurElement, compteurSurPropriete); } catch { }
+                compteurPassesActif = false;
+                long invalidees = System.Threading.Interlocked.Read(ref compteurEvtInvalidees);
+                long structure = System.Threading.Interlocked.Read(ref compteurEvtStructure);
+                long propriete = System.Threading.Interlocked.Read(ref compteurEvtPropriete);
+                long opsRender = System.Threading.Interlocked.Read(ref compteurOpsRender);
+                long layouts = System.Threading.Interlocked.Read(ref compteurLayouts);
+                string intervalles = "n/a (<2 invalidations horodatées)";
+                System.Collections.Generic.List<long> horodatagesCopie;
+                lock (compteurVerrou) horodatagesCopie = new System.Collections.Generic.List<long>(compteurHorodatages);
+                if (horodatagesCopie.Count >= 2)
+                {
+                    horodatagesCopie.Sort();
+                    var ecarts = new System.Collections.Generic.List<long>();
+                    for (int i = 1; i < horodatagesCopie.Count; i++) ecarts.Add(horodatagesCopie[i] - horodatagesCopie[i - 1]);
+                    ecarts.Sort();
+                    intervalles = $"min {ecarts[0]} ms, médiane {ecarts[ecarts.Count / 2]} ms, max {ecarts[ecarts.Count - 1]} ms ({ecarts.Count} intervalles, horodatages plafonnés à 200)";
+                }
+                if (segment == "chargement")
+                {
+                    passesChargementMs = segmentMs; passesChargementInvalidees = invalidees; passesChargementStructure = structure;
+                    passesChargementPropriete = propriete; passesChargementOpsRender = opsRender; passesChargementLayouts = layouts;
+                    passesEvenementsChargement = compteurEvenementsActifs; passesIntervallesChargement = intervalles;
+                }
+                else
+                {
+                    passesReouvertureMs = segmentMs; passesReouvertureInvalidees = invalidees; passesReouvertureStructure = structure;
+                    passesReouverturePropriete = propriete; passesReouvertureOpsRender = opsRender; passesReouvertureLayouts = layouts;
+                    passesEvenementsReouverture = compteurEvenementsActifs; passesIntervallesReouverture = intervalles;
+                }
+                ctx.Journal($"PASSES {segment} : segment={segmentMs} ms, passes (ChildrenInvalidated)={(compteurEvenementsActifs ? invalidees.ToString() : "n/a")}, StructureChanged total={(compteurEvenementsActifs ? structure.ToString() : "n/a")}, PropertyChanged (Name/IsEnabled/IsOffscreen)={(compteurEvenementsActifs ? propriete.ToString() : "n/a")}, ops Render={opsRender}, LayoutUpdated combo={layouts}, intervalles entre invalidations : {intervalles} ; entrées GetChildrenCore directes : n/a (crochet librairie requis, non appliqué — proxy ChildrenInvalidated)");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PASSES {segment} : échec d'arrêt du compteur ({ex.GetType().Name} : {ex.Message}) — comptage n/a, verdict inchangé");
+            }
+        }
         JournaliserEtatListePerf(ctx, combo, "avant chargement");
         ctx.Etape("Chargement ItemsSource (50 000)");
+        DemarrerCompteurPasses("chargement");
+        var swSegmentChargementPasses = Stopwatch.StartNew();
         await ctx.ChronometrerAsync("Chargement ItemsSource (50 000)", async () =>
         {
             ctx.Chronometrer("Pose synchrone 50000 (PERF-02)", () => { combo.ItemsSource = elements; });
@@ -479,6 +699,8 @@ public sealed class PerfComboBox50000 : ScenarioBase
             ctx.Chronometrer("UpdateLayout chargement (PERF-02)", () => combo.UpdateLayout());
             JournaliserEtatListePerf(ctx, combo, "après UpdateLayout");
         });
+        swSegmentChargementPasses.Stop();
+        ArreterCompteurPasses("chargement", swSegmentChargementPasses.ElapsedMilliseconds);
         combo.LayoutUpdated -= surLayoutCombo;
 
         ctx.Etape("Ouverture du dropdown");
@@ -532,12 +754,16 @@ public sealed class PerfComboBox50000 : ScenarioBase
         ctx.VerifierEgal(49999, combo.SelectedIndex, "SelectedIndex lointain");
         ctx.VerifierEgal<object?>(elements[49999], combo.SelectedItem, "SelectedItem lointain");
 
+        DemarrerCompteurPasses("réouverture");
+        var swSegmentReouverturePasses = Stopwatch.StartNew();
         await ctx.ChronometrerAsync("Réouverture sur la sélection lointaine", async () =>
         {
             combo.IsDropDownOpen = true;
             await ctx.PomperAsync();
             combo.UpdateLayout();
         });
+        swSegmentReouverturePasses.Stop();
+        ArreterCompteurPasses("réouverture", swSegmentReouverturePasses.ElapsedMilliseconds);
         ChronoAudit("Jusqu'à la réouverture (chronos fins ci-dessus)");
         ctx.Verifier(combo.IsDropDownOpen, "Réouverture impossible après sélection lointaine");
 
@@ -567,6 +793,7 @@ public sealed class PerfComboBox50000 : ScenarioBase
         {
             var chronoPiege = Stopwatch.StartNew();
             ctx.Journal("PIEGE-50000 seuils pré-enregistrés : réalisation prouvée si B >= 10×C et conteneurs réalisés après B >= 90 % de l'échantillon ; coût propre librairie si (B-D)/B >= 50 % ; parité native si (B-D)/B <= 20 % ; FindItemByProperty quadratique si E >= 5000 ms (linéaire attendu < 500 ms).");
+            ctx.Journal("PASSES seuils pré-enregistrés : passes >= 20 et cores/passe ≈ 300 ms (bande 150-600 ms) => levier coalescence prouvé (regrouper les invalidations peer pendant chargement et sélection) ; passes <= 3 et coût/peer client ≈ 140 µs (bande 100-200 µs, coût brut segment/50 000) => coût de contrat dominant, dossier d'exposition pour Samuel, aucun correctif sans verdict ; passes = ChildrenInvalidated du combo jugé (proxy harnais des entrées GetChildrenCore, crochet librairie non appliqué) ; cores/passe = descente simulée journal-seul phase P ; comptage événements inactif si aucun auditeur préexistant (CI : NON JUGÉ par construction).");
             long aMs = -1, bMs = -1, cMs = -1, dMs = -1, eMs = -1, eNatifMs = -1;
             int realisesAvantB = -1, realisesApresB = -1, enfantsB = -1, enfantsD = -1;
 
@@ -590,10 +817,8 @@ public sealed class PerfComboBox50000 : ScenarioBase
                 int enfants = 0;
                 try
                 {
-                    var racine = System.Windows.Automation.AutomationElement.RootElement.FindFirst(
-                        System.Windows.Automation.TreeScope.Descendants,
-                        new System.Windows.Automation.PropertyCondition(
-                            System.Windows.Automation.AutomationElement.AutomationIdProperty, automationId));
+                    ctx.Journal($"PIEGE-50000 {etiquette} : résolution directe de l'élément (fenêtre + DFS élagué, plafond 15 000 ms) en cours");
+                    var racine = ResoudreElementParIdDirect(automationId, etiquette);
                     if (racine == null)
                     {
                         ctx.Journal($"PIEGE-50000 {etiquette} : élément introuvable ({automationId})");
@@ -601,6 +826,7 @@ public sealed class PerfComboBox50000 : ScenarioBase
                     }
                     var marcheur = System.Windows.Automation.TreeWalker.RawViewWalker;
                     long dernierBloc = 0;
+                    ctx.Journal($"PIEGE-50000 {etiquette} : premier enfant (GetFirstChild) en cours");
                     var enfant = marcheur.GetFirstChild(racine);
                     while (enfant != null)
                     {
@@ -758,23 +984,22 @@ public sealed class PerfComboBox50000 : ScenarioBase
                 // non-item décalerait les plages, la
                 // croissance resterait mesurée sur des
                 // plages fixes marchées dans l'ordre.
-                (long MarcheMs, int Enfants, int Croissance, long ExtrapoleeMs) MarcheRendeeR(string automationId, string etiquette, ListBox? listeComptage)
+                (long MarcheMs, int Enfants, int Croissance, long ExtrapoleeMs) MarcheRendeeR(string automationId, string etiquette, ListBox? listeComptage, long plafondMs = 20000)
                 {
                     long marcheCumuleeMs = 0;
                     int enfants = 0, croissanceTotale = 0;
                     bool comptagePossible = listeComptage != null;
                     try
                     {
-                        var racine = System.Windows.Automation.AutomationElement.RootElement.FindFirst(
-                            System.Windows.Automation.TreeScope.Descendants,
-                            new System.Windows.Automation.PropertyCondition(
-                                System.Windows.Automation.AutomationElement.AutomationIdProperty, automationId));
+                        ctx.Journal($"PIEGE-50000-R {etiquette} : résolution directe de l'élément (fenêtre + DFS élagué, plafond {plafondMs} ms) en cours");
+                        var racine = ResoudreElementParIdDirect(automationId, etiquette, plafondMs);
                         if (racine == null)
                         {
                             ctx.Journal($"PIEGE-50000-R {etiquette} : élément introuvable ({automationId}) — validité de sonde à re-prouver");
                             return (-1, -1, -1, -1);
                         }
                         var marcheur = System.Windows.Automation.TreeWalker.RawViewWalker;
+                        ctx.Journal($"PIEGE-50000-R {etiquette} : premier enfant (GetFirstChild) en cours");
                         var enfant = marcheur.GetFirstChild(racine);
                         int bloc = 0;
                         bool plafondAtteint = false;
@@ -806,7 +1031,7 @@ public sealed class PerfComboBox50000 : ScenarioBase
                                 enfantsBloc++;
                                 enfant = marcheur.GetNextSibling(enfant);
                                 long segmentMs = (Stopwatch.GetTimestamp() - debutSegment) * 1000 / Stopwatch.Frequency;
-                                if (marcheCumuleeMs + segmentMs >= 20000 || enfants >= 10000)
+                                if (marcheCumuleeMs + segmentMs >= plafondMs || enfants >= 10000)
                                 {
                                     plafondAtteint = true;
                                     break;
@@ -830,7 +1055,7 @@ public sealed class PerfComboBox50000 : ScenarioBase
                             bloc++;
                         }
                         long extrapolee = enfants > 0 ? marcheCumuleeMs * 50000L / enfants : -1;
-                        ctx.Journal($"PIEGE-50000-R {etiquette} : {(plafondAtteint ? "arrêt au plafond pré-enregistré (20 000 ms de marche cumulée ou 10 000 enfants)" : "marche complète")} ; {marcheCumuleeMs} ms pour {enfants} enfants, extrapolée {extrapolee} ms pour 50 000 ; croissance conteneurs pendant la marche : {(comptagePossible ? croissanceTotale.ToString() : "n/a")}");
+                        ctx.Journal($"PIEGE-50000-R {etiquette} : {(plafondAtteint ? $"arrêt au plafond pré-enregistré ({plafondMs} ms de marche cumulée ou 10 000 enfants)" : "marche complète")} ; {marcheCumuleeMs} ms pour {enfants} enfants, extrapolée {extrapolee} ms pour 50 000 ; croissance conteneurs pendant la marche : {(comptagePossible ? croissanceTotale.ToString() : "n/a")}");
                         return (marcheCumuleeMs, enfants, comptagePossible ? croissanceTotale : -1, extrapolee);
                     }
                     catch (OperationCanceledException) { throw; }
@@ -1002,13 +1227,20 @@ public sealed class PerfComboBox50000 : ScenarioBase
                 try
                 {
                     ctx.Annulation.ThrowIfCancellationRequested();
+                    ctx.Etape("PIEGE-R natif");
+                    var swR5Natif = Stopwatch.StartNew();
+                    ctx.Journal("PIEGE-R natif : sous-phase témoin natif rendu, plafond propre 15 000 ms, progression journalisée à chaque sous-étape — réparation du Gel artefact du journal local 142637 (50 s de silence dans cette sous-phase)");
                     comboNatif.ApplyTemplate();
                     comboNatif.UpdateLayout();
                     comboNatif.IsDropDownOpen = true;
+                    ctx.Journal("PIEGE-R natif : pompe après ouverture (rendu forcé) en cours");
                     await ctx.PomperAsync();
+                    ctx.Journal($"PIEGE-R natif : pompe après ouverture terminée ({swR5Natif.ElapsedMilliseconds} ms cumulées)");
                     comboNatif.UpdateLayout();
                     comboNatif.IsDropDownOpen = false;
+                    ctx.Journal("PIEGE-R natif : pompe après fermeture (rendu forcé) en cours");
                     await ctx.PomperAsync();
+                    ctx.Journal($"PIEGE-R natif : pompe après fermeture terminée ({swR5Natif.ElapsedMilliseconds} ms cumulées)");
                     comboNatif.UpdateLayout();
                     ListBox? listeNatifR = FabriqueStress.TrouverDescendant<ListBox>(comboNatif);
                     string voieListeNatif = "descendante directe";
@@ -1017,18 +1249,35 @@ public sealed class PerfComboBox50000 : ScenarioBase
                         listeNatifR = FabriqueStress.TrouverDescendant<ListBox>(popupNatif.Child);
                         voieListeNatif = "via PART_Popup.Child";
                     }
+                    ctx.Journal("PIEGE-R natif : lecture GetChildren du peer natif rendu en cours (50 001 enfants attendus)");
                     var enfantsNatifR = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboNatif)?.GetChildren();
                     ctx.Journal($"PIEGE-50000-R témoin natif rendu : liste={(listeNatifR == null ? "introuvable" : listeNatifR.Items.Count + " items")} ({voieListeNatif}), générateur={listeNatifR?.ItemContainerGenerator.Status}, enfants exposés par le peer fermé rendu={(enfantsNatifR == null ? "null (0 enfant exposé)" : enfantsNatifR.Count.ToString())}");
-                    (marcheNativeRMs, marcheNativeREnfants, _, _) = MarcheRendeeR("PERF02-PIEGE50000-NATIF", "marche rendue native", listeNatifR);
-                    ctx.Journal($"PIEGE-50000-R témoin natif rendu : marche {marcheNativeRMs} ms pour {marcheNativeREnfants} enfants — un compte d'enfants ~1 est le discriminant d'exposition natif (le ComboBox natif fermé n'expose pas ses items), pas un coût par item");
-                    var swENR = Stopwatch.StartNew();
-                    var peerENR = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboNatif)
-                        as System.Windows.Automation.Provider.IItemContainerProvider;
-                    var trouveNR = peerENR?.FindItemByProperty(null,
-                        System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id, "Produit 49999");
-                    swENR.Stop();
-                    eRenduNatifMs = swENR.ElapsedMilliseconds;
-                    ctx.Journal($"PIEGE-50000-R E-rendu-natif FindItemByProperty (Produit 49999, natif rendu) : {eRenduNatifMs} ms, trouvé={(trouveNR != null)} ; coût O(n) distinct du budget de réalisation");
+                    if (swR5Natif.ElapsedMilliseconds > 15000)
+                    {
+                        ctx.Journal($"PIEGE-R natif : plafond propre 15 000 ms atteint ({swR5Natif.ElapsedMilliseconds} ms) avant la marche — marche et E-rendu-natif sautés (journal-seul, verdict inchangé)");
+                    }
+                    else
+                    {
+                        (marcheNativeRMs, marcheNativeREnfants, _, _) = MarcheRendeeR("PERF02-PIEGE50000-NATIF", "marche rendue native", listeNatifR, 15000);
+                        ctx.Journal($"PIEGE-50000-R témoin natif rendu : marche {marcheNativeRMs} ms pour {marcheNativeREnfants} enfants — un compte d'enfants ~1 est le discriminant d'exposition natif (le ComboBox natif fermé n'expose pas ses items), pas un coût par item");
+                        if (swR5Natif.ElapsedMilliseconds > 15000)
+                        {
+                            ctx.Journal($"PIEGE-R natif : plafond propre 15 000 ms atteint ({swR5Natif.ElapsedMilliseconds} ms) avant E-rendu-natif — E-rendu-natif sauté (journal-seul, verdict inchangé)");
+                        }
+                        else
+                        {
+                            ctx.Journal("PIEGE-R natif : E-rendu-natif FindItemByProperty en cours");
+                            var swENR = Stopwatch.StartNew();
+                            var peerENR = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboNatif)
+                                as System.Windows.Automation.Provider.IItemContainerProvider;
+                            var trouveNR = peerENR?.FindItemByProperty(null,
+                                System.Windows.Automation.AutomationElementIdentifiers.NameProperty.Id, "Produit 49999");
+                            swENR.Stop();
+                            eRenduNatifMs = swENR.ElapsedMilliseconds;
+                            ctx.Journal($"PIEGE-50000-R E-rendu-natif FindItemByProperty (Produit 49999, natif rendu) : {eRenduNatifMs} ms, trouvé={(trouveNR != null)} ; coût O(n) distinct du budget de réalisation");
+                        }
+                    }
+                    ctx.Journal($"PIEGE-R natif : sous-phase terminée en {swR5Natif.ElapsedMilliseconds} ms (plafond propre 15 000 ms, étape distincte « PIEGE-R natif »)");
                 }
                 catch (OperationCanceledException) { throw; }
                 catch (Exception ex)
@@ -1063,6 +1312,69 @@ public sealed class PerfComboBox50000 : ScenarioBase
                 catch (Exception ex)
                 {
                     ctx.Journal($"PIEGE-50000-R discriminants : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+                }
+
+                // Phase P — verdict passes (2026-12-09,
+                // journal-seul) : cores/passe par descente
+                // simulée sur les peers du combo piège
+                // (cache chaud après B/C/R), puis verdict
+                // par segment selon les seuils PASSES
+                // pré-enregistrés en tête du piège. Temps
+                // couvert par l'exclusion chronoPiege.
+                try
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    double coresParPasseMs = -1;
+                    var enfantsCoresP = System.Windows.Automation.Peers.FrameworkElementAutomationPeer.FromElement(comboPiege)?.GetChildren();
+                    var peersCoresP = enfantsCoresP?.OfType<ComboBoxItemCustomAutomationPeer>().ToList();
+                    if (peersCoresP == null || peersCoresP.Count == 0)
+                    {
+                        ctx.Journal("PASSES phase P : peers items du combo piège absents, cores/passe n/a — verdict passes NON JUGÉ (validité de sonde), verdict du scénario inchangé");
+                    }
+                    else
+                    {
+                        var swCoresP = Stopwatch.StartNew();
+                        int traitesCoresP = 0;
+                        foreach (ComboBoxItemCustomAutomationPeer peerP in peersCoresP)
+                        {
+                            ctx.Annulation.ThrowIfCancellationRequested();
+                            try { _ = peerP.GetName(); _ = peerP.IsEnabled(); _ = peerP.IsOffscreen(); _ = peerP.GetItemStatus(); } catch { }
+                            traitesCoresP++;
+                            if (traitesCoresP % 5000 == 0)
+                                ctx.Journal($"PASSES phase P descente cores : {traitesCoresP}/{peersCoresP.Count} peers, {swCoresP.ElapsedMilliseconds} ms");
+                            if (traitesCoresP % 500 == 0 && swCoresP.ElapsedMilliseconds > 20000) break;
+                        }
+                        swCoresP.Stop();
+                        coresParPasseMs = traitesCoresP > 0 ? (double)swCoresP.ElapsedMilliseconds * peersCoresP.Count / traitesCoresP : -1;
+                        ctx.Journal($"PASSES phase P cores/passe : {traitesCoresP}/{peersCoresP.Count} peers en {swCoresP.ElapsedMilliseconds} ms (GetName+IsEnabled+IsOffscreen+GetItemStatus par peer, cache chaud après B/C/R), cores/passe extrapolée {coresParPasseMs:F0} ms");
+                    }
+                    if (bMs > 0 && enfantsB > 0)
+                        ctx.Journal($"PASSES phase P coût client explicite (marche B) : {bMs * 1000.0 / enfantsB:F1} µs/enfant (COM incluse, {bMs} ms pour {enfantsB} enfants)");
+                    void JournaliserVerdictPasses(string segment, long segmentMs, long invalidees, bool evenementsActifs, long opsRender, long layouts, string intervalles)
+                    {
+                        try
+                        {
+                            if (segmentMs < 0) { ctx.Journal($"PASSES verdict {segment} : segment n/a — NON JUGÉ, verdict du scénario inchangé"); return; }
+                            double coutBrutParPeerUs = segmentMs * 1000.0 / 50000.0;
+                            double passesEstimees = coresParPasseMs > 0 ? segmentMs / coresParPasseMs : -1;
+                            double coutClientParPeerUs = invalidees > 0 && coresParPasseMs > 0 ? (segmentMs - invalidees * coresParPasseMs) * 1000.0 / (invalidees * 50000.0) : -1;
+                            string verdictPasses;
+                            if (!evenementsActifs) verdictPasses = "NON JUGÉ (aucun auditeur préexistant : comptage événements inactif par construction, porte fermée — aucun auditeur ajouté)";
+                            else if (invalidees >= 20 && coresParPasseMs >= 150 && coresParPasseMs <= 600) verdictPasses = "levier coalescence PROUVÉ (passes >= 20 et cores/passe ≈ 300 ms)";
+                            else if (invalidees <= 3 && coutBrutParPeerUs >= 100 && coutBrutParPeerUs <= 200) verdictPasses = "coût de contrat dominant (passes <= 3 et coût/peer client ≈ 140 µs) — aucun correctif sans verdict Samuel";
+                            else verdictPasses = "ZONE GRISE (hors seuils pré-enregistrés ou proxies divergents — lire passes estimées et intervalles)";
+                            ctx.Journal($"PASSES verdict {segment} : segment={segmentMs} ms, passes (ChildrenInvalidated)={(evenementsActifs ? invalidees.ToString() : "n/a")}, passes estimées (segment/cores)={(passesEstimees < 0 ? "n/a" : passesEstimees.ToString("F1"))}, cores/passe={(coresParPasseMs < 0 ? "n/a" : coresParPasseMs.ToString("F0") + " ms")}, coût brut/peer (1 passe)={coutBrutParPeerUs:F1} µs, coût client/peer net cores={(coutClientParPeerUs < 0 ? "n/a" : coutClientParPeerUs.ToString("F1") + " µs")}, ops Render={opsRender}, LayoutUpdated={layouts}, intervalles : {intervalles} ; {verdictPasses}");
+                        }
+                        catch (OperationCanceledException) { throw; }
+                        catch (Exception ex) { ctx.Journal($"PASSES verdict {segment} : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé"); }
+                    }
+                    JournaliserVerdictPasses("chargement", passesChargementMs, passesChargementInvalidees, passesEvenementsChargement, passesChargementOpsRender, passesChargementLayouts, passesIntervallesChargement);
+                    JournaliserVerdictPasses("réouverture", passesReouvertureMs, passesReouvertureInvalidees, passesEvenementsReouverture, passesReouvertureOpsRender, passesReouvertureLayouts, passesIntervallesReouverture);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PASSES phase P : échec d'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
                 }
 
                 ctx.Zone.Children.Remove(comboPiege);

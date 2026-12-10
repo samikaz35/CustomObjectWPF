@@ -386,6 +386,408 @@ public sealed class ContexteScenario
         ExclureTempsJournalSeul(chronoTotal.ElapsedMilliseconds, $"compteurs famille 50000 ({etiquette})");
     }
 
+    // =====================================================================
+    // Pièges journal-seul famille 50000 (réserve 2026-12-09, analyse
+    // journal local 142637 §1.4 points 3-4) : L4B-04 segmenté et
+    // VAL-08 ouverture segmentée. Temps exclu de la jugée, aucune
+    // assertion/plafond/verdict touché, échecs de l'instrument
+    // journalisés sans effet, progression journalisée par bloc
+    // (heartbeat), pompes bornées avec plafond propre et étiquette
+    // d'étape PIEGE distincte (leçon piège R : un piège ne doit
+    // jamais porter un verdict GEL sur l'étape jugée hôte).
+    // =====================================================================
+
+    /// <summary>
+    /// Pompe bornée pour pièges journal-seul : attend la pompe
+    /// jusqu'au plafond, journalise la progression toutes les
+    /// 5 s (heartbeat), rend (durée, terminée). Au-delà du
+    /// plafond, la pompe peut finir plus tard en arrière-plan
+    /// (même régime que le témoin natif F50000) : le piège
+    /// continue et le journalise, il ne bloque jamais le
+    /// scénario. L'annulation du runner remonte.
+    /// </summary>
+    private async Task<(long Ms, bool Terminee)> PompeBorneePiegeAsync(DispatcherPriority priorite, long plafondMs, string etiquette)
+    {
+        var chrono = Stopwatch.StartNew();
+        Task pompe = Zone.Dispatcher.InvokeAsync(() => { }, priorite).Task;
+        while (!pompe.IsCompleted)
+        {
+            long restant = plafondMs - chrono.ElapsedMilliseconds;
+            if (restant <= 0) break;
+            Task fini = await Task.WhenAny(pompe, Task.Delay((int)Math.Min(5000, restant), Annulation));
+            if (fini == pompe) break;
+            Journal($"PIEGE pompe « {etiquette} » toujours en cours ({chrono.ElapsedMilliseconds} ms, plafond piège {plafondMs} ms)");
+        }
+        chrono.Stop();
+        return (chrono.ElapsedMilliseconds, pompe.IsCompleted);
+    }
+
+    /// <summary>
+    /// Compteurs d'événements UIA pour pièges journal-seul :
+    /// invalidations de sélection (SelectionPattern Invalidated),
+    /// sélections d'item (SelectionItem ElementSelected) et
+    /// changements de structure reçus par un client UIA
+    /// in-process sur l'élément du peer. Proxy harnais du
+    /// nombre d'invalidations peer / passes client : le
+    /// harnais ne peut pas compter GetChildrenCore sans
+    /// toucher la librairie (interdit ici), les événements
+    /// reçus sont la trace observable des invalidations.
+    /// Tout branchement est gardé : indisponible = journalisé,
+    /// jamais d'exception vers le scénario.
+    /// </summary>
+    private sealed class CompteursUiaPiege
+    {
+        public int Invalidees;
+        public int SelectionsUia;
+        public int Structures;
+        public string Etat = "non branché";
+        private System.Windows.Automation.AutomationElement? _element;
+        private System.Windows.Automation.AutomationEventHandler? _surInvalidee;
+        private System.Windows.Automation.AutomationEventHandler? _surSelection;
+        private System.Windows.Automation.StructureChangedEventHandler? _surStructure;
+
+        // Branchement par AutomationId + marche enfants
+        // bornée (TreeWalker RawView, profondeur <= 8, cap
+        // 5000 noeuds) : ProviderFromPeer est interne et un
+        // FindFirst global marcherait les 50 000 peers (le
+        // piège R a montré le prix). L'AutomationId est posé
+        // sur le combo du piège seulement.
+        public void Brancher(FrameworkElement elementVisuel, string automationId)
+        {
+            try
+            {
+                System.Windows.Automation.AutomationProperties.SetAutomationId(elementVisuel, automationId);
+                PresentationSource? source = PresentationSource.FromVisual(elementVisuel);
+                if (source is not System.Windows.Interop.HwndSource hwndSource || hwndSource.Handle == IntPtr.Zero)
+                {
+                    Etat = "fenêtre/hwnd absent";
+                    return;
+                }
+                System.Windows.Automation.AutomationElement racine =
+                    System.Windows.Automation.AutomationElement.FromHandle(hwndSource.Handle);
+                System.Windows.Automation.TreeWalker marcheur = System.Windows.Automation.TreeWalker.RawViewWalker;
+                var file = new Queue<(System.Windows.Automation.AutomationElement Noeud, int Profondeur)>();
+                file.Enqueue((racine, 0));
+                int visites = 0;
+                while (file.Count > 0 && visites < 5000)
+                {
+                    (System.Windows.Automation.AutomationElement noeud, int profondeur) = file.Dequeue();
+                    visites++;
+                    try
+                    {
+                        if (noeud.Current.AutomationId == automationId) { _element = noeud; break; }
+                    }
+                    catch { /* noeud périmé : on continue la marche bornée */ }
+                    if (profondeur >= 8) continue;
+                    try
+                    {
+                        System.Windows.Automation.AutomationElement? enfant = marcheur.GetFirstChild(noeud);
+                        while (enfant != null)
+                        {
+                            file.Enqueue((enfant, profondeur + 1));
+                            enfant = marcheur.GetNextSibling(enfant);
+                        }
+                    }
+                    catch { /* sous-arbre illisible : marche bornée continue ailleurs */ }
+                }
+                if (_element == null) { Etat = $"élément UIA introuvable (marche bornée, {visites} noeuds)"; return; }
+                _surInvalidee = (_, _) => Invalidees++;
+                _surSelection = (_, _) => SelectionsUia++;
+                _surStructure = (_, _) => Structures++;
+                System.Windows.Automation.Automation.AddAutomationEventHandler(
+                    System.Windows.Automation.SelectionPatternIdentifiers.InvalidatedEvent,
+                    _element, System.Windows.Automation.TreeScope.Subtree, _surInvalidee);
+                System.Windows.Automation.Automation.AddAutomationEventHandler(
+                    System.Windows.Automation.SelectionItemPatternIdentifiers.ElementSelectedEvent,
+                    _element, System.Windows.Automation.TreeScope.Subtree, _surSelection);
+                System.Windows.Automation.Automation.AddStructureChangedEventHandler(
+                    _element, System.Windows.Automation.TreeScope.Subtree, _surStructure);
+                Etat = "branché (client UIA in-process du piège)";
+            }
+            catch (Exception ex)
+            {
+                Etat = $"indisponible ({ex.GetType().Name} : {ex.Message})";
+            }
+        }
+
+        public void Debrancher()
+        {
+            try
+            {
+                if (_element != null && _surInvalidee != null)
+                    System.Windows.Automation.Automation.RemoveAutomationEventHandler(
+                        System.Windows.Automation.SelectionPatternIdentifiers.InvalidatedEvent, _element, _surInvalidee);
+                if (_element != null && _surSelection != null)
+                    System.Windows.Automation.Automation.RemoveAutomationEventHandler(
+                        System.Windows.Automation.SelectionItemPatternIdentifiers.ElementSelectedEvent, _element, _surSelection);
+                if (_element != null && _surStructure != null)
+                    System.Windows.Automation.Automation.RemoveStructureChangedEventHandler(_element, _surStructure);
+            }
+            catch { /* débranchement journal-seul : sans effet si déjà retiré */ }
+        }
+    }
+
+    /// <summary>
+    /// Piège L4B-04 segmenté (journal-seul) : la phase jugée
+    /// « 10 000 Add avec sélection suivante » coûte 28 123 ms
+    /// en local (attendu &lt; 5 000) alors que les Add seuls
+    /// coûtent 19 ms et la descente simulée 107 ms. Le piège
+    /// rejoue la phase sur des combos frais en séparant, par
+    /// itération échantillonnée (blocs de 1 000), le coût
+    /// synchrone de l'Add, celui de la pose SelectedIndex et
+    /// les compteurs d'invalidations (SelectionChanged +
+    /// événements UIA), puis une variante « sélection toutes
+    /// les 100 itérations » et un contrôle « Add seuls ».
+    /// Seuils pré-enregistrés journalisés en tête du piège :
+    /// variante /100 effondrée ⇒ tempête d'invalidations par
+    /// itération (levier coalescence) ; variante /100 ≈ 28 s
+    /// ⇒ coût librairie non lié au nombre de sélections.
+    /// </summary>
+    public async Task PiegeL4B04SegmenteAsync()
+    {
+        var chronoTotal = Stopwatch.StartNew();
+        try
+        {
+            await PiegeL4B04SegmenteInterneAsync();
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            Journal($"L4B04-PIEGE interrompu par l'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+        }
+        finally
+        {
+            ExclureTempsJournalSeul(chronoTotal.ElapsedMilliseconds, "piège L4B-04 segmenté");
+        }
+    }
+
+    private async Task PiegeL4B04SegmenteInterneAsync()
+    {
+        Etape("L4B04-PIEGE segmenté (journal-seul)");
+        Journal("L4B04-PIEGE seuils pré-enregistrés : S1 variante sélection/100 total sync <= 3000 ms ET <= 15 % de la variante sélection/1 ⇒ mécanisme « tempête d'invalidations par itération » prouvé, levier = coalescence des invalidations de sélection pendant les rafales d'Add ; S2 variante /100 >= 15000 ms ⇒ coût non lié au nombre de sélections, chercher un coût librairie par Add/sélection (surlignage/résolution) ; entre les deux = zone grise, lire les blocs ; S3 pose sync moyenne du bloc 9000-9999 >= 3x celle du bloc 0-999 ⇒ coût super-linéaire par pose (balayage/résolution O(n) par pose), pose plate + pompe finale dominante ⇒ tempête différée côté client ; S4 invalidations UIA reçues >= 2 par pose en moyenne ⇒ cible de coalescence nommée (proxy harnais, GetChildrenCore non comptable sans toucher la librairie).");
+        Journal($"L4B04-PIEGE auditeurs : StructureChanged={AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)}, PropertyChanged={AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)} (avant branchement du compteur du piège)");
+
+        // Une variante = source + combo frais, boucle synchrone
+        // comme la phase jugée (aucune pompe pendant la boucle),
+        // chronos Add/pose accumulés par timestamps, échantillon
+        // journalisé par bloc de 1 000 itérations (heartbeat),
+        // pompe Background bornée après la boucle.
+        async Task<(long SyncMs, long AddMs, long PoseMs, long PompeMs, double RatioPoseBlocs)> VarianteAsync(string nom, int pasSelection)
+        {
+            var source = new System.Collections.ObjectModel.ObservableCollection<string>();
+            var combo = new CustomObjectWPF.Model.ComboBoxCustom { Width = 280, ItemsSource = source };
+            Zone.Children.Add(combo);
+            var compteurs = new CompteursUiaPiege();
+            int selectionsChangees = 0;
+            long layouts = 0;
+            SelectionChangedEventHandler surSelection = (_, _) => selectionsChangees++;
+            EventHandler surLayout = (_, _) => layouts++;
+            try
+            {
+                await PomperAsync();
+                combo.ApplyTemplate();
+                UIElementAutomationPeer.CreatePeerForElement(combo);
+                compteurs.Brancher(combo, "L4B04-PIEGE");
+                combo.SelectionChanged += surSelection;
+                combo.LayoutUpdated += surLayout;
+                Journal($"L4B04-PIEGE variante {nom} : compteur UIA {compteurs.Etat}");
+                long ticksAdd = 0, ticksPose = 0;
+                long blocAddTicks = 0, blocPoseTicks = 0;
+                int blocSel = 0, blocInval = 0, blocStruct = 0;
+                long blocLayouts = 0;
+                double poseBlocPremierUs = -1, poseBlocDernierUs = -1;
+                var chronoSync = Stopwatch.StartNew();
+                for (int i = 0; i < 10000; i++)
+                {
+                    long t0 = Stopwatch.GetTimestamp();
+                    source.Add("Item " + i);
+                    long t1 = Stopwatch.GetTimestamp();
+                    if (pasSelection > 0 && (i % pasSelection == pasSelection - 1 || i == 9999))
+                        combo.SelectedIndex = source.Count - 1;
+                    long t2 = Stopwatch.GetTimestamp();
+                    ticksAdd += t1 - t0;
+                    ticksPose += t2 - t1;
+                    blocAddTicks += t1 - t0;
+                    blocPoseTicks += t2 - t1;
+                    if (i % 1000 == 999)
+                    {
+                        double addUs = blocAddTicks * 1000000.0 / Stopwatch.Frequency / 1000.0;
+                        double poseUs = blocPoseTicks * 1000000.0 / Stopwatch.Frequency / 1000.0;
+                        if (poseBlocPremierUs < 0) poseBlocPremierUs = poseUs;
+                        poseBlocDernierUs = poseUs;
+                        Journal($"L4B04-PIEGE {nom} bloc {i - 999}-{i} : Add moy {addUs:F1} µs/it, pose moy {poseUs:F1} µs/it, SelectionChanged +{selectionsChangees - blocSel}, inval. UIA +{compteurs.Invalidees - blocInval}, struct. UIA +{compteurs.Structures - blocStruct}, LayoutUpdated +{layouts - blocLayouts}, écoulé sync {chronoSync.ElapsedMilliseconds} ms");
+                        blocSel = selectionsChangees;
+                        blocInval = compteurs.Invalidees;
+                        blocStruct = compteurs.Structures;
+                        blocLayouts = layouts;
+                        blocAddTicks = 0;
+                        blocPoseTicks = 0;
+                    }
+                }
+                chronoSync.Stop();
+                long addMs = ticksAdd * 1000 / Stopwatch.Frequency;
+                long poseMs = ticksPose * 1000 / Stopwatch.Frequency;
+                double ratio = poseBlocPremierUs > 0 ? poseBlocDernierUs / poseBlocPremierUs : -1;
+                Journal($"L4B04-PIEGE {nom} boucle sync : total {chronoSync.ElapsedMilliseconds} ms (Add {addMs} ms + poses {poseMs} ms), SelectionChanged={selectionsChangees}, inval. UIA={compteurs.Invalidees}, sélections UIA={compteurs.SelectionsUia}, struct. UIA={compteurs.Structures}, LayoutUpdated={layouts}, ratio pose bloc dernier/premier={(ratio < 0 ? "n/a" : ratio.ToString("F2"))}");
+                (long pompeMs, bool terminee) = await PompeBorneePiegeAsync(DispatcherPriority.Background, 20000, $"L4B04-PIEGE {nom} pompe finale");
+                Journal($"L4B04-PIEGE {nom} pompe finale Background : {pompeMs} ms (terminée={terminee}), inval. UIA après pompe={compteurs.Invalidees}, struct. UIA après pompe={compteurs.Structures}");
+                return (chronoSync.ElapsedMilliseconds, addMs, poseMs, pompeMs, ratio);
+            }
+            finally
+            {
+                compteurs.Debrancher();
+                try { combo.SelectionChanged -= surSelection; } catch { }
+                try { combo.LayoutUpdated -= surLayout; } catch { }
+                Zone.Children.Remove(combo);
+            }
+        }
+
+        (long syncA, long addA, long poseA, long pompeA, double ratioA) = await VarianteAsync("A sélection/1 (rejeu jugé)", 1);
+        (long syncB, long addB, long poseB, long pompeB, double ratioB) = await VarianteAsync("B sélection/100", 100);
+        (long syncC, long addC, long poseC, long pompeC, double ratioC) = await VarianteAsync("C Add seuls (contrôle)", 0);
+        Journal($"L4B04-PIEGE synthèse : A sync={syncA} ms (Add {addA} + poses {poseA}, pompe {pompeA}, ratio pose {ratioA:F2}) ; B sync={syncB} ms (Add {addB} + poses {poseB}, pompe {pompeB}, ratio pose {ratioB:F2}) ; C sync={syncC} ms (Add {addC}, pompe {pompeC})");
+        string lecture = syncB <= 3000 && syncB * 100 <= syncA * 15
+            ? "S1 : variante /100 effondrée ⇒ tempête d'invalidations par itération prouvée, levier coalescence des invalidations de sélection pendant les rafales d'Add"
+            : syncB >= 15000
+                ? "S2 : variante /100 ≈ coût jugé ⇒ coût librairie non lié au nombre de sélections, chercher surlignage/résolution par Add"
+                : "zone grise S1/S2 : lire les blocs (pose par bloc, invalidations par bloc, pompe finale) avant tout levier";
+        Journal($"L4B04-PIEGE lecture pré-enregistrée : {lecture} ; S3 ratio pose A={ratioA:F2} (seuil 3,0) ; aucune assertion, aucun plafond touché.");
+    }
+
+    /// <summary>
+    /// Piège VAL-08 ouverture segmentée (journal-seul) :
+    /// l'ouverture jugée coûte 17 796 ms et le ScrollIntoView
+    /// 16 774 ms en local, mesures directes 0 ms. Le piège
+    /// rejoue ouverture et ScrollIntoView sur un combo frais
+    /// de 50 000 items en séparant pose synchrone, pompe
+    /// Render et rondes Background bornées, avec compteurs
+    /// par segment (LayoutUpdated, événements UIA reçus,
+    /// sonde GetChildren du peer aux frontières de segment).
+    /// Attendu M1b pré-enregistré : chaque segment paie
+    /// plusieurs rondes Background non triviales (passes
+    /// client répétées), poses sync ≈ 0.
+    /// </summary>
+    public async Task PiegeVal08OuvertureSegmenteeAsync(IReadOnlyList<string> gros)
+    {
+        var chronoTotal = Stopwatch.StartNew();
+        try
+        {
+            await PiegeVal08OuvertureSegmenteeInterneAsync(gros, chronoTotal);
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            Journal($"VAL08-PIEGE interrompu par l'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+        }
+        finally
+        {
+            ExclureTempsJournalSeul(chronoTotal.ElapsedMilliseconds, "piège VAL-08 ouverture segmentée");
+        }
+    }
+
+    private async Task PiegeVal08OuvertureSegmenteeInterneAsync(IReadOnlyList<string> gros, Stopwatch chronoTotal)
+    {
+        Etape("VAL08-PIEGE ouverture segmentée (journal-seul)");
+        Journal("VAL08-PIEGE seuils pré-enregistrés : S1 segment ouverture ET segment ScrollIntoView avec >= 3 rondes Background non triviales (>= 200 ms) et total Background >= 5000 ms chacun ⇒ M1b passes client multiples prouvé sur les deux segments, levier = réduire les passes (coalescence d'invalidations, stabilité d'identité des peers) ; S2 une seule ronde dominante >= 90 % du Background du segment ⇒ descente unique, levier différent (coût d'une passe, pas nombre de passes) ; S3 pose sync d'ouverture >= 1000 ms ⇒ coût librairie synchrone (génération/layout) à chercher, contredit les mesures directes 0 ms du jugé ; S4 sonde GetChildren du peer >= 1000 ms ⇒ coût cores du peer mesurable sans client (part librairie), < 50 ms ⇒ coût hors cores (interop client). Budget piège : segments arrêtés après 90 s de piège, journalisé.");
+        Journal($"VAL08-PIEGE auditeurs : StructureChanged={AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)}, PropertyChanged={AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)} (avant branchement du compteur du piège)");
+
+        var combo = new CustomObjectWPF.Model.ComboBoxCustom { Width = 250, ItemsSource = gros };
+        Zone.Children.Add(combo);
+        var compteurs = new CompteursUiaPiege();
+        long layoutsCombo = 0, layoutsFenetre = 0;
+        EventHandler surLayoutCombo = (_, _) => layoutsCombo++;
+        EventHandler surLayoutFenetre = (_, _) => layoutsFenetre++;
+        Window? fenetre = null;
+        try
+        {
+            combo.ApplyTemplate();
+            combo.LayoutUpdated += surLayoutCombo;
+            fenetre = Window.GetWindow(combo);
+            if (fenetre != null) fenetre.LayoutUpdated += surLayoutFenetre;
+            (long render0, bool ok0) = await PompeBorneePiegeAsync(DispatcherPriority.Render, 20000, "VAL08-PIEGE chargement Render");
+            (long bg0, bool okBg0) = await PompeBorneePiegeAsync(DispatcherPriority.Background, 30000, "VAL08-PIEGE chargement Background");
+            Journal($"VAL08-PIEGE chargement 50000 (hors segments) : Render {render0} ms (terminée={ok0}), Background {bg0} ms (terminée={okBg0})");
+            UIElementAutomationPeer.CreatePeerForElement(combo);
+            compteurs.Brancher(combo, "VAL08-PIEGE");
+            Journal($"VAL08-PIEGE compteur UIA {compteurs.Etat}");
+            combo.SelectedIndex = gros.Count - 1;
+            await PompeBorneePiegeAsync(DispatcherPriority.Background, 20000, "VAL08-PIEGE sélection 49999");
+
+            string SondeGetChildren(string quand)
+            {
+                try
+                {
+                    AutomationPeer? p = FrameworkElementAutomationPeer.FromElement(combo);
+                    if (p == null) return "peer absent";
+                    var sw = Stopwatch.StartNew();
+                    var enfants = p.GetChildren();
+                    sw.Stop();
+                    return $"{(enfants == null ? "null" : enfants.Count.ToString())} enfants en {sw.ElapsedMilliseconds} ms ({quand})";
+                }
+                catch (Exception ex)
+                {
+                    return $"sonde interrompue ({ex.GetType().Name} : {ex.Message})";
+                }
+            }
+
+            async Task<(long SyncMs, long BgMs, int Rondes)> SegmentAsync(string nom, Action actionSync)
+            {
+                long layoutsAvant = layoutsCombo, invalAvant = compteurs.Invalidees, structAvant = compteurs.Structures, selAvant = compteurs.SelectionsUia;
+                Journal($"VAL08-PIEGE segment {nom} début : GetChildren {SondeGetChildren("avant")}");
+                var swSync = Stopwatch.StartNew();
+                actionSync();
+                swSync.Stop();
+                (long renderMs, bool renderOk) = await PompeBorneePiegeAsync(DispatcherPriority.Render, 20000, $"VAL08-PIEGE {nom} Render");
+                long bgTotal = 0, rondeMax = 0;
+                int rondes = 0, rondesNonTriviales = 0;
+                for (int r = 1; r <= 4; r++)
+                {
+                    (long rondeMs, bool rondeOk) = await PompeBorneePiegeAsync(DispatcherPriority.Background, 20000, $"VAL08-PIEGE {nom} ronde {r}");
+                    rondes++;
+                    bgTotal += rondeMs;
+                    if (rondeMs > rondeMax) rondeMax = rondeMs;
+                    if (rondeMs >= 200) rondesNonTriviales++;
+                    Journal($"VAL08-PIEGE segment {nom} ronde Background {r} : {rondeMs} ms (terminée={rondeOk}), inval. UIA cumulées +{compteurs.Invalidees - invalAvant}, struct. +{compteurs.Structures - structAvant}");
+                    if (rondeMs < 200 || !rondeOk) break;
+                    if (bgTotal >= 30000) { Journal($"VAL08-PIEGE segment {nom} : plafond Background de segment 30000 ms atteint, rondes arrêtées"); break; }
+                }
+                double partRondeMax = bgTotal > 0 ? rondeMax * 100.0 / bgTotal : -1;
+                Journal($"VAL08-PIEGE segment {nom} synthèse : pose sync {swSync.ElapsedMilliseconds} ms, Render {renderMs} ms (terminée={renderOk}), Background total {bgTotal} ms en {rondes} ronde(s) dont {rondesNonTriviales} non triviale(s), ronde max {partRondeMax:F0} % du Background, LayoutUpdated combo +{layoutsCombo - layoutsAvant} fenêtre +{layoutsFenetre}, inval. UIA +{compteurs.Invalidees - invalAvant}, sélections UIA +{compteurs.SelectionsUia - selAvant}, struct. UIA +{compteurs.Structures - structAvant}, GetChildren {SondeGetChildren("après")}");
+                layoutsFenetre = 0;
+                return (swSync.ElapsedMilliseconds, bgTotal, rondesNonTriviales);
+            }
+
+            (long syncOuv, long bgOuv, int rondesOuv) = await SegmentAsync("1-ouverture", () => combo.IsDropDownOpen = true);
+            if (chronoTotal.ElapsedMilliseconds < 90000)
+            {
+                ListBox? liste = combo.Template?.FindName("PART_ListBox", combo) as ListBox;
+                (long syncScroll, long bgScroll, int rondesScroll) = await SegmentAsync("2-ScrollIntoView-49999", () => liste?.ScrollIntoView(gros[gros.Count - 1]));
+                string lecture = rondesOuv >= 3 && bgOuv >= 5000 && rondesScroll >= 3 && bgScroll >= 5000
+                    ? "S1 : passes client multiples sur ouverture ET ScrollIntoView ⇒ M1b prouvé sur les deux segments, levier nombre de passes"
+                    : syncOuv >= 1000
+                        ? "S3 : pose sync d'ouverture coûteuse ⇒ coût librairie synchrone à chercher avant tout levier passes"
+                        : "S1 non atteint : lire les rondes par segment (S2 ronde unique dominante ?) avant tout levier";
+                Journal($"VAL08-PIEGE lecture pré-enregistrée : {lecture} ; ouverture sync={syncOuv} ms Background={bgOuv} ms rondes non triviales={rondesOuv} ; ScrollIntoView sync={syncScroll} ms Background={bgScroll} ms rondes non triviales={rondesScroll} ; aucune assertion, aucun plafond touché.");
+            }
+            else
+            {
+                Journal("VAL08-PIEGE budget 90 s atteint après le segment ouverture : segments suivants non joués (journal-seul, verdict inchangé)");
+            }
+            if (chronoTotal.ElapsedMilliseconds < 90000)
+                await SegmentAsync("3-fermeture", () => combo.IsDropDownOpen = false);
+            if (chronoTotal.ElapsedMilliseconds < 90000)
+                await SegmentAsync("4-réouverture (contrôle)", () => combo.IsDropDownOpen = true);
+        }
+        finally
+        {
+            compteurs.Debrancher();
+            try { combo.IsDropDownOpen = false; } catch { }
+            try { combo.LayoutUpdated -= surLayoutCombo; } catch { }
+            try { if (fenetre != null) fenetre.LayoutUpdated -= surLayoutFenetre; } catch { }
+            Zone.Children.Remove(combo);
+        }
+    }
+
     /// <summary>
     /// Clôt l'étape en cours (appelé par le runner à la
     /// fin du scénario). DerniereEtape reste lisible pour

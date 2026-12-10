@@ -581,6 +581,13 @@ public sealed class L4B04AjoutsMassifs : ScenarioBase
         comboSuivant.IsDropDownOpen = false;
         ctx.Journal($"L4B-04 (re-vérification) : 10 000 Add avec sélection suivante en {dureeSuivante} ms, compte fermé vivant, surlignage 9999.");
 
+        // Piège segmenté journal-seul (réserve 2026-12-09,
+        // analyse 142637 §1.4 point 3) : rejoue la phase
+        // sélection suivante en séparant Add / pose /
+        // invalidations + variante sélection/100. Temps
+        // exclu, aucune assertion touchée.
+        await ctx.PiegeL4B04SegmenteAsync();
+
         await ctx.CompteursFamille50000Async(source.ToList(), "L4B-04");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

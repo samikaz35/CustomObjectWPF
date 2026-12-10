@@ -444,6 +444,88 @@ public sealed class MaxMarkdownGeant : ScenarioBase
     // la borne interne de rendu froid (< 30 000 ms).
     public override long SeuilLentMs => 40000;
 
+    // Piège MAX-04 (réserve 2026-12-09, journal seul) :
+    // segmentation d'une bascule. Segments de référence
+    // (hors bascule cache) : parse Markdown seul par le
+    // parseur direct, construction du FlowDocument par le
+    // rendu direct. Segments de la bascule : pose source,
+    // pompe Background, pose aperçu, UpdateLayout, pompe
+    // Background. Compteurs : LayoutUpdated, enfants du
+    // peer Document (lus APRÈS la bascule pour ne pas
+    // matérialiser le peer du témoin avant sa mesure),
+    // Δ GC par segment. Seuils pré-enregistrés : pompe
+    // Background ≥ 50 % et enfants peer ≈ 10 000 ⇒ marche
+    // client dominante ; UpdateLayout ≥ 50 % ⇒ formatage
+    // PTS dominant ; parse ≥ 50 % du rendu froid de
+    // référence ⇒ parseur.
+    private static async Task PiegeBasculeSegmenteeAsync(
+        ContexteScenario ctx, RichTextBoxCustom rtb, Controls.RichTextBox apercu,
+        string document, string etiquette)
+    {
+        int layouts = 0;
+        EventHandler compteur = (_, _) => layouts++;
+        rtb.LayoutUpdated += compteur;
+        try
+        {
+            ctx.Progression($"PIEGE-MAX04 bascule segmentée {etiquette}");
+            int gc0 = GC.CollectionCount(0), gc1 = GC.CollectionCount(1), gc2 = GC.CollectionCount(2);
+            var chrono = Stopwatch.StartNew();
+            MarkdownDocument modele = MarkdownParser.Parse(document);
+            long msParse = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            FlowDocument docConstruit = MarkdownRenderer.Render(modele);
+            long msConstruction = chrono.ElapsedMilliseconds;
+            int blocsConstruits = docConstruit.Blocks.Count;
+            chrono.Restart();
+            rtb.MarkdownPreview = false;
+            long msPoseSource = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            await ctx.PomperAsync();
+            long msPompe1 = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            rtb.MarkdownPreview = true;
+            long msPoseApercu = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            rtb.UpdateLayout();
+            long msLayout = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            await ctx.PomperAsync();
+            long msPompe2 = chrono.ElapsedMilliseconds;
+            long msBascule = msPoseSource + msPompe1 + msPoseApercu + msLayout + msPompe2;
+            long msPompe = msPompe1 + msPompe2;
+            int enfantsPeerDoc = -1;
+            try
+            {
+                var peer = System.Windows.Automation.Peers.UIElementAutomationPeer.CreatePeerForElement(apercu);
+                var enfants = peer?.GetChildren();
+                if (enfants != null)
+                {
+                    foreach (var enfant in enfants)
+                    {
+                        if (enfant.GetAutomationControlType() == System.Windows.Automation.Peers.AutomationControlType.Document)
+                        {
+                            enfantsPeerDoc = enfant.GetChildren()?.Count ?? 0;
+                            break;
+                        }
+                    }
+                }
+            }
+            catch (Exception exPeer)
+            {
+                ctx.Journal($"PIEGE-MAX04 [{etiquette}] lecture peer Document : échec ({exPeer.GetType().Name}), enfants non mesurés");
+            }
+            double partPompe = msBascule > 0 ? 100.0 * msPompe / msBascule : 0;
+            double partLayout = msBascule > 0 ? 100.0 * msLayout / msBascule : 0;
+            ctx.Journal($"PIEGE-MAX04 bascule segmentée [{etiquette}] : parse seul {msParse} ms ; construction FlowDocument {msConstruction} ms ({blocsConstruits} blocs) ; pose source {msPoseSource} ms ; pompe Background 1 {msPompe1} ms ; pose aperçu {msPoseApercu} ms ; UpdateLayout {msLayout} ms ; pompe Background 2 {msPompe2} ms ; total bascule {msBascule} ms ; LayoutUpdated +{layouts} ; enfants peer Document {enfantsPeerDoc} ; ΔGC gen0 +{GC.CollectionCount(0) - gc0}, gen1 +{GC.CollectionCount(1) - gc1}, gen2 +{GC.CollectionCount(2) - gc2}");
+            ctx.Journal($"PIEGE-MAX04 parts [{etiquette}] : pompe Background {partPompe:0.0} % (seuil ≥50 % + enfants peer ≈10 000 ⇒ marche client dominante) ; UpdateLayout {partLayout:0.0} % (seuil ≥50 % ⇒ formatage PTS dominant) ; parse {msParse} ms (seuil ≥50 % du rendu froid ⇒ parseur)");
+            ctx.ExclureTempsJournalSeul(msParse + msConstruction + msBascule, $"PIEGE-MAX04 bascule segmentée {etiquette}");
+        }
+        finally
+        {
+            rtb.LayoutUpdated -= compteur;
+        }
+    }
+
     private static string DocumentMarkdown(int cibleCaracteres)
     {
         var sb = new StringBuilder(cibleCaracteres + 1024);
@@ -595,6 +677,50 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         ctx.Verifier(defilement != null && defilement.VerticalOffset > 0,
             "Le défilement n'a pas bougé sur le document géant");
 
+        // Piège MAX-04 (réserve 2026-12-09, journal seul) :
+        // défilement segmenté par tranche de 1 000 blocs
+        // (10 tranches sur 10 000 blocs), temps +
+        // LayoutUpdated par tranche. Attendu : formatage
+        // progressif + marches client ; une tranche
+        // disproportionnée nommerait un coût super-linéaire.
+        // État restauré en fin de piège (ScrollToEnd) pour
+        // que les bascules jugées partent du même état.
+        try
+        {
+            if (defilement != null)
+            {
+                var chronoDefil = Stopwatch.StartNew();
+                int layoutsDefil = 0;
+                EventHandler compteurDefil = (_, _) => layoutsDefil++;
+                apercu.LayoutUpdated += compteurDefil;
+                defilement.ScrollToTop();
+                await ctx.PomperAsync();
+                apercu.UpdateLayout();
+                double hauteurTotale = defilement.ScrollableHeight;
+                ctx.Journal($"PIEGE-MAX04 défilement segmenté : ScrollableHeight = {hauteurTotale:0}, 10 tranches de ~1 000 blocs (journal seul)");
+                for (int tranche = 1; tranche <= 10; tranche++)
+                {
+                    ctx.Progression($"PIEGE-MAX04 défilement tranche {tranche}/10");
+                    int layoutsAvant = layoutsDefil;
+                    var chronoTranche = Stopwatch.StartNew();
+                    defilement.ScrollToVerticalOffset(hauteurTotale * tranche / 10.0);
+                    await ctx.PomperAsync();
+                    apercu.UpdateLayout();
+                    chronoTranche.Stop();
+                    ctx.Journal($"PIEGE-MAX04 défilement tranche {tranche}/10 (blocs ~{(tranche - 1) * 1000}-{(tranche * 1000)}) : {chronoTranche.ElapsedMilliseconds} ms, LayoutUpdated +{layoutsDefil - layoutsAvant}, offset {defilement.VerticalOffset:0}");
+                }
+                defilement.ScrollToEnd();
+                await ctx.PomperAsync();
+                apercu.UpdateLayout();
+                apercu.LayoutUpdated -= compteurDefil;
+                ctx.ExclureTempsJournalSeul(chronoDefil.ElapsedMilliseconds, "PIEGE-MAX04 défilement segmenté");
+            }
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-MAX04 défilement segmenté : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
+        }
+
         // Bascule 1 = froide (2026-12-04, round 3) : elle paie
         // le premier layout complet de l'éditeur (paragraphe
         // de 999k caractères) après le défilement, plus le
@@ -625,33 +751,97 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // légitime — nouvelle couverture du round 4, pas
         // une régression du cache — borne froide 30 000
         // propre (mesuré 17 743 ms).
+        string? echecBascule = null;
         for (int i = 0; i < 5; i++)
         {
             ctx.Annulation.ThrowIfCancellationRequested();
-            long bascule = await ctx.ChronometrerAsync($"Bascule aperçu → source → aperçu ({i + 1}/5)", async () =>
+            if (echecBascule == null)
             {
+                long bascule = await ctx.ChronometrerAsync($"Bascule aperçu → source → aperçu ({i + 1}/5)", async () =>
+                {
+                    rtb.MarkdownPreview = false;
+                    await ctx.PomperAsync();
+                    rtb.MarkdownPreview = true;
+                    await ctx.PomperAsync();
+                    rtb.UpdateLayout();
+                });
+                if (i == 0)
+                {
+                    long seuilBasculeFroide = 30000;
+                    if (bascule >= seuilBasculeFroide)
+                        echecBascule = $"Bascule 1 (froide) : {bascule} ms, attendu < {seuilBasculeFroide} (plafond absolu 30000 ms)";
+                }
+                else
+                {
+                    long seuilBascule = 15000;
+                    if (bascule >= seuilBascule)
+                        echecBascule = $"Bascule {i + 1} (répétée, cache) : {bascule} ms, attendu < {seuilBascule} (plafond absolu 15000 ms)";
+                }
+            }
+            else
+            {
+                // Piège MAX-04 (réserve 2026-12-09, journal
+                // seul) : bascules mesurées jusqu'à 5 même
+                // après l'échec d'assertion — le verdict est
+                // déjà figé dans echecBascule, relancé après
+                // les pièges. Temps exclu de la durée jugée.
+                var chronoPiege = Stopwatch.StartNew();
                 rtb.MarkdownPreview = false;
                 await ctx.PomperAsync();
                 rtb.MarkdownPreview = true;
                 await ctx.PomperAsync();
                 rtb.UpdateLayout();
-            });
-            // Plafonds de segment absolus (audit plafonds
-            // 2026-12-07) : bases du 2026-12-06 inchangées
-            // (froide 30 000, répétées 15 000 — bascules
-            // forme mesurées 14 002-14 641 ms), × facteur
-            // retiré.
-            if (i == 0)
+                chronoPiege.Stop();
+                ctx.Journal($"PIEGE-MAX04 bascule {i + 1}/5 mesurée après échec (journal seul) : {chronoPiege.ElapsedMilliseconds} ms");
+                ctx.ExclureTempsJournalSeul(chronoPiege.ElapsedMilliseconds, $"PIEGE-MAX04 bascule {i + 1} après échec");
+            }
+        }
+        // Piège MAX-04 (réserve 2026-12-09, journal seul) :
+        // bascule segmentée sur le contrôle du scénario,
+        // puis témoin frais dont le peer n'a jamais été lu
+        // par un client (aucun GetChildren avant sa
+        // bascule) — l'écart de pompe Background nomme la
+        // part client, à code identique.
+        try
+        {
+            await PiegeBasculeSegmenteeAsync(ctx, rtb, apercu!, document, "contrôle du scénario");
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-MAX04 bascule segmentée [contrôle du scénario] : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
+        }
+        try
+        {
+            var rtbTemoin = new RichTextBoxCustom { Width = 520, Height = 320, ShowToolbar = true };
+            ctx.Zone.Children.Add(rtbTemoin);
+            await ctx.PomperAsync();
+            Controls.RichTextBox? apercuTemoin = TxtAide.BoiteApercu(rtbTemoin);
+            if (apercuTemoin != null)
             {
-                long seuilBasculeFroide = 30000;
-                ctx.Verifier(bascule < seuilBasculeFroide, $"Bascule 1 (froide) : {bascule} ms, attendu < {seuilBasculeFroide} (plafond absolu 30000 ms)");
+                var chronoTemoin = Stopwatch.StartNew();
+                rtbTemoin.Text = document;
+                rtbTemoin.MarkdownPreview = true;
+                await ctx.PomperAsync();
+                rtbTemoin.UpdateLayout();
+                ctx.ExclureTempsJournalSeul(chronoTemoin.ElapsedMilliseconds, "PIEGE-MAX04 témoin frais (pose)");
+                await PiegeBasculeSegmenteeAsync(ctx, rtbTemoin, apercuTemoin, document, "témoin frais sans peer matérialisé");
             }
             else
             {
-                long seuilBascule = 15000;
-                ctx.Verifier(bascule < seuilBascule, $"Bascule {i + 1} (répétée, cache) : {bascule} ms, attendu < {seuilBascule} (plafond absolu 15000 ms)");
+                ctx.Journal("PIEGE-MAX04 témoin frais : aperçu introuvable, témoin non mesuré");
             }
+            ctx.Zone.Children.Remove(rtbTemoin);
         }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-MAX04 témoin frais : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
+        }
+        // Verdict des bascules (inchangé) : l'échec
+        // enregistré à la première bascule en faute est
+        // relancé ici, après les mesures journal-seul —
+        // même message, même point d'arrêt du chemin jugé.
+        if (echecBascule != null)
+            ctx.Verifier(false, echecBascule);
 
         string surplafond = DocumentMarkdown(1_200_000);
         long renduSur = await ctx.ChronometrerAsync("Document surplafond (1,2M) : pose + aperçu", async () =>
@@ -1290,6 +1480,40 @@ public sealed class MaxFuitesFenetres : ScenarioBase
         catch { /* restauration au mieux : le verdict est déjà porté */ }
     }
 
+    // Piège MAX-07 (réserve 2026-12-09, journal seul) :
+    // prolongation du nettoyage APRÈS le plateau jugé
+    // (3 rondes sans progrès / min 4, push 137). Le compte
+    // jugé est figé avant l'appel ; cette méthode ne touche
+    // à aucune variable de verdict. Seuils pré-enregistrés :
+    // chute à 0 aux rondes piège 1-6 (≤ 30 s) ⇒ rétention
+    // bornée confirmée ; persistance après 6 rondes / 30 s
+    // ⇒ fuite réelle, singletons par contrôle ensuite.
+    private static async Task<int> ProlongerNettoyagePiegeAsync(
+        ContexteScenario ctx, string etiquette, Func<int> compter)
+    {
+        var chrono = Stopwatch.StartNew();
+        int compte = compter();
+        ctx.Journal($"PIEGE-MAX07 prolongation [{etiquette}] : compte jugé figé = {compte} (journal seul, verdict inchangé) ; seuils pré-enregistrés : chute à 0 aux rondes piège 1-6 (≤30 s) ⇒ rétention bornée confirmée ; persistance après 6 rondes/30 s ⇒ fuite réelle, singletons ensuite");
+        for (int ronde = 1; ronde <= 6 && compte > 0; ronde++)
+        {
+            if (chrono.ElapsedMilliseconds > 30000)
+            {
+                ctx.Journal($"PIEGE-MAX07 prolongation [{etiquette}] : borne 30 s atteinte avant la ronde {ronde}");
+                break;
+            }
+            ctx.Progression($"PIEGE-MAX07 prolongation {etiquette} ronde {ronde}/6");
+            await ctx.ForcerNettoyageCadreAsync();
+            ctx.MemoireApresCollecte();
+            compte = compter();
+            ctx.Journal($"PIEGE-MAX07 prolongation [{etiquette}] ronde {ronde} : {compte} encore vivant(s) (t+{chrono.ElapsedMilliseconds} ms)");
+        }
+        ctx.Journal(compte == 0
+            ? $"PIEGE-MAX07 prolongation [{etiquette}] : expiré à 0 — rétention bornée (seuil pré-enregistré)"
+            : $"PIEGE-MAX07 prolongation [{etiquette}] : persiste à {compte} après prolongation — fuite réelle candidate (seuil pré-enregistré), singletons ensuite");
+        ctx.ExclureTempsJournalSeul(chrono.ElapsedMilliseconds, $"PIEGE-MAX07 prolongation {etiquette}");
+        return compte;
+    }
+
     // Fenêtre témoin 100 % native (triage run 0f2d321) :
     // même géométrie que Fenetre31, contrôles du cadre
     // seulement — la rétention souris du cadre doit la
@@ -1441,6 +1665,18 @@ public sealed class MaxFuitesFenetres : ScenarioBase
                         if (fenetres[i].TryGetTarget(out _)) indicesStables.Add(i);
                     ctx.Journal($"Fenêtres survivantes après stabilisation (indices) : {string.Join(", ", indicesStables)}");
                 }
+                if (fenetresVivantes > 0)
+                {
+                    try
+                    {
+                        await ProlongerNettoyagePiegeAsync(ctx, "compte principal",
+                            () => fenetres.Count(r => r.TryGetTarget(out _)));
+                    }
+                    catch (Exception ex)
+                    {
+                        ctx.Journal($"PIEGE-MAX07 prolongation [compte principal] : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
+                    }
+                }
             }
         }
         // Témoin natif de parité (triage run 0f2d321) : une
@@ -1477,6 +1713,18 @@ public sealed class MaxFuitesFenetres : ScenarioBase
                 ctx.MemoireApresCollecte();
                 temoinLibereApres = !refNative.TryGetTarget(out _);
                 ctx.Journal($"Témoin natif après libération curseur : fenêtre {(temoinLibereApres ? "morte (parité souris du cadre prouvée)" : "toujours vivante")}, contrôles vivants : {FabriqueStress.CompterVivantes(refsNatifs)} / {refsNatifs.Count}");
+            if (!temoinLibereApres && refNative.TryGetTarget(out _))
+            {
+                try
+                {
+                    await ProlongerNettoyagePiegeAsync(ctx, "témoin natif",
+                        () => refNative.TryGetTarget(out _) ? 1 : 0);
+                }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-MAX07 prolongation [témoin natif] : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
+                }
+            }
             }
             else
             {
@@ -1529,12 +1777,80 @@ public sealed class MaxFuitesFenetres : ScenarioBase
                         () => refsGroupe.Count(r => r.TryGetTarget(out _)), maxRondes: 4);
                 ctx.Journal($"Bissection MAX-07 [{nomGroupe}] : {vivantesGroupe} / 3 fenêtre(s) vivante(s) après libération curseur + stabilisation");
                 if (vivantesGroupe > 0) famillesRetentrices.Add(nomGroupe);
+                if (vivantesGroupe > 0)
+                {
+                    try
+                    {
+                        await ProlongerNettoyagePiegeAsync(ctx, $"bissection jugée {nomGroupe}",
+                            () => refsGroupe.Count(r => r.TryGetTarget(out _)));
+                    }
+                    catch (Exception ex)
+                    {
+                        ctx.Journal($"PIEGE-MAX07 prolongation [bissection jugée {nomGroupe}] : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
+                    }
+                }
             }
             resumeBissection = famillesRetentrices.Count > 0
                 ? $" Bissection : famille(s) retentrice(s) = {string.Join(", ", famillesRetentrices)} (un contrôle de ces indices est abonné à une racine statique ou retient le graphe)."
                 : " Bissection : aucune famille ne retient seule (racine liée à la combinaison complète des 31 contrôles).";
             ChronoAudit("Témoin natif + bissection");
             ctx.Journal(resumeBissection.Trim());
+            // Piège MAX-07 (réserve 2026-12-09, journal seul) :
+            // bissection en ordre INVERSE (21-30 d'abord, puis
+            // 11-20, puis 0-10) + répétition du premier groupe
+            // en dernier. Seuils pré-enregistrés : survivante
+            // suivant « dernier groupe testé » ⇒ confondant
+            // d'ordre prouvé ; 21-30 retient même testé en
+            // premier ⇒ famille ItemsControl porteuse.
+            try
+            {
+                ctx.Journal("PIEGE-MAX07 bissection inverse : ordre 21-30, 11-20, 0-10, puis 21-30 répété (journal seul ; seuils pré-enregistrés : survivante = dernier groupe testé ⇒ confondant d'ordre ; 21-30 retient en premier ⇒ ItemsControl)");
+                var groupesPiege = new (string Nom, int Debut, int Fin)[]
+                {
+                    ("indices 21-30", 21, 30),
+                    ("indices 11-20", 11, 20),
+                    ("indices 0-10", 0, 10),
+                    ("indices 21-30 (répété, témoin d'ordre)", 21, 30),
+                };
+                foreach (var (nomGroupe, debut, fin) in groupesPiege)
+                {
+                    ctx.Progression($"PIEGE-MAX07 bissection inverse {nomGroupe}");
+                    var chronoGroupe = Stopwatch.StartNew();
+                    var refsGroupe = new List<WeakReference<Window>>();
+                    for (int nav = 0; nav < 3; nav++)
+                    {
+                        var panneauGroupe = new StackPanel();
+                        for (int k = debut; k <= fin; k++) panneauGroupe.Children.Add(MaxAide.Creer31(k));
+                        var fenetreGroupe = new Window
+                        {
+                            Title = $"Stress — PIEGE bissection inverse MAX-07 {nomGroupe}",
+                            Width = 900, Height = 700, Left = 40, Top = 40,
+                            ShowActivated = false,
+                            Content = new ScrollViewerCustom { Content = panneauGroupe }
+                        };
+                        refsGroupe.Add(new WeakReference<Window>(fenetreGroupe));
+                        fenetreGroupe.Show();
+                        await ctx.PomperAsync();
+                        fenetreGroupe.UpdateLayout();
+                        fenetreGroupe.Close();
+                        fenetreGroupe = null!;
+                        panneauGroupe = null!;
+                    }
+                    await ctx.PomperAsync();
+                    await LibererCurseurAsync(ctx);
+                    ctx.MemoireApresCollecte();
+                    int vivantesGroupe = refsGroupe.Count(r => r.TryGetTarget(out _));
+                    ctx.Journal($"PIEGE-MAX07 bissection inverse [{nomGroupe}] : {vivantesGroupe} / 3 après libération curseur + GC (avant prolongation)");
+                    ctx.ExclureTempsJournalSeul(chronoGroupe.ElapsedMilliseconds, $"PIEGE-MAX07 bissection inverse {nomGroupe} (création)");
+                    if (vivantesGroupe > 0)
+                        await ProlongerNettoyagePiegeAsync(ctx, $"bissection inverse {nomGroupe}",
+                            () => refsGroupe.Count(r => r.TryGetTarget(out _)));
+                }
+            }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-MAX07 bissection inverse : échec piège ({ex.GetType().Name}) — sans effet sur le verdict");
+            }
         }
         if (curseurInitial is { } positionInitiale)
             RestaurerCurseur(positionInitiale);

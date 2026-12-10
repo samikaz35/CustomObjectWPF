@@ -1941,6 +1941,16 @@ public sealed class ValComboItemsSource : ScenarioBase
         combo.IsDropDownOpen = false;
         await ctx.PomperAsync();
 
+        // Piège ouverture segmentée journal-seul (réserve
+        // 2026-12-09, analyse 142637 §1.4 point 4) : rejoue
+        // ouverture + ScrollIntoView 50000 sur un combo
+        // frais, segments pose/Render/rondes Background.
+        // Placé après les phases jugées 50000 (remplacement
+        // ouvert terminé, dropdown fermé) pour ne pas
+        // perturber l'état jugé. Temps exclu, aucune
+        // assertion touchée.
+        await ctx.PiegeVal08OuvertureSegmenteeAsync(gros);
+
         // Énumérateur qui lève : l'état doit rester cohérent.
         combo.ItemsSource = new List<string> { "ancien1", "ancien2", "ancien3" };
         await ctx.PomperAsync();

@@ -2486,6 +2486,183 @@ public sealed class ValComboCountHostileUia : ScenarioBase
         panneauChaudPiege = null;
         chronoPiegeVal57.Stop();
         ctx.ExclureTempsJournalSeul(chronoPiegeVal57.ElapsedMilliseconds, "piège VAL-57 répétition chaude");
+        // =====================================================
+        // Piège VAL-57 segmenté (réserve 146, journal-seul) :
+        // décompose la pompe du segment « TagBox pose 6000
+        // tags » (local 3 831 ms, plafond de segment 2 500,
+        // pose 0, pompe 3 829, CI OK) en génération des
+        // pastilles / mesure WrapPanel / pompe Background
+        // résiduelle, compte les peers et les LayoutUpdated,
+        // et oppose un témoin WrapPanel natif de 5 000
+        // boutons de même géométrie (Width 300, mêmes
+        // libellés « Item i »). Le segment jugé et ses
+        // assertions sont intacts : tout ce bloc vit sur des
+        // contrôles séparés, après les assertions, et son
+        // temps est exclu (ExclureTempsJournalSeul). Aucune
+        // assertion, aucun plafond, aucun verdict touché :
+        // tout échec du piège est journalisé sans effet.
+        // Seuils pré-enregistrés (voir RAPPORT.md réserve
+        // 146) : témoin natif total >= 3 000 ms et à
+        // +/-25 % du total TagBox segmenté => parité
+        // génération/layout ; témoin <= 1 500 ms (< 40 %
+        // TagBox) + pompe résiduelle >= 50 % de la pompe
+        // TagBox + peers récursifs >= 5 000 => marche
+        // client ; mesure forcée >= 50 % => mesure
+        // WrapPanel dominante ; drain de génération
+        // >= 50 % des deux côtés => parité génération.
+        // =====================================================
+        var chronoSegVal57 = System.Diagnostics.Stopwatch.StartNew();
+        try
+        {
+            int CompterPastillesSeg(TagBoxCustom t)
+            {
+                try { return ValAide.Partie<WrapPanel>(t, "PART_TagsPanel")?.Children.OfType<Border>().Count() ?? -1; }
+                catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-SEG comptage pastilles en échec (journal-seul, sans effet) : {ex.GetType().Name}"); return -1; }
+            }
+            async Task<long> DrainSegAsync(System.Windows.Threading.DispatcherPriority priorite, string etiquette)
+            {
+                var c = System.Diagnostics.Stopwatch.StartNew();
+                try { await ctx.Zone.Dispatcher.InvokeAsync(() => { }, priorite).Task; }
+                catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-SEG drain {etiquette} en échec (journal-seul, sans effet) : {ex.GetType().Name}"); }
+                c.Stop();
+                ctx.Progression($"PIEGE-VAL57-SEG drain {etiquette} {c.ElapsedMilliseconds} ms");
+                return c.ElapsedMilliseconds;
+            }
+            int CompterPeersRecursifSeg(AutomationPeer? racine, string etiquette)
+            {
+                int total = 0;
+                try
+                {
+                    var pile = new Stack<AutomationPeer>();
+                    if (racine != null) pile.Push(racine);
+                    while (pile.Count > 0)
+                    {
+                        AutomationPeer courant = pile.Pop();
+                        total++;
+                        if (total % 500 == 0) ctx.Progression($"PIEGE-VAL57-SEG peers {etiquette} : {total} comptés");
+                        List<AutomationPeer>? enfants = null;
+                        try { enfants = courant.GetChildren(); } catch { enfants = null; }
+                        if (enfants != null) foreach (AutomationPeer e in enfants) pile.Push(e);
+                    }
+                }
+                catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-SEG comptage peers {etiquette} interrompu à {total} (journal-seul, sans effet) : {ex.GetType().Name}"); }
+                return total;
+            }
+            long MesureForceeSeg(FrameworkElement element, string etiquette)
+            {
+                var c = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    element.InvalidateMeasure();
+                    element.Measure(new Size(300, double.PositiveInfinity));
+                }
+                catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-SEG mesure forcée {etiquette} en échec (journal-seul, sans effet) : {ex.GetType().Name}"); }
+                c.Stop();
+                ctx.Progression($"PIEGE-VAL57-SEG mesure forcée {etiquette} {c.ElapsedMilliseconds} ms");
+                return c.ElapsedMilliseconds;
+            }
+
+            // --- TagBox segmenté ---
+            long layoutsTagSeg = 0;
+            var tagsSeg = new TagBoxCustom
+            {
+                Width = 300,
+                Tags = new System.Collections.ObjectModel.ObservableCollection<string>(grosse.Take(6000)),
+            };
+            EventHandler layoutsTagHandlerSeg = (_, _) => layoutsTagSeg++;
+            try { tagsSeg.LayoutUpdated += layoutsTagHandlerSeg; } catch { }
+            int gc2TagAvantSeg = GC.CollectionCount(2);
+            var chronoPoseTagSeg = System.Diagnostics.Stopwatch.StartNew();
+            ctx.Zone.Children.Add(tagsSeg);
+            chronoPoseTagSeg.Stop();
+            long layoutsApresPoseTagSeg = layoutsTagSeg;
+            int pastillesPoseTagSeg = CompterPastillesSeg(tagsSeg);
+            ctx.Progression("PIEGE-VAL57-SEG TagBox posé, drains par priorité");
+            long drainNormalTagSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Normal, "TagBox Normal");
+            int pastillesNormalTagSeg = CompterPastillesSeg(tagsSeg);
+            long layoutsNormalTagSeg = layoutsTagSeg;
+            long drainDataBindTagSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.DataBind, "TagBox DataBind");
+            int pastillesDataBindTagSeg = CompterPastillesSeg(tagsSeg);
+            long layoutsDataBindTagSeg = layoutsTagSeg;
+            long drainRenderTagSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Render, "TagBox Render");
+            int pastillesRenderTagSeg = CompterPastillesSeg(tagsSeg);
+            long layoutsRenderTagSeg = layoutsTagSeg;
+            WrapPanel? panneauTagSeg = null;
+            try { panneauTagSeg = ValAide.Partie<WrapPanel>(tagsSeg, "PART_TagsPanel"); } catch { panneauTagSeg = null; }
+            long mesureTagSeg = panneauTagSeg != null ? MesureForceeSeg(panneauTagSeg, "TagBox panneau") : -1;
+            var chronoLayoutTagSeg = System.Diagnostics.Stopwatch.StartNew();
+            try { tagsSeg.UpdateLayout(); } catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-SEG UpdateLayout TagBox en échec (journal-seul, sans effet) : {ex.GetType().Name}"); }
+            chronoLayoutTagSeg.Stop();
+            long layoutsLayoutTagSeg = layoutsTagSeg;
+            long pompeResiduelleTagSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Background, "TagBox Background résiduelle");
+            long pompeResiduelle2TagSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Background, "TagBox Background résiduelle 2");
+            long layoutsFinTagSeg = layoutsTagSeg;
+            int pastillesFinTagSeg = CompterPastillesSeg(tagsSeg);
+            var chronoPeersTagSeg = System.Diagnostics.Stopwatch.StartNew();
+            AutomationPeer? peerTagSeg = null;
+            try { peerTagSeg = UIElementAutomationPeer.CreatePeerForElement(tagsSeg); } catch { peerTagSeg = null; }
+            int enfantsDirectsTagSeg = -1;
+            try { enfantsDirectsTagSeg = peerTagSeg?.GetChildren()?.Count ?? -1; } catch { enfantsDirectsTagSeg = -1; }
+            int peersTagSeg = CompterPeersRecursifSeg(peerTagSeg, "TagBox");
+            chronoPeersTagSeg.Stop();
+            bool auditeurStructureSeg = false, auditeurProprieteSeg = false;
+            try { auditeurStructureSeg = AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.StructureChanged); } catch { }
+            try { auditeurProprieteSeg = AutomationPeer.ListenerExists(System.Windows.Automation.Peers.AutomationEvents.PropertyChanged); } catch { }
+            long totalTagSeg = chronoPoseTagSeg.ElapsedMilliseconds + drainNormalTagSeg + drainDataBindTagSeg + drainRenderTagSeg + mesureTagSeg + chronoLayoutTagSeg.ElapsedMilliseconds + pompeResiduelleTagSeg;
+            ctx.Journal($"PIEGE-VAL57-SEG TagBox : pose={chronoPoseTagSeg.ElapsedMilliseconds} ms (pastilles {pastillesPoseTagSeg}, layouts {layoutsApresPoseTagSeg}) ; drain Normal={drainNormalTagSeg} ms (pastilles {pastillesNormalTagSeg}, layouts +{layoutsNormalTagSeg - layoutsApresPoseTagSeg}) ; drain DataBind={drainDataBindTagSeg} ms (pastilles {pastillesDataBindTagSeg}, layouts +{layoutsDataBindTagSeg - layoutsNormalTagSeg}) ; drain Render={drainRenderTagSeg} ms (pastilles {pastillesRenderTagSeg}, layouts +{layoutsRenderTagSeg - layoutsDataBindTagSeg}) ; mesure forcée panneau={mesureTagSeg} ms ; UpdateLayout={chronoLayoutTagSeg.ElapsedMilliseconds} ms (layouts +{layoutsLayoutTagSeg - layoutsRenderTagSeg}) ; pompe Background résiduelle={pompeResiduelleTagSeg} ms puis {pompeResiduelle2TagSeg} ms (layouts +{layoutsFinTagSeg - layoutsLayoutTagSeg}) ; pastilles fin={pastillesFinTagSeg} ; peers directs={enfantsDirectsTagSeg} récursifs={peersTagSeg} en {chronoPeersTagSeg.ElapsedMilliseconds} ms ; auditeurStructure={auditeurStructureSeg} auditeurPropriete={auditeurProprieteSeg} ; ΔGen2={GC.CollectionCount(2) - gc2TagAvantSeg} ; total segmenté={totalTagSeg} ms ; segment jugé={dureeTags} ms");
+            try { tagsSeg.LayoutUpdated -= layoutsTagHandlerSeg; } catch { }
+            ctx.Zone.Children.Remove(tagsSeg);
+
+            // --- Témoin WrapPanel natif, 5 000 boutons, même géométrie ---
+            ctx.Progression("PIEGE-VAL57-SEG témoin natif : génération des 5 000 boutons");
+            long layoutsNatifSeg = 0;
+            var panneauNatifSeg = new WrapPanel { Width = 300, Orientation = Orientation.Horizontal };
+            EventHandler layoutsNatifHandlerSeg = (_, _) => layoutsNatifSeg++;
+            try { panneauNatifSeg.LayoutUpdated += layoutsNatifHandlerSeg; } catch { }
+            int gc2NatifAvantSeg = GC.CollectionCount(2);
+            var chronoGenerationNatifSeg = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                for (int i = 0; i < 5000; i++)
+                {
+                    panneauNatifSeg.Children.Add(new Button { Content = $"Item {i}" });
+                    if ((i + 1) % 500 == 0) ctx.Progression($"PIEGE-VAL57-SEG témoin natif : {i + 1}/5000 boutons générés");
+                }
+            }
+            catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-SEG génération témoin natif interrompue (journal-seul, sans effet) : {ex.GetType().Name}"); }
+            chronoGenerationNatifSeg.Stop();
+            var chronoPoseNatifSeg = System.Diagnostics.Stopwatch.StartNew();
+            ctx.Zone.Children.Add(panneauNatifSeg);
+            chronoPoseNatifSeg.Stop();
+            long drainNormalNatifSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Normal, "natif Normal");
+            long drainDataBindNatifSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.DataBind, "natif DataBind");
+            long drainRenderNatifSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Render, "natif Render");
+            long layoutsRenderNatifSeg = layoutsNatifSeg;
+            long mesureNatifSeg = MesureForceeSeg(panneauNatifSeg, "natif panneau");
+            var chronoLayoutNatifSeg = System.Diagnostics.Stopwatch.StartNew();
+            try { panneauNatifSeg.UpdateLayout(); } catch (Exception ex) { ctx.Journal($"PIEGE-VAL57-SEG UpdateLayout natif en échec (journal-seul, sans effet) : {ex.GetType().Name}"); }
+            chronoLayoutNatifSeg.Stop();
+            long pompeResiduelleNatifSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Background, "natif Background résiduelle");
+            long pompeResiduelle2NatifSeg = await DrainSegAsync(System.Windows.Threading.DispatcherPriority.Background, "natif Background résiduelle 2");
+            var chronoPeersNatifSeg = System.Diagnostics.Stopwatch.StartNew();
+            AutomationPeer? peerNatifSeg = null;
+            try { peerNatifSeg = UIElementAutomationPeer.CreatePeerForElement(panneauNatifSeg); } catch { peerNatifSeg = null; }
+            int enfantsDirectsNatifSeg = -1;
+            try { enfantsDirectsNatifSeg = peerNatifSeg?.GetChildren()?.Count ?? -1; } catch { enfantsDirectsNatifSeg = -1; }
+            int peersNatifSeg = CompterPeersRecursifSeg(peerNatifSeg, "natif");
+            chronoPeersNatifSeg.Stop();
+            long totalNatifSeg = chronoGenerationNatifSeg.ElapsedMilliseconds + chronoPoseNatifSeg.ElapsedMilliseconds + drainNormalNatifSeg + drainDataBindNatifSeg + drainRenderNatifSeg + mesureNatifSeg + chronoLayoutNatifSeg.ElapsedMilliseconds + pompeResiduelleNatifSeg;
+            ctx.Journal($"PIEGE-VAL57-SEG témoin natif WrapPanel 5000 boutons : génération={chronoGenerationNatifSeg.ElapsedMilliseconds} ms ; pose={chronoPoseNatifSeg.ElapsedMilliseconds} ms ; drain Normal={drainNormalNatifSeg} ms ; drain DataBind={drainDataBindNatifSeg} ms ; drain Render={drainRenderNatifSeg} ms (layouts {layoutsRenderNatifSeg}) ; mesure forcée={mesureNatifSeg} ms ; UpdateLayout={chronoLayoutNatifSeg.ElapsedMilliseconds} ms ; pompe Background résiduelle={pompeResiduelleNatifSeg} ms puis {pompeResiduelle2NatifSeg} ms ; layouts total={layoutsNatifSeg} ; enfants={panneauNatifSeg.Children.Count} ; peers directs={enfantsDirectsNatifSeg} récursifs={peersNatifSeg} en {chronoPeersNatifSeg.ElapsedMilliseconds} ms ; ΔGen2={GC.CollectionCount(2) - gc2NatifAvantSeg} ; total témoin={totalNatifSeg} ms ; total TagBox segmenté={totalTagSeg} ms ; ratio témoin/TagBox={(totalTagSeg > 0 ? (double)totalNatifSeg / totalTagSeg : -1):0.00}");
+            try { panneauNatifSeg.LayoutUpdated -= layoutsNatifHandlerSeg; } catch { }
+            ctx.Zone.Children.Remove(panneauNatifSeg);
+            ctx.Journal("PIEGE-VAL57-SEG lecture pré-enregistrée : témoin >= 3000 ms et ratio 0,75-1,25 => parité génération/layout (dossier de segment pour Samuel) ; témoin <= 1500 ms et pompe résiduelle TagBox >= 50 % de sa pompe et peers TagBox >= 5000 => marche client (exposition des pastilles = décision Samuel, ou coalescence d'invalidation) ; mesure forcée >= 50 % d'un total => mesure WrapPanel dominante ; drain de génération >= 50 % des deux côtés => parité génération ; zone intermédiaire => non tranché, journal suivant.");
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-VAL57-SEG échec global (journal-seul, sans effet sur le verdict) : {ex.GetType().Name} : {ex.Message}");
+        }
+        chronoSegVal57.Stop();
+        ctx.ExclureTempsJournalSeul(chronoSegVal57.ElapsedMilliseconds, "piège VAL-57 segmenté + témoin WrapPanel natif");
 
         // --- UIA SetValue : le Binding TwoWay survit ---
         var source = new SourceCombo();
