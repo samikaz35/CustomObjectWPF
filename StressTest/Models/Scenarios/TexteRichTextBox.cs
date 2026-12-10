@@ -4145,7 +4145,7 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
             long poseLib159 = -1, poseDirect159 = -1, poseFroidDe159 = -1, repriseFroidDe159 = -1, poseFroidEs159 = -1, repriseFroidEs159 = -1;
             try
             {
-                ctx.Journal("PIEGE162-TXT09 seuils pré-enregistrés (itération 3 ; journal 161 : fusion incomplète 284/304, 20 manquants shard-1 ; segment jugé TXT-09 rapide poseSync 214 attente 1819 total 2037 reprise 818, T1 partLibrairie 1 ms librairie réfutée 2e fois ; blocage nommé : T2 de-DE pose texte 705 ms, pompe post-texte 917 ms, SetIsEnabled poseSync 4 ms, ligne avant progression bornée puis aucun tour journalisé jusqu'au BUDGET HARNAIS DEPASSE 25 min — thread UI coincé avant le premier tour, soit continuation Task.Delay jamais reprise (op ApplicationIdle Speller synchrone), soit premier appel synchrone CompterErreurs159 (GetNextSpellingErrorPosition) jamais revenu ; le plafond instrument 20 s du 161 vivait sur le thread UI coincé, aveugle au blocage synchrone — seul un fil arrière-plan peut nommer, comme le fil de garde budget du 160) : heartbeat arrière-plan Timer threadpool 2 s pendant chaque témoin T2 (phase courante volatile + libellés, CPU processus cumulé et delta, ops Dispatcher démarrées/terminées/en cours par priorité via hooks, sondes) journalisé par Journal.Ecrire verrouillé flush immédiat, exactement le mécanisme thread-safe du fil de garde budget (App.DemarrerFilDeGardeBudget) — ctx.Journal n'est pas utilisé depuis l'arrière-plan ; phases 0 init, 1 création, 2 pose texte, 3 pompe post-texte, 4 avant SetIsEnabled sondes postées, 5 dans SetIsEnabled synchrone, 6 après SetIsEnabled avant delay, 7 tour journalisé, 8 dans CompterErreurs appel k, 9 échantillon final, 10 retrait, 11 terminé ; T2a témoins froids 10 Ko (préfixe grosTexte) de-DE puis es-ES : progression par tours 250 ms, curseur persistant, max 20 appels GetNextSpellingErrorPosition par tour chacun journalisé avant/après, plafond instrument 20 s — sépare chargement dictionnaire froid (10 Ko coince aussi) de coût qui scale avec le document (10 Ko passe, 1 Mo coince) ; T2b témoins froids 1 Mo : progression ops-seulement (tours 250 ms lisant compteurs ops + sondes, aucun appel API orthographe pendant la progression), sortie plateau ApplicationIdle (aucune nouvelle op AI pendant 4 tours et t>=3000 ms) ou plafond 20 s, puis échantillon final max 10 appels chacun journalisé avant/après avec durée ; lectures pré-enregistrées : (a) 10 Ko froid rapide (balayage complet avant plafond) + 1 Mo ops plateau <20 s + échantillon final revient = le hang 161 était l'appel synchrone de la sonde forçant le balayage, coût froid natif borné, décision warm-up à Samuel avec ces chiffres ; (b) phase figée dans CompterErreurs appel k = appel natif synchrone qui ne revient pas, nommé ; (c) phase figée avant tour + op ApplicationIdle démarrée non terminée + CPU croissant = Speller natif retient le thread UI en synchrone ; (d) CPU plat + ops figées = chargement bloquant hors calcul ; heartbeat arrêté proprement (Dispose) à la fin de chaque témoin ; aucun warm-up correcteur appliqué (décision Samuel réservée) ; plafond scénario TXT-09 12 500 et garde G1 12 000 inchangés, temps du piège exclu de la jugée, assertions identiques");
+                ctx.Journal("PIEGE163-TXT09 seuils pré-enregistrés (itération 4 ; journal 162 : fusion incomplète 284/304, 20 manquants shard-1, bilan partiel pas un verdict 304 ; segment jugé TXT-09 rapide poseSync 202 attente 1675 total 1881 reprise 675, T1 partLibrairie 0 ms librairie réfutée 3e fois, seul appel librairie synchrone SpellCheck.SetIsEnabled poseSync 5 ms ; T2a de-DE 10 Ko appel 1 GetNextSpellingErrorPosition 6681 ms balayage complet 0 erreur, attente 6952 CPU 7563 ratio 108 % ops totales 288 ms — l'appel synchrone natif fait le travail lui-même, borné à 10 Ko ; T2a es-ES 10 Ko appel 1 5377 ms même signature ; T2b de-DE 1 Mo ops-seulement sain : ops ApplicationIdle progressent 116 démarrées/116 terminées 14670 ms cumulées à t=20111 ms, sondes revenues, Dispatcher non coincé tant qu'aucun appel orthographe synchrone n'est fait ; au plafond instrument 20 s, échantillon final appel 1 phase 9 sans retour ~18 min jusqu'au BUDGET HARNAIS DEPASSE 25 min, CPU ~1 cœur saturé, ops figées 116/116 — mécanisme nommé lecture (b) du pré-enregistrement 162 : appel natif synchrone GetNextSpellingErrorPosition sur 1010144 car. de-DE avant achèvement du balayage arrière-plan ApplicationIdle, aucun maillon librairie, parité native du Speller WPF ; le piège lui-même crée le blocage à l'échantillon final, le segment jugé passe) : itération 4 borne l'instrument pour que le verdict TXT-09 puisse tomber — T2b progression ops-seulement jusqu'au plateau réel (ops ApplicationIdle démarrées stables 4 tours consécutifs et t>=3000 ms) avec budget instrument porté à 90 s (heartbeat 2 s inchangé), plateau ou budget 90 s journalisés ; T2b échantillon final fenêtré : GetNextSpellingErrorPosition sur sous-plages TextRange successives de 10000 car. depuis le début du document 1 Mo, max 10 fenêtres, chaque appel journalisé avant/après avec durée et résultat, arrêt à la première erreur dans une fenêtre, au balayage complet ou au budget de fenêtres, synthèse durées par fenêtre + frontière atteinte + projection (borné par la preuve T2a : 10 Ko ≈ 5377-6681 ms par appel froid) ; T2a de-DE et es-ES : appel 2 identique (curseur remis à 0, même document) après l'appel 1, journalisé avant/après — discrimine activation one-shot (appel 2 rapide : appel2×4 < appel1) vs coût de balayage récurrent (appel2×2 >= appel1) ; lectures pré-enregistrées : (a) plateau atteint puis fenêtres rapides (fenêtre max <2000 ms) = l'appel synchrone avant achèvement du balayage arrière-plan est le mécanisme, le scénario jugé n'appelle jamais cette API en de-DE/es-ES 1 Mo ; (b) fenêtres >=4000 ms même après plateau = coût de balayage synchrone natif récurrent ≈0,6 ms/car, parité native documentée ; (c) appel 2 T2a rapide = activation one-shot par culture ; phase figée au heartbeat = appel synchrone sans retour nommé (appel ou fenêtre) ; aucun warm-up correcteur appliqué (le warm-up ne bornerait pas un appel synchrone 1 Mo sans retour ; si un warm-up TXT-09 devient pertinent, décision Samuel à reposer avec cette preuve) ; plafond scénario TXT-09 12 500 et garde G1 12 000 inchangés, temps du piège exclu de la jugée, assertions identiques");
                 // T1 — décomposition poseSync (chaud).
                 var rtbJ159 = new RichTextBoxCustom { Width = 600, Height = 300, ShowToolbar = true, ShowStatusBar = true };
                 ctx.Zone.Children.Add(rtbJ159);
@@ -4187,289 +4187,372 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
                 await PompeBornee161("T1 retrait", 5000);
 
                 // T2 — témoins froids natifs de-DE / es-ES.
-                // Push 162 (itération 3) : heartbeat
-                // arrière-plan (Timer threadpool 2 s,
-                // Journal.Ecrire thread-safe comme le fil
-                // de garde budget du push 160) + phases
-                // numérotées avant/après chaque appel
-                // synchrone. T2a 10 Ko froid (appels
-                // orthographe journalisés, curseur
-                // persistant, 20/tour), T2b 1 Mo
-                // ops-seulement (aucun appel orthographe
-                // pendant la progression) + échantillon
-                // final 10 appels. Plafond instrument
-                // 20 s par témoin ; un blocage synchrone
-                // du thread UI est nommé par le heartbeat
-                // (phase figée), plus par le silence.
-                string[] libellesPhase162 =
+                // Push 163 (itération 4) : le journal 162
+                // a nommé le mécanisme (échantillon final
+                // T2b : appel synchrone natif 1 Mo sans
+                // retour ~18 min, phase 9, CPU saturé,
+                // ops figées ; T2b ops-seulement sain ;
+                // T2a 10 Ko borné 6681/5377 ms). Cette
+                // itération borne l'instrument pour que
+                // le verdict TXT-09 puisse tomber :
+                // T2b progression ops-seulement jusqu'au
+                // plateau réel (budget 90 s), puis
+                // échantillon final fenêtré (TextRange
+                // 10 000 car., max 10 fenêtres) ; T2a
+                // appel 2 identique après l'appel 1
+                // (one-shot vs récurrent). Heartbeat
+                // arrière-plan 2 s inchangé ; un blocage
+                // synchrone reste nommé par la phase
+                // figée (appel ou fenêtre).
+                string[] libellesPhase163 =
                 {
                     "init", "création", "pose texte", "pompe post-texte",
                     "avant SetIsEnabled (sondes postées)", "dans SetIsEnabled synchrone",
                     "après SetIsEnabled / avant delay", "tour journalisé",
-                    "dans CompterErreurs appel k", "échantillon final",
+                    "dans CompterErreurs appel k", "échantillon final fenêtré",
                     "retrait", "terminé"
                 };
-                void PoserPhase162(int[] boite162, int p162, string etiquette162)
+                void PoserPhase163(int[] boite163, int p163, string etiquette163)
                 {
-                    System.Threading.Interlocked.Exchange(ref boite162[0], p162);
-                    ctx.Journal($"PIEGE162 {etiquette162} phase {p162} {libellesPhase162[p162]}");
+                    System.Threading.Interlocked.Exchange(ref boite163[0], p163);
+                    ctx.Journal($"PIEGE163 {etiquette163} phase {p163} {libellesPhase163[p163]}");
                 }
-                async Task<(long Pose, long Attente, long Reprise, bool Termine, bool Plateau, bool Plafond, bool EchantillonRevenu, long EchantillonMs)> TemoinFroid162(string langue162, string etiquette162, string texte162, bool opsSeulement162)
+                async Task<(long Pose, long Attente, long Reprise, bool Termine, bool Plateau, bool Plafond, bool EchantillonRevenu, long EchantillonMs, long Appel1Ms, long Appel2Ms, long FenetreFrontiere, long FenetreMaxMs)> TemoinFroid163(string langue163, string etiquette163, string texte163, bool opsSeulement163)
                 {
-                    int[] phase162 = { 0 };
-                    int[] appel162 = { 0 };
-                    long[] frontiereBoite162 = { -1 };
-                    long[] opsDem162 = new long[12];
-                    long[] opsFin162 = new long[12];
-                    long[] opsTicks162 = new long[12];
-                    long[] sondes162 = new long[12];
-                    for (int i162 = 0; i162 < sondes162.Length; i162++) sondes162[i162] = -1;
-                    long opsMaxTicks162 = 0;
-                    string opsMaxPrio162 = "aucune";
-                    var swF162 = System.Diagnostics.Stopwatch.StartNew();
-                    long[] cpuPrec162 = { Cpu159() };
-                    int[] battement162 = { 0 };
-                    var heartbeat162 = new System.Threading.Timer(_ =>
+                    int[] phase163 = { 0 };
+                    int[] appel163 = { 0 };
+                    long[] frontiereBoite163 = { -1 };
+                    long[] opsDem163 = new long[12];
+                    long[] opsFin163 = new long[12];
+                    long[] opsTicks163 = new long[12];
+                    long[] sondes163 = new long[12];
+                    for (int i163 = 0; i163 < sondes163.Length; i163++) sondes163[i163] = -1;
+                    long opsMaxTicks163 = 0;
+                    string opsMaxPrio163 = "aucune";
+                    var swF163 = System.Diagnostics.Stopwatch.StartNew();
+                    long[] cpuPrec163 = { Cpu159() };
+                    int[] battement163 = { 0 };
+                    var heartbeat163 = new System.Threading.Timer(_ =>
                     {
                         try
                         {
-                            int b162 = System.Threading.Interlocked.Increment(ref battement162[0]);
-                            long cpu162 = Cpu159();
-                            long cpuPrec162v = System.Threading.Interlocked.Exchange(ref cpuPrec162[0], cpu162);
-                            int ph162 = System.Threading.Volatile.Read(ref phase162[0]);
-                            int ai162 = (int)DispatcherPriority.ApplicationIdle;
-                            int bg162 = (int)DispatcherPriority.Background;
-                            int rd162 = (int)DispatcherPriority.Render;
-                            int nm162 = (int)DispatcherPriority.Normal;
-                            long aiDem162 = System.Threading.Interlocked.Read(ref opsDem162[ai162]);
-                            long aiFin162 = System.Threading.Interlocked.Read(ref opsFin162[ai162]);
-                            long bgDem162 = System.Threading.Interlocked.Read(ref opsDem162[bg162]);
-                            long bgFin162 = System.Threading.Interlocked.Read(ref opsFin162[bg162]);
-                            long rdDem162 = System.Threading.Interlocked.Read(ref opsDem162[rd162]);
-                            long rdFin162 = System.Threading.Interlocked.Read(ref opsFin162[rd162]);
-                            long nmDem162 = System.Threading.Interlocked.Read(ref opsDem162[nm162]);
-                            long nmFin162 = System.Threading.Interlocked.Read(ref opsFin162[nm162]);
-                            StressTest.App.Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] PIEGE162 heartbeat {etiquette162} battement {b162} : t={swF162.ElapsedMilliseconds} ms, phase {ph162} {libellesPhase162[ph162]}, appel={System.Threading.Volatile.Read(ref appel162[0])}, frontière={System.Threading.Interlocked.Read(ref frontiereBoite162[0])}, CPU processus={cpu162} ms (delta 2 s={cpu162 - cpuPrec162v} ms), ops ApplicationIdle démarrées={aiDem162} terminées={aiFin162} enCours={aiDem162 - aiFin162} {MsTicks159(System.Threading.Interlocked.Read(ref opsTicks162[ai162]))} ms, Background démarrées={bgDem162} terminées={bgFin162} enCours={bgDem162 - bgFin162} {MsTicks159(System.Threading.Interlocked.Read(ref opsTicks162[bg162]))} ms, Render démarrées={rdDem162} terminées={rdFin162} enCours={rdDem162 - rdFin162}, Normal démarrées={nmDem162} terminées={nmFin162} enCours={nmDem162 - nmFin162}, sondes Input={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.Input])} Background={System.Threading.Interlocked.Read(ref sondes162[bg162])} ApplicationIdle={System.Threading.Interlocked.Read(ref sondes162[ai162])}");
+                            int b163 = System.Threading.Interlocked.Increment(ref battement163[0]);
+                            long cpu163 = Cpu159();
+                            long cpuPrec163v = System.Threading.Interlocked.Exchange(ref cpuPrec163[0], cpu163);
+                            int ph163 = System.Threading.Volatile.Read(ref phase163[0]);
+                            int ai163 = (int)DispatcherPriority.ApplicationIdle;
+                            int bg163 = (int)DispatcherPriority.Background;
+                            int rd163 = (int)DispatcherPriority.Render;
+                            int nm163 = (int)DispatcherPriority.Normal;
+                            long aiDem163 = System.Threading.Interlocked.Read(ref opsDem163[ai163]);
+                            long aiFin163 = System.Threading.Interlocked.Read(ref opsFin163[ai163]);
+                            long bgDem163 = System.Threading.Interlocked.Read(ref opsDem163[bg163]);
+                            long bgFin163 = System.Threading.Interlocked.Read(ref opsFin163[bg163]);
+                            long rdDem163 = System.Threading.Interlocked.Read(ref opsDem163[rd163]);
+                            long rdFin163 = System.Threading.Interlocked.Read(ref opsFin163[rd163]);
+                            long nmDem163 = System.Threading.Interlocked.Read(ref opsDem163[nm163]);
+                            long nmFin163 = System.Threading.Interlocked.Read(ref opsFin163[nm163]);
+                            StressTest.App.Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] PIEGE163 heartbeat {etiquette163} battement {b163} : t={swF163.ElapsedMilliseconds} ms, phase {ph163} {libellesPhase163[ph163]}, appel={System.Threading.Volatile.Read(ref appel163[0])}, frontière={System.Threading.Interlocked.Read(ref frontiereBoite163[0])}, CPU processus={cpu163} ms (delta 2 s={cpu163 - cpuPrec163v} ms), ops ApplicationIdle démarrées={aiDem163} terminées={aiFin163} enCours={aiDem163 - aiFin163} {MsTicks159(System.Threading.Interlocked.Read(ref opsTicks163[ai163]))} ms, Background démarrées={bgDem163} terminées={bgFin163} enCours={bgDem163 - bgFin163} {MsTicks159(System.Threading.Interlocked.Read(ref opsTicks163[bg163]))} ms, Render démarrées={rdDem163} terminées={rdFin163} enCours={rdDem163 - rdFin163}, Normal démarrées={nmDem163} terminées={nmFin163} enCours={nmDem163 - nmFin163}, sondes Input={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.Input])} Background={System.Threading.Interlocked.Read(ref sondes163[bg163])} ApplicationIdle={System.Threading.Interlocked.Read(ref sondes163[ai163])}");
                         }
                         catch { /* le heartbeat ne doit jamais devenir une source de crash */ }
                     }, null, 2000, 2000);
-                    ctx.Journal($"PIEGE162 {etiquette162} heartbeat démarré : Timer threadpool 2 s, Journal.Ecrire verrouillé flush immédiat (mécanisme du fil de garde budget push 160), phases 0-11");
-                    long pose162 = -1, attente162 = -1, reprise162 = -1, echantillonMs162 = -1;
-                    bool termine162 = false, plateauSortie162 = false, plafond162 = false, echantillonRevenu162 = false;
-                    var debutsOps162 = new Dictionary<DispatcherOperation, long>();
-                    DispatcherHookEventHandler surDebut162 = (_, e) =>
+                    ctx.Journal($"PIEGE163 {etiquette163} heartbeat démarré : Timer threadpool 2 s, Journal.Ecrire verrouillé flush immédiat (mécanisme du fil de garde budget push 160), phases 0-11");
+                    long pose163 = -1, attente163 = -1, reprise163 = -1, echantillonMs163 = -1;
+                    bool termine163 = false, plateauSortie163 = false, plafond163 = false, echantillonRevenu163 = false;
+                    // Push 163 : budget instrument T2b porté
+                    // à 90 s (plateau réel du balayage
+                    // arrière-plan ; le plafond 20 s du 162
+                    // a coupé la progression à t=20111 ms
+                    // plateauAI=0/4, avant le plateau).
+                    // T2a reste à 20 s (10 Ko borné par la
+                    // preuve 162 : 5377-6681 ms/appel).
+                    long budget163 = opsSeulement163 ? 90000 : 20000;
+                    long dureeAppel1_163 = -1, dureeAppel2_163 = -1, fenetreFrontiere163 = -1, fenetreMaxMs163 = -1;
+                    int appelsFaits163 = 0;
+                    var debutsOps163 = new Dictionary<DispatcherOperation, long>();
+                    DispatcherHookEventHandler surDebut163 = (_, e) =>
                     {
-                        int p162 = (int)e.Operation.Priority;
-                        if (p162 >= 0 && p162 < opsDem162.Length) System.Threading.Interlocked.Increment(ref opsDem162[p162]);
-                        debutsOps162[e.Operation] = System.Diagnostics.Stopwatch.GetTimestamp();
+                        int p163 = (int)e.Operation.Priority;
+                        if (p163 >= 0 && p163 < opsDem163.Length) System.Threading.Interlocked.Increment(ref opsDem163[p163]);
+                        debutsOps163[e.Operation] = System.Diagnostics.Stopwatch.GetTimestamp();
                     };
-                    DispatcherHookEventHandler surFin162 = (_, e) =>
+                    DispatcherHookEventHandler surFin163 = (_, e) =>
                     {
-                        int p162 = (int)e.Operation.Priority;
-                        if (p162 >= 0 && p162 < opsFin162.Length) System.Threading.Interlocked.Increment(ref opsFin162[p162]);
-                        if (debutsOps162.TryGetValue(e.Operation, out long d162))
+                        int p163 = (int)e.Operation.Priority;
+                        if (p163 >= 0 && p163 < opsFin163.Length) System.Threading.Interlocked.Increment(ref opsFin163[p163]);
+                        if (debutsOps163.TryGetValue(e.Operation, out long d163))
                         {
-                            debutsOps162.Remove(e.Operation);
-                            long duree162 = System.Diagnostics.Stopwatch.GetTimestamp() - d162;
-                            if (p162 >= 0 && p162 < opsTicks162.Length) System.Threading.Interlocked.Add(ref opsTicks162[p162], duree162);
-                            if (duree162 > opsMaxTicks162) { opsMaxTicks162 = duree162; opsMaxPrio162 = e.Operation.Priority.ToString(); }
+                            debutsOps163.Remove(e.Operation);
+                            long duree163 = System.Diagnostics.Stopwatch.GetTimestamp() - d163;
+                            if (p163 >= 0 && p163 < opsTicks163.Length) System.Threading.Interlocked.Add(ref opsTicks163[p163], duree163);
+                            if (duree163 > opsMaxTicks163) { opsMaxTicks163 = duree163; opsMaxPrio163 = e.Operation.Priority.ToString(); }
                         }
                     };
-                    PoserPhase162(phase162, 1, etiquette162);
-                    var natifF162 = new RichTextBox { Width = 600, Height = 300, Language = System.Windows.Markup.XmlLanguage.GetLanguage(langue162) };
-                    ctx.Zone.Children.Add(natifF162);
-                    DispatcherHooks hooks162 = natifF162.Dispatcher.Hooks;
-                    hooks162.OperationStarted += surDebut162;
-                    hooks162.OperationCompleted += surFin162;
-                    long OpsMs162(int prio162) => MsTicks159(System.Threading.Interlocked.Read(ref opsTicks162[prio162]));
+                    PoserPhase163(phase163, 1, etiquette163);
+                    var natifF163 = new RichTextBox { Width = 600, Height = 300, Language = System.Windows.Markup.XmlLanguage.GetLanguage(langue163) };
+                    ctx.Zone.Children.Add(natifF163);
+                    DispatcherHooks hooks163 = natifF163.Dispatcher.Hooks;
+                    hooks163.OperationStarted += surDebut163;
+                    hooks163.OperationCompleted += surFin163;
+                    long OpsMs163(int prio163) => MsTicks159(System.Threading.Interlocked.Read(ref opsTicks163[prio163]));
                     try
                     {
-                        PoserPhase162(phase162, 2, etiquette162);
-                        ctx.Journal($"PIEGE162 {etiquette162} : avant pose texte {texte162.Length} car. (TextRange.Text synchrone)");
-                        new TextRange(natifF162.Document.ContentStart, natifF162.Document.ContentEnd).Text = texte162;
-                        long poseTexte162 = swF162.ElapsedMilliseconds;
-                        long longueur162 = natifF162.Document.ContentStart.GetOffsetToPosition(natifF162.Document.ContentEnd);
-                        ctx.Journal($"PIEGE162 {etiquette162} : après pose texte en {poseTexte162} ms, longueur document={longueur162}");
-                        PoserPhase162(phase162, 3, etiquette162);
-                        bool pompeTexte162 = await PompeBornee161($"{etiquette162} post-texte", 10000);
-                        ctx.Journal($"PIEGE162 {etiquette162} : pompe post-texte {(pompeTexte162 ? "terminée" : "plafond instrument atteint")} à t={swF162.ElapsedMilliseconds} ms, ops ApplicationIdle démarrées={System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.ApplicationIdle])} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.ApplicationIdle])} {OpsMs162((int)DispatcherPriority.ApplicationIdle)} ms, Background démarrées={System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.Background])} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.Background])} {OpsMs162((int)DispatcherPriority.Background)} ms, CPU processus={Cpu159()} ms");
-                        foreach (DispatcherPriority prio162 in new[] { DispatcherPriority.Input, DispatcherPriority.Normal, DispatcherPriority.Render, DispatcherPriority.Background, DispatcherPriority.ApplicationIdle })
+                        PoserPhase163(phase163, 2, etiquette163);
+                        ctx.Journal($"PIEGE163 {etiquette163} : avant pose texte {texte163.Length} car. (TextRange.Text synchrone)");
+                        new TextRange(natifF163.Document.ContentStart, natifF163.Document.ContentEnd).Text = texte163;
+                        long poseTexte163 = swF163.ElapsedMilliseconds;
+                        long longueur163 = natifF163.Document.ContentStart.GetOffsetToPosition(natifF163.Document.ContentEnd);
+                        ctx.Journal($"PIEGE163 {etiquette163} : après pose texte en {poseTexte163} ms, longueur document={longueur163}");
+                        PoserPhase163(phase163, 3, etiquette163);
+                        bool pompeTexte163 = await PompeBornee161($"{etiquette163} post-texte", 10000);
+                        ctx.Journal($"PIEGE163 {etiquette163} : pompe post-texte {(pompeTexte163 ? "terminée" : "plafond instrument atteint")} à t={swF163.ElapsedMilliseconds} ms, ops ApplicationIdle démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.ApplicationIdle])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.ApplicationIdle])} {OpsMs163((int)DispatcherPriority.ApplicationIdle)} ms, Background démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.Background])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.Background])} {OpsMs163((int)DispatcherPriority.Background)} ms, CPU processus={Cpu159()} ms");
+                        foreach (DispatcherPriority prio163 in new[] { DispatcherPriority.Input, DispatcherPriority.Normal, DispatcherPriority.Render, DispatcherPriority.Background, DispatcherPriority.ApplicationIdle })
                         {
-                            DispatcherPriority copie162 = prio162;
-                            _ = natifF162.Dispatcher.InvokeAsync(() => { System.Threading.Interlocked.Exchange(ref sondes162[(int)copie162], swF162.ElapsedMilliseconds); }, copie162);
+                            DispatcherPriority copie163 = prio163;
+                            _ = natifF163.Dispatcher.InvokeAsync(() => { System.Threading.Interlocked.Exchange(ref sondes163[(int)copie163], swF163.ElapsedMilliseconds); }, copie163);
                         }
-                        long cpuAv162 = Cpu159();
-                        PoserPhase162(phase162, 4, etiquette162);
-                        PoserPhase162(phase162, 5, etiquette162);
-                        var swPose162 = System.Diagnostics.Stopwatch.StartNew();
-                        SpellCheck.SetIsEnabled(natifF162, true);
-                        pose162 = swPose162.ElapsedMilliseconds;
-                        long cpuPose162 = Cpu159() - cpuAv162;
-                        PoserPhase162(phase162, 6, etiquette162);
-                        ctx.Journal($"PIEGE162 {etiquette162} : après SetIsEnabled, poseSync={pose162} ms (CPU pose {cpuPose162} ms), avant progression (tours 250 ms, plafond instrument 20 s, {(opsSeulement162 ? "ops-seulement, aucun appel orthographe pendant la progression" : "appels orthographe journalisés, curseur persistant, max 20 appels/tour")})");
-                        long echeance162 = -1;
-                        var minuteur162 = new System.Threading.Timer(
-                            _ => System.Threading.Interlocked.Exchange(ref echeance162, swF162.ElapsedMilliseconds),
+                        long cpuAv163 = Cpu159();
+                        PoserPhase163(phase163, 4, etiquette163);
+                        PoserPhase163(phase163, 5, etiquette163);
+                        var swPose163 = System.Diagnostics.Stopwatch.StartNew();
+                        SpellCheck.SetIsEnabled(natifF163, true);
+                        pose163 = swPose163.ElapsedMilliseconds;
+                        long cpuPose163 = Cpu159() - cpuAv163;
+                        PoserPhase163(phase163, 6, etiquette163);
+                        ctx.Journal($"PIEGE163 {etiquette163} : après SetIsEnabled, poseSync={pose163} ms (CPU pose {cpuPose163} ms), avant progression (tours 250 ms, plafond instrument {budget163 / 1000} s, {(opsSeulement163 ? "ops-seulement, aucun appel orthographe pendant la progression" : "appels orthographe journalisés, curseur persistant, max 20 appels/tour")})");
+                        long echeance163 = -1;
+                        var minuteur163 = new System.Threading.Timer(
+                            _ => System.Threading.Interlocked.Exchange(ref echeance163, swF163.ElapsedMilliseconds),
                             null, 1000, System.Threading.Timeout.Infinite);
-                        long cpuAvAtt162 = Cpu159();
-                        long tPoseFin162 = swF162.ElapsedMilliseconds;
-                        int tours162 = 0, erreursTotal162 = 0;
-                        long frontiere162 = -1, tFrontiere162 = -1;
+                        long cpuAvAtt163 = Cpu159();
+                        long tPoseFin163 = swF163.ElapsedMilliseconds;
+                        int tours163 = 0, erreursTotal163 = 0;
+                        long frontiere163 = -1, tFrontiere163 = -1;
                         try
                         {
-                            if (!opsSeulement162)
+                            if (!opsSeulement163)
                             {
-                                TextPointer? curseur162 = natifF162.Document.ContentStart;
-                                int appelsTotal162 = 0, plateau162 = 0;
-                                long frontierePrec162 = -2;
-                                int erreursPrec162 = -1;
+                                TextPointer? curseur163 = natifF163.Document.ContentStart;
+                                int appelsTotal163 = 0, plateau163 = 0;
+                                long frontierePrec163 = -2;
+                                int erreursPrec163 = -1;
                                 while (true)
                                 {
                                     await Task.Delay(250, ctx.Annulation);
-                                    tours162++;
-                                    for (int a162 = 0; a162 < 20 && curseur162 != null; a162++)
+                                    tours163++;
+                                    for (int a163 = 0; a163 < 20 && curseur163 != null; a163++)
                                     {
-                                        int k162 = ++appelsTotal162;
-                                        System.Threading.Interlocked.Exchange(ref appel162[0], k162);
-                                        PoserPhase162(phase162, 8, etiquette162);
-                                        long offAvant162 = natifF162.Document.ContentStart.GetOffsetToPosition(curseur162);
-                                        ctx.Journal($"PIEGE162 {etiquette162} avant appel {k162} GetNextSpellingErrorPosition (offset curseur={offAvant162})");
-                                        var swAppel162 = System.Diagnostics.Stopwatch.StartNew();
-                                        TextPointer? err162 = natifF162.GetNextSpellingErrorPosition(curseur162, LogicalDirection.Forward);
-                                        long dureeAppel162 = swAppel162.ElapsedMilliseconds;
-                                        if (err162 == null)
+                                        int k163 = ++appelsTotal163;
+                                        System.Threading.Interlocked.Exchange(ref appel163[0], k163);
+                                        PoserPhase163(phase163, 8, etiquette163);
+                                        long offAvant163 = natifF163.Document.ContentStart.GetOffsetToPosition(curseur163);
+                                        ctx.Journal($"PIEGE163 {etiquette163} avant appel {k163} GetNextSpellingErrorPosition (offset curseur={offAvant163})");
+                                        var swAppel163 = System.Diagnostics.Stopwatch.StartNew();
+                                        TextPointer? err163 = natifF163.GetNextSpellingErrorPosition(curseur163, LogicalDirection.Forward);
+                                        long dureeAppel163 = swAppel163.ElapsedMilliseconds;
+                                        appelsFaits163 = k163;
+                                        if (k163 == 1) dureeAppel1_163 = dureeAppel163;
+                                        if (err163 == null)
                                         {
-                                            ctx.Journal($"PIEGE162 {etiquette162} après appel {k162} : {dureeAppel162} ms, aucune erreur (balayage complet)");
-                                            termine162 = true;
-                                            curseur162 = null;
+                                            ctx.Journal($"PIEGE163 {etiquette163} après appel {k163} : {dureeAppel163} ms, aucune erreur (balayage complet)");
+                                            termine163 = true;
+                                            curseur163 = null;
                                             break;
                                         }
-                                        erreursTotal162++;
-                                        frontiere162 = natifF162.Document.ContentStart.GetOffsetToPosition(err162);
-                                        System.Threading.Interlocked.Exchange(ref frontiereBoite162[0], frontiere162);
-                                        TextRange? plage162 = natifF162.GetSpellingErrorRange(err162);
-                                        ctx.Journal($"PIEGE162 {etiquette162} après appel {k162} : {dureeAppel162} ms, erreur à offset={frontiere162}, plage={(plage162 == null ? "null" : plage162.Text.Length + " car.")}");
-                                        TextPointer? suivant162 = plage162?.End ?? err162.GetNextInsertionPosition(LogicalDirection.Forward);
-                                        if (suivant162 == null || suivant162.CompareTo(err162) <= 0)
+                                        erreursTotal163++;
+                                        frontiere163 = natifF163.Document.ContentStart.GetOffsetToPosition(err163);
+                                        System.Threading.Interlocked.Exchange(ref frontiereBoite163[0], frontiere163);
+                                        TextRange? plage163 = natifF163.GetSpellingErrorRange(err163);
+                                        ctx.Journal($"PIEGE163 {etiquette163} après appel {k163} : {dureeAppel163} ms, erreur à offset={frontiere163}, plage={(plage163 == null ? "null" : plage163.Text.Length + " car.")}");
+                                        TextPointer? suivant163 = plage163?.End ?? err163.GetNextInsertionPosition(LogicalDirection.Forward);
+                                        if (suivant163 == null || suivant163.CompareTo(err163) <= 0)
                                         {
-                                            suivant162 = err162.GetNextInsertionPosition(LogicalDirection.Forward);
-                                            if (suivant162 == null || suivant162.CompareTo(err162) <= 0) { curseur162 = null; break; }
+                                            suivant163 = err163.GetNextInsertionPosition(LogicalDirection.Forward);
+                                            if (suivant163 == null || suivant163.CompareTo(err163) <= 0) { curseur163 = null; break; }
                                         }
-                                        curseur162 = suivant162;
+                                        curseur163 = suivant163;
                                     }
-                                    PoserPhase162(phase162, 7, etiquette162);
-                                    long t162 = swF162.ElapsedMilliseconds - tPoseFin162;
-                                    ctx.Journal($"PIEGE162 {etiquette162} tour {tours162} : t={t162} ms, erreurs={erreursTotal162}, frontière={frontiere162}/{longueur162}, appels={appelsTotal162}, terminé={termine162}, CPU processus cumulé={Cpu159() - cpuAvAtt162} ms, ops ApplicationIdle démarrées={System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.ApplicationIdle])} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.ApplicationIdle])} {OpsMs162((int)DispatcherPriority.ApplicationIdle)} ms, Background démarrées={System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.Background])} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.Background])} {OpsMs162((int)DispatcherPriority.Background)} ms, sondes Input={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.Input])} Background={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.Background])} ApplicationIdle={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.ApplicationIdle])}");
-                                    if (tFrontiere162 < 0 && (termine162 || frontiere162 >= longueur162 * 95 / 100)) tFrontiere162 = t162;
-                                    if (erreursTotal162 == erreursPrec162 && frontiere162 == frontierePrec162) plateau162++;
-                                    else plateau162 = 0;
-                                    erreursPrec162 = erreursTotal162;
-                                    frontierePrec162 = frontiere162;
-                                    if (termine162) break;
-                                    if (plateau162 >= 4 && t162 >= 3000) { plateauSortie162 = true; if (tFrontiere162 < 0) tFrontiere162 = t162; break; }
-                                    if (t162 >= 20000)
+                                    PoserPhase163(phase163, 7, etiquette163);
+                                    long t163 = swF163.ElapsedMilliseconds - tPoseFin163;
+                                    ctx.Journal($"PIEGE163 {etiquette163} tour {tours163} : t={t163} ms, erreurs={erreursTotal163}, frontière={frontiere163}/{longueur163}, appels={appelsTotal163}, terminé={termine163}, CPU processus cumulé={Cpu159() - cpuAvAtt163} ms, ops ApplicationIdle démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.ApplicationIdle])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.ApplicationIdle])} {OpsMs163((int)DispatcherPriority.ApplicationIdle)} ms, Background démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.Background])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.Background])} {OpsMs163((int)DispatcherPriority.Background)} ms, sondes Input={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.Input])} Background={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.Background])} ApplicationIdle={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.ApplicationIdle])}");
+                                    if (tFrontiere163 < 0 && (termine163 || frontiere163 >= longueur163 * 95 / 100)) tFrontiere163 = t163;
+                                    if (erreursTotal163 == erreursPrec163 && frontiere163 == frontierePrec163) plateau163++;
+                                    else plateau163 = 0;
+                                    erreursPrec163 = erreursTotal163;
+                                    frontierePrec163 = frontiere163;
+                                    if (termine163) break;
+                                    if (plateau163 >= 4 && t163 >= 3000) { plateauSortie163 = true; if (tFrontiere163 < 0) tFrontiere163 = t163; break; }
+                                    if (t163 >= budget163)
                                     {
-                                        plafond162 = true;
-                                        ctx.Journal($"PIEGE162 {etiquette162} : PLAFOND INSTRUMENT ATTEINT (20 s) — frontière={frontiere162}/{longueur162}, erreurs={erreursTotal162}, appels={appelsTotal162}, CPU processus cumulé={Cpu159() - cpuAvAtt162} ms — l'instrument continue sans attendre le témoin");
+                                        plafond163 = true;
+                                        ctx.Journal($"PIEGE163 {etiquette163} : PLAFOND INSTRUMENT ATTEINT ({budget163 / 1000} s) — frontière={frontiere163}/{longueur163}, erreurs={erreursTotal163}, appels={appelsTotal163}, CPU processus cumulé={Cpu159() - cpuAvAtt163} ms — l'instrument continue sans attendre le témoin");
                                         break;
                                     }
                                 }
                             }
                             else
                             {
-                                long aiPrec162 = -1;
-                                int plateauAi162 = 0;
+                                long aiPrec163 = -1;
+                                int plateauAi163 = 0;
                                 while (true)
                                 {
                                     await Task.Delay(250, ctx.Annulation);
-                                    tours162++;
-                                    PoserPhase162(phase162, 7, etiquette162);
-                                    long t162 = swF162.ElapsedMilliseconds - tPoseFin162;
-                                    long aiDem162 = System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.ApplicationIdle]);
-                                    ctx.Journal($"PIEGE162 {etiquette162} tour {tours162} : t={t162} ms, ops-seulement (aucun appel orthographe), CPU processus cumulé={Cpu159() - cpuAvAtt162} ms, ops ApplicationIdle démarrées={aiDem162} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.ApplicationIdle])} enCours={aiDem162 - System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.ApplicationIdle])} {OpsMs162((int)DispatcherPriority.ApplicationIdle)} ms, Background démarrées={System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.Background])} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.Background])} {OpsMs162((int)DispatcherPriority.Background)} ms, Render démarrées={System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.Render])} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.Render])}, sondes Input={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.Input])} Background={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.Background])} ApplicationIdle={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.ApplicationIdle])}, plateauAI={plateauAi162}/4");
-                                    if (aiDem162 == aiPrec162) plateauAi162++;
-                                    else plateauAi162 = 0;
-                                    aiPrec162 = aiDem162;
-                                    if (plateauAi162 >= 4 && t162 >= 3000) { plateauSortie162 = true; tFrontiere162 = t162; break; }
-                                    if (t162 >= 20000)
+                                    tours163++;
+                                    PoserPhase163(phase163, 7, etiquette163);
+                                    long t163 = swF163.ElapsedMilliseconds - tPoseFin163;
+                                    long aiDem163 = System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.ApplicationIdle]);
+                                    ctx.Journal($"PIEGE163 {etiquette163} tour {tours163} : t={t163} ms, ops-seulement (aucun appel orthographe), CPU processus cumulé={Cpu159() - cpuAvAtt163} ms, ops ApplicationIdle démarrées={aiDem163} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.ApplicationIdle])} enCours={aiDem163 - System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.ApplicationIdle])} {OpsMs163((int)DispatcherPriority.ApplicationIdle)} ms, Background démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.Background])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.Background])} {OpsMs163((int)DispatcherPriority.Background)} ms, Render démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.Render])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.Render])}, sondes Input={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.Input])} Background={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.Background])} ApplicationIdle={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.ApplicationIdle])}, plateauAI={plateauAi163}/4");
+                                    if (aiDem163 == aiPrec163) plateauAi163++;
+                                    else plateauAi163 = 0;
+                                    aiPrec163 = aiDem163;
+                                    if (plateauAi163 >= 4 && t163 >= 3000)
                                     {
-                                        plafond162 = true;
-                                        ctx.Journal($"PIEGE162 {etiquette162} : PLAFOND INSTRUMENT ATTEINT (20 s, ops-seulement) — ops ApplicationIdle démarrées={aiDem162} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.ApplicationIdle])} {OpsMs162((int)DispatcherPriority.ApplicationIdle)} ms, CPU processus cumulé={Cpu159() - cpuAvAtt162} ms — l'instrument continue vers l'échantillon final");
+                                        plateauSortie163 = true; tFrontiere163 = t163;
+                                        ctx.Journal($"PIEGE163 {etiquette163} : PLATEAU ApplicationIdle atteint à t={t163} ms (ops démarrées stables 4 tours, démarrées={aiDem163} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.ApplicationIdle])} {OpsMs163((int)DispatcherPriority.ApplicationIdle)} ms) — balayage arrière-plan présumé terminé, passage à l'échantillon fenêtré");
+                                        break;
+                                    }
+                                    if (t163 >= budget163)
+                                    {
+                                        plafond163 = true;
+                                        ctx.Journal($"PIEGE163 {etiquette163} : BUDGET INSTRUMENT {budget163 / 1000} s ATTEINT sans plateau (ops-seulement) — ops ApplicationIdle démarrées={aiDem163} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.ApplicationIdle])} {OpsMs163((int)DispatcherPriority.ApplicationIdle)} ms, plateauAI={plateauAi163}/4, CPU processus cumulé={Cpu159() - cpuAvAtt163} ms — l'instrument continue vers l'échantillon fenêtré");
                                         break;
                                     }
                                 }
-                                PoserPhase162(phase162, 9, etiquette162);
-                                ctx.Journal($"PIEGE162 {etiquette162} échantillon final : max 10 appels GetNextSpellingErrorPosition depuis le début, chacun journalisé avant/après");
-                                var swEch162 = System.Diagnostics.Stopwatch.StartNew();
-                                TextPointer? curseurEch162 = natifF162.Document.ContentStart;
-                                int echFaits162 = 0;
-                                for (int k162 = 1; k162 <= 10 && curseurEch162 != null; k162++)
+                                PoserPhase163(phase163, 9, etiquette163);
+                                // Push 163 : échantillon final
+                                // fenêtré. Fenêtres TextRange
+                                // successives de 10 000 car.
+                                // depuis le début du document
+                                // 1 Mo, max 10 fenêtres. Chaque
+                                // appel est journalisé avant/
+                                // après avec durée et résultat ;
+                                // arrêt à la première erreur
+                                // dans une fenêtre, au balayage
+                                // complet (aucune erreur) ou au
+                                // budget de fenêtres. Une
+                                // fenêtre sans erreur dont
+                                // l'appel balaye au-delà est
+                                // journalisée comme telle
+                                // (frontière hors fenêtre).
+                                ctx.Journal($"PIEGE163 {etiquette163} échantillon final fenêtré : fenêtres TextRange de 10000 car. depuis le début, max 10 fenêtres, arrêt à la première erreur dans une fenêtre ou au budget de fenêtres (plateau={plateauSortie163}, budget90s atteint={plafond163})");
+                                var swFenetres163 = System.Diagnostics.Stopwatch.StartNew();
+                                int fenetresFaites163 = 0;
+                                bool fenetreErreur163 = false, fenetreComplet163 = false;
+                                for (int f163 = 1; f163 <= 10; f163++)
                                 {
-                                    System.Threading.Interlocked.Exchange(ref appel162[0], k162);
-                                    long offAvant162 = natifF162.Document.ContentStart.GetOffsetToPosition(curseurEch162);
-                                    ctx.Journal($"PIEGE162 {etiquette162} échantillon avant appel {k162} GetNextSpellingErrorPosition (offset curseur={offAvant162})");
-                                    var swAppel162 = System.Diagnostics.Stopwatch.StartNew();
-                                    TextPointer? err162 = natifF162.GetNextSpellingErrorPosition(curseurEch162, LogicalDirection.Forward);
-                                    long dureeAppel162 = swAppel162.ElapsedMilliseconds;
-                                    echFaits162 = k162;
-                                    if (err162 == null)
+                                    long debutF163 = (f163 - 1) * 10000L;
+                                    if (debutF163 >= longueur163) break;
+                                    long finF163 = Math.Min(debutF163 + 10000L, longueur163);
+                                    TextPointer? ptrDebut163 = natifF163.Document.ContentStart.GetPositionAtOffset((int)debutF163);
+                                    TextPointer? ptrFin163 = natifF163.Document.ContentStart.GetPositionAtOffset((int)finF163);
+                                    if (ptrDebut163 == null || ptrFin163 == null)
                                     {
-                                        ctx.Journal($"PIEGE162 {etiquette162} échantillon après appel {k162} : {dureeAppel162} ms, aucune erreur");
+                                        ctx.Journal($"PIEGE163 {etiquette163} fenêtre {f163} : pointeur null pour [{debutF163}, {finF163}), arrêt de l'échantillon");
                                         break;
                                     }
-                                    erreursTotal162++;
-                                    frontiere162 = natifF162.Document.ContentStart.GetOffsetToPosition(err162);
-                                    System.Threading.Interlocked.Exchange(ref frontiereBoite162[0], frontiere162);
-                                    TextRange? plage162 = natifF162.GetSpellingErrorRange(err162);
-                                    ctx.Journal($"PIEGE162 {etiquette162} échantillon après appel {k162} : {dureeAppel162} ms, erreur à offset={frontiere162}, plage={(plage162 == null ? "null" : plage162.Text.Length + " car.")}");
-                                    TextPointer? suivant162 = plage162?.End ?? err162.GetNextInsertionPosition(LogicalDirection.Forward);
-                                    if (suivant162 == null || suivant162.CompareTo(err162) <= 0)
+                                    var plageFenetre163 = new TextRange(ptrDebut163, ptrFin163);
+                                    System.Threading.Interlocked.Exchange(ref appel163[0], f163);
+                                    ctx.Journal($"PIEGE163 {etiquette163} fenêtre {f163} avant appel GetNextSpellingErrorPosition (TextRange [{debutF163}, {finF163}), {plageFenetre163.Text.Length} car., ops ApplicationIdle démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.ApplicationIdle])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.ApplicationIdle])})");
+                                    var swAppel163 = System.Diagnostics.Stopwatch.StartNew();
+                                    TextPointer? err163 = natifF163.GetNextSpellingErrorPosition(ptrDebut163, LogicalDirection.Forward);
+                                    long dureeF163 = swAppel163.ElapsedMilliseconds;
+                                    fenetresFaites163 = f163;
+                                    if (dureeF163 > fenetreMaxMs163) fenetreMaxMs163 = dureeF163;
+                                    if (err163 == null)
                                     {
-                                        suivant162 = err162.GetNextInsertionPosition(LogicalDirection.Forward);
-                                        if (suivant162 == null || suivant162.CompareTo(err162) <= 0) break;
+                                        fenetreComplet163 = true;
+                                        fenetreFrontiere163 = longueur163;
+                                        frontiere163 = longueur163;
+                                        System.Threading.Interlocked.Exchange(ref frontiereBoite163[0], frontiere163);
+                                        ctx.Journal($"PIEGE163 {etiquette163} fenêtre {f163} après appel : {dureeF163} ms, aucune erreur — balayage complet jusqu'à la fin du document ({longueur163} car.)");
+                                        break;
                                     }
-                                    curseurEch162 = suivant162;
+                                    long offErr163 = natifF163.Document.ContentStart.GetOffsetToPosition(err163);
+                                    System.Threading.Interlocked.Exchange(ref frontiereBoite163[0], offErr163);
+                                    if (offErr163 < finF163)
+                                    {
+                                        fenetreErreur163 = true;
+                                        fenetreFrontiere163 = offErr163;
+                                        frontiere163 = offErr163;
+                                        erreursTotal163++;
+                                        TextRange? plageErr163 = natifF163.GetSpellingErrorRange(err163);
+                                        ctx.Journal($"PIEGE163 {etiquette163} fenêtre {f163} après appel : {dureeF163} ms, erreur dans la fenêtre à offset={offErr163}, plage={(plageErr163 == null ? "null" : plageErr163.Text.Length + " car.")} — arrêt à la première erreur");
+                                        break;
+                                    }
+                                    fenetreFrontiere163 = finF163;
+                                    frontiere163 = finF163;
+                                    ctx.Journal($"PIEGE163 {etiquette163} fenêtre {f163} après appel : {dureeF163} ms, fenêtre sans erreur, première erreur hors fenêtre à offset={offErr163} (l'appel a balayé au-delà de la fenêtre)");
                                 }
-                                echantillonMs162 = swEch162.ElapsedMilliseconds;
-                                echantillonRevenu162 = echFaits162 > 0;
-                                ctx.Journal($"PIEGE162 {etiquette162} échantillon final terminé : {echFaits162} appel(s) revenu(s) en {echantillonMs162} ms, frontière échantillon={frontiere162}/{longueur162}");
+                                echantillonMs163 = swFenetres163.ElapsedMilliseconds;
+                                echantillonRevenu163 = fenetresFaites163 > 0;
+                                long projectionF163 = fenetreComplet163 ? echantillonMs163 : (fenetreFrontiere163 > 0 && echantillonMs163 > 0 ? longueur163 * echantillonMs163 / fenetreFrontiere163 : -1);
+                                ctx.Journal($"PIEGE163 {etiquette163} échantillon fenêtré terminé : {fenetresFaites163} fenêtre(s) en {echantillonMs163} ms, durée fenêtre max={fenetreMaxMs163} ms, frontière atteinte={fenetreFrontiere163}/{longueur163}, erreur dans fenêtre={fenetreErreur163}, balayage complet={fenetreComplet163}, projection document≈{projectionF163} ms");
                             }
                         }
-                        finally { minuteur162.Dispose(); }
-                        attente162 = swF162.ElapsedMilliseconds - tPoseFin162;
-                        long echLue162 = System.Threading.Interlocked.Read(ref echeance162);
-                        long echAff162 = echLue162 < 0 ? -1 : echLue162 - tPoseFin162;
-                        reprise162 = echAff162 < 0 ? -1 : attente162 - echAff162;
-                        long cpuAtt162 = Cpu159() - cpuAvAtt162;
-                        long ratio162 = attente162 > 0 ? cpuAtt162 * 100 / attente162 : 0;
-                        long opsTotalMs162 = 0;
-                        for (int p162 = 0; p162 < opsTicks162.Length; p162++) opsTotalMs162 += OpsMs162(p162);
-                        long debit162 = attente162 > 0 && frontiere162 > 0 ? frontiere162 * 1000 / attente162 : 0;
-                        long projection162 = debit162 > 0 ? longueur162 * 1000 / debit162 : -1;
-                        ctx.Journal($"PIEGE162 {etiquette162} synthèse (natif, {texte162.Length} car.) : poseSync={pose162} ms (CPU pose {cpuPose162} ms), attente={attente162} ms, echeanceTimer={echAff162} ms, reprise={reprise162} ms, CPU attente={cpuAtt162} ms (ratio {ratio162} %), tours={tours162}, terminé={termine162}, plateau={plateauSortie162}, plafond instrument={(plafond162 ? "ATTEINT" : "non")}, erreurs={erreursTotal162}, frontière={frontiere162}/{longueur162}, frontière/plateau à t={tFrontiere162} ms, débit frontière≈{debit162} car/s, projection document≈{projection162} ms, échantillon revenu={echantillonRevenu162} ({echantillonMs162} ms), ops total {opsTotalMs162} ms (ApplicationIdle démarrées={System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.ApplicationIdle])} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.ApplicationIdle])} {OpsMs162((int)DispatcherPriority.ApplicationIdle)} ms, Background démarrées={System.Threading.Interlocked.Read(ref opsDem162[(int)DispatcherPriority.Background])} terminées={System.Threading.Interlocked.Read(ref opsFin162[(int)DispatcherPriority.Background])} {OpsMs162((int)DispatcherPriority.Background)} ms, Normal {OpsMs162((int)DispatcherPriority.Normal)} ms, Render {OpsMs162((int)DispatcherPriority.Render)} ms), op. la plus longue={MsTicks159(opsMaxTicks162)} ms ({opsMaxPrio162}), sondes Input={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.Input])} Background={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.Background])} ApplicationIdle={System.Threading.Interlocked.Read(ref sondes162[(int)DispatcherPriority.ApplicationIdle])}");
+                        finally { minuteur163.Dispose(); }
+                        attente163 = swF163.ElapsedMilliseconds - tPoseFin163;
+                        long echLue163 = System.Threading.Interlocked.Read(ref echeance163);
+                        long echAff163 = echLue163 < 0 ? -1 : echLue163 - tPoseFin163;
+                        reprise163 = echAff163 < 0 ? -1 : attente163 - echAff163;
+                        if (!opsSeulement163 && appelsFaits163 >= 1)
+                        {
+                            // Push 163 : appel 2 identique
+                            // (curseur remis à 0, même
+                            // document) — discrimine
+                            // activation one-shot par
+                            // culture (appel2×4 < appel1)
+                            // vs coût de balayage récurrent
+                            // (appel2×2 >= appel1).
+                            System.Threading.Interlocked.Exchange(ref appel163[0], 2);
+                            PoserPhase163(phase163, 8, etiquette163);
+                            ctx.Journal($"PIEGE163 {etiquette163} avant appel 2 GetNextSpellingErrorPosition (curseur remis à 0, même document, appel 1={dureeAppel1_163} ms)");
+                            var swAppel2_163 = System.Diagnostics.Stopwatch.StartNew();
+                            TextPointer? err2_163 = natifF163.GetNextSpellingErrorPosition(natifF163.Document.ContentStart, LogicalDirection.Forward);
+                            dureeAppel2_163 = swAppel2_163.ElapsedMilliseconds;
+                            if (err2_163 == null)
+                            {
+                                string lectureAppel2_163 = dureeAppel1_163 > 0 && dureeAppel2_163 * 4 < dureeAppel1_163 ? "appel 2 rapide : activation one-shot par culture (lecture c)" : dureeAppel1_163 > 0 && dureeAppel2_163 * 2 >= dureeAppel1_163 ? "appel 2 ≈ appel 1 : coût de balayage récurrent" : "appel 2 intermédiaire : mixte";
+                                ctx.Journal($"PIEGE163 {etiquette163} après appel 2 : {dureeAppel2_163} ms, aucune erreur (balayage complet) — appel 1={dureeAppel1_163} ms ; {lectureAppel2_163}");
+                            }
+                            else
+                            {
+                                long off2_163 = natifF163.Document.ContentStart.GetOffsetToPosition(err2_163);
+                                ctx.Journal($"PIEGE163 {etiquette163} après appel 2 : {dureeAppel2_163} ms, erreur à offset={off2_163} — appel 1={dureeAppel1_163} ms");
+                            }
+                        }
+                        long cpuAtt163 = Cpu159() - cpuAvAtt163;
+                        long ratio163 = attente163 > 0 ? cpuAtt163 * 100 / attente163 : 0;
+                        long opsTotalMs163 = 0;
+                        for (int p163 = 0; p163 < opsTicks163.Length; p163++) opsTotalMs163 += OpsMs163(p163);
+                        long debit163 = attente163 > 0 && frontiere163 > 0 ? frontiere163 * 1000 / attente163 : 0;
+                        long projection163 = debit163 > 0 ? longueur163 * 1000 / debit163 : -1;
+                        ctx.Journal($"PIEGE163 {etiquette163} synthèse (natif, {texte163.Length} car.) : poseSync={pose163} ms (CPU pose {cpuPose163} ms), attente={attente163} ms, echeanceTimer={echAff163} ms, reprise={reprise163} ms, CPU attente={cpuAtt163} ms (ratio {ratio163} %), tours={tours163}, terminé={termine163}, plateau={plateauSortie163}, plafond instrument={(plafond163 ? "ATTEINT" : "non")}, erreurs={erreursTotal163}, frontière={frontiere163}/{longueur163}, frontière/plateau à t={tFrontiere163} ms, débit frontière≈{debit163} car/s, projection document≈{projection163} ms, échantillon revenu={echantillonRevenu163} ({echantillonMs163} ms), appel1={dureeAppel1_163} ms, appel2={dureeAppel2_163} ms, fenêtre frontière={fenetreFrontiere163}, fenêtre max={fenetreMaxMs163} ms, ops total {opsTotalMs163} ms (ApplicationIdle démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.ApplicationIdle])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.ApplicationIdle])} {OpsMs163((int)DispatcherPriority.ApplicationIdle)} ms, Background démarrées={System.Threading.Interlocked.Read(ref opsDem163[(int)DispatcherPriority.Background])} terminées={System.Threading.Interlocked.Read(ref opsFin163[(int)DispatcherPriority.Background])} {OpsMs163((int)DispatcherPriority.Background)} ms, Normal {OpsMs163((int)DispatcherPriority.Normal)} ms, Render {OpsMs163((int)DispatcherPriority.Render)} ms), op. la plus longue={MsTicks159(opsMaxTicks163)} ms ({opsMaxPrio163}), sondes Input={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.Input])} Background={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.Background])} ApplicationIdle={System.Threading.Interlocked.Read(ref sondes163[(int)DispatcherPriority.ApplicationIdle])}");
                     }
                     finally
                     {
-                        hooks162.OperationStarted -= surDebut162;
-                        hooks162.OperationCompleted -= surFin162;
-                        PoserPhase162(phase162, 10, etiquette162);
-                        ctx.Zone.Children.Remove(natifF162);
+                        hooks163.OperationStarted -= surDebut163;
+                        hooks163.OperationCompleted -= surFin163;
+                        PoserPhase163(phase163, 10, etiquette163);
+                        ctx.Zone.Children.Remove(natifF163);
                     }
-                    await PompeBornee161($"{etiquette162} retrait", 5000);
-                    heartbeat162.Dispose();
-                    PoserPhase162(phase162, 11, etiquette162);
-                    ctx.Journal($"PIEGE162 {etiquette162} heartbeat arrêté (Dispose, {System.Threading.Volatile.Read(ref battement162[0])} battement(s))");
-                    return (pose162, attente162, reprise162, termine162, plateauSortie162, plafond162, echantillonRevenu162, echantillonMs162);
+                    await PompeBornee161($"{etiquette163} retrait", 5000);
+                    heartbeat163.Dispose();
+                    PoserPhase163(phase163, 11, etiquette163);
+                    ctx.Journal($"PIEGE163 {etiquette163} heartbeat arrêté (Dispose, {System.Threading.Volatile.Read(ref battement163[0])} battement(s))");
+                    return (pose163, attente163, reprise163, termine163, plateauSortie163, plafond163, echantillonRevenu163, echantillonMs163, dureeAppel1_163, dureeAppel2_163, fenetreFrontiere163, fenetreMaxMs163);
                 }
 
-                var resPetitDe162 = await TemoinFroid162("de-DE", "T2a de-DE 10Ko", grosTexte.Substring(0, 10000), false);
-                var resPetitEs162 = await TemoinFroid162("es-ES", "T2a es-ES 10Ko", grosTexte.Substring(0, 10000), false);
-                var resDe162 = await TemoinFroid162("de-DE", "T2b de-DE 1Mo", grosTexte, true);
-                poseFroidDe159 = resDe162.Pose; repriseFroidDe159 = resDe162.Reprise;
-                var resEs162 = await TemoinFroid162("es-ES", "T2b es-ES 1Mo", grosTexte, true);
-                poseFroidEs159 = resEs162.Pose; repriseFroidEs159 = resEs162.Reprise;
-                bool lectureA162 = resPetitDe162.Termine && resPetitEs162.Termine && resDe162.Plateau && resEs162.Plateau && !resDe162.Plafond && !resEs162.Plafond && resDe162.EchantillonRevenu && resEs162.EchantillonRevenu;
-                ctx.Journal($"PIEGE162 lecture (a-d pré-enregistrées) : (a) {(lectureA162 ? "PROUVÉE" : "non prouvée")} — T2a de terminé={resPetitDe162.Termine} attente={resPetitDe162.Attente} ms plafond={resPetitDe162.Plafond}, T2a es terminé={resPetitEs162.Termine} attente={resPetitEs162.Attente} ms plafond={resPetitEs162.Plafond} ; T2b de plateau={resDe162.Plateau} plafond={resDe162.Plafond} échantillon revenu={resDe162.EchantillonRevenu} ({resDe162.EchantillonMs} ms), T2b es plateau={resEs162.Plateau} plafond={resEs162.Plafond} échantillon revenu={resEs162.EchantillonRevenu} ({resEs162.EchantillonMs} ms) ; si (a) prouvée : le hang 161 était l'appel synchrone de la sonde forçant le balayage, coût froid natif borné, décision warm-up à Samuel avec ces chiffres ; (b) phase figée dans CompterErreurs appel k = appel natif synchrone qui ne revient pas ; (c) phase figée avant tour + op ApplicationIdle démarrée non terminée + CPU croissant = Speller natif retient le thread UI en synchrone ; (d) CPU plat + ops figées = chargement bloquant hors calcul — (b)(c)(d) se lisent sur les lignes heartbeat PIEGE162 si un témoin ne termine pas ; témoins terminés = (b)(c)(d) non observés sur ce journal");
+                var resPetitDe163 = await TemoinFroid163("de-DE", "T2a de-DE 10Ko", grosTexte.Substring(0, 10000), false);
+                var resPetitEs163 = await TemoinFroid163("es-ES", "T2a es-ES 10Ko", grosTexte.Substring(0, 10000), false);
+                var resDe163 = await TemoinFroid163("de-DE", "T2b de-DE 1Mo", grosTexte, true);
+                poseFroidDe159 = resDe163.Pose; repriseFroidDe159 = resDe163.Reprise;
+                var resEs163 = await TemoinFroid163("es-ES", "T2b es-ES 1Mo", grosTexte, true);
+                poseFroidEs159 = resEs163.Pose; repriseFroidEs159 = resEs163.Reprise;
+                bool fenetresRapides163 = resDe163.EchantillonRevenu && resEs163.EchantillonRevenu && resDe163.FenetreMaxMs >= 0 && resDe163.FenetreMaxMs < 2000 && resEs163.FenetreMaxMs < 2000;
+                bool lectureA163 = resDe163.Plateau && resEs163.Plateau && !resDe163.Plafond && !resEs163.Plafond && fenetresRapides163;
+                bool lectureB163 = resDe163.Plateau && resEs163.Plateau && (resDe163.FenetreMaxMs >= 4000 || resEs163.FenetreMaxMs >= 4000);
+                bool lectureC163 = (resPetitDe163.Appel1Ms > 0 && resPetitDe163.Appel2Ms >= 0 && resPetitDe163.Appel2Ms * 4 < resPetitDe163.Appel1Ms) || (resPetitEs163.Appel1Ms > 0 && resPetitEs163.Appel2Ms >= 0 && resPetitEs163.Appel2Ms * 4 < resPetitEs163.Appel1Ms);
+                ctx.Journal($"PIEGE163 lecture (a-c pré-enregistrées) : (a) {(lectureA163 ? "PROUVÉE" : "non prouvée")} — T2b de plateau={resDe163.Plateau} budget90s={resDe163.Plafond} fenêtre max={resDe163.FenetreMaxMs} ms frontière={resDe163.FenetreFrontiere}, T2b es plateau={resEs163.Plateau} budget90s={resEs163.Plafond} fenêtre max={resEs163.FenetreMaxMs} ms frontière={resEs163.FenetreFrontiere} (seuil fenêtre rapide <2000 ms) ; si (a) : l'appel synchrone avant achèvement du balayage arrière-plan est le mécanisme du blocage 162, le scénario jugé n'appelle jamais cette API en de-DE/es-ES 1 Mo ; (b) {(lectureB163 ? "PROUVÉE" : "non prouvée")} — fenêtre >=4000 ms même après plateau = coût de balayage synchrone natif récurrent ≈0,6 ms/car, parité native documentée ; (c) {(lectureC163 ? "PROUVÉE" : "non prouvée")} — T2a de appel1={resPetitDe163.Appel1Ms} ms appel2={resPetitDe163.Appel2Ms} ms, T2a es appel1={resPetitEs163.Appel1Ms} ms appel2={resPetitEs163.Appel2Ms} ms (appel2 rapide = appel2×4 < appel1 : activation one-shot par culture ; appel2×2 >= appel1 : coût de balayage récurrent) ; phase figée au heartbeat = appel synchrone sans retour nommé (appel ou fenêtre), aucun maillon librairie ; aucun warm-up appliqué, décision Samuel réservée avec cette preuve");
 
 
                 // T3 — progression de l'attente (librairie, chaud).
@@ -4564,7 +4647,7 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
                 ctx.Journal($"PIEGE159 interrompu par l'instrument ({ex159.GetType().Name} : {ex159.Message}) — verdict du scénario inchangé");
             }
             chronoPiege159.Stop();
-            ctx.ExclureTempsJournalSeul(chronoPiege159.ElapsedMilliseconds, "piège discriminant TXT-09 push 162 itération 3 (T1 décomposition pose, T2a témoins froids 10 Ko, T2b témoins froids 1 Mo ops-seulement + heartbeat arrière-plan, T3 progression attente)");
+            ctx.ExclureTempsJournalSeul(chronoPiege159.ElapsedMilliseconds, "piège discriminant TXT-09 push 163 itération 4 (T1 décomposition pose, T2a témoins froids 10 Ko appels 1+2, T2b témoins froids 1 Mo ops-seulement plateau 90 s + échantillon fenêtré, T3 progression attente)");
         }
 
         // Infobulles fr vs en.
