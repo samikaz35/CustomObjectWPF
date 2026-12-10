@@ -618,7 +618,206 @@ public sealed class TxtMarkdownGros : ScenarioBase
             $"Citations+règles : {TxtAide.NombreBlocsApercu(rtb)} blocs, attendu 4000");
         rtb.MarkdownPreview = false;
 
+        // Piège discriminant (journal-seul, après tous
+        // les segments jugés) : aucune assertion, aucun
+        // chrono jugé touché, temps exclu de la durée
+        // jugée — voir PiegeTxt03Async.
+        await PiegeTxt03Async(ctx);
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+
+    // =====================================================================
+    // Piège discriminant TXT-03 (journal-seul)
+    //
+    // Question : dans le chrono d'aperçu des 10 000
+    // paragraphes, quelle part revient (A2) au modèle
+    // intermédiaire Parse -> Render, et (A1) à la
+    // seconde largeur de la mesure Auto du ScrollViewer
+    // au premier affichage ? Le témoin natif donne la
+    // part de formatage qu'un RichTextBox WPF paie pour
+    // le même document rendu.
+    //
+    // Seuils pré-enregistrés (écrits ici avant toute
+    // mesure, relus dans la ligne PIEGE-TXT03 seuils) :
+    // - A1 (seconde largeur) : écart A/B rapporté au
+    //   chrono Auto ; « A1 confirmé » si écart >= 15 %
+    //   du chrono Auto.
+    // - A2 (modèle intermédiaire) : part Parse+Render =
+    //   (Parse+Render) / chrono total du rendu frais
+    //   (Parse + Render + pose + pompe de la phase 1) ;
+    //   « A2 significatif » si part >= 10 %.
+    //
+    // Le piège ne peut pas faire échouer le scénario :
+    // aucune assertion, exceptions absorbées et
+    // journalisées (l'annulation du runner remonte),
+    // contrôles témoins retirés de la zone dans tous
+    // les cas, temps total exclu de la durée jugée
+    // (ExclureTempsJournalSeul). Les pompes du piège
+    // sont bornées à 20 s : une pompe qui dépasse la
+    // borne abandonne la phase, pas le scénario.
+    // Ordre A/B : Auto d'abord, Visible ensuite (les
+    // caches de glyphes sont chauds pour les deux, le
+    // document jugé vient d'être rendu six fois ;
+    // chaque témoin reçoit un FlowDocument neuf, ses
+    // caches de lignes sont froids).
+    // =====================================================================
+    private async Task PiegeTxt03Async(ContexteScenario ctx)
+    {
+        var chronoTotal = Stopwatch.StartNew();
+        ctx.Journal("PIEGE-TXT03 seuils pré-enregistrés : A1 confirmé si écartAB >= 15 % du chrono Auto ; A2 significatif si (Parse+Render)/totalRenduFrais >= 10 % ; journal-seul, aucune assertion, temps exclu de la durée jugée");
+        var controles = new List<UIElement>();
+        try
+        {
+            string source = TxtAide.ConstruireParagraphes(10000);
+
+            // --- Phase 1 : décomposition Parse / Render / pose+pompe ---
+            var sw = Stopwatch.StartNew();
+            MarkdownDocument modele = MarkdownParser.Parse(source);
+            sw.Stop();
+            long tParse = sw.ElapsedMilliseconds;
+            sw.Restart();
+            FlowDocument docRendu = MarkdownRenderer.Render(modele);
+            sw.Stop();
+            long tRender = sw.ElapsedMilliseconds;
+            ctx.Journal($"PIEGE-TXT03 phase1 Parse={tParse} ms Render={tRender} ms blocsModele={modele.Blocks.Count} blocsRendus={docRendu.Blocks.Count} caracteres={source.Length}");
+
+            // Pose directe du document rendu dans l'aperçu
+            // d'un contrôle neuf (aperçu rendu visible sur
+            // source vide d'abord) : la pompe ne paie que
+            // le layout, barre Auto du template.
+            var rtbDirect = new RichTextBoxCustom { Width = 600, Height = 300 };
+            controles.Add(rtbDirect);
+            ctx.Zone.Children.Add(rtbDirect);
+            await ctx.PomperAsync();
+            rtbDirect.MarkdownPreview = true;
+            await ctx.PomperAsync();
+            RichTextBox? apercuDirect = TxtAide.BoiteApercu(rtbDirect);
+            long tPosePompe = -1;
+            long layoutsDirect = -1;
+            if (apercuDirect != null)
+            {
+                (tPosePompe, layoutsDirect) = await PoserEtPomperPiegeAsync(ctx, () => apercuDirect.Document = docRendu);
+                ctx.Journal($"PIEGE-TXT03 phase1 poseDirecte+pompe={tPosePompe} ms layoutsFenetre={layoutsDirect} barreApercu={TxtAide.EtatBarrePiege(apercuDirect)}");
+            }
+            else ctx.Journal("PIEGE-TXT03 phase1 aperçu introuvable : pose directe non mesurable");
+            ctx.Zone.Children.Remove(rtbDirect);
+            controles.Remove(rtbDirect);
+            await ctx.PomperAsync();
+
+            long totalFrais = tParse + tRender + Math.Max(0, tPosePompe);
+            double partParseRender = totalFrais > 0 ? (double)(tParse + tRender) / totalFrais : 0;
+            ctx.Journal($"PIEGE-TXT03 phase1 totalRenduFrais={totalFrais} ms partParseRender={partParseRender * 100:0.0} % verdictA2={(partParseRender >= 0.10 ? "A2 significatif" : "A2 non significatif")} (seuil 10 %)");
+
+            // --- Phase 2 : A/B barre, chemin librairie ---
+            long tAuto = await RenduLibrairiePiegeAsync(ctx, source, forcerVisible: false, controles);
+            long tVisible = await RenduLibrairiePiegeAsync(ctx, source, forcerVisible: true, controles);
+            long ecart = tAuto - tVisible;
+            double partEcart = tAuto > 0 ? (double)ecart / tAuto : 0;
+            ctx.Journal($"PIEGE-TXT03 AB Auto={tAuto} ms VisibleForcee={tVisible} ms ecart={ecart} ms partEcart={partEcart * 100:0.0} % verdictA1={(partEcart >= 0.15 ? "A1 confirmé" : "A1 non confirmé")} (seuil 15 %)");
+
+            // --- Phase 3 : témoin natif ---
+            long tNatifAuto = await RenduNatifPiegeAsync(ctx, modele, ScrollBarVisibility.Auto, controles);
+            long tNatifVisible = await RenduNatifPiegeAsync(ctx, modele, ScrollBarVisibility.Visible, controles);
+            long ecartNatif = tNatifAuto - tNatifVisible;
+            double partEcartNatif = tNatifAuto > 0 ? (double)ecartNatif / tNatifAuto : 0;
+            ctx.Journal($"PIEGE-TXT03 temoinNatif Auto={tNatifAuto} ms Visible={tNatifVisible} ms ecart={ecartNatif} ms partEcart={partEcartNatif * 100:0.0} %");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-TXT03 interrompu par l'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scénario inchangé");
+        }
+        finally
+        {
+            foreach (UIElement controle in controles) ctx.Zone.Children.Remove(controle);
+            controles.Clear();
+        }
+        ctx.ExclureTempsJournalSeul(chronoTotal.ElapsedMilliseconds, "piège discriminant TXT-03");
+    }
+
+    // Pose + pompe bornée du piège, avec compte des
+    // LayoutUpdated de la fenêtre pendant la pompe
+    // (même sonde que les compteurs F50000). Retourne
+    // (durée pose+pompe, passes de layout fenêtre).
+    private static async Task<(long DureeMs, long Layouts)> PoserEtPomperPiegeAsync(ContexteScenario ctx, Action poser)
+    {
+        long layouts = 0;
+        EventHandler surLayout = (_, _) => layouts++;
+        Window? fenetre = Window.GetWindow(ctx.Zone);
+        if (fenetre != null) fenetre.LayoutUpdated += surLayout;
+        var sw = Stopwatch.StartNew();
+        try
+        {
+            poser();
+            Task pompe = ctx.PomperAsync();
+            Task fini = await Task.WhenAny(pompe, Task.Delay(20000));
+            if (fini != pompe)
+                ctx.Journal("PIEGE-TXT03 pompe > 20000 ms (borne piège) : phase abandonnée, scénario inchangé");
+        }
+        finally
+        {
+            if (fenetre != null) fenetre.LayoutUpdated -= surLayout;
+        }
+        sw.Stop();
+        return (sw.ElapsedMilliseconds, layouts);
+    }
+
+    // Rendu frais par le chemin librairie (Text posé
+    // hors chrono, bascule + pompe chronométrées, comme
+    // le segment jugé). forcerVisible : SetValue
+    // consommateur Visible sur l'aperçu avant la pose
+    // du texte — la préparation de barre de la
+    // librairie retourne tôt (barre != Auto), une seule
+    // mesure à largeur finale.
+    private static async Task<long> RenduLibrairiePiegeAsync(ContexteScenario ctx, string source, bool forcerVisible, List<UIElement> controles)
+    {
+        var rtb = new RichTextBoxCustom { Width = 600, Height = 300 };
+        controles.Add(rtb);
+        ctx.Zone.Children.Add(rtb);
+        try
+        {
+            await ctx.PomperAsync();
+            RichTextBox? apercu = TxtAide.BoiteApercu(rtb);
+            if (forcerVisible && apercu != null)
+                apercu.SetValue(ScrollViewer.VerticalScrollBarVisibilityProperty, ScrollBarVisibility.Visible);
+            ctx.Journal($"PIEGE-TXT03 librairie {(forcerVisible ? "VisibleForcee" : "Auto")} avantPose barreApercu={(apercu == null ? "(aperçu absent)" : TxtAide.EtatBarrePiege(apercu))}");
+            rtb.Text = source;
+            (long duree, long layouts) = await PoserEtPomperPiegeAsync(ctx, () => rtb.MarkdownPreview = true);
+            ctx.Journal($"PIEGE-TXT03 librairie {(forcerVisible ? "VisibleForcee" : "Auto")} bascule+pompe={duree} ms layoutsFenetre={layouts} blocs={(apercu == null ? -1 : TxtAide.NombreBlocsApercu(rtb))} barreApercu={(apercu == null ? "(aperçu absent)" : TxtAide.EtatBarrePiege(apercu))}");
+            return duree;
+        }
+        finally
+        {
+            ctx.Zone.Children.Remove(rtb);
+            controles.Remove(rtb);
+            await ctx.PomperAsync();
+        }
+    }
+
+    // Témoin natif : le même modèle rendu à neuf posé
+    // dans un RichTextBox WPF natif 600x300, barre
+    // posée avant le document, pose + pompe
+    // chronométrées.
+    private static async Task<long> RenduNatifPiegeAsync(ContexteScenario ctx, MarkdownDocument modele, ScrollBarVisibility barre, List<UIElement> controles)
+    {
+        var natif = new RichTextBox { Width = 600, Height = 300, VerticalScrollBarVisibility = barre };
+        controles.Add(natif);
+        ctx.Zone.Children.Add(natif);
+        try
+        {
+            await ctx.PomperAsync();
+            FlowDocument doc = MarkdownRenderer.Render(modele);
+            (long duree, long layouts) = await PoserEtPomperPiegeAsync(ctx, () => natif.Document = doc);
+            ctx.Journal($"PIEGE-TXT03 natif barre={barre} pose+pompe={duree} ms layoutsFenetre={layouts} blocs={doc.Blocks.Count} barreEtat={TxtAide.EtatBarrePiege(natif)}");
+            return duree;
+        }
+        finally
+        {
+            ctx.Zone.Children.Remove(natif);
+            controles.Remove(natif);
+            await ctx.PomperAsync();
+        }
     }
 }
 
