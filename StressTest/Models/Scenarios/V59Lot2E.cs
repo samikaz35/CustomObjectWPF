@@ -414,6 +414,114 @@ public sealed class Sec23CollageLegitime : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Piège discriminant SEC-23 (push 179, journal-seul) :
+        // Lent aux journaux 177 (2 791 ms) et 178 (2 205 ms,
+        // plafond 2 000) contre 198-265 ms aux journaux
+        // 169-176. Le bloc lent est entre le journal « Runs
+        // gras après collage RTF » et « Presse-papiers
+        // image » (178 : 1 223 ms ; 177 : 2 172 ms) : il
+        // couvre les 2 Verifier RTF, la création du
+        // WriteableBitmap 8x8, la boucle Clipboard.SetImage
+        // (5 essais, AttendreAsync(50) sur
+        // ExternalException), ContainsImage et
+        // GetDataObject().GetFormats. Mécanisme inconnu :
+        // presse-papiers natif OLE vs Paste() image
+        // librairie vs stall hôte. Maillons nommés du chemin
+        // jugé : interne.Paste() -> TextEditor natif ->
+        // DataObject.Pasting (InnerBox_Pasting) ->
+        // AppliquerPolitiqueCollage -> LireCollage
+        // (LireDonnee Bitmap / DeviceIndependentBitmap /
+        // System.Drawing.Bitmap, ConvertirEnBitmapSource :
+        // Bitmap GDI -> Save PNG mémoire -> BitmapImage
+        // OnLoad gelée) -> PastePolicy.Decide -> image seule
+        // retenue : e.CancelCommand() + InsererImageCollee
+        // (InlineUIContainer/Image, ClamperImage) ; sinon
+        // ConstruireAssaini + insertion TextEditor native.
+        // Le piège chronomètre les sous-blocs jugés (a)-(e)
+        // sans changer appels, ordre ni assertions (lectures
+        // d'horloge et de compteurs seulement, incluses dans
+        // la durée jugée, aucun warm-up), puis rejoue
+        // (c)-(e) en journal-seul après l'assertion finale :
+        // témoin RichTextBox natif, répétition chaude
+        // RichTextBoxCustom neuf, presse-papiers seul chaud.
+        // Temps du témoin exclu de la jugée ; le témoin ne
+        // pose aucune assertion et ne peut pas faire échouer
+        // le scénario. Le presse-papiers reste restauré par
+        // le finally existant. Budget piège visé < 15 s,
+        // retries presse-papiers bornés à 5 essais comme le
+        // jugé, aucun appel synchrone bloquant nouveau.
+        var chronoJuge179 = System.Diagnostics.Stopwatch.StartNew();
+        ctx.Journal("PIEGE179-SEC23 seuils : excès = jugée - 230 ms (base 169-176 : 198-265 ms ; Lent 177 : 2791 ms, 178 : 2205 ms, plafond 2000 ms) ; bloc (c)/(d) >= 50 % de l'excès ET témoin natif même bloc >= 50 % du bloc librairie -> propriétaire presse-papiers natif OLE = parité native (décision Samuel ensuite : Lent OK coût dominant ou warm-up presse-papiers harnais ; aucun warm-up dans ce push) ; bloc (e) librairie >= 2x bloc (e) natif ET >= 500 ms -> maillon librairie nommé (correctif librairie au push suivant) ; répétition chaude <= 100 ms/bloc -> one-shot première pose image (candidat warm-up, décision Samuel) ; tous blocs chauds et natif rapides avec jugé Lent -> stall hôte (règle des 2 journaux au 180) ; plafond scénario inchangé, assertions inchangées, temps du témoin exclu de la jugée");
+        long Cpu179() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+        (long Mur, long Cpu, int G0, int G1, int G2, long Mem) Capture179(System.Diagnostics.Stopwatch chrono)
+            => (chrono.ElapsedMilliseconds, Cpu179(), GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2), GC.GetTotalMemory(false));
+        string Delta179(string bloc, (long Mur, long Cpu, int G0, int G1, int G2, long Mem) debut, (long Mur, long Cpu, int G0, int G1, int G2, long Mem) fin, out long mur)
+        {
+            mur = fin.Mur - debut.Mur;
+            long cpu = fin.Cpu - debut.Cpu;
+            string ratio = mur > 0 ? ((double)cpu / mur).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture) : "n/d";
+            return $"PIEGE179-SEC23 {bloc} : mur={mur} ms ; CPU Δ={cpu} ms ratioCPU={ratio} ; GC Δ gen0={fin.G0 - debut.G0} gen1={fin.G1 - debut.G1} gen2={fin.G2 - debut.G2} ; mémoire Δ={(fin.Mem - debut.Mem) / 1024} Kio";
+        }
+        WriteableBitmap CreerBitmap179()
+        {
+            var imageTemoin = new WriteableBitmap(8, 8, 96, 96, PixelFormats.Bgra32, null);
+            var pixelsTemoin = new byte[8 * 8 * 4];
+            for (int i = 0; i < pixelsTemoin.Length; i += 4)
+            {
+                pixelsTemoin[i] = 0; pixelsTemoin[i + 1] = 0; pixelsTemoin[i + 2] = 255; pixelsTemoin[i + 3] = 255;
+            }
+            imageTemoin.WritePixels(new Int32Rect(0, 0, 8, 8), pixelsTemoin, 8 * 4, 0);
+            imageTemoin.Freeze();
+            return imageTemoin;
+        }
+        async Task<string> PoserImage179Async(WriteableBitmap imageTemoin)
+        {
+            var detail = new StringBuilder();
+            int externes = 0;
+            for (int essai = 0; essai < 5; essai++)
+            {
+                var chronoEssai = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    Clipboard.SetImage(imageTemoin);
+                    chronoEssai.Stop();
+                    detail.Append($"essai{essai + 1}={chronoEssai.ElapsedMilliseconds}ms(ok) ");
+                    break;
+                }
+                catch (ExternalException)
+                {
+                    chronoEssai.Stop();
+                    externes++;
+                    detail.Append($"essai{essai + 1}={chronoEssai.ElapsedMilliseconds}ms(ExternalException) ");
+                    await ctx.AttendreAsync(50);
+                }
+            }
+            return $"essais=[{detail}] ExternalException={externes}";
+        }
+        string LirePressePapiers179()
+        {
+            bool contient = Clipboard.ContainsImage();
+            string formats = string.Join(", ", Clipboard.GetDataObject()?.GetFormats(false) ?? Array.Empty<string>());
+            object? brutTemoin = Clipboard.GetDataObject()?.GetData(DataFormats.Bitmap);
+            BitmapSource? viaGetImageTemoin = Clipboard.GetImage();
+            return $"ContainsImage={contient} formats=[{formats}] GetData(Bitmap)={brutTemoin?.GetType().FullName ?? "null"} GetImage={viaGetImageTemoin?.PixelWidth}x{viaGetImageTemoin?.PixelHeight}";
+        }
+        async Task<(long C, long D, long E)> SequenceImage179Async(string etiquette, Action coller)
+        {
+            var chronoSeq = System.Diagnostics.Stopwatch.StartNew();
+            var debutC = Capture179(chronoSeq);
+            string detailC = await PoserImage179Async(CreerBitmap179());
+            ctx.Journal(Delta179($"{etiquette} (c) création bitmap + SetImage", debutC, Capture179(chronoSeq), out long murC) + $" ; {detailC}");
+            var debutD = Capture179(chronoSeq);
+            string lectureD = LirePressePapiers179();
+            ctx.Journal(Delta179($"{etiquette} (d) ContainsImage/GetFormats/GetData/GetImage", debutD, Capture179(chronoSeq), out long murD) + $" ; {lectureD}");
+            var debutE = Capture179(chronoSeq);
+            coller();
+            await ctx.PomperAsync();
+            ctx.Journal(Delta179($"{etiquette} (e) Paste image + pompe", debutE, Capture179(chronoSeq), out long murE));
+            return (murC, murD, murE);
+        }
+        long murA179 = -1, murB179 = -1, murC179 = -1, murD179 = -1, murE179 = -1;
         var sauvegarde = SecEAide.SauvegarderPressePapiers();
         try
         {
@@ -422,25 +530,30 @@ public sealed class Sec23CollageLegitime : ScenarioBase
 
             var texte = new DataObject();
             texte.SetData(DataFormats.UnicodeText, "bonjour-texte");
+            var debutA179 = Capture179(chronoJuge179);
             await SecEAide.PoserPressePapiersAsync(ctx, texte);
             interne.Paste();
             await ctx.PomperAsync();
+            ctx.Journal(Delta179("jugé (a) pose texte + Paste texte + pompe", debutA179, Capture179(chronoJuge179), out murA179));
             ctx.Verifier(SecEAide.TexteNormalise(rtb).Contains("bonjour-texte"),
                 "Texte Unicode : doit coller.");
 
             var rtf = new DataObject();
             rtf.SetData(DataFormats.Rtf, SecEAide.RtfGras("gras-rtf"));
             rtf.SetData(DataFormats.UnicodeText, "gras-rtf");
+            var debutB179 = Capture179(chronoJuge179);
             await SecEAide.PoserPressePapiersAsync(ctx, rtf);
             interne.Paste();
             await ctx.PomperAsync();
             List<string> gras = SecEAide.RunsGras(interne.Document);
             ctx.Journal($"Runs gras après collage RTF : [{string.Join(", ", gras)}]");
+            ctx.Journal(Delta179("jugé (b) pose RTF + Paste RTF + pompe + RunsGras", debutB179, Capture179(chronoJuge179), out murB179));
             ctx.Verifier(SecEAide.TexteNormalise(rtb).Contains("gras-rtf"),
                 "RTF : le texte doit coller.");
             ctx.Verifier(gras.Any(g => g.Contains("gras-rtf")),
                 "RTF : la mise en forme (gras) doit être conservée.");
 
+            var debutC179 = Capture179(chronoJuge179);
             var image = new WriteableBitmap(8, 8, 96, 96, PixelFormats.Bgra32, null);
             var pixels = new byte[8 * 8 * 4];
             for (int i = 0; i < pixels.Length; i += 4)
@@ -450,11 +563,33 @@ public sealed class Sec23CollageLegitime : ScenarioBase
             image.WritePixels(new Int32Rect(0, 0, 8, 8), pixels, 8 * 4, 0);
             image.Freeze();
             // SetImage : le chemin canonique WPF (Bitmap + DIB).
+            // Piège 179 : mêmes 5 essais et même attente de
+            // 50 ms sur ExternalException que le scénario
+            // d'origine ; seuls des chronos par essai et un
+            // compteur d'ExternalException sont ajoutés.
+            var detailEssais179 = new StringBuilder();
+            int externes179 = 0;
             for (int essai = 0; essai < 5; essai++)
             {
-                try { Clipboard.SetImage(image); break; }
-                catch (ExternalException) { await ctx.AttendreAsync(50); }
+                var chronoEssai179 = System.Diagnostics.Stopwatch.StartNew();
+                try
+                {
+                    Clipboard.SetImage(image);
+                    chronoEssai179.Stop();
+                    detailEssais179.Append($"essai{essai + 1}={chronoEssai179.ElapsedMilliseconds}ms(ok) ");
+                    break;
+                }
+                catch (ExternalException)
+                {
+                    chronoEssai179.Stop();
+                    externes179++;
+                    detailEssais179.Append($"essai{essai + 1}={chronoEssai179.ElapsedMilliseconds}ms(ExternalException) ");
+                    await ctx.AttendreAsync(50);
+                }
             }
+            ctx.Journal(Delta179("jugé (c) création bitmap + SetImage", debutC179, Capture179(chronoJuge179), out murC179)
+                + $" ; essais=[{detailEssais179}] ExternalException={externes179}");
+            var debutD179 = Capture179(chronoJuge179);
             ctx.Journal($"Presse-papiers image : ContainsImage={Clipboard.ContainsImage()}, formats=[{string.Join(", ", Clipboard.GetDataObject()?.GetFormats(false) ?? Array.Empty<string>())}]");
             // Diagnostic round 2 : le presse-papiers natif livre
             // [Bitmap, System.Drawing.Bitmap] et GetData("Bitmap")
@@ -462,12 +597,143 @@ public sealed class Sec23CollageLegitime : ScenarioBase
             // BitmapSource) — la librairie convertit ce chemin.
             object? brut = Clipboard.GetDataObject()?.GetData(DataFormats.Bitmap);
             BitmapSource? viaGetImage = Clipboard.GetImage();
+            ctx.Journal(Delta179("jugé (d) ContainsImage/GetFormats/GetData/GetImage", debutD179, Capture179(chronoJuge179), out murD179));
             ctx.Journal($"Image brute : GetData(Bitmap)={brut?.GetType().FullName ?? "null"}, " +
                 $"GetImage={viaGetImage?.PixelWidth}x{viaGetImage?.PixelHeight}");
+            var debutE179 = Capture179(chronoJuge179);
             interne.Paste();
             await ctx.PomperAsync();
+            ctx.Journal(Delta179("jugé (e) Paste image + pompe", debutE179, Capture179(chronoJuge179), out murE179));
             ctx.Verifier(SecEAide.ContientImage(interne.Document),
                 "Image 8x8 : doit coller en InlineUIContainer/Image.");
+            long juge179 = chronoJuge179.ElapsedMilliseconds;
+
+            // Témoin journal-seul (push 179) : après
+            // l'assertion finale, avant la restauration du
+            // presse-papiers par le finally existant. Aucune
+            // assertion (Journal seulement) ; une exception
+            // du témoin est journalisée et ne change pas le
+            // verdict ; le temps du témoin est exclu de la
+            // durée jugée. (i) RichTextBox natif jetable :
+            // même séquence (c)-(e) sans la librairie.
+            // (ii) RichTextBoxCustom neuf : répétition chaude
+            // (c)-(e) par la librairie (construction
+            // équivalente à SecEAide.CreerAsync mais sans
+            // ctx.Verifier, interdit au témoin). (iii)
+            // Presse-papiers seul chaud : (c)+(d) sans Paste.
+            long murCNatif179 = -1, murDNatif179 = -1, murENatif179 = -1;
+            long murCChaud179 = -1, murDChaud179 = -1, murEChaud179 = -1;
+            long murCSeul179 = -1, murDSeul179 = -1;
+            var chronoTemoin179 = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var natif179 = new Controls.RichTextBox { Width = 460, Height = 180 };
+                ctx.Zone.Children.Add(natif179);
+                try
+                {
+                    await ctx.PomperAsync();
+                    natif179.Focus();
+                    natif179.CaretPosition = natif179.Document.ContentEnd;
+                    await ctx.PomperAsync();
+                    (murCNatif179, murDNatif179, murENatif179) =
+                        await SequenceImage179Async("témoin natif", () => natif179.Paste());
+                    ctx.Journal($"PIEGE179-SEC23 témoin natif : image présente après Paste natif={SecEAide.ContientImage(natif179.Document)} (journal-seul, aucune assertion)");
+                }
+                finally { ctx.Zone.Children.Remove(natif179); }
+
+                if (chronoTemoin179.ElapsedMilliseconds > 15000)
+                {
+                    ctx.Journal($"PIEGE179-SEC23 budget piège atteint ({chronoTemoin179.ElapsedMilliseconds} ms > 15000) : répétitions chaudes sautées");
+                }
+                else
+                {
+                    var rtbChaud179 = new RichTextBoxCustom { Width = 460, Height = 180 };
+                    ctx.Zone.Children.Add(rtbChaud179);
+                    try
+                    {
+                        await ctx.PomperAsync();
+                        rtbChaud179.Text = "DEBUT";
+                        await ctx.PomperAsync();
+                        Controls.RichTextBox? interneChaud179 = TxtAide.BoiteInterne(rtbChaud179);
+                        if (interneChaud179 == null)
+                        {
+                            ctx.Journal("PIEGE179-SEC23 répétition chaude librairie : RichTextBox interne introuvable, séquence sautée (journal-seul)");
+                        }
+                        else
+                        {
+                            Controls.RichTextBox interneChaudOk179 = interneChaud179;
+                            interneChaudOk179.Focus();
+                            interneChaudOk179.CaretPosition = interneChaudOk179.Document.ContentEnd;
+                            await ctx.PomperAsync();
+                            (murCChaud179, murDChaud179, murEChaud179) =
+                                await SequenceImage179Async("répétition chaude librairie", () => interneChaudOk179.Paste());
+                            ctx.Journal($"PIEGE179-SEC23 répétition chaude librairie : image présente après Paste={SecEAide.ContientImage(interneChaudOk179.Document)} (journal-seul, aucune assertion)");
+                        }
+                    }
+                    finally { ctx.Zone.Children.Remove(rtbChaud179); }
+
+                    if (chronoTemoin179.ElapsedMilliseconds > 15000)
+                    {
+                        ctx.Journal($"PIEGE179-SEC23 budget piège atteint ({chronoTemoin179.ElapsedMilliseconds} ms > 15000) : presse-papiers seul chaud sauté");
+                    }
+                    else
+                    {
+                        var chronoSeul179 = System.Diagnostics.Stopwatch.StartNew();
+                        var debutCSeul179 = Capture179(chronoSeul179);
+                        string detailCSeul179 = await PoserImage179Async(CreerBitmap179());
+                        ctx.Journal(Delta179("presse-papiers seul chaud (c) création bitmap + SetImage", debutCSeul179, Capture179(chronoSeul179), out murCSeul179) + $" ; {detailCSeul179}");
+                        var debutDSeul179 = Capture179(chronoSeul179);
+                        string lectureDSeul179 = LirePressePapiers179();
+                        ctx.Journal(Delta179("presse-papiers seul chaud (d) ContainsImage/GetFormats/GetData/GetImage", debutDSeul179, Capture179(chronoSeul179), out murDSeul179) + $" ; {lectureDSeul179}");
+                    }
+                }
+
+                // Lecture : application des seuils
+                // pré-enregistrés aux mesures de ce journal.
+                // jugée(piège) = chrono du début de
+                // ExecuterAsync à l'assertion finale (le
+                // runner juge la même fenêtre, hors temps
+                // exclu du témoin).
+                long exces179 = juge179 - 230;
+                double Part179(long valeur) => exces179 > 0 ? valeur * 100.0 / exces179 : double.NaN;
+                string P179(double valeur) => double.IsNaN(valeur) ? "n/d" : valeur.ToString("0.0", System.Globalization.CultureInfo.InvariantCulture);
+                bool lent179 = juge179 > 2000;
+                long cdJuge179 = murC179 + murD179;
+                long cdNatif179 = murCNatif179 + murDNatif179;
+                bool proprioPp179 = lent179 && exces179 > 0
+                    && cdJuge179 * 100 >= 50 * exces179
+                    && murCNatif179 >= 0 && cdNatif179 * 100 >= 50 * cdJuge179;
+                bool maillonLib179 = lent179 && murE179 >= 500
+                    && murENatif179 >= 0 && murE179 >= 2 * Math.Max(1, murENatif179);
+                bool chaudesRapides179 = murCChaud179 >= 0 && murCChaud179 <= 100
+                    && murDChaud179 <= 100 && murEChaud179 <= 100;
+                bool natifRapide179 = murCNatif179 >= 0 && murCNatif179 <= 100
+                    && murDNatif179 <= 100 && murENatif179 <= 100;
+                string verdict179;
+                if (!lent179)
+                    verdict179 = "scénario jugé non Lent : lecture informative, aucun propriétaire à nommer";
+                else if (proprioPp179)
+                    verdict179 = "propriétaire presse-papiers natif OLE = parité native (décision Samuel : Lent OK coût dominant ou warm-up presse-papiers harnais ; aucun warm-up dans ce push)";
+                else if (maillonLib179)
+                    verdict179 = "maillon librairie nommé sur (e) Paste image (correctif librairie au push suivant : LireCollage / ConvertirEnBitmapSource / InsererImageCollee à décomposer)";
+                else if (chaudesRapides179 && exces179 > 0 && cdJuge179 * 100 >= 50 * exces179)
+                    verdict179 = "one-shot première pose image (répétition chaude rapide, excès concentré en (c)/(d) jugés ; candidat warm-up, décision Samuel)";
+                else if (chaudesRapides179 && natifRapide179)
+                    verdict179 = "stall hôte (jugé Lent, témoins chauds et natif rapides ; règle des 2 journaux au 180)";
+                else
+                    verdict179 = "indécis nommé : aucun seuil franchi, voir les parts ci-dessus (2e journal requis avant tout correctif)";
+                ctx.Journal($"PIEGE179-SEC23 lecture : jugée(piège)={juge179} ms Lent={lent179} (plafond 2000) excès={exces179} ms ; blocs jugés (a)={murA179} (b)={murB179} (c)={murC179} (d)={murD179} (e)={murE179} ms ; (c)+(d) jugés={cdJuge179} ms = {P179(Part179(cdJuge179))} % de l'excès ; (e) jugé = {P179(Part179(murE179))} % de l'excès ; témoin natif (c)={murCNatif179} (d)={murDNatif179} (e)={murENatif179} ms, (c)+(d) natif={cdNatif179} ms = {(cdJuge179 > 0 && murCNatif179 >= 0 ? P179(cdNatif179 * 100.0 / cdJuge179) : "n/d")} % du (c)+(d) librairie, ratio (e) librairie/natif={(murENatif179 > 0 ? P179((double)murE179 / murENatif179) : "n/d")} ; répétition chaude librairie (c)={murCChaud179} (d)={murDChaud179} (e)={murEChaud179} ms ; presse-papiers seul chaud (c)={murCSeul179} (d)={murDSeul179} ms ; verdict seuils : {verdict179}");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex179)
+            {
+                ctx.Journal($"PIEGE179-SEC23 témoin interrompu ({ex179.GetType().Name} : {ex179.Message}) — verdict du scénario inchangé");
+            }
+            finally
+            {
+                chronoTemoin179.Stop();
+                ctx.ExclureTempsJournalSeul(chronoTemoin179.ElapsedMilliseconds, "piège SEC-23 témoin natif + répétitions chaudes (push 179)");
+            }
         }
         finally
         {

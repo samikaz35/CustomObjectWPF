@@ -2946,10 +2946,64 @@ public sealed class UiaStructurels : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Piège PIEGE179-UIA12 (push 179, journal-seul) :
+        // UIA-12 Lent nouveau au journal 178 (2 230 ms,
+        // plafond 2 000 ; base 169-177 : 759-1 246 ms) ;
+        // le segment début -> ligne « Badge ItemStatus »
+        // passe de 986 ms (177) à 1 958 ms (178) sans
+        // décomposition des phases avant cette ligne, et
+        // le mécanisme du premier flip en 10 journaux est
+        // inconnu. Le piège chronomètre chaque phase
+        // jugée (Expander, Card, Divider, ScrollViewer,
+        // Toast, Segmented, Badge/ItemStatus décomposée
+        // en préparation / événement / lectures client) :
+        // durée mur, pompes (nombre et durée cumulée, via
+        // un wrapper qui appelle exactement la pompe du
+        // contexte), CPU processus et GC par phase, délai
+        // d'attente de l'événement ItemStatus mesuré entre
+        // la pose BadgeText=7 et le premier événement
+        // client. Aucune assertion, aucun ordre
+        // fonctionnel, aucun plafond touchés ; les
+        // lectures d'horloge restent dans la durée jugée.
+        // Après la dernière assertion, un témoin chaud
+        // journal-seul (temps exclu) répète la séquence
+        // Badge sur instances jetables. Seuils
+        // pré-enregistrés journalisés ci-dessous AVANT
+        // les mesures.
+        var chronoTotal179 = System.Diagnostics.Stopwatch.StartNew();
+        var chronoPhase179 = System.Diagnostics.Stopwatch.StartNew();
+        var chronoEvenement179 = new System.Diagnostics.Stopwatch();
+        var phases179 = new Dictionary<string, long>();
+        int pompesPhase179 = 0;
+        long msPompesPhase179 = 0;
+        double cpuPhase179 = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+        int gc0Phase179 = GC.CollectionCount(0), gc1Phase179 = GC.CollectionCount(1), gc2Phase179 = GC.CollectionCount(2);
+        long msPosePompe1_179 = -1, msDelay179 = -1, msPompe2_179 = -1, msPremierEvenement179 = -1;
+        async Task PomperPiege179Async()
+        {
+            var chronoPompe179 = System.Diagnostics.Stopwatch.StartNew();
+            await ctx.PomperAsync();
+            chronoPompe179.Stop();
+            pompesPhase179++;
+            msPompesPhase179 += chronoPompe179.ElapsedMilliseconds;
+        }
+        void FermerPhase179(string nomPhase179)
+        {
+            long msPhase179 = chronoPhase179.ElapsedMilliseconds;
+            double cpu179 = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+            phases179[nomPhase179] = msPhase179;
+            ctx.Journal($"PIEGE179-UIA12 phase={nomPhase179} ms={msPhase179} pompes={pompesPhase179} msPompes={msPompesPhase179} cpuMs={(long)(cpu179 - cpuPhase179)} gc0={GC.CollectionCount(0) - gc0Phase179} gc1={GC.CollectionCount(1) - gc1Phase179} gc2={GC.CollectionCount(2) - gc2Phase179} t={chronoTotal179.ElapsedMilliseconds}");
+            pompesPhase179 = 0;
+            msPompesPhase179 = 0;
+            cpuPhase179 = cpu179;
+            gc0Phase179 = GC.CollectionCount(0); gc1Phase179 = GC.CollectionCount(1); gc2Phase179 = GC.CollectionCount(2);
+            chronoPhase179.Restart();
+        }
+        ctx.Journal("PIEGE179-UIA12 seuils : base=950 plafond=2000 exces=juge-950 ; attenteEvenementVariable=Badge-evenement-250 (Delay fixe) ; stall pompe/evenement UIA-client isole si attenteEvenementVariable>=50% exces ET repetitionEvenementChaude<=200 ; maillon librairie nomme si une phase>=50% exces (Badge-evenement compte en variable) ET repetitionChaude>=50% phase jugee ; cout machine si exces diffuse (aucune phase>=50% exces) ET juge>=1710 (1.8x base) ; juge<=2000 = lecture informative, base par phase posee pour le 180 ; aucun seuil touche sans Samuel");
         // --- Expander : nom Header, bouton nommé, focus, Binding OneWay.
         var expander = new ExpanderCustom { Header = "Détails", Content = new TextBlock { Text = "Contenu" } };
         ctx.Zone.Children.Add(expander);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         AutomationPeer peerExpander = UiaAide.PeerDe(expander);
         ctx.VerifierEgal("Détails", peerExpander.GetName(),
             "Expander : nom UIA != Header (nommé par le Content ?)");
@@ -2959,16 +3013,16 @@ public sealed class UiaStructurels : ScenarioBase
         ctx.Verifier(peerBoutonEnTete != null, "Expander : bouton d'en-tête absent des enfants UIA");
         ctx.VerifierEgal("Détails", peerBoutonEnTete!.GetName(), "Expander : bouton d'en-tête sans nom UIA");
         peerExpander.SetFocus();
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.Verifier(peerExpander.HasKeyboardFocus(), "Expander : HasKeyboardFocus faux après SetFocus UIA");
 
         var source = new SourceOuverture();
         BindingOperations.SetBinding(expander, ExpanderCustom.IsExpandedProperty,
             new Binding(nameof(SourceOuverture.Ouvert)) { Source = source, Mode = BindingMode.OneWay });
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         var expansion = UiaAide.MotifClient<IExpandCollapseProvider>(peerExpander, PatternInterface.ExpandCollapse, "Expander");
         expansion.Expand();
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.Verifier(expander.IsExpanded, "Expander : IsExpanded faux après Expand UIA");
         // La source vaut déjà false : la reposer à false ne
         // lève aucun PropertyChanged, donc aucun push — le
@@ -2977,30 +3031,32 @@ public sealed class UiaStructurels : ScenarioBase
         // Binding est intact). On bascule la source pour
         // prouver que le Binding pilote toujours.
         source.Ouvert = true;
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         source.Ouvert = false;
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.Verifier(!expander.IsExpanded,
             "Expander : le Binding OneWay ne pilote plus IsExpanded (Expand UIA l'a détruit)");
         expander.ExpandDirection = CustomObjectWPF.Model.ExpandDirection.Up;
         expansion.Expand();
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal(ExpandCollapseState.Expanded, expansion.ExpandCollapseState,
             "Expander Up : état Expanded après Expand UIA");
         expansion.Collapse();
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
 
+        FermerPhase179("Expander");
         // --- Card : nom = Title, pas Content.
         var carte = new CardCustom { Title = "Options", Content = "Contenu carte" };
         ctx.Zone.Children.Add(carte);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal("Options", UiaAide.PeerDe(carte).GetName(),
             "Card : nom UIA != Title (nommée par le Content ?)");
 
+        FermerPhase179("Card");
         // --- Divider : nom Text + Orientation.
         var separateur = new DividerCustom { Text = "OU", Orientation = Orientation.Vertical };
         ctx.Zone.Children.Add(separateur);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         AutomationPeer peerSeparateur = UiaAide.PeerDe(separateur);
         ctx.VerifierEgal(AutomationControlType.Separator, peerSeparateur.GetAutomationControlType(),
             "Divider : type UIA != Separator");
@@ -3008,16 +3064,17 @@ public sealed class UiaStructurels : ScenarioBase
         ctx.VerifierEgal(AutomationOrientation.Vertical, peerSeparateur.GetOrientation(),
             "Divider : Orientation UIA != Vertical");
 
+        FermerPhase179("Divider");
         // --- ScrollViewer : Scroll + SetScrollPercent bornes/NaN.
         var panneau = new StackPanel();
         for (int i = 0; i < 20; i++) panneau.Children.Add(new TextBlock { Text = $"Ligne {i}", Height = 30 });
         var defileur = new ScrollViewerCustom { Width = 260, Height = 100, Content = panneau };
         ctx.Zone.Children.Add(defileur);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         var defilement = UiaAide.MotifClient<IScrollProvider>(UiaAide.PeerDe(defileur), PatternInterface.Scroll, "ScrollViewer");
         ctx.Verifier(defilement.VerticallyScrollable, "ScrollViewer : VerticallyScrollable faux");
         defilement.SetScrollPercent(ScrollPatternIdentifiers.NoScroll, 50);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.Verifier(defileur.VerticalOffset > 0, "ScrollViewer : VerticalOffset inchangé après SetScrollPercent(50)");
         var erreurNaN = UiaAide.ExigerLeveRetour<ArgumentOutOfRangeException>(
             () => defilement.SetScrollPercent(double.NaN, ScrollPatternIdentifiers.NoScroll),
@@ -3044,19 +3101,20 @@ public sealed class UiaStructurels : ScenarioBase
             "ScrollViewer : SetScrollPercent(50) sur axe horizontal non défilable doit lever InvalidOperation");
         double avantScroll = defileur.VerticalOffset;
         defilement.Scroll(ScrollAmount.NoAmount, ScrollAmount.LargeIncrement);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.Verifier(defileur.VerticalOffset > avantScroll, "ScrollViewer : Scroll(LargeIncrement) sans effet");
         defileur.IsEnabled = false;
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         UiaAide.ExigerLeve<ElementNotEnabledException>(
             () => defilement.SetScrollPercent(ScrollPatternIdentifiers.NoScroll, 10),
             "ScrollViewer désactivé : SetScrollPercent doit lever ElementNotEnabled");
         defileur.IsEnabled = true;
 
+        FermerPhase179("ScrollViewer");
         // --- Toast : fermé hors vue Control, LiveSetting, X nommé.
         var toast = new ToastCustom { Title = "Info", Message = "Message" };
         ctx.Zone.Children.Add(toast);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         AutomationPeer peerToast = UiaAide.PeerDe(toast);
         ctx.Verifier(!peerToast.IsControlElement(), "Toast fermé : encore élément de contrôle UIA");
         ctx.Verifier(peerToast.IsOffscreen(), "Toast fermé : IsOffscreen faux");
@@ -3069,7 +3127,7 @@ public sealed class UiaStructurels : ScenarioBase
         ctx.VerifierEgal(AutomationLiveSetting.Assertive, peerToast.GetLiveSetting(),
             "Toast : LiveSetting Assertive posé par l'app non respecté");
         toast.IsOpen = true;
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.Verifier(peerToast.IsControlElement(), "Toast ouvert : pas élément de contrôle UIA");
         AutomationPeer? peerX = null;
         foreach (AutomationPeer enfant in peerToast.GetChildren())
@@ -3078,13 +3136,14 @@ public sealed class UiaStructurels : ScenarioBase
         ctx.Verifier(!string.IsNullOrEmpty(peerX!.GetName()) && peerX.GetName() != "✕",
             $"Toast : bouton X nommé par son glyphe [{peerX.GetName()}]");
         toast.IsOpen = false;
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
 
+        FermerPhase179("Toast");
         // --- Segmented : positions, enfants sans badge, péremption.
         var segmente = new SegmentedControlCustom { Width = 320, BadgeText = "3" };
         segmente.ItemsSource = new List<string> { "Alpha", "Beta", "Gamma" };
         ctx.Zone.Children.Add(segmente);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         AutomationPeer peerSegmente = UiaAide.PeerDe(segmente);
         ctx.VerifierEgal(AutomationOrientation.Horizontal, peerSegmente.GetOrientation(),
             "Segmented : Orientation UIA != Horizontal");
@@ -3098,7 +3157,7 @@ public sealed class UiaStructurels : ScenarioBase
         UiaAide.ExigerLeve<InvalidOperationException>(() => itemBeta.RemoveFromSelection(),
             "Segmented : RemoveFromSelection doit lever InvalidOperation");
         segmente.ItemsSource = new List<string> { "Un", "Deux" };
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         UiaAide.ExigerLeve<ElementNotAvailableException>(() => itemBeta.Select(),
             "Segmented : Select sur peer périmé doit lever ElementNotAvailable");
         UiaAide.ExigerLeve<ElementNotAvailableException>(() => { _ = itemBeta.IsSelected; },
@@ -3121,13 +3180,14 @@ public sealed class UiaStructurels : ScenarioBase
         UiaAide.ExigerLeve<ElementNotAvailableException>(() => segmentBetaPerime.GetOrientation(),
             "Segmented : Orientation sur peer périmé doit lever ElementNotAvailable");
         ctx.VerifierEgal(2, peerSegmente.GetChildren().Count, "Segmented : enfants après reconstruction");
+        FermerPhase179("Segmented");
         // --- Badge Raw-only (décision 19, défaut) : la pastille
         // et son texte sont hors vues Control/Content sur un
         // contrôle à marche visuelle de base (Button), pas
         // seulement chez Segmented qui exclut à la main.
         var boutonBadge = new ButtonCustom { Content = "Valider", BadgeText = "3", Width = 200 };
         ctx.Zone.Children.Add(boutonBadge);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         AutomationPeer peerBoutonBadge = UiaAide.PeerDe(boutonBadge);
         Border? pastilleBadge = null;
         TextBlock? texteBadge = null;
@@ -3181,7 +3241,7 @@ public sealed class UiaStructurels : ScenarioBase
         };
         listeBadge.ItemsSource = conversations;
         ctx.Zone.Children.Add(listeBadge);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
 
         AutomationElement ElementClient(string automationId)
         {
@@ -3241,6 +3301,7 @@ public sealed class UiaStructurels : ScenarioBase
 
         // Événement de changement : BadgeText 3 -> 7 lève le
         // PropertyChanged ItemStatus chez le client attaché.
+        FermerPhase179("Badge-preparation");
         int evStatutBadge = 0;
         string? dernierStatutBadge = null;
         AutomationPropertyChangedEventHandler gestionnaireStatut = (s, e) =>
@@ -3249,16 +3310,21 @@ public sealed class UiaStructurels : ScenarioBase
             {
                 evStatutBadge++;
                 dernierStatutBadge = e.NewValue as string;
+                if (msPremierEvenement179 < 0) msPremierEvenement179 = chronoEvenement179.ElapsedMilliseconds;
             }
         };
         Automation.AddAutomationPropertyChangedEventHandler(elementBoutonBadge, TreeScope.Element,
             gestionnaireStatut, AutomationElement.ItemStatusProperty);
         try
         {
+            chronoEvenement179.Restart();
             boutonBadge.BadgeText = "7";
-            await ctx.PomperAsync();
+            await PomperPiege179Async();
+            msPosePompe1_179 = chronoEvenement179.ElapsedMilliseconds;
             await System.Threading.Tasks.Task.Delay(250);
-            await ctx.PomperAsync();
+            msDelay179 = chronoEvenement179.ElapsedMilliseconds - msPosePompe1_179;
+            await PomperPiege179Async();
+            msPompe2_179 = chronoEvenement179.ElapsedMilliseconds - msPosePompe1_179 - msDelay179;
             ctx.Journal($"Badge ItemStatus : événements ItemStatus après BadgeText=7 : {evStatutBadge}, dernier=[{dernierStatutBadge}]");
             ctx.Verifier(evStatutBadge >= 1, "Badge ItemStatus : aucun événement ItemStatus après changement de BadgeText");
             ctx.VerifierEgal("7", dernierStatutBadge ?? string.Empty,
@@ -3270,32 +3336,35 @@ public sealed class UiaStructurels : ScenarioBase
         {
             Automation.RemoveAutomationPropertyChangedEventHandler(elementBoutonBadge, gestionnaireStatut);
         }
+        long attenteEvenementVariable179 = (msPosePompe1_179 >= 0 && msPompe2_179 >= 0) ? msPosePompe1_179 + msPompe2_179 : -1;
+        ctx.Journal($"PIEGE179-UIA12 evenement : posePompe1={msPosePompe1_179} delay={msDelay179} pompe2={msPompe2_179} attenteVariable={attenteEvenementVariable179} premierEvenement={msPremierEvenement179} evenements={evStatutBadge} tours=n/a (attente fixe Pomper+Delay250+Pomper, aucune boucle)");
+        FermerPhase179("Badge-evenement");
 
         // Mode point : marqueur neutre localisé, jamais un glyphe.
         boutonBadge.BadgeText = "";
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal("notification", StatutClient(elementBoutonBadge),
             "Badge ItemStatus : point non annoncé « notification »");
         boutonBadge.Language = System.Windows.Markup.XmlLanguage.GetLanguage("de-DE");
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal("Benachrichtigung", StatutClient(elementBoutonBadge),
             "Badge ItemStatus : point non localisé (de-DE attendu « Benachrichtigung »)");
         boutonBadge.Language = System.Windows.Markup.XmlLanguage.GetLanguage("fr-FR");
 
         // Badge masqué : aucun statut.
         boutonBadge.BadgeText = null;
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal(string.Empty, StatutClient(elementBoutonBadge),
             "Badge ItemStatus : BadgeText null laisse un ItemStatus");
 
         // Plafond d'affichage 256, partagé avec le rendu,
         // paire de substitution jamais cassée.
         boutonBadge.BadgeText = new string('x', 300);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal(256, StatutClient(elementBoutonBadge).Length,
             "Badge ItemStatus : plafond 256 non appliqué à l'annonce");
         boutonBadge.BadgeText = new string('x', 255) + "\U0001F600";
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal(255, StatutClient(elementBoutonBadge).Length,
             "Badge ItemStatus : paire de substitution cassée au plafond");
 
@@ -3303,11 +3372,11 @@ public sealed class UiaStructurels : ScenarioBase
         // (l'app donne le sens), badge repris quand il est retiré.
         boutonBadge.BadgeText = "3";
         AutomationProperties.SetItemStatus(boutonBadge, "3 non lus");
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal("3 non lus", StatutClient(elementBoutonBadge),
             "Badge ItemStatus : ItemStatus posé par l'app non prioritaire");
         AutomationProperties.SetItemStatus(boutonBadge, string.Empty);
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal("3", StatutClient(elementBoutonBadge),
             "Badge ItemStatus : badge non repris après retrait de l'ItemStatus posé");
 
@@ -3322,7 +3391,7 @@ public sealed class UiaStructurels : ScenarioBase
         ctx.VerifierEgal("Nouveau", StatutClient(elementCarteBadge),
             "Badge ItemStatus : Card BadgeText non annoncé");
         carteBadge.BadgeText = null;
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal(string.Empty, StatutClient(elementCarteBadge),
             "Badge ItemStatus : Card BadgeText null laisse un ItemStatus");
 
@@ -3368,19 +3437,237 @@ public sealed class UiaStructurels : ScenarioBase
         ctx.VerifierEgal("0", StatutClient(ElementItemClient("Chloé")),
             "Badge ItemStatus : pastille d'item « 0 » non annoncée");
         conversations[0].Badge = "5";
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal("5", StatutClient(ElementItemClient("Alice")),
             "Badge ItemStatus : pastille d'item ne suit pas INPC (3 -> 5)");
         conversations[0].Badge = "";
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal("notification", StatutClient(ElementItemClient("Alice")),
             "Badge ItemStatus : point d'item non annoncé « notification »");
         conversations[0].Badge = null;
-        await ctx.PomperAsync();
+        await PomperPiege179Async();
         ctx.VerifierEgal(string.Empty, StatutClient(ElementItemClient("Alice")),
             "Badge ItemStatus : pastille d'item retirée laisse un statut");
 
+        FermerPhase179("Badge-lectures");
+        string resumePhases179 = "";
+        foreach (var phaseResume179 in phases179) resumePhases179 += (resumePhases179.Length > 0 ? "," : "") + $"{phaseResume179.Key}={phaseResume179.Value}";
+        ctx.Journal($"PIEGE179-UIA12 juge : total={chronoTotal179.ElapsedMilliseconds} exces={chronoTotal179.ElapsedMilliseconds - 950} phases=[{resumePhases179}]");
         ctx.Journal("Expander/Card/Divider/ScrollViewer/Toast/Segmented/Badge : structure UIA OK");
+        // Témoin chaud PIEGE179-UIA12 (journal-seul, temps
+        // exclu) : répétition de la séquence Badge/ItemStatus
+        // jugée sur instances jetables (Button : pose
+        // BadgeText=7 -> attente événement -> lectures
+        // client ; Card et ListBox : pose -> lectures),
+        // chronométrée par sous-phase, mêmes bornes
+        // d'attente que le chemin jugé (pompe + Delay 250,
+        // aucune attente non bornée nouvelle), budget
+        // piège < 15 s. Aucune assertion : journal
+        // seulement ; toute exception est journalisée sans
+        // faire échouer le scénario ; les instances sont
+        // retirées de la zone dans tous les cas.
+        long juge179 = chronoTotal179.ElapsedMilliseconds;
+        long repetitionEvenement179 = -1, repetitionBadge179 = -1, msLecturesTemoin179 = -1, msPoseTemoin179 = -1;
+        var chronoTemoin179 = System.Diagnostics.Stopwatch.StartNew();
+        ButtonCustom? boutonTemoin179 = null;
+        CardCustom? carteTemoin179 = null;
+        ListBoxCustom? listeTemoin179 = null;
+        AutomationElement? elementTemoin179 = null;
+        AutomationPropertyChangedEventHandler? gestionnaireTemoin179 = null;
+        int pompesTemoin179 = 0;
+        long msPompesTemoin179 = 0;
+        async Task PomperTemoin179Async()
+        {
+            var chronoPompeTemoin179 = System.Diagnostics.Stopwatch.StartNew();
+            await ctx.PomperAsync();
+            chronoPompeTemoin179.Stop();
+            pompesTemoin179++;
+            msPompesTemoin179 += chronoPompeTemoin179.ElapsedMilliseconds;
+        }
+        AutomationElement? ElementTemoin179(string automationId179)
+        {
+            try
+            {
+                return AutomationElement.RootElement.FindFirst(TreeScope.Descendants,
+                    new PropertyCondition(AutomationElement.AutomationIdProperty, automationId179));
+            }
+            catch (Exception ex179)
+            {
+                ctx.Journal($"PIEGE179-UIA12 temoin recherche {automationId179} illisible : {ex179.GetType().Name}");
+                return null;
+            }
+        }
+        string StatutTemoin179(AutomationElement? element179)
+        {
+            try { return element179?.GetCurrentPropertyValue(AutomationElement.ItemStatusProperty) as string ?? string.Empty; }
+            catch (Exception ex179) { return $"<illisible:{ex179.GetType().Name}>"; }
+        }
+        try
+        {
+            // Sous-phase pose : Button BadgeText=3, ajout,
+            // pompe, recherche client, lecture ItemStatus.
+            var chronoSous179 = System.Diagnostics.Stopwatch.StartNew();
+            boutonTemoin179 = new ButtonCustom { Content = "Valider", BadgeText = "3", Width = 200 };
+            AutomationProperties.SetAutomationId(boutonTemoin179, "UIA12-BADGE-TEMOIN179");
+            ctx.Zone.Children.Add(boutonTemoin179);
+            await PomperTemoin179Async();
+            elementTemoin179 = ElementTemoin179("UIA12-BADGE-TEMOIN179");
+            string statutPose179 = StatutTemoin179(elementTemoin179);
+            msPoseTemoin179 = chronoSous179.ElapsedMilliseconds;
+            ctx.Journal($"PIEGE179-UIA12 temoin pose : ms={msPoseTemoin179} element={(elementTemoin179 != null ? 1 : 0)} statut=[{statutPose179}]");
+            // Sous-phase événement : même séquence que le
+            // chemin jugé (handler, pose 7, pompe, Delay
+            // 250, pompe, lectures), premier événement
+            // horodaté depuis la pose.
+            int evTemoin179 = 0;
+            string? dernierTemoin179 = null;
+            long msPremierTemoin179 = -1;
+            var chronoEvTemoin179 = new System.Diagnostics.Stopwatch();
+            gestionnaireTemoin179 = (s, e) =>
+            {
+                if (e.Property == AutomationElement.ItemStatusProperty)
+                {
+                    evTemoin179++;
+                    dernierTemoin179 = e.NewValue as string;
+                    if (msPremierTemoin179 < 0) msPremierTemoin179 = chronoEvTemoin179.ElapsedMilliseconds;
+                }
+            };
+            if (elementTemoin179 != null)
+                Automation.AddAutomationPropertyChangedEventHandler(elementTemoin179, TreeScope.Element, gestionnaireTemoin179, AutomationElement.ItemStatusProperty);
+            chronoEvTemoin179.Restart();
+            boutonTemoin179.BadgeText = "7";
+            await PomperTemoin179Async();
+            long msPosePompe1Temoin179 = chronoEvTemoin179.ElapsedMilliseconds;
+            await System.Threading.Tasks.Task.Delay(250);
+            long msDelayTemoin179 = chronoEvTemoin179.ElapsedMilliseconds - msPosePompe1Temoin179;
+            await PomperTemoin179Async();
+            long msPompe2Temoin179 = chronoEvTemoin179.ElapsedMilliseconds - msPosePompe1Temoin179 - msDelayTemoin179;
+            string statut7Temoin179 = StatutTemoin179(elementTemoin179);
+            repetitionEvenement179 = msPosePompe1Temoin179 + msPompe2Temoin179;
+            ctx.Journal($"PIEGE179-UIA12 temoin evenement : posePompe1={msPosePompe1Temoin179} delay={msDelayTemoin179} pompe2={msPompe2Temoin179} attenteVariable={repetitionEvenement179} premierEvenement={msPremierTemoin179} evenements={evTemoin179} dernier=[{dernierTemoin179}] statut=[{statut7Temoin179}]");
+            if (chronoTemoin179.ElapsedMilliseconds > 14000)
+            {
+                ctx.Journal("PIEGE179-UIA12 temoin : budget 14 s atteint, lectures sautees");
+            }
+            else
+            {
+                // Sous-phase lectures : point, null, plafond
+                // 256, ItemStatus prioritaire puis repris,
+                // Card et ListBox jetables (pose -> lectures
+                // client), comme les familles jugées.
+                chronoSous179.Restart();
+                boutonTemoin179.BadgeText = "";
+                await PomperTemoin179Async();
+                string statutPoint179 = StatutTemoin179(elementTemoin179);
+                boutonTemoin179.BadgeText = null;
+                await PomperTemoin179Async();
+                string statutNull179 = StatutTemoin179(elementTemoin179);
+                boutonTemoin179.BadgeText = new string('x', 300);
+                await PomperTemoin179Async();
+                int longueurPlafond179 = StatutTemoin179(elementTemoin179).Length;
+                boutonTemoin179.BadgeText = "3";
+                AutomationProperties.SetItemStatus(boutonTemoin179, "3 non lus");
+                await PomperTemoin179Async();
+                string statutPrioritaire179 = StatutTemoin179(elementTemoin179);
+                AutomationProperties.SetItemStatus(boutonTemoin179, string.Empty);
+                await PomperTemoin179Async();
+                string statutRepris179 = StatutTemoin179(elementTemoin179);
+                carteTemoin179 = new CardCustom { Title = "Alertes", Content = "Contenu", BadgeText = "Nouveau", Width = 240 };
+                AutomationProperties.SetAutomationId(carteTemoin179, "UIA12-BADGE-TEMOIN179-CARD");
+                ctx.Zone.Children.Add(carteTemoin179);
+                listeTemoin179 = new ListBoxCustom { Width = 260, Height = 140, BadgeText = "2", DisplayMemberPath = "Nom", ItemBadgeTextPath = "Badge" };
+                AutomationProperties.SetAutomationId(listeTemoin179, "UIA12-BADGE-TEMOIN179-LIST");
+                listeTemoin179.ItemsSource = new List<ConversationBadge> { new("Alice", "3"), new("Bob", null), new("Chloé", "0") };
+                ctx.Zone.Children.Add(listeTemoin179);
+                await PomperTemoin179Async();
+                string statutCarte179 = StatutTemoin179(ElementTemoin179("UIA12-BADGE-TEMOIN179-CARD"));
+                AutomationElement? elementListeTemoin179 = ElementTemoin179("UIA12-BADGE-TEMOIN179-LIST");
+                string statutListe179 = StatutTemoin179(elementListeTemoin179);
+                string statutAlice179 = "<sans liste>";
+                if (elementListeTemoin179 != null)
+                {
+                    AutomationElement? elementAlice179 = null;
+                    try
+                    {
+                        elementAlice179 = elementListeTemoin179.FindFirst(TreeScope.Descendants,
+                            new AndCondition(
+                                new PropertyCondition(AutomationElement.NameProperty, "Alice"),
+                                new PropertyCondition(AutomationElement.ControlTypeProperty, ControlType.ListItem)));
+                    }
+                    catch (Exception ex179) { ctx.Journal($"PIEGE179-UIA12 temoin item Alice illisible : {ex179.GetType().Name}"); }
+                    statutAlice179 = StatutTemoin179(elementAlice179);
+                }
+                msLecturesTemoin179 = chronoSous179.ElapsedMilliseconds;
+                ctx.Journal($"PIEGE179-UIA12 temoin lectures : ms={msLecturesTemoin179} point=[{statutPoint179}] null=[{statutNull179}] plafond={longueurPlafond179} prioritaire=[{statutPrioritaire179}] repris=[{statutRepris179}] carte=[{statutCarte179}] liste=[{statutListe179}] alice=[{statutAlice179}]");
+            }
+            repetitionBadge179 = (msPoseTemoin179 >= 0 ? msPoseTemoin179 : 0) + (repetitionEvenement179 >= 0 ? repetitionEvenement179 : 0) + (msLecturesTemoin179 >= 0 ? msLecturesTemoin179 : 0);
+            ctx.Journal($"PIEGE179-UIA12 temoin total : ms={chronoTemoin179.ElapsedMilliseconds} pompes={pompesTemoin179} msPompes={msPompesTemoin179} repetitionEvenement={repetitionEvenement179} repetitionBadge(hors delay)={repetitionBadge179}");
+        }
+        catch (Exception ex179)
+        {
+            ctx.Journal($"PIEGE179-UIA12 temoin EXCEPTION {ex179.GetType().Name} : {ex179.Message.Replace("\r", " ").Replace("\n", " ")} (témoin interrompu, verdict UIA-12 inchangé)");
+        }
+        finally
+        {
+            try
+            {
+                if (elementTemoin179 != null && gestionnaireTemoin179 != null)
+                    Automation.RemoveAutomationPropertyChangedEventHandler(elementTemoin179, gestionnaireTemoin179);
+            }
+            catch (Exception ex179) { ctx.Journal($"PIEGE179-UIA12 temoin retrait handler illisible : {ex179.GetType().Name}"); }
+            try
+            {
+                if (boutonTemoin179 != null) ctx.Zone.Children.Remove(boutonTemoin179);
+                if (carteTemoin179 != null) ctx.Zone.Children.Remove(carteTemoin179);
+                if (listeTemoin179 != null) ctx.Zone.Children.Remove(listeTemoin179);
+            }
+            catch (Exception ex179) { ctx.Journal($"PIEGE179-UIA12 temoin nettoyage illisible : {ex179.GetType().Name}"); }
+        }
+        // Lecture PIEGE179-UIA12 : application des seuils
+        // pré-enregistrés aux mesures (journal-seul).
+        long exces179 = juge179 - 950;
+        string dominante179 = "aucune";
+        long valeurDominante179 = -1;
+        foreach (var phase179 in phases179)
+        {
+            long valeur179 = phase179.Key == "Badge-evenement" ? attenteEvenementVariable179 : phase179.Value;
+            if (valeur179 > valeurDominante179) { valeurDominante179 = valeur179; dominante179 = phase179.Key; }
+        }
+        long partDominante179 = exces179 > 0 && valeurDominante179 >= 0 ? valeurDominante179 * 100 / exces179 : 0;
+        string verdict179;
+        if (juge179 <= 2000)
+        {
+            verdict179 = "informatif (juge non-Lent) ; base par phase posee pour le 180";
+        }
+        else if (attenteEvenementVariable179 >= 0 && exces179 > 0 && attenteEvenementVariable179 * 2 >= exces179 && repetitionEvenement179 >= 0 && repetitionEvenement179 <= 200)
+        {
+            verdict179 = "stall pompe/evenement UIA-client isole (episode, tranche au 180)";
+        }
+        else if (exces179 > 0 && valeurDominante179 * 2 >= exces179)
+        {
+            long repetitionDominante179 = dominante179 == "Badge-evenement" ? repetitionEvenement179
+                : dominante179 == "Badge-lectures" ? msLecturesTemoin179
+                : dominante179 == "Badge-preparation" ? msPoseTemoin179 : -1;
+            long phaseJugeDominante179 = dominante179 == "Badge-evenement" ? attenteEvenementVariable179
+                : phases179.TryGetValue(dominante179, out long msDom179) ? msDom179 : -1;
+            if (repetitionDominante179 >= 0 && phaseJugeDominante179 > 0 && repetitionDominante179 * 2 >= phaseJugeDominante179)
+                verdict179 = $"maillon librairie nomme : {dominante179} (repetition chaude {repetitionDominante179} >= 50% de la phase jugee {phaseJugeDominante179})";
+            else if (repetitionDominante179 >= 0)
+                verdict179 = $"phase dominante {dominante179} non repetee chaude (repetition {repetitionDominante179} < 50% de {phaseJugeDominante179}) : episode localise, tranche au 180";
+            else
+                verdict179 = $"maillon candidat nomme : {dominante179} (repetition chaude hors temoin Badge, a trancher au 180 avec la base par phase)";
+        }
+        else if (juge179 >= 1710)
+        {
+            verdict179 = "cout machine probable (exces diffuse, juge>=1.8x base) ; aucun seuil touche sans Samuel";
+        }
+        else
+        {
+            verdict179 = "indetermine (exces sans phase dominante ni signature machine) ; base par phase posee pour le 180";
+        }
+        ctx.Journal($"PIEGE179-UIA12 lecture : juge={juge179} exces={exces179} dominante={dominante179} valeur={valeurDominante179} partExces={partDominante179}% attenteEvenementVariable={attenteEvenementVariable179} premierEvenement={msPremierEvenement179} repetitionEvenement={repetitionEvenement179} repetitionBadge={repetitionBadge179} verdict={verdict179}");
+        chronoTemoin179.Stop();
+        ctx.ExclureTempsJournalSeul(chronoTemoin179.ElapsedMilliseconds, "témoin chaud PIEGE179-UIA12");
     }
 
     // Item de la ListBox du bloc Badge ItemStatus : Badge
