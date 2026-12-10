@@ -3169,6 +3169,401 @@ public sealed class TxtUndoRedo : ScenarioBase
             ctx.ExclureTempsJournalSeul(chronoV2_07.ElapsedMilliseconds, "piège TXT-07 v2 (histogramme, variantes, Undo/Redo décomposés)");
         }
 
+        // Piège TXT-07 v4 (journaux 213-215 + local
+        // 2026-12-10 : attente aux blocs tardifs
+        // d'Undo/Redo du contrôle VÉCU — ratio pondéré
+        // 0,21-0,26, blocs tardifs ~460-506 ms ratios
+        // 0,03-0,29, médiane ~4-5 ms/opération ; coût
+        // CPU librairie réfuté ; instance fraîche rapide
+        // 0,52-0,63 ms/insertion plein CPU ; variantes v2
+        // sur instance fraîche sans effet) : le v2 ne
+        // peut pas nommer le segment, car l'attente
+        // n'existe que sur le contrôle vécu. Le v4
+        // discrimine SUR LE CONTRÔLE VÉCU lui-même
+        // (rtb/interne, après le segment jugé et les
+        // pièges v1/v2) quelle machinerie TextEditor
+        // attend aux blocs tardifs. Chaque variante
+        // repart d'une rafale journal-seule (pose "" +
+        // N frappes InsererFin sans pompe, temps exclu)
+        // pour recréer l'état vécu+rafale comparable au
+        // jugé, puis mesure Undo/Redo par blocs
+        // (mural, CPU processus, ratio, layouts, rendus,
+        // GC0, GC2 ; lectures aux frontières de bloc
+        // seulement) + ticks par opération. Aucune pompe
+        // dans les boucles, sauf la variante pompe
+        // (pompe entre blocs : c'est sa variable) et
+        // l'effacement de sélection entre blocs de la
+        // variante caret. Journal-seul : aucune
+        // assertion, plafond 8 000 et chronos jugés
+        // inchangés, temps exclu via
+        // ExclureTempsJournalSeul. Budgets bornés : v4
+        // sauté si le jugé a consommé >= 20 000 ms ;
+        // budget global v4 25 000 ms ; budget par
+        // variante 10 000 ms (interruption entre blocs,
+        // journalisée ; une variante interrompue avant
+        // la fin de sa fenêtre tardive ne nomme rien) —
+        // le piège ne peut ni créer un Gel ni menacer
+        // le Timeout 60 s. Seuils pré-enregistrés,
+        // écrits avant le journal qui les jugera :
+        // fenêtre tardive = opérations au-delà de 60 %
+        // de N (301-500 pour N=500, 61-100 pour N=100) ;
+        // la variante complète qui porte le ratio
+        // pondéré tardif Undo+Redo à >= 0,85 OU fait
+        // chuter le mural tardif par opération de
+        // >= 50 % contre la base vécue nomme le
+        // segment. Issues : natif vécu attend aussi
+        // (ratio tardif < 0,50 et mural tardif/op
+        // >= 50 % de la base) = parité native du vécu ;
+        // une variante nomme = segment nommé, levier
+        // librairie cherché sur ce segment avant tout
+        // plafond ; aucune variante ne nomme et natif
+        // vécu rapide = machinerie TextEditor
+        // déclenchée par l'état librairie (décision Lent
+        // OK documenté à Samuel, preuve complète) ;
+        // base vécue rapide (ratio tardif >= 0,85 ou
+        // mural tardif/op < 2 ms) = phénomène non
+        // reproduit dans le piège, le v4 ne conclut pas.
+        ctx.Journal("PIEGE-TXT07-V4 seuils pré-enregistrés : fenêtre tardive = opérations au-delà de 60 % de N ; nomination = variante complète avec ratio pondéré tardif Undo+Redo >=0,85 OU chute du mural tardif/op >=50 % contre la base vécue ; natif vécu ratio tardif <0,50 et mural tardif/op >=50 % de la base = parité native du vécu ; aucune nomination + natif vécu rapide = machinerie TextEditor déclenchée par l'état librairie (Lent OK documenté, décision Samuel) ; base vécue ratio tardif >=0,85 ou mural tardif/op <2 ms = non reproduit, ne conclut pas ; budgets : global 25000 ms, par variante 10000 ms, v4 sauté si jugé >=20000 ms");
+        var chronoV4_07 = System.Diagnostics.Stopwatch.StartNew();
+        RichTextBox? natifV4_07 = null;
+        long layoutsV4 = 0, rendusV4 = 0;
+        EventHandler compteurLayoutV4 = (_, _) => layoutsV4++;
+        EventHandler compteurRenduV4 = (_, _) => rendusV4++;
+        try
+        {
+            long jugeV4 = dureeFrappe + dureeUndo + dureeRedo;
+            if (jugeV4 >= 20000)
+            {
+                ctx.Journal($"PIEGE-TXT07-V4 sauté : jugé {jugeV4} ms >= 20000 (garde Timeout 60 s ; le v4 partira au prochain journal où le jugé laisse le budget)");
+            }
+            else
+            {
+                string Fv4(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                double freqV4 = System.Diagnostics.Stopwatch.Frequency / 1000.0;
+                rtb.LayoutUpdated += compteurLayoutV4;
+                interne!.LayoutUpdated += compteurLayoutV4;
+                System.Windows.Media.CompositionTarget.Rendering += compteurRenduV4;
+
+                // Mesure Undo/Redo par blocs + ticks par
+                // opération. Retourne le ratio pondéré
+                // tardif combiné, le mural tardif par
+                // opération combiné, le mural/op de la
+                // fenêtre 61-100 (comparaison profondeur)
+                // et si la fenêtre tardive est complète.
+                async Task<(double RatioTardif, double MuralTardifParOp, double MuralFenetre61ParOp, bool Complet)> MesurerV4(
+                    string nom, int n, Action undo, Action redo,
+                    Func<Task>? entreBlocs, System.Diagnostics.Stopwatch chronoVariante)
+                {
+                    int tailleBloc = n >= 500 ? 100 : 25;
+                    int seuilTardif = n * 3 / 5;
+                    var lignes = new List<string>();
+                    bool interrompu = false;
+                    async Task<(double MuralTardif, long CpuTardif, int OpsTardives, double Mural61, int Ops61, bool Complet)> PhaseV4(string phase, Action operation)
+                    {
+                        var ticks = new List<long>(n);
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        long tPrec = 0, cpuPrec = Cpu07();
+                        int gc0Prec = GC.CollectionCount(0), gc2Prec = GC.CollectionCount(2);
+                        long layPrec = layoutsV4, renPrec = rendusV4;
+                        long cpuSeuil = -1;
+                        int faites = 0;
+                        for (int i = 0; i < n; i++)
+                        {
+                            long t0 = sw.ElapsedTicks;
+                            operation();
+                            ticks.Add(sw.ElapsedTicks - t0);
+                            faites = i + 1;
+                            if (faites == seuilTardif) cpuSeuil = Cpu07();
+                            if (faites % tailleBloc == 0 || faites == n)
+                            {
+                                long t = sw.ElapsedMilliseconds;
+                                long cpu = Cpu07();
+                                int gc0 = GC.CollectionCount(0), gc2 = GC.CollectionCount(2);
+                                long syncBloc = t - tPrec;
+                                long cpuBloc = cpu - cpuPrec;
+                                double ratio = (double)cpuBloc / Math.Max(1, syncBloc);
+                                lignes.Add($"PIEGE-TXT07-V4 {nom} {phase} bloc {faites / tailleBloc} : sync={syncBloc} ms, CPU={cpuBloc} ms (ratio {Fv4(ratio)}), layouts=+{layoutsV4 - layPrec}, rendus=+{rendusV4 - renPrec}, GC0 +{gc0 - gc0Prec}, GC2 +{gc2 - gc2Prec}, opérations={faites}");
+                                tPrec = t;
+                                cpuPrec = cpu;
+                                gc0Prec = gc0;
+                                gc2Prec = gc2;
+                                layPrec = layoutsV4;
+                                renPrec = rendusV4;
+                                if (faites < n)
+                                {
+                                    if (entreBlocs != null) await entreBlocs();
+                                    ctx.Annulation.ThrowIfCancellationRequested();
+                                    if (chronoVariante.ElapsedMilliseconds > 10000)
+                                    {
+                                        interrompu = true;
+                                        break;
+                                    }
+                                }
+                            }
+                        }
+                        long cpuFin = Cpu07();
+                        bool complet = faites == n && cpuSeuil >= 0;
+                        double muralTardif = 0;
+                        int opsTardives = 0;
+                        for (int i = seuilTardif; i < ticks.Count; i++) { muralTardif += ticks[i] / freqV4; opsTardives++; }
+                        long cpuTardif = complet ? cpuFin - cpuSeuil : 0;
+                        double mural61 = 0;
+                        int ops61 = 0;
+                        for (int i = 60; i < Math.Min(100, ticks.Count); i++) { mural61 += ticks[i] / freqV4; ops61++; }
+                        var tries = ticks.OrderBy(t => t).ToList();
+                        double mediane = tries.Count > 0 ? tries[tries.Count / 2] / freqV4 : -1;
+                        double p95 = tries.Count > 0 ? tries[(int)(tries.Count * 0.95)] / freqV4 : -1;
+                        lignes.Add($"PIEGE-TXT07-V4 {nom} {phase} synthèse : opérations={faites}/{n}, médiane={Fv4(mediane)} ms p95={Fv4(p95)} ms, mural tardif={Fv4(muralTardif)} ms ({opsTardives} ops), CPU tardif={cpuTardif} ms, complet={complet}");
+                        return (muralTardif, cpuTardif, opsTardives, mural61, ops61, complet);
+                    }
+                    var u = await PhaseV4("Undo", undo);
+                    var r = interrompu
+                        ? (MuralTardif: 0.0, CpuTardif: 0L, OpsTardives: 0, Mural61: 0.0, Ops61: 0, Complet: false)
+                        : await PhaseV4("Redo", redo);
+                    foreach (string ligne in lignes) ctx.Journal(ligne);
+                    bool complet = u.Complet && r.Complet;
+                    double muralTardifTotal = u.MuralTardif + r.MuralTardif;
+                    long cpuTardifTotal = u.CpuTardif + r.CpuTardif;
+                    int opsTardivesTotal = u.OpsTardives + r.OpsTardives;
+                    double ratioTardif = muralTardifTotal > 0 ? cpuTardifTotal / muralTardifTotal : -1;
+                    double muralParOp = opsTardivesTotal > 0 ? muralTardifTotal / opsTardivesTotal : -1;
+                    int ops61Total = u.Ops61 + r.Ops61;
+                    double mural61ParOp = ops61Total > 0 ? (u.Mural61 + r.Mural61) / ops61Total : -1;
+                    ctx.Journal($"PIEGE-TXT07-V4 {nom} verdict : ratioTardif={Fv4(ratioTardif)} muralTardifParOp={Fv4(muralParOp)} ms fenêtre61-100={Fv4(mural61ParOp)} ms/op complet={complet} interrompu={interrompu}");
+                    return (ratioTardif, muralParOp, mural61ParOp, complet);
+                }
+
+                // Rafale journal-seule sur le vécu : pose
+                // "" + N frappes sans pompe (même état
+                // que le jugé avant ses Undo/Redo).
+                async Task RafaleV4(int n)
+                {
+                    rtb.Text = string.Empty;
+                    await ctx.PomperAsync();
+                    interne!.Focus();
+                    var swR = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < n; i++)
+                    {
+                        Taper("x");
+                        if (i % 100 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                    }
+                    ctx.Journal($"PIEGE-TXT07-V4 rafale {n} frappes vécu : {swR.ElapsedMilliseconds} ms (journal-seul, exclu)");
+                }
+
+                bool BudgetV4Ok(string nom)
+                {
+                    if (chronoV4_07.ElapsedMilliseconds <= 25000) return true;
+                    ctx.Journal($"PIEGE-TXT07-V4 {nom} sauté : budget global 25000 ms atteint ({chronoV4_07.ElapsedMilliseconds} ms)");
+                    return false;
+                }
+
+                // Base vécue (référence) + sondes d'état.
+                var chronoBaseV4 = System.Diagnostics.Stopwatch.StartNew();
+                await RafaleV4(500);
+                ctx.Journal($"PIEGE-TXT07-V4 sondes base : spellCheckInterne={SpellCheck.GetIsEnabled(interne!)} spellCheckLibrairie={rtb.SpellCheckEnabled} undoLimit={interne!.UndoLimit} canUndo={interne.CanUndo} canRedo={interne.CanRedo} focusDans={rtb.IsKeyboardFocusWithin} sélection={interne.Selection.Text.Length} caractères blocs={interne.Document.Blocks.Count}");
+                var baseV4 = await MesurerV4("base", 500, () => rtb.Undo(), () => rtb.Redo(), null, chronoBaseV4);
+                bool reproduitV4 = baseV4.Complet && baseV4.RatioTardif >= 0 && baseV4.RatioTardif < 0.5 && baseV4.MuralTardifParOp >= 2.0;
+                ctx.Journal($"PIEGE-TXT07-V4 base reproduit={reproduitV4} (ratio tardif {Fv4(baseV4.RatioTardif)}, mural tardif/op {Fv4(baseV4.MuralTardifParOp)} ms)");
+
+                var nominationsV4 = new List<string>();
+                (double RatioTardif, double MuralTardifParOp, double MuralFenetre61ParOp, bool Complet) natifV4 = (-1, -1, -1, false);
+                bool natifMesureV4 = false;
+
+                void JugerV4(string nom, (double RatioTardif, double MuralTardifParOp, double MuralFenetre61ParOp, bool Complet) mes)
+                {
+                    if (!reproduitV4) { ctx.Journal($"PIEGE-TXT07-V4 {nom} nomination : base non reproduite, ne nomme pas"); return; }
+                    if (!mes.Complet) { ctx.Journal($"PIEGE-TXT07-V4 {nom} nomination : variante incomplète, ne nomme pas"); return; }
+                    double chute = baseV4.MuralTardifParOp > 0 ? (baseV4.MuralTardifParOp - mes.MuralTardifParOp) / baseV4.MuralTardifParOp : 0;
+                    bool nomme = mes.RatioTardif >= 0.85 || chute >= 0.5;
+                    ctx.Journal($"PIEGE-TXT07-V4 {nom} nomination : ratioTardif={Fv4(mes.RatioTardif)} chuteMural={Fv4(chute * 100)} % nomme={nomme}");
+                    if (nomme) nominationsV4.Add(nom);
+                }
+
+                // (f) Témoin natif vécu : même historique
+                // vécu (frappes, traversées Undo/Redo,
+                // poses externes) sur RichTextBox natif.
+                if (BudgetV4Ok("natif-vécu"))
+                {
+                    var chronoNatV4 = System.Diagnostics.Stopwatch.StartNew();
+                    natifV4_07 = new RichTextBox { Width = 600, Height = 300 };
+                    natifV4_07.LayoutUpdated += compteurLayoutV4;
+                    ctx.Zone.Children.Add(natifV4_07);
+                    await ctx.PomperAsync();
+                    natifV4_07.Focus();
+                    for (int i = 0; i < 10; i++) TxtAide.InsererFin(natifV4_07, $" mot{i}");
+                    await ctx.PomperAsync();
+                    for (int i = 0; i < 10; i++) natifV4_07.Undo();
+                    await ctx.PomperAsync();
+                    for (int i = 0; i < 10; i++) natifV4_07.Redo();
+                    for (int i = 0; i < 100; i++) natifV4_07.Undo();
+                    await ctx.PomperAsync();
+                    void PoseNatifV4(string texte) => new TextRange(natifV4_07!.Document.ContentStart, natifV4_07.Document.ContentEnd).Text = texte;
+                    PoseNatifV4("A"); PoseNatifV4("AB"); PoseNatifV4("ABC");
+                    await ctx.PomperAsync();
+                    natifV4_07.Undo(); natifV4_07.Redo();
+                    natifV4_07.Undo(); natifV4_07.Undo(); natifV4_07.Undo();
+                    natifV4_07.Redo(); natifV4_07.Redo(); natifV4_07.Redo();
+                    await ctx.PomperAsync();
+                    PoseNatifV4("un deux trois");
+                    await ctx.PomperAsync();
+                    TxtAide.InsererFin(natifV4_07, " quatre");
+                    await ctx.PomperAsync();
+                    natifV4_07.Undo();
+                    await ctx.PomperAsync();
+                    PoseNatifV4(string.Empty);
+                    await ctx.PomperAsync();
+                    natifV4_07.Focus();
+                    for (int i = 0; i < 500; i++)
+                    {
+                        TxtAide.InsererFin(natifV4_07, "x");
+                        if (i % 100 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                    }
+                    ctx.Journal($"PIEGE-TXT07-V4 sondes natif-vécu : spellCheck={SpellCheck.GetIsEnabled(natifV4_07)} undoLimit={natifV4_07.UndoLimit} canUndo={natifV4_07.CanUndo} sélection={natifV4_07.Selection.Text.Length} caractères blocs={natifV4_07.Document.Blocks.Count}");
+                    natifV4 = await MesurerV4("natif-vécu", 500, () => natifV4_07!.Undo(), () => natifV4_07!.Redo(), null, chronoNatV4);
+                    natifMesureV4 = true;
+                }
+
+                // (g) Pompe entre blocs : le travail
+                // différé accumulé (file Dispatcher) est
+                // drainé tous les 100 — si les blocs
+                // tardifs redeviennent rapides, le segment
+                // est le travail différé jamais drainé
+                // pendant les boucles sans pompe.
+                if (BudgetV4Ok("pompe"))
+                {
+                    var chronoPompeV4 = System.Diagnostics.Stopwatch.StartNew();
+                    await RafaleV4(500);
+                    var mesPompeV4 = await MesurerV4("pompe", 500, () => rtb.Undo(), () => rtb.Redo(),
+                        async () => await ctx.PomperAsync(), chronoPompeV4);
+                    JugerV4("pompe", mesPompeV4);
+                }
+
+                // (e) Focus : Undo/Redo vécu non focalisé
+                // (machinerie caret inactive).
+                if (BudgetV4Ok("focus"))
+                {
+                    var chronoFocusV4 = System.Diagnostics.Stopwatch.StartNew();
+                    await RafaleV4(500);
+                    Keyboard.ClearFocus();
+                    await ctx.PomperAsync();
+                    ctx.Journal($"PIEGE-TXT07-V4 focus sondes : focusDans={rtb.IsKeyboardFocusWithin} interneFocalisé={interne!.IsKeyboardFocused}");
+                    var mesFocusV4 = await MesurerV4("focus", 500, () => rtb.Undo(), () => rtb.Redo(), null, chronoFocusV4);
+                    interne.Focus();
+                    await ctx.PomperAsync();
+                    JugerV4("focus", mesFocusV4);
+                }
+
+                // (b) Spellcheck sur le vécu : désactivation
+                // explicite (la variante fraîche du v2 ne
+                // prouve rien sur le vécu ; si déjà faux
+                // des deux côtés, contrôle négatif
+                // journalisé sur le vécu).
+                if (BudgetV4Ok("spellcheck"))
+                {
+                    var chronoSpellV4 = System.Diagnostics.Stopwatch.StartNew();
+                    await RafaleV4(500);
+                    ctx.Journal($"PIEGE-TXT07-V4 spellcheck avant : interne={SpellCheck.GetIsEnabled(interne!)} librairie={rtb.SpellCheckEnabled}");
+                    SpellCheck.SetIsEnabled(interne!, false);
+                    rtb.SpellCheckEnabled = false;
+                    await ctx.PomperAsync();
+                    ctx.Journal($"PIEGE-TXT07-V4 spellcheck après : interne={SpellCheck.GetIsEnabled(interne!)} librairie={rtb.SpellCheckEnabled}");
+                    var mesSpellV4 = await MesurerV4("spellcheck", 500, () => rtb.Undo(), () => rtb.Redo(), null, chronoSpellV4);
+                    JugerV4("spellcheck", mesSpellV4);
+                }
+
+                // (a) Profondeur de pile : rafale 100 sur
+                // le vécu. Si la fenêtre 61-100 est lente
+                // ici aussi, l'attente suit le nombre
+                // d'opérations / la position (document
+                // presque vide en Undo tardif) ; si elle
+                // est rapide, elle suit la profondeur /
+                // composition de la pile.
+                if (BudgetV4Ok("profondeur"))
+                {
+                    var chronoProfV4 = System.Diagnostics.Stopwatch.StartNew();
+                    await RafaleV4(100);
+                    var mesProfV4 = await MesurerV4("profondeur", 100, () => rtb.Undo(), () => rtb.Redo(), null, chronoProfV4);
+                    ctx.Journal($"PIEGE-TXT07-V4 profondeur lecture : fenêtre61-100 profondeur={Fv4(mesProfV4.MuralFenetre61ParOp)} ms/op contre base fenêtre61-100={Fv4(baseV4.MuralFenetre61ParOp)} ms/op et base tardive={Fv4(baseV4.MuralTardifParOp)} ms/op");
+                    JugerV4("profondeur", mesProfV4);
+                }
+
+                // (c) Sélection/caret : sélection réduite
+                // à un caret entre blocs — si les blocs
+                // tardifs accélèrent, la restauration de
+                // sélection par unité Undo est le segment.
+                if (BudgetV4Ok("caret"))
+                {
+                    var chronoCaretV4 = System.Diagnostics.Stopwatch.StartNew();
+                    await RafaleV4(500);
+                    long selMaxV4 = 0;
+                    var mesCaretV4 = await MesurerV4("caret", 500, () => rtb.Undo(), () => rtb.Redo(),
+                        () =>
+                        {
+                            selMaxV4 = Math.Max(selMaxV4, interne!.Selection.Text.Length);
+                            interne.Selection.Select(interne.Selection.Start, interne.Selection.Start);
+                            return Task.CompletedTask;
+                        }, chronoCaretV4);
+                    ctx.Journal($"PIEGE-TXT07-V4 caret sondes : sélection max vue entre blocs={selMaxV4} caractères");
+                    JugerV4("caret", mesCaretV4);
+                }
+
+                // (d) Document : document neuf dans le
+                // même contrôle vécu (pile Undo repartie
+                // à zéro, journalisée) — l'attente suit
+                // le document/pile ou le contrôle ?
+                if (BudgetV4Ok("document"))
+                {
+                    var chronoDocV4 = System.Diagnostics.Stopwatch.StartNew();
+                    interne!.Document = new FlowDocument(new Paragraph(new Run(string.Empty)));
+                    await ctx.PomperAsync();
+                    ctx.Journal($"PIEGE-TXT07-V4 document sondes : canUndo={interne.CanUndo} blocs={interne.Document.Blocks.Count}");
+                    await RafaleV4(500);
+                    var mesDocV4 = await MesurerV4("document", 500, () => rtb.Undo(), () => rtb.Redo(), null, chronoDocV4);
+                    rtb.Text = new string('x', 500);
+                    await ctx.PomperAsync();
+                    JugerV4("document", mesDocV4);
+                }
+
+                // Verdict v4 selon les seuils pré-enregistrés.
+                if (!reproduitV4)
+                {
+                    ctx.Journal("PIEGE-TXT07-V4 verdict final : base vécue rapide — phénomène non reproduit dans le piège, le v4 ne conclut pas (le jugé reste la référence ; relire au prochain journal)");
+                }
+                else if (natifMesureV4 && natifV4.Complet && natifV4.RatioTardif >= 0 && natifV4.RatioTardif < 0.5
+                    && natifV4.MuralTardifParOp >= 0.5 * baseV4.MuralTardifParOp)
+                {
+                    ctx.Journal($"PIEGE-TXT07-V4 verdict final : parité native du vécu — le natif vécu attend aussi (ratio tardif {Fv4(natifV4.RatioTardif)}, mural tardif/op {Fv4(natifV4.MuralTardifParOp)} ms contre base {Fv4(baseV4.MuralTardifParOp)} ms) ; machinerie TextEditor partagée, scénario conservé, décision plafond à Samuel avec la preuve");
+                }
+                else if (nominationsV4.Count > 0)
+                {
+                    ctx.Journal($"PIEGE-TXT07-V4 verdict final : segment nommé par {string.Join(", ", nominationsV4)} — levier librairie cherché sur ce segment (optimiser d'abord, plafond inchangé) ; natif vécu {(natifMesureV4 ? $"ratio tardif {Fv4(natifV4.RatioTardif)}" : "non mesuré")}");
+                }
+                else
+                {
+                    ctx.Journal($"PIEGE-TXT07-V4 verdict final : aucune variante ne nomme et natif vécu {(natifMesureV4 ? $"rapide (ratio tardif {Fv4(natifV4.RatioTardif)}, mural tardif/op {Fv4(natifV4.MuralTardifParOp)} ms)" : "non mesuré (budget)")} — machinerie TextEditor déclenchée par l'état librairie, aucun levier de variante ; décision Lent OK documenté à Samuel avec la preuve complète (attente bornée, assertions exactes)");
+                }
+                interne!.Focus();
+                await ctx.PomperAsync();
+            }
+        }
+        catch (Exception exV4) when (!ctx.Annulation.IsCancellationRequested)
+        {
+            ctx.Journal($"PIEGE-TXT07-V4 échec du piège (verdict inchangé) : {exV4.GetType().Name} {exV4.Message}");
+        }
+        finally
+        {
+            rtb.LayoutUpdated -= compteurLayoutV4;
+            if (interne != null) interne.LayoutUpdated -= compteurLayoutV4;
+            System.Windows.Media.CompositionTarget.Rendering -= compteurRenduV4;
+            if (natifV4_07 != null)
+            {
+                natifV4_07.LayoutUpdated -= compteurLayoutV4;
+                ctx.Zone.Children.Remove(natifV4_07);
+            }
+            chronoV4_07.Stop();
+            ctx.ExclureTempsJournalSeul(chronoV4_07.ElapsedMilliseconds, "piège TXT-07 v4 (variantes vécues Undo/Redo)");
+        }
+
         // R (re-vérification adverse 2026-12-07) : pose
         // Text pendant une sélection active, Undo puis
         // frappe (Redo effacé), document consommateur

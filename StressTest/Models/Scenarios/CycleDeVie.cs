@@ -1534,16 +1534,31 @@ public sealed class VieFermetureFenetre : ScenarioBase
         }
         string? themeInitial = FabriqueStress.ThemeInitial();
         var references = new List<WeakReference<FrameworkElement>>();
+        // Piège VIE-04 (journal-seul, 2026-12-10) : nommer le
+        // chaînon manquant de la rétention locale du tour 1
+        // (journal 20261210-171037). Drapeaux Unloaded par
+        // élément, compte PilesShow par réflexion, diagnostic
+        // DirectlyOver identifié (patron MAX-07), tours x6,
+        // séquences variantes curseur parqué / sans Toast.
+        // Aucune assertion, aucun seuil, aucun plafond touché :
+        // le verdict reste vivantes == 0 sur les références
+        // jugées des tours principaux.
+        var drapeauxTours = new List<DrapeauxTourVie04>();
+        ctx.Journal("PIEGE-VIE04 seuils pré-enregistrés : Unloaded toast manqué + PilesShow tient le Grid du tour = broadcast Unloaded manqué (correctif PilesShow panneau hôte applicable) ; Unloaded toast tiré + PilesShow tient le Grid = retrait court-circuité (relire RetirerDeLaPile avec trace) ; PilesShow vide + tour vivant = racine cadre (nommer via diagnostic identifié) ; tours principaux : exactement 1 tour vivant = emplacement unique, compte croissant = fuite par instance ; séquence B (curseur parqué) tout mort pendant que le tour 1 principal survit = curseur contributeur ; séquence C (sans Toast) tour vivant = PilesShow réfuté");
+        JournaliserDiagnosticRacineVie04(ctx, "avant tour 1");
+        JournaliserPilesShow(ctx, "avant tour 1", drapeauxTours);
         try
         {
-            for (int tour = 1; tour <= 3; tour++)
+            for (int tour = 1; tour <= 6; tour++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
-                await TourFermetureAsync(ctx, references, tour);
+                DrapeauxTourVie04 drapeaux = await TourFermetureAsync(ctx, references, tour);
+                drapeauxTours.Add(drapeaux);
                 ChronoAudit("Tour de fermeture de fenêtre (par tour)");
                 // Après fermeture : les abonnés morts ne doivent pas casser les bascules.
                 ThemeManager.ApplyTheme(tour % 2 == 0 ? "Dark" : "Light");
                 await ctx.PomperAsync();
+                JournaliserPilesShow(ctx, $"après tour {tour}", drapeauxTours);
             }
 
             await ctx.AttendreAsync(300);
@@ -1565,7 +1580,7 @@ public sealed class VieFermetureFenetre : ScenarioBase
             // libération nomme le détenteur si un plateau
             // persiste.
             const int refsParTour = 13;
-            for (int tour = 0; tour < 3; tour++)
+            for (int tour = 0; tour < 6; tour++)
             {
                 int vivantesTour = 0;
                 var typesTour = new List<string>();
@@ -1577,13 +1592,25 @@ public sealed class VieFermetureFenetre : ScenarioBase
                     }
                 ctx.Journal($"VIE-04 tour {tour + 1} : {vivantesTour} / {refsParTour} vivante(s){(typesTour.Count > 0 ? " (" + string.Join(", ", typesTour.GroupBy(t => t).Select(g => $"{g.Key}×{g.Count()}")) + ")" : "")}");
             }
+            JournaliserDiagnosticRacineVie04(ctx, "avant libération");
             await ctx.LibererSourisFocusAsync();
+            JournaliserDiagnosticRacineVie04(ctx, "après libération");
             if (vivantes > 0)
             {
                 vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
                     () => FabriqueStress.CompterVivantes(references));
                 ctx.Journal($"VIE-04 après libération + stabilisation : {vivantes} / {references.Count} vivante(s)");
             }
+            JournaliserPilesShow(ctx, "après nettoyage principal", drapeauxTours);
+            JournaliserDrapeaux(ctx, drapeauxTours);
+            // Séquences variantes (journal seulement, garde
+            // budget 45 s pour ne jamais fabriquer un Gel :
+            // Timeout scénario 60 s inchangé).
+            await SequenceVarianteAsync(ctx, "B curseur parqué", avecToast: true, curseurParque: true, baseTour: 100, chronoAudit);
+            ChronoAudit("Séquence variante B (curseur parqué)");
+            await SequenceVarianteAsync(ctx, "C sans Toast", avecToast: false, curseurParque: false, baseTour: 200, chronoAudit);
+            ChronoAudit("Séquence variante C (sans Toast)");
+            JournaliserLecturePiege(ctx, drapeauxTours, vivantes);
             // Témoin natif (hors verdict) : même fenêtre en
             // contrôles du cadre, info-bulles actives — si le
             // témoin retient un tour et pas nous, la rétention
@@ -1601,24 +1628,53 @@ public sealed class VieFermetureFenetre : ScenarioBase
         ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 
-    private static async Task TourFermetureAsync(ContexteScenario ctx, List<WeakReference<FrameworkElement>> references, int tour)
+    // Piège VIE-04 : drapeaux d'un tour. Ne tient que des
+    // booléens et des références faibles — les handlers
+    // Unloaded capturent cet objet, jamais les éléments :
+    // le piège ne peut pas raciner ce qu'il mesure.
+    private sealed class DrapeauxTourVie04
+    {
+        public int Tour;
+        public bool AvecToast;
+        public bool GridUnloaded;
+        public bool BarreUnloaded;
+        public bool RicheUnloaded;
+        public bool ToastUnloaded;
+        public bool ToastIntrouvable;
+        public WeakReference<FrameworkElement>? GridRef;
+        public WeakReference<FrameworkElement>? ToastRef;
+        public WeakReference<Window>? FenetreRef;
+    }
+
+    private static async Task<DrapeauxTourVie04> TourFermetureAsync(ContexteScenario ctx, List<WeakReference<FrameworkElement>> references, int tour, bool avecToast = true)
     {
         var hote = new Grid();
         var panneau = new StackPanel();
         hote.Children.Add(panneau);
         var crees = new List<FrameworkElement> { hote, panneau };
+        var drapeaux = new DrapeauxTourVie04
+        {
+            Tour = tour,
+            AvecToast = avecToast,
+            GridRef = new WeakReference<FrameworkElement>(hote)
+        };
+        hote.Unloaded += (_, _) => drapeaux.GridUnloaded = true;
         // Variables de boucle hors boucle (audit round 5, famille
         // VIE-01/PERF-10) : champs de machine à états, nullées
         // avant la dernière pompe.
         ProgressBarCustom? b = null;
+        ProgressBarCustom? barrePiege = null;
         for (int i = 0; i < 10; i++)
         {
             b = new ProgressBarCustom { Width = 320, IsIndeterminate = true };
+            if (i == 0) barrePiege = b;
             crees.Add(b);
             panneau.Children.Add(b);
         }
         b = null;
+        if (barrePiege != null) barrePiege.Unloaded += (_, _) => drapeaux.BarreUnloaded = true;
         var riche = new RichTextBoxCustom { Width = 420, Height = 140, Text = $"Fenêtre de stress {tour}" };
+        riche.Unloaded += (_, _) => drapeaux.RicheUnloaded = true;
         crees.Add(riche);
         panneau.Children.Add(riche);
 
@@ -1632,12 +1688,30 @@ public sealed class VieFermetureFenetre : ScenarioBase
             ShowActivated = false,
             Content = hote
         };
+        drapeaux.FenetreRef = new WeakReference<Window>(fenetre);
         foreach (var c in crees) references.Add(new WeakReference<FrameworkElement>(c));
 
         fenetre.Show();
         await ctx.PomperAsync();
-        ToastCustom.Show(hote, $"Tour {tour}", "Toast persistant pendant la fermeture", ToastType.Warning, 0);
-        await ctx.PomperAsync();
+        ToastCustom? toast = null;
+        if (avecToast)
+        {
+            ToastCustom.Show(hote, $"Tour {tour}", "Toast persistant pendant la fermeture", ToastType.Warning, 0);
+            await ctx.PomperAsync();
+            // Piège : retrouver le toast posé par Show pour
+            // son drapeau Unloaded et sa référence faible
+            // (absent des références jugées d'origine).
+            toast = hote.Children.OfType<ToastCustom>().FirstOrDefault();
+            if (toast != null)
+            {
+                drapeaux.ToastRef = new WeakReference<FrameworkElement>(toast);
+                toast.Unloaded += (_, _) => drapeaux.ToastUnloaded = true;
+            }
+            else
+            {
+                drapeaux.ToastIntrouvable = true;
+            }
+        }
         // Info-bulles désactivées sur l'arbre (triage run
         // 97c6278, protocole VIE-01) : PopupControlService
         // retient la cible d'une info-bulle en attente ou
@@ -1647,7 +1721,7 @@ public sealed class VieFermetureFenetre : ScenarioBase
         DesactiverInfoBullesArbre(fenetre);
         await ctx.AttendreAsync(250); // animations + minuteur en cours
         ctx.Journal($"Tour {tour} : fenêtre visible={fenetre.IsVisible}, enfants de l'hôte={hote.Children.Count} (panneau + toast attendu)");
-        ctx.Verifier(hote.Children.Count >= 2, $"Tour {tour} : le Toast persistant n'est pas présent avant la fermeture");
+        if (avecToast) ctx.Verifier(hote.Children.Count >= 2, $"Tour {tour} : le Toast persistant n'est pas présent avant la fermeture");
 
         fenetre.Close();
         await ctx.PomperAsync();
@@ -1661,8 +1735,248 @@ public sealed class VieFermetureFenetre : ScenarioBase
         hote = null!;
         panneau = null!;
         riche = null!;
+        toast = null;
+        barrePiege = null;
         await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-VIE04 tour {tour} Unloaded : Grid={drapeaux.GridUnloaded} barre={drapeaux.BarreUnloaded} RichTextBox={drapeaux.RicheUnloaded} toast={(avecToast ? drapeaux.ToastUnloaded.ToString() : "sans-toast")}{(drapeaux.ToastIntrouvable ? " (toast introuvable après Show)" : "")}");
         ctx.Journal($"Tour {tour} : fermeture propre, retour au harnais OK.");
+        return drapeaux;
+    }
+
+    // Séquence variante du piège (journal seulement) : 2 tours
+    // avec références propres, comptage + nettoyage cadre,
+    // aucun Verifier — le verdict reste porté par les tours
+    // principaux. Garde budget : sautée si le scénario a
+    // déjà consommé 45 s (Timeout 60 s inchangé).
+    private static async Task SequenceVarianteAsync(ContexteScenario ctx, string nom, bool avecToast, bool curseurParque, int baseTour, System.Diagnostics.Stopwatch chrono)
+    {
+        if (chrono.ElapsedMilliseconds > 45000)
+        {
+            ctx.Journal($"PIEGE-VIE04 séquence {nom} : sautée (budget 45 s consommé, garde anti-Gel)");
+            return;
+        }
+        var referencesVariante = new List<WeakReference<FrameworkElement>>();
+        var drapeauxVariante = new List<DrapeauxTourVie04>();
+        (int X, int Y)? curseurInitial = null;
+        try
+        {
+            if (curseurParque) curseurInitial = await ParquerCurseurAsync(ctx);
+            for (int i = 1; i <= 2; i++)
+            {
+                ctx.Annulation.ThrowIfCancellationRequested();
+                DrapeauxTourVie04 drapeaux = await TourFermetureAsync(ctx, referencesVariante, baseTour + i, avecToast);
+                drapeauxVariante.Add(drapeaux);
+                await ctx.PomperAsync();
+                JournaliserPilesShow(ctx, $"séquence {nom} après tour {baseTour + i}", drapeauxVariante);
+            }
+            await ctx.AttendreAsync(300);
+            ctx.MemoireApresCollecte();
+            int vivantes = FabriqueStress.CompterVivantes(referencesVariante);
+            ctx.Journal($"PIEGE-VIE04 séquence {nom} : {vivantes} / {referencesVariante.Count} vivante(s) au premier comptage (journal seulement)");
+            if (vivantes > 0)
+            {
+                vivantes = await ctx.ForcerNettoyageJusquaStableAsync(
+                    () => FabriqueStress.CompterVivantes(referencesVariante));
+                ctx.Journal($"PIEGE-VIE04 séquence {nom} : {vivantes} / {referencesVariante.Count} vivante(s) après nettoyage cadre (journal seulement)");
+            }
+            JournaliserPilesShow(ctx, $"séquence {nom} fin", drapeauxVariante);
+            JournaliserDrapeaux(ctx, drapeauxVariante);
+        }
+        finally
+        {
+            if (curseurInitial.HasValue) RestaurerCurseurVie04(curseurInitial.Value);
+        }
+    }
+
+    // Lecture PilesShow par réflexion (journal seulement,
+    // précédent PiegeMax04) : nombre d'entrées du dictionnaire
+    // statique et tours dont le Grid est une clé tenue.
+    // Ne lève jamais : un échec de réflexion est journalisé.
+    private static List<int> ToursTenusParPilesShow(List<DrapeauxTourVie04> drapeauxTours)
+    {
+        var tenus = new List<int>();
+        try
+        {
+            System.Reflection.FieldInfo? champ = typeof(ToastCustom).GetField(
+                "PilesShow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object? valeur = champ?.GetValue(null);
+            if (valeur is System.Collections.IDictionary dico)
+            {
+                foreach (System.Collections.DictionaryEntry entree in dico)
+                {
+                    object? cle = entree.Key;
+                    object? panneauCle = cle?.GetType().GetField("Item1")?.GetValue(cle);
+                    if (panneauCle == null) continue;
+                    foreach (DrapeauxTourVie04 d in drapeauxTours)
+                    {
+                        if (d.GridRef != null
+                            && d.GridRef.TryGetTarget(out FrameworkElement? grille)
+                            && ReferenceEquals(grille, panneauCle))
+                            tenus.Add(d.Tour);
+                    }
+                }
+            }
+        }
+        catch
+        {
+            // Journal seulement : la lecture de JournaliserPilesShow
+            // nomme l'échec ; ici, liste vide = non concluant.
+        }
+        return tenus;
+    }
+
+    private static void JournaliserPilesShow(ContexteScenario ctx, string etape, List<DrapeauxTourVie04> drapeauxTours)
+    {
+        try
+        {
+            System.Reflection.FieldInfo? champ = typeof(ToastCustom).GetField(
+                "PilesShow", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+            object? valeur = champ?.GetValue(null);
+            if (valeur is not System.Collections.IDictionary dico)
+            {
+                ctx.Journal($"PIEGE-VIE04 PilesShow [{etape}] : champ introuvable ou illisible (journal seulement)");
+                return;
+            }
+            var details = new List<string>();
+            foreach (System.Collections.DictionaryEntry entree in dico)
+            {
+                object? cle = entree.Key;
+                object? coin = cle?.GetType().GetField("Item2")?.GetValue(cle);
+                int nbToasts = (entree.Value as System.Collections.ICollection)?.Count ?? -1;
+                details.Add($"{coin}:{nbToasts}");
+            }
+            List<int> tenus = ToursTenusParPilesShow(drapeauxTours);
+            ctx.Journal($"PIEGE-VIE04 PilesShow [{etape}] : {dico.Count} entrée(s) [{string.Join(", ", details)}] ; Grid(s) de tour tenu(s) : {(tenus.Count > 0 ? string.Join(", ", tenus) : "aucun")}");
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-VIE04 PilesShow [{etape}] : lecture par réflexion échouée ({ex.GetType().Name}) — journal seulement");
+        }
+    }
+
+    private static void JournaliserDrapeaux(ContexteScenario ctx, List<DrapeauxTourVie04> drapeauxTours)
+    {
+        foreach (DrapeauxTourVie04 d in drapeauxTours)
+        {
+            bool toastVivant = d.ToastRef != null && d.ToastRef.TryGetTarget(out _);
+            bool fenetreVivante = d.FenetreRef != null && d.FenetreRef.TryGetTarget(out _);
+            bool gridVivant = d.GridRef != null && d.GridRef.TryGetTarget(out _);
+            ctx.Journal($"PIEGE-VIE04 drapeaux tour {d.Tour} : Grid vivant={gridVivant} toast vivant={toastVivant} fenêtre vivante={fenetreVivante} ; Unloaded Grid={d.GridUnloaded} barre={d.BarreUnloaded} RichTextBox={d.RicheUnloaded} toast={(d.AvecToast ? d.ToastUnloaded.ToString() : "sans-toast")}");
+        }
+    }
+
+    // Lecture des seuils pré-enregistrés (journal seulement) :
+    // nomme le mécanisme selon les drapeaux et PilesShow.
+    private static void JournaliserLecturePiege(ContexteScenario ctx, List<DrapeauxTourVie04> drapeauxTours, int vivantes)
+    {
+        List<int> tenus = ToursTenusParPilesShow(drapeauxTours);
+        var toursVivants = new List<int>();
+        foreach (DrapeauxTourVie04 d in drapeauxTours)
+        {
+            if (d.GridRef != null && d.GridRef.TryGetTarget(out _)) toursVivants.Add(d.Tour);
+        }
+        if (vivantes == 0)
+        {
+            ctx.Journal("PIEGE-VIE04 lecture : aucun survivant — rétention non reproduite ce journal ; drapeaux et comptes PilesShow ci-dessus restent la référence pour le prochain écart");
+            return;
+        }
+        ctx.Journal($"PIEGE-VIE04 lecture : tour(s) vivant(s) = {string.Join(", ", toursVivants)} ; {(toursVivants.Count == 1 ? "emplacement unique" : "compte croissant ou multiple — fuite par instance à exclure")}");
+        foreach (DrapeauxTourVie04 d in drapeauxTours)
+        {
+            if (!toursVivants.Contains(d.Tour)) continue;
+            bool tenu = tenus.Contains(d.Tour);
+            if (tenu && !d.ToastUnloaded)
+                ctx.Journal($"PIEGE-VIE04 lecture tour {d.Tour} : broadcast Unloaded manqué nommé (PilesShow tient le Grid, Unloaded toast absent) — correctif PilesShow panneau hôte applicable");
+            else if (tenu && d.ToastUnloaded)
+                ctx.Journal($"PIEGE-VIE04 lecture tour {d.Tour} : retrait court-circuité nommé (PilesShow tient le Grid malgré Unloaded toast tiré) — relire RetirerDeLaPile avec trace");
+            else
+                ctx.Journal($"PIEGE-VIE04 lecture tour {d.Tour} : PilesShow hors de cause — racine cadre à nommer via le diagnostic identifié ci-dessus");
+        }
+    }
+
+    // Diagnostic DirectlyOver identifié (patron MAX-07,
+    // JournaliserDiagnosticRacine) + position du curseur :
+    // ferme le trou de lisibilité de LibererSourisFocusAsync
+    // sans toucher ScenarioBase.cs (partagé avec le lot
+    // famille 50 000).
+    private static void JournaliserDiagnosticRacineVie04(ContexteScenario ctx, string etape)
+    {
+        IInputElement? survole = Mouse.PrimaryDevice.DirectlyOver;
+        string fenetreSurvolee = "aucune";
+        string sourceDisposee = "?";
+        if (survole is Visual visuel)
+        {
+            fenetreSurvolee = Window.GetWindow(visuel)?.Title ?? "aucune (détaché)";
+            PresentationSource? source = PresentationSource.FromVisual(visuel);
+            sourceDisposee = source == null ? "sans source (détaché)" : "connectée";
+        }
+        ctx.Journal($"PIEGE-VIE04 diagnostic [{etape}] : DirectlyOver = {survole?.GetType().Name ?? "null"} (fenêtre : {fenetreSurvolee}, source : {sourceDisposee}) ; curseur = {PositionCurseurTexte()} ; FocusedElement = {Keyboard.FocusedElement?.GetType().Name ?? "null"} ; Captured = {Mouse.Captured?.GetType().Name ?? "null"}");
+    }
+
+    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+    private struct PointEcranVie04 { public int X; public int Y; }
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool GetCursorPos(out PointEcranVie04 point);
+
+    [System.Runtime.InteropServices.DllImport("user32.dll")]
+    private static extern bool SetCursorPos(int x, int y);
+
+    private static string PositionCurseurTexte()
+    {
+        try
+        {
+            return GetCursorPos(out PointEcranVie04 point) ? $"({point.X},{point.Y})" : "inconnue";
+        }
+        catch
+        {
+            return "inconnue";
+        }
+    }
+
+    // Curseur parqué au centre du harnais (patron MAX-07
+    // LibererCurseurAsync) : filet de mesure de la séquence
+    // B, pas une preuve de santé librairie. Retourne la
+    // position initiale à restaurer, ou null si échec.
+    private static async Task<(int X, int Y)?> ParquerCurseurAsync(ContexteScenario ctx)
+    {
+        try
+        {
+            (int X, int Y)? initiale = GetCursorPos(out PointEcranVie04 point)
+                ? (point.X, point.Y)
+                : null;
+            Window? fenetre = Window.GetWindow(ctx.Zone);
+            if (fenetre == null)
+            {
+                ctx.Journal("PIEGE-VIE04 curseur parqué : fenêtre du harnais introuvable, déplacement ignoré");
+                return initiale;
+            }
+            Point centre = fenetre.PointToScreen(
+                new Point(fenetre.ActualWidth / 2, fenetre.ActualHeight / 2));
+            if (!SetCursorPos((int)centre.X, (int)centre.Y))
+            {
+                ctx.Journal("PIEGE-VIE04 curseur parqué : SetCursorPos a échoué, déplacement ignoré");
+                return initiale;
+            }
+            Mouse.PrimaryDevice.Synchronize();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(200);
+            Mouse.PrimaryDevice.Synchronize();
+            await ctx.PomperAsync();
+            ctx.Journal($"PIEGE-VIE04 curseur parqué au centre du harnais ({(int)centre.X},{(int)centre.Y})");
+            return initiale;
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-VIE04 curseur parqué : échec ({ex.GetType().Name}), séquence sans déplacement physique");
+            return null;
+        }
+    }
+
+    private static void RestaurerCurseurVie04((int X, int Y) position)
+    {
+        try { SetCursorPos(position.X, position.Y); }
+        catch { /* restauration au mieux : lecture déjà portée */ }
     }
 
     private static void DesactiverInfoBullesArbre(DependencyObject racine)
