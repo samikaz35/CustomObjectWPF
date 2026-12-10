@@ -102,8 +102,53 @@ public partial class App : Application
         // dedans, et la fenêtre principale n'existe pas encore.
         Journal.Initialiser(CheminJournal);
         BrancherFilets();
+        if (ModeAuto)
+            DemarrerFilDeGardeBudget();
 
         ThemeManager.ApplyTheme("Light");
+    }
+
+    /// <summary>
+    /// Fil de garde de budget du run automatique (push 160,
+    /// journal 159 : shard-1 tué par le timeout job de 90 min,
+    /// journal du shard perdu dans l'upload en OOM, point de
+    /// blocage jamais nommé). Un fil d'arrière-plan — jamais le
+    /// thread UI, qu'un blocage synchrone peut retenir —
+    /// borne le run entier : 25 min en mode shardé (seuil
+    /// suspect ; normale shard 5,5 à 8,1 min aux journaux
+    /// 153-158), 80 min en mode complet automatique (normale
+    /// 40-55 min). À budget dépassé, le fil écrit la ligne
+    /// BUDGET HARNAIS DEPASSE dans le journal durable
+    /// (Ecrire : verrouillé, flush immédiat, sûr depuis
+    /// n'importe quel thread), flush, puis tue le processus :
+    /// l'étape workflow reprend la main, imprime le journal
+    /// partiel et l'upload survit ; le dernier scénario
+    /// commencé (flèche sans verdict) et ScenarioEnCours
+    /// nomment le point de blocage. Aucun plafond, seuil ou
+    /// assertion de scénario n'est touché : les timeouts de
+    /// scénario (Gel) restent les premiers à couper, ce
+    /// budget n'est que le filet qui garantit la preuve.
+    /// Mode interactif : aucun fil (les runs locaux de Samuel
+    /// ne sont jamais tués par ce budget).
+    /// </summary>
+    private static void DemarrerFilDeGardeBudget()
+    {
+        int budgetMin = CheminScenarios != null ? 25 : 80;
+        string mode = CheminScenarios != null ? "shardé" : "complet";
+        Journal.Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] Budget harnais (push 160) : {budgetMin} min en mode {mode} ; à budget dépassé, le fil de garde journalise puis tue le processus pour conserver le journal partiel.");
+        var fil = new System.Threading.Thread(() =>
+        {
+            System.Threading.Thread.Sleep(budgetMin * 60 * 1000);
+            try
+            {
+                Journal.Ecrire($"=== BUDGET HARNAIS DEPASSE ({budgetMin} min, mode {mode}) : processus tue par le fil de garde ; scénario en cours : {Journal.ScenarioEnCours ?? "(aucun scénario en cours)"} ; le dernier scénario commence (fleche sans verdict) nomme le point de blocage ===");
+                Journal.Flush();
+            }
+            catch { /* le journal ne doit pas empêcher la terminaison */ }
+            System.Diagnostics.Process.GetCurrentProcess().Kill();
+        })
+        { IsBackground = true, Name = "BudgetHarnais160" };
+        fil.Start();
     }
 
     private void BrancherFilets()

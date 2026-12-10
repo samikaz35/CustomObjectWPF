@@ -4075,11 +4075,23 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
             {
                 frontiere = -1;
                 int n = 0;
+                // Push 160 : budget synchrone de la sonde (le
+                // journal 159 a perdu le shard-1 sans nommer
+                // le point de blocage ; une sonde synchrone
+                // non bornée sur le thread UI peut retenir
+                // le Dispatcher et le watchdog). Chaque appel
+                // est borné à 2 000 ms de balayage et
+                // l'avancement est gardé : si la position ne
+                // progresse pas au-delà de l'erreur, la sonde
+                // s'arrête au lieu de rebalayer. Instrument
+                // journal-seul, aucune assertion.
+                var chronoErr159 = System.Diagnostics.Stopwatch.StartNew();
                 try
                 {
                     TextPointer? pos = boite.Document.ContentStart;
                     while (pos != null && n < plafond)
                     {
+                        if (chronoErr159.ElapsedMilliseconds > 2000) break;
                         TextPointer? err = boite.GetNextSpellingErrorPosition(pos, LogicalDirection.Forward);
                         if (err == null) break;
                         n++;
@@ -4087,6 +4099,11 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
                         TextRange? plage = boite.GetSpellingErrorRange(err);
                         pos = plage?.End ?? err.GetNextInsertionPosition(LogicalDirection.Forward);
                         if (pos == null) break;
+                        if (pos.CompareTo(err) <= 0)
+                        {
+                            pos = err.GetNextInsertionPosition(LogicalDirection.Forward);
+                            if (pos == null || pos.CompareTo(err) <= 0) break;
+                        }
                     }
                 }
                 catch { /* sonde au mieux : journal seulement */ }
