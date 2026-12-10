@@ -4486,6 +4486,34 @@ public class RichTextBoxCustom : Control
             $" hUtile={PiegeMax04Nombre(PiegeMax04HauteurUtile)} pad={PiegeMax04Nombre(PiegeMax04PaddingHaut)}/{PiegeMax04Nombre(PiegeMax04PaddingBas)} hEst={PiegeMax04Nombre(PiegeMax04HauteurEstimee)}" +
             $" blocs={PiegeMax04BlocsComptes}]";
         if (tientSansDefilement) return;
+        // A1 (décision Samuel 2026-12-10, piège TXT-03 du
+        // journal 185 : Auto 4 156 ms contre Visible forcée
+        // 2 214 ms, écart 46,7 % ; témoin natif 38,4 %) : le
+        // ScrollViewer en barre Auto formate chaque gros
+        // document deux fois à la première mesure (pleine
+        // largeur, puis largeur finale quand la barre
+        // apparaît ; cache PTS par largeur). Restaurer Auto
+        // avant la première passe (TXT-06) paie donc le
+        // double formatage natif à chaque rendu frais. Quand
+        // une borne inférieure de hauteur (estimation
+        // optimiste, voir DebordementProuve) dépasse
+        // nettement le viewport, le débordement est prouvé :
+        // la barre reste Visible de façon stable, une seule
+        // mesure à largeur finale, état visuel identique à
+        // Auto pour un document qui défile. Estimation non
+        // fiable (viewport inconnu, blocs imprévisibles) ou
+        // débordement non prouvé : comportement d'avant
+        // inchangé (Auto restaurée à la sortie de fenêtre).
+        // Auto-correction : après le premier layout en
+        // Visible, si l'étendue réelle tient dans le
+        // viewport, Auto est restaurée (voir surLayout) —
+        // le pire cas d'une preuve trop optimiste est un
+        // reformatage ponctuel, jamais un visuel faux
+        // durable. La visibilité posée par le consommateur
+        // reste respectée par les mêmes discriminants que
+        // le transitoire (descripteur + liaison sentinelle).
+        bool debordementProuve = DebordementProuve(boite, scroll, documentEntrant, texteEntrant);
+        PiegeMax04EtatPose += $" [prouve={debordementProuve}]";
         // Restauration non aveugle, sans le piège ReadLocalValue
         // (MAX-04, run 0f2d321) : l'ancienne garde lisait
         // ReadLocalValue == Visible pour détecter un Visible
@@ -4505,9 +4533,25 @@ public class RichTextBoxCustom : Control
         DependencyPropertyDescriptor? descripteurBarre =
             DependencyPropertyDescriptor.FromProperty(
                 ScrollViewer.VerticalScrollBarVisibilityProperty, boite.GetType());
+        Action? detacherStable = null;
         EventHandler surChangementBarre = (_, _) =>
         {
-            if (!poseParNous) interventionConsommateur = true;
+            if (!poseParNous)
+            {
+                interventionConsommateur = true;
+                // A1 : en mode stable, l'intervention du
+                // consommateur met fin à la garde d'auto-
+                // correction (sa valeur gagne, comme à la
+                // restauration du transitoire). Détachement
+                // différé en Background : retirer le handler
+                // du descripteur depuis son propre callback
+                // est évité ; en attendant, le garde-layout
+                // voit interventionConsommateur et détache
+                // par RestaurerBarre.
+                if (debordementProuve)
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                        () => detacherStable?.Invoke());
+            }
         };
         descripteurBarre?.AddValueChanged(boite, surChangementBarre);
         // Pose sentinelle (MAX-04, nuit 2026-12-08, it.2) :
@@ -4656,6 +4700,39 @@ public class RichTextBoxCustom : Control
             }
             finally { poseParNous = false; }
         }
+        // A1 : détache la garde d'auto-correction du mode
+        // stable quand le consommateur a pris la main. Si
+        // notre liaison sentinelle est encore en place alors
+        // que l'effectif n'est plus Visible (SetCurrentValue
+        // consommateur), la liaison est retirée en
+        // ré-appliquant l'effectif du consommateur : sa
+        // valeur devient durable, la sentinelle ne peut plus
+        // re-pousser Visible. Un SetValue consommateur a
+        // déjà retiré la liaison (discriminant inchangé).
+        detacherStable = () =>
+        {
+            if (surLayout != null) boite.LayoutUpdated -= surLayout;
+            descripteurBarre?.RemoveValueChanged(boite, surChangementBarre);
+            if (liaisonSentinelle != null)
+            {
+                var expressionActuelle = BindingOperations.GetBindingExpressionBase(boite,
+                    ScrollViewer.VerticalScrollBarVisibilityProperty);
+                if (expressionActuelle?.ParentBindingBase == liaisonSentinelle
+                    && boite.VerticalScrollBarVisibility != ScrollBarVisibility.Visible)
+                {
+                    ScrollBarVisibility valeurConsommateur = boite.VerticalScrollBarVisibility;
+                    poseParNous = true;
+                    try
+                    {
+                        BindingOperations.ClearBinding(boite,
+                            ScrollViewer.VerticalScrollBarVisibilityProperty);
+                        boite.SetCurrentValue(ScrollViewer.VerticalScrollBarVisibilityProperty,
+                            valeurConsommateur);
+                    }
+                    finally { poseParNous = false; }
+                }
+            }
+        };
         surLayout = (_, _) =>
         {
             if (_fenetrePoseProfondeur > 0)
@@ -4663,22 +4740,67 @@ public class RichTextBoxCustom : Control
                 ReassertVisibleSiNotreTransitoire();
                 return;
             }
-            RestaurerBarre();
-        };
-        boite.LayoutUpdated += surLayout;
-        _restaurationsBarreEnAttente.Add(RestaurerBarre);
-        if (_fenetrePoseProfondeur == 0) PlanifierRestaurationsBarre();
-        void RepliBackground()
-        {
-            if (_fenetrePoseProfondeur > 0 && requuesFenetre < 200)
+            if (!debordementProuve)
             {
-                requuesFenetre++;
-                Dispatcher.BeginInvoke(DispatcherPriority.Background, RepliBackground);
+                RestaurerBarre();
                 return;
             }
-            RestaurerBarre();
+            // A1, auto-correction : le consommateur a touché
+            // la propriété (sentinelle retirée ou effectif
+            // changé) -> RestaurerBarre détache la garde et
+            // respecte sa valeur. Sinon, si l'étendue réelle
+            // tient dans le viewport à largeur réduite (donc
+            // aussi à pleine largeur : aucun aller-retour
+            // possible), la preuve était trop optimiste :
+            // Auto est restaurée. Étendue défilante : la
+            // garde reste abonnée — un redimensionnement ou
+            // un remplacement de document qui ferait tenir
+            // le contenu restaurera Auto au layout suivant.
+            // Lectures d'étendue seulement (DP déjà posées
+            // par le layout) : aucun throw, aucune mesure
+            // forcée pendant le layout.
+            var expressionStable = BindingOperations.GetBindingExpressionBase(boite,
+                ScrollViewer.VerticalScrollBarVisibilityProperty);
+            if (interventionConsommateur
+                || boite.VerticalScrollBarVisibility != ScrollBarVisibility.Visible
+                || (liaisonSentinelle != null && expressionStable?.ParentBindingBase != liaisonSentinelle))
+            {
+                RestaurerBarre();
+                return;
+            }
+            ScrollViewer? scrollActuel = ReferenceEquals(boite, _previewBox)
+                ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
+                : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
+            if (scrollActuel != null
+                && double.IsFinite(scrollActuel.ExtentHeight)
+                && double.IsFinite(scrollActuel.ViewportHeight)
+                && scrollActuel.ViewportHeight > 0
+                && scrollActuel.ExtentHeight <= scrollActuel.ViewportHeight + 0.5)
+            {
+                RestaurerBarre();
+            }
+        };
+        boite.LayoutUpdated += surLayout;
+        if (!debordementProuve)
+        {
+            _restaurationsBarreEnAttente.Add(RestaurerBarre);
+            if (_fenetrePoseProfondeur == 0) PlanifierRestaurationsBarre();
+            void RepliBackground()
+            {
+                if (_fenetrePoseProfondeur > 0 && requuesFenetre < 200)
+                {
+                    requuesFenetre++;
+                    Dispatcher.BeginInvoke(DispatcherPriority.Background, RepliBackground);
+                    return;
+                }
+                RestaurerBarre();
+            }
+            Dispatcher.BeginInvoke(DispatcherPriority.Background, RepliBackground);
         }
-        Dispatcher.BeginInvoke(DispatcherPriority.Background, RepliBackground);
+        // A1, débordement prouvé : aucune restauration Send
+        // ni repli Background — la barre Visible est l'état
+        // stable, seule l'auto-correction par layout (ou
+        // l'intervention du consommateur) peut la quitter.
     }
 
     // Chemin Document : la préparation MAX-04 ne partait que des
@@ -4725,6 +4847,32 @@ public class RichTextBoxCustom : Control
         PiegeMax04HauteurUtile = -1;
         PiegeMax04HauteurEstimee = -1;
         PiegeMax04BlocsComptes = -1;
+        FlowDocument? doc = documentEntrant ?? boite.Document;
+        if (!EssayerDimensionsUtiles(boite, scroll, doc, out double largeurUtile, out double hauteurUtile))
+            return false;
+        if (texteEntrant != null)
+            return EstimerTexteTient(texteEntrant, boite.FontSize, largeurUtile, hauteurUtile);
+        if (doc == null) return false;
+        double hauteur = 0;
+        int blocs = 0;
+        bool tient = EstimerHauteurBlocs(doc.Blocks, ref hauteur, largeurUtile, hauteurUtile, ref blocs);
+        PiegeMax04HauteurEstimee = hauteur;
+        PiegeMax04BlocsComptes = blocs;
+        return tient;
+    }
+
+    // Dimensions utiles du viewport (hauteur/largeur
+    // disponibles pour le contenu, padding de page retiré),
+    // partagées par l'estimation « tient » et par la preuve
+    // de débordement A1 : mêmes gardes, mêmes compteurs.
+    // Faux = dimensions non fiables (viewport inconnu ou
+    // incohérent) — les deux estimations rendent alors le
+    // comportement d'avant (transitoire + Auto restaurée).
+    private bool EssayerDimensionsUtiles(Controls.RichTextBox boite, ScrollViewer? scroll,
+        FlowDocument? doc, out double largeurUtile, out double hauteurUtile)
+    {
+        largeurUtile = -1;
+        hauteurUtile = -1;
         if (scroll == null) return false;
         // MAX-04 it.5 : tient=True pour docGros (3 000 paragraphes,
         // boîte 520x320) — arithmétiquement impossible avec un
@@ -4756,7 +4904,6 @@ public class RichTextBoxCustom : Control
         if (scroll.ViewportHeight <= 0 || scroll.ViewportWidth <= 0) return false;
         if (!double.IsFinite(boite.ActualHeight) || !double.IsFinite(boite.ActualWidth)) return false;
         if (boite.ActualHeight <= 0 || boite.ActualWidth <= 0) return false;
-        FlowDocument? doc = documentEntrant ?? boite.Document;
         Thickness padding = doc?.PagePadding ?? new Thickness(5);
         // MAX-04 it.6 : les compteurs it.5 ont
         // nommé la valeur fautive — vp=504x288,4 et
@@ -4790,24 +4937,162 @@ public class RichTextBoxCustom : Control
         double hauteurLignePage = PoliceSure(doc?.FontSize ?? boite.FontSize) * 1.4;
         PiegeMax04PaddingHaut = padding.Top;
         PiegeMax04PaddingBas = padding.Bottom;
-        double hauteurUtile = Math.Min(scroll.ViewportHeight, boite.ActualHeight)
+        hauteurUtile = Math.Min(scroll.ViewportHeight, boite.ActualHeight)
             - ComposantePaddingSure(padding.Top, hauteurLignePage)
             - ComposantePaddingSure(padding.Bottom, hauteurLignePage);
-        double largeurUtile = Math.Min(scroll.ViewportWidth, boite.ActualWidth)
+        largeurUtile = Math.Min(scroll.ViewportWidth, boite.ActualWidth)
             - ComposantePaddingSure(padding.Left, hauteurLignePage)
             - ComposantePaddingSure(padding.Right, hauteurLignePage);
         PiegeMax04HauteurUtile = hauteurUtile;
         if (!double.IsFinite(hauteurUtile) || !double.IsFinite(largeurUtile)) return false;
         if (hauteurUtile <= 0 || largeurUtile <= 0) return false;
+        return true;
+    }
+
+    // A1 (décision Samuel 2026-12-10) : preuve de
+    // débordement par borne inférieure de hauteur. Là où
+    // l'estimation « tient » surestime prudemment (0,54 ×
+    // police par caractère, ligne 1,4 ×), la borne
+    // inférieure sous-estime : caractères par ligne à
+    // 0,30 × police (texte réel ≈ 0,46 ×), hauteur de
+    // ligne 1,0 × police (Segoe UI ≈ 1,33 ×), marges auto
+    // de paragraphe à 1,0 × police (réel : LineSpacing ×
+    // police, ou LineHeight explicite exact), marges auto
+    // des autres blocs à 0. La hauteur réelle formatée
+    // vaut donc au moins la borne (à la marge de sécurité
+    // près : polices exotiques à interligne < 1,0 ×) ; le
+    // débordement n'est « prouvé » que si la borne dépasse
+    // 1,5 × la hauteur utile — nettement au-delà, pas à
+    // la limite. Traversée complète sans sortie anticipée
+    // (compter des caractères coûte des microsecondes) :
+    // tout bloc ou inline à hauteur imprévisible
+    // (Table, BlockUIContainer, InlineUIContainer,
+    // Figure, Floater), toute marge négative explicite et
+    // tout viewport non fiable rendent la preuve fausse —
+    // le comportement d'avant s'applique. La largeur
+    // retenue est la pleine largeur utile : à largeur
+    // réduite (barre Visible), la hauteur réelle ne peut
+    // qu'augmenter, la borne reste une borne. Une preuve
+    // trop optimiste résiduelle (espaces multiples
+    // collapsées au formatage, interligne exotique) est
+    // corrigée après le premier layout par
+    // l'auto-correction de surLayout.
+    private bool DebordementProuve(Controls.RichTextBox boite, ScrollViewer? scroll,
+        FlowDocument? documentEntrant, string? texteEntrant)
+    {
+        FlowDocument? doc = documentEntrant ?? boite.Document;
+        if (!EssayerDimensionsUtiles(boite, scroll, doc, out double largeurUtile, out double hauteurUtile))
+            return false;
+        double seuil = hauteurUtile * 1.5;
+        if (!double.IsFinite(seuil) || seuil <= 0) return false;
         if (texteEntrant != null)
-            return EstimerTexteTient(texteEntrant, boite.FontSize, largeurUtile, hauteurUtile);
+            return EstimerTexteHauteurMin(texteEntrant, boite.FontSize, largeurUtile) > seuil;
         if (doc == null) return false;
-        double hauteur = 0;
-        int blocs = 0;
-        bool tient = EstimerHauteurBlocs(doc.Blocks, ref hauteur, largeurUtile, hauteurUtile, ref blocs);
-        PiegeMax04HauteurEstimee = hauteur;
-        PiegeMax04BlocsComptes = blocs;
-        return tient;
+        double hauteurMin = 0;
+        if (!EstimerHauteurMinBlocs(doc.Blocks, ref hauteurMin, largeurUtile)) return false;
+        return double.IsFinite(hauteurMin) && hauteurMin > seuil;
+    }
+
+    // Borne inférieure de hauteur du texte brut posé en un
+    // paragraphe (même modèle que EstimerTexteTient,
+    // facteurs optimistes) ; -1 si non fiable.
+    private static double EstimerTexteHauteurMin(string texte, double police, double largeur)
+    {
+        if (!double.IsFinite(police) || police <= 0) police = 12;
+        double caracteresParLigne = Math.Max(1, largeur / (police * 0.30));
+        if (!double.IsFinite(caracteresParLigne)) return -1;
+        long lignes = 0;
+        int longueurSegment = 0;
+        for (int i = 0; i <= texte.Length; i++)
+        {
+            if (i == texte.Length || texte[i] == '\n')
+            {
+                lignes += Math.Max(1, (long)Math.Ceiling(longueurSegment / caracteresParLigne));
+                longueurSegment = 0;
+            }
+            else longueurSegment++;
+        }
+        // Marges auto du paragraphe unique : 2 × hauteur de
+        // ligne, bornée à 1,0 × police par marge.
+        return lignes * police + 2 * police;
+    }
+
+    // Borne inférieure de hauteur d'une collection de
+    // blocs : fusion des marges comme l'estimation
+    // « tient », facteurs optimistes. Faux = estimation
+    // non fiable (bloc imprévisible, marge négative,
+    // hauteur non finie) — aucune preuve n'est tirée.
+    private static bool EstimerHauteurMinBlocs(BlockCollection blocs, ref double hauteurMin, double largeur)
+    {
+        double margeBasPrecedente = 0;
+        bool premier = true;
+        foreach (Block bloc in blocs)
+        {
+            Thickness marge = bloc.Margin;
+            if ((double.IsFinite(marge.Top) && marge.Top < 0)
+                || (double.IsFinite(marge.Bottom) && marge.Bottom < 0))
+                return false;
+            double margeHaut = MargeBlocEffectiveMin(bloc, haut: true);
+            double margeBas = MargeBlocEffectiveMin(bloc, haut: false);
+            hauteurMin += premier ? margeHaut : Math.Max(margeBasPrecedente, margeHaut);
+            premier = false;
+            margeBasPrecedente = margeBas;
+            switch (bloc)
+            {
+                case Paragraph paragraphe:
+                    if (!EstimerHauteurMinParagraphe(paragraphe, ref hauteurMin, largeur)) return false;
+                    break;
+                case List liste:
+                    foreach (ListItem item in liste.ListItems)
+                    {
+                        hauteurMin += MargeSure(item.Padding.Top) + MargeSure(item.Padding.Bottom);
+                        if (!EstimerHauteurMinBlocs(item.Blocks, ref hauteurMin, largeur)) return false;
+                    }
+                    break;
+                case Section section:
+                    if (!EstimerHauteurMinBlocs(section.Blocks, ref hauteurMin, largeur)) return false;
+                    break;
+                default:
+                    return false;
+            }
+            if (!double.IsFinite(hauteurMin)) return false;
+        }
+        hauteurMin += margeBasPrecedente;
+        return double.IsFinite(hauteurMin);
+    }
+
+    // Marge verticale bornée inférieurement : marge auto
+    // de paragraphe = hauteur de ligne du formatage
+    // (LineHeight explicite exact, sinon LineSpacing ×
+    // police, bornée à 1,0 × police) ; marge auto des
+    // autres blocs = 0 (leur défaut formaté peut valoir
+    // 0) ; marge explicite = sa valeur sûre.
+    private static double MargeBlocEffectiveMin(Block bloc, bool haut)
+    {
+        Thickness marge = bloc.Margin;
+        bool auto = double.IsNaN(marge.Left) && double.IsNaN(marge.Right)
+            && double.IsNaN(marge.Top) && double.IsNaN(marge.Bottom);
+        if (!auto) return MargeSure(haut ? marge.Top : marge.Bottom);
+        if (bloc is Paragraph paragraphe)
+        {
+            if (double.IsFinite(paragraphe.LineHeight) && paragraphe.LineHeight >= 0)
+                return paragraphe.LineHeight;
+            return PoliceSure(paragraphe.FontSize);
+        }
+        return 0;
+    }
+
+    private static bool EstimerHauteurMinParagraphe(Paragraph paragraphe, ref double hauteurMin, double largeur)
+    {
+        double police = PoliceSure(paragraphe.FontSize);
+        long caracteres = 0;
+        int sauts = 0;
+        if (!CompterInlinesEstimation(paragraphe.Inlines, ref caracteres, ref sauts, ref police)) return false;
+        double caracteresParLigne = Math.Max(1, largeur / (police * 0.30));
+        if (!double.IsFinite(caracteresParLigne)) return false;
+        long lignes = Math.Max(1, (long)Math.Ceiling(caracteres / caracteresParLigne)) + sauts;
+        hauteurMin += lignes * police;
+        return double.IsFinite(hauteurMin);
     }
 
     private static bool EstimerTexteTient(string texte, double police, double largeur, double hauteurUtile)

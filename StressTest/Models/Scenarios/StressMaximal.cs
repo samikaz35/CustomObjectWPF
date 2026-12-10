@@ -520,15 +520,32 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         ctx.Journal($"Blocs rendus (aperçu) : {blocs}");
         ctx.Verifier(blocs > 1000 && blocs <= 10000,
             $"Blocs rendus = {blocs}, attendu entre 1000 et 10000 (plafond MaxBlocks)");
-        // MAX-04 (2026-12-05) : la barre Visible transitoire
-        // (un seul formatage au lieu de deux) doit être
-        // restaurée en Auto après le premier layout —
-        // l'état stable reste le contrat Auto.
-        ctx.VerifierEgal(ScrollBarVisibility.Auto, apercu.VerticalScrollBarVisibility,
-            "MAX-04 : barre aperçu restaurée en Auto après le rendu froid");
+        // Amendement sincère A1 (décision Samuel
+        // 2026-12-10, piège TXT-03 du journal 185 : double
+        // formatage Auto mesuré à 46,7 % par bascule) :
+        // l'ancien contrat « barre restaurée en Auto après
+        // le premier layout » est remplacé, pour un gros
+        // document dont le débordement est prouvé, par
+        // « barre Visible stable, formatage à une seule
+        // largeur ». L'intention d'origine est préservée :
+        // un seul formatage (borne froide ci-dessus), état
+        // visuel identique pour un document qui défile (la
+        // barre est montrée dans les deux contrats), et le
+        // document tenant plus bas garde le comportement
+        // Auto d'avant, toujours asserté. Le défilement
+        // réel est asserté avec la barre : Visible stable
+        // sur un document qui tient serait l'échec visé
+        // par l'auto-correction librairie.
+        ctx.VerifierEgal(ScrollBarVisibility.Visible, apercu.VerticalScrollBarVisibility,
+            "MAX-04 A1 : barre aperçu Visible stable après le rendu froid (débordement prouvé)");
+        var defilementApercu = WheelScrollHelper.FindInnerScrollViewer(apercu);
+        ctx.Verifier(defilementApercu != null && defilementApercu.ScrollableHeight > 0,
+            $"MAX-04 A1 : aperçu défilant attendu avec barre Visible stable (ScrollableHeight {defilementApercu?.ScrollableHeight:0})");
 
-        // Visible consommateur posé PENDANT le transitoire
-        // (re-vérification 2026-12-06) : SetValue(Visible)
+        // Visible consommateur posé PENDANT la fenêtre de
+        // pose (re-vérification 2026-12-06 ; contrat A1 :
+        // même respect en mode Visible stable) :
+        // SetValue(Visible)
         // alors que l'effectif vaut déjà Visible ne lève
         // aucun événement de changement — la restauration
         // écrasait le Visible explicite en Auto. La locale
@@ -662,7 +679,8 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         // FlowDocument posé par Document payait le double
         // formatage. La préparation est synchrone à la
         // pose : la barre interne doit être Visible juste
-        // après, avant toute pompe, puis restaurée Auto.
+        // après, avant toute pompe, puis — amendement A1 —
+        // rester Visible stable (débordement prouvé).
         var docGros = new FlowDocument();
         for (int i = 0; i < 3000; i++)
             docGros.Blocks.Add(new Paragraph(new Run($"Paragraphe {i} du document posé par Document, avec une phrase de remplissage pour la mise en lignes.")));
@@ -705,8 +723,18 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         });
         long seuilPoseDoc = 30000;
         ctx.Verifier(poseDoc < seuilPoseDoc, $"MAX-04 Document : pose+layout {poseDoc} ms, attendu < {seuilPoseDoc} (plafond absolu 30000 ms ; un seul formatage)");
-        ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc!.VerticalScrollBarVisibility,
-            "MAX-04 Document : barre non restaurée en Auto après le layout");
+        // Amendement A1 (voir l'aperçu ci-dessus) : le gros
+        // Document runtime (viewport connu, 3 000
+        // paragraphes) déborde de façon prouvée — la barre
+        // reste Visible stable au lieu d'être restaurée en
+        // Auto. La pose préparée dès la pose (assertion
+        // ci-dessus, inchangée) et la borne « un seul
+        // formatage » gardent l'intention d'origine.
+        ctx.VerifierEgal(ScrollBarVisibility.Visible, interneDoc!.VerticalScrollBarVisibility,
+            "MAX-04 Document A1 : barre non Visible stable après le layout (débordement prouvé)");
+        var defilementDoc = WheelScrollHelper.FindInnerScrollViewer(interneDoc!);
+        ctx.Verifier(defilementDoc != null && defilementDoc.ScrollableHeight > 0,
+            $"MAX-04 Document A1 : document défilant attendu avec barre Visible stable (ScrollableHeight {defilementDoc?.ScrollableHeight:0})");
         interneDoc.LayoutUpdated -= compteurLayoutsDoc;
         desabonnerPiegeDoc();
         // Premier affichage (Document posé avant l'ajout à
@@ -737,10 +765,16 @@ public sealed class MaxMarkdownGeant : ScenarioBase
             "MAX-04 premier affichage : barre non préparée à l'application du template");
         await ctx.PomperAsync();
         rtbDoc2.UpdateLayout();
+        // Premier affichage : le viewport n'existe pas
+        // encore à la préparation (boîte non disposée) —
+        // estimation non fiable, le contrat A1 garde le
+        // comportement d'avant (Auto restaurée). Assertion
+        // inchangée : elle prouve le point « non prouvé ->
+        // Auto » du nouveau contrat.
         ctx.VerifierEgal(ScrollBarVisibility.Auto, interneDoc2.VerticalScrollBarVisibility,
             "MAX-04 premier affichage : barre non restaurée en Auto après le layout");
         rtbDoc2.LayoutUpdated -= compteurLayoutsAffichage;
-        ctx.Journal("MAX-04 : chemin Document préparé (runtime + premier affichage), restauration Auto OK");
+        ctx.Journal("MAX-04 A1 : chemin Document préparé (runtime Visible stable, premier affichage Auto restaurée)");
         // Document tenant sans défilement (résiduels
         // 2026-12-06) : viewport géant déjà disposé,
         // document au-dessus des seuils (300 blocs,
