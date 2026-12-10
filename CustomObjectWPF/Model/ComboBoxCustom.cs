@@ -5799,28 +5799,13 @@ public class ComboBoxCustom : Control
         return index;
     }
 
-    // Premières occurrences de tout le cache (famille
-    // 50 000) : FindItemByProperty appelait
-    // IndexEgaliteUIA (balayage O(n)) pour chaque index
-    // visible — recherche quadratique sur une grosse
-    // liste. Carte calculée une fois par version du
-    // cache UIA (UiaHelper.PremieresOccurrences, même
-    // sémantique EgalSur), lectures O(1).
-    private int[]? _premieresOccurrencesCache;
-    private int _versionPremieresOccurrences = -1;
-
-    internal int[] PremieresOccurrencesUIA()
-    {
-        if (_premieresOccurrencesCache == null
-            || _versionPremieresOccurrences != _versionCacheUIA
-            || _premieresOccurrencesCache.Length != _itemsCache.Count)
-        {
-            _premieresOccurrencesCache = UiaHelper.PremieresOccurrences(
-                _itemsCache.Count, i => _itemsCache[i]);
-            _versionPremieresOccurrences = _versionCacheUIA;
-        }
-        return _premieresOccurrencesCache;
-    }
+    // (Optimisation 151 : la carte des premières
+    // occurrences de tout le cache est retirée —
+    // FindItemByProperty contrôle la première
+    // occurrence au match par IndexEgaliteUIA, comme
+    // la base paie IndexOf sur match seulement ; le
+    // pré-calcul payait un balayage d'égalité par
+    // représentant sur chaque recherche sans résultat.)
 
     // Occurrence de référence par index (UIA-13,
     // préparation 2026-12-09) : rang (0-based) de la
@@ -8645,8 +8630,10 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 return null;
             int indexApres = apres.IndexUIA;
             if (indexApres < 0) return null;
-            int[] premieres = Controle.PremieresOccurrencesUIA();
-            int seuil = indexApres < premieres.Length ? premieres[indexApres] : Controle.IndexEgaliteUIA(indexApres);
+            // Première occurrence de l'item de départ,
+            // calculée à la demande (optimisation 151 :
+            // même différé-au-match que ChercherItem).
+            int seuil = Controle.IndexEgaliteUIA(indexApres);
             depart = -1;
             for (int v = 0; v < visibles.Count; v++)
             {
@@ -8655,13 +8642,21 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             if (depart < 0) return null;
         }
 
-        int[] premieresOccurrences = Controle.PremieresOccurrencesUIA();
+        // Doublons égaux : première occurrence exigée au
+        // match seulement (optimisation 151, parité base :
+        // IndexOf payé sur match, jamais sur recherche
+        // sans résultat ; peer créé par candidat avant le
+        // contrôle, comme la base).
         for (int v = depart; v < visibles.Count; v++)
         {
             int index = visibles[v];
-            if (index < premieresOccurrences.Length && premieresOccurrences[index] != index) continue;
             ComboBoxItemCustomAutomationPeer peer = PeerItemUIA(index);
-            if (propertyId == 0) return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
+            if (propertyId == 0)
+            {
+                if (Controle.IndexEgaliteUIA(index) == index)
+                    return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
+                continue;
+            }
             object? valeurActuelle;
             try
             {
@@ -8683,19 +8678,23 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             {
                 if (value is not string cherche) continue;
                 string actuel = valeurActuelle as string ?? string.Empty;
-                if (string.Equals(actuel, cherche, StringComparison.Ordinal))
+                if (string.Equals(actuel, cherche, StringComparison.Ordinal)
+                    && Controle.IndexEgaliteUIA(index) == index)
                     return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
                 continue;
             }
             if (value == null || valeurActuelle == null)
             {
-                if (value == null && valeurActuelle == null) return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
+                if (value == null && valeurActuelle == null
+                    && Controle.IndexEgaliteUIA(index) == index)
+                    return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
                 continue;
             }
             bool egal;
             try { egal = value.Equals(valeurActuelle); }
             catch { egal = false; }
-            if (egal) return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
+            if (egal && Controle.IndexEgaliteUIA(index) == index)
+                return UiaHelper.FournisseurConnecte(peer, this, ProviderFromPeer, () => GetChildren());
         }
         return null;
     }

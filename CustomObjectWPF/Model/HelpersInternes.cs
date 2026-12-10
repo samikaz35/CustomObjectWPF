@@ -3252,95 +3252,11 @@ internal static class UiaHelper
         return -1;
     }
 
-    /// <summary>
-    /// Premières occurrences par égalité gardée (famille
-    /// 50 000, 2026-12-09) : premieres[i] = premier index j
-    /// avec EgalSur(items[j], items[i]) (item null : i,
-    /// comme IndexEgaliteUIA) — la sémantique
-    /// d'IndexEgaliteItem/IndexEgaliteUIA, calculée en
-    /// O(n) amorti au lieu d'un balayage O(n) par index
-    /// (FindItemByProperty était quadratique : 50 000
-    /// indices × balayage complet). Représentants =
-    /// premières occurrences en ordre ; voies rapides
-    /// exactes : chaînes (dictionnaire ordinal, Equals
-    /// de chaînes) et références (dictionnaire
-    /// d'identité) ; les représentants non-chaîne
-    /// antérieurs restent balayés par EgalSur (un Equals
-    /// hôte peut égaler une chaîne). Exact sous Equals
-    /// transitif — même hypothèse que l'IndexOf natif.
-    /// Aucun hachage d'objet consommateur (les
-    /// dictionnaires portent sur les chaînes et sur
-    /// l'identité de référence seulement).
-    /// </summary>
-    internal static int[] PremieresOccurrences(int compte, Func<int, object?> lire)
-    {
-        var premieres = new int[compte];
-        var representants = new List<int>();
-        var representantsNonChaine = new List<int>();
-        var parReference = new Dictionary<object, int>(ReferenceEqualityComparer.Instance);
-        var parChaine = new Dictionary<string, int>(StringComparer.Ordinal);
-        for (int i = 0; i < compte; i++)
-        {
-            object? item;
-            try { item = lire(i); }
-            catch { premieres[i] = i; representants.Add(i); representantsNonChaine.Add(i); continue; }
-            // Null : première occurrence = soi-même, jamais
-            // représentant (sémantique exacte
-            // d'IndexEgaliteUIA : item null -> index propre ;
-            // un null ne doit pas faire sauter les nulls
-            // suivants, p. ex. recherche IsSelected).
-            if (item == null) { premieres[i] = i; continue; }
-            int trouve = -1;
-            if (item is string chaine)
-            {
-                int repChaine = parChaine.TryGetValue(chaine, out int rc) ? rc : -1;
-                foreach (int r in representantsNonChaine)
-                {
-                    if (repChaine >= 0 && r > repChaine) break;
-                    object? candidat;
-                    try { candidat = lire(r); } catch { continue; }
-                    if (BornesSecurite.EgalSur(candidat, item)) { trouve = r; break; }
-                }
-                if (trouve < 0) trouve = repChaine;
-                if (trouve < 0)
-                {
-                    trouve = i;
-                    parChaine[chaine] = i;
-                    representants.Add(i);
-                }
-            }
-            else if (item != null && parReference.TryGetValue(item, out int repRef))
-            {
-                foreach (int r in representants)
-                {
-                    if (r >= repRef) break;
-                    object? candidat;
-                    try { candidat = lire(r); } catch { continue; }
-                    if (BornesSecurite.EgalSur(candidat, item)) { trouve = r; break; }
-                }
-                if (trouve < 0) trouve = repRef;
-            }
-            else
-            {
-                foreach (int r in representants)
-                {
-                    object? candidat;
-                    try { candidat = lire(r); } catch { continue; }
-                    if (BornesSecurite.EgalSur(candidat, item)) { trouve = r; break; }
-                }
-                if (trouve < 0)
-                {
-                    trouve = i;
-                    representants.Add(i);
-                    representantsNonChaine.Add(i);
-                    if (item != null) parReference[item] = i;
-                }
-            }
-            premieres[i] = trouve;
-        }
-        return premieres;
-    }
-
+    // (Optimisation 151 : PremieresOccurrences retiré —
+    // plus aucun appelant après le différé-au-match de
+    // ChercherItem et du FindItem ComboBox ; le contrôle
+    // de première occurrence vit dans IndexEgaliteItem /
+    // IndexEgaliteUIA, payé au match comme la base.)
     /// <summary>
     /// Position (1-based) de l'item pour PositionInSet,
     /// repli gardé du IndexOf de base. -1 si introuvable
@@ -5025,6 +4941,21 @@ internal static class UiaHelper
     {
         try
         {
+            // Déjà neutralisé : la sonde ne peut rien changer
+            // (optimisation 151) — aucun chemin ne
+            // dé-neutralise un wrapper, et les deux branches
+            // ci-dessous sont des no-op quand le champ vaut
+            // déjà le peer inerte (la branche hostile y
+            // retourne, NeutraliserWrapperForce aussi).
+            // Résultat identique, une sonde Equals levée en
+            // moins par retour de FindOrCreate sur peer déjà
+            // neutralisé. La re-sonde de premier
+            // établissement est inchangée (hostile à état).
+            System.Reflection.FieldInfo? champPrealable =
+                ChampPrive(typeof(ItemAutomationPeer), "_itemsControlAutomationPeer");
+            if (champPrealable != null
+                && ReferenceEquals(champPrealable.GetValue(peer), PeerInerte()))
+                return;
             if (!ItemEqualsHostile(peer.Item))
             {
                 // Peer sain d'un contrôle contenant un item
@@ -5217,37 +5148,51 @@ internal static class UiaHelper
             if (startIndex == 0 || startIndex == compte) return null;
         }
 
-        // Premières occurrences calculées une fois (famille
-        // 50 000) : le balayage IndexEgaliteItem par index
-        // rendait la recherche quadratique sur une grosse
-        // liste. Même sémantique (première occurrence par
-        // égalité gardée), O(n) amorti.
-        int[] premieres = PremieresOccurrences(compte, i =>
-        {
-            try { return controle.Items[i]; } catch { return null; }
-        });
-
+        // Doublons égaux : seule la première occurrence est
+        // rendue, comme la base — contrôle différé au match
+        // (optimisation 151, mécanisme prouvé au journal
+        // 150) : la base ne paie items.IndexOf(items[i])
+        // que sur un candidat qui matche déjà
+        // (ItemsControlAutomationPeer.FindItemByProperty,
+        // sources WPF : court-circuit
+        // value.Equals(currentValue) && IndexOf == i), donc
+        // zéro comparaison d'items sur une recherche sans
+        // résultat. Le pré-calcul des premières occurrences
+        // payait au contraire un balayage d'égalité gardée
+        // par représentant pour chaque item (1 275 EgalSur
+        // levées par lot du filet cache UIA-11, recherches
+        // sans résultat) : gaspillage supprimé, résultat
+        // observable identique (même premier index avec
+        // match et première occurrence, peer créé par
+        // candidat avant le contrôle comme la base — le
+        // filet cache reste alimenté). Le contrôle par
+        // candidat que le pré-calcul remplaçait (famille
+        // 50 000) disparaît avec lui : sur match, un
+        // IndexEgaliteItem O(n), exactement le profil de
+        // la base ; sans match, rien. Direction d'Equals :
+        // candidat.Equals(item), comme IndexOf (un Equals
+        // asymétrique sélectif garde sa sémantique).
         for (int i = startIndex; i < compte; i++)
         {
             object? item;
             try { item = controle.Items[i]; }
             catch { continue; }
             if (item == null) continue;
-            // Doublons égaux : seule la première occurrence est
-            // rendue, comme la base (items.IndexOf(items[i])
-            // == i) — ici par égalité gardée (re-vérification
-            // 2026-12-06 : l'index par référence rendait
-            // l'index propre d'un doublon de référence
-            // distincte, jamais sauté, et le même provider
-            // revenait en boucle).
-            if (premieres[i] != i) continue;
 
             ItemAutomationPeer? peer;
             try { peer = trouverPeer(item); }
             catch { continue; }
             if (peer == null) continue;
 
-            if (propertyId == 0) return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
+            // Propriété 0 : premier non-doublon à partir de
+            // startIndex, contrôle par candidat comme la
+            // base (boucle propertyId == 0 des sources).
+            if (propertyId == 0)
+            {
+                if (IndexEgaliteItem(controle, item) == i)
+                    return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
+                continue;
+            }
 
             object? valeurActuelle;
             try
@@ -5294,21 +5239,29 @@ internal static class UiaHelper
                 // une valeur que le client n'a pas demandée.
                 if (value is not string cherche) continue;
                 string actuel = valeurActuelle as string ?? string.Empty;
-                if (string.Equals(actuel, cherche, StringComparison.Ordinal))
+                // Match : première occurrence exigée, sinon
+                // doublon sauté et balayage continué (la
+                // pagination ne rend jamais deux fois le
+                // même provider).
+                if (string.Equals(actuel, cherche, StringComparison.Ordinal)
+                    && IndexEgaliteItem(controle, item) == i)
                     return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
                 continue;
             }
 
             if (value == null || valeurActuelle == null)
             {
-                if (value == null && valeurActuelle == null) return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
+                if (value == null && valeurActuelle == null
+                    && IndexEgaliteItem(controle, item) == i)
+                    return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
                 continue;
             }
 
             bool egal;
             try { egal = value.Equals(valeurActuelle); }
             catch { egal = false; }
-            if (egal) return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
+            if (egal && IndexEgaliteItem(controle, item) == i)
+                return FournisseurConnecte(peer, peerControle, fournisseur, reinitialiserEnfants);
         }
         return null;
     }
