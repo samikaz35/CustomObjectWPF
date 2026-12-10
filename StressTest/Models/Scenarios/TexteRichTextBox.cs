@@ -2292,15 +2292,101 @@ public sealed class TxtUndoRedo : ScenarioBase
         rtb.Text = string.Empty;
         await ctx.PomperAsync();
         interne.Focus();
-        long dureeFrappe = ctx.Chronometrer("500 frappes", () =>
+        // Piège TXT-07 (journal 149 : Lent 10 080 > 8 000 ;
+        // 500 frappes sync 9 344 ms contre bande saine
+        // 2 599-4 470, épisodes 147 : 39 269, 148 : 2 826) :
+        // sous-chronos journal-seuls par bloc de 100 frappes
+        // (sync, CPU processus, layouts, rendus, GC0, GC2),
+        // lectures aux frontières de bloc seulement, chaînes
+        // accumulées et journalisées après la boucle : le
+        // rythme jugé est inchangé (aucune pompe, aucun
+        // journal dans la boucle). Seuils pré-enregistrés,
+        // écrits avant le journal qui les jugera :
+        // (a) frappes <= 5 500 = épisode 149 fermé, règle A
+        // (juge le segment frappes, pas le Lent total) ;
+        // (b) frappes >= 8 000 + ratio CPU/mur pondéré < 0,50
+        // avec >= 3 blocs < 0,50 = stall hôte (le CPU ne suit
+        // pas le mur : attente, pas du travail) ;
+        // (c) frappes >= 8 000 + ratio >= 0,85 + témoin natif
+        // <= 1 000 ms = coût d'insertion librairie (item
+        // optimisation) ; ratio >= 0,85 + témoin >= 4 000 ms
+        // (ratio témoin >= 0,50) = coût TextEditor natif
+        // partagé, écart librairie-natif journalisé ;
+        // zone indécise : frappes 5 501-7 999, ratio
+        // 0,50-0,84, témoin 1 001-3 999, ou fenêtre témoin
+        // starvée (ratio témoin < 0,50) — ne conclut pas.
+        // Témoin « rapide » <= 1 000 ms = insertion native
+        // pure ~140 ms (round 3) x 7 de marge ; « lent »
+        // >= 4 000 ms = ordre de la bande librairie saine
+        // haute. GC2 >= 2 sur la rafale ou layouts sync > 0
+        // = piste nommée (pause GC / layout synchrone forcé)
+        // avant de conclure (c). Assertions, plafond et
+        // chronos de section inchangés.
+        long dureeFrappe = 0;
+        var lignesPiege07 = new List<string>();
+        long layoutsRtb07 = 0, layoutsInterne07 = 0, rendus07 = 0;
+        EventHandler compteurLayoutRtb07 = (_, _) => layoutsRtb07++;
+        EventHandler compteurLayoutInterne07 = (_, _) => layoutsInterne07++;
+        EventHandler compteurRendu07 = (_, _) => rendus07++;
+        long Cpu07() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+        var swBlocs07 = new System.Diagnostics.Stopwatch();
+        long cpuTotal07 = 0, syncTotal07 = 0;
+        int blocsStall07 = 0, gc0Total07 = 0, gc2Total07 = 0;
+        long layoutsSync07 = 0, rendusSync07 = 0, layoutsPompe07 = 0, rendusPompe07 = 0;
+        rtb.LayoutUpdated += compteurLayoutRtb07;
+        interne!.LayoutUpdated += compteurLayoutInterne07;
+        System.Windows.Media.CompositionTarget.Rendering += compteurRendu07;
+        try
         {
-            for (int i = 0; i < 500; i++)
+            dureeFrappe = ctx.Chronometrer("500 frappes", () =>
             {
-                Taper("x");
-                if (i % 100 == 0) ctx.Annulation.ThrowIfCancellationRequested();
-            }
-        });
-        await ctx.PomperAsync();
+                swBlocs07.Restart();
+                long tPrec07 = 0, cpuPrec07 = Cpu07();
+                int gc0Prec07 = GC.CollectionCount(0), gc2Prec07 = GC.CollectionCount(2);
+                long layRtbPrec07 = 0, layIntPrec07 = 0, renPrec07 = 0;
+                for (int i = 0; i < 500; i++)
+                {
+                    Taper("x");
+                    if (i % 100 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                    if (i % 100 == 99)
+                    {
+                        long t07 = swBlocs07.ElapsedMilliseconds;
+                        long cpu07 = Cpu07();
+                        int gc0_07 = GC.CollectionCount(0), gc2_07 = GC.CollectionCount(2);
+                        long syncBloc07 = t07 - tPrec07;
+                        long cpuBloc07 = cpu07 - cpuPrec07;
+                        double ratio07 = (double)cpuBloc07 / Math.Max(1, syncBloc07);
+                        if (ratio07 < 0.5) blocsStall07++;
+                        cpuTotal07 += cpuBloc07;
+                        syncTotal07 += syncBloc07;
+                        gc0Total07 += gc0_07 - gc0Prec07;
+                        gc2Total07 += gc2_07 - gc2Prec07;
+                        lignesPiege07.Add($"PIEGE-TXT07 bloc {i / 100 + 1} : sync={syncBloc07} ms, CPU={cpuBloc07} ms (ratio {ratio07.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}), layouts=+{layoutsRtb07 - layRtbPrec07 + layoutsInterne07 - layIntPrec07} (rtb +{layoutsRtb07 - layRtbPrec07}/interne +{layoutsInterne07 - layIntPrec07}), rendus=+{rendus07 - renPrec07}, GC0 +{gc0_07 - gc0Prec07}, GC2 +{gc2_07 - gc2Prec07}, longueur={i + 1}");
+                        tPrec07 = t07;
+                        cpuPrec07 = cpu07;
+                        gc0Prec07 = gc0_07;
+                        gc2Prec07 = gc2_07;
+                        layRtbPrec07 = layoutsRtb07;
+                        layIntPrec07 = layoutsInterne07;
+                        renPrec07 = rendus07;
+                    }
+                }
+            });
+            layoutsSync07 = layoutsRtb07 + layoutsInterne07;
+            rendusSync07 = rendus07;
+            await ctx.PomperAsync();
+            layoutsPompe07 = layoutsRtb07 + layoutsInterne07 - layoutsSync07;
+            rendusPompe07 = rendus07 - rendusSync07;
+        }
+        finally
+        {
+            rtb.LayoutUpdated -= compteurLayoutRtb07;
+            interne!.LayoutUpdated -= compteurLayoutInterne07;
+            System.Windows.Media.CompositionTarget.Rendering -= compteurRendu07;
+        }
+        foreach (string ligne07 in lignesPiege07) ctx.Journal(ligne07);
+        ctx.Journal("PIEGE-TXT07 seuils pré-enregistrés : frappes <=5 500 = épisode 149 fermé (règle A) ; frappes >=8 000 + ratio pondéré <0,50 (>=3 blocs <0,50) = stall hôte ; frappes >=8 000 + ratio >=0,85 + témoin natif <=1 000 = coût d'insertion librairie ; ratio >=0,85 + témoin >=4 000 (ratio témoin >=0,50) = coût TextEditor natif partagé ; sinon zone indécise (frappes 5 501-7 999, ratio 0,50-0,84, témoin 1 001-3 999, fenêtre témoin starvée) ; GC2 >=2 ou layouts sync >0 = piste nommée avant de conclure coût librairie");
+        ctx.Journal($"PIEGE-TXT07 synthèse frappes : sync blocs={syncTotal07} ms (dureeFrappe={dureeFrappe} ms), CPU={cpuTotal07} ms (ratio pondéré {((double)cpuTotal07 / Math.Max(1, syncTotal07)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}), blocs ratio<0,5={blocsStall07}/5, layouts sync={layoutsSync07} (pompe +{layoutsPompe07}), rendus sync={rendusSync07} (pompe +{rendusPompe07}), GC0 +{gc0Total07}, GC2 +{gc2Total07}");
         Exiger(rtb.Text.Length == 500, $"500 frappes : longueur relue {rtb.Text.Length}, attendu 500");
         long dureeUndo = ctx.Chronometrer("500 Undo", () =>
         {
@@ -2316,6 +2402,97 @@ public sealed class TxtUndoRedo : ScenarioBase
         ctx.Journal($"Rafale : frappe {dureeFrappe} ms, undo {dureeUndo} ms, redo {dureeRedo} ms");
         Exiger(rtb.Text.Length == 500, $"500 Redo : longueur relue {rtb.Text.Length}, attendu 500");
         Exiger(dureeUndo + dureeRedo < 10000, $"500 Undo+Redo : {dureeUndo + dureeRedo} ms, attendu < 10000 ms");
+        // Piège TXT-07 témoin natif (journal-seul, temps
+        // exclu) : RichTextBox WPF nu 600x300, même helper
+        // d'insertion, même absence de pompe, mêmes blocs
+        // de 100 — décide le coût du chemin d'insertion
+        // TextEditor nu contre le même chemin + couche
+        // librairie (handlers TextChanged, cache, compteurs).
+        // Aucune assertion : le témoin ne peut pas faire
+        // échouer le scénario. Budget mural borné (15 000 ms,
+        // réduit à 8 000 si dureeFrappe >= 20 000 pour ne pas
+        // menacer le Timeout 60 s dans un épisode type 147).
+        var chronoTemoin07 = System.Diagnostics.Stopwatch.StartNew();
+        long budgetTemoin07 = dureeFrappe >= 20000 ? 8000 : 15000;
+        RichTextBox? natif07 = null;
+        long layoutsNatif07 = 0, rendusNatif07 = 0;
+        EventHandler compteurLayoutNatif07 = (_, _) => layoutsNatif07++;
+        EventHandler compteurRenduNatif07 = (_, _) => rendusNatif07++;
+        long cpuTemoin07 = 0, syncTemoin07 = 0;
+        int frappesTemoin07 = 0, blocsStallTemoin07 = 0;
+        bool interrompuTemoin07 = false;
+        var lignesTemoin07 = new List<string>();
+        try
+        {
+            natif07 = new RichTextBox { Width = 600, Height = 300 };
+            natif07.LayoutUpdated += compteurLayoutNatif07;
+            System.Windows.Media.CompositionTarget.Rendering += compteurRenduNatif07;
+            ctx.Zone.Children.Add(natif07);
+            await ctx.PomperAsync();
+            natif07.Focus();
+            var swBlocsTemoin07 = System.Diagnostics.Stopwatch.StartNew();
+            long tPrecT07 = 0, cpuPrecT07 = Cpu07();
+            int gc0PrecT07 = GC.CollectionCount(0), gc2PrecT07 = GC.CollectionCount(2);
+            long layPrecT07 = layoutsNatif07, renPrecT07 = rendusNatif07;
+            void NoterBlocTemoin07(int i, bool partiel)
+            {
+                long tT07 = swBlocsTemoin07.ElapsedMilliseconds;
+                long cpuT07 = Cpu07();
+                int gc0T07 = GC.CollectionCount(0), gc2T07 = GC.CollectionCount(2);
+                long syncBlocT07 = tT07 - tPrecT07;
+                long cpuBlocT07 = cpuT07 - cpuPrecT07;
+                double ratioT07 = (double)cpuBlocT07 / Math.Max(1, syncBlocT07);
+                if (ratioT07 < 0.5) blocsStallTemoin07++;
+                cpuTemoin07 += cpuBlocT07;
+                syncTemoin07 += syncBlocT07;
+                lignesTemoin07.Add($"PIEGE-TXT07 témoin natif bloc {i / 100 + 1}{(partiel ? " (partiel)" : "")} : sync={syncBlocT07} ms, CPU={cpuBlocT07} ms (ratio {ratioT07.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}), layouts=+{layoutsNatif07 - layPrecT07}, rendus=+{rendusNatif07 - renPrecT07}, GC0 +{gc0T07 - gc0PrecT07}, GC2 +{gc2T07 - gc2PrecT07}, longueur={i + 1}");
+                tPrecT07 = tT07;
+                cpuPrecT07 = cpuT07;
+                gc0PrecT07 = gc0T07;
+                gc2PrecT07 = gc2T07;
+                layPrecT07 = layoutsNatif07;
+                renPrecT07 = rendusNatif07;
+            }
+            for (int i = 0; i < 500; i++)
+            {
+                TxtAide.InsererFin(natif07, "x");
+                frappesTemoin07 = i + 1;
+                if (i % 100 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                if (i % 100 == 99) NoterBlocTemoin07(i, false);
+                if (i < 499 && chronoTemoin07.ElapsedMilliseconds > budgetTemoin07)
+                {
+                    if (i % 100 != 99) NoterBlocTemoin07(i, true);
+                    interrompuTemoin07 = true;
+                    break;
+                }
+            }
+            await ctx.PomperAsync();
+            foreach (string ligneT07 in lignesTemoin07) ctx.Journal(ligneT07);
+            double ratioTemoin07 = (double)cpuTemoin07 / Math.Max(1, syncTemoin07);
+            double ratioFrappes07 = (double)cpuTotal07 / Math.Max(1, syncTotal07);
+            bool fermeA07 = dureeFrappe <= 5500;
+            bool stallHote07 = dureeFrappe >= 8000 && ratioFrappes07 < 0.5 && blocsStall07 >= 3;
+            bool coutLibrairie07 = dureeFrappe >= 8000 && ratioFrappes07 >= 0.85 && !interrompuTemoin07 && syncTemoin07 <= 1000;
+            bool coutNatifPartage07 = dureeFrappe >= 8000 && ratioFrappes07 >= 0.85 && syncTemoin07 >= 4000 && ratioTemoin07 >= 0.5;
+            bool indecise07 = !fermeA07 && !stallHote07 && !coutLibrairie07 && !coutNatifPartage07;
+            ctx.Journal($"PIEGE-TXT07 synthèse témoin natif : frappes={frappesTemoin07}/500, sync total={syncTemoin07} ms, CPU={cpuTemoin07} ms (ratio {ratioTemoin07.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}), blocs ratio<0,5={blocsStallTemoin07}, layouts total={layoutsNatif07}, rendus total={rendusNatif07}, interrompu budget {budgetTemoin07} ms={interrompuTemoin07}, écart frappes librairie-natif={dureeFrappe - syncTemoin07} ms");
+            ctx.Journal($"PIEGE-TXT07 verdict seuils : épisode149FerméA={fermeA07} ; stallHôte={stallHote07} ; coûtInsertionLibrairie={coutLibrairie07} ; coûtNatifPartagé={coutNatifPartage07} ; zoneIndécise={indecise07}");
+        }
+        catch (Exception exTemoin07) when (!ctx.Annulation.IsCancellationRequested)
+        {
+            ctx.Journal($"PIEGE-TXT07 témoin natif échec du piège (verdict inchangé) : {exTemoin07.GetType().Name} {exTemoin07.Message}");
+        }
+        finally
+        {
+            if (natif07 != null)
+            {
+                natif07.LayoutUpdated -= compteurLayoutNatif07;
+                ctx.Zone.Children.Remove(natif07);
+            }
+            System.Windows.Media.CompositionTarget.Rendering -= compteurRenduNatif07;
+            chronoTemoin07.Stop();
+            ctx.ExclureTempsJournalSeul(chronoTemoin07.ElapsedMilliseconds, "piège TXT-07 témoin natif 500 insertions");
+        }
 
         // R (re-vérification adverse 2026-12-07) : pose
         // Text pendant une sélection active, Undo puis
@@ -2555,41 +2732,80 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         void CompterLayout(object? s, EventArgs e) => layoutsPiege++;
         interne.LayoutUpdated += CompterLayout;
         rtb.LayoutUpdated += CompterLayout;
+        // Piège TXT-08 push 150 (journal 149 : insertions
+        // blocs 3-8 = 5 610-9 098 ms contre 196/342 aux
+        // blocs 1-2, pompes plates, jugée 44 165) : CPU
+        // processus et rendus par bloc de 500, snapshots
+        // aux frontières seulement (patron TXT-16 v2,
+        // V58.cs :790-802). Ratio CPU = CPU processus /
+        // (insertions + pompes) mural du bloc : <= 0,50 =
+        // fenêtre processus / attente dominante, >= 0,80 =
+        // travail CPU réel (TotalProcessorTime tous
+        // threads : un ratio > 1 est possible par
+        // parallélisme rendu/GC). Rendus = frames
+        // CompositionTarget pendant le bloc. Aucun journal
+        // dans la boucle (blocsPiege journalisé après),
+        // rythme de pompe et assertions inchangés.
+        long rendusPiege = 0;
+        EventHandler compteurRenduPiege = (_, _) => rendusPiege++;
+        System.Windows.Media.CompositionTarget.Rendering += compteurRenduPiege;
+        long CpuPiege() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
         int OffsetCurseur() => new TextRange(
             interne.Document.ContentStart, interne.Selection.Start).Text.Length;
         ctx.Journal($"PIEGE-TXT08 départ : curseur={OffsetCurseur()}, sélectionVide={interne.Selection.IsEmpty}, CanUndo={interne.CanUndo}, longueur={rtb.Text.Length}");
         var blocsPiege = new System.Text.StringBuilder();
-        long dureeFrappe = await ctx.ChronometrerAsync("4000 frappes réelles", async () =>
+        // Capture numérique des mêmes blocs (push 150) :
+        // statistiques blocs 3-8 pour la lecture des seuils
+        // des témoins à longueur, sans relire les chaînes
+        // (patron blocsPosesNum, push 140).
+        var blocsFrappeNum = new List<(long InsertionsMs, long PompesMs, long CpuMs)>();
+        long dureeFrappe;
+        try
         {
-            long msInsertionsBloc = 0, msPompesBloc = 0, layoutsBlocDebut = 0;
-            int gc0BlocDebut = GC.CollectionCount(0);
-            var chronoBloc = System.Diagnostics.Stopwatch.StartNew();
-            for (int i = 0; i < 4000; i++)
+            dureeFrappe = await ctx.ChronometrerAsync("4000 frappes réelles", async () =>
             {
-                long t0 = chronoBloc.ElapsedMilliseconds;
-                TxtAide.InsererFin(interne, "mot ");
-                msInsertionsBloc += chronoBloc.ElapsedMilliseconds - t0;
-                if (i % 100 == 0)
+                long msInsertionsBloc = 0, msPompesBloc = 0, layoutsBlocDebut = 0;
+                int gc0BlocDebut = GC.CollectionCount(0);
+                long cpuBlocDebut = CpuPiege(), rendusBlocDebut = rendusPiege;
+                var chronoBloc = System.Diagnostics.Stopwatch.StartNew();
+                for (int i = 0; i < 4000; i++)
                 {
-                    long tp = chronoBloc.ElapsedMilliseconds;
-                    await ctx.PomperAsync();
-                    msPompesBloc += chronoBloc.ElapsedMilliseconds - tp;
-                    ctx.Annulation.ThrowIfCancellationRequested();
+                    long t0 = chronoBloc.ElapsedMilliseconds;
+                    TxtAide.InsererFin(interne, "mot ");
+                    msInsertionsBloc += chronoBloc.ElapsedMilliseconds - t0;
+                    if (i % 100 == 0)
+                    {
+                        long tp = chronoBloc.ElapsedMilliseconds;
+                        await ctx.PomperAsync();
+                        msPompesBloc += chronoBloc.ElapsedMilliseconds - tp;
+                        ctx.Annulation.ThrowIfCancellationRequested();
+                    }
+                    if ((i + 1) % 500 == 0)
+                    {
+                        long cpuBloc = CpuPiege() - cpuBlocDebut;
+                        long rendusBloc = rendusPiege - rendusBlocDebut;
+                        long muralBloc = msInsertionsBloc + msPompesBloc;
+                        double ratioCpuBloc = muralBloc > 0 ? (double)cpuBloc / muralBloc : 0;
+                        blocsPiege.Append($"bloc {(i + 1) / 500} : insertions {msInsertionsBloc} ms, pompes {msPompesBloc} ms, CPU {cpuBloc} ms (ratio {ratioCpuBloc.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)}), rendus {rendusBloc}, curseur {OffsetCurseur()}, layouts {layoutsPiege - layoutsBlocDebut}, GC0 +{GC.CollectionCount(0) - gc0BlocDebut}, longueur {rtb.Text.Length} ; ");
+                        blocsFrappeNum.Add((msInsertionsBloc, msPompesBloc, cpuBloc));
+                        msInsertionsBloc = 0; msPompesBloc = 0;
+                        layoutsBlocDebut = layoutsPiege;
+                        gc0BlocDebut = GC.CollectionCount(0);
+                        cpuBlocDebut = CpuPiege();
+                        rendusBlocDebut = rendusPiege;
+                    }
+                    if ((i + 1) % 1000 == 0)
+                        courbeFrappe.Append($"{i + 1} frappes : {chronoFrappe.ElapsedMilliseconds} ms ; ");
                 }
-                if ((i + 1) % 500 == 0)
-                {
-                    blocsPiege.Append($"bloc {(i + 1) / 500} : insertions {msInsertionsBloc} ms, pompes {msPompesBloc} ms, curseur {OffsetCurseur()}, layouts {layoutsPiege - layoutsBlocDebut}, GC0 +{GC.CollectionCount(0) - gc0BlocDebut}, longueur {rtb.Text.Length} ; ");
-                    msInsertionsBloc = 0; msPompesBloc = 0;
-                    layoutsBlocDebut = layoutsPiege;
-                    gc0BlocDebut = GC.CollectionCount(0);
-                }
-                if ((i + 1) % 1000 == 0)
-                    courbeFrappe.Append($"{i + 1} frappes : {chronoFrappe.ElapsedMilliseconds} ms ; ");
-            }
-            await ctx.PomperAsync();
-        });
-        interne.LayoutUpdated -= CompterLayout;
-        rtb.LayoutUpdated -= CompterLayout;
+                await ctx.PomperAsync();
+            });
+        }
+        finally
+        {
+            interne.LayoutUpdated -= CompterLayout;
+            rtb.LayoutUpdated -= CompterLayout;
+            System.Windows.Media.CompositionTarget.Rendering -= compteurRenduPiege;
+        }
         ctx.Journal($"PIEGE-TXT08 {blocsPiege}");
         ctx.Journal($"Courbe frappe (cumulé) : {courbeFrappe}");
         ctx.Journal($"Frappe réelle : {dureeFrappe} ms, TextChanged {changements}, longueur {rtb.Text.Length}, mots {rtb.WordCount}");
@@ -2925,6 +3141,274 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         }
 
 
+        // =====================================================
+        // Témoins frappe à longueur TXT-08 (push 150,
+        // journal 149 : blocs 3-8 de la frappe principale
+        // à 11 220-18 200 µs/insertion contre 392-684 aux
+        // blocs 1-2, phases DISC plates après) : journal-
+        // seul, assertions et verdict TXT-08 inchangés,
+        // temps exclu (ExclureTempsJournalSeul). Deux
+        // contrôles frais 600x300 pré-remplis à 16 000
+        // caractères (« mot » x4000, le sb des poses),
+        // 500 x InsererFin au rythme de la phase
+        // principale (pompes i%100==0), blocs de 100
+        // journalisés (insertions/pompes/CPU/rendus/
+        // layouts). Question : fenêtre processus pendant
+        // la frappe principale (ratio CPU bas sur les
+        // blocs lents, témoins rapides) ou coût croissant
+        // à longueur (témoin librairie lent CPU plein,
+        // natif rapide) ? Pré-remplissage librairie par
+        // Text= (remplacement complet : un Paragraph, un
+        // Run) et natif par TextRange.Text, contre runs
+        // fusionnés par Selection.Text côté principal :
+        // pasContexte et premierRun journalisés des trois
+        // côtés pour prouver l'équivalence de structure ou
+        // nommer une fragmentation. Écarts nommés : pile
+        // Undo du principal au plafond 1 000 avec trim par
+        // insertion (blocs 3-8) contre croissance 0→500
+        // sans trim chez les témoins (UndoLimit natif posé
+        // à 1 000, parité de la boîte interne librairie ;
+        // défaut natif 100 écarté) ; viewport texte natif
+        // plus haut (pas de barre de statut) ; longueur
+        // témoin 16 000→18 000 au-delà du max principal
+        // 16 000 (conservateur). Budget mural par témoin
+        // (interruption propre, blocs complets
+        // journalisés), filet par témoin : un échec
+        // journalise et continue, jamais de Crash.
+        // =====================================================
+        {
+            var chronoTemoinsFrappe = System.Diagnostics.Stopwatch.StartNew();
+            long rendusTemoins = 0;
+            EventHandler compteurRenduTemoins = (_, _) => rendusTemoins++;
+            System.Windows.Media.CompositionTarget.Rendering += compteurRenduTemoins;
+            long CpuTemoins() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+            string FdT(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+            // Patron pasContexte des poses, borné et
+            // protégé : -1 si lecture impossible.
+            int PasContexteTemoins(RichTextBox boite)
+            {
+                try
+                {
+                    int pas = 0;
+                    TextPointer pointeur = boite.Document.ContentStart;
+                    while (pas < 200000)
+                    {
+                        TextPointer? suivant = pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                        if (suivant == null) break;
+                        pointeur = suivant;
+                        pas++;
+                    }
+                    return pas;
+                }
+                catch { return -1; }
+            }
+            int PremierRunTemoins(RichTextBox boite)
+            {
+                try { return boite.Document.ContentStart.GetTextRunLength(LogicalDirection.Forward); }
+                catch { return -1; }
+            }
+            try
+            {
+                // Seuils pré-enregistrés AVANT toute mesure des témoins.
+                ctx.Journal("PIEGE-TXT08-TEMOINS seuils pré-enregistrés : µs/ins = insertions seules (pompes exclues), moyenne sur insertions faites ; Rapide <= 2000 µs/ins (blocs 1-2 du 149 : 392-684), Lent >= 6000 µs/ins (blocs 3-8 du 149 : 11 220-18 200, moyenne 14 175 ; 148 bloc 8 : 8 390), entre = zone indécise ; principal jugé sur blocs 3-8 (longueurs 8 000-16 000), témoins à 16 000→18 000 ; ratio CPU = CPU processus/(insertions+pompes) : <= 0.50 fenêtre/attente, >= 0.80 travail CPU, entre = mixte ; classe 1 principal lent + ratio <= 0.50 + témoins rapides = fenêtre processus pendant la frappe principale ; classe 2 principal lent ratio >= 0.80 + librairie lente + natif rapide (lib/nat >= 3) = coût librairie croissant à longueur ; classe 3 deux témoins lents ratios >= 0.80 = coût natif TextEditor à longueur ; classe 4 principal lent ratio >= 0.80 + témoins rapides = état accumulé du contrôle principal (pile Undo au plafond/trim, historique 4 000 insertions) ; classe 5 principal rapide + librairie lente = coût librairie non acquitté ; témoin lent à ratio <= 0.50 = fenêtre pendant le témoin, indécis ; moins de 300 insertions faites = indécis");
+                string texteTemoins = sb.ToString();
+                long budgetTemoinMs = dureePoses + dureeFrappe > 60000 ? 6000 : 12000;
+                ctx.Journal($"PIEGE-TXT08-TEMOINS départ : contenu {texteTemoins.Length} caractères (sb des poses, « mot » x4000), budget par témoin {budgetTemoinMs} ms (dureePoses+dureeFrappe={dureePoses + dureeFrappe} ms), ordre librairie puis natif, géométrie 600x300, rythme pompes i%100==0");
+                ctx.Journal($"PIEGE-TXT08-TEMOINS principal référence : pasContexte={PasContexteTemoins(interne!)}, premierRun={PremierRunTemoins(interne!)}, longueur={rtb.Text.Length}, UndoLimit={interne!.UndoLimit}, CanUndo={interne!.CanUndo}");
+
+                // Mesure d'un témoin : 500 x InsererFin sur la
+                // boîte donnée, blocs de 100 journalisés,
+                // interruption propre au budget (le chrono du
+                // témoin couvre setup + mesure).
+                async Task<(long InsertionsMs, long PompesMs, long CpuMs, int Faites, bool Interrompu)> MesurerTemoinFrappe(
+                    string nom, RichTextBox boite, Func<int> longueur, Func<long> layouts,
+                    long budgetMs, System.Diagnostics.Stopwatch chronoTemoin)
+                {
+                    var chrono = System.Diagnostics.Stopwatch.StartNew();
+                    long msInsBloc = 0, msPompesBloc = 0, msInsTotal = 0, msPompesTotal = 0;
+                    long cpuBlocDebut = CpuTemoins(), cpuTotalDebut = cpuBlocDebut;
+                    long rendusBlocDebut = rendusTemoins, layoutsBlocDebut = layouts();
+                    int faites = 0;
+                    bool interrompu = false;
+                    for (int i = 0; i < 500; i++)
+                    {
+                        long t0 = chrono.ElapsedMilliseconds;
+                        TxtAide.InsererFin(boite, "mot ");
+                        msInsBloc += chrono.ElapsedMilliseconds - t0;
+                        faites++;
+                        if (i % 100 == 0)
+                        {
+                            long tp = chrono.ElapsedMilliseconds;
+                            await ctx.PomperAsync();
+                            msPompesBloc += chrono.ElapsedMilliseconds - tp;
+                            ctx.Annulation.ThrowIfCancellationRequested();
+                        }
+                        if ((i + 1) % 100 == 0)
+                        {
+                            long cpuBloc = CpuTemoins() - cpuBlocDebut;
+                            long muralBloc = msInsBloc + msPompesBloc;
+                            double ratioBloc = muralBloc > 0 ? (double)cpuBloc / muralBloc : 0;
+                            double usParIns = msInsBloc * 1000.0 / 100.0;
+                            ctx.Journal($"PIEGE-TXT08-TEMOINS {nom} bloc {(i + 1) / 100}/5 : insertions {msInsBloc} ms ({FdT(usParIns)} µs/ins), pompes {msPompesBloc} ms, CPU {cpuBloc} ms (ratio {FdT(ratioBloc)}), rendus {rendusTemoins - rendusBlocDebut}, layouts {layouts() - layoutsBlocDebut}, longueur {longueur()}");
+                            msInsTotal += msInsBloc;
+                            msPompesTotal += msPompesBloc;
+                            msInsBloc = 0; msPompesBloc = 0;
+                            cpuBlocDebut = CpuTemoins();
+                            rendusBlocDebut = rendusTemoins;
+                            layoutsBlocDebut = layouts();
+                        }
+                        if (chronoTemoin.ElapsedMilliseconds > budgetMs) { interrompu = true; break; }
+                    }
+                    if (interrompu && faites % 100 != 0)
+                    {
+                        long cpuPartiel = CpuTemoins() - cpuBlocDebut;
+                        ctx.Journal($"PIEGE-TXT08-TEMOINS {nom} bloc partiel interrompu : {faites % 100} insertions en {msInsBloc} ms, pompes {msPompesBloc} ms, CPU {cpuPartiel} ms, longueur {longueur()} (budget {budgetMs} ms atteint)");
+                        msInsTotal += msInsBloc;
+                        msPompesTotal += msPompesBloc;
+                    }
+                    await ctx.PomperAsync();
+                    return (msInsTotal, msPompesTotal, CpuTemoins() - cpuTotalDebut, faites, interrompu);
+                }
+
+                async Task<(double UsParIns, double RatioCpu, int Faites)> TemoinLibrairie()
+                {
+                    var chronoTemoin = System.Diagnostics.Stopwatch.StartNew();
+                    var controle = new RichTextBoxCustom { Width = 600, Height = 300 };
+                    long layoutsLib = 0;
+                    EventHandler compteurLib = (_, _) => layoutsLib++;
+                    int changementsLib = 0;
+                    controle.TextChanged += (s, e) => changementsLib++;
+                    controle.LayoutUpdated += compteurLib;
+                    ctx.Zone.Children.Add(controle);
+                    try
+                    {
+                        await ctx.PomperAsync();
+                        RichTextBox? boiteLib = TxtAide.BoiteInterne(controle);
+                        if (boiteLib == null)
+                        {
+                            ctx.Journal("PIEGE-TXT08-TEMOINS librairie : boîte interne introuvable (témoin sauté, verdict TXT-08 inchangé)");
+                            return (double.NaN, double.NaN, 0);
+                        }
+                        boiteLib.LayoutUpdated += compteurLib;
+                        try
+                        {
+                            controle.Text = texteTemoins;
+                            await ctx.PomperAsync();
+                            boiteLib.Focus();
+                            ctx.Journal($"PIEGE-TXT08-TEMOINS librairie préparation : début à {chronoTemoinsFrappe.ElapsedMilliseconds} ms du bloc témoins, setup {chronoTemoin.ElapsedMilliseconds} ms, longueur {controle.Text.Length}, pasContexte={PasContexteTemoins(boiteLib)}, premierRun={PremierRunTemoins(boiteLib)}, UndoLimit={boiteLib.UndoLimit}, CanUndo={boiteLib.CanUndo}, ShowToolbar={controle.ShowToolbar}, ShowStatusBar={controle.ShowStatusBar}, SpellCheckEnabled={controle.SpellCheckEnabled}, focusBoîte={boiteLib.IsKeyboardFocusWithin}");
+                            var r = await MesurerTemoinFrappe("librairie", boiteLib, () => controle.Text.Length, () => layoutsLib, budgetTemoinMs, chronoTemoin);
+                            double usParIns = r.Faites > 0 ? r.InsertionsMs * 1000.0 / r.Faites : double.NaN;
+                            double ratioCpu = r.InsertionsMs + r.PompesMs > 0 ? (double)r.CpuMs / (r.InsertionsMs + r.PompesMs) : double.NaN;
+                            ctx.Journal($"PIEGE-TXT08-TEMOINS librairie synthèse : {r.Faites} insertions, insertions {r.InsertionsMs} ms ({FdT(usParIns)} µs/ins moyen), pompes {r.PompesMs} ms, CPU {r.CpuMs} ms (ratio {FdT(ratioCpu)}), longueur finale {controle.Text.Length} (attendu 18000, journal-seul), pasContexte={PasContexteTemoins(boiteLib)}, premierRun={PremierRunTemoins(boiteLib)}, TextChanged {changementsLib}, interrompu={r.Interrompu} (budget {budgetTemoinMs} ms), total témoin {chronoTemoin.ElapsedMilliseconds} ms");
+                            return (usParIns, ratioCpu, r.Faites);
+                        }
+                        finally { boiteLib.LayoutUpdated -= compteurLib; }
+                    }
+                    finally
+                    {
+                        controle.LayoutUpdated -= compteurLib;
+                        ctx.Zone.Children.Remove(controle);
+                        await ctx.PomperAsync();
+                    }
+                }
+
+                async Task<(double UsParIns, double RatioCpu, int Faites)> TemoinNatif()
+                {
+                    var chronoTemoin = System.Diagnostics.Stopwatch.StartNew();
+                    var natif = new RichTextBox { Width = 600, Height = 300, UndoLimit = 1000 };
+                    long layoutsNat = 0;
+                    EventHandler compteurNat = (_, _) => layoutsNat++;
+                    int changementsNat = 0;
+                    natif.TextChanged += (s, e) => changementsNat++;
+                    natif.LayoutUpdated += compteurNat;
+                    ctx.Zone.Children.Add(natif);
+                    try
+                    {
+                        await ctx.PomperAsync();
+                        new TextRange(natif.Document.ContentStart, natif.Document.ContentEnd).Text = texteTemoins;
+                        await ctx.PomperAsync();
+                        natif.Focus();
+                        int LongueurNatif() => new TextRange(natif.Document.ContentStart, natif.Document.ContentEnd).Text.Length;
+                        ctx.Journal($"PIEGE-TXT08-TEMOINS natif préparation : début à {chronoTemoinsFrappe.ElapsedMilliseconds} ms du bloc témoins, setup {chronoTemoin.ElapsedMilliseconds} ms, longueur {LongueurNatif()}, pasContexte={PasContexteTemoins(natif)}, premierRun={PremierRunTemoins(natif)}, UndoLimit={natif.UndoLimit} (posé, parité boîte interne librairie), CanUndo={natif.CanUndo}, focusBoîte={natif.IsKeyboardFocusWithin}");
+                        var r = await MesurerTemoinFrappe("natif", natif, LongueurNatif, () => layoutsNat, budgetTemoinMs, chronoTemoin);
+                        double usParIns = r.Faites > 0 ? r.InsertionsMs * 1000.0 / r.Faites : double.NaN;
+                        double ratioCpu = r.InsertionsMs + r.PompesMs > 0 ? (double)r.CpuMs / (r.InsertionsMs + r.PompesMs) : double.NaN;
+                        ctx.Journal($"PIEGE-TXT08-TEMOINS natif synthèse : {r.Faites} insertions, insertions {r.InsertionsMs} ms ({FdT(usParIns)} µs/ins moyen), pompes {r.PompesMs} ms, CPU {r.CpuMs} ms (ratio {FdT(ratioCpu)}), longueur finale {LongueurNatif()} (attendu 18000, journal-seul), pasContexte={PasContexteTemoins(natif)}, premierRun={PremierRunTemoins(natif)}, TextChanged {changementsNat}, interrompu={r.Interrompu} (budget {budgetTemoinMs} ms), total témoin {chronoTemoin.ElapsedMilliseconds} ms");
+                        return (usParIns, ratioCpu, r.Faites);
+                    }
+                    finally
+                    {
+                        natif.LayoutUpdated -= compteurNat;
+                        ctx.Zone.Children.Remove(natif);
+                        await ctx.PomperAsync();
+                    }
+                }
+
+                async Task<(double UsParIns, double RatioCpu, int Faites)> EssayerTemoin(string nom, Func<Task<(double UsParIns, double RatioCpu, int Faites)>> temoin)
+                {
+                    try { return await temoin(); }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        ctx.Journal($"PIEGE-TXT08-TEMOINS {nom} échec de mesure : {ex.GetType().Name} {ex.Message} (verdict TXT-08 inchangé)");
+                        return (double.NaN, double.NaN, 0);
+                    }
+                }
+
+                var resLib = await EssayerTemoin("librairie", TemoinLibrairie);
+                (double usNat, double ratioNat, int faitesNat) = (double.NaN, double.NaN, 0);
+                if (chronoTemoinsFrappe.ElapsedMilliseconds > 25000)
+                    ctx.Journal($"PIEGE-TXT08-TEMOINS natif sauté : budget global témoins {chronoTemoinsFrappe.ElapsedMilliseconds} ms > 25000 (garde Timeout mural)");
+                else
+                    (usNat, ratioNat, faitesNat) = await EssayerTemoin("natif", TemoinNatif);
+
+                // Lecture selon les seuils pré-enregistrés.
+                var blocs38 = blocsFrappeNum.Skip(2).ToList();
+                double usPrincipal = blocs38.Count > 0 ? blocs38.Sum(b => b.InsertionsMs) * 1000.0 / (blocs38.Count * 500.0) : double.NaN;
+                long mural38 = blocs38.Sum(b => b.InsertionsMs + b.PompesMs);
+                double ratioPrincipal = mural38 > 0 ? (double)blocs38.Sum(b => b.CpuMs) / mural38 : double.NaN;
+                string ClasseLecture()
+                {
+                    double usL = resLib.UsParIns, ratioL = resLib.RatioCpu;
+                    if (resLib.Faites < 300 || faitesNat < 300 || double.IsNaN(usPrincipal) || double.IsNaN(usL) || double.IsNaN(usNat))
+                        return "indécis (mesure insuffisante ou interrompue avant 300 insertions)";
+                    bool pLent = usPrincipal >= 6000, pRapide = usPrincipal <= 2000;
+                    bool lLent = usL >= 6000, lRapide = usL <= 2000;
+                    bool nLent = usNat >= 6000, nRapide = usNat <= 2000;
+                    if ((lLent && ratioL <= 0.50) || (nLent && ratioNat <= 0.50))
+                        return "indécis (fenêtre processus pendant un témoin : ratio CPU bas du témoin lent)";
+                    if (pLent && ratioPrincipal <= 0.50 && lRapide && nRapide)
+                        return "classe 1 : fenêtre processus pendant la frappe principale (ratio CPU bas sur blocs lents, témoins rapides à longueur)";
+                    if (pLent && ratioPrincipal >= 0.80 && lLent && nRapide && usL >= 3 * usNat)
+                        return "classe 2 : coût librairie croissant à longueur reproduit (témoin librairie lent CPU plein, natif rapide)";
+                    if (pLent && ratioPrincipal >= 0.80 && lLent && nLent && ratioL >= 0.80 && ratioNat >= 0.80)
+                        return "classe 3 : coût natif TextEditor à longueur (deux témoins lents CPU plein)";
+                    if (pLent && ratioPrincipal >= 0.80 && lRapide && nRapide)
+                        return "classe 4 : état accumulé du contrôle principal (CPU plein, témoins frais rapides : pile Undo au plafond/trim ou historique 4 000 insertions — prochain pas témoin à Undo pré-chargé)";
+                    if (pRapide && lLent && nRapide)
+                        return "classe 5 : principal rapide ce run mais témoin librairie lent — coût librairie à longueur non acquitté, répéter";
+                    if (pRapide && lRapide && nRapide)
+                        return "classe 0 : run sain, aucun coût à longueur reproduit";
+                    return "indécis (zone 2000-6000 µs/ins ou ratios mixtes : le journal suivant tranche)";
+                }
+                string ratioLibNat = usNat > 0 && !double.IsNaN(resLib.UsParIns) ? FdT(resLib.UsParIns / usNat) : "n/d";
+                ctx.Journal($"PIEGE-TXT08-TEMOINS lecture seuils : principal blocs 3-8 {FdT(usPrincipal)} µs/ins, ratio CPU {FdT(ratioPrincipal)} ; librairie {FdT(resLib.UsParIns)} µs/ins (ratio {FdT(resLib.RatioCpu)}, {resLib.Faites} ins) ; natif {FdT(usNat)} µs/ins (ratio {FdT(ratioNat)}, {faitesNat} ins) ; lib/nat {ratioLibNat} → {ClasseLecture()} ; verdict TXT-08 inchangé (poses {dureePoses} ms < 15000, frappe {dureeFrappe} ms < 55000)");
+
+                try { interne?.Focus(); } catch { }
+                await ctx.PomperAsync();
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-TXT08-TEMOINS échec global des témoins : {ex.GetType().Name} {ex.Message} (verdict TXT-08 inchangé)");
+            }
+            finally
+            {
+                System.Windows.Media.CompositionTarget.Rendering -= compteurRenduTemoins;
+                ctx.ExclureTempsJournalSeul(chronoTemoinsFrappe.ElapsedMilliseconds, "témoins frappe TXT-08 librairie+natif à longueur 16000 (push 150)");
+            }
+        }
+
         // Compteurs après suppression traversant une fin de
         // paragraphe (re-vérification 2026-12-05) : le splice
         // en espace document rend des offsets convertis en
@@ -3083,18 +3567,79 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         if (boite09 != null) boite09.LayoutUpdated += compteurBoite09;
         System.Windows.Media.CompositionTarget.Rendering += compteurRendu09;
         int gc0_09 = GC.CollectionCount(0), gc1_09 = GC.CollectionCount(1), gc2_09 = GC.CollectionCount(2);
+        // Décomposition TXT-09 (push 150, journal 149 : Lent
+        // 18 337 > 12 500, attente=9 450 contre 1 002-1 937
+        // aux 141-148, pompe=0, layouts/rendus plats) :
+        // minuteur thread-pool armé 1 000 ms juste avant
+        // AttendreAsync(1000) (conservé tel quel), même
+        // patron que le piège TXT-16 v2 (V58.cs). Convention :
+        // echeanceTimer = ms depuis pose09 (fin du setter
+        // synchrone) jusqu'au callback du minuteur ; cible
+        // 1 000, retardTimer = echeanceTimer - 1 000.
+        // reprise = attente - echeanceTimer = temps après
+        // l'échéance du minuteur jusqu'au retour
+        // d'AttendreAsync (continuation Dispatcher du
+        // Task.Delay + PomperAsync interne, non séparables
+        // sans toucher AttendreAsync). Seuils
+        // pré-enregistrés : épisode 149 fermé si attente
+        // <= 2 500 ET total jugé <= 12 500 ; stall
+        // hôte/thread-pool si echeanceTimer >= 3 000
+        // (retard >= 2 000) ; travail natif du correcteur
+        // si echeanceTimer <= 1 500 ET reprise + pompe
+        // >= 3 000 ET CPU élevé (ratio CPU/mur de la
+        // fenêtre attente+pompe >= 70 % ET CPU >= 2 000 ms)
+        // — coût natif dominant documenté, décision Samuel
+        // ensuite, aucun warm-up. echeanceTimer = -1 :
+        // minuteur pas encore tiré à la lecture (échéance
+        // censurée > attente). 1 501-2 999 : mixte, part
+        // dominante selon retardTimer vs reprise+pompe.
+        // CPU bas : ratio <= 20 % ET CPU <= 500 ms.
+        // Activité layout/rendu soutenue pendant l'attente :
+        // layouts attente (rtb+boite) >= 10 ou rendus
+        // attente >= 20 (149 : cumulés 2+2 et 11).
+        // Mesure seulement : AttendreAsync(1000), total
+        // jugé, plafond 12 500 et assertions inchangés,
+        // aucun temps exclu.
         long dureeSpell = await ctx.ChronometrerAsync("SpellCheck sur 1 Mo", async () =>
         {
             var sw09 = System.Diagnostics.Stopwatch.StartNew();
+            long Cpu09() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
             rtb.SpellCheckEnabled = true;
             long pose09 = sw09.ElapsedMilliseconds;
-            await ctx.AttendreAsync(1000);
-            long attente09 = sw09.ElapsedMilliseconds - pose09;
+            long echeanceTimer09 = -1;
+            var minuteur09 = new System.Threading.Timer(
+                _ => System.Threading.Interlocked.Exchange(ref echeanceTimer09, sw09.ElapsedMilliseconds),
+                null, 1000, System.Threading.Timeout.Infinite);
+            long cpuAvant09 = Cpu09();
+            long layoutsAvant09 = layouts09, layoutsBoiteAvant09 = layoutsBoite09, rendusAvant09 = rendus09;
+            long attente09 = 0, echeanceLue09 = -1;
+            long cpuApresAttente09 = cpuAvant09;
+            long layoutsApresAttente09 = layoutsAvant09, layoutsBoiteApresAttente09 = layoutsBoiteAvant09, rendusApresAttente09 = rendusAvant09;
+            try
+            {
+                await ctx.AttendreAsync(1000);
+                attente09 = sw09.ElapsedMilliseconds - pose09;
+                echeanceLue09 = System.Threading.Interlocked.Read(ref echeanceTimer09);
+                cpuApresAttente09 = Cpu09();
+                layoutsApresAttente09 = layouts09;
+                layoutsBoiteApresAttente09 = layoutsBoite09;
+                rendusApresAttente09 = rendus09;
+            }
+            finally { minuteur09.Dispose(); }
             await ctx.PomperAsync();
             long pompe09 = sw09.ElapsedMilliseconds - pose09 - attente09;
-            ctx.Journal($"PIEGE-TXT09 spell : poseSync={pose09} ms, attente={attente09} ms, pompe={pompe09} ms, layouts rtb={layouts09} boite={layoutsBoite09}, rendus={rendus09}");
+            long cpuApresPompe09 = Cpu09();
+            long echeanceAffichee09 = echeanceLue09 < 0 ? -1 : echeanceLue09 - pose09;
+            long reprise09 = echeanceAffichee09 < 0 ? -1 : attente09 - echeanceAffichee09;
+            long cpuAttente09 = cpuApresAttente09 - cpuAvant09;
+            long cpuPompe09 = cpuApresPompe09 - cpuApresAttente09;
+            long cpuAttentePompe09 = cpuApresPompe09 - cpuAvant09;
+            long fenetre09 = attente09 + pompe09;
+            long ratioCpu09 = fenetre09 > 0 ? cpuAttentePompe09 * 100 / fenetre09 : 0;
+            ctx.Journal($"PIEGE-TXT09 spell : poseSync={pose09} ms, attente={attente09} ms, pompe={pompe09} ms, layouts rtb={layouts09} boite={layoutsBoite09}, rendus={rendus09}, echeanceTimer={echeanceAffichee09} ms, reprise={reprise09} ms, CPU attente={cpuAttente09} pompe={cpuPompe09} attente+pompe={cpuAttentePompe09} ms (ratio {ratioCpu09} %), layouts attente rtb={layoutsApresAttente09 - layoutsAvant09} boite={layoutsBoiteApresAttente09 - layoutsBoiteAvant09}, rendus attente={rendusApresAttente09 - rendusAvant09}, layouts pompe rtb={layouts09 - layoutsApresAttente09} boite={layoutsBoite09 - layoutsBoiteApresAttente09}, rendus pompe={rendus09 - rendusApresAttente09}");
         });
         ctx.Journal($"SpellCheck 1 Mo : {dureeSpell} ms, mots {rtb.WordCount}");
+        ctx.Journal("PIEGE-TXT09 seuils150 : épisode149 fermé si attente<=2500 et total jugé<=12500 ; stall hôte/thread-pool si echeanceTimer>=3000 (retard>=2000) ; natif correcteur si echeanceTimer<=1500 et reprise+pompe>=3000 et ratio CPU>=70% et CPU attente+pompe>=2000 ; echeanceTimer=-1 censuré (> attente) ; 1501-2999 mixte ; CPU bas ratio<=20% et CPU<=500");
         Exiger(rtb.Text == grosTexte, "SpellCheck : Text modifié par l'activation du correcteur");
         Exiger(dureeSpell < 15000, $"SpellCheck 1 Mo : {dureeSpell} ms, attendu < 15000 ms");
         var pompesBascules09 = new List<long>();
