@@ -1123,7 +1123,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
     // 400 000 = borne de parité 135 (320 637) + marge
     // nommée ~25 % : une rafale qui passe la parité au
     // rythme 135 ne flippe pas Lent ; le filet fin reste
-    // l'assertion de parité (rafale < max(5 000, E1×3),
+    // l'assertion de parité (rafale < max(5 000, E3×3),
     // marge 1,5× par appel) — au-delà de la borne,
     // Anomalie, jamais un OK silencieux.
     public override long SeuilLentMs => 400000;
@@ -1138,7 +1138,7 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         "chaque occurrence, décision D9), 5000 FindNext en rafale chronométrés. " +
         "FindNext/SelectAll/ClearFormatting/Undo/Redo depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone prouvé. " +
         "Rafale lue en parité native documentée (verdict Samuel 2026-12-09) : le coût par Select au-delà de la " +
-        "frontière formatée est celui du RichTextBox natif (témoin E1 mesuré dans le même journal) ; " +
+        "frontière formatée est celui du RichTextBox natif (témoin E3 FindNext natif mesuré dans le même journal) ; " +
         "l'assertion exige que le coût par appel de la librairie reste sous celui du témoin natif (marge 1,5×).";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -1545,26 +1545,36 @@ public sealed class TxtRechercheSpeciale : ScenarioBase
         // silencieux). Le coût de la rafale en session
         // lente est le Select natif (NotifyChanged →
         // ValidateLayout au-delà de la frontière formatée
-        // TextSegments, ~4,5 ms/appel) : le témoin E1
-        // (2 500 Select bruts sans focus, positions
-        // 2 500-5 000, aucune librairie) paie le même coût
-        // par appel (journal 119 : rafale 4,46 ms/appel,
-        // E1 4,20 ms/appel ; journal 115 : 4,40 contre
-        // 4,28). Borne : rafale < max(5 000, E1 × 2 × 1,5)
-        // — ×2 ramène le témoin 2 500 appels à l'échelle
-        // 5 000, ×1,5 est la marge de session ; une
-        // régression librairie ≥1,5× le coût natif fait
-        // échouer l'assertion. Sans témoin (boitePiege
-        // null, E1 = 0), la borne d'origine 5 000 ms
-        // s'applique seule. La rafale et les témoins
-        // E1/E3/F3/F5 continuent de mesurer à chaque
-        // journal : le coût natif reste nommé et chiffré,
-        // pas caché.
-        long borneParite = Math.Max(5000, dureeE1 * 3);
-        bool pariteNative = dureeE1 > 2500 && dureeRafale < borneParite;
+        // TextSegments, ~4,5 ms/appel). Témoin de la borne :
+        // E3 (2 500 FindNext natifs avec focus et pompe,
+        // positions 2 500-5 000, aucune librairie) — la
+        // même opération que la rafale jugée (FindNext
+        // avec focus et défilement), donc le même mélange
+        // de blocs bon marché (caret déjà formaté) et
+        // coûteux (au-delà de la frontière). L'ancien
+        // témoin E1 (Select brut sans focus) échantillonne
+        // une fenêtre déjà formatée par la rafale et peut
+        // s'effondrer (journal 197 : E1 4 420 ms pendant
+        // que la rafale, plus rapide qu'au 196, payait
+        // 2 240-2 263 ms par bloc coûteux, à parité avec
+        // E3 2 267-2 309 et F3 2 262-2 286) : borne
+        // fragile, défaut de mesure corrigé ici sans
+        // toucher à l'intention de l'assertion. Borne :
+        // rafale < max(5 000, E3 × 2 × 1,5) — ×2 ramène
+        // le témoin 2 500 appels à l'échelle 5 000, ×1,5
+        // est la marge de session ; une régression
+        // librairie ≥1,5× le coût natif FindNext par appel
+        // fait échouer l'assertion. Sans témoin
+        // (boitePiege null, E3 = 0), la borne d'origine
+        // 5 000 ms s'applique seule. La rafale et les
+        // témoins E1/E3/F3/F5 continuent de mesurer à
+        // chaque journal : le coût natif reste nommé et
+        // chiffré, pas caché.
+        long borneParite = Math.Max(5000, dureeE3 * 3);
+        bool pariteNative = dureeE3 > 2500 && dureeRafale < borneParite;
         ctx.Journal($"TXT-05 parité native documentée : rafale {dureeRafale} ms ({dureeRafale / 5000.0:0.00} ms/appel), témoin E1 Select brut {dureeE1} ms ({dureeE1 / 2500.0:0.00} ms/appel), E3 FindNext {dureeE3} ms ({dureeE3 / 2500.0:0.00} ms/appel), borne parité {borneParite} ms, parité {(pariteNative ? "prouvée" : "non requise/non prouvée")} — coût Select natif au-delà de la frontière formatée, pas un coût librairie");
         Exiger(dureeRafale < borneParite,
-            $"5000 FindNext : {dureeRafale} ms, attendu < {borneParite} ms (borne parité native : max(5000, E1 {dureeE1} ms ×3) ; au-delà = coût librairie supérieur au témoin natif)");
+            $"5000 FindNext : {dureeRafale} ms, attendu < {borneParite} ms (borne parité native : max(5000, E3 {dureeE3} ms ×3) ; au-delà = coût librairie supérieur au témoin natif FindNext)");
 
         // Formatage seul entre deux FindNext (re-vérification
         // 2026-12-06, P1) : appliquer Gras à une partie de
