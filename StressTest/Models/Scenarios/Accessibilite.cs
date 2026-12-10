@@ -1566,7 +1566,42 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             }
             catch (Exception exPiege) { return $"PIEGE-UIA11 contexte illisible : {exPiege.GetType().Name}"; }
         }
-        void BlocPiegeUia11(string blocPiege) => ctx.Journal($"PIEGE-UIA11 bloc={blocPiege} t={chronoPiegeUia11.ElapsedMilliseconds} ms");
+        // Piège décomposition 152 (journal-seul) : les
+        // temps de blocs sont aussi capturés pour la
+        // synthèse de fin de scénario ; la ligne
+        // journalisée est inchangée.
+        var tempsBlocsPiege152 = new Dictionary<string, long>();
+        void BlocPiegeUia11(string blocPiege)
+        {
+            long tBloc152 = chronoPiegeUia11.ElapsedMilliseconds;
+            tempsBlocsPiege152[blocPiege] = tBloc152;
+            ctx.Journal($"PIEGE-UIA11 bloc={blocPiege} t={tBloc152} ms");
+        }
+        // Piège décomposition 152 (journal-seul) :
+        // sous-chronos GetChildrenCore autour des appels
+        // GetChildren DÉJÀ présents dans le scénario
+        // (chemin réalisation des conteneurs/peers et
+        // cache de peers). Aucun appel ajouté, aucune
+        // assertion changée : le même GetChildren est
+        // chronométré puis rendu tel quel ; seuls des
+        // accumulateurs en mémoire sont tenus (aucune
+        // lecture de compteur), journalisés dans la
+        // synthèse exclue de fin de scénario.
+        var getChildrenTotaux152 = new Dictionary<string, long>();
+        var getChildrenComptes152 = new Dictionary<string, int>();
+        var getChildrenMax152 = new Dictionary<string, long>();
+        List<AutomationPeer> ChronoGetChildren152(AutomationPeer peerGc152, string siteGc152)
+        {
+            var chronoGc152 = System.Diagnostics.Stopwatch.StartNew();
+            List<AutomationPeer> enfantsGc152 = peerGc152.GetChildren();
+            chronoGc152.Stop();
+            long msGc152 = chronoGc152.ElapsedMilliseconds;
+            getChildrenTotaux152[siteGc152] = (getChildrenTotaux152.TryGetValue(siteGc152, out long tGc152) ? tGc152 : 0) + msGc152;
+            getChildrenComptes152[siteGc152] = (getChildrenComptes152.TryGetValue(siteGc152, out int nGc152) ? nGc152 : 0) + 1;
+            getChildrenMax152[siteGc152] = Math.Max(getChildrenMax152.TryGetValue(siteGc152, out long mGc152) ? mGc152 : 0, msGc152);
+            return enfantsGc152;
+        }
+        long msRealizeTotal152 = -1;
         string VoisinagePiegeUia11(ListBox listePiege, string quandPiege)
         {
             var chronoVoisinage = System.Diagnostics.Stopwatch.StartNew();
@@ -1621,7 +1656,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.VerifierEgal(1, selection.GetSelection().Length, "ListBox : GetSelection initial");
 
         var items = new List<AutomationPeer>();
-        foreach (AutomationPeer enfant in peerListe.GetChildren())
+        foreach (AutomationPeer enfant in ChronoGetChildren152(peerListe, "simple-liste"))
             if (enfant.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider) items.Add(enfant);
         ctx.VerifierEgal(3, items.Count, "ListBox : peers d'items");
         ctx.VerifierEgal(2, items[1].GetPositionInSet(), "ListBox : PositionInSet du 2e item");
@@ -1681,7 +1716,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Zone.Children.Add(listeAcces);
         await ctx.PomperAsync();
         AutomationPeer? peerAcces = null;
-        foreach (AutomationPeer enfant in UiaAide.PeerDe(listeAcces).GetChildren())
+        foreach (AutomationPeer enfant in ChronoGetChildren152(UiaAide.PeerDe(listeAcces), "acces"))
             if (enfant.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider) peerAcces = enfant;
         ctx.VerifierEgal("Fichier", peerAcces?.GetName(),
             "ListBox : nom d'item « _Fichier » devrait perdre son marqueur d'accès");
@@ -1763,7 +1798,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Zone.Children.Add(listeObjets);
         await ctx.PomperAsync();
         AutomationPeer? peerObjet = null;
-        foreach (AutomationPeer enfant in UiaAide.PeerDe(listeObjets).GetChildren())
+        foreach (AutomationPeer enfant in ChronoGetChildren152(UiaAide.PeerDe(listeObjets), "displaymemberpath"))
             if (enfant.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider) peerObjet = enfant;
         ctx.Verifier(peerObjet != null, "ListBox DisplayMemberPath : peer d'item absent");
         ctx.VerifierEgal("Zulu", peerObjet!.GetName(),
@@ -1782,7 +1817,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             "TabControl : IsSelectionRequired faux (TabControlAutomationPeer de base rend vrai)");
         ctx.VerifierEgal(1, selectionOnglets.GetSelection().Length, "TabControl : GetSelection initial");
         var peersOnglets = new List<AutomationPeer>();
-        foreach (AutomationPeer enfant in peerOnglets.GetChildren())
+        foreach (AutomationPeer enfant in ChronoGetChildren152(peerOnglets, "tabcontrol"))
             if (enfant.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider) peersOnglets.Add(enfant);
         ctx.VerifierEgal(2, peersOnglets.Count, "TabControl : peers d'onglets");
         ctx.VerifierEgal("Fichier", peersOnglets[0].GetName(), "TabControl : nom d'onglet sans marqueur d'accès");
@@ -1856,7 +1891,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Verifier(apresHostile == null,
             "ListBox hostile : FindItemByProperty après l'item hostile doit rendre null sans lever");
         AutomationPeer? peerBetaHostile = null;
-        foreach (AutomationPeer enfant in peerHostile.GetChildren())
+        foreach (AutomationPeer enfant in ChronoGetChildren152(peerHostile, "hostile-court"))
             if (enfant.GetName() == "Beta") peerBetaHostile = enfant;
         ctx.Verifier(peerBetaHostile != null, "ListBox hostile : peer Beta absent des enfants");
         ctx.VerifierEgal(1, peerBetaHostile!.GetPositionInSet(), "ListBox hostile : PositionInSet de Beta");
@@ -1994,8 +2029,17 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         catch (Exception exP) { ctx.Journal($"DIAG-UIA11 presentateurs illisible : {exP.GetType().Name}"); }
         ctx.Journal(VoisinagePiegeUia11(listeStockage, "avant-realize"));
         ctx.Etape("UIA-11 : Realize de l'item 36 après l'hostile");
+        // Piège décomposition 152 (journal-seul) : le
+        // segment Etape « Realize » court jusqu'à la fin
+        // du scénario ; ce sous-chrono nomme le Realize
+        // réel (sync + pompe) dans la durée jugée, sans
+        // changer ni Etape ni pompe.
+        var chronoRealize152 = System.Diagnostics.Stopwatch.StartNew();
         realiseApres!.Realize();
+        long msRealizeSync152 = chronoRealize152.ElapsedMilliseconds;
         await ctx.PomperAsync();
+        msRealizeTotal152 = chronoRealize152.ElapsedMilliseconds;
+        ctx.Journal($"PIEGE-UIA11 realize36 sync={msRealizeSync152} pompe={msRealizeTotal152 - msRealizeSync152} total={msRealizeTotal152}");
         ctx.Journal(VoisinagePiegeUia11(listeStockage, "apres-realize"));
         // DIAG journal 73 (journal-seulement) : même
         // marche après Realize — le conteneur fautif naît
@@ -2212,12 +2256,20 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             }
             catch { return -1; }
         }
-        (long, long, long, long, long, long, long, long) InstantaneCache() => (
+        // Piège décomposition 152 : 9e compteur, les
+        // appels EgalSur (BornesSecurite), pour isoler
+        // les sondes du FindItem pur ci-dessous.
+        (long, long, long, long, long, long, long, long, long) InstantaneCache() => (
             ObjetHashHostileCompteur.EqualsGarde, ObjetHashHostileCompteur.HashGarde,
             ObjetHashHostileCompteur.ToStringGarde, LireDiagCache("DiagInerteBalayages"),
             LireDiagCache("DiagInerteEntreesBalayees"), LireDiagCache("DiagRetirerEntreesBalayees"),
-            LireDiagCache("DiagSondesEqualsHostile"), LireDiagCache("DiagEgalSurLeves"));
+            LireDiagCache("DiagSondesEqualsHostile"), LireDiagCache("DiagEgalSurLeves"),
+            LireDiagCache("DiagEgalSurAppels"));
         WeakReference<object>? faibleTemoin = null;
+        // Piège décomposition 152 (journal-seul) :
+        // sommes des lots pour la synthèse de fin.
+        long totalLots152 = 0, totalFindItem152 = 0, totalAjouts152 = 0, totalRetraits152 = 0, totalPompes152 = 0;
+        long totalFindItemAppels152 = 0, totalFindItemLeves152 = 0, totalFindItemSondes152 = 0, totalFindItemPeers152 = 0;
         for (int lot = 0; lot < 10; lot++)
         {
             var chronoLectureCache = System.Diagnostics.Stopwatch.StartNew();
@@ -2236,9 +2288,29 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             await ctx.PomperAsync();
             long msPompeAjouts = chronoLotCache.ElapsedMilliseconds;
             chronoLotCache.Restart();
+            // Piège décomposition 152 : instantanés avant
+            // et après le FindItem seul (la fenêtre
+            // « balayage » historique inclut la pompe des
+            // ajouts) ; lectures exclues de la jugée.
+            chronoLectureCache.Restart();
+            var instantaneFindItemAvant = InstantaneCache();
+            int cacheAvantFindItem152 = CompterCacheChurn();
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
             conteneurChurn.FindItemByProperty(
                 null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
             long msFindItem = chronoLotCache.ElapsedMilliseconds;
+            chronoLectureCache.Restart();
+            var instantaneFindItemApres = InstantaneCache();
+            int cacheApresFindItem152 = CompterCacheChurn();
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
+            ctx.Journal($"PIEGE-CACHE-FINDITEM lot {lot} ms={msFindItem} dAppelsEgalSur={instantaneFindItemApres.Item9 - instantaneFindItemAvant.Item9} dLeves={instantaneFindItemApres.Item8 - instantaneFindItemAvant.Item8} dSondes={instantaneFindItemApres.Item7 - instantaneFindItemAvant.Item7} dEquals={instantaneFindItemApres.Item1 - instantaneFindItemAvant.Item1} dHash={instantaneFindItemApres.Item2 - instantaneFindItemAvant.Item2} dToString={instantaneFindItemApres.Item3 - instantaneFindItemAvant.Item3} peersCrees={cacheApresFindItem152 - cacheAvantFindItem152}");
+            totalFindItem152 += msFindItem;
+            totalFindItemAppels152 += instantaneFindItemApres.Item9 - instantaneFindItemAvant.Item9;
+            totalFindItemLeves152 += instantaneFindItemApres.Item8 - instantaneFindItemAvant.Item8;
+            totalFindItemSondes152 += instantaneFindItemApres.Item7 - instantaneFindItemAvant.Item7;
+            totalFindItemPeers152 += cacheApresFindItem152 - cacheAvantFindItem152;
             chronoLotCache.Restart();
             chronoLectureCache.Restart();
             var instantaneBalayage = InstantaneCache();
@@ -2258,7 +2330,11 @@ public sealed class UiaListesEtOnglets : ScenarioBase
                 $"Cache churn lot {lot} : cache non borné après retrait sans appel UIA ({cacheApresRetrait} entrées, attendu <= 10)");
             chronoLectureCache.Restart();
             var instantaneFin = InstantaneCache();
-            ctx.Journal($"PIEGE-CACHE lot {lot} ajouts={msAjouts} pompeAjouts={msPompeAjouts} finditem={msFindItem} retraits={msRetraits} pompeRetraits={msPompeRetraits} dEqualsBalayage={instantaneBalayage.Item1 - instantaneDebut.Item1} dEqualsRetrait={instantaneFin.Item1 - instantaneBalayage.Item1} dHash={instantaneFin.Item2 - instantaneDebut.Item2} dToString={instantaneFin.Item3 - instantaneDebut.Item3} dInerteBalayages={instantaneFin.Item4 - instantaneDebut.Item4} dInerteEntrees={instantaneFin.Item5 - instantaneDebut.Item5} dRetirerEntrees={instantaneFin.Item6 - instantaneDebut.Item6} dSondes={instantaneFin.Item7 - instantaneDebut.Item7} dEgalSurLeves={instantaneFin.Item8 - instantaneDebut.Item8}");
+            ctx.Journal($"PIEGE-CACHE lot {lot} ajouts={msAjouts} pompeAjouts={msPompeAjouts} finditem={msFindItem} retraits={msRetraits} pompeRetraits={msPompeRetraits} dEqualsBalayage={instantaneBalayage.Item1 - instantaneDebut.Item1} dEqualsRetrait={instantaneFin.Item1 - instantaneBalayage.Item1} dHash={instantaneFin.Item2 - instantaneDebut.Item2} dToString={instantaneFin.Item3 - instantaneDebut.Item3} dInerteBalayages={instantaneFin.Item4 - instantaneDebut.Item4} dInerteEntrees={instantaneFin.Item5 - instantaneDebut.Item5} dRetirerEntrees={instantaneFin.Item6 - instantaneDebut.Item6} dSondes={instantaneFin.Item7 - instantaneDebut.Item7} dEgalSurLeves={instantaneFin.Item8 - instantaneDebut.Item8} dAppelsEgalSur={instantaneFin.Item9 - instantaneDebut.Item9}");
+            totalAjouts152 += msAjouts;
+            totalRetraits152 += msRetraits;
+            totalPompes152 += msPompeAjouts + msPompeRetraits;
+            totalLots152 += msAjouts + msPompeAjouts + msFindItem + msRetraits + msPompeRetraits;
             chronoLectureCache.Stop();
             ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
         }
@@ -2376,7 +2452,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Zone.Children.Remove(ongletsApres);
         await ctx.PomperAsync();
         int ongletsExposes = 0;
-        foreach (AutomationPeer enfant in peerOngletsHostiles.GetChildren())
+        foreach (AutomationPeer enfant in ChronoGetChildren152(peerOngletsHostiles, "tab-hostile"))
             if (enfant.GetPattern(PatternInterface.SelectionItem) is ISelectionItemProvider) ongletsExposes++;
         ctx.VerifierEgal(2, ongletsExposes,
             "TabControl hostile : GetChildren doit exposer l'onglet sain et l'hostile sans lever");
@@ -2406,7 +2482,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Verifier(suggestionHostile != null,
             "Suggestions hostiles : FindItemByProperty(nom vide) doit trouver l'item hostile sans lever");
         AutomationPeer? peerBetaSuggestion = null;
-        foreach (AutomationPeer enfant in peerSuggestions.GetChildren())
+        foreach (AutomationPeer enfant in ChronoGetChildren152(peerSuggestions, "searchbox-suggestions"))
             if (enfant.GetName() == "Beta") peerBetaSuggestion = enfant;
         ctx.Verifier(peerBetaSuggestion != null,
             "Suggestions hostiles : GetChildren doit exposer Beta sans lever");
@@ -2457,7 +2533,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Verifier(listeGroupee.Items.GroupDescriptions.Count > 0,
             "ListBox groupée hostile : GroupDescriptions absent (filet groupement invalide)");
         AutomationPeer peerGroupe = UiaAide.PeerDe(listeGroupee);
-        List<AutomationPeer> enfantsGroupes = peerGroupe.GetChildren();
+        List<AutomationPeer> enfantsGroupes = ChronoGetChildren152(peerGroupe, "groupe-1");
         // DIAG journal 68 (journal-seulement) : état de la
         // branche groupement du peer (base/exception).
         try
@@ -2493,7 +2569,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         AutomationPeer? peerHostileGroupe = null;
         foreach (AutomationPeer groupe in enfantsGroupes)
         {
-            foreach (AutomationPeer enfant in groupe.GetChildren())
+            foreach (AutomationPeer enfant in ChronoGetChildren152(groupe, "groupe-enfants-1"))
             {
                 if (enfant.GetName() == "Beta") peerBetaGroupe = enfant;
                 if (enfant.GetName() == string.Empty) peerHostileGroupe = enfant;
@@ -2523,9 +2599,9 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         // stockages neutralisés. Peer de groupe gardé
         // substitué : descente répétée et sélection sans
         // exception, RuntimeId lisible par le provider.
-        foreach (AutomationPeer groupe in peerGroupe.GetChildren())
+        foreach (AutomationPeer groupe in ChronoGetChildren152(peerGroupe, "groupe-2"))
         {
-            foreach (AutomationPeer enfant in groupe.GetChildren())
+            foreach (AutomationPeer enfant in ChronoGetChildren152(groupe, "groupe-enfants-2"))
                 _ = enfant.GetName();
         }
         var selectionHostileGroupe = hostileGroupeTrouve!
@@ -2555,7 +2631,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Zone.Children.Add(listeDeux);
         await ctx.PomperAsync();
         AutomationPeer peerDeux = UiaAide.PeerDe(listeDeux);
-        List<AutomationPeer> enfantsDeux = peerDeux.GetChildren();
+        List<AutomationPeer> enfantsDeux = ChronoGetChildren152(peerDeux, "R-deux-hostiles");
         ctx.Verifier(enfantsDeux.Count == 3, $"R UIA-11 : enfants {enfantsDeux.Count}, attendu 3");
         ctx.Verifier(!ReferenceEquals(enfantsDeux[0], enfantsDeux[1]),
             "R UIA-11 : les deux hostiles partagent le même peer");
@@ -2585,6 +2661,129 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Zone.Children.Remove(listeDeux);
 
         BlocPiegeUia11("fin");
+        // Piège décomposition 152 (journal-seul) :
+        // synthèse des sous-coûts du scénario pour armer
+        // la décision plafond/split de Samuel avec des
+        // coûts mesurés. Aucune opération, assertion ou
+        // pompe du scénario n'est changée ; les temps de
+        // blocs sont muraux (ils incluent les lectures
+        // exclues, quelques ms — la jugée exacte reste
+        // celle du runner). Décomposition : filet = bloc
+        // cache-churn (finditem, sondes, retraits et
+        // pompes du filet, plus le reste post-lots GC/
+        // identité/sélection) ; coeur = total - filet
+        // (réalisation des conteneurs/peers, GetChildren
+        // chronométrés par site, Realize 36, recherches
+        // courtes et sélections du scénario). Seuils
+        // pré-enregistrés journalisés AVANT les mesures :
+        // coeurNormalisé = coeur/facteurShard ; split
+        // viable si coeurNormalisé <= 1400 (jugée coeur
+        // <= 1820 à facteur 1,3, sous le plafond actuel
+        // 2000) ; plafondMesuré =
+        // arrondi100(totalNormalisé x 1,3) ; plafond
+        // survie facteur 1,5 = arrondi100(totalNormalisé
+        // x 1,5) (référence 151 : totalNormalisé 1515,
+        // produit 2273, arrondi100 2300, flip actuel
+        // 2000/1515 = 1,32) ; part filet du résidu =
+        // filet/total (ratio invariant au facteur) ;
+        // coût coeur incompressible = coeurNormalisé ;
+        // finditem inhérent si temoinChaines médiane par
+        // lot <= 10 % du finditem par lot (le coût vient
+        // alors des sondes hostiles et de la création de
+        // peers, qu'aucun index ne peut sauter sans
+        // changer la sémantique première-occurrence-par-
+        // égalité) ; optimisation suffisante seulement si
+        // totalNormalisé - finditemNormalisé <= 1500
+        // (sinon même un finditem à zéro flippe à
+        // facteur >= 1,3). Garde : si un bloc attendu est
+        // absent, il est nommé et aucun coeur n'est
+        // calculé sur des blocs manquants (jamais de
+        // coeur silencieusement faux).
+        {
+            var chronoDecomp152 = System.Diagnostics.Stopwatch.StartNew();
+            ctx.Journal("PIEGE-UIA11-DECOMP seuils pré-enregistrés (avant mesures) : coeurNormalisé=coeur/facteurShard splitViable<=1400 ; plafondMesuré=arrondi100(totalNormalisé*1,3) ; plafondSurvie1,5=arrondi100(totalNormalisé*1,5) référence151 totalNormalisé=1515 produit=2273 arrondi100=2300 flipActuel=2000/1515=1,32 ; partFilet=filet/total ; coeurIncompressible=coeurNormalisé ; finditemInhérent si temoinChainesMedianeParLot<=10% finditemParLot ; optimisationSuffisante si totalNormalisé-finditemNormalisé<=1500");
+            string[] blocsAttendus152 = { "simple", "finditem", "doublons", "acces", "etiquette", "combo", "multiple", "displaymemberpath", "tabcontrol", "hostile-court", "longue35", "stockage", "temoin-natif", "churn", "cache-churn", "tab-hostile", "searchbox", "groupe", "R-deux-hostiles", "fin" };
+            var blocsManquants152 = new List<string>();
+            foreach (string blocAttendu152 in blocsAttendus152)
+                if (!tempsBlocsPiege152.ContainsKey(blocAttendu152)) blocsManquants152.Add(blocAttendu152);
+            long T152(string bloc152) => tempsBlocsPiege152.TryGetValue(bloc152, out long v152) ? v152 : -1;
+            bool coeurCalculable152 = T152("fin") >= 0 && T152("cache-churn") >= 0 && T152("tab-hostile") >= 0;
+            bool realizeCalculable152 = T152("stockage") >= 0 && T152("temoin-natif") >= 0;
+            if (blocsManquants152.Count > 0)
+                ctx.Journal($"PIEGE-UIA11-DECOMP garde blocs manquants : [{string.Join(",", blocsManquants152)}] coeurCalculable={coeurCalculable152} blocRealizeCalculable={realizeCalculable152} (aucun coeur calculé sur bloc absent)");
+            long total152 = T152("fin");
+            long filet152 = coeurCalculable152 ? T152("tab-hostile") - T152("cache-churn") : -1;
+            long coeur152 = coeurCalculable152 ? total152 - filet152 : -1;
+            if (coeurCalculable152 && (filet152 < 0 || coeur152 < 0))
+            {
+                ctx.Journal($"PIEGE-UIA11-DECOMP garde incohérence temps blocs : total={total152} filet={filet152} coeur={coeur152} (coeur non retenu)");
+                coeurCalculable152 = false;
+                filet152 = -1;
+                coeur152 = -1;
+            }
+            long blocRealize152 = realizeCalculable152 ? T152("temoin-natif") - T152("stockage") : -1;
+            long totalGetChildren152 = 0;
+            foreach (long vGc152 in getChildrenTotaux152.Values) totalGetChildren152 += vGc152;
+            long coeurReste152 = coeurCalculable152 ? coeur152 - totalGetChildren152 - (msRealizeTotal152 >= 0 ? msRealizeTotal152 : 0) : -1;
+            string partFilet152 = coeurCalculable152 && total152 > 0 ? (100.0 * filet152 / total152).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "indisponible";
+            ctx.Journal($"PIEGE-UIA11-DECOMP mesures total={total152} coeur={coeur152} coeurGetChildren={totalGetChildren152} coeurRealize36={msRealizeTotal152} coeurResteHorsGetChildrenRealize={coeurReste152} coeurBlocStockageRealize={blocRealize152} filetCacheChurn={filet152} partFiletPct={partFilet152} filetLots={totalLots152} filetFinditem={totalFindItem152} filetAjouts={totalAjouts152} filetRetraits={totalRetraits152} filetPompes={totalPompes152} filetResteHorsLots={(coeurCalculable152 ? filet152 - totalLots152 : -1)} finditemAppelsEgalSur={totalFindItemAppels152} finditemLeves={totalFindItemLeves152} finditemSondes={totalFindItemSondes152} finditemPeersCrees={totalFindItemPeers152}");
+            foreach (var siteGc152 in getChildrenTotaux152)
+                ctx.Journal($"PIEGE-UIA11-DECOMP getchildren site={siteGc152.Key} total={siteGc152.Value} appels={getChildrenComptes152[siteGc152.Key]} max={getChildrenMax152[siteGc152.Key]}");
+            chronoDecomp152.Stop();
+            ctx.ExclureTempsJournalSeul(chronoDecomp152.ElapsedMilliseconds, "piège décomposition UIA-11 synthèse");
+        }
+        // Témoins journal-seuls 152 : même recherche
+        // introuvable sur 60 chaînes (aucun hostile),
+        // librairie et natif, pour séparer le coût du
+        // balayage et de la création de peers du coût
+        // des sondes hostiles. Trois tirs par liste,
+        // médiane journalisée (le 1er tir crée les
+        // peers, les suivants lisent le cache chaud :
+        // les trois tirs sont journalisés pour que la
+        // médiane reste lisible). Budget borné : 3 tirs
+        // x 2 listes x 60 chaînes, dans le même bloc
+        // exclu. Temps exclu, aucun verdict porté
+        // (patron témoins TXT-07/08).
+        {
+            var chronoTemoin152 = System.Diagnostics.Stopwatch.StartNew();
+            try
+            {
+                var listeTemoin152 = new ListBoxCustom { Width = 260, Height = 160 };
+                for (int iT152 = 0; iT152 < 60; iT152++) listeTemoin152.Items.Add("Temoin" + iT152);
+                ctx.Zone.Children.Add(listeTemoin152);
+                await ctx.PomperAsync();
+                var conteneurTemoin152 = UiaAide.MotifClient<IItemContainerProvider>(UiaAide.PeerDe(listeTemoin152), PatternInterface.ItemContainer, "témoin décomposition librairie");
+                var tirsLib152 = new List<long>();
+                for (int tir152 = 0; tir152 < 3; tir152++)
+                {
+                    var chronoFind152 = System.Diagnostics.Stopwatch.StartNew();
+                    conteneurTemoin152.FindItemByProperty(null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-decomp");
+                    tirsLib152.Add(chronoFind152.ElapsedMilliseconds);
+                }
+                ctx.Zone.Children.Remove(listeTemoin152);
+                var listeNative152 = new System.Windows.Controls.ListBox { Width = 260, Height = 160 };
+                for (int iT152 = 0; iT152 < 60; iT152++) listeNative152.Items.Add("Temoin" + iT152);
+                ctx.Zone.Children.Add(listeNative152);
+                await ctx.PomperAsync();
+                var conteneurNative152 = UiaAide.MotifClient<IItemContainerProvider>(UiaAide.PeerDe(listeNative152), PatternInterface.ItemContainer, "témoin décomposition natif");
+                var tirsNat152 = new List<long>();
+                for (int tir152 = 0; tir152 < 3; tir152++)
+                {
+                    var chronoFind152 = System.Diagnostics.Stopwatch.StartNew();
+                    conteneurNative152.FindItemByProperty(null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-decomp");
+                    tirsNat152.Add(chronoFind152.ElapsedMilliseconds);
+                }
+                ctx.Zone.Children.Remove(listeNative152);
+                var tirsLibTrie152 = new List<long>(tirsLib152);
+                tirsLibTrie152.Sort();
+                var tirsNatTrie152 = new List<long>(tirsNat152);
+                tirsNatTrie152.Sort();
+                ctx.Journal($"PIEGE-UIA11-DECOMP temoins chaines60 tirs=3 librairieTirs=[{string.Join(",", tirsLib152)}] librairieMediane={tirsLibTrie152[1]} natifTirs=[{string.Join(",", tirsNat152)}] natifMediane={tirsNatTrie152[1]}");
+            }
+            catch (Exception exT152) { ctx.Journal($"PIEGE-UIA11-DECOMP temoins illisibles : {exT152.GetType().Name}"); }
+            chronoTemoin152.Stop();
+            ctx.ExclureTempsJournalSeul(chronoTemoin152.ElapsedMilliseconds, "piège décomposition UIA-11 témoins");
+        }
         ctx.Journal(ContextePiegeUia11());
         ctx.Journal("ListBox/TabControl : Selection, ItemContainer, positions, DisplayMemberPath, hostile OK");
     }
