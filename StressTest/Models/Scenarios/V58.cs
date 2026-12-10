@@ -811,8 +811,34 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         long cpuPompe16 = Cpu16() - cpu16_0;
         long layoutsPompe16 = layouts16, rendusPompe16 = rendus16;
         int gc2Pompe16 = GC.CollectionCount(2);
+        // Piège TXT-16 v2 (journal 148 : délai80 = 1 646 ms
+        // contre 146-238 aux 145-147, CPU fenêtre 32 %,
+        // GC Δ0=Δ1=Δ2=0, pompe2 = 3 ms — classe (2) vol
+        // CPU / attente Dispatcher, attribution fine non
+        // mesurée) : sonde d'échéance timer thread-pool
+        // pendant le délai80 jugé, sans interaction
+        // Dispatcher, plus CPU et layouts/rendus de la
+        // seule fenêtre du délai. Seuils pré-enregistrés,
+        // écrits avant le journal qui les jugera :
+        // échéance ≥ 500 ms = le timer lui-même est en
+        // retard (steal hôte / famine thread-pool) ;
+        // échéance ≤ 150 ms et reprise ≥ 500 ms =
+        // continuation Dispatcher retardée (file
+        // Render/Normal occupée pendant l'attente) ;
+        // layouts ou rendus ≥ 20 pendant le délai80 =
+        // travail layout/rendu en file pendant
+        // l'attente ; échéance = -1 à la lecture =
+        // timer pas encore tiré à la reprise (steal
+        // extrême). Assertions, plafond et chronos de
+        // section inchangés.
+        long echeanceTimer16 = -1;
+        var minuteur16 = new System.Threading.Timer(
+            _ => System.Threading.Interlocked.Exchange(ref echeanceTimer16, sw16.ElapsedMilliseconds),
+            null, 80, System.Threading.Timeout.Infinite);
         await Task.Delay(80, ctx.Annulation);
         long tDelai16 = sw16.ElapsedMilliseconds;
+        long cpuDelai16 = Cpu16() - cpu16_0;
+        long layoutsDelai16 = layouts16 - layoutsPompe16, rendusDelai16 = rendus16 - rendusPompe16;
         await ctx.PomperAsync();
         long tAttente16 = sw16.ElapsedMilliseconds;
         long cpuAttente16 = Cpu16() - cpu16_0;
@@ -826,7 +852,10 @@ public sealed class Txt16RechercheBascule : ScenarioBase
             "Éléments recherche/bascule introuvables");
 
         long tChamps16 = sw16.ElapsedMilliseconds;
-        ctx.Journal($"PIEGE-TXT16 setup : création={tCreation16} ms (CPU {cpuCreation16}), poseText sync={tPose16 - tCreation16} ms (CPU {cpuPose16 - cpuCreation16}, ΔGen2 {gc2Pose16 - gc2_16}), attache sync={tAttache16 - tPose16} ms, pompe1={tPompe16 - tAttache16} ms (CPU {cpuPompe16 - cpuPose16}, layouts {layoutsPompe16}, rendus {rendusPompe16}, ΔGen2 {gc2Pompe16 - gc2Pose16}), délai80={tDelai16 - tPompe16} ms, pompe2={tAttente16 - tDelai16} ms (CPU {cpuAttente16 - cpuPompe16}, ΔGen2 {gc2Attente16 - gc2Pompe16}), champs sync={tChamps16 - tAttente16} ms, total={tChamps16} ms, CPU total={Cpu16() - cpu16_0} ms, GC Δ0={GC.CollectionCount(0) - gc0_16} Δ1={GC.CollectionCount(1) - gc1_16} Δ2={GC.CollectionCount(2) - gc2_16}, alloc={(GC.GetTotalAllocatedBytes(false) - alloc16_0) / 1024} Kio");
+        long echeanceLue16 = System.Threading.Interlocked.Read(ref echeanceTimer16);
+        long echeanceAffichee16 = echeanceLue16 < 0 ? -1 : echeanceLue16 - tPompe16;
+        ctx.Journal($"PIEGE-TXT16 setup : création={tCreation16} ms (CPU {cpuCreation16}), poseText sync={tPose16 - tCreation16} ms (CPU {cpuPose16 - cpuCreation16}, ΔGen2 {gc2Pose16 - gc2_16}), attache sync={tAttache16 - tPose16} ms, pompe1={tPompe16 - tAttache16} ms (CPU {cpuPompe16 - cpuPose16}, layouts {layoutsPompe16}, rendus {rendusPompe16}, ΔGen2 {gc2Pompe16 - gc2Pose16}), délai80={tDelai16 - tPompe16} ms, pompe2={tAttente16 - tDelai16} ms (CPU {cpuAttente16 - cpuPompe16}, ΔGen2 {gc2Attente16 - gc2Pompe16}), échéanceTimer={echeanceAffichee16} ms, CPU délai80={cpuDelai16 - cpuPompe16}, layouts délai80={layoutsDelai16}, rendus délai80={rendusDelai16}, champs sync={tChamps16 - tAttente16} ms, total={tChamps16} ms, CPU total={Cpu16() - cpu16_0} ms, GC Δ0={GC.CollectionCount(0) - gc0_16} Δ1={GC.CollectionCount(1) - gc1_16} Δ2={GC.CollectionCount(2) - gc2_16}, alloc={(GC.GetTotalAllocatedBytes(false) - alloc16_0) / 1024} Kio");
+        minuteur16.Dispose();
         rtb.LayoutUpdated -= compteurLayout16;
         System.Windows.Media.CompositionTarget.Rendering -= compteurRendu16;
 
@@ -942,7 +971,28 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         ctx.Zone.Children.Remove(natif16);
         await ctx.PomperAsync();
         ctx.Journal($"PIEGE-TXT16 témoin natif : poseTexte sync={tPoseNatif16} ms, pompe1={tPompeNatif16 - tPoseNatif16} ms, attente80+pompe={tTotalNatif16 - tPompeNatif16} ms, total={tTotalNatif16} ms, ΔGen2={GC.CollectionCount(2) - gc2Piege16}");
-        ctx.ExclureTempsJournalSeul(swPiege16.ElapsedMilliseconds, "piège TXT-16 répétition chaude + témoin natif");
+        // Piège TXT-16 v2 (suite, journal-seul, temps
+        // exclu) : 5 attentes Delay80+pompe répétées sur
+        // l'instance principale encore attachée, pour
+        // décider si le stall est récurrent dans le
+        // processus ou attaché à la première attente du
+        // scénario. Seuils pré-enregistrés : ≥ 2/5
+        // attentes ≥ 500 ms = stall récurrent (un
+        // warm-up ne le déplacerait pas, Lent OK
+        // justifié ou garde à décider par Samuel) ;
+        // 0/5 avec setup principal ≥ 900 ms = one-shot
+        // de première attente (warm-up type SEC-09
+        // efficace, décision Samuel). Aucune assertion
+        // ajoutée : journal-seul seulement.
+        var attentes16 = new List<long>();
+        for (int i16 = 0; i16 < 5; i16++)
+        {
+            long tAvant16 = swPiege16.ElapsedMilliseconds;
+            await ctx.AttendreAsync(80);
+            attentes16.Add(swPiege16.ElapsedMilliseconds - tAvant16);
+        }
+        ctx.Journal($"PIEGE-TXT16 attentes répétées : {string.Join(", ", attentes16)} ms (5 × Delay80+pompe, journal-seul)");
+        ctx.ExclureTempsJournalSeul(swPiege16.ElapsedMilliseconds, "piège TXT-16 répétition chaude + témoin natif + attentes répétées");
     }
 }
 
