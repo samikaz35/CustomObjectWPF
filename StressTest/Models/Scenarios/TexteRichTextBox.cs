@@ -785,6 +785,14 @@ public sealed class TxtMarkdownGros : ScenarioBase
             rtb.Text = source;
             (long duree, long layouts) = await PoserEtPomperPiegeAsync(ctx, () => rtb.MarkdownPreview = true);
             ctx.Journal($"PIEGE-TXT03 librairie {(forcerVisible ? "VisibleForcee" : "Auto")} bascule+pompe={duree} ms layoutsFenetre={layouts} blocs={(apercu == null ? -1 : TxtAide.NombreBlocsApercu(rtb))} barreApercu={(apercu == null ? "(aperçu absent)" : TxtAide.EtatBarrePiege(apercu))}");
+            // Engagement A1 (journal-seul, push 187) :
+            // compteurs librairie de la préparation
+            // (prouve + raison + dims) — au 186 la phase
+            // Auto rendait effectif=Auto sans nommer la
+            // porte ; le 187 doit montrer prouve=True
+            // (dims=slot-soeur au rendu froid) et
+            // effectif=Visible, ou nommer la porte.
+            ctx.Journal($"PIEGE-TXT03-A1 {(forcerVisible ? "VisibleForcee" : "Auto")} engagement librairie={TxtAide.LirePiegeLibrairieMax04()}");
             return duree;
         }
         finally
@@ -2869,6 +2877,147 @@ public sealed class TxtUndoRedo : ScenarioBase
             ctx.ExclureTempsJournalSeul(chronoTemoin07.ElapsedMilliseconds, "piège TXT-07 témoin natif 500 insertions");
         }
 
+        // Piège TXT-07 v2 (journal-seul, push 187,
+        // design txt07-piege-v2-2026-12-10) : au 186,
+        // frappes 29 487 ms à ratio CPU 0,01 (stallHôte
+        // au sens des seuils v1) mais témoin natif
+        // séquentiel à 55 ms — le v1 ne nomme pas le
+        // propriétaire de l'attente. Le v2 mesure, sur
+        // instances jetables 600x300 : histogramme par
+        // insertion (médiane/p95/max), variantes barre
+        // d'outils masquée, SpellCheck explicite et
+        // handler compteur, Undo/Redo décomposés par
+        // bloc contre témoin natif. Seuils pré-
+        // enregistrés ci-dessous, écrits avant le
+        // journal qui les jugera. Aucune assertion, le
+        // plafond 8 000 et les chronos jugés sont
+        // inchangés, temps exclu. Budget borné : si le
+        // segment jugé a déjà consommé >= 30 000 ms
+        // (épisode type 186), le v2 est sauté et
+        // journalisé pour ne pas menacer le Timeout.
+        ctx.Journal("PIEGE-TXT07-V2 seuils pré-enregistrés : attente uniforme = médiane par insertion >= 5 ms et p95 <= 3x médiane (propriétaire structurel ; la variante qui fait chuter la médiane de >= 50 % nomme le segment) ; stalls isolés = >= 70 % du mural excédentaire dans <= 5 % des insertions (épisode, règle des 2 journaux) ; aucune variante ne chute >= 50 % et témoin natif <= 200 ms = attente machinerie TextEditor déclenchée par la couche librairie ; Undo+Redo natif >= 70 % du librairie = coût machinerie Undo partagé (parité native), sinon segment librairie nommé par variante");
+        var chronoV2_07 = System.Diagnostics.Stopwatch.StartNew();
+        var controlesV2_07 = new List<UIElement>();
+        try
+        {
+            if (dureeFrappe >= 30000)
+            {
+                ctx.Journal($"PIEGE-TXT07-V2 sauté : dureeFrappe jugée {dureeFrappe} ms >= 30000 (garde Timeout 60 s ; le v1 a déjà nommé stallHôte, le v2 partira au prochain journal où le jugé laisse le budget)");
+            }
+            else
+            {
+                long CpuV2() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                string Fv2(double v) => v.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture);
+                // Variante librairie : 300 insertions
+                // InsererFin sans pompe, temps par
+                // insertion (ticks), blocs de 100
+                // (mural/CPU/layouts/rendus/GC).
+                async Task<(double Mediane, long Total)> VarianteV2(string nom, Action<RichTextBoxCustom>? preparer, bool handlerCompteur)
+                {
+                    var c = new RichTextBoxCustom { Width = 600, Height = 300 };
+                    controlesV2_07.Add(c);
+                    ctx.Zone.Children.Add(c);
+                    await ctx.PomperAsync();
+                    preparer?.Invoke(c);
+                    RichTextBox? b = TxtAide.BoiteInterne(c);
+                    if (b == null) { ctx.Journal($"PIEGE-TXT07-V2 {nom} : boîte interne introuvable"); return (-1, -1); }
+                    long compteurHandler = 0;
+                    EventHandler? hCompteur = handlerCompteur ? (_, _) => compteurHandler++ : null;
+                    if (hCompteur != null) c.TextChanged += hCompteur;
+                    b.Focus();
+                    var ticks = new List<long>(300);
+                    long layoutsV2 = 0, rendusV2 = 0;
+                    EventHandler layV2 = (_, _) => layoutsV2++;
+                    EventHandler renV2 = (_, _) => rendusV2++;
+                    b.LayoutUpdated += layV2;
+                    System.Windows.Media.CompositionTarget.Rendering += renV2;
+                    var swV2 = System.Diagnostics.Stopwatch.StartNew();
+                    long cpu0V2 = CpuV2();
+                    int gc0V2 = GC.CollectionCount(0), gc2V2 = GC.CollectionCount(2);
+                    try
+                    {
+                        for (int i = 0; i < 300; i++)
+                        {
+                            long t0 = swV2.ElapsedTicks;
+                            TxtAide.InsererFin(b, "x");
+                            ticks.Add(swV2.ElapsedTicks - t0);
+                            if (i % 100 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                        }
+                    }
+                    finally
+                    {
+                        b.LayoutUpdated -= layV2;
+                        System.Windows.Media.CompositionTarget.Rendering -= renV2;
+                        if (hCompteur != null) c.TextChanged -= hCompteur;
+                    }
+                    long totalV2 = swV2.ElapsedMilliseconds;
+                    long cpuV2 = CpuV2() - cpu0V2;
+                    ticks.Sort();
+                    double freq = System.Diagnostics.Stopwatch.Frequency / 1000.0;
+                    double mediane = ticks.Count > 0 ? ticks[ticks.Count / 2] / freq : -1;
+                    double p95 = ticks.Count > 0 ? ticks[(int)(ticks.Count * 0.95)] / freq : -1;
+                    double maxIns = ticks.Count > 0 ? ticks[^1] / freq : -1;
+                    var lentes = ticks.OrderByDescending(t => t).Take(10).Select(t => (t / freq).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture));
+                    ctx.Journal($"PIEGE-TXT07-V2 {nom} : total={totalV2} ms CPU={cpuV2} ms ratio={Fv2((double)cpuV2 / Math.Max(1, totalV2))} médiane={Fv2(mediane)} ms p95={Fv2(p95)} ms max={Fv2(maxIns)} ms 10plusLentes=[{string.Join(",", lentes)}] layouts={layoutsV2} rendus={rendusV2} GC0+{GC.CollectionCount(0) - gc0V2} GC2+{GC.CollectionCount(2) - gc2V2} handler={compteurHandler} spellCheck={SpellCheck.GetIsEnabled(b)}");
+                    // Undo/Redo décomposés (variante base
+                    // seulement, appelée par l'appelant via
+                    // le retour) : blocs de 100.
+                    return (mediane, totalV2);
+                }
+                var baseV2 = await VarianteV2("base", null, false);
+                // Undo/Redo décomposés sur instance fraîche
+                // (300 frappes puis blocs Undo/Redo).
+                async Task<(long Undo, long Redo)> UndoRedoV2(string nom, bool natif)
+                {
+                    RichTextBox? b;
+                    RichTextBoxCustom? c = null;
+                    RichTextBox? n = null;
+                    if (natif) { n = new RichTextBox { Width = 600, Height = 300 }; controlesV2_07.Add(n); ctx.Zone.Children.Add(n); b = n; }
+                    else { c = new RichTextBoxCustom { Width = 600, Height = 300 }; controlesV2_07.Add(c); ctx.Zone.Children.Add(c); await ctx.PomperAsync(); b = TxtAide.BoiteInterne(c); }
+                    if (natif) await ctx.PomperAsync();
+                    if (b == null) { ctx.Journal($"PIEGE-TXT07-V2 {nom} Undo/Redo : boîte introuvable"); return (-1, -1); }
+                    b.Focus();
+                    for (int i = 0; i < 300; i++) TxtAide.InsererFin(b, "x");
+                    long BlocUndoRedo(bool undo)
+                    {
+                        var sw = System.Diagnostics.Stopwatch.StartNew();
+                        long cpu0 = CpuV2();
+                        for (int i = 0; i < 300; i++)
+                        {
+                            if (undo) { if (natif) n!.Undo(); else c!.Undo(); }
+                            else { if (natif) n!.Redo(); else c!.Redo(); }
+                        }
+                        long cpu = CpuV2() - cpu0;
+                        ctx.Journal($"PIEGE-TXT07-V2 {nom} {(undo ? "Undo" : "Redo")}300 : mural={sw.ElapsedMilliseconds} ms CPU={cpu} ms ratio={Fv2((double)cpu / Math.Max(1, sw.ElapsedMilliseconds))}");
+                        return sw.ElapsedMilliseconds;
+                    }
+                    long u = BlocUndoRedo(true);
+                    long r = BlocUndoRedo(false);
+                    return (u, r);
+                }
+                var urLib = await UndoRedoV2("librairie", false);
+                var urNat = await UndoRedoV2("natif", true);
+                if (urLib.Undo + urLib.Redo > 0 && urNat.Undo + urNat.Redo >= 0)
+                    ctx.Journal($"PIEGE-TXT07-V2 Undo+Redo : librairie={urLib.Undo + urLib.Redo} ms natif={urNat.Undo + urNat.Redo} ms partNatif={Fv2(100.0 * (urNat.Undo + urNat.Redo) / Math.Max(1, urLib.Undo + urLib.Redo))} % (seuil parité >= 70 %)");
+                var sansBarre = await VarianteV2("barre-masquee", c => c.ShowToolbar = false, false);
+                var spellOff = await VarianteV2("spellcheck-explicite-off", c => c.SpellCheckEnabled = false, false);
+                var avecHandler = await VarianteV2("handler-compteur", null, true);
+                string Chute(double med) => baseV2.Mediane > 0 && med >= 0 ? Fv2(100.0 * (baseV2.Mediane - med) / baseV2.Mediane) + " %" : "n/d";
+                ctx.Journal($"PIEGE-TXT07-V2 synthèse médianes : base={Fv2(baseV2.Mediane)} ms barre-masquee={Fv2(sansBarre.Mediane)} (chute {Chute(sansBarre.Mediane)}) spellcheck-off={Fv2(spellOff.Mediane)} (chute {Chute(spellOff.Mediane)}) handler={Fv2(avecHandler.Mediane)} (chute {Chute(avecHandler.Mediane)}) ; seuil nomination >= 50 %");
+            }
+        }
+        catch (Exception exV2) when (!ctx.Annulation.IsCancellationRequested)
+        {
+            ctx.Journal($"PIEGE-TXT07-V2 échec du piège (verdict inchangé) : {exV2.GetType().Name} {exV2.Message}");
+        }
+        finally
+        {
+            foreach (UIElement ctlV2 in controlesV2_07) ctx.Zone.Children.Remove(ctlV2);
+            controlesV2_07.Clear();
+            chronoV2_07.Stop();
+            ctx.ExclureTempsJournalSeul(chronoV2_07.ElapsedMilliseconds, "piège TXT-07 v2 (histogramme, variantes, Undo/Redo décomposés)");
+        }
+
         // R (re-vérification adverse 2026-12-07) : pose
         // Text pendant une sélection active, Undo puis
         // frappe (Redo effacé), document consommateur
@@ -3128,6 +3277,65 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         int OffsetCurseur() => new TextRange(
             interne.Document.ContentStart, interne.Selection.Start).Text.Length;
         ctx.Journal($"PIEGE-TXT08 départ : curseur={OffsetCurseur()}, sélectionVide={interne.Selection.IsEmpty}, CanUndo={interne.CanUndo}, longueur={rtb.Text.Length}");
+        // Discriminant TXT-08 (push 187, journal 186 :
+        // Gel 120 s sans progression en frappe réelle,
+        // OK aux journaux 153-185) : seuils pré-
+        // enregistrés, écrits avant le journal qui les
+        // jugera. (1) Progression : une ligne par bloc
+        // de 100 frappes journalisée IMMÉDIATEMENT (au
+        // 186 les blocs n'étaient journalisés qu'après
+        // la boucle : le Gel n'a laissé aucune
+        // progression) avec mural/CPU/ratio, phases
+        // caret vs Selection.Text, curseur, longueur,
+        // état SpellCheck et focus. (2) Témoin natif
+        // entrelacé dans la même fenêtre, avant la
+        // phase jugée (temps exclu) : natif lent dans
+        // les mêmes blocs = fenêtre hôte ; natif
+        // rapide + librairie lente à ratio < 0,50 =
+        // attente librairie à nommer par les phases
+        // (caret >= 70 % de l'excès = repos caret /
+        // BringIntoView ; Selection.Text >= 70 % =
+        // insertion/TextChanged). (3) Variantes
+        // journal-seul après la phase jugée si elle
+        // termine : sans focus, statut masqué, sans
+        // repos caret — chute >= 70 % de l'excès
+        // nomme le segment (réserve txt08-attente).
+        // Assertions et bornes (55 000) inchangées.
+        ctx.Journal("PIEGE-TXT08-187 seuils pré-enregistrés : entrelacé natif >= 50 % du mural librairie par bloc = fenêtre hôte ; natif <= 10 % et ratio librairie < 0,50 = attente librairie ; phase caret >= 70 % de l'excès = repos caret/BringIntoView ; phase Selection.Text >= 70 % = insertion/cascade ; variante chute >= 70 % nomme, 30-70 % partielle, < 30 % réfutée ; Gel répété avec dernière ligne BLOC = point de blocage nommé par le dernier bloc complet");
+        {
+            var chronoEntrelace08 = System.Diagnostics.Stopwatch.StartNew();
+            RichTextBox? natif08 = null;
+            try
+            {
+                natif08 = new RichTextBox { Width = 600, Height = 300 };
+                ctx.Zone.Children.Add(natif08);
+                await ctx.PomperAsync();
+                natif08.Focus();
+                for (int blocE = 0; blocE < 5; blocE++)
+                {
+                    long cpuE0 = CpuPiege();
+                    var swE = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < 100; i++) TxtAide.InsererFin(natif08, "mot ");
+                    long muralE = swE.ElapsedMilliseconds;
+                    long cpuE = CpuPiege() - cpuE0;
+                    ctx.Journal($"PIEGE-TXT08-187 entrelacé natif bloc {blocE + 1} : mural={muralE} ms CPU={cpuE} ms ratio={((double)cpuE / Math.Max(1, muralE)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} longueur={new TextRange(natif08.Document.ContentStart, natif08.Document.ContentEnd).Text.Length} spellCheck={SpellCheck.GetIsEnabled(natif08)}");
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                }
+                await ctx.PomperAsync();
+            }
+            catch (Exception exE08) when (!ctx.Annulation.IsCancellationRequested)
+            {
+                ctx.Journal($"PIEGE-TXT08-187 entrelacé échec du piège (verdict inchangé) : {exE08.GetType().Name} {exE08.Message}");
+            }
+            finally
+            {
+                if (natif08 != null) ctx.Zone.Children.Remove(natif08);
+                chronoEntrelace08.Stop();
+                ctx.ExclureTempsJournalSeul(chronoEntrelace08.ElapsedMilliseconds, "piège TXT-08 187 témoin natif entrelacé avant frappe jugée");
+                interne.Focus();
+                await ctx.PomperAsync();
+            }
+        }
         var blocsPiege = new System.Text.StringBuilder();
         // Capture numérique des mêmes blocs (push 150) :
         // statistiques blocs 3-8 pour la lecture des seuils
@@ -3140,20 +3348,48 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
             dureeFrappe = await ctx.ChronometrerAsync("4000 frappes réelles", async () =>
             {
                 long msInsertionsBloc = 0, msPompesBloc = 0, layoutsBlocDebut = 0;
+                long msCaretBloc = 0, msSelectionBloc = 0;
                 int gc0BlocDebut = GC.CollectionCount(0);
                 long cpuBlocDebut = CpuPiege(), rendusBlocDebut = rendusPiege;
+                long cpuCentDebut = CpuPiege(), muralCentDebut = 0;
+                long caretCentDebut = 0, selectionCentDebut = 0;
                 var chronoBloc = System.Diagnostics.Stopwatch.StartNew();
                 for (int i = 0; i < 4000; i++)
                 {
+                    // Phases (push 187) : InsererFin décomposé
+                    // en repos caret + Selection.Text, mêmes
+                    // opérations, chronos par phase — nomme
+                    // repos caret/BringIntoView contre
+                    // insertion/cascade sans changer le
+                    // geste jugé.
                     long t0 = chronoBloc.ElapsedMilliseconds;
-                    TxtAide.InsererFin(interne, "mot ");
-                    msInsertionsBloc += chronoBloc.ElapsedMilliseconds - t0;
+                    interne.CaretPosition = interne.Document.ContentEnd;
+                    long tCaret = chronoBloc.ElapsedMilliseconds;
+                    interne.Selection.Text = "mot ";
+                    long tFin = chronoBloc.ElapsedMilliseconds;
+                    msCaretBloc += tCaret - t0;
+                    msSelectionBloc += tFin - tCaret;
+                    msInsertionsBloc += tFin - t0;
                     if (i % 100 == 0)
                     {
                         long tp = chronoBloc.ElapsedMilliseconds;
                         await ctx.PomperAsync();
                         msPompesBloc += chronoBloc.ElapsedMilliseconds - tp;
                         ctx.Annulation.ThrowIfCancellationRequested();
+                    }
+                    if ((i + 1) % 100 == 0)
+                    {
+                        // Progression immédiate (push 187) :
+                        // ligne écrite tout de suite, elle
+                        // survit à un Gel — le dernier bloc
+                        // complet nomme le point de blocage.
+                        long muralCent = chronoBloc.ElapsedMilliseconds - muralCentDebut;
+                        long cpuCent = CpuPiege() - cpuCentDebut;
+                        ctx.Journal($"PIEGE-TXT08-BLOC {(i + 1) / 100}/40 : mural={muralCent} ms CPU={cpuCent} ms ratio={((double)cpuCent / Math.Max(1, muralCent)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} caret={msCaretBloc - caretCentDebut} ms selection={msSelectionBloc - selectionCentDebut} ms curseur={OffsetCurseur()} longueur={rtb.Text.Length} spellCheck={SpellCheck.GetIsEnabled(interne)} focus={interne.IsKeyboardFocusWithin} CanUndo={interne.CanUndo}");
+                        muralCentDebut = chronoBloc.ElapsedMilliseconds;
+                        cpuCentDebut = CpuPiege();
+                        caretCentDebut = msCaretBloc;
+                        selectionCentDebut = msSelectionBloc;
                     }
                     if ((i + 1) % 500 == 0)
                     {
@@ -3202,6 +3438,68 @@ public sealed class TxtFrappeIncrementale : ScenarioBase
         // le filet de régression : si elle devient
         // quadratique, la borne se rouvre même sous 55 000.
         Exiger(dureeFrappe < 55000, $"4000 frappes réelles : {dureeFrappe} ms, attendu < 55000 ms (coût TextEditor mesuré, voir courbe)");
+
+        // Variantes discriminantes TXT-08 (push 187,
+        // journal-seul, après la phase jugée) : instances
+        // jetables pré-remplies à 16 000 caractères par
+        // poses (chemin rapide), 200 insertions
+        // InsererFin chacune — sans focus, statut
+        // masqué, sans repos caret. Seuils dans la
+        // ligne PIEGE-TXT08-187 seuils ci-dessus.
+        // Budget borné 25 s, exceptions absorbées.
+        {
+            var chronoVar08 = System.Diagnostics.Stopwatch.StartNew();
+            var controlesVar08 = new List<UIElement>();
+            try
+            {
+                async Task Variante08(string nom, bool focus, bool statutMasque, bool reposCaret)
+                {
+                    if (chronoVar08.ElapsedMilliseconds > 25000)
+                    {
+                        ctx.Journal($"PIEGE-TXT08-187 variante {nom} sautée : budget 25000 ms atteint");
+                        return;
+                    }
+                    var c = new RichTextBoxCustom { Width = 600, Height = 300 };
+                    if (statutMasque) c.ShowStatusBar = false;
+                    controlesVar08.Add(c);
+                    ctx.Zone.Children.Add(c);
+                    await ctx.PomperAsync();
+                    RichTextBox? b = TxtAide.BoiteInterne(c);
+                    if (b == null) { ctx.Journal($"PIEGE-TXT08-187 variante {nom} : boîte introuvable"); return; }
+                    c.Text = new string('x', 16000);
+                    await ctx.PomperAsync();
+                    if (focus) b.Focus(); else Keyboard.ClearFocus();
+                    if (!reposCaret) b.CaretPosition = b.Document.ContentEnd;
+                    long cpu0 = CpuPiege();
+                    var sw = System.Diagnostics.Stopwatch.StartNew();
+                    for (int i = 0; i < 200; i++)
+                    {
+                        if (reposCaret) TxtAide.InsererFin(b, "mot ");
+                        else b.Selection.Text = "mot ";
+                        if (i % 100 == 0) ctx.Annulation.ThrowIfCancellationRequested();
+                    }
+                    long mural = sw.ElapsedMilliseconds;
+                    long cpu = CpuPiege() - cpu0;
+                    ctx.Journal($"PIEGE-TXT08-187 variante {nom} : 200 insertions mural={mural} ms ({(mural * 1000.0 / 200).ToString("0", System.Globalization.CultureInfo.InvariantCulture)} µs/ins) CPU={cpu} ms ratio={((double)cpu / Math.Max(1, mural)).ToString("0.00", System.Globalization.CultureInfo.InvariantCulture)} spellCheck={SpellCheck.GetIsEnabled(b)} focus={b.IsKeyboardFocusWithin}");
+                    await ctx.PomperAsync();
+                }
+                await Variante08("base-focus", true, false, true);
+                await Variante08("sans-focus", false, false, true);
+                await Variante08("statut-masque", true, true, true);
+                await Variante08("sans-repos-caret", true, false, false);
+            }
+            catch (Exception exV08) when (!ctx.Annulation.IsCancellationRequested)
+            {
+                ctx.Journal($"PIEGE-TXT08-187 variantes échec du piège (verdict inchangé) : {exV08.GetType().Name} {exV08.Message}");
+            }
+            finally
+            {
+                foreach (UIElement ctl08 in controlesVar08) ctx.Zone.Children.Remove(ctl08);
+                controlesVar08.Clear();
+                chronoVar08.Stop();
+                ctx.ExclureTempsJournalSeul(chronoVar08.ElapsedMilliseconds, "piège TXT-08 187 variantes discriminantes");
+            }
+        }
 
         // Piège TXT-08 poses, témoin natif (journal 105) :
         // RichTextBox WPF nu, 2 000 ajouts InsertTextInRun

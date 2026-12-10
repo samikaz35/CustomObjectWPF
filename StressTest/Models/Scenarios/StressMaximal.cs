@@ -518,6 +518,15 @@ public sealed class MaxMarkdownGeant : ScenarioBase
         ctx.Verifier(apercu != null, "RichTextBox d'aperçu introuvable après rendu géant");
         int blocs = apercu!.Document.Blocks.Count;
         ctx.Journal($"Blocs rendus (aperçu) : {blocs}");
+        // Compteurs d'engagement A1 (journal-seul, push
+        // 187) : le journal 186 a refusé la fermeture
+        // sans nommer la porte (barre Auto obtenue).
+        // Cette ligne journalise l'état consigné par la
+        // librairie à la préparation (computed, tient,
+        // prouve + raison + source des dimensions) et
+        // l'état de barre après layout : le journal 187
+        // prouve l'engagement ou nomme la porte.
+        ctx.Journal($"PIEGE-MAX04-A1 engagement après rendu froid : barre={TxtAide.EtatBarrePiege(apercu)} librairie={TxtAide.LirePiegeLibrairieMax04()}");
         ctx.Verifier(blocs > 1000 && blocs <= 10000,
             $"Blocs rendus = {blocs}, attendu entre 1000 et 10000 (plafond MaxBlocks)");
         // Amendement sincère A1 (décision Samuel

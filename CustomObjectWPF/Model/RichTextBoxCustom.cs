@@ -4365,6 +4365,16 @@ public class RichTextBoxCustom : Control
     private static double PiegeMax04PaddingBas;
     private static double PiegeMax04HauteurEstimee;
     private static int PiegeMax04BlocsComptes;
+    // A1 engagement (journal 186 : MAX-04 Anomalie, barre
+    // Auto obtenue — la preuve ne s'engageait pas sans
+    // que le journal nomme la porte) : raison de la
+    // dernière preuve de débordement et source des
+    // dimensions utilisées, journalisées par le harnais
+    // (PIEGE-MAX04-A1 / PIEGE-TXT03-A1) pour que le
+    // journal suivant prouve l'engagement ou nomme la
+    // porte refusée, par chemin.
+    private static string PiegeMax04RaisonPreuve = "";
+    private static string PiegeMax04SourceDimensions = "";
 
     private static string PiegeMax04Nombre(double valeur)
         => valeur.ToString("0.0", CultureInfo.InvariantCulture);
@@ -4448,7 +4458,23 @@ public class RichTextBoxCustom : Control
             ? ObtenirScrollViewerInterne(boite, ref _scrollApercu)
             : ObtenirScrollViewerInterne(boite, ref _scrollEditeur);
         PiegeMax04EtatPose += $" [computed={scroll?.ComputedVerticalScrollBarVisibility}]";
-        if (scroll?.ComputedVerticalScrollBarVisibility == Visibility.Visible) return;
+        // A1 engagement (journal 186) : le retour
+        // « régime établi » (barre déjà calculée visible)
+        // partait AVANT l'estimation et la preuve — sur
+        // les bascules chaudes (TXT-03 : aperçu déjà
+        // rendu, Computed=Visible), A1 n'était jamais
+        // évalué et l'effectif restait Auto, donc le
+        // double formatage revenait à chaque document
+        // frais. L'estimation « tient » et la preuve
+        // partent maintenant d'abord : document tenant
+        // -> retour (Auto, inchangé) ; débordement
+        // prouvé -> Visible stable engagée même en
+        // régime établi (la largeur est déjà finale :
+        // poser Visible ne reformate pas, et l'état
+        // stable supprime le double formatage des
+        // documents frais suivants) ; ni l'un ni
+        // l'autre -> retour régime établi ci-dessous,
+        // inchangé.
         // Document tenant sans défilement (résiduels
         // 2026-12-06) : le transitoire Visible fait payer
         // un formatage de plus aux gros documents qui
@@ -4513,7 +4539,9 @@ public class RichTextBoxCustom : Control
         // reste respectée par les mêmes discriminants que
         // le transitoire (descripteur + liaison sentinelle).
         bool debordementProuve = DebordementProuve(boite, scroll, documentEntrant, texteEntrant);
-        PiegeMax04EtatPose += $" [prouve={debordementProuve}]";
+        PiegeMax04EtatPose += $" [prouve={debordementProuve} raison={PiegeMax04RaisonPreuve} dims={PiegeMax04SourceDimensions}]";
+        if (!debordementProuve
+            && scroll?.ComputedVerticalScrollBarVisibility == Visibility.Visible) return;
         // Restauration non aveugle, sans le piège ReadLocalValue
         // (MAX-04, run 0f2d321) : l'ancienne garde lisait
         // ReadLocalValue == Visible pour détecter un Visible
@@ -4873,6 +4901,7 @@ public class RichTextBoxCustom : Control
     {
         largeurUtile = -1;
         hauteurUtile = -1;
+        PiegeMax04SourceDimensions = "boite";
         if (scroll == null) return false;
         // MAX-04 it.5 : tient=True pour docGros (3 000 paragraphes,
         // boîte 520x320) — arithmétiquement impossible avec un
@@ -4900,10 +4929,59 @@ public class RichTextBoxCustom : Control
         // -> transitoire posé, sens borné documenté ci-dessus. Le
         // cas légitime survit : un viewport géant réel a un
         // ActualHeight géant.
-        if (!double.IsFinite(scroll.ViewportHeight) || !double.IsFinite(scroll.ViewportWidth)) return false;
-        if (scroll.ViewportHeight <= 0 || scroll.ViewportWidth <= 0) return false;
-        if (!double.IsFinite(boite.ActualHeight) || !double.IsFinite(boite.ActualWidth)) return false;
-        if (boite.ActualHeight <= 0 || boite.ActualWidth <= 0) return false;
+        double viewportLargeur = scroll.ViewportWidth;
+        double viewportHauteur = scroll.ViewportHeight;
+        double boiteLargeur = boite.ActualWidth;
+        double boiteHauteur = boite.ActualHeight;
+        bool dimensionsBoiteFiables =
+            double.IsFinite(viewportHauteur) && double.IsFinite(viewportLargeur)
+            && viewportHauteur > 0 && viewportLargeur > 0
+            && double.IsFinite(boiteHauteur) && double.IsFinite(boiteLargeur)
+            && boiteHauteur > 0 && boiteLargeur > 0;
+        if (!dimensionsBoiteFiables)
+        {
+            // A1 engagement (journal 186, porte nommée
+            // par les sources) : le rendu froid de
+            // l'aperçu part synchrone dans le callback
+            // MarkdownPreview, AVANT la passe de layout
+            // qui dispose PART_PreviewBox (Collapsed
+            // jusque-là, template RichTextBoxCustom.xaml
+            // : Visibility Collapsed, trigger Visible) —
+            // son ScrollViewer n'a jamais été arrangé,
+            // ViewportHeight = 0, et la preuve rendait
+            // faux sur tous les rendus froids d'aperçu
+            // (MAX-04, TXT-03). Mesurer pour obtenir le
+            // viewport EST le formatage à éviter ; mais
+            // PART_InnerBox et PART_PreviewBox partagent
+            // la même cellule du template (même Margin
+            // Padding, Padding 0, BorderThickness 0) :
+            // la boîte sœur déjà disposée donne le
+            // viewport exact du slot que l'aperçu va
+            // recevoir. Repli borné : dimensions de la
+            // sœur seulement si elles sont finies et
+            // positives ; premier affichage (aucune
+            // boîte disposée) -> faux, comportement
+            // d'avant. La preuve garde son seuil 1,5x et
+            // l'auto-correction après layout corrige un
+            // slot estimé trop petit (hauteur auto) :
+            // pire cas = un reformatage ponctuel.
+            Controls.RichTextBox? soeur = ReferenceEquals(boite, _previewBox) ? _innerBox : _previewBox;
+            if (soeur == null) return false;
+            ScrollViewer? scrollSoeur = ReferenceEquals(soeur, _previewBox)
+                ? ObtenirScrollViewerInterne(soeur, ref _scrollApercu)
+                : ObtenirScrollViewerInterne(soeur, ref _scrollEditeur);
+            viewportLargeur = scrollSoeur?.ViewportWidth ?? double.NaN;
+            viewportHauteur = scrollSoeur?.ViewportHeight ?? double.NaN;
+            boiteLargeur = soeur.ActualWidth;
+            boiteHauteur = soeur.ActualHeight;
+            if (!double.IsFinite(viewportLargeur) || viewportLargeur <= 0) viewportLargeur = boiteLargeur;
+            if (!double.IsFinite(viewportHauteur) || viewportHauteur <= 0) viewportHauteur = boiteHauteur;
+            if (!double.IsFinite(viewportHauteur) || !double.IsFinite(viewportLargeur)) return false;
+            if (viewportHauteur <= 0 || viewportLargeur <= 0) return false;
+            if (!double.IsFinite(boiteHauteur) || !double.IsFinite(boiteLargeur)) return false;
+            if (boiteHauteur <= 0 || boiteLargeur <= 0) return false;
+            PiegeMax04SourceDimensions = "slot-soeur";
+        }
         Thickness padding = doc?.PagePadding ?? new Thickness(5);
         // MAX-04 it.6 : les compteurs it.5 ont
         // nommé la valeur fautive — vp=504x288,4 et
@@ -4937,10 +5015,10 @@ public class RichTextBoxCustom : Control
         double hauteurLignePage = PoliceSure(doc?.FontSize ?? boite.FontSize) * 1.4;
         PiegeMax04PaddingHaut = padding.Top;
         PiegeMax04PaddingBas = padding.Bottom;
-        hauteurUtile = Math.Min(scroll.ViewportHeight, boite.ActualHeight)
+        hauteurUtile = Math.Min(viewportHauteur, boiteHauteur)
             - ComposantePaddingSure(padding.Top, hauteurLignePage)
             - ComposantePaddingSure(padding.Bottom, hauteurLignePage);
-        largeurUtile = Math.Min(scroll.ViewportWidth, boite.ActualWidth)
+        largeurUtile = Math.Min(viewportLargeur, boiteLargeur)
             - ComposantePaddingSure(padding.Left, hauteurLignePage)
             - ComposantePaddingSure(padding.Right, hauteurLignePage);
         PiegeMax04HauteurUtile = hauteurUtile;
@@ -4982,15 +5060,41 @@ public class RichTextBoxCustom : Control
     {
         FlowDocument? doc = documentEntrant ?? boite.Document;
         if (!EssayerDimensionsUtiles(boite, scroll, doc, out double largeurUtile, out double hauteurUtile))
+        {
+            PiegeMax04RaisonPreuve = "dimensions-inconnues";
             return false;
+        }
         double seuil = hauteurUtile * 1.5;
-        if (!double.IsFinite(seuil) || seuil <= 0) return false;
+        if (!double.IsFinite(seuil) || seuil <= 0)
+        {
+            PiegeMax04RaisonPreuve = "seuil-invalide";
+            return false;
+        }
         if (texteEntrant != null)
-            return EstimerTexteHauteurMin(texteEntrant, boite.FontSize, largeurUtile) > seuil;
-        if (doc == null) return false;
+        {
+            double hauteurTexte = EstimerTexteHauteurMin(texteEntrant, boite.FontSize, largeurUtile);
+            bool prouveTexte = hauteurTexte > seuil;
+            PiegeMax04RaisonPreuve = prouveTexte
+                ? $"texte-borne={PiegeMax04Nombre(hauteurTexte)}>seuil={PiegeMax04Nombre(seuil)}"
+                : $"texte-borne={PiegeMax04Nombre(hauteurTexte)}<=seuil={PiegeMax04Nombre(seuil)}";
+            return prouveTexte;
+        }
+        if (doc == null)
+        {
+            PiegeMax04RaisonPreuve = "document-absent";
+            return false;
+        }
         double hauteurMin = 0;
-        if (!EstimerHauteurMinBlocs(doc.Blocks, ref hauteurMin, largeurUtile)) return false;
-        return double.IsFinite(hauteurMin) && hauteurMin > seuil;
+        if (!EstimerHauteurMinBlocs(doc.Blocks, ref hauteurMin, largeurUtile))
+        {
+            PiegeMax04RaisonPreuve = "estimation-non-fiable";
+            return false;
+        }
+        bool prouve = double.IsFinite(hauteurMin) && hauteurMin > seuil;
+        PiegeMax04RaisonPreuve = prouve
+            ? $"borne={PiegeMax04Nombre(hauteurMin)}>seuil={PiegeMax04Nombre(seuil)}"
+            : $"borne={PiegeMax04Nombre(hauteurMin)}<=seuil={PiegeMax04Nombre(seuil)}";
+        return prouve;
     }
 
     // Borne inférieure de hauteur du texte brut posé en un
