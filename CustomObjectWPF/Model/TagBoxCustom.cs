@@ -3048,11 +3048,51 @@ public class TagBoxCustom : Control
             // Tag null (Tags.Add hostile) : le X retire la première
             // entrée null — sans ce cas, la pastille vide était
             // impossible à enlever à la souris.
-            if (bouton.Tag is string tag) RemoveTagCore(tag);
-            else Tags?.Remove(null!);
-            // Le focus revient au champ de saisie, pour enchaîner
-            // avec un autre tag sans re-cliquer.
-            _inputBox?.Focus();
+            object? tagBrut = bouton.Tag;
+            var collection = Tags;
+
+            // Retrait différé d'un tick Dispatcher (UIA-13, L1) :
+            // ButtonBase lève l'événement d'automatisation Invoked
+            // APRÈS les handlers Click ; un retrait synchrone
+            // déconnectait le peer du bouton avant cette levée, et
+            // le cœur UIA re-marchait l'arbre des providers pour
+            // situer un provider disparu (coût Invoke-spécifique
+            // prouvé aux journaux 193-194 : pompe1 520 ms contre
+            // 21 ms retrait par code et 42 ms Invoke non
+            // focalisé). Différé à priorité Normal — avant Render,
+            // donc retrait visible dans la même frame que le
+            // clic ; avant Input, donc un second clic ne peut pas
+            // viser une pastille périmée — le retrait part après
+            // la levée Invoked, sur un peer encore connecté.
+            // Changements observables (signalés à Samuel le
+            // 2026-12-10) : retrait un tick après le clic (même
+            // frame) ; une exception d'un handler consommateur
+            // TagRemoved/TagsChanged part vers le Dispatcher au
+            // lieu de l'appelant Invoke (au clic souris, c'est
+            // déjà le Dispatcher) ; ordre Invoked avant Value.
+            // Gardes : collection remplacée entre le clic et le
+            // tick = retrait abandonné (la pastille cliquée
+            // n'existe plus ; ne pas retirer un homonyme de la
+            // nouvelle collection) ; tag déjà retiré = Remove
+            // sans effet (idempotent, double clic) ; contrôle
+            // déchargé = retrait quand même (intention du clic,
+            // resynchronisation au Loaded comme toute mutation
+            // hors arbre) mais aucun focus sur un contrôle
+            // détaché.
+            void Retirer()
+            {
+                if (!ReferenceEquals(Tags, collection)) return;
+                if (tagBrut is string tag) RemoveTagCore(tag);
+                else Tags?.Remove(null!);
+                // Le focus revient au champ de saisie, pour
+                // enchaîner avec un autre tag sans re-cliquer.
+                if (IsLoaded) _inputBox?.Focus();
+            }
+
+            // Dispatcher en arrêt (fermeture en cours) : repli
+            // synchrone, le comportement d'avant L1.
+            try { Dispatcher.BeginInvoke(DispatcherPriority.Normal, new Action(Retirer)); }
+            catch (Exception) { Retirer(); }
         }
     }
 
