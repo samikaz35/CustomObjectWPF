@@ -4851,6 +4851,233 @@ public sealed class UiaTransversesEquipeD : ScenarioBase
         {
             ctx.Journal($"PIEGE-UIA13-ISENABLED EXCEPTION {exIsEnabled.GetType().Name} : {exIsEnabled.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
         }
+        // Piège PIEGE-UIA13-POMPE1 (push 193, journal-seul,
+        // temps exclu avec le témoin : posé avant
+        // chronoTemoinTotal.Stop, donc soustrait par le
+        // même ExclureTempsJournalSeul que PIEGE-UIA13-NATIF ;
+        // aucune assertion, aucun plafond, aucun seuil du
+        // scénario jugé touché — lectures Journal seulement,
+        // verdict UIA-13 inchangé même si un sous-test lève).
+        // Branche pré-enregistrée (LENTS-JUSTIFIES journal
+        // 191) : le journal 192 a flippé G1 de nouveau
+        // (jugée 4 022 > 3 700, normalisée 4 485 > 4 300,
+        // pompe1 1 119 contre 63 natif) ; plus de relance
+        // règle A, ce piège discrimine pompe1 au niveau bloc
+        // avant toute décision de seuil (rapport UIA-13
+        // 2026-12-10 §4 option 1). Trois contre-épreuves sur
+        // TagBox frais {alpha, beta}, chacune = 1 retrait +
+        // 1 PomperAsync chronométrée (même définition que
+        // pompe1 jugée : le travail différé payé pendant la
+        // pompe Background), bornées, sans boucle :
+        // (a) retrait par code (Tags.Remove) sans Invoke UIA,
+        //     handler Value abonné comme au segment jugé,
+        //     dans la fenêtre du scénario (gros ComboBox
+        //     5 000 présent) ;
+        // (b) même Invoke du × alpha, handler abonné, dans
+        //     une fenêtre SANS le gros ComboBox 5 000 ;
+        // (c) même Invoke du × alpha dans la fenêtre du
+        //     scénario, SANS handler client abonné.
+        // Seuils pré-enregistrés (journalisés ci-dessous
+        // avant les mesures) : (a) pompe1a à ±20 % de
+        // pompe1 jugée = l'Invoke n'ajoute rien, coût =
+        // layout + événement ; écart Invoke-spécifique
+        // (pompe1 jugée − pompe1a) > 300 ms = seul cas où
+        // un correctif librairie devient discutable ;
+        // (b) pompe1b < 150 ms pendant que pompe1 jugée
+        // > 600 ms = coût = marche d'arbre déclenchée par
+        // l'événement (client/core), pas le calcul
+        // librairie ; pompe1b ≥ 600 ms = coût présent sans
+        // les 5 000, marche 5 000 réfutée ; (c) chute
+        // (pompe1 jugée − pompe1c) > 50 % de pompe1 jugée
+        // = la livraison au handler client domine. Tout
+        // autre cas = indécis, aucune décision de seuil ni
+        // de correctif ne s'appuie dessus.
+        ctx.Journal($"PIEGE-UIA13-POMPE1 seuils pre-enregistres : pompe1Jugee={msPompe1Invoke} ; (a) |pompe1Jugee-pompe1a| <= 20% pompe1Jugee = Invoke sans surcout (layout+evenement), ecart > 300 = Invoke-specifique discutable ; (b) pompe1b < 150 et pompe1Jugee > 600 = marche arbre evenement (client/core), pompe1b >= 600 = marche 5000 refutee ; (c) chute > 50% pompe1Jugee = livraison handler client dominante ; sinon indecis");
+        long pompe1a = -1, pompe1b = -1, pompe1c = -1;
+        AutomationPeer? BoutonRetirerAlphaPompe1(AutomationPeer peerTagsX)
+        {
+            foreach (AutomationPeer enfantX in peerTagsX.GetChildren())
+                if (enfantX.GetAutomationControlType() == AutomationControlType.Button
+                    && enfantX.GetName().Contains("alpha")) return enfantX;
+            return null;
+        }
+        // (a) Retrait par code, handler abonné, fenêtre du
+        // scénario (5 000 présents).
+        TagBoxCustom? tagsPompe1a = null;
+        AutomationElement? elementPompe1a = null;
+        AutomationPropertyChangedEventHandler? gestionnairePompe1a = null;
+        try
+        {
+            tagsPompe1a = new TagBoxCustom();
+            tagsPompe1a.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" };
+            AutomationProperties.SetAutomationId(tagsPompe1a, "UIA13-POMPE1-A");
+            ctx.Zone.Children.Add(tagsPompe1a);
+            await ctx.PomperAsync();
+            elementPompe1a = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-POMPE1-A"));
+            int evenementsPompe1a = 0;
+            gestionnairePompe1a = (s, e) =>
+            {
+                if (e.Property.Id == ValuePattern.ValueProperty.Id) evenementsPompe1a++;
+            };
+            if (elementPompe1a != null)
+                Automation.AddAutomationPropertyChangedEventHandler(
+                    elementPompe1a, TreeScope.Element, gestionnairePompe1a, ValuePattern.ValueProperty);
+            var chronoPompe1a = System.Diagnostics.Stopwatch.StartNew();
+            bool retraitPompe1a = tagsPompe1a.Tags != null && tagsPompe1a.Tags.Remove("alpha");
+            long msRemoveSyncPompe1a = chronoPompe1a.ElapsedMilliseconds;
+            chronoPompe1a.Restart();
+            await ctx.PomperAsync();
+            pompe1a = chronoPompe1a.ElapsedMilliseconds;
+            ctx.Journal($"PIEGE-UIA13-POMPE1 a retraitCode removeSync={msRemoveSyncPompe1a} pompe1a={pompe1a} retraitOk={(retraitPompe1a ? 1 : 0)} evenements={evenementsPompe1a} elementTrouve={(elementPompe1a != null ? 1 : 0)}");
+        }
+        catch (Exception exPompe1a)
+        {
+            ctx.Journal($"PIEGE-UIA13-POMPE1 a EXCEPTION {exPompe1a.GetType().Name} : {exPompe1a.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        try
+        {
+            if (gestionnairePompe1a != null && elementPompe1a != null)
+                Automation.RemoveAutomationPropertyChangedEventHandler(elementPompe1a, gestionnairePompe1a);
+            if (tagsPompe1a != null) ctx.Zone.Children.Remove(tagsPompe1a);
+            await ctx.PomperAsync();
+        }
+        catch (Exception exPompe1aNettoyage)
+        {
+            ctx.Journal($"PIEGE-UIA13-POMPE1 a EXCEPTION nettoyage {exPompe1aNettoyage.GetType().Name} : {exPompe1aNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        // (b) Invoke du × alpha, handler abonné, fenêtre
+        // sans le gros ComboBox 5 000.
+        Window? fenetrePompe1b = null;
+        AutomationElement? elementPompe1b = null;
+        AutomationPropertyChangedEventHandler? gestionnairePompe1b = null;
+        try
+        {
+            var tagsPompe1b = new TagBoxCustom();
+            tagsPompe1b.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" };
+            AutomationProperties.SetAutomationId(tagsPompe1b, "UIA13-POMPE1-B");
+            fenetrePompe1b = new Window
+            {
+                Title = "Stress — piège UIA-13 pompe1 sans 5000",
+                Width = 420,
+                Height = 240,
+                Left = 80,
+                Top = 80,
+                ShowActivated = false,
+                Content = tagsPompe1b
+            };
+            fenetrePompe1b.Show();
+            await ctx.PomperAsync();
+            AutomationPeer? boutonPompe1b = BoutonRetirerAlphaPompe1(UiaAide.PeerDe(tagsPompe1b));
+            elementPompe1b = AutomationElement.RootElement.FindFirst(
+                TreeScope.Descendants,
+                new PropertyCondition(AutomationElement.AutomationIdProperty, "UIA13-POMPE1-B"));
+            int evenementsPompe1b = 0;
+            gestionnairePompe1b = (s, e) =>
+            {
+                if (e.Property.Id == ValuePattern.ValueProperty.Id) evenementsPompe1b++;
+            };
+            if (elementPompe1b != null)
+                Automation.AddAutomationPropertyChangedEventHandler(
+                    elementPompe1b, TreeScope.Element, gestionnairePompe1b, ValuePattern.ValueProperty);
+            if (boutonPompe1b != null)
+            {
+                var chronoPompe1b = System.Diagnostics.Stopwatch.StartNew();
+                var invocationPompe1b = UiaAide.MotifClient<IInvokeProvider>(
+                    boutonPompe1b, PatternInterface.Invoke, "Piège pompe1 (b) bouton × alpha sans 5000");
+                invocationPompe1b.Invoke();
+                long msInvokeSyncPompe1b = chronoPompe1b.ElapsedMilliseconds;
+                chronoPompe1b.Restart();
+                await ctx.PomperAsync();
+                pompe1b = chronoPompe1b.ElapsedMilliseconds;
+                bool retraitPompe1b = tagsPompe1b.Tags != null && !tagsPompe1b.Tags.Contains("alpha") && tagsPompe1b.Tags.Contains("beta");
+                ctx.Journal($"PIEGE-UIA13-POMPE1 b invokeSans5000 invoke={msInvokeSyncPompe1b} pompe1b={pompe1b} retraitOk={(retraitPompe1b ? 1 : 0)} evenements={evenementsPompe1b} elementTrouve={(elementPompe1b != null ? 1 : 0)}");
+            }
+            else
+            {
+                ctx.Journal("PIEGE-UIA13-POMPE1 b invokeSans5000=saute (bouton × alpha introuvable sans 5000)");
+            }
+        }
+        catch (Exception exPompe1b)
+        {
+            ctx.Journal($"PIEGE-UIA13-POMPE1 b EXCEPTION {exPompe1b.GetType().Name} : {exPompe1b.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        try
+        {
+            if (gestionnairePompe1b != null && elementPompe1b != null)
+                Automation.RemoveAutomationPropertyChangedEventHandler(elementPompe1b, gestionnairePompe1b);
+            if (fenetrePompe1b != null) fenetrePompe1b.Close();
+            await ctx.PomperAsync();
+        }
+        catch (Exception exPompe1bNettoyage)
+        {
+            ctx.Journal($"PIEGE-UIA13-POMPE1 b EXCEPTION nettoyage {exPompe1bNettoyage.GetType().Name} : {exPompe1bNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        // (c) Invoke du × alpha, aucun handler client
+        // abonné, fenêtre du scénario (5 000 présents).
+        TagBoxCustom? tagsPompe1c = null;
+        try
+        {
+            tagsPompe1c = new TagBoxCustom();
+            tagsPompe1c.Tags = new System.Collections.ObjectModel.ObservableCollection<string> { "alpha", "beta" };
+            AutomationProperties.SetAutomationId(tagsPompe1c, "UIA13-POMPE1-C");
+            ctx.Zone.Children.Add(tagsPompe1c);
+            await ctx.PomperAsync();
+            AutomationPeer? boutonPompe1c = BoutonRetirerAlphaPompe1(UiaAide.PeerDe(tagsPompe1c));
+            if (boutonPompe1c != null)
+            {
+                var chronoPompe1c = System.Diagnostics.Stopwatch.StartNew();
+                var invocationPompe1c = UiaAide.MotifClient<IInvokeProvider>(
+                    boutonPompe1c, PatternInterface.Invoke, "Piège pompe1 (c) bouton × alpha sans handler");
+                invocationPompe1c.Invoke();
+                long msInvokeSyncPompe1c = chronoPompe1c.ElapsedMilliseconds;
+                chronoPompe1c.Restart();
+                await ctx.PomperAsync();
+                pompe1c = chronoPompe1c.ElapsedMilliseconds;
+                bool retraitPompe1c = tagsPompe1c.Tags != null && !tagsPompe1c.Tags.Contains("alpha") && tagsPompe1c.Tags.Contains("beta");
+                ctx.Journal($"PIEGE-UIA13-POMPE1 c invokeSansHandler invoke={msInvokeSyncPompe1c} pompe1c={pompe1c} retraitOk={(retraitPompe1c ? 1 : 0)}");
+            }
+            else
+            {
+                ctx.Journal("PIEGE-UIA13-POMPE1 c invokeSansHandler=saute (bouton × alpha introuvable)");
+            }
+        }
+        catch (Exception exPompe1c)
+        {
+            ctx.Journal($"PIEGE-UIA13-POMPE1 c EXCEPTION {exPompe1c.GetType().Name} : {exPompe1c.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        try
+        {
+            if (tagsPompe1c != null) ctx.Zone.Children.Remove(tagsPompe1c);
+            await ctx.PomperAsync();
+        }
+        catch (Exception exPompe1cNettoyage)
+        {
+            ctx.Journal($"PIEGE-UIA13-POMPE1 c EXCEPTION nettoyage {exPompe1cNettoyage.GetType().Name} : {exPompe1cNettoyage.Message.Replace("\r", " ").Replace("\n", " ")} (verdict UIA-13 inchangé)");
+        }
+        // Lecture discriminante calculée (seuils ci-dessus,
+        // aucun seuil appliqué au verdict).
+        string lecturePompe1a = "indecis";
+        string lecturePompe1b = "indecis";
+        string lecturePompe1c = "indecis";
+        long ecartPompe1a = pompe1a >= 0 ? msPompe1Invoke - pompe1a : -1;
+        long chutePompe1c = pompe1c >= 0 ? msPompe1Invoke - pompe1c : -1;
+        if (pompe1a >= 0 && msPompe1Invoke > 0)
+        {
+            if (ecartPompe1a > 300) lecturePompe1a = "invoke-specifique";
+            else if (System.Math.Abs(ecartPompe1a) * 5 <= msPompe1Invoke) lecturePompe1a = "layout-evenement";
+        }
+        if (pompe1b >= 0)
+        {
+            if (pompe1b < 150 && msPompe1Invoke > 600) lecturePompe1b = "marche-arbre-evenement";
+            else if (pompe1b >= 600) lecturePompe1b = "marche-5000-refutee";
+        }
+        if (pompe1c >= 0 && msPompe1Invoke > 0 && chutePompe1c * 2 > msPompe1Invoke)
+            lecturePompe1c = "livraison-handler-dominante";
+        else if (pompe1c >= 0)
+            lecturePompe1c = "handler-non-dominant";
+        ctx.Journal($"PIEGE-UIA13-POMPE1 lecture pompe1Jugee={msPompe1Invoke} pompe1a={pompe1a} ecartA={ecartPompe1a} lectureA={lecturePompe1a} pompe1b={pompe1b} lectureB={lecturePompe1b} pompe1c={pompe1c} chuteC={chutePompe1c} lectureC={lecturePompe1c}");
         chronoTemoinTotal.Stop();
         ctx.ExclureTempsJournalSeul(chronoTemoinTotal.ElapsedMilliseconds, "témoin natif UIA-13 A2");
         ctx.Journal($"PIEGE-UIA13-NATIF fin (fenêtre témoin fermée ; temps témoin {chronoTemoinTotal.ElapsedMilliseconds} ms exclu de la durée jugée ; plafond A2 3700 ms sur la durée jugée)");
