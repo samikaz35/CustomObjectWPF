@@ -6646,13 +6646,39 @@ public sealed class TxtComboHamburger : ScenarioBase
         Exiger(hamburger.Visibility == Visibility.Visible,
             "Largeur 420 : hamburger invisible (débordement attendu pour ce scénario)");
 
+        // Piège TXT-27 (journal 188 : Lent 3 913 ms contre
+        // historique 254-466 ms, aucun chrono interne) :
+        // chronos par bloc + CPU processus, journal-seul,
+        // aucune assertion ni plafond touchés. Les chronos
+        // mesurent les blocs existants du scénario (aucun
+        // travail ajouté hors journalisation) : la durée
+        // jugée garde donc son intention, sans exclusion.
+        // Seuils pré-enregistrés : stall hôte = bloc dominant
+        // (>= 70 % du total mesuré) avec ratioCPU < 0,50 ;
+        // coût librairie = ratioCPU >= 0,80 distribué sur les
+        // blocs ; sinon indécis nommé.
+        ctx.Journal("PIEGE-TXT27 seuils pré-enregistrés : stallHote=blocDominant>=0.70 du total ET ratioCPU<0.50 coutLibrairie=ratioCPU>=0.80 distribue sinon=indecis");
+        var chronoTxt27 = System.Diagnostics.Stopwatch.StartNew();
+        long cpuTxt27Depart = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.Ticks;
+        void NoterBlocTxt27(string bloc)
+        {
+            long mur = chronoTxt27.ElapsedMilliseconds;
+            long cpu = (System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.Ticks - cpuTxt27Depart) / TimeSpan.TicksPerMillisecond;
+            double ratio = mur > 0 ? (double)cpu / mur : 0;
+            ctx.Journal($"PIEGE-TXT27 bloc={bloc} mur={mur} cpu={cpu} ratioCPU={ratio:0.00}");
+            chronoTxt27.Restart();
+            cpuTxt27Depart = System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.Ticks;
+        }
+
         box.Selection.Select(box.Document.ContentStart, box.Document.ContentEnd);
         hamburger.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent));
         await ctx.PomperAsync();
+        NoterBlocTxt27("hamburger");
         Exiger(debordement.IsOpen, "Hamburger : le débordement ne s'est pas ouvert");
 
         comboPolice.IsDropDownOpen = true;
         await ctx.PomperAsync();
+        NoterBlocTxt27("listePolices");
         Exiger(comboPolice.IsDropDownOpen, "Combo police : la liste ne s'est pas ouverte");
         Exiger(debordement.IsOpen,
             "Combo police ouverte : le débordement s'est refermé (DropDownOpened ne doit plus le fermer)");
@@ -6665,6 +6691,7 @@ public sealed class TxtComboHamburger : ScenarioBase
         {
             comboPolice.SelectedItem = choisie;
             await ctx.PomperAsync();
+            NoterBlocTxt27("choixApplique");
             object policeAppliquee = box.Selection.GetPropertyValue(TextElement.FontFamilyProperty);
             Exiger(policeAppliquee is FontFamily appliquee && appliquee.Source == choisie.Source,
                 $"Police choisie « {choisie.Source} » : appliquée « {(policeAppliquee as FontFamily)?.Source} »");

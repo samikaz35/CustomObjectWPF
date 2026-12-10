@@ -1510,6 +1510,7 @@ public class RichTextBoxCustom : Control
 
     // --- Barre d'outils ---
     private bool _barreBranchee; // parties de la barre du template courant câblées
+    private bool _dejaCharge; // premier Loaded passé : distingue premier affichage et rechargement (voir PreparerBarrePourGrosDocument)
     private bool _popupsBarreCreees; // popups de la barre construites (une fois ; elles survivent aux réapplications du template)
     private bool _majBarre; // garde : RefreshBarreOutils ne doit pas redéclencher les handlers des combos
     private bool _syncPicker; // garde : ne pas appliquer la couleur quand on synchronise le picker en code
@@ -1802,8 +1803,30 @@ public class RichTextBoxCustom : Control
                 // template — le ScrollViewer repart sans barre calculée ;
                 // re-préparer si le document affiché est gros (le saut «
                 // déjà Visible » rend l'appel gratuit en régime établi).
+                // Premier Loaded (journal 188) : Loaded part une fois
+                // l'élément connecté à la source de présentation
+                // (IsLoaded), après la première passe de layout de la
+                // fenêtre — les dimensions sont alors fiables et la
+                // preuve A1 y engageait la barre Visible stable dès le
+                // premier affichage, là où le contrat approuvé garde
+                // Auto restaurée (cas premier affichage / document qui
+                // tient). Le premier Loaded re-prépare donc sans
+                // engagement stable ; au rechargement (Loaded après un
+                // Unloaded), l'engagement reste permis : les
+                // dimensions sont connues et la re-mesure du
+                // rechargement est sauvée comme avant.
+                bool premierChargement = !_dejaCharge;
+                _dejaCharge = true;
                 if (_innerBox != null && DocumentEstGros(_innerBox.Document))
-                    PreparerBarrePourGrosDocument(_innerBox);
+                {
+                    PiegeMax04Chemin = premierChargement ? "Loaded-premier" : "Loaded-rechargement";
+                    try
+                    {
+                        PreparerBarrePourGrosDocument(_innerBox,
+                            stablePermis: !premierChargement);
+                    }
+                    finally { PiegeMax04Chemin = ""; }
+                }
             }
             finally { SortirFenetrePose(); }
         };
@@ -4349,6 +4372,7 @@ public class RichTextBoxCustom : Control
     // callback Document. Aucun comportement changé : écritures
     // de chaînes seulement, à retirer à la fermeture de MAX-04.
     internal static string PiegeMax04EtatPose = "";
+    private static string PiegeMax04Chemin = ""; // chemin d'appel courant (Loaded-premier / Loaded-rechargement), journal-seul
 
     // Piège MAX-04 it.5 : entrées de l'estimation « tient sans
     // défilement » consignées à chaque appel — viewport lu,
@@ -4457,11 +4481,22 @@ public class RichTextBoxCustom : Control
     }
 
     private void PreparerBarrePourGrosDocument(Controls.RichTextBox boite,
-        FlowDocument? documentEntrant = null, string? texteEntrant = null)
+        FlowDocument? documentEntrant = null, string? texteEntrant = null,
+        bool stablePermis = true)
     {
+        // Retour anticipé entrée non-Auto : ne pas écraser l'état
+        // du piège — au journal 188, l'appel Document du premier
+        // affichage (entrée Visible, stable déjà engagée par le
+        // Loaded) effaçait la trace de l'engagement. L'appel est
+        // consigné dans l'état existant, journal-seul.
+        if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Auto)
+        {
+            PiegeMax04EtatPose += $" [appelRetourAnticipe chemin={PiegeMax04Chemin}]";
+            PiegeMax04Noter(boite, "entreeIgnoree");
+            return;
+        }
         PiegeMax04EtatPose = "";
         PiegeMax04Noter(boite, "entree");
-        if (boite.VerticalScrollBarVisibility != ScrollBarVisibility.Auto) return;
         // Régime établi (mandat lents 2026-12-05, TXT-02/03) :
         // si la barre calculée est déjà visible, la largeur
         // de formatage est déjà finale — poser Visible puis
@@ -4557,7 +4592,19 @@ public class RichTextBoxCustom : Control
         PiegeMax04EtatPose += $" [prouve={debordementProuve} raison={PiegeMax04RaisonPreuve} dims={PiegeMax04SourceDimensions}" +
             $" scrollNull={PiegeMax04ScrollBoiteNull} soeurScrollNull={PiegeMax04ScrollSoeurNull} soeurVp={PiegeMax04Nombre(PiegeMax04SoeurViewportLargeur)}x{PiegeMax04Nombre(PiegeMax04SoeurViewportHauteur)}" +
             $" soeurReel={PiegeMax04Nombre(PiegeMax04SoeurBoiteLargeur)}x{PiegeMax04Nombre(PiegeMax04SoeurBoiteHauteur)}]";
-        if (!debordementProuve
+        // Premier affichage (stablePermis=false, premier Loaded) :
+        // le contrat approuvé garde Auto restaurée même quand le
+        // débordement est prouvé — la preuve est évaluée et
+        // journalisée, mais la suite traite le cas comme non
+        // prouvé (régime établi : Computed=Visible -> retour Auto
+        // inchangé ; sinon transitoire + restauration
+        // Send/Background comme avant A1). Aucun seuil ni facteur
+        // touché : seule l'engagement stable est refusé, et
+        // seulement depuis le premier Loaded.
+        bool stableEngage = debordementProuve && stablePermis;
+        PiegeMax04EtatPose += $" [chemin={PiegeMax04Chemin} stablePermis={stablePermis}" +
+            $" stable={(stableEngage ? "engagee" : debordementProuve ? "refusee-premier-affichage" : "non-prouvee")}]";
+        if (!stableEngage
             && scroll?.ComputedVerticalScrollBarVisibility == Visibility.Visible) return;
         // Restauration non aveugle, sans le piège ReadLocalValue
         // (MAX-04, run 0f2d321) : l'ancienne garde lisait
@@ -4593,7 +4640,7 @@ public class RichTextBoxCustom : Control
                 // est évité ; en attendant, le garde-layout
                 // voit interventionConsommateur et détache
                 // par RestaurerBarre.
-                if (debordementProuve)
+                if (stableEngage)
                     Dispatcher.BeginInvoke(DispatcherPriority.Background,
                         () => detacherStable?.Invoke());
             }
@@ -4696,6 +4743,7 @@ public class RichTextBoxCustom : Control
                         ScrollBarVisibility.Auto);
                 }
                 finally { poseParNous = false; }
+                PiegeMax04EtatPose += " [restaurationFaite]";
                 return;
             }
             // Liaison consommateur préexistante : encore là
@@ -4785,7 +4833,7 @@ public class RichTextBoxCustom : Control
                 ReassertVisibleSiNotreTransitoire();
                 return;
             }
-            if (!debordementProuve)
+            if (!stableEngage)
             {
                 RestaurerBarre();
                 return;
@@ -4826,7 +4874,7 @@ public class RichTextBoxCustom : Control
             }
         };
         boite.LayoutUpdated += surLayout;
-        if (!debordementProuve)
+        if (!stableEngage)
         {
             _restaurationsBarreEnAttente.Add(RestaurerBarre);
             if (_fenetrePoseProfondeur == 0) PlanifierRestaurationsBarre();
