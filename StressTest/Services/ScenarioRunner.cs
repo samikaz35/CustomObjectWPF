@@ -57,7 +57,7 @@ public sealed class ScenarioRunner
         "MD-02", "MD-04", "MD-05", "MD-06", "SEC-14", "SEC-17", "SEC-18",
         "SEC-19", "SEC-22", "SEC-25", "SEC-26", "SEC-27", "SEC-35", "SEC-37",
         "SEC-38", "SEC-39", "SEC-40", "THM-02", "TPL-05", "TPL-08", "TPL-09",
-        "UIA-10", "UIA-11", "UIA-13", "UIA-15", "VAL-08", "VAL-13", "VAL-21",
+        "UIA-10", "UIA-11", "UIA-13", "UIA-15", "UIA-20", "VAL-08", "VAL-13", "VAL-21",
         "VAL-25", "VAL-37", "VAL-55", "VAL-56", "VAL-57", "VAL-58", "VAL-60",
         "VAL-61", "VAL-62", "VAL-63", "VIE-15", "VIE-16"
     };

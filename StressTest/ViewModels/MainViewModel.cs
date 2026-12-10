@@ -408,7 +408,7 @@ public sealed class MainViewModel : ViewModelBase
         // et journalise chacun « MIS DE CÔTÉ » — jamais un
         // retrait silencieux. Le scénario reste au registre ;
         // le mode complet (porte finale) ne passe pas
-        // l'argument et roule les 303. Un ID inconnu ou un
+        // l'argument et roule les 304. Un ID inconnu ou un
         // fichier illisible arrête le run en échec visible.
         var exclusions = new List<string>();
         // Exclusions par défaut en mode shardé (run 16) : le
@@ -418,7 +418,7 @@ public sealed class MainViewModel : ViewModelBase
         // argument explicite, exclusions.txt à côté du
         // dossier des shards est lu s'il existe. Le mode
         // complet (sans --scenarios-fichier, porte finale)
-        // ne lit aucun défaut : les 303 roulent.
+        // ne lit aucun défaut : les 304 roulent.
         string? cheminExclusions = App.CheminExclusions;
         if (cheminExclusions == null && App.CheminScenarios != null)
         {

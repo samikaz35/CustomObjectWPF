@@ -2192,211 +2192,13 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             $"ListBox hostile : cache de peers non borné après churn ({CompterCache()} entrées, attendu <= 2)");
         ctx.Zone.Children.Remove(listeHostile);
 
-        BlocPiegeUia11("cache-churn");
-        // Filet cache de peers sous churn par lots (UIA-11,
-        // réserve 2026-12-09) : la purge doit venir du
-        // changement de collection, sans appel UIA après le
-        // dernier retrait (seul PomperAsync, qui draine le
-        // Dispatcher, sépare le retrait de la lecture du
-        // compteur par réflexion). Ancien code : purge par
-        // présence seulement dans PeerParReference passé 64
-        // entrées sur appel UIA — ici 60 entrées après
-        // balayage (10 permanents + lot de 50), seuil jamais
-        // franchi après retrait : compteur figé à 60 > borne
-        // 10, le filet échoue sur l'ancien code par
-        // construction chiffrée. Filet Dispatcher : celui du
-        // runner (0 exigé sur UIA-11, ScenarioRunner).
-        ObjetHashHostileCompteur.ReinitialiserCompteurs();
-        ctx.Journal("FILET-CACHE seuils pré-enregistrés : permanents=10 lots=10x50 cacheAlimenté>50 borneAprèsRetraitSansUia<=10 identitéPermanente=ReferenceEquals+RuntimeId collectable=WeakReferenceMorte hashEqualsToStringNonGardés=0 sondesGardées>0");
-        var sourceChurn = new System.Collections.ObjectModel.ObservableCollection<object>();
-        for (int pChurn = 0; pChurn < 9; pChurn++) sourceChurn.Add("Perma" + pChurn);
-        var hostilePermanent = new ObjetHashHostileCompteur();
-        sourceChurn.Add(hostilePermanent);
-        var listeChurn = new ListBoxCustom { Width = 260, Height = 160, ItemsSource = sourceChurn };
-        ctx.Zone.Children.Add(listeChurn);
-        await ctx.PomperAsync();
-        AutomationPeer peerChurn = UiaAide.PeerDe(listeChurn);
-        var conteneurChurn = UiaAide.MotifClient<IItemContainerProvider>(peerChurn, PatternInterface.ItemContainer, "ListBox cache churn");
-        var champCacheChurn = peerChurn.GetType().GetField("_peersParReference",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        ctx.Verifier(champCacheChurn != null, "Cache churn : champ _peersParReference introuvable");
-        int CompterCacheChurn() => ((System.Collections.ICollection)champCacheChurn!.GetValue(peerChurn)!).Count;
-        var methodePeerChurn = peerChurn.GetType().GetMethod("FindOrCreateItemAutomationPeer",
-            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
-        ctx.Verifier(methodePeerChurn != null, "Cache churn : FindOrCreateItemAutomationPeer introuvable");
-        AutomationPeer PeerChurnDe(object itemChurn) => (AutomationPeer)methodePeerChurn!.Invoke(peerChurn, new object[] { itemChurn })!;
-        AutomationPeer peerPermanentAvant = PeerChurnDe(hostilePermanent);
-        listeChurn.SelectedIndex = 9;
-        await ctx.PomperAsync();
-        var selectionChurn = UiaAide.MotifClient<ISelectionProvider>(peerChurn, PatternInterface.Selection, "ListBox cache churn");
-        int[] runtimePermanentAvant = selectionChurn.GetSelection()[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
-            ?? throw new AnomalieException("Cache churn : RuntimeId du permanent illisible avant churn");
-        // Piège PIEGE-CACHE (Lent 146, journal-seul) :
-        // sous-chronos par phase du lot + deltas des
-        // compteurs hostiles et des compteurs diag librairie
-        // (UiaHelper/BornesSecurite, lus par réflexion).
-        // Aucune opération, assertion ou pompe du filet
-        // n'est changée ; le temps des lectures et de la
-        // ligne journal est exclu de la durée jugée (patron
-        // piège voisinage ci-dessus). Seuils pré-enregistrés
-        // (dossier uia11-uia13-lent146) : balayages inertes
-        // et entrées balayées nomment la part des stockages ;
-        // dEquals sépare PremieresOccurrences (balayage) des
-        // sondes de garde (ajouts/retraits).
-        long LireDiagCache(string nomDiag)
-        {
-            try
-            {
-                var typeDiag = nomDiag.StartsWith("DiagEgalSur", StringComparison.Ordinal)
-                    ? typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.BornesSecurite")
-                    : typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.UiaHelper");
-                return typeDiag?.GetField(nomDiag,
-                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
-                    ?.GetValue(null) is long valeurDiag ? valeurDiag : -1;
-            }
-            catch { return -1; }
-        }
-        // Piège décomposition 152 : 9e compteur, les
-        // appels EgalSur (BornesSecurite), pour isoler
-        // les sondes du FindItem pur ci-dessous.
-        (long, long, long, long, long, long, long, long, long) InstantaneCache() => (
-            ObjetHashHostileCompteur.EqualsGarde, ObjetHashHostileCompteur.HashGarde,
-            ObjetHashHostileCompteur.ToStringGarde, LireDiagCache("DiagInerteBalayages"),
-            LireDiagCache("DiagInerteEntreesBalayees"), LireDiagCache("DiagRetirerEntreesBalayees"),
-            LireDiagCache("DiagSondesEqualsHostile"), LireDiagCache("DiagEgalSurLeves"),
-            LireDiagCache("DiagEgalSurAppels"));
-        WeakReference<object>? faibleTemoin = null;
-        // Piège décomposition 152 (journal-seul) :
-        // sommes des lots pour la synthèse de fin.
-        long totalLots152 = 0, totalFindItem152 = 0, totalAjouts152 = 0, totalRetraits152 = 0, totalPompes152 = 0;
-        long totalFindItemAppels152 = 0, totalFindItemLeves152 = 0, totalFindItemSondes152 = 0, totalFindItemPeers152 = 0;
-        for (int lot = 0; lot < 10; lot++)
-        {
-            var chronoLectureCache = System.Diagnostics.Stopwatch.StartNew();
-            var instantaneDebut = InstantaneCache();
-            chronoLectureCache.Stop();
-            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
-            var chronoLotCache = System.Diagnostics.Stopwatch.StartNew();
-            for (int iLot = 0; iLot < 50; iLot++)
-            {
-                var hostileLot = new ObjetHashHostileCompteur();
-                if (lot == 0 && iLot == 30) faibleTemoin = new WeakReference<object>(hostileLot);
-                sourceChurn.Add(hostileLot);
-            }
-            long msAjouts = chronoLotCache.ElapsedMilliseconds;
-            chronoLotCache.Restart();
-            await ctx.PomperAsync();
-            long msPompeAjouts = chronoLotCache.ElapsedMilliseconds;
-            chronoLotCache.Restart();
-            // Piège décomposition 152 : instantanés avant
-            // et après le FindItem seul (la fenêtre
-            // « balayage » historique inclut la pompe des
-            // ajouts) ; lectures exclues de la jugée.
-            chronoLectureCache.Restart();
-            var instantaneFindItemAvant = InstantaneCache();
-            int cacheAvantFindItem152 = CompterCacheChurn();
-            chronoLectureCache.Stop();
-            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
-            conteneurChurn.FindItemByProperty(
-                null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
-            long msFindItem = chronoLotCache.ElapsedMilliseconds;
-            chronoLectureCache.Restart();
-            var instantaneFindItemApres = InstantaneCache();
-            int cacheApresFindItem152 = CompterCacheChurn();
-            chronoLectureCache.Stop();
-            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
-            ctx.Journal($"PIEGE-CACHE-FINDITEM lot {lot} ms={msFindItem} dAppelsEgalSur={instantaneFindItemApres.Item9 - instantaneFindItemAvant.Item9} dLeves={instantaneFindItemApres.Item8 - instantaneFindItemAvant.Item8} dSondes={instantaneFindItemApres.Item7 - instantaneFindItemAvant.Item7} dEquals={instantaneFindItemApres.Item1 - instantaneFindItemAvant.Item1} dHash={instantaneFindItemApres.Item2 - instantaneFindItemAvant.Item2} dToString={instantaneFindItemApres.Item3 - instantaneFindItemAvant.Item3} peersCrees={cacheApresFindItem152 - cacheAvantFindItem152}");
-            totalFindItem152 += msFindItem;
-            totalFindItemAppels152 += instantaneFindItemApres.Item9 - instantaneFindItemAvant.Item9;
-            totalFindItemLeves152 += instantaneFindItemApres.Item8 - instantaneFindItemAvant.Item8;
-            totalFindItemSondes152 += instantaneFindItemApres.Item7 - instantaneFindItemAvant.Item7;
-            totalFindItemPeers152 += cacheApresFindItem152 - cacheAvantFindItem152;
-            chronoLotCache.Restart();
-            chronoLectureCache.Restart();
-            var instantaneBalayage = InstantaneCache();
-            chronoLectureCache.Stop();
-            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
-            ctx.Journal($"FILET-CACHE lot {lot} après balayage : cache={CompterCacheChurn()} entrées");
-            ctx.Verifier(CompterCacheChurn() > 50,
-                $"Cache churn lot {lot} : cache non alimenté par le balayage ({CompterCacheChurn()} entrées, le filet ne prouve rien)");
-            for (int iRetrait = 0; iRetrait < 50; iRetrait++) sourceChurn.RemoveAt(10);
-            long msRetraits = chronoLotCache.ElapsedMilliseconds;
-            chronoLotCache.Restart();
-            await ctx.PomperAsync();
-            long msPompeRetraits = chronoLotCache.ElapsedMilliseconds;
-            int cacheApresRetrait = CompterCacheChurn();
-            ctx.Journal($"FILET-CACHE lot {lot} après retrait sans appel UIA : cache={cacheApresRetrait} entrées");
-            ctx.Verifier(cacheApresRetrait <= 10,
-                $"Cache churn lot {lot} : cache non borné après retrait sans appel UIA ({cacheApresRetrait} entrées, attendu <= 10)");
-            chronoLectureCache.Restart();
-            var instantaneFin = InstantaneCache();
-            ctx.Journal($"PIEGE-CACHE lot {lot} ajouts={msAjouts} pompeAjouts={msPompeAjouts} finditem={msFindItem} retraits={msRetraits} pompeRetraits={msPompeRetraits} dEqualsBalayage={instantaneBalayage.Item1 - instantaneDebut.Item1} dEqualsRetrait={instantaneFin.Item1 - instantaneBalayage.Item1} dHash={instantaneFin.Item2 - instantaneDebut.Item2} dToString={instantaneFin.Item3 - instantaneDebut.Item3} dInerteBalayages={instantaneFin.Item4 - instantaneDebut.Item4} dInerteEntrees={instantaneFin.Item5 - instantaneDebut.Item5} dRetirerEntrees={instantaneFin.Item6 - instantaneDebut.Item6} dSondes={instantaneFin.Item7 - instantaneDebut.Item7} dEgalSurLeves={instantaneFin.Item8 - instantaneDebut.Item8} dAppelsEgalSur={instantaneFin.Item9 - instantaneDebut.Item9}");
-            totalAjouts152 += msAjouts;
-            totalRetraits152 += msRetraits;
-            totalPompes152 += msPompeAjouts + msPompeRetraits;
-            totalLots152 += msAjouts + msPompeAjouts + msFindItem + msRetraits + msPompeRetraits;
-            chronoLectureCache.Stop();
-            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
-        }
-        // Item retiré collectable : GC forcé SANS aucune
-        // relecture UIA préalable — la purge seule (cache,
-        // enfants natifs reconstruits, stockages natifs
-        // évincés) doit avoir libéré le témoin (lot 0,
-        // index 40, jamais réalisé).
-        GC.Collect();
-        GC.WaitForPendingFinalizers();
-        GC.Collect();
-        ctx.Verifier(faibleTemoin != null && !faibleTemoin.TryGetTarget(out _),
-            "Cache churn : item hostile retiré encore retenu après purge et GC (WeakReference vivante)");
-        // Identité du peer permanent à travers le churn.
-        AutomationPeer peerPermanentApres = PeerChurnDe(hostilePermanent);
-        ctx.Verifier(ReferenceEquals(peerPermanentAvant, peerPermanentApres),
-            "Cache churn : identité du peer permanent rompue à travers le churn");
-        int[] runtimePermanentApres = selectionChurn.GetSelection()[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
-            ?? throw new AnomalieException("Cache churn : RuntimeId du permanent illisible après churn");
-        ctx.Verifier(runtimePermanentAvant.SequenceEqual(runtimePermanentApres),
-            "Cache churn : RuntimeId du peer permanent changé à travers le churn");
-        // RaiseSelectionEvents sur item retiré : le peer
-        // d'origine est retrouvé avant la purge différée
-        // (aucune pompe entre le retrait et la lecture),
-        // puis recréé proprement après purge.
-        var hostileSelection = new ObjetHashHostileCompteur();
-        sourceChurn.Add(hostileSelection);
-        await ctx.PomperAsync();
-        listeChurn.SelectedIndex = 10;
-        await ctx.PomperAsync();
-        AutomationPeer peerSelectionAvant = PeerChurnDe(hostileSelection);
-        sourceChurn.RemoveAt(10);
-        AutomationPeer peerSelectionRetire = PeerChurnDe(hostileSelection);
-        ctx.Verifier(ReferenceEquals(peerSelectionAvant, peerSelectionRetire),
-            "Cache churn : RaiseSelectionEvents sur item retiré ne retrouve pas le peer d'origine avant purge");
-        await ctx.PomperAsync();
-        int cacheApresSelection = CompterCacheChurn();
-        ctx.Journal($"FILET-CACHE après retrait de l'item sélectionné : cache={cacheApresSelection} entrées");
-        ctx.Verifier(cacheApresSelection <= 10,
-            $"Cache churn : cache non borné après retrait de l'item sélectionné ({cacheApresSelection} entrées, attendu <= 10)");
-        AutomationPeer peerSelectionRecree = PeerChurnDe(hostileSelection);
-        ctx.Verifier(peerSelectionRecree != null,
-            "Cache churn : peer d'item retiré non recréé après purge");
-        ctx.Journal($"FILET-CACHE après recréation demandée d'un item retiré : cache={CompterCacheChurn()} entrées (entrée d'item absent explicitement demandé, parité ItemPeers natif)");
-        // Aucun code consommateur hors helpers gardés
-        // préexistants (sondes d'hostilité, égalité gardée,
-        // résolution de nom gardée — tous sous try/catch et
-        // inchangés par le correctif du cache ; discrimination
-        // par premier cadre librairie, voir la classe).
-        ctx.Journal($"FILET-CACHE compteurs hostiles : hashNonGardé={ObjetHashHostileCompteur.HashNonGarde} equalsNonGardé={ObjetHashHostileCompteur.EqualsNonGarde} toStringNonGardé={ObjetHashHostileCompteur.ToStringNonGarde} hashGardé={ObjetHashHostileCompteur.HashGarde} equalsGardé={ObjetHashHostileCompteur.EqualsGarde} toStringGardé={ObjetHashHostileCompteur.ToStringGarde}");
-        for (int iPile = 0; iPile < ObjetHashHostileCompteur.PilesEqualsNonGarde.Count; iPile++)
-            ctx.Journal($"PIEGE-EQUALS-142 pile {iPile + 1} : {ObjetHashHostileCompteur.PilesEqualsNonGarde[iPile]}");
-        ctx.Verifier(ObjetHashHostileCompteur.HashGarde > 0 && ObjetHashHostileCompteur.EqualsGarde > 0,
-            "Cache churn : sondes gardées jamais exercées (filet compteurs sans valeur)");
-        ctx.VerifierEgal(0, ObjetHashHostileCompteur.HashNonGarde,
-            "Cache churn : GetHashCode consommateur appelé hors helper gardé");
-        ctx.VerifierEgal(0, ObjetHashHostileCompteur.EqualsNonGarde,
-            "Cache churn : Equals consommateur appelé hors helper gardé");
-        ctx.VerifierEgal(0, ObjetHashHostileCompteur.ToStringNonGarde,
-            "Cache churn : ToString consommateur appelé hors helper gardé");
-        ctx.Zone.Children.Remove(listeChurn);
-        await ctx.PomperAsync();
+        // Push 153 (split approuve Samuel 2026-12-09
+        // 21:33 EST, journal 152 : coeur=808 ms,
+        // coeurNormalise ~777 <= 1 400) : le filet
+        // cache-churn (997 ms, 55,2 % du total 1 805)
+        // est juge dans le scenario propre UIA-20, avec
+        // les memes assertions et seuils FILET-CACHE.
+        // UIA-11 garde le coeur, plafond 2 000 inchange.
 
         BlocPiegeUia11("tab-hostile");
         // --- Harmonisation RA5.8 (triage round 5) : même trou
@@ -2661,76 +2463,313 @@ public sealed class UiaListesEtOnglets : ScenarioBase
         ctx.Zone.Children.Remove(listeDeux);
 
         BlocPiegeUia11("fin");
-        // Piège décomposition 152 (journal-seul) :
-        // synthèse des sous-coûts du scénario pour armer
-        // la décision plafond/split de Samuel avec des
-        // coûts mesurés. Aucune opération, assertion ou
-        // pompe du scénario n'est changée ; les temps de
-        // blocs sont muraux (ils incluent les lectures
-        // exclues, quelques ms — la jugée exacte reste
-        // celle du runner). Décomposition : filet = bloc
-        // cache-churn (finditem, sondes, retraits et
-        // pompes du filet, plus le reste post-lots GC/
-        // identité/sélection) ; coeur = total - filet
-        // (réalisation des conteneurs/peers, GetChildren
-        // chronométrés par site, Realize 36, recherches
-        // courtes et sélections du scénario). Seuils
-        // pré-enregistrés journalisés AVANT les mesures :
-        // coeurNormalisé = coeur/facteurShard ; split
-        // viable si coeurNormalisé <= 1400 (jugée coeur
-        // <= 1820 à facteur 1,3, sous le plafond actuel
-        // 2000) ; plafondMesuré =
-        // arrondi100(totalNormalisé x 1,3) ; plafond
-        // survie facteur 1,5 = arrondi100(totalNormalisé
-        // x 1,5) (référence 151 : totalNormalisé 1515,
-        // produit 2273, arrondi100 2300, flip actuel
-        // 2000/1515 = 1,32) ; part filet du résidu =
-        // filet/total (ratio invariant au facteur) ;
-        // coût coeur incompressible = coeurNormalisé ;
-        // finditem inhérent si temoinChaines médiane par
-        // lot <= 10 % du finditem par lot (le coût vient
-        // alors des sondes hostiles et de la création de
-        // peers, qu'aucun index ne peut sauter sans
-        // changer la sémantique première-occurrence-par-
-        // égalité) ; optimisation suffisante seulement si
-        // totalNormalisé - finditemNormalisé <= 1500
-        // (sinon même un finditem à zéro flippe à
-        // facteur >= 1,3). Garde : si un bloc attendu est
-        // absent, il est nommé et aucun coeur n'est
-        // calculé sur des blocs manquants (jamais de
-        // coeur silencieusement faux).
+        // Push 153 (split approuve Samuel 2026-12-09) :
+        // le filet cache-churn vit maintenant dans UIA-20 ;
+        // UIA-11 ne juge que le coeur (plafond 2 000
+        // inchange). Synthese journal-seul du coeur :
+        // temps mural total et sites GetChildren, pour
+        // suivre le coeur apres le split (reference 152 :
+        // coeur=808 ms a facteur shard 1,04, coeurNormalise
+        // ~777 <= 1 400, split viable par seuil
+        // pre-enregistre). Aucune assertion touchee.
         {
-            var chronoDecomp152 = System.Diagnostics.Stopwatch.StartNew();
-            ctx.Journal("PIEGE-UIA11-DECOMP seuils pré-enregistrés (avant mesures) : coeurNormalisé=coeur/facteurShard splitViable<=1400 ; plafondMesuré=arrondi100(totalNormalisé*1,3) ; plafondSurvie1,5=arrondi100(totalNormalisé*1,5) référence151 totalNormalisé=1515 produit=2273 arrondi100=2300 flipActuel=2000/1515=1,32 ; partFilet=filet/total ; coeurIncompressible=coeurNormalisé ; finditemInhérent si temoinChainesMedianeParLot<=10% finditemParLot ; optimisationSuffisante si totalNormalisé-finditemNormalisé<=1500");
-            string[] blocsAttendus152 = { "simple", "finditem", "doublons", "acces", "etiquette", "combo", "multiple", "displaymemberpath", "tabcontrol", "hostile-court", "longue35", "stockage", "temoin-natif", "churn", "cache-churn", "tab-hostile", "searchbox", "groupe", "R-deux-hostiles", "fin" };
-            var blocsManquants152 = new List<string>();
-            foreach (string blocAttendu152 in blocsAttendus152)
-                if (!tempsBlocsPiege152.ContainsKey(blocAttendu152)) blocsManquants152.Add(blocAttendu152);
-            long T152(string bloc152) => tempsBlocsPiege152.TryGetValue(bloc152, out long v152) ? v152 : -1;
-            bool coeurCalculable152 = T152("fin") >= 0 && T152("cache-churn") >= 0 && T152("tab-hostile") >= 0;
-            bool realizeCalculable152 = T152("stockage") >= 0 && T152("temoin-natif") >= 0;
-            if (blocsManquants152.Count > 0)
-                ctx.Journal($"PIEGE-UIA11-DECOMP garde blocs manquants : [{string.Join(",", blocsManquants152)}] coeurCalculable={coeurCalculable152} blocRealizeCalculable={realizeCalculable152} (aucun coeur calculé sur bloc absent)");
-            long total152 = T152("fin");
-            long filet152 = coeurCalculable152 ? T152("tab-hostile") - T152("cache-churn") : -1;
-            long coeur152 = coeurCalculable152 ? total152 - filet152 : -1;
-            if (coeurCalculable152 && (filet152 < 0 || coeur152 < 0))
+            var chronoCoeur153 = System.Diagnostics.Stopwatch.StartNew();
+            long totalGetChildren153 = 0;
+            foreach (long vGc153 in getChildrenTotaux152.Values) totalGetChildren153 += vGc153;
+            ctx.Journal($"PIEGE-UIA11-COEUR153 total={tempsBlocsPiege152.GetValueOrDefault("fin", -1)} coeurGetChildren={totalGetChildren153} coeurRealize36={msRealizeTotal152} (filet cache-churn juge dans UIA-20 depuis le push 153 ; reference 152 coeur=808 filet=997)");
+            foreach (var siteGc153 in getChildrenTotaux152)
+                ctx.Journal($"PIEGE-UIA11-COEUR153 getchildren site={siteGc153.Key} total={siteGc153.Value} appels={getChildrenComptes152[siteGc153.Key]} max={getChildrenMax152[siteGc153.Key]}");
+            chronoCoeur153.Stop();
+            ctx.ExclureTempsJournalSeul(chronoCoeur153.ElapsedMilliseconds, "synthese coeur UIA-11 push 153");
+        }
+
+        ctx.Journal(ContextePiegeUia11());
+        ctx.Journal("ListBox/TabControl : Selection, ItemContainer, positions, DisplayMemberPath, hostile OK");
+    }
+
+    private sealed class ObjetNomme
+    {
+        public string Nom { get; set; } = string.Empty;
+    }
+
+    private sealed class ObjetHashHostile
+    {
+        public override int GetHashCode() => throw new InvalidOperationException("GetHashCode hostile");
+        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile");
+        public override string ToString() => throw new InvalidOperationException("ToString hostile");
+    }
+
+    // ObjetHashHostileCompteur : deplace dans UIA-20 au push 153 (split du filet cache-churn).
+}
+
+// =====================================================================
+// UIA-12 — Expander / Card / Divider / ScrollViewer / Toast /
+// Segmented : noms, focus, défilement, péremption (équipe B)
+
+// =====================================================================
+// UIA-20 — Filet cache de peers sous churn par lots (split UIA-11,
+// push 153, decision Samuel 2026-12-09 21:33 EST)
+// =====================================================================
+// Le filet cache-churn vivait dans UIA-11 : au journal 152 il
+// pesait 997 ms sur un total de 1 805 (55,2 %), pendant que le
+// coeur (realisation, GetChildren, Realize 36, recherches et
+// selections) mesurait 808 ms, soit coeurNormalise ~777 a
+// facteur shard 1,04 — sous le seuil pre-enregistre de 1 400,
+// split viable. Le filet est donc juge ici, en scenario
+// propre, avec EXACTEMENT les memes assertions et seuils
+// FILET-CACHE que dans UIA-11 (permanents=10, lots 10x50,
+// cacheAlimente>50, borne apres retrait sans UIA <=10,
+// identite ReferenceEquals+RuntimeId, collectable
+// WeakReferenceMorte, hash/Equals/ToString non gardes = 0,
+// sondes gardees > 0). Le total de scenarios passe de 303 a
+// 304.
+//
+// Plafond (SeuilLentMs) mesure sur le cout du filet au
+// journal 152 : filetCacheChurn=997 ms (filetLots=822 +
+// reste post-lots 175), facteur shard 1,04 -> normalise
+// ~959 ; setup du scenario (creation liste, premiere pompe,
+// PeerDe, selection initiale, ~97 ms mesures au bloc
+// « churn » du 152, normalise ~93) -> cout sain normalise
+// ~1 052. Plafond absolu 1 800 = cout sain x 1,71 : marge
+// nommee +71 %, flip a facteur 1,71 (facteurs shard
+// observes jusqu'a 1,54 au journal 151) ; une regression du
+// filet de +71 % ou plus reste Lent a facteur 1,0 — la
+// detection est preservee des deux cotes du split (coeur
+// UIA-11 : plafond 2 000 inchange, flip 2,57 sur coeur
+// normalise 777).
+public sealed class UiaCacheChurnFilet : ScenarioBase
+{
+    public override string Id => "UIA-20";
+    public override long SeuilLentMs => 1800;
+    public override string Groupe => "Accessibilité";
+    public override string Titre => "Cache de peers sous churn par lots : borne, identité, collectable";
+    public override string Controle => "ListBoxCustom";
+    public override string Description =>
+        "Filet du cache de peers par référence sous churn par lots (10 permanents dont 1 hostile compteur, " +
+        "10 lots de 50 hostiles ajoutés puis retirés) : le cache doit être alimenté par le balayage (> 50), " +
+        "puis borné (<= 10) après retrait SANS aucun appel UIA (la purge vient du changement de collection), " +
+        "l'item retiré doit être collectable (WeakReference morte après GC), l'identité du peer permanent " +
+        "survit au churn (ReferenceEquals + RuntimeId), RaiseSelectionEvents sur item retiré retrouve le peer " +
+        "d'origine avant purge puis le recrée proprement, et aucun code consommateur hostile " +
+        "(GetHashCode/Equals/ToString) n'est appelé hors helpers gardés (compteurs non gardés = 0, sondes > 0). " +
+        "Scénario créé au push 153 par split de UIA-11 (journal 152 : filet 997 ms, coeur 808 ms).";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        // Filet cache de peers sous churn par lots (UIA-11,
+        // réserve 2026-12-09) : la purge doit venir du
+        // changement de collection, sans appel UIA après le
+        // dernier retrait (seul PomperAsync, qui draine le
+        // Dispatcher, sépare le retrait de la lecture du
+        // compteur par réflexion). Ancien code : purge par
+        // présence seulement dans PeerParReference passé 64
+        // entrées sur appel UIA — ici 60 entrées après
+        // balayage (10 permanents + lot de 50), seuil jamais
+        // franchi après retrait : compteur figé à 60 > borne
+        // 10, le filet échoue sur l'ancien code par
+        // construction chiffrée. Filet Dispatcher : celui du
+        // runner (0 exigé sur UIA-11, ScenarioRunner).
+        ObjetHashHostileCompteur.ReinitialiserCompteurs();
+        ctx.Journal("FILET-CACHE seuils pré-enregistrés : permanents=10 lots=10x50 cacheAlimenté>50 borneAprèsRetraitSansUia<=10 identitéPermanente=ReferenceEquals+RuntimeId collectable=WeakReferenceMorte hashEqualsToStringNonGardés=0 sondesGardées>0");
+        var sourceChurn = new System.Collections.ObjectModel.ObservableCollection<object>();
+        for (int pChurn = 0; pChurn < 9; pChurn++) sourceChurn.Add("Perma" + pChurn);
+        var hostilePermanent = new ObjetHashHostileCompteur();
+        sourceChurn.Add(hostilePermanent);
+        var listeChurn = new ListBoxCustom { Width = 260, Height = 160, ItemsSource = sourceChurn };
+        ctx.Zone.Children.Add(listeChurn);
+        await ctx.PomperAsync();
+        AutomationPeer peerChurn = UiaAide.PeerDe(listeChurn);
+        var conteneurChurn = UiaAide.MotifClient<IItemContainerProvider>(peerChurn, PatternInterface.ItemContainer, "ListBox cache churn");
+        var champCacheChurn = peerChurn.GetType().GetField("_peersParReference",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(champCacheChurn != null, "Cache churn : champ _peersParReference introuvable");
+        int CompterCacheChurn() => ((System.Collections.ICollection)champCacheChurn!.GetValue(peerChurn)!).Count;
+        var methodePeerChurn = peerChurn.GetType().GetMethod("FindOrCreateItemAutomationPeer",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        ctx.Verifier(methodePeerChurn != null, "Cache churn : FindOrCreateItemAutomationPeer introuvable");
+        AutomationPeer PeerChurnDe(object itemChurn) => (AutomationPeer)methodePeerChurn!.Invoke(peerChurn, new object[] { itemChurn })!;
+        AutomationPeer peerPermanentAvant = PeerChurnDe(hostilePermanent);
+        listeChurn.SelectedIndex = 9;
+        await ctx.PomperAsync();
+        var selectionChurn = UiaAide.MotifClient<ISelectionProvider>(peerChurn, PatternInterface.Selection, "ListBox cache churn");
+        int[] runtimePermanentAvant = selectionChurn.GetSelection()[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("Cache churn : RuntimeId du permanent illisible avant churn");
+        // Piège PIEGE-CACHE (Lent 146, journal-seul) :
+        // sous-chronos par phase du lot + deltas des
+        // compteurs hostiles et des compteurs diag librairie
+        // (UiaHelper/BornesSecurite, lus par réflexion).
+        // Aucune opération, assertion ou pompe du filet
+        // n'est changée ; le temps des lectures et de la
+        // ligne journal est exclu de la durée jugée (patron
+        // piège voisinage ci-dessus). Seuils pré-enregistrés
+        // (dossier uia11-uia13-lent146) : balayages inertes
+        // et entrées balayées nomment la part des stockages ;
+        // dEquals sépare PremieresOccurrences (balayage) des
+        // sondes de garde (ajouts/retraits).
+        long LireDiagCache(string nomDiag)
+        {
+            try
             {
-                ctx.Journal($"PIEGE-UIA11-DECOMP garde incohérence temps blocs : total={total152} filet={filet152} coeur={coeur152} (coeur non retenu)");
-                coeurCalculable152 = false;
-                filet152 = -1;
-                coeur152 = -1;
+                var typeDiag = nomDiag.StartsWith("DiagEgalSur", StringComparison.Ordinal)
+                    ? typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.BornesSecurite")
+                    : typeof(CustomObjectWPF.Model.ListBoxCustom).Assembly.GetType("CustomObjectWPF.Model.UiaHelper");
+                return typeDiag?.GetField(nomDiag,
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetValue(null) is long valeurDiag ? valeurDiag : -1;
             }
-            long blocRealize152 = realizeCalculable152 ? T152("temoin-natif") - T152("stockage") : -1;
-            long totalGetChildren152 = 0;
-            foreach (long vGc152 in getChildrenTotaux152.Values) totalGetChildren152 += vGc152;
-            long coeurReste152 = coeurCalculable152 ? coeur152 - totalGetChildren152 - (msRealizeTotal152 >= 0 ? msRealizeTotal152 : 0) : -1;
-            string partFilet152 = coeurCalculable152 && total152 > 0 ? (100.0 * filet152 / total152).ToString("0.0", System.Globalization.CultureInfo.InvariantCulture) : "indisponible";
-            ctx.Journal($"PIEGE-UIA11-DECOMP mesures total={total152} coeur={coeur152} coeurGetChildren={totalGetChildren152} coeurRealize36={msRealizeTotal152} coeurResteHorsGetChildrenRealize={coeurReste152} coeurBlocStockageRealize={blocRealize152} filetCacheChurn={filet152} partFiletPct={partFilet152} filetLots={totalLots152} filetFinditem={totalFindItem152} filetAjouts={totalAjouts152} filetRetraits={totalRetraits152} filetPompes={totalPompes152} filetResteHorsLots={(coeurCalculable152 ? filet152 - totalLots152 : -1)} finditemAppelsEgalSur={totalFindItemAppels152} finditemLeves={totalFindItemLeves152} finditemSondes={totalFindItemSondes152} finditemPeersCrees={totalFindItemPeers152}");
-            foreach (var siteGc152 in getChildrenTotaux152)
-                ctx.Journal($"PIEGE-UIA11-DECOMP getchildren site={siteGc152.Key} total={siteGc152.Value} appels={getChildrenComptes152[siteGc152.Key]} max={getChildrenMax152[siteGc152.Key]}");
-            chronoDecomp152.Stop();
-            ctx.ExclureTempsJournalSeul(chronoDecomp152.ElapsedMilliseconds, "piège décomposition UIA-11 synthèse");
+            catch { return -1; }
+        }
+        // Piège décomposition 152 : 9e compteur, les
+        // appels EgalSur (BornesSecurite), pour isoler
+        // les sondes du FindItem pur ci-dessous.
+        (long, long, long, long, long, long, long, long, long) InstantaneCache() => (
+            ObjetHashHostileCompteur.EqualsGarde, ObjetHashHostileCompteur.HashGarde,
+            ObjetHashHostileCompteur.ToStringGarde, LireDiagCache("DiagInerteBalayages"),
+            LireDiagCache("DiagInerteEntreesBalayees"), LireDiagCache("DiagRetirerEntreesBalayees"),
+            LireDiagCache("DiagSondesEqualsHostile"), LireDiagCache("DiagEgalSurLeves"),
+            LireDiagCache("DiagEgalSurAppels"));
+        WeakReference<object>? faibleTemoin = null;
+        // Piège décomposition 152 (journal-seul) :
+        // sommes des lots pour la synthèse de fin.
+        long totalLots152 = 0, totalFindItem152 = 0, totalAjouts152 = 0, totalRetraits152 = 0, totalPompes152 = 0;
+        long totalFindItemAppels152 = 0, totalFindItemLeves152 = 0, totalFindItemSondes152 = 0, totalFindItemPeers152 = 0;
+        for (int lot = 0; lot < 10; lot++)
+        {
+            var chronoLectureCache = System.Diagnostics.Stopwatch.StartNew();
+            var instantaneDebut = InstantaneCache();
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
+            var chronoLotCache = System.Diagnostics.Stopwatch.StartNew();
+            for (int iLot = 0; iLot < 50; iLot++)
+            {
+                var hostileLot = new ObjetHashHostileCompteur();
+                if (lot == 0 && iLot == 30) faibleTemoin = new WeakReference<object>(hostileLot);
+                sourceChurn.Add(hostileLot);
+            }
+            long msAjouts = chronoLotCache.ElapsedMilliseconds;
+            chronoLotCache.Restart();
+            await ctx.PomperAsync();
+            long msPompeAjouts = chronoLotCache.ElapsedMilliseconds;
+            chronoLotCache.Restart();
+            // Piège décomposition 152 : instantanés avant
+            // et après le FindItem seul (la fenêtre
+            // « balayage » historique inclut la pompe des
+            // ajouts) ; lectures exclues de la jugée.
+            chronoLectureCache.Restart();
+            var instantaneFindItemAvant = InstantaneCache();
+            int cacheAvantFindItem152 = CompterCacheChurn();
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
+            conteneurChurn.FindItemByProperty(
+                null, AutomationElementIdentifiers.NameProperty.Id, "introuvable-cache-churn");
+            long msFindItem = chronoLotCache.ElapsedMilliseconds;
+            chronoLectureCache.Restart();
+            var instantaneFindItemApres = InstantaneCache();
+            int cacheApresFindItem152 = CompterCacheChurn();
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
+            ctx.Journal($"PIEGE-CACHE-FINDITEM lot {lot} ms={msFindItem} dAppelsEgalSur={instantaneFindItemApres.Item9 - instantaneFindItemAvant.Item9} dLeves={instantaneFindItemApres.Item8 - instantaneFindItemAvant.Item8} dSondes={instantaneFindItemApres.Item7 - instantaneFindItemAvant.Item7} dEquals={instantaneFindItemApres.Item1 - instantaneFindItemAvant.Item1} dHash={instantaneFindItemApres.Item2 - instantaneFindItemAvant.Item2} dToString={instantaneFindItemApres.Item3 - instantaneFindItemAvant.Item3} peersCrees={cacheApresFindItem152 - cacheAvantFindItem152}");
+            totalFindItem152 += msFindItem;
+            totalFindItemAppels152 += instantaneFindItemApres.Item9 - instantaneFindItemAvant.Item9;
+            totalFindItemLeves152 += instantaneFindItemApres.Item8 - instantaneFindItemAvant.Item8;
+            totalFindItemSondes152 += instantaneFindItemApres.Item7 - instantaneFindItemAvant.Item7;
+            totalFindItemPeers152 += cacheApresFindItem152 - cacheAvantFindItem152;
+            chronoLotCache.Restart();
+            chronoLectureCache.Restart();
+            var instantaneBalayage = InstantaneCache();
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
+            ctx.Journal($"FILET-CACHE lot {lot} après balayage : cache={CompterCacheChurn()} entrées");
+            ctx.Verifier(CompterCacheChurn() > 50,
+                $"Cache churn lot {lot} : cache non alimenté par le balayage ({CompterCacheChurn()} entrées, le filet ne prouve rien)");
+            for (int iRetrait = 0; iRetrait < 50; iRetrait++) sourceChurn.RemoveAt(10);
+            long msRetraits = chronoLotCache.ElapsedMilliseconds;
+            chronoLotCache.Restart();
+            await ctx.PomperAsync();
+            long msPompeRetraits = chronoLotCache.ElapsedMilliseconds;
+            int cacheApresRetrait = CompterCacheChurn();
+            ctx.Journal($"FILET-CACHE lot {lot} après retrait sans appel UIA : cache={cacheApresRetrait} entrées");
+            ctx.Verifier(cacheApresRetrait <= 10,
+                $"Cache churn lot {lot} : cache non borné après retrait sans appel UIA ({cacheApresRetrait} entrées, attendu <= 10)");
+            chronoLectureCache.Restart();
+            var instantaneFin = InstantaneCache();
+            ctx.Journal($"PIEGE-CACHE lot {lot} ajouts={msAjouts} pompeAjouts={msPompeAjouts} finditem={msFindItem} retraits={msRetraits} pompeRetraits={msPompeRetraits} dEqualsBalayage={instantaneBalayage.Item1 - instantaneDebut.Item1} dEqualsRetrait={instantaneFin.Item1 - instantaneBalayage.Item1} dHash={instantaneFin.Item2 - instantaneDebut.Item2} dToString={instantaneFin.Item3 - instantaneDebut.Item3} dInerteBalayages={instantaneFin.Item4 - instantaneDebut.Item4} dInerteEntrees={instantaneFin.Item5 - instantaneDebut.Item5} dRetirerEntrees={instantaneFin.Item6 - instantaneDebut.Item6} dSondes={instantaneFin.Item7 - instantaneDebut.Item7} dEgalSurLeves={instantaneFin.Item8 - instantaneDebut.Item8} dAppelsEgalSur={instantaneFin.Item9 - instantaneDebut.Item9}");
+            totalAjouts152 += msAjouts;
+            totalRetraits152 += msRetraits;
+            totalPompes152 += msPompeAjouts + msPompeRetraits;
+            totalLots152 += msAjouts + msPompeAjouts + msFindItem + msRetraits + msPompeRetraits;
+            chronoLectureCache.Stop();
+            ctx.ExclureTempsJournalSeul(chronoLectureCache.ElapsedMilliseconds, "piège PIEGE-CACHE lecture compteurs");
+        }
+        // Item retiré collectable : GC forcé SANS aucune
+        // relecture UIA préalable — la purge seule (cache,
+        // enfants natifs reconstruits, stockages natifs
+        // évincés) doit avoir libéré le témoin (lot 0,
+        // index 40, jamais réalisé).
+        GC.Collect();
+        GC.WaitForPendingFinalizers();
+        GC.Collect();
+        ctx.Verifier(faibleTemoin != null && !faibleTemoin.TryGetTarget(out _),
+            "Cache churn : item hostile retiré encore retenu après purge et GC (WeakReference vivante)");
+        // Identité du peer permanent à travers le churn.
+        AutomationPeer peerPermanentApres = PeerChurnDe(hostilePermanent);
+        ctx.Verifier(ReferenceEquals(peerPermanentAvant, peerPermanentApres),
+            "Cache churn : identité du peer permanent rompue à travers le churn");
+        int[] runtimePermanentApres = selectionChurn.GetSelection()[0].GetPropertyValue(AutomationElementIdentifiers.RuntimeIdProperty.Id) as int[]
+            ?? throw new AnomalieException("Cache churn : RuntimeId du permanent illisible après churn");
+        ctx.Verifier(runtimePermanentAvant.SequenceEqual(runtimePermanentApres),
+            "Cache churn : RuntimeId du peer permanent changé à travers le churn");
+        // RaiseSelectionEvents sur item retiré : le peer
+        // d'origine est retrouvé avant la purge différée
+        // (aucune pompe entre le retrait et la lecture),
+        // puis recréé proprement après purge.
+        var hostileSelection = new ObjetHashHostileCompteur();
+        sourceChurn.Add(hostileSelection);
+        await ctx.PomperAsync();
+        listeChurn.SelectedIndex = 10;
+        await ctx.PomperAsync();
+        AutomationPeer peerSelectionAvant = PeerChurnDe(hostileSelection);
+        sourceChurn.RemoveAt(10);
+        AutomationPeer peerSelectionRetire = PeerChurnDe(hostileSelection);
+        ctx.Verifier(ReferenceEquals(peerSelectionAvant, peerSelectionRetire),
+            "Cache churn : RaiseSelectionEvents sur item retiré ne retrouve pas le peer d'origine avant purge");
+        await ctx.PomperAsync();
+        int cacheApresSelection = CompterCacheChurn();
+        ctx.Journal($"FILET-CACHE après retrait de l'item sélectionné : cache={cacheApresSelection} entrées");
+        ctx.Verifier(cacheApresSelection <= 10,
+            $"Cache churn : cache non borné après retrait de l'item sélectionné ({cacheApresSelection} entrées, attendu <= 10)");
+        AutomationPeer peerSelectionRecree = PeerChurnDe(hostileSelection);
+        ctx.Verifier(peerSelectionRecree != null,
+            "Cache churn : peer d'item retiré non recréé après purge");
+        ctx.Journal($"FILET-CACHE après recréation demandée d'un item retiré : cache={CompterCacheChurn()} entrées (entrée d'item absent explicitement demandé, parité ItemPeers natif)");
+        // Aucun code consommateur hors helpers gardés
+        // préexistants (sondes d'hostilité, égalité gardée,
+        // résolution de nom gardée — tous sous try/catch et
+        // inchangés par le correctif du cache ; discrimination
+        // par premier cadre librairie, voir la classe).
+        ctx.Journal($"FILET-CACHE compteurs hostiles : hashNonGardé={ObjetHashHostileCompteur.HashNonGarde} equalsNonGardé={ObjetHashHostileCompteur.EqualsNonGarde} toStringNonGardé={ObjetHashHostileCompteur.ToStringNonGarde} hashGardé={ObjetHashHostileCompteur.HashGarde} equalsGardé={ObjetHashHostileCompteur.EqualsGarde} toStringGardé={ObjetHashHostileCompteur.ToStringGarde}");
+        for (int iPile = 0; iPile < ObjetHashHostileCompteur.PilesEqualsNonGarde.Count; iPile++)
+            ctx.Journal($"PIEGE-EQUALS-142 pile {iPile + 1} : {ObjetHashHostileCompteur.PilesEqualsNonGarde[iPile]}");
+        ctx.Verifier(ObjetHashHostileCompteur.HashGarde > 0 && ObjetHashHostileCompteur.EqualsGarde > 0,
+            "Cache churn : sondes gardées jamais exercées (filet compteurs sans valeur)");
+        ctx.VerifierEgal(0, ObjetHashHostileCompteur.HashNonGarde,
+            "Cache churn : GetHashCode consommateur appelé hors helper gardé");
+        ctx.VerifierEgal(0, ObjetHashHostileCompteur.EqualsNonGarde,
+            "Cache churn : Equals consommateur appelé hors helper gardé");
+        ctx.VerifierEgal(0, ObjetHashHostileCompteur.ToStringNonGarde,
+            "Cache churn : ToString consommateur appelé hors helper gardé");
+        ctx.Zone.Children.Remove(listeChurn);
+        await ctx.PomperAsync();
+
+        // Push 153 : synthese journal-seul du filet
+        // (totaux des lots, pour suivre le cout du filet
+        // contre son plafond mesure ; reference 152 :
+        // filetLots=822, filetCacheChurn=997).
+        {
+            var chronoSynth153 = System.Diagnostics.Stopwatch.StartNew();
+            ctx.Journal($"PIEGE-UIA20 synthese filetLots={totalLots152} filetFinditem={totalFindItem152} filetAjouts={totalAjouts152} filetRetraits={totalRetraits152} filetPompes={totalPompes152} finditemAppelsEgalSur={totalFindItemAppels152} finditemLeves={totalFindItemLeves152} finditemSondes={totalFindItemSondes152} finditemPeersCrees={totalFindItemPeers152} (plafond 1 800, cout sain normalise ~1 052 au journal 152)");
+            chronoSynth153.Stop();
+            ctx.ExclureTempsJournalSeul(chronoSynth153.ElapsedMilliseconds, "synthese filet UIA-20 push 153");
         }
         // Témoins journal-seuls 152 : même recherche
         // introuvable sur 60 chaînes (aucun hostile),
@@ -2784,20 +2823,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
             chronoTemoin152.Stop();
             ctx.ExclureTempsJournalSeul(chronoTemoin152.ElapsedMilliseconds, "piège décomposition UIA-11 témoins");
         }
-        ctx.Journal(ContextePiegeUia11());
-        ctx.Journal("ListBox/TabControl : Selection, ItemContainer, positions, DisplayMemberPath, hostile OK");
-    }
-
-    private sealed class ObjetNomme
-    {
-        public string Nom { get; set; } = string.Empty;
-    }
-
-    private sealed class ObjetHashHostile
-    {
-        public override int GetHashCode() => throw new InvalidOperationException("GetHashCode hostile");
-        public override bool Equals(object? obj) => throw new InvalidOperationException("Equals hostile");
-        public override string ToString() => throw new InvalidOperationException("ToString hostile");
+        ctx.Journal("Cache churn : borne, identité, collectable, compteurs hostiles OK");
     }
 
     // Hostile compteur du filet cache-churn : compte les
@@ -2900,9 +2926,7 @@ public sealed class UiaListesEtOnglets : ScenarioBase
     }
 }
 
-// =====================================================================
-// UIA-12 — Expander / Card / Divider / ScrollViewer / Toast /
-// Segmented : noms, focus, défilement, péremption (équipe B)
+
 // =====================================================================
 public sealed class UiaStructurels : ScenarioBase
 {

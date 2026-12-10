@@ -1,8 +1,9 @@
-# Shard 2/4 — 78 scénarios, ~324 s attendues (durées du journal journal-ci-13.txt)
+# Shard 2/4 — 79 scénarios, ~324 s attendues (durées du journal journal-ci-13.txt)
 # Généré par generer-shards.py — ne pas éditer à la main.
 # Un ID par ligne ; l'ordre d'exécution suit le registre.
 UIA-07
 UIA-11
+UIA-20
 UIA-13
 UIA-14
 UIA-17

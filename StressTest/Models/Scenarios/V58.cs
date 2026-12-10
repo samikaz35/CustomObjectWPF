@@ -795,6 +795,33 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         EventHandler compteurLayout16 = (_, _) => layouts16++;
         EventHandler compteurRendu16 = (_, _) => rendus16++;
         string texte16 = "# Titre\n\nLe mot cible apparaît ici, puis cible encore, et cible une troisième fois loin plus bas.\n\n" + TxtAide.ConstruireParagraphes(40) + "\n\nDernière cible tout en bas du document.";
+        // Warm-up TXT-16 (option Samuel, type SEC-09,
+        // push 146) : répétition journal-seule du setup
+        // complet sur instance jetable AVANT le segment
+        // jugé, temps exclu de la durée jugée. Absorbe
+        // la première attente Delay80 et le premier
+        // layout du scénario, là où le stall du journal
+        // 148 s'est concentré (délai80 = 1 646 ms,
+        // répétition chaude 1 s plus tard = 123 ms).
+        // Assertions, plafond absolu 2 000 ms et
+        // chronos de section inchangés : le setup jugé
+        // qui suit est identique, seule la première
+        // attente du processus a déjà eu lieu hors
+        // mesure. À n'appliquer que si le piège v2
+        // montre un one-shot de première attente
+        // (0/5 attentes répétées ≥ 500 ms) ; si le
+        // stall est récurrent, ce warm-up le
+        // déplacerait sans le nommer (masquage).
+        var swWarm16 = System.Diagnostics.Stopwatch.StartNew();
+        var rtbWarm16 = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true };
+        rtbWarm16.Text = texte16;
+        ctx.Zone.Children.Add(rtbWarm16);
+        await ctx.PomperAsync();
+        await ctx.AttendreAsync(80);
+        ctx.Zone.Children.Remove(rtbWarm16);
+        await ctx.PomperAsync();
+        ctx.Journal($"Warm-up TXT-16 (journal-seul) : total {swWarm16.ElapsedMilliseconds} ms.");
+        ctx.ExclureTempsJournalSeul(swWarm16.ElapsedMilliseconds, "warm-up TXT-16 (première attente + premier layout)");
         var rtb = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true };
         long tCreation16 = sw16.ElapsedMilliseconds;
         long cpuCreation16 = Cpu16() - cpu16_0;

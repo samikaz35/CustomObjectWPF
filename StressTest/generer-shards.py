@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Génère les fichiers de shards StressTest depuis un journal de run complet.
 
-Principe : aucun scénario n'est retiré ni affaibli. Les 303 scénarios sont
+Principe : aucun scénario n'est retiré ni affaibli. Les 304 scénarios sont
 répartis sur N processus parallèles (jobs GitHub Actions), chacun roulant
 son sous-ensemble dans l'ordre du registre. L'équilibrage est un bin-packing
 glouton (plus long d'abord) sur les durées mesurées du journal fourni :

@@ -1456,6 +1456,33 @@ public sealed class TxtZoomExtremes : ScenarioBase
         // Zoom 3× sur gros document en aperçu.
         rtb.Text = TxtAide.ConstruireParagraphes(10000);
         rtb.Zoom = 3.0;
+        // Warm-up TXT-06 (push 153, decision Samuel
+        // 2026-12-09 21:33 EST) : le journal 152 a prouve
+        // le cout froid a parite native (pompe1 segment
+        // 4 564 ms, ratioCPU 1,02 ; C froid natif 4 049 ms,
+        // ecart -11,28 % ; repetition chaude 848 ms). Le
+        // premier rendu de l'apercu 10 000 blocs a zoom 3
+        // est donc exerce ici, sur le controle juge et le
+        // meme document, en temps journal-seul exclu de la
+        // jugee (patron warm-up cultures SEC-09, push 146).
+        // Le segment juge garde EXACTEMENT ses operations
+        // (pose MarkdownPreview + une pompe) et ses
+        // assertions (duree < 20000, 10 000 blocs) ; plafond
+        // 14 500 inchange. Lecture au journal 153 : pompe1
+        // du segment ~ repetition chaude (warm-up effectif)
+        // ou ~ 4 500 (froid par boite, warm-up sans effet
+        // nomme) — le warm-up lui-meme est journalise avec
+        // sa duree pour que le verdict reste lisible.
+        {
+            var chronoWarmup153 = System.Diagnostics.Stopwatch.StartNew();
+            rtb.MarkdownPreview = true;
+            await ctx.PomperAsync();
+            rtb.MarkdownPreview = false;
+            await ctx.PomperAsync();
+            chronoWarmup153.Stop();
+            ctx.Journal($"WARMUP-TXT06 premier rendu apercu 10000 blocs zoom 3 (journal-seul) : {chronoWarmup153.ElapsedMilliseconds} ms");
+            ctx.ExclureTempsJournalSeul(chronoWarmup153.ElapsedMilliseconds, "warm-up TXT-06 premier rendu apercu (cout froid parite native, journal 152)");
+        }
         // Piège TXT-06 (lot 125, 2026-12-09, journal-seul ;
         // dossier txt06-bimodal-2026-12-09 : segment zoom
         // bimodal ~5,5 k vs ~11 k ms aux journaux 96-123,
