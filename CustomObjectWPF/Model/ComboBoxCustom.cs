@@ -5029,6 +5029,27 @@ public class ComboBoxCustom : Control
     // compte force la reconstruction.
     private int _compteVueCarte = -1;
     private int _compteCacheCarte = -1;
+    // Extension append de la carte vue (L4B-04, push 218) :
+    // même patron que les cartes occurrences/indices du
+    // push 216 — quand toutes les mutations depuis la
+    // construction sont des ajouts en fin de cache (drapeau
+    // posé par le handler qui applique la mutation, jamais
+    // déduit par comparaison de préfixe) et que la vue est
+    // sans mise en forme (ni filtre, ni tri, ni groupe : la
+    // vue passthrough sert le cache dans son ordre, donc
+    // l'index vue d'un item existant ne bouge pas et celui
+    // d'un item ajouté est son index cache), la carte
+    // s'étend sur la seule tranche ajoutée en O(delta)
+    // au lieu de se reconstruire en O(n) à chaque pose de
+    // sélection pendant une rafale d'Add. Toute autre
+    // mutation, changement de filtre, re-matérialisation ou
+    // re-pose de version après Refresh invalide l'extension
+    // (InvaliderCartesUIA) : reconstruction complète comme
+    // avant. La tranche ajoutée est vérifiée par référence
+    // contre la vue (O(delta)) : tout écart retombe sur la
+    // reconstruction, jamais d'index deviné.
+    private bool _carteVueInvalidee = true;
+    private bool _carteSansForme;
 
     private int IndexVueFiltre(int indexCache)
     {
@@ -5037,8 +5058,42 @@ public class ComboBoxCustom : Control
             || _compteVueCarte != _listBox.Items.Count
             || _compteCacheCarte != _itemsCache.Count)
         {
-            DiagCarteVueReconstructions++;
             long diagT0 = System.Diagnostics.Stopwatch.GetTimestamp();
+            // Extension append (L4B-04, push 218) : voir
+            // _carteVueInvalidee. Conditions toutes requises :
+            // append pur depuis la construction, vue sans
+            // forme à la construction et à la lecture,
+            // croissance égale des deux côtés, tranche
+            // ajoutée alignée par référence dans la vue.
+            if (!_carteVueInvalidee && _carteVueFiltre != null && _indexVueParCache != null
+                && _carteSansForme && VueSansForme()
+                && _compteCacheCarte >= 0 && _compteVueCarte == _compteCacheCarte
+                && _indexVueParCache.Length == _compteCacheCarte
+                && _itemsCache.Count >= _compteCacheCarte
+                && _listBox.Items.Count - _compteVueCarte == _itemsCache.Count - _compteCacheCarte
+                && TrancheVueAlignee(_compteCacheCarte))
+            {
+                int ancienCompte = _compteCacheCarte;
+                System.Array.Resize(ref _indexVueParCache, _itemsCache.Count);
+                for (int i = ancienCompte; i < _itemsCache.Count; i++)
+                {
+                    object? item = _itemsCache[i];
+                    // Sans forme, l'index vue est l'index
+                    // cache ; un item nul reste hors carte
+                    // (même sémantique que la reconstruction).
+                    _indexVueParCache[i] = item == null ? -1 : i;
+                    if (item != null && !_carteVueFiltre.ContainsKey(item))
+                        _carteVueFiltre[item] = i;
+                }
+                _versionCarteVue = _versionCacheUIA;
+                _compteVueCarte = _listBox.Items.Count;
+                _compteCacheCarte = _itemsCache.Count;
+                DiagExtensionsCarteVue++;
+                DiagTicksCarteVue += System.Diagnostics.Stopwatch.GetTimestamp() - diagT0;
+            }
+            else
+            {
+            DiagCarteVueReconstructions++;
             _carteVueFiltre = new System.Collections.Generic.Dictionary<object, int>(
                 System.Collections.Generic.ReferenceEqualityComparer.Instance);
             var filesVue = new System.Collections.Generic.Dictionary<object, System.Collections.Generic.Queue<int>>(
@@ -5068,10 +5123,30 @@ public class ComboBoxCustom : Control
             _versionCarteVue = _versionCacheUIA;
             _compteVueCarte = _listBox.Items.Count;
             _compteCacheCarte = _itemsCache.Count;
+            _carteSansForme = VueSansForme();
+            _carteVueInvalidee = false;
             DiagTicksCarteVue += System.Diagnostics.Stopwatch.GetTimestamp() - diagT0;
+            }
         }
         object? cible = _itemsCache[indexCache];
         return cible != null && _carteVueFiltre.TryGetValue(cible, out int vue) ? vue : -1;
+    }
+
+    // Tranche ajoutée alignée (L4B-04, push 218) : chaque
+    // item cache ajouté depuis la construction occupe, par
+    // référence, la position vue de même rang (vue sans
+    // forme). O(delta) ; tout écart refuse l'extension.
+    // Références seulement : aucun Equals/GetHashCode
+    // d'item n'est exécuté.
+    private bool TrancheVueAlignee(int ancienCompteCache)
+    {
+        if (_listBox == null) return false;
+        for (int i = ancienCompteCache; i < _itemsCache.Count; i++)
+        {
+            if (i >= _listBox.Items.Count) return false;
+            if (!ReferenceEquals(_listBox.Items[i], _itemsCache[i])) return false;
+        }
+        return true;
     }
 
     // Index vue d'un index cache, par occurrence (VAL-65,
@@ -5500,6 +5575,7 @@ public class ComboBoxCustom : Control
     internal static long DiagTicksPoseNomBouton;
     internal static long DiagTicksCarteVue;
     internal static long DiagCarteVueReconstructions;
+    internal static long DiagExtensionsCarteVue;
     internal static long DiagSurlignageAppels;
     internal static long DiagSurlignageRetoursFerme;
     internal static long DiagSurlignagePosesListe;
@@ -5852,6 +5928,7 @@ public class ComboBoxCustom : Control
     {
         _indicesInvalidees = true;
         _occurrencesInvalidees = true;
+        _carteVueInvalidee = true;
     }
 
     private void AssurerIndicesVisiblesUIA()
