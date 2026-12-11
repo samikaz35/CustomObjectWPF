@@ -1,0 +1,959 @@
+// CustomObjectWPF — StyledTextFlowDocument (v60, étape 3)
+//
+// Conversion FlowDocument <-> modèle StyledText pur
+// (StyledTextParser/StyledTextSerializer, étapes 1-2) : le
+// document est le moyeu des trois vues chaîne (Text,
+// MarkdownText, StyledText), aucune conversion directe
+// chaîne -> chaîne. La construction applique les mêmes
+// conventions visuelles que MarkdownRenderer (titres gras
+// 24/20/16, citation bordure gauche + italique, code Consolas
+// sur fond, règle = Border de 1 px, lien bleu #0066CC) pour
+// que les conversions croisées par le document restent
+// cohérentes (étape 6) ; les titres 4-6 prolongent l'échelle
+// (14/13/12). La lecture compare chaque run aux valeurs
+// effectives de son paragraphe (GetValue sur le document
+// attaché) : une balise n'est émise que pour un écart, les
+// défauts ne produisent rien (spec §4).
+//
+// Dégradations documentées (jamais d'exception, le texte
+// survit toujours) : tableau -> texte seul (cellules séparées
+// par des espaces, rangées par des sauts de ligne, D2) ;
+// InlineUIContainer / BlockUIContainer / AnchoredBlock ->
+// leur texte ; pinceau non solide -> couleur perdue ; police,
+// taille, gras, italique et décorations portés par le
+// paragraphe entier (hors titre et citation) -> défauts, donc
+// perdus ; une Section du document se lit comme une citation ;
+// [code] impose police et fond de code (un [font=] ou
+// [highlight=] explicite dans un [code] est ignoré à la
+// construction) ; le bleu et le souligné par défaut d'un lien
+// ne sont pas émis (seul un souligné local l'est).
+//
+// Bornes : lecture bornée à 100 000 inlines (même budget que
+// le parseur) et profondeur 64 ; au-delà, le contenu restant
+// est lu en texte brut. Chaque bloc est lu sous garde : un
+// élément hostile ou exotique dégrade en texte au lieu de
+// faire échouer la lecture entière.
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Text;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Documents;
+using System.Windows.Media;
+using System.Windows.Navigation;
+
+namespace CustomObjectWPF.Model;
+
+/// <summary>
+/// Pont entre le modèle StyledText pur et le
+/// <see cref="FlowDocument"/> WPF (v60, étape 3).
+/// </summary>
+internal static class StyledTextFlowDocument
+{
+    // Échelle des titres : H1-H3 = défauts MarkdownRenderer
+    // (24/20/16), H4-H6 prolongent l'échelle. La lecture
+    // reconnaît un titre à cette échelle + gras.
+    private static readonly double[] TaillesTitres = { 24, 20, 16, 14, 13, 12 };
+
+    private const string NomPoliceCode = "Consolas";
+    private const string HexFondCodeInline = "#F0F0F0";
+    private const string HexFondBlocCode = "#F5F5F5";
+    private const string HexLien = "#0066CC";
+
+    private static readonly Brush FondCodeInline = PinceauHelper.Gele(Color.FromRgb(0xF0, 0xF0, 0xF0));
+    private static readonly Brush FondBlocCode = PinceauHelper.Gele(Color.FromRgb(0xF5, 0xF5, 0xF5));
+    private static readonly Brush BordureCitation = PinceauHelper.Gele(Color.FromRgb(0xCC, 0xCC, 0xCC));
+    private static readonly Brush FondRegle = PinceauHelper.Gele(Color.FromRgb(0xCC, 0xCC, 0xCC));
+    private static readonly Brush PinceauLien = PinceauHelper.Gele(Color.FromRgb(0x00, 0x66, 0xCC));
+    private static readonly FontFamily PoliceCode = new(NomPoliceCode);
+
+    private const int ProfondeurMax = 64;
+    private const int MaxInlines = 100_000;
+
+    // ---------------------------------------------------------
+    // Construction : modèle -> blocs WPF
+    // ---------------------------------------------------------
+
+    /// <summary>
+    /// Construit les blocs WPF du modèle (nouveaux éléments,
+    /// non attachés). Ne lève jamais : une valeur invalide
+    /// (police, couleur, lien) est simplement ignorée.
+    /// </summary>
+    internal static List<Block> ConstruireBlocs(StyledDocument? modele)
+    {
+        var blocs = new List<Block>();
+        if (modele == null) return blocs;
+        foreach (StyledBlock bloc in modele.Blocs)
+        {
+            Block? construit = ConstruireBloc(bloc, 0);
+            if (construit != null) blocs.Add(construit);
+        }
+        return blocs;
+    }
+
+    private static Block? ConstruireBloc(StyledBlock bloc, int profondeur)
+    {
+        switch (bloc)
+        {
+            case StyledParagraphe p:
+                return ConstruireParagraphe(p);
+            case StyledCitation citation:
+            {
+                var section = new Section
+                {
+                    FontStyle = FontStyles.Italic,
+                    Margin = new Thickness(12, 0, 0, 8),
+                    Padding = new Thickness(8, 0, 0, 0),
+                    BorderThickness = new Thickness(3, 0, 0, 0),
+                    BorderBrush = BordureCitation
+                };
+                if (profondeur < ProfondeurMax)
+                {
+                    foreach (StyledBlock interne in citation.Blocs)
+                    {
+                        Block? construit = ConstruireBloc(interne, profondeur + 1);
+                        if (construit != null) section.Blocks.Add(construit);
+                    }
+                }
+                if (section.Blocks.Count == 0)
+                    section.Blocks.Add(new Paragraph());
+                return section;
+            }
+            case StyledListe liste:
+                return ConstruireListe(liste, profondeur);
+            case StyledCodeBlock code:
+            {
+                var para = new Paragraph
+                {
+                    FontFamily = PoliceCode,
+                    Background = FondBlocCode,
+                    Margin = new Thickness(0, 0, 0, 8),
+                    Padding = new Thickness(8)
+                };
+                para.Inlines.Add(new Run(code.Texte ?? string.Empty));
+                return para;
+            }
+            case StyledRegle:
+                return new BlockUIContainer(new Border
+                {
+                    Height = 1,
+                    Background = FondRegle,
+                    Margin = new Thickness(0, 8, 0, 8)
+                });
+            default:
+                return null;
+        }
+    }
+
+    private static Paragraph ConstruireParagraphe(StyledParagraphe p)
+    {
+        var para = new Paragraph { TextAlignment = VersAlignement(p.Alignement) };
+        if (p.NiveauTitre >= 1 && p.NiveauTitre <= 6)
+        {
+            para.FontWeight = FontWeights.Bold;
+            para.FontSize = TaillesTitres[p.NiveauTitre - 1];
+            para.Margin = new Thickness(0, p.NiveauTitre == 1 ? 12 : 10, 0, 4);
+        }
+        else
+        {
+            para.Margin = new Thickness(0, 0, 0, 8);
+        }
+        AjouterInlines(para.Inlines, p.Inlines);
+        return para;
+    }
+
+    private static List ConstruireListe(StyledListe liste, int profondeur)
+    {
+        var wpf = new List
+        {
+            MarkerStyle = liste.Ordonnee ? TextMarkerStyle.Decimal : TextMarkerStyle.Disc
+        };
+        foreach (StyledItem item in liste.Items)
+        {
+            var para = new Paragraph();
+            AjouterInlines(para.Inlines, item.Inlines);
+            var element = new ListItem(para);
+            if (profondeur < ProfondeurMax)
+            {
+                foreach (StyledListe sous in item.SousListes)
+                    element.Blocks.Add(ConstruireListe(sous, profondeur + 1));
+            }
+            wpf.ListItems.Add(element);
+        }
+        return wpf;
+    }
+
+    private static void AjouterInlines(InlineCollection cible, List<StyledInline> inlines)
+    {
+        foreach (StyledInline inline in inlines)
+        {
+            if (inline is StyledRun run)
+            {
+                if (run.Texte.Length == 0) continue;
+                cible.Add(ConstruireRun(run));
+            }
+            else
+            {
+                cible.Add(new LineBreak());
+            }
+        }
+    }
+
+    private static Inline ConstruireRun(StyledRun run)
+    {
+        StyledStyle s = run.Style;
+        var wpf = new Run(run.Texte);
+        if (s.Gras) wpf.FontWeight = FontWeights.Bold;
+        if (s.Italique) wpf.FontStyle = FontStyles.Italic;
+        if (s.Souligne || s.Barre)
+        {
+            var decorations = new TextDecorationCollection();
+            if (s.Souligne) decorations.Add(TextDecorations.Underline[0]);
+            if (s.Barre) decorations.Add(TextDecorations.Strikethrough[0]);
+            wpf.TextDecorations = decorations;
+        }
+        if (s.Position == StyledPosition.Exposant)
+            wpf.BaselineAlignment = BaselineAlignment.Superscript;
+        else if (s.Position == StyledPosition.Indice)
+            wpf.BaselineAlignment = BaselineAlignment.Subscript;
+        if (s.Code)
+        {
+            // [code] impose police et fond de code : un
+            // [font=]/[highlight=] explicite dans le même run
+            // est ignoré (documenté), la forme canonique relue
+            // ne porte que [code].
+            wpf.FontFamily = PoliceCode;
+            wpf.Background = FondCodeInline;
+        }
+        else
+        {
+            if (s.Police != null)
+            {
+                try { wpf.FontFamily = new FontFamily(s.Police); }
+                catch (Exception) { /* nom invalide : police par défaut */ }
+            }
+            if (s.Surlignage != null && EssayerPinceau(s.Surlignage, out Brush? fond))
+                wpf.Background = fond;
+        }
+        if (s.Taille.HasValue && double.IsFinite(s.Taille.Value))
+            wpf.FontSize = Math.Clamp(s.Taille.Value, 0.1, 100_000);
+        Brush? couleur = null;
+        if (s.Couleur != null && EssayerPinceau(s.Couleur, out Brush? pinceau))
+            couleur = pinceau;
+        if (s.Lien != null
+            && Uri.TryCreate(s.Lien, UriKind.Absolute, out Uri? uri)
+            && EstSchemaAutorise(uri))
+        {
+            var lien = new Hyperlink(wpf)
+            {
+                NavigateUri = uri,
+                Foreground = couleur ?? PinceauLien,
+                ToolTip = uri.AbsoluteUri
+            };
+            lien.RequestNavigate += OuvrirLien;
+            return lien;
+        }
+        if (couleur != null) wpf.Foreground = couleur;
+        return wpf;
+    }
+
+    private static TextAlignment VersAlignement(StyledAlignement alignement) => alignement switch
+    {
+        StyledAlignement.Centre => TextAlignment.Center,
+        StyledAlignement.Droite => TextAlignment.Right,
+        StyledAlignement.Justifie => TextAlignment.Justify,
+        _ => TextAlignment.Left,
+    };
+
+    private static bool EstSchemaAutorise(Uri uri)
+        => uri.Scheme is "http" or "https" or "mailto";
+
+    // Clic sur un lien StyledText : même garde de schéma que
+    // MarkdownRenderer (http/https/mailto seulement, revérifiée
+    // au clic) ; un échec d'ouverture ne plante pas l'app.
+    private static void OuvrirLien(object sender, RequestNavigateEventArgs e)
+    {
+        try
+        {
+            if (e.Uri is { IsAbsoluteUri: true } && EstSchemaAutorise(e.Uri))
+                Process.Start(new ProcessStartInfo(e.Uri.AbsoluteUri) { UseShellExecute = true });
+        }
+        catch
+        {
+        }
+        e.Handled = true;
+    }
+
+    private static bool EssayerPinceau(string hex, out Brush? pinceau)
+    {
+        pinceau = null;
+        if (!EssayerCouleur(hex, out Color couleur)) return false;
+        pinceau = PinceauHelper.Gele(couleur);
+        return true;
+    }
+
+    // Hex canonique du modèle : #RRGGBB ou #AARRGGBB.
+    private static bool EssayerCouleur(string? hex, out Color couleur)
+    {
+        couleur = default;
+        if (hex == null || hex.Length < 2 || hex[0] != '#') return false;
+        string chiffres = hex.Substring(1);
+        try
+        {
+            if (chiffres.Length == 6)
+            {
+                couleur = Color.FromRgb(
+                    Convert.ToByte(chiffres.Substring(0, 2), 16),
+                    Convert.ToByte(chiffres.Substring(2, 2), 16),
+                    Convert.ToByte(chiffres.Substring(4, 2), 16));
+                return true;
+            }
+            if (chiffres.Length == 8)
+            {
+                couleur = Color.FromArgb(
+                    Convert.ToByte(chiffres.Substring(0, 2), 16),
+                    Convert.ToByte(chiffres.Substring(2, 2), 16),
+                    Convert.ToByte(chiffres.Substring(4, 2), 16),
+                    Convert.ToByte(chiffres.Substring(6, 2), 16));
+                return true;
+            }
+        }
+        catch (Exception)
+        {
+            return false;
+        }
+        return false;
+    }
+
+    // ---------------------------------------------------------
+    // Lecture : document -> modèle
+    // ---------------------------------------------------------
+
+    private sealed class EtatLecture
+    {
+        internal int InlinesRestants = MaxInlines;
+        internal bool BudgetEpuise => InlinesRestants <= 0;
+    }
+
+    // Valeurs effectives du paragraphe : la référence des
+    // écarts émis en balises.
+    private sealed class DefautsParagraphe
+    {
+        internal bool Gras;
+        internal bool Italique;
+        internal string? Police;
+        internal double Taille;
+        internal string? Couleur;
+        internal string? Surlignage;
+        internal bool Souligne;
+        internal bool Barre;
+    }
+
+    /// <summary>
+    /// Lit le modèle du document (attaché de préférence : les
+    /// valeurs héritées se résolvent par GetValue). Ne lève
+    /// jamais : un bloc illisible dégrade en texte.
+    /// </summary>
+    internal static StyledDocument LireModele(FlowDocument? document)
+    {
+        var modele = new StyledDocument();
+        if (document == null) return modele;
+        var etat = new EtatLecture();
+        try
+        {
+            LireBlocs(document.Blocks, modele.Blocs, 0, etat);
+        }
+        catch (Exception)
+        {
+            // Repli : le texte entier en un paragraphe — la
+            // lecture d'une vue ne doit jamais planter.
+            modele.Blocs.Clear();
+            string texte = TexteDegrade(document);
+            if (texte.Trim().Length > 0)
+                modele.Blocs.Add(ParagrapheTexte(texte));
+        }
+        return modele;
+    }
+
+    private static void LireBlocs(
+        BlockCollection blocs, List<StyledBlock> sortie, int profondeur, EtatLecture etat)
+    {
+        StyledCitation? citationSignature = null;
+        foreach (Block bloc in blocs)
+        {
+            try
+            {
+                if (etat.BudgetEpuise)
+                {
+                    string texte = TexteDegrade(bloc);
+                    if (texte.Trim().Length > 0)
+                        sortie.Add(ParagrapheTexte(texte));
+                    citationSignature = null;
+                    continue;
+                }
+                switch (bloc)
+                {
+                    case Paragraph p:
+                    {
+                        StyledBlock? lu = LireParagraphe(p, etat, out bool signatureCitation);
+                        if (lu == null) { citationSignature = null; break; }
+                        if (signatureCitation && lu is StyledParagraphe interne)
+                        {
+                            // Paragraphes de citation consécutifs
+                            // (rendu Markdown) : une seule citation.
+                            if (citationSignature == null)
+                            {
+                                citationSignature = new StyledCitation();
+                                sortie.Add(citationSignature);
+                            }
+                            citationSignature.Blocs.Add(interne);
+                        }
+                        else
+                        {
+                            sortie.Add(lu);
+                            citationSignature = null;
+                        }
+                        break;
+                    }
+                    case List liste:
+                        sortie.Add(LireListe(liste, profondeur, etat));
+                        citationSignature = null;
+                        break;
+                    case Section section:
+                    {
+                        var citation = new StyledCitation();
+                        if (profondeur < ProfondeurMax)
+                            LireBlocs(section.Blocks, citation.Blocs, profondeur + 1, etat);
+                        if (citation.Blocs.Count == 0)
+                        {
+                            string texte = TexteDegrade(section);
+                            if (texte.Trim().Length > 0)
+                                citation.Blocs.Add(ParagrapheTexte(texte));
+                        }
+                        if (citation.Blocs.Count > 0) sortie.Add(citation);
+                        citationSignature = null;
+                        break;
+                    }
+                    case Table table:
+                    {
+                        StyledParagraphe degrade = LireTableDegradee(table, etat);
+                        if (degrade.Inlines.Count > 0) sortie.Add(degrade);
+                        citationSignature = null;
+                        break;
+                    }
+                    case BlockUIContainer conteneur:
+                        if (conteneur.Child is Border)
+                        {
+                            sortie.Add(new StyledRegle());
+                        }
+                        else
+                        {
+                            string texte = TexteDegrade(conteneur);
+                            if (texte.Trim().Length > 0)
+                                sortie.Add(ParagrapheTexte(texte));
+                        }
+                        citationSignature = null;
+                        break;
+                    default:
+                    {
+                        string texte = TexteDegrade(bloc);
+                        if (texte.Trim().Length > 0)
+                            sortie.Add(ParagrapheTexte(texte));
+                        citationSignature = null;
+                        break;
+                    }
+                }
+            }
+            catch (Exception)
+            {
+                // Bloc hostile/illisible : son texte seul.
+                try
+                {
+                    string texte = TexteDegrade(bloc);
+                    if (texte.Trim().Length > 0)
+                        sortie.Add(ParagrapheTexte(texte));
+                }
+                catch (Exception)
+                {
+                    // Même le texte est illisible : bloc abandonné,
+                    // le reste du document se lit.
+                }
+                citationSignature = null;
+            }
+        }
+    }
+
+    private static StyledBlock? LireParagraphe(
+        Paragraph p, EtatLecture etat, out bool signatureCitation)
+    {
+        signatureCitation = EstSignatureCitation(p);
+        DefautsParagraphe defauts = LireDefauts(p);
+        if (EstBlocCode(p, defauts))
+        {
+            string texte = LireTexteCode(p);
+            return new StyledCodeBlock { Texte = texte };
+        }
+        var paragraphe = new StyledParagraphe
+        {
+            NiveauTitre = DetecterTitre(defauts),
+            Alignement = DepuisAlignement(p.TextAlignment)
+        };
+        LireInlines(p.Inlines, defauts, lien: null, profondeur: 0, etat, paragraphe.Inlines);
+        ElaguerSauts(paragraphe.Inlines);
+        if (paragraphe.Inlines.Count == 0) return null;
+        bool queDuBlanc = true;
+        foreach (StyledInline inline in paragraphe.Inlines)
+        {
+            if (inline is StyledRun r && r.Texte.Trim().Length > 0)
+            {
+                queDuBlanc = false;
+                break;
+            }
+        }
+        return queDuBlanc ? null : paragraphe;
+    }
+
+    private static StyledListe LireListe(List liste, int profondeur, EtatLecture etat)
+    {
+        var modele = new StyledListe
+        {
+            Ordonnee = liste.MarkerStyle == TextMarkerStyle.Decimal
+        };
+        foreach (ListItem element in liste.ListItems)
+        {
+            var item = new StyledItem();
+            bool premierParagraphe = true;
+            foreach (Block bloc in element.Blocks)
+            {
+                try
+                {
+                    switch (bloc)
+                    {
+                        case Paragraph p:
+                        {
+                            DefautsParagraphe defauts = LireDefauts(p);
+                            var inlines = new List<StyledInline>();
+                            LireInlines(p.Inlines, defauts, lien: null, 0, etat, inlines);
+                            ElaguerSauts(inlines);
+                            if (inlines.Count == 0) break;
+                            if (!premierParagraphe)
+                                item.Inlines.Add(StyledInline.SautDeLigne);
+                            item.Inlines.AddRange(inlines);
+                            premierParagraphe = false;
+                            break;
+                        }
+                        case List sous when profondeur < ProfondeurMax:
+                            item.SousListes.Add(LireListe(sous, profondeur + 1, etat));
+                            break;
+                        default:
+                        {
+                            string texte = TexteDegrade(bloc).Trim();
+                            if (texte.Length > 0)
+                            {
+                                if (!premierParagraphe)
+                                    item.Inlines.Add(StyledInline.SautDeLigne);
+                                item.Inlines.Add(new StyledRun(texte, new StyledStyle()));
+                                premierParagraphe = false;
+                            }
+                            break;
+                        }
+                    }
+                }
+                catch (Exception)
+                {
+                    // Bloc d'item illisible : abandonné, l'item survit.
+                }
+            }
+            ElaguerSauts(item.Inlines);
+            modele.Items.Add(item);
+        }
+        return modele;
+    }
+
+    // Tableau -> texte seul (D2) : cellules jointes par des
+    // espaces, rangées par des sauts de ligne.
+    private static StyledParagraphe LireTableDegradee(Table table, EtatLecture etat)
+    {
+        var paragraphe = new StyledParagraphe();
+        bool premiereRangee = true;
+        foreach (TableRowGroup groupe in table.RowGroups)
+        {
+            foreach (TableRow rangee in groupe.Rows)
+            {
+                var cellules = new List<string>();
+                foreach (TableCell cellule in rangee.Cells)
+                {
+                    string texte = TexteDegrade(cellule).Replace('\n', ' ').Trim();
+                    cellules.Add(texte);
+                }
+                string ligne = string.Join(" ", cellules).Trim();
+                if (ligne.Length == 0) continue;
+                if (!premiereRangee)
+                    paragraphe.Inlines.Add(StyledInline.SautDeLigne);
+                paragraphe.Inlines.Add(new StyledRun(ligne, new StyledStyle()));
+                premiereRangee = false;
+                if (etat.BudgetEpuise) break;
+            }
+            if (etat.BudgetEpuise) break;
+        }
+        return paragraphe;
+    }
+
+    private static void LireInlines(
+        InlineCollection inlines,
+        DefautsParagraphe defauts,
+        string? lien,
+        int profondeur,
+        EtatLecture etat,
+        List<StyledInline> sortie)
+    {
+        foreach (Inline inline in inlines)
+        {
+            if (etat.BudgetEpuise)
+            {
+                string texte = TexteDegrade(inline).Trim();
+                if (texte.Length > 0)
+                    AjouterRunModele(sortie, texte, new StyledStyle { Lien = lien });
+                continue;
+            }
+            try
+            {
+                switch (inline)
+                {
+                    case Run run:
+                    {
+                        etat.InlinesRestants--;
+                        StyledStyle style = LireStyleRun(run, defauts, lien);
+                        AjouterTexteAvecSauts(sortie, run.Text ?? string.Empty, style);
+                        break;
+                    }
+                    case LineBreak:
+                        etat.InlinesRestants--;
+                        sortie.Add(StyledInline.SautDeLigne);
+                        break;
+                    case Hyperlink hyperlien:
+                    {
+                        string? lienInterne = LienAutorise(hyperlien.NavigateUri);
+                        if (profondeur < ProfondeurMax)
+                            LireInlines(hyperlien.Inlines, defauts, lienInterne,
+                                profondeur + 1, etat, sortie);
+                        else
+                            AjouterTexteDegrade(sortie, hyperlien, lienInterne);
+                        break;
+                    }
+                    case Span span:
+                        if (profondeur < ProfondeurMax)
+                            LireInlines(span.Inlines, defauts, lien,
+                                profondeur + 1, etat, sortie);
+                        else
+                            AjouterTexteDegrade(sortie, span, lien);
+                        break;
+                    default:
+                        // InlineUIContainer, AnchoredBlock, exotique :
+                        // leur texte seul.
+                        AjouterTexteDegrade(sortie, inline, lien);
+                        break;
+                }
+            }
+            catch (Exception)
+            {
+                // Inline illisible : son texte seul si possible.
+                try { AjouterTexteDegrade(sortie, inline, lien); }
+                catch (Exception) { /* abandonné */ }
+            }
+        }
+    }
+
+    private static void AjouterTexteDegrade(
+        List<StyledInline> sortie, Inline inline, string? lien)
+    {
+        string texte = TexteDegrade(inline);
+        if (texte.Length == 0) return;
+        AjouterTexteAvecSauts(sortie, texte, new StyledStyle { Lien = lien });
+    }
+
+    // Découpe le texte d'un run sur ses retours de ligne : un
+    // \n dans un Run vaut un LineBreak du modèle (même
+    // restitution à la relecture).
+    private static void AjouterTexteAvecSauts(
+        List<StyledInline> sortie, string texte, StyledStyle style)
+    {
+        if (texte.Length == 0) return;
+        string normalise = texte.Replace("\r\n", "\n").Replace('\r', '\n');
+        int debut = 0;
+        for (int i = 0; i < normalise.Length; i++)
+        {
+            if (normalise[i] != '\n') continue;
+            if (i > debut)
+                AjouterRunModele(sortie, normalise.Substring(debut, i - debut), style);
+            sortie.Add(StyledInline.SautDeLigne);
+            debut = i + 1;
+        }
+        if (debut < normalise.Length)
+            AjouterRunModele(sortie, normalise.Substring(debut), style);
+    }
+
+    private static void AjouterRunModele(
+        List<StyledInline> sortie, string texte, StyledStyle style)
+    {
+        if (texte.Length == 0) return;
+        if (sortie.Count > 0 && sortie[sortie.Count - 1] is StyledRun precedent
+            && precedent.Style.Equals(style))
+        {
+            sortie[sortie.Count - 1] =
+                new StyledRun(precedent.Texte + texte, precedent.Style);
+            return;
+        }
+        sortie.Add(new StyledRun(texte, style.Clone()));
+    }
+
+    private static StyledStyle LireStyleRun(
+        Run run, DefautsParagraphe defauts, string? lien)
+    {
+        var style = new StyledStyle { Lien = lien };
+        bool gras = EstGras(run.GetValue(TextElement.FontWeightProperty));
+        style.Gras = gras && !defauts.Gras;
+        bool italique = EstItalique(run.GetValue(TextElement.FontStyleProperty));
+        style.Italique = italique && !defauts.Italique;
+
+        string? police = NomPolice(run.GetValue(TextElement.FontFamilyProperty));
+        double taille = LireTaille(run.GetValue(TextElement.FontSizeProperty));
+        string? couleur = HexPinceau(run.GetValue(TextElement.ForegroundProperty));
+        string? surlignage = HexPinceau(run.GetValue(TextElement.BackgroundProperty));
+
+        // Code inline : police code + fond code (convention
+        // MarkdownRenderer) ; les deux valeurs sont alors
+        // implicites et ne sont pas émises.
+        if (string.Equals(police, NomPoliceCode, StringComparison.OrdinalIgnoreCase)
+            && string.Equals(surlignage, HexFondCodeInline, StringComparison.Ordinal))
+        {
+            style.Code = true;
+        }
+        else
+        {
+            if (!string.Equals(police, defauts.Police, StringComparison.OrdinalIgnoreCase))
+                style.Police = police;
+            if (!string.Equals(surlignage, defauts.Surlignage, StringComparison.Ordinal))
+                style.Surlignage = surlignage;
+        }
+        if (Math.Abs(taille - defauts.Taille) > 0.001)
+            style.Taille = taille;
+        // Le bleu par défaut d'un lien n'est pas une couleur
+        // explicite (convention MarkdownRenderer).
+        if (!string.Equals(couleur, defauts.Couleur, StringComparison.Ordinal)
+            && !(lien != null && string.Equals(couleur, HexLien, StringComparison.Ordinal)))
+            style.Couleur = couleur;
+
+        LireDecorations(run, out bool souligne, out bool barre);
+        if (lien != null)
+        {
+            // Le souligné du thème sur un lien est le défaut :
+            // seul un souligné local (barre d'outils) est émis.
+            style.Souligne = SouligneLocal(run);
+            style.Barre = barre && !defauts.Barre;
+        }
+        else
+        {
+            style.Souligne = souligne && !defauts.Souligne;
+            style.Barre = barre && !defauts.Barre;
+        }
+
+        BaselineAlignment position = LirePosition(run);
+        if (position == BaselineAlignment.Superscript)
+            style.Position = StyledPosition.Exposant;
+        else if (position == BaselineAlignment.Subscript)
+            style.Position = StyledPosition.Indice;
+        return style;
+    }
+
+    private static DefautsParagraphe LireDefauts(Paragraph p)
+    {
+        var defauts = new DefautsParagraphe
+        {
+            Gras = EstGras(p.GetValue(TextElement.FontWeightProperty)),
+            Italique = EstItalique(p.GetValue(TextElement.FontStyleProperty)),
+            Police = NomPolice(p.GetValue(TextElement.FontFamilyProperty)),
+            Taille = LireTaille(p.GetValue(TextElement.FontSizeProperty)),
+            Couleur = HexPinceau(p.GetValue(TextElement.ForegroundProperty)),
+            Surlignage = HexPinceau(p.GetValue(TextElement.BackgroundProperty))
+        };
+        LireDecorations(p, out bool souligne, out bool barre);
+        defauts.Souligne = souligne;
+        defauts.Barre = barre;
+        return defauts;
+    }
+
+    private static int DetecterTitre(DefautsParagraphe defauts)
+    {
+        if (!defauts.Gras) return 0;
+        for (int niveau = 1; niveau <= 6; niveau++)
+        {
+            if (Math.Abs(defauts.Taille - TaillesTitres[niveau - 1]) < 0.01)
+                return niveau;
+        }
+        return 0;
+    }
+
+    private static bool EstBlocCode(Paragraph p, DefautsParagraphe defauts)
+        => string.Equals(defauts.Police, NomPoliceCode, StringComparison.OrdinalIgnoreCase)
+           && string.Equals(defauts.Surlignage, HexFondBlocCode, StringComparison.Ordinal);
+
+    // Signature de citation du rendu Markdown : bordure
+    // gauche posée sur le paragraphe.
+    private static bool EstSignatureCitation(Paragraph p)
+    {
+        try { return p.BorderThickness.Left > 0; }
+        catch (Exception) { return false; }
+    }
+
+    private static string LireTexteCode(Paragraph p)
+    {
+        var sb = new StringBuilder();
+        foreach (Inline inline in p.Inlines)
+        {
+            if (inline is LineBreak) sb.Append('\n');
+            else sb.Append(TexteDegrade(inline).Replace("\r\n", "\n").Replace('\r', '\n'));
+        }
+        string texte = sb.ToString();
+        // Le \n final d'un bloc de code est le séparateur de
+        // fermeture, pas du contenu (forme canonique §4).
+        if (texte.EndsWith("\n", StringComparison.Ordinal))
+            texte = texte.Substring(0, texte.Length - 1);
+        return texte;
+    }
+
+    private static bool EstGras(object? valeur)
+        => valeur is FontWeight poids && poids.ToOpenTypeWeight() >= 700;
+
+    private static bool EstItalique(object? valeur)
+        => valeur is FontStyle style
+           && (style == FontStyles.Italic || style == FontStyles.Oblique);
+
+    private static double LireTaille(object? valeur)
+        => valeur is double taille && double.IsFinite(taille) && taille > 0 ? taille : 12;
+
+    private static string? NomPolice(object? valeur)
+    {
+        if (valeur is not FontFamily famille) return null;
+        string source = famille.Source ?? string.Empty;
+        int virgule = source.IndexOf(',');
+        if (virgule >= 0) source = source.Substring(0, virgule);
+        source = source.Trim();
+        return source.Length == 0 ? null : source;
+    }
+
+    private static string? HexPinceau(object? valeur)
+    {
+        if (valeur is not SolidColorBrush pinceau) return null;
+        Color c = pinceau.Color;
+        return c.A == 0xFF
+            ? $"#{c.R:X2}{c.G:X2}{c.B:X2}"
+            : $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
+    }
+
+    private static void LireDecorations(
+        TextElement element, out bool souligne, out bool barre)
+    {
+        souligne = false;
+        barre = false;
+        if (element.GetValue(Inline.TextDecorationsProperty)
+                is TextDecorationCollection decorations)
+        {
+            foreach (TextDecoration decoration in decorations)
+            {
+                if (decoration.Location == TextDecorationLocation.Underline)
+                    souligne = true;
+                else if (decoration.Location == TextDecorationLocation.Strikethrough)
+                    barre = true;
+            }
+        }
+    }
+
+    // Souligné posé localement (run ou Span ancêtre) : le
+    // souligné hérité du style de thème d'un Hyperlink n'en
+    // est pas un.
+    private static bool SouligneLocal(Inline inline)
+    {
+        DependencyObject? courant = inline;
+        while (courant is Inline element)
+        {
+            if (element.ReadLocalValue(Inline.TextDecorationsProperty)
+                    is TextDecorationCollection locales)
+            {
+                foreach (TextDecoration decoration in locales)
+                {
+                    if (decoration.Location == TextDecorationLocation.Underline)
+                        return true;
+                }
+                return false;
+            }
+            courant = element.Parent;
+        }
+        return false;
+    }
+
+    private static BaselineAlignment LirePosition(Inline inline)
+    {
+        DependencyObject? courant = inline;
+        while (courant is Inline element)
+        {
+            object? locale = element.ReadLocalValue(Inline.BaselineAlignmentProperty);
+            if (locale is BaselineAlignment position)
+                return position;
+            courant = element.Parent;
+        }
+        object? effective = inline.GetValue(Inline.BaselineAlignmentProperty);
+        return effective is BaselineAlignment valeur ? valeur : BaselineAlignment.Baseline;
+    }
+
+    private static string? LienAutorise(Uri? uri)
+    {
+        if (uri == null || !uri.IsAbsoluteUri || !EstSchemaAutorise(uri)) return null;
+        return uri.AbsoluteUri;
+    }
+
+    private static StyledAlignement DepuisAlignement(TextAlignment alignement) => alignement switch
+    {
+        TextAlignment.Center => StyledAlignement.Centre,
+        TextAlignment.Right => StyledAlignement.Droite,
+        TextAlignment.Justify => StyledAlignement.Justifie,
+        _ => StyledAlignement.Gauche,
+    };
+
+    private static void ElaguerSauts(List<StyledInline> inlines)
+    {
+        while (inlines.Count > 0 && inlines[0] is not StyledRun)
+            inlines.RemoveAt(0);
+        while (inlines.Count > 0 && inlines[inlines.Count - 1] is not StyledRun)
+            inlines.RemoveAt(inlines.Count - 1);
+    }
+
+    private static StyledParagraphe ParagrapheTexte(string texte)
+    {
+        var paragraphe = new StyledParagraphe();
+        AjouterTexteAvecSauts(paragraphe.Inlines,
+            texte.Replace("\r\n", "\n").Replace('\r', '\n'), new StyledStyle());
+        ElaguerSauts(paragraphe.Inlines);
+        return paragraphe;
+    }
+
+    // Texte brut d'un élément (dégradation) : même lecture que
+    // LireTexteDocument, retour final retiré.
+    private static string TexteDegrade(FlowDocument document)
+    {
+        string texte = new TextRange(document.ContentStart, document.ContentEnd).Text;
+        if (texte.EndsWith("\r\n", StringComparison.Ordinal)) return texte.Substring(0, texte.Length - 2);
+        if (texte.EndsWith("\n", StringComparison.Ordinal)) return texte.Substring(0, texte.Length - 1);
+        return texte;
+    }
+
+    private static string TexteDegrade(TextElement element)
+    {
+        string texte = new TextRange(element.ContentStart, element.ContentEnd).Text;
+        if (texte.EndsWith("\r\n", StringComparison.Ordinal)) return texte.Substring(0, texte.Length - 2);
+        if (texte.EndsWith("\n", StringComparison.Ordinal)) return texte.Substring(0, texte.Length - 1);
+        return texte;
+    }
+}

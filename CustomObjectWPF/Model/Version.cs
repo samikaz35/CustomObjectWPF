@@ -620,6 +620,10 @@
 //        sérialiseur canonique (fichiers internes, étapes 1-2
 //        de la v60 ; aucune DP branchée encore, API publique
 //        inchangée). Détails : spec v60 amendée D1-D5.
+//        Étape 3 (push 225) : DP StyledText branchée (TwoWay,
+//        forme canonique, cache, conversion document <->
+//        modèle interne StyledTextFlowDocument) ; API
+//        publique +1 propriété (StyledText).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;

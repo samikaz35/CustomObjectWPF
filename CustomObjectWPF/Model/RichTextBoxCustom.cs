@@ -198,6 +198,47 @@ public class RichTextBoxCustom : Control
                 CoerceDocumentValue));
 
     /// <summary>
+    /// Vue stylée du document en balises courtes (nouveau v60) :
+    /// [bold], [italic], [underline], [strikethrough],
+    /// [font=Arial], [size=14], [color=#FF0000], [highlight=],
+    /// [sup], [sub], [link=], [code], blocs [h1]–[h6], [quote],
+    /// [list]/[item], [align=], [codeblock], [hr]. Poser
+    /// StyledText remplace le document par le contenu décrit
+    /// (une unité Undo, comme poser Text) ; la lecture rend la
+    /// forme canonique du document courant — poser puis relire
+    /// peut donc normaliser la chaîne (ordre des balises, runs
+    /// fusionnés, couleurs #RRGGBB majuscules), et
+    /// poser(relire) est stable. Lié TwoWay par défaut : un
+    /// Binding reçoit la forme canonique à chaque mutation du
+    /// document (frappe, barre d'outils, pose de Text ou de
+    /// Document) ; sans Binding, la lecture recalcule à la
+    /// demande (cache). Règles : balise inconnue ou mal formée =
+    /// texte littéral, jamais d'exception ; couleurs en hex
+    /// seulement (#RRGGBB ou #AARRGGBB, un nom de couleur reste
+    /// littéral) ; [size=] ramené dans 1–512 ; liens http,
+    /// https et mailto seulement (un autre schéma perd le lien,
+    /// le texte reste) ; l'entrée est tronquée à
+    /// MaxPasteTextChars avant lecture. Pertes documentées :
+    /// police/taille/gras/italique/décorations portés par un
+    /// paragraphe entier (hors titre et citation) deviennent
+    /// des défauts ; un tableau se lit en texte seul (cellules
+    /// séparées par des espaces, rangées par des sauts de
+    /// ligne) ; les objets embarqués (images) se lisent en
+    /// texte seul ; [code] impose police et fond de code.
+    /// null est ramené à "" (coercition, comme Text).
+    /// </summary>
+    public static readonly DependencyProperty StyledTextProperty =
+        DependencyProperty.Register(
+            nameof(StyledText),
+            typeof(string),
+            typeof(RichTextBoxCustom),
+            new FrameworkPropertyMetadata(
+                string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnStyledTextChanged,
+                CoerceTextValue));
+
+    /// <summary>
     /// Affiche la barre d'outils de mise en forme au-dessus du texte.
     /// Faux par défaut : le contrôle ressemble à un RichTextBox normal.
     /// </summary>
@@ -888,6 +929,23 @@ public class RichTextBoxCustom : Control
         set => SetValue(DocumentProperty, value);
     }
 
+    /// <summary>Vue stylée du document en balises courtes (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant.</summary>
+    [Category("Données")]
+    [Description("Vue stylée du document en balises courtes (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant.")]
+    public string StyledText
+    {
+        get
+        {
+            string canonique = LireStyledTextCanonique();
+            // Aligner la valeur DP (lecture GetValue, Binding
+            // attaché après coup) sur la forme canonique, sans
+            // détruire un Binding (SetCurrentValue).
+            AlignerValeurStyledText(canonique);
+            return canonique;
+        }
+        set => SetValue(StyledTextProperty, value ?? string.Empty);
+    }
+
     /// <summary>Affiche la barre d'outils de mise en forme au-dessus du texte.</summary>
     [Category("Comportement")]
     [Description("Affiche la barre d'outils de mise en forme au-dessus du texte.")]
@@ -1487,6 +1545,25 @@ public class RichTextBoxCustom : Control
     // complète, toujours juste).
     private string? _texteCache;
 
+    // Cache de la vue StyledText (v60) : forme canonique du
+    // document au dernier point de synchronisation. Même
+    // discipline que _texteCache, sans splice : invalidé
+    // (null) à toute mutation du document (frappe, formatage,
+    // poses Text/Document/StyledText, réapplication du
+    // template), recalculé à la demande par
+    // LireStyledTextCanonique — une lecture répétée sans
+    // mutation coûte O(1), jamais de valeur périmée.
+    private string? _styledCache;
+
+    // Pose StyledText avant l'application du template (XAML,
+    // leçon v52 : le callback part avant _innerBox) : gardée
+    // ici et appliquée à la fin du premier OnApplyTemplate,
+    // comme la base initiale de Text. _poseStyleApresTexte
+    // retient l'ordre des poses d'avant template : la
+    // dernière pose (Text, Document ou StyledText) gagne.
+    private string? _styledEnAttente;
+    private bool _poseStyleApresTexte;
+
     // Carte des bords du splice : positions symboles et deltas
     // caractères (chars - 1) des bords non-texte du document
     // interne, avec sommes préfixes. Elle donne
@@ -2062,6 +2139,15 @@ public class RichTextBoxCustom : Control
             // deux fois (ici pendant le SetCurrentValue, puis
             // dans InnerBox_TextChanged).
             bool poseExterne = !c._isSyncing;
+            // Pose d'avant template : Text gagne sur un
+            // StyledText posé avant lui (ordre des poses,
+            // appliqué au premier OnApplyTemplate) et le cache
+            // StyledText suit le nouveau texte.
+            if (poseExterne && c._innerBox == null)
+            {
+                c._poseStyleApresTexte = false;
+                c._styledCache = null;
+            }
             bool compteursFaits = c.SyncTextToInner();
             // Les compteurs viennent de Text : on les recalcule meme si
             // le template n'est pas encore applique (Text pose en
@@ -2191,6 +2277,228 @@ public class RichTextBoxCustom : Control
     private static object CoerceTextValue(DependencyObject d, object baseValue)
         => baseValue as string ?? string.Empty;
 
+    // Pose externe de StyledText (code, XAML, Binding) : le
+    // document est remplacé par le contenu décrit. Pose
+    // interne (forme canonique remontée sous _isSyncing) :
+    // l'appelant a déjà synchronisé, rien à faire.
+    private static void OnStyledTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not RichTextBoxCustom c) return;
+        if (c._isSyncing) return;
+        c.AppliquerStyledText(e.NewValue as string ?? string.Empty);
+    }
+
+    private void AppliquerStyledText(string valeur)
+    {
+        EntrerFenetrePose();
+        try { AppliquerStyledTextInterne(valeur); }
+        finally { SortirFenetrePose(); }
+    }
+
+    // Remplace le document par le contenu StyledText posé :
+    // même patron que SyncTextToInner (contenu remplacé en
+    // place sous BeginChange quand le document est le nôtre —
+    // une unité Undo, historique préservé ; instance remplacée
+    // quand le document est au consommateur ; pose initiale
+    // non enregistrée). Entrée tronquée à MaxPasteTextChars
+    // (frontière de paire de substitution) avant le parseur,
+    // qui ne lève jamais. Même contenu canonique que le
+    // document courant : aucun remplacement (l'historique
+    // survit, comme poser le même Text).
+    private void AppliquerStyledTextInterne(string valeur)
+    {
+        if (_innerBox == null)
+        {
+            // Avant le template (leçon v52) : la pose est
+            // gardée et appliquée au premier OnApplyTemplate.
+            _styledEnAttente = valeur;
+            _poseStyleApresTexte = true;
+            _styledCache = null;
+            return;
+        }
+        string tronquee = TronquerStyledText(valeur, MaxPasteTextChars);
+        StyledDocument modele = StyledTextParser.Parse(tronquee);
+        string canoniqueModele = StyledTextSerializer.Serialize(modele);
+        if (string.Equals(LireStyledTextCanonique(), canoniqueModele,
+                StringComparison.Ordinal))
+        {
+            if (_editionEnCours)
+            {
+                _editionEnCours = false;
+                _editeurBloc = null;
+            }
+            AlignerValeurStyledText(canoniqueModele);
+            if (MarkdownPreview) RendreApercu();
+            return;
+        }
+        var nouveauDoc = new FlowDocument();
+        foreach (Block bloc in StyledTextFlowDocument.ConstruireBlocs(modele))
+            nouveauDoc.Blocks.Add(bloc);
+        if (nouveauDoc.Blocks.Count == 0)
+            nouveauDoc.Blocks.Add(new Paragraph());
+        string nouveauTexte = LireTexteDocument(nouveauDoc);
+        string ancienTexte = LireTexteInner();
+        bool texteChange = ancienTexte != nouveauTexte;
+        _positionRecherche = -1;
+        if (_editionEnCours)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
+        }
+        _isSyncing = true;
+        try
+        {
+            if (nouveauTexte.Length > 50000)
+                PreparerBarrePourGrosDocument(_innerBox, texteEntrant: nouveauTexte);
+            DebutRemplacementPilote(_innerBox);
+            try
+            {
+                if (_documentInterne)
+                {
+                    FlowDocument document = _innerBox.Document;
+                    bool documentVierge =
+                        ancienTexte.TrimEnd('\r', '\n').Length == 0
+                        && !_innerBox.CanUndo && !_innerBox.CanRedo;
+                    bool poseInitiale = !_premiereSynchronisationFaite
+                        || documentVierge;
+                    bool undoAvant = _innerBox.IsUndoEnabled;
+                    if (poseInitiale) _innerBox.IsUndoEnabled = false;
+                    _innerBox.BeginChange();
+                    try
+                    {
+                        document.Blocks.Clear();
+                        var blocs = new List<Block>(nouveauDoc.Blocks);
+                        nouveauDoc.Blocks.Clear();
+                        foreach (Block bloc in blocs)
+                            document.Blocks.Add(bloc);
+                    }
+                    finally
+                    {
+                        _innerBox.EndChange();
+                        if (poseInitiale) _innerBox.IsUndoEnabled = undoAvant;
+                    }
+                    _innerBox.CaretPosition =
+                        document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)
+                        ?? document.ContentStart;
+                }
+                else
+                {
+                    _innerBox.Document = nouveauDoc;
+                    _documentInterne = true;
+                }
+            }
+            finally
+            {
+                FinRemplacementPilote(_innerBox);
+            }
+            _documentTexteBrut = false;
+            _texteCache = nouveauTexte;
+            _styledCache = null;
+            _positionRecherche = -1;
+            ReconstruireCarteBords();
+            // SetCurrentValue : les Bindings Text/Document
+            // survivent et reçoivent le nouveau contenu.
+            if (texteChange) SetCurrentValue(TextProperty, nouveauTexte);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        SetCurrentValue(DocumentProperty, _innerBox.Document);
+        InvaliderCarteRecherche();
+        RefreshCounts();
+        RefreshWatermark();
+        if (MarkdownPreview) RendreApercu();
+        // La source liée reçoit la forme canonique relue du
+        // document posé (poser(relire) est stable).
+        AlignerValeurStyledText(LireStyledTextCanonique());
+        LeverTextChanged(texteChange: texteChange);
+    }
+
+    // Troncature d'entrée StyledText : MaxPasteTextChars
+    // caractères au plus, jamais au milieu d'une paire de
+    // substitution (un emoji coupé en deux deviendrait un
+    // caractère de remplacement).
+    private static string TronquerStyledText(string texte, int max)
+    {
+        if (max < 0) max = 0;
+        if (texte.Length <= max) return texte;
+        int n = max;
+        if (n > 0 && char.IsHighSurrogate(texte[n - 1])) n--;
+        return texte.Substring(0, n);
+    }
+
+    // Forme canonique StyledText du document courant, cachée
+    // dans _styledCache (invalidé à chaque mutation). Ne lève
+    // jamais : une lecture qui échoue rend "" plutôt que de
+    // casser un Binding ou un layout.
+    private string LireStyledTextCanonique()
+    {
+        if (_styledCache != null) return _styledCache;
+        string canonique;
+        try
+        {
+            FlowDocument? doc = _innerBox?.Document ?? Document;
+            if (doc != null)
+            {
+                canonique = StyledTextSerializer.Serialize(
+                    StyledTextFlowDocument.LireModele(doc));
+            }
+            else if (_styledEnAttente != null)
+            {
+                canonique = StyledTextSerializer.Serialize(
+                    StyledTextParser.Parse(
+                        TronquerStyledText(_styledEnAttente, MaxPasteTextChars)));
+            }
+            else
+            {
+                // Avant le template, sans document : la vue
+                // stylée du texte posé (un paragraphe brut).
+                string texte = Text ?? string.Empty;
+                var modele = new StyledDocument();
+                if (texte.Length > 0)
+                {
+                    var paragraphe = new StyledParagraphe();
+                    paragraphe.Inlines.Add(new StyledRun(texte, new StyledStyle()));
+                    modele.Blocs.Add(paragraphe);
+                }
+                canonique = StyledTextSerializer.Serialize(modele);
+            }
+        }
+        catch (Exception)
+        {
+            canonique = string.Empty;
+        }
+        _styledCache = canonique;
+        return canonique;
+    }
+
+    // Pose la forme canonique dans la DP sans détruire un
+    // Binding (SetCurrentValue sous _isSyncing : le callback
+    // voit une pose interne et ne réapplique rien).
+    private void AlignerValeurStyledText(string canonique)
+    {
+        if (string.Equals(canonique, (string)GetValue(StyledTextProperty),
+                StringComparison.Ordinal))
+            return;
+        bool avant = _isSyncing;
+        _isSyncing = true;
+        try { SetCurrentValue(StyledTextProperty, canonique); }
+        finally { _isSyncing = avant; }
+    }
+
+    // Remontée StyledText après une mutation du document :
+    // seulement quand un Binding observe la propriété (sans
+    // Binding, la lecture CLR recalcule à la demande — la
+    // sérialisation O(n) n'est pas payée à chaque frappe).
+    private void PousserStyledTextSiLie()
+    {
+        if (_innerBox == null) return;
+        if (BindingOperations.GetBindingExpressionBase(this, StyledTextProperty) == null)
+            return;
+        AlignerValeurStyledText(LireStyledTextCanonique());
+    }
+
     private static void OnSearchTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         // Le texte recherché a changé : la prochaine recherche repart
@@ -2216,6 +2524,10 @@ public class RichTextBoxCustom : Control
     private static void OnDocumentChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is not RichTextBoxCustom c) return;
+        // Pose d'avant template : Document gagne sur un
+        // StyledText posé avant lui (ordre des poses).
+        if (!c._isSyncing && c._innerBox == null)
+            c._poseStyleApresTexte = false;
         if (e.NewValue is not FlowDocument doc)
         {
             // Document mis a null : effacement (TXT-07 R).
@@ -2423,6 +2735,7 @@ public class RichTextBoxCustom : Control
             // était posé avant l'assignation et restait faux si elle
             // levait.
             _texteCache = doc != null || effacement ? nouveauTexte : null;
+            _styledCache = null;
             ReconstruireCarteBords();
             texteChange = Text != nouveauTexte;
             // SetCurrentValue : Text est TwoWay par défaut, un SetValue
@@ -2460,6 +2773,7 @@ public class RichTextBoxCustom : Control
         RefreshCounts();
         RefreshWatermark();
         if (MarkdownPreview) RendreApercu();
+        PousserStyledTextSiLie();
         if (texteChange) LeverTextChanged();
         else if (documentRemplace) LeverTextChanged(texteChange: false);
         if (_innerBox != null) PiegeMax04Noter(_innerBox, "finCallbackDocument");
@@ -3369,6 +3683,7 @@ public class RichTextBoxCustom : Control
             }
             _documentTexteBrut = true;
             _texteCache = texte;
+            _styledCache = null;
             _positionRecherche = -1;
             ReconstruireCarteBords();
         }
@@ -3390,6 +3705,7 @@ public class RichTextBoxCustom : Control
         RefreshWatermark();
         // En aperçu, le rendu suit Text.
         if (MarkdownPreview) RendreApercu();
+        PousserStyledTextSiLie();
         return true;
     }
 
@@ -3466,6 +3782,7 @@ public class RichTextBoxCustom : Control
             FinRemplacementPilote(_innerBox);
         }
         _texteCache = texte;
+        _styledCache = null;
         if (bordsAvant != null && prefixeAvant != null && symbolesInsertion >= 0)
         {
             for (int i = 0; i < bordsAvant.Count; i++)
@@ -3506,6 +3823,7 @@ public class RichTextBoxCustom : Control
         // — comptage complet, comme avant.
         if (editionAbandonnee) RefreshCounts();
         else AppliquerCompteursAjout(ancien, texte, suffixe);
+        PousserStyledTextSiLie();
         return true;
     }
 
@@ -3591,6 +3909,7 @@ public class RichTextBoxCustom : Control
                 // invalidée (les symboles ont bougé).
                 string? texteAvantSync = _texteCache;
                 _texteCache = null;
+                _styledCache = null;
                 InvaliderCarteBords();
                 // Mutation imbriquée (formatage inclus) : la
                 // carte de recherche et le cache pointeur P1
@@ -3640,6 +3959,7 @@ public class RichTextBoxCustom : Control
             // étrangère, jamais mutée en place (TXT-07).
             _documentInterne = false;
             _texteCache = null;
+            _styledCache = null;
             string relu = LireTexteInner();
             _isSyncing = true;
             try
@@ -3663,6 +3983,7 @@ public class RichTextBoxCustom : Control
             RefreshWatermark();
             RefreshBarreOutils();
             if (MarkdownPreview) RendreApercu();
+            PousserStyledTextSiLie();
             LeverTextChanged();
             return;
         }
@@ -3678,8 +3999,12 @@ public class RichTextBoxCustom : Control
         }
         if (!texteModifie)
         {
+            // Le texte ne bouge pas, la vue stylée si (gras,
+            // couleur...) : cache invalidé et remontée.
+            _styledCache = null;
             _positionRecherche = positionAvant;
             RefreshBarreOutils();
+            PousserStyledTextSiLie();
             LeverTextChanged(texteChange: false);
             return;
         }
@@ -3697,6 +4022,10 @@ public class RichTextBoxCustom : Control
             _editionEnCours = false;
             _editeurBloc = null;
         }
+        // Le document a muté (splice ou relecture, formatage
+        // par scission de Run inclus) : la vue stylée est à
+        // recalculer, remontée en fin de chemin.
+        _styledCache = null;
 
         string ancienTexte = Text ?? string.Empty;
         int anciensMots = WordCount;
@@ -3809,6 +4138,7 @@ public class RichTextBoxCustom : Control
         }
         RefreshBarreOutils();
         if (MarkdownPreview) RendreApercu();
+        PousserStyledTextSiLie();
         LeverTextChanged(texteChange: !formatageSeul);
     }
 
@@ -7639,6 +7969,7 @@ public class RichTextBoxCustom : Control
         // Nouvelle boîte interne possible : le cache de texte
         // repart de zéro (SyncTextToInner le réalimente).
         _texteCache = null;
+        _styledCache = null;
         InvaliderCarteBords();
         // État initial : le document et le texte posés en XAML/code
         // avant le chargement doivent remplir le champ interne.
@@ -7710,6 +8041,17 @@ public class RichTextBoxCustom : Control
             }
         }
         SyncTextToInner();
+        // Pose StyledText d'avant template (v60) : appliquée
+        // seulement si c'était la dernière pose (Text ou
+        // Document posé après gagne) et avant l'établissement
+        // de la base — la pose initiale n'est pas une unité
+        // Undo, comme celle de Text.
+        if (_styledEnAttente != null)
+        {
+            string enAttente = _styledEnAttente;
+            _styledEnAttente = null;
+            if (_poseStyleApresTexte) AppliquerStyledText(enAttente);
+        }
         // La base initiale est établie (TXT-07) : les poses
         // différentes suivantes sont des unités Undo.
         _premiereSynchronisationFaite = true;
