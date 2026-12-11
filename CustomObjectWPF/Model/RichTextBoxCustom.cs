@@ -2475,6 +2475,13 @@ public class RichTextBoxCustom : Control
         // La source liée reçoit la forme canonique relue du
         // document posé (poser(relire) est stable).
         AlignerValeurStyledText(LireStyledTextCanonique());
+        // Audit caches STY-06 (push 233) : la pose StyledText
+        // remplace le document mais ne remontait pas la vue
+        // Markdown aux consommateurs liés — le cache était
+        // invalidé (lecture CLR juste) mais la source TwoWay
+        // MarkdownText gardait l'ancienne valeur. Même
+        // remontée que la pose MarkdownText vers StyledText.
+        PousserMarkdownTextSiLie();
         LeverTextChanged(texteChange: texteChange);
     }
 
@@ -2506,6 +2513,18 @@ public class RichTextBoxCustom : Control
             {
                 canonique = StyledTextSerializer.Serialize(
                     StyledTextFlowDocument.LireModele(doc));
+            }
+            else if (_poseEnAttente == 2 && _markdownEnAttente != null)
+            {
+                // Audit caches STY-06 (push 233) : la dernière
+                // pose d'avant template est MarkdownText — la
+                // vue StyledText se calcule depuis elle (même
+                // conversion que la lecture Markdown), pas
+                // depuis un StyledText posé avant elle.
+                canonique = StyledTextSerializer.Serialize(
+                    StyledTextFlowDocument.LireModele(
+                        MarkdownRenderer.Render(MarkdownParser.Parse(
+                            TronquerStyledText(_markdownEnAttente, MaxPasteTextChars)))));
             }
             else if (_styledEnAttente != null)
             {
@@ -2598,6 +2617,11 @@ public class RichTextBoxCustom : Control
             _markdownEnAttente = valeur;
             _poseEnAttente = 2;
             _markdownCache = null;
+            // Audit caches STY-06 (push 233) : sans cette
+            // invalidation, une lecture StyledText d'avant
+            // template déjà cachée (repli sur Text) survivait
+            // à la pose MarkdownText et servait l'ancienne vue.
+            _styledCache = null;
             return;
         }
         string tronquee = TronquerStyledText(valeur, MaxPasteTextChars);
@@ -2846,6 +2870,17 @@ public class RichTextBoxCustom : Control
                     canonique = MarkdownSerializer.Serialize(
                         StyledTextFlowDocument.LireModele(doc));
                 }
+                else if (_poseEnAttente == 1 && _styledEnAttente != null)
+                {
+                    // Audit caches STY-06 (push 233) : la
+                    // dernière pose d'avant template est
+                    // StyledText — elle gagne sur un
+                    // MarkdownText posé avant elle (ordre des
+                    // poses, comme OnApplyTemplate).
+                    canonique = MarkdownSerializer.Serialize(
+                        StyledTextParser.Parse(
+                            TronquerStyledText(_styledEnAttente, MaxPasteTextChars)));
+                }
                 else if (_markdownEnAttente != null)
                 {
                     canonique = CanoniqueMarkdownDepuisSource(
@@ -2933,7 +2968,16 @@ public class RichTextBoxCustom : Control
         // StyledText/MarkdownText posé avant lui (ordre des
         // poses).
         if (!c._isSyncing && c._innerBox == null)
+        {
             c._poseEnAttente = 0;
+            // Audit caches STY-06 (push 233) : Document gagne
+            // sur une pose StyledText/MarkdownText d'avant
+            // template, mais les caches remplis depuis la pose
+            // perdante n'étaient pas invalidés — la lecture
+            // servait la vue de la pose perdante.
+            c._styledCache = null;
+            c._markdownCache = null;
+        }
         if (e.NewValue is not FlowDocument doc)
         {
             // Document mis a null : effacement (TXT-07 R).
@@ -7287,6 +7331,17 @@ public class RichTextBoxCustom : Control
         RefreshCounts();
         RefreshWatermark();
         RendreApercu();
+        // Audit caches STY-06 (push 233) : quand la plage du
+        // bloc s'applique en place, SyncTextToInner voit le
+        // même texte et retourne sans remonter les vues —
+        // les caches sont invalidés par le handler imbriqué
+        // (lecture CLR juste) mais les sources TwoWay
+        // StyledText/MarkdownText gardaient l'ancienne
+        // valeur. Remontées idempotentes : sur le chemin de
+        // remplacement complet, SyncTextToInner les a déjà
+        // faites et Aligner ne repose rien.
+        PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         LeverTextChanged();
     }
 

@@ -22,8 +22,11 @@ namespace StressTest.Models.Scenarios;
 // STY-16 (mode Markdown, une seule vérité) s'ajoutent, et les
 // moitiés MarkdownText de STY-07/09/10/14/15/17 complètent les
 // scénarios existants sans changer leurs assertions d'intention.
-// Restent pour l'étape 6 : STY-06 (cohérence trois vues) et
-// STY-08 (conversions croisées).
+// Partie 3 (push 233, étape 6) : STY-06 (synchro barre ↔
+// propriétés, cohérence des trois vues par chaque chemin de
+// mutation) et STY-08 (conversions croisées Markdown ↔
+// StyledText, pertes exactement documentées) ferment la famille
+// à 17 scénarios (dénominateur 321).
 //
 // Référence : spec v60 amendée (SPEC-AMENDEE-V60.md) et plan
 // SCENARIOS-STRESS-V60.md. Assertions d'intention : aller-retour
@@ -763,6 +766,339 @@ public sealed class StyHostileValeurs : ScenarioBase
 }
 
 // =====================================================================
+// STY-06 — Synchro barre d'outils ↔ propriétés, trois vues cohérentes
+// =====================================================================
+
+public sealed class StySynchroTroisVues : ScenarioBase
+{
+    public override string Id => "STY-06";
+    public override string Groupe => "Texte stylé v60";
+    public override string Titre => "Synchro barre ↔ propriétés : chaque mutation reflétée dans Text, StyledText, MarkdownText";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Mutations par chaque chemin (pose Text, frappe, barre gras/police/couleur " +
+        "sur sélection, pose Document, pose StyledText, pose MarkdownText, " +
+        "Undo/Redo, édition de bloc en aperçu) : après chacune, les sources " +
+        "TwoWay liées reçoivent les vues à jour sans lecture CLR (aucune vue " +
+        "périmée servie aux consommateurs liés), les trois vues relues sont " +
+        "exactes, reposer StyledText ou MarkdownText relu dans un autre " +
+        "contrôle redonne les mêmes vues (pertes Markdown documentées près), " +
+        "l'état de la barre correspond au style effectif, et les " +
+        "notifications restent bornées et comptées (aucune boucle).";
+
+    // Plafond : une dizaine de cycles UI complets (mutations +
+    // reposes croisées + édition de bloc) ; coût dominant = pompes
+    // de synchronisation et rendus d'aperçu ; 3 000 ms (modèle des
+    // scénarios de synchro STY-14/STY-16).
+    public override long SeuilLentMs => 3000;
+
+    private sealed class SourceLiee : INotifyPropertyChanged
+    {
+        private string? _valeur;
+        public string? Valeur
+        {
+            get => _valeur;
+            set
+            {
+                if (_valeur == value) return;
+                _valeur = value;
+                Notifications++;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Valeur)));
+            }
+        }
+
+        public int Notifications;
+        public event PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private static void Invoquer(object objet, string methode, params object[] args)
+    {
+        System.Reflection.MethodInfo? m = objet.GetType().GetMethod(methode,
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+        if (m == null) throw new AnomalieException($"Méthode privée introuvable : {methode}");
+        m.Invoke(objet, args);
+    }
+
+    private static void CliquerPastille(ColorPickerCustom picker, Color couleur)
+    {
+        var pastille = new Button { Tag = couleur };
+        Invoquer(picker, "PresetButton_Click", pastille, new RoutedEventArgs());
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        var rtb = new RichTextBoxCustom { Width = 900, Height = 300, ShowToolbar = true };
+        ctx.Zone.Children.Add(rtb);
+        await ctx.PomperAsync();
+        rtb.UpdateLayout();
+        await ctx.PomperAsync();
+        RichTextBox? interne = TxtAide.BoiteInterne(rtb);
+        var btnGras = Lot5FAide.Partie<System.Windows.Controls.Primitives.ToggleButton>(rtb, "PART_BtnGras");
+        ComboBox? comboPolice = Lot5FAide.Partie<ComboBox>(rtb, "PART_ComboPolice");
+        var barreCouleur = Lot5FAide.Partie<System.Windows.Shapes.Rectangle>(rtb, "PART_BarreCouleurTexte");
+        Exiger(interne != null && btnGras != null && comboPolice != null && barreCouleur != null,
+            "parties de barre introuvables (boîte interne, gras, combo police, barre couleur)");
+        if (interne == null || btnGras == null || comboPolice == null || barreCouleur == null)
+        {
+            ctx.Verifier(false, string.Join(" | ", fautes));
+            return;
+        }
+
+        int changementsTexte = 0;
+        rtb.TextChanged += (_, _) => changementsTexte++;
+        var sourceStyled = new SourceLiee { Valeur = "départ" };
+        var sourceMd = new SourceLiee { Valeur = "départ" };
+        rtb.SetBinding(RichTextBoxCustom.StyledTextProperty,
+            new Binding(nameof(SourceLiee.Valeur)) { Source = sourceStyled, Mode = BindingMode.TwoWay });
+        rtb.SetBinding(RichTextBoxCustom.MarkdownTextProperty,
+            new Binding(nameof(SourceLiee.Valeur)) { Source = sourceMd, Mode = BindingMode.TwoWay });
+        await ctx.PomperAsync();
+
+        // Contrôles de repose croisée, réutilisés : poser une vue
+        // remplace tout le document, la repose vaut contrôle neuf.
+        RichTextBoxCustom reposeStyled = await StyAide.NouveauAsync(ctx);
+        RichTextBoxCustom reposeMd = await StyAide.NouveauAsync(ctx);
+
+        void Selectionner(string mot)
+        {
+            rtb.SearchText = string.Empty;
+            rtb.SearchText = mot;
+            Exiger(rtb.FindNext(), $"sélection : « {mot} » introuvable");
+            Exiger(TxtAide.TexteSelection(rtb) == mot,
+                $"sélection : <{TxtAide.TexteSelection(rtb)}>, attendu <{mot}>");
+        }
+
+        // Après chaque mutation : sources liées lues AVANT les
+        // getters CLR (une lecture CLR réaligne la DP et masquerait
+        // une remontée manquante), triple exact, notifications
+        // bornées, repose croisée des deux vues chaîne.
+        async Task VerifierVues(string cas, string texte, string styled, string markdown,
+            int avantTexte, int avantStyled, int avantMd, string? styledApresMarkdown = null)
+        {
+            Exiger(sourceStyled.Valeur == styled,
+                $"{cas} : source StyledText liée <{sourceStyled.Valeur}>, attendu <{styled}> (vue périmée servie aux liés ?)");
+            Exiger(sourceMd.Valeur == markdown,
+                $"{cas} : source MarkdownText liée <{sourceMd.Valeur}>, attendu <{markdown}> (vue périmée servie aux liés ?)");
+            int dTexte = changementsTexte - avantTexte;
+            int dStyled = sourceStyled.Notifications - avantStyled;
+            int dMd = sourceMd.Notifications - avantMd;
+            ctx.Journal($"{cas} : notifications TextChanged {dTexte}, StyledText {dStyled}, MarkdownText {dMd}");
+            Exiger(dTexte <= 3 && dStyled <= 3 && dMd <= 3,
+                $"{cas} : notifications non bornées ({dTexte}/{dStyled}/{dMd}, attendu ≤ 3 chacune)");
+            int stableS = sourceStyled.Notifications, stableM = sourceMd.Notifications, stableT = changementsTexte;
+            await ctx.PomperAsync();
+            Exiger(sourceStyled.Notifications == stableS && sourceMd.Notifications == stableM
+                   && changementsTexte == stableT,
+                $"{cas} : notifications continues après pompe (boucle)");
+            Exiger(rtb.Text == texte, $"{cas} : Text <{rtb.Text}>, attendu <{texte}>");
+            Exiger(rtb.StyledText == styled, $"{cas} : StyledText <{rtb.StyledText}>, attendu <{styled}>");
+            Exiger(rtb.MarkdownText == markdown, $"{cas} : MarkdownText <{rtb.MarkdownText}>, attendu <{markdown}>");
+
+            reposeStyled.StyledText = styled;
+            await ctx.PomperAsync();
+            Exiger(reposeStyled.Text == texte && reposeStyled.StyledText == styled
+                   && reposeStyled.MarkdownText == markdown,
+                $"{cas} : repose StyledText donne <{reposeStyled.Text}>/<{reposeStyled.StyledText}>/<{reposeStyled.MarkdownText}>");
+            reposeMd.MarkdownText = markdown;
+            await ctx.PomperAsync();
+            string styledAttendu = styledApresMarkdown ?? styled;
+            Exiger(reposeMd.Text == texte && reposeMd.MarkdownText == markdown
+                   && reposeMd.StyledText == styledAttendu,
+                $"{cas} : repose MarkdownText donne <{reposeMd.Text}>/<{reposeMd.StyledText}>/<{reposeMd.MarkdownText}>, attendu StyledText <{styledAttendu}>");
+        }
+
+        (int, int, int) Compteurs() => (changementsTexte, sourceStyled.Notifications, sourceMd.Notifications);
+
+        // 1) Pose Text.
+        ctx.Etape("pose Text");
+        (int aT, int aS, int aM) = Compteurs();
+        rtb.Text = "alpha beta gamma";
+        await ctx.PomperAsync();
+        await VerifierVues("pose Text", "alpha beta gamma", "alpha beta gamma", "alpha beta gamma", aT, aS, aM);
+
+        // 2) Frappe.
+        ctx.Etape("frappe");
+        (aT, aS, aM) = Compteurs();
+        TxtAide.InsererFin(interne, " delta");
+        await ctx.PomperAsync();
+        await VerifierVues("frappe", "alpha beta gamma delta", "alpha beta gamma delta",
+            "alpha beta gamma delta", aT, aS, aM);
+
+        // 3) Barre : gras sur la sélection « beta ».
+        ctx.Etape("barre gras");
+        Selectionner("beta");
+        (aT, aS, aM) = Compteurs();
+        Exiger(Lot5FAide.Basculer(btnGras), "barre gras : bascule UIA impossible");
+        await ctx.PomperAsync();
+        Exiger(btnGras.IsChecked == true, $"barre gras : IsChecked {btnGras.IsChecked}, attendu vrai");
+        await VerifierVues("barre gras", "alpha beta gamma delta",
+            "alpha [bold]beta[/bold] gamma delta", "alpha **beta** gamma delta", aT, aS, aM);
+
+        // 4) Barre : police Arial sur la même sélection.
+        ctx.Etape("barre police");
+        Selectionner("beta");
+        FontFamily? arial = Fonts.SystemFontFamilies.FirstOrDefault(f => f.Source == "Arial");
+        Exiger(arial != null, "barre police : Arial absente des polices système");
+        (aT, aS, aM) = Compteurs();
+        if (arial != null) comboPolice.SelectedItem = arial;
+        await ctx.PomperAsync();
+        Exiger((comboPolice.SelectedItem as FontFamily)?.Source == "Arial",
+            $"barre police : combo sur <{(comboPolice.SelectedItem as FontFamily)?.Source}>, attendu Arial (barre ≠ style effectif)");
+        await VerifierVues("barre police", "alpha beta gamma delta",
+            "alpha [font=Arial][bold]beta[/bold][/font] gamma delta", "alpha **beta** gamma delta",
+            aT, aS, aM, styledApresMarkdown: "alpha [bold]beta[/bold] gamma delta");
+
+        // 5) Barre : couleur rouge par la palette (pastille).
+        ctx.Etape("barre couleur");
+        Selectionner("beta");
+        (aT, aS, aM) = Compteurs();
+        var popupCouleur = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(rtb, "_popupCouleurTexte");
+        if (popupCouleur?.IsOpen != true) Invoquer(rtb, "BasculerPopupCouleurTexte");
+        await ctx.PomperAsync();
+        ColorPickerCustom? picker = TxtAide.Champ<ColorPickerCustom>(rtb, "_pickerCouleurTexte");
+        Exiger(picker != null, "barre couleur : picker introuvable");
+        if (picker != null) CliquerPastille(picker, Colors.Red);
+        await ctx.PomperAsync();
+        if (popupCouleur?.IsOpen == true) Invoquer(rtb, "BasculerPopupCouleurTexte");
+        await ctx.PomperAsync();
+        Exiger((barreCouleur.Fill as SolidColorBrush)?.Color == Colors.Red,
+            $"barre couleur : barre sur {(barreCouleur.Fill as SolidColorBrush)?.Color}, attendu rouge (barre ≠ style effectif)");
+        await VerifierVues("barre couleur", "alpha beta gamma delta",
+            "alpha [font=Arial][color=#FF0000][bold]beta[/bold][/color][/font] gamma delta",
+            "alpha **beta** gamma delta", aT, aS, aM,
+            styledApresMarkdown: "alpha [bold]beta[/bold] gamma delta");
+
+        // 6) Pose Document construit par code.
+        ctx.Etape("pose Document");
+        var doc = new FlowDocument();
+        var pTitre = new Paragraph { FontSize = 20 };
+        pTitre.Inlines.Add(new Run("Titre"));
+        doc.Blocks.Add(pTitre);
+        var pCorps = new Paragraph();
+        pCorps.Inlines.Add(new Run("mot") { FontStyle = FontStyles.Italic });
+        pCorps.Inlines.Add(new Run(" suite"));
+        doc.Blocks.Add(pCorps);
+        (aT, aS, aM) = Compteurs();
+        rtb.Document = doc;
+        await ctx.PomperAsync();
+        await VerifierVues("pose Document", "Titre\r\n\r\nmot suite",
+            "[h2]Titre[/h2]\n\n[italic]mot[/italic] suite", "## Titre\n\n*mot* suite", aT, aS, aM);
+
+        // 7) Pose StyledText : la source Markdown liée doit suivre
+        // sans lecture CLR (discriminant de la remontée croisée).
+        ctx.Etape("pose StyledText");
+        (aT, aS, aM) = Compteurs();
+        rtb.StyledText = "[h1]Grand[/h1]\n\nTexte [color=#0000FF]bleu[/color] et [bold]gras[/bold]";
+        await ctx.PomperAsync();
+        await VerifierVues("pose StyledText", "Grand\r\n\r\nTexte bleu et gras",
+            "[h1]Grand[/h1]\n\nTexte [color=#0000FF]bleu[/color] et [bold]gras[/bold]",
+            "# Grand\n\nTexte bleu et **gras**", aT, aS, aM,
+            styledApresMarkdown: "[h1]Grand[/h1]\n\nTexte bleu et [bold]gras[/bold]");
+
+        // État de la barre après pose StyledText : la sélection
+        // pilote les coches et la barre couleur.
+        ctx.Etape("barre après pose");
+        Selectionner("gras");
+        await ctx.PomperAsync();
+        Exiger(btnGras.IsChecked == true,
+            $"barre après pose : gras coché {btnGras.IsChecked} sur « gras », attendu vrai");
+        Selectionner("bleu");
+        await ctx.PomperAsync();
+        Exiger(btnGras.IsChecked == false,
+            $"barre après pose : gras coché {btnGras.IsChecked} sur « bleu », attendu faux");
+        Exiger((barreCouleur.Fill as SolidColorBrush)?.Color == Colors.Blue,
+            $"barre après pose : barre sur {(barreCouleur.Fill as SolidColorBrush)?.Color}, attendu bleu");
+
+        // 8) Pose MarkdownText.
+        ctx.Etape("pose MarkdownText");
+        (aT, aS, aM) = Compteurs();
+        rtb.MarkdownText = "## Petit\n\nTexte *ital* et **gras**";
+        await ctx.PomperAsync();
+        await VerifierVues("pose MarkdownText", "Petit\r\n\r\nTexte ital et gras",
+            "[h2]Petit[/h2]\n\nTexte [italic]ital[/italic] et [bold]gras[/bold]",
+            "## Petit\n\nTexte *ital* et **gras**", aT, aS, aM);
+
+        // 9) Undo/Redo : les trois vues suivent l'historique.
+        ctx.Etape("undo redo");
+        (aT, aS, aM) = Compteurs();
+        rtb.Undo();
+        await ctx.PomperAsync();
+        await VerifierVues("undo", "Grand\r\n\r\nTexte bleu et gras",
+            "[h1]Grand[/h1]\n\nTexte [color=#0000FF]bleu[/color] et [bold]gras[/bold]",
+            "# Grand\n\nTexte bleu et **gras**", aT, aS, aM,
+            styledApresMarkdown: "[h1]Grand[/h1]\n\nTexte bleu et [bold]gras[/bold]");
+        (aT, aS, aM) = Compteurs();
+        rtb.Redo();
+        await ctx.PomperAsync();
+        await VerifierVues("redo", "Petit\r\n\r\nTexte ital et gras",
+            "[h2]Petit[/h2]\n\nTexte [italic]ital[/italic] et [bold]gras[/bold]",
+            "## Petit\n\nTexte *ital* et **gras**", aT, aS, aM);
+
+        // 10) Édition de bloc en aperçu : la confirmation par
+        // plage remonte les deux vues liées (discriminant de la
+        // remontée de TerminerEditionBloc).
+        ctx.Etape("édition de bloc");
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        rtb.MarkdownText = "# Source\n\npara **gras**";
+        await ctx.PomperAsync();
+        Exiger(sourceMd.Valeur == rtb.Text, "édition de bloc : source Markdown ≠ Text en aperçu");
+        var champExterne = new TextBox { Width = 200 };
+        ctx.Zone.Children.Add(champExterne);
+        TextBox? editeur = await TxtAide.CommencerEditionAsync(rtb, ctx);
+        Exiger(editeur != null, "édition de bloc : aucun champ d'édition apparu (F2)");
+        if (editeur != null)
+        {
+            editeur.Text = "# Source éditée";
+            await ctx.PomperAsync();
+            bool etablie = false;
+            for (int essai = 0; essai < 100 && !etablie; essai++)
+            {
+                etablie = rtb.GetType().GetField("_editionEtablie",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    ?.GetValue(rtb) is true;
+                if (!etablie) await ctx.AttendreAsync(20);
+            }
+            Exiger(etablie, "édition de bloc : _editionEtablie faux après 2 s");
+            (aT, aS, aM) = Compteurs();
+            champExterne.Focus();
+            await ctx.PomperAsync();
+            await ctx.AttendreAsync(30);
+            Exiger(TxtAide.EditeurBloc(rtb) == null, "édition de bloc : éditeur encore ouvert après confirmation");
+            Exiger(sourceMd.Valeur == "# Source éditée\n\npara **gras**",
+                $"édition de bloc : source Markdown liée <{sourceMd.Valeur}> (vue périmée ?)");
+            Exiger(sourceStyled.Valeur == "# Source éditée\n\npara **gras**",
+                $"édition de bloc : source StyledText liée <{sourceStyled.Valeur}> (vue périmée servie aux liés ?)");
+            int dTexteBloc = changementsTexte - aT;
+            ctx.Journal($"édition de bloc : notifications TextChanged {dTexteBloc}, " +
+                $"StyledText {sourceStyled.Notifications - aS}, MarkdownText {sourceMd.Notifications - aM}");
+            Exiger(dTexteBloc <= 3 && sourceStyled.Notifications - aS <= 3 && sourceMd.Notifications - aM <= 3,
+                "édition de bloc : notifications non bornées");
+            Exiger(rtb.Text == "# Source éditée\n\npara **gras**", $"édition de bloc : Text <{rtb.Text}>");
+            Exiger(rtb.StyledText == "# Source éditée\n\npara **gras**",
+                $"édition de bloc : StyledText <{rtb.StyledText}>");
+            Exiger(TxtAide.TexteApercu(rtb).Contains("Source éditée"),
+                "édition de bloc : aperçu non re-rendu sur le titre édité");
+        }
+        rtb.MarkdownPreview = false;
+        await ctx.PomperAsync();
+        Exiger(sourceMd.Valeur == "\\# Source éditée\n\npara \\*\\*gras\\*\\*",
+            $"bascule hors aperçu : source Markdown liée <{sourceMd.Valeur}> (vue périmée ?)");
+        Exiger(rtb.MarkdownText == "\\# Source éditée\n\npara \\*\\*gras\\*\\*",
+            $"bascule hors aperçu : MarkdownText <{rtb.MarkdownText}>");
+        Exiger(sourceStyled.Valeur == "# Source éditée\n\npara **gras**",
+            $"bascule hors aperçu : source StyledText liée <{sourceStyled.Valeur}>");
+
+        ctx.Zone.Children.Remove(reposeStyled);
+        ctx.Zone.Children.Remove(reposeMd);
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
 // STY-07 — Compteurs inchangés
 // =====================================================================
 
@@ -834,6 +1170,346 @@ public sealed class StyCompteurs : ScenarioBase
         Exiger(rtb.WordCount == 6 && rtb.CharacterCount == texteAttendu.Length,
             $"multi-paragraphe Markdown : compteurs {rtb.WordCount}/{rtb.CharacterCount}");
 
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// STY-08 — Conversions croisées Markdown ↔ StyledText
+// =====================================================================
+
+public sealed class StyConversionsCroisees : ScenarioBase
+{
+    public override string Id => "STY-08";
+    public override string Groupe => "Texte stylé v60";
+    public override string Titre => "Conversions croisées : Markdown→Styled→document et Styled→Markdown→document, pertes exactes";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Markdown monde réel (titres, emphases, liens, listes imbriquées puces " +
+        "et ordonnées, code inline et bloc, citation, tableau GFM aligné avec " +
+        "\\| et code+pipe) → StyledText → contrôle neuf : styles " +
+        "Markdown-exprimables identiques, texte brut identique, tableau " +
+        "dégradé en texte seul D2 caractère pour caractère. StyledText " +
+        "complet (12 balises + blocs) → MarkdownText → contrôle neuf : " +
+        "pertes exactement documentées (police, couleur, taille, souligné, " +
+        "surlignage, sup/sub, alignement) et rien d'autre. Échappements " +
+        "croisés (*, #, [, | littéraux) survivant aux deux allers-retours. " +
+        "Instabilités fuzz préexistantes testées nommément : tabulation " +
+        "dans un lien, code+pipe en cellule de tableau.";
+
+    // Plafond : deux conversions complètes + reposes en contrôles
+    // neufs + comparaisons de styles run par run ; coût dominant =
+    // constructions de documents et pompes ; 3 000 ms.
+    public override long SeuilLentMs => 3000;
+
+    // Texte brut normalisé pour comparer deux documents dont les
+    // séparateurs de blocs/cellules diffèrent (tableau vs texte
+    // dégradé) : blancs réduits à un espace.
+    private static string BrutNormalise(string texte)
+    {
+        var sb = new StringBuilder();
+        bool blanc = false;
+        foreach (char c in texte)
+        {
+            if (char.IsWhiteSpace(c)) { blanc = sb.Length > 0; continue; }
+            if (blanc) { sb.Append(' '); blanc = false; }
+            sb.Append(c);
+        }
+        return sb.ToString();
+    }
+
+    // Signature Markdown-exprimable d'un run : ce que la
+    // conversion croisée doit préserver.
+    // Le barré n'entre pas dans la signature : le rendu Markdown
+    // pose sa décoration sur le Span ancêtre (StyAide.Runs lit
+    // celle du run) — il est prouvé par l'égalité des chaînes
+    // StyledText, plus forte qu'une signature de run.
+    private static string Signature(StyAide.RunEffectif r)
+        => $"{r.Texte}|gras={r.Gras}|ital={r.Italique}|lien={r.Lien}|code={r.Police == "Consolas"}|taillePara={r.TailleParagraphe}";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        RichTextBoxCustom rtb = await StyAide.NouveauAsync(ctx);
+
+        // ---------- (a) Markdown monde réel → Styled → document ----------
+        ctx.Etape("monde réel vers Styled");
+        const string mondeReel =
+            "# Critique du film\n\n" +
+            "Un film **excellent**, surtout la *scène finale* et le ~~générique~~.\n\n" +
+            "## Points forts\n\n" +
+            "- Acteurs solides\n- Photo soignée\n  - Lumière naturelle\n- Étapes\n  1. Premier pas\n  2. Deuxième pas\n\n" +
+            "> À revoir en famille\n\n" +
+            "```\nnote = 9/10\n```\n\n" +
+            "| critère | note | avis |\n| --- | ---: | :---: |\n" +
+            "| jeu \\| scène | `9/10` | **fort** |\n" +
+            "| `a|b` | 8 | [fiche](https://exemple.com) |\n\n" +
+            "Voir [la fiche](https://exemple.com/film) et `code` inline.";
+        // Canonique attendue : le pipe du code de cellule part en
+        // \| (forme GFM, STY-08 push 233), le reste est la forme
+        // déjà prouvée par STY-13/STY-15.
+        const string mondeCanonique =
+            "# Critique du film\n\n" +
+            "Un film **excellent**, surtout la *scène finale* et le ~~générique~~.\n\n" +
+            "## Points forts\n\n" +
+            "- Acteurs solides\n- Photo soignée\n  - Lumière naturelle\n- Étapes\n  1. Premier pas\n  2. Deuxième pas\n\n" +
+            "> À revoir en famille\n\n" +
+            "```\nnote = 9/10\n```\n\n" +
+            "| critère | note | avis |\n| --- | ---: | :---: |\n" +
+            "| jeu \\| scène | `9/10` | **fort** |\n" +
+            "| `a\\|b` | 8 | [fiche](https://exemple.com) |\n\n" +
+            "Voir [la fiche](https://exemple.com/film) et `code` inline.";
+        string md1 = await StyAide.AllerRetourMarkdownAsync(ctx, rtb, mondeReel, fautes, "monde réel");
+        Exiger(md1 == mondeCanonique, $"monde réel : canonique <{md1}>");
+        string texte1 = rtb.Text;
+        string styled1 = rtb.StyledText;
+        ctx.Journal($"monde réel : StyledText croisé <{styled1}>");
+        Exiger(styled1.Contains("[h1]Critique du film[/h1]"), "monde réel : [h1] absent du StyledText croisé");
+        Exiger(styled1.Contains("[bold]excellent[/bold]"), "monde réel : gras absent du StyledText croisé");
+        Exiger(styled1.Contains("[italic]scène finale[/italic]"), "monde réel : italique absent du StyledText croisé");
+        Exiger(styled1.Contains("[strikethrough]générique[/strikethrough]"), "monde réel : barré absent du StyledText croisé");
+        Exiger(styled1.Contains("[h2]Points forts[/h2]"), "monde réel : [h2] absent du StyledText croisé");
+        Exiger(styled1.Contains("[list=ordered]"), $"monde réel : sous-liste ordonnée absente <{styled1}>");
+        Exiger(styled1.Contains("[quote]\nÀ revoir en famille\n[/quote]"), "monde réel : citation absente du StyledText croisé");
+        Exiger(styled1.Contains("[codeblock]\nnote = 9/10\n[/codeblock]"), "monde réel : codeblock absent du StyledText croisé");
+        Exiger(styled1.Contains("[link=https://exemple.com/film]la fiche[/link]"), "monde réel : lien absent du StyledText croisé");
+        Exiger(styled1.Contains("[code]code[/code]"), "monde réel : code inline absent du StyledText croisé");
+        // Tableau → texte seul D2, caractère pour caractère.
+        Exiger(styled1.Contains("critère note avis\njeu | scène 9/10 fort\na|b 8 fiche"),
+            $"monde réel : dégradation D2 du tableau <{styled1}>");
+        List<StyAide.RunEffectif> runs1 = StyAide.Runs(rtb.Document);
+        Exiger(StyAide.RunContenant(runs1, "a|b")?.Police == "Consolas",
+            "monde réel : code de cellule a|b sans police code (pipe du code perdu ?)");
+        Table? table1 = StyAide.PremierTableau(rtb.Document);
+        Exiger(table1 != null && table1.Columns.Count == 3, "monde réel : tableau 3 colonnes absent");
+
+        // Repose StyledText dans un contrôle neuf : mêmes vues,
+        // tableau dégradé en texte (D2) dans la vue Markdown.
+        ctx.Etape("repose Styled monde réel");
+        RichTextBoxCustom neufStyled = await StyAide.NouveauAsync(ctx);
+        neufStyled.StyledText = styled1;
+        await ctx.PomperAsync();
+        Exiger(neufStyled.StyledText == styled1,
+            $"repose Styled : <{neufStyled.StyledText}>, attendu <{styled1}>");
+        Exiger(BrutNormalise(neufStyled.Text) == BrutNormalise(texte1),
+            $"repose Styled : texte brut <{neufStyled.Text}> != <{texte1}>");
+        Exiger(StyAide.PremierTableau(neufStyled.Document) == null,
+            "repose Styled : un tableau est réapparu (D2 violée)");
+        string mdDegrade = neufStyled.MarkdownText;
+        Exiger(mdDegrade.Contains("critère note avis jeu | scène 9/10 fort a|b 8 fiche"),
+            $"repose Styled : tableau non dégradé en texte dans Markdown <{mdDegrade}>");
+        Exiger(!mdDegrade.Contains("| ---"), "repose Styled : séparation de tableau réémise (D2 violée)");
+        // Styles Markdown-exprimables identiques, run par run,
+        // hors cellules du tableau (dégradées D2 des deux côtés :
+        // les runs de cellules de l'original portent gras/lien/code
+        // que la dégradation perd, perte documentée).
+        string[] cellules = { "critère", "note", "avis", "jeu | scène", "9/10", "fort", "a|b", "8", "fiche" };
+        var signatures1 = runs1
+            .Where(r => !cellules.Contains(r.Texte) && r.Texte != "\n")
+            .Select(Signature).ToList();
+        // Côté repose, le tableau dégradé est un paragraphe à
+        // sauts de ligne : ses trois rangées et ses sauts sont
+        // exclus comme les cellules de l'original.
+        var signaturesNeuf = StyAide.Runs(neufStyled.Document)
+            .Where(r => !cellules.Contains(r.Texte) && r.Texte != "\n"
+                        && !r.Texte.Contains("critère note avis")
+                        && !r.Texte.Contains("9/10 fort") && !r.Texte.Contains("a|b 8"))
+            .Select(Signature).ToList();
+        Exiger(signaturesNeuf.SequenceEqual(signatures1),
+            $"repose Styled : signatures Markdown-exprimables divergentes\n  original : {string.Join(" ; ", signatures1)}\n  repose : {string.Join(" ; ", signaturesNeuf)}");
+
+        // Repose MarkdownText canonique dans un contrôle neuf :
+        // le tableau revient pour vrai, StyledText identique.
+        ctx.Etape("repose Markdown monde réel");
+        RichTextBoxCustom neufMd = await StyAide.NouveauAsync(ctx);
+        neufMd.MarkdownText = md1;
+        await ctx.PomperAsync();
+        Exiger(neufMd.StyledText == styled1,
+            $"repose Markdown : StyledText <{neufMd.StyledText}>, attendu <{styled1}>");
+        Exiger(BrutNormalise(neufMd.Text) == BrutNormalise(texte1),
+            "repose Markdown : texte brut divergent");
+        Table? tableNeuf = StyAide.PremierTableau(neufMd.Document);
+        Exiger(tableNeuf != null && tableNeuf.Columns.Count == 3,
+            "repose Markdown : tableau absent après repose");
+        if (tableNeuf != null)
+        {
+            TableRowGroup? groupe = tableNeuf.RowGroups.FirstOrDefault();
+            Paragraph? droite = groupe?.Rows[1].Cells[1].Blocks.OfType<Paragraph>().FirstOrDefault();
+            Paragraph? centre = groupe?.Rows[1].Cells[2].Blocks.OfType<Paragraph>().FirstOrDefault();
+            Exiger(droite?.TextAlignment == TextAlignment.Right && centre?.TextAlignment == TextAlignment.Center,
+                $"repose Markdown : alignements droite={droite?.TextAlignment} centre={centre?.TextAlignment}");
+        }
+
+        // ---------- (b) Styled complet → Markdown → document ----------
+        ctx.Etape("Styled complet vers Markdown");
+        const string styledComplet =
+            "[h1]Titre un[/h1]\n\n[h3]Sous-titre[/h3]\n\n" +
+            "Para [bold]gras[/bold] [italic]ital[/italic] [underline]soul[/underline] " +
+            "[strikethrough]barré[/strikethrough] [font=Georgia]police[/font] [size=20]taille[/size] " +
+            "[color=#FF0000]rouge[/color] [highlight=#FFFF00]surligné[/highlight] [sup]sup[/sup] " +
+            "[sub]sub[/sub] [code]code[/code] [link=https://exemple.com]lien[/link].\n\n" +
+            "[align=center]Centré[/align]\n\n" +
+            "[quote]\nCitation [bold]forte[/bold]\n[/quote]\n\n" +
+            "[list][item]puce[/item][item]deux[/item][/list]\n\n" +
+            "[list=ordered][item]un[/item][item]deux[/item][/list]\n\n" +
+            "[codeblock]\nvar x = 1;\n[/codeblock]\n\n[hr]";
+        const string markdownAttendu =
+            "# Titre un\n\n### Sous-titre\n\n" +
+            "Para **gras** *ital* soul ~~barré~~ police taille rouge surligné sup sub " +
+            "`code` [lien](https://exemple.com).\n\n" +
+            "Centré\n\n> Citation **forte**\n\n" +
+            "- puce\n- deux\n\n1. un\n2. deux\n\n```\nvar x = 1;\n```\n\n---";
+        string styledB = await StyAide.AllerRetourAsync(ctx, rtb, styledComplet, fautes, "Styled complet");
+        Exiger(styledB == styledComplet, $"Styled complet : canonique <{styledB}>");
+        string texteB = rtb.Text;
+        string mdB = rtb.MarkdownText;
+        Exiger(mdB == markdownAttendu, $"Styled complet : MarkdownText <{mdB}>, attendu <{markdownAttendu}>");
+
+        ctx.Etape("repose Markdown Styled complet");
+        RichTextBoxCustom neufB = await StyAide.NouveauAsync(ctx);
+        neufB.MarkdownText = mdB;
+        await ctx.PomperAsync();
+        const string styledDegrade =
+            "[h1]Titre un[/h1]\n\n[h3]Sous-titre[/h3]\n\n" +
+            "Para [bold]gras[/bold] [italic]ital[/italic] soul " +
+            "[strikethrough]barré[/strikethrough] police taille rouge surligné sup sub " +
+            "[code]code[/code] [link=https://exemple.com]lien[/link].\n\n" +
+            "Centré\n\n[quote]\nCitation [bold]forte[/bold]\n[/quote]\n\n" +
+            "[list][item]puce[/item][item]deux[/item][/list]\n\n" +
+            "[list=ordered][item]un[/item][item]deux[/item][/list]\n\n" +
+            "[codeblock]\nvar x = 1;\n[/codeblock]\n\n[hr]";
+        Exiger(neufB.StyledText == styledDegrade,
+            $"repose Markdown : StyledText <{neufB.StyledText}>, attendu pertes exactes <{styledDegrade}>");
+        Exiger(neufB.MarkdownText == mdB, "repose Markdown : MarkdownText non stable (point fixe manqué)");
+        Exiger(neufB.Text == texteB,
+            $"repose Markdown : Text <{neufB.Text}> != <{texteB}> (texte brut non identique)");
+        // Pertes exactement documentées, rien d'autre : les
+        // balises perdues sont absentes, les conservées présentes.
+        foreach (string perdue in new[] { "[font=", "[size=", "[color=", "[highlight=", "[underline]", "[sup]", "[sub]", "[align=" })
+            Exiger(!neufB.StyledText.Contains(perdue), $"pertes : {perdue} survit à tort dans <{neufB.StyledText}>");
+        foreach (string conservee in new[] { "[bold]", "[italic]", "[strikethrough]", "[code]", "[link=", "[h1]", "[h3]", "[quote]", "[list]", "[list=ordered]", "[codeblock]", "[hr]" })
+            Exiger(neufB.StyledText.Contains(conservee), $"pertes : {conservee} perdu à tort dans <{neufB.StyledText}>");
+        List<StyAide.RunEffectif> runsB = StyAide.Runs(neufB.Document);
+        Exiger(StyAide.RunContenant(runsB, "soul")?.Souligne == false, "pertes : souligné survit dans le document reconstruit");
+        Exiger(StyAide.RunContenant(runsB, "rouge")?.Couleur != "#FF0000", "pertes : couleur survit dans le document reconstruit");
+        Exiger(StyAide.RunContenant(runsB, "surligné")?.Fond != "#FFFF00", "pertes : surlignage survit dans le document reconstruit");
+        Exiger(StyAide.RunContenant(runsB, "police")?.Police != "Georgia", "pertes : police survit dans le document reconstruit");
+        StyAide.RunEffectif? runTaille = StyAide.RunContenant(runsB, "taille");
+        Exiger(runTaille != null && Math.Abs(runTaille.Taille - runTaille.TailleParagraphe) < 0.01,
+            $"pertes : taille {runTaille?.Taille} != défaut paragraphe {runTaille?.TailleParagraphe}");
+        Exiger(StyAide.RunContenant(runsB, "sup")?.Position == BaselineAlignment.Baseline, "pertes : exposant survit");
+        Exiger(StyAide.RunContenant(runsB, "sub")?.Position == BaselineAlignment.Baseline, "pertes : indice survit");
+        Paragraph? paraCentre = StyAide.Paragraphes(neufB.Document)
+            .FirstOrDefault(p => new TextRange(p.ContentStart, p.ContentEnd).Text.Contains("Centré"));
+        Exiger(paraCentre?.TextAlignment == TextAlignment.Left,
+            $"pertes : alignement centre survit ({paraCentre?.TextAlignment})");
+        Exiger(StyAide.RunContenant(runsB, "gras")?.Gras == true, "conservés : gras perdu");
+        Exiger(StyAide.RunContenant(runsB, "lien")?.Lien != null, "conservés : lien perdu");
+        Exiger(StyAide.RunContenant(runsB, "code")?.Police == "Consolas", "conservés : code perdu");
+
+        // ---------- (c) Échappements croisés ----------
+        ctx.Etape("échappements croisés");
+        const string brutEchappe = "Étoile * dièse # crochet [ pipe | backslash \\ fin";
+        string styledEchappe = await StyAide.AllerRetourAsync(ctx, rtb,
+            "Étoile * dièse # crochet \\[ pipe | backslash \\\\ fin", fautes, "échappés Styled");
+        Exiger(rtb.Text == brutEchappe, $"échappés : Text <{rtb.Text}>, attendu <{brutEchappe}>");
+        string mdEchappe = rtb.MarkdownText;
+        Exiger(mdEchappe == "Étoile \\* dièse # crochet \\[ pipe | backslash \\\\ fin",
+            $"échappés : MarkdownText <{mdEchappe}> (attendu \\* et \\[, # et | littéraux hors début de ligne)");
+        Exiger(styledEchappe.Contains("*") && !styledEchappe.Contains("\\*"),
+            $"échappés : StyledText <{styledEchappe}> (* doit rester littéral, sans échappement Markdown)");
+        RichTextBoxCustom neufEchappe = await StyAide.NouveauAsync(ctx);
+        neufEchappe.MarkdownText = mdEchappe;
+        await ctx.PomperAsync();
+        Exiger(neufEchappe.Text == brutEchappe, $"échappés repose Markdown : Text <{neufEchappe.Text}>");
+        Exiger(neufEchappe.StyledText == styledEchappe,
+            $"échappés repose Markdown : StyledText <{neufEchappe.StyledText}> != <{styledEchappe}>");
+        neufEchappe.StyledText = styledEchappe;
+        await ctx.PomperAsync();
+        Exiger(neufEchappe.MarkdownText == mdEchappe,
+            $"échappés repose Styled : MarkdownText <{neufEchappe.MarkdownText}> != <{mdEchappe}>");
+        // Débuts de ligne : # et * littéraux en tête de paragraphe.
+        string styledDebuts = await StyAide.AllerRetourAsync(ctx, rtb,
+            "# titre\n\n* étoile\n\n| pipe", fautes, "débuts de ligne");
+        string mdDebuts = rtb.MarkdownText;
+        Exiger(mdDebuts == "\\# titre\n\n\\* étoile\n\n| pipe",
+            $"débuts de ligne : MarkdownText <{mdDebuts}> (attendu \\# et \\* en tête)");
+        neufEchappe.MarkdownText = mdDebuts;
+        await ctx.PomperAsync();
+        Exiger(neufEchappe.Text == "# titre\r\n\r\n* étoile\r\n\r\n| pipe",
+            $"débuts de ligne repose : Text <{neufEchappe.Text}>");
+        Exiger(neufEchappe.StyledText == styledDebuts,
+            $"débuts de ligne repose : StyledText <{neufEchappe.StyledText}> != <{styledDebuts}>");
+        Exiger(StyAide.Paragraphes(neufEchappe.Document).All(p => Math.Abs(p.FontSize - 24) > 0.01),
+            "débuts de ligne : # littéral relu comme titre");
+
+        // ---------- (d) Instabilités fuzz préexistantes ----------
+        // Tabulation dans un lien : chaque forme doit tenir les
+        // deux allers-retours et la conversion croisée, tabulation
+        // et lien préservés.
+        ctx.Etape("fuzz tabulation lien");
+        string[] casTab =
+        {
+            "[link=https://exemple.com]a\tb[/link]",
+            "x [link=https://exemple.com]\tmot[/link] y",
+            "x [link=https://exemple.com]mot\t[/link] y",
+            "[link=https://exemple.com][bold]a\tb[/bold][/link]",
+            "[list][item][link=https://exemple.com]a\tb[/link][/item][/list]",
+        };
+        foreach (string cas in casTab)
+        {
+            string canonique = await StyAide.AllerRetourAsync(ctx, rtb, cas, fautes, $"tab lien <{cas}>");
+            Exiger(rtb.Text.Contains("\t"), $"tab lien <{cas}> : tabulation perdue, Text <{rtb.Text}>");
+            Exiger(StyAide.Runs(rtb.Document).Any(r => r.Lien != null && r.Texte.Contains("\t")),
+                $"tab lien <{cas}> : aucun run lien portant la tabulation");
+            string mdTab = await StyAide.AllerRetourMarkdownAsync(ctx, rtb, rtb.MarkdownText, fautes, $"tab lien Markdown <{cas}>");
+            Exiger(mdTab.Contains("\t"), $"tab lien <{cas}> : tabulation perdue en Markdown <{mdTab}>");
+            neufEchappe.MarkdownText = mdTab;
+            await ctx.PomperAsync();
+            Exiger(neufEchappe.StyledText == canonique,
+                $"tab lien <{cas}> : croisé Markdown→Styled <{neufEchappe.StyledText}> != <{canonique}>");
+        }
+        // Sens Markdown d'abord : libellé avec tabulation.
+        string mdTabDirect = await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "[a\tb](https://exemple.com)", fautes, "tab lien Markdown direct");
+        Exiger(rtb.StyledText.Contains("a\tb") && rtb.StyledText.Contains("[link=https://exemple.com]"),
+            $"tab lien Markdown direct : StyledText <{rtb.StyledText}>");
+        Exiger(mdTabDirect.Contains("\t"), $"tab lien Markdown direct : canonique <{mdTabDirect}>");
+
+        // Code+pipe en cellule : formes nue, échappée GFM et à
+        // clôture multiple donnent la même canonique \| ; le
+        // code portant aussi un accent grave dégrade en texte
+        // échappé (perte documentée du sérialiseur), stable.
+        ctx.Etape("fuzz code pipe cellule");
+        const string canoniqueCellule = "| a |\n| --- |\n| `x\\|y` |";
+        foreach ((string pose, string casNom) in new[]
+        {
+            ("| a |\n| --- |\n| `x|y` |", "pipe nu"),
+            ("| a |\n| --- |\n| `x\\|y` |", "pipe échappé GFM"),
+            ("| a |\n| --- |\n| ``x|y`` |", "clôture double"),
+        })
+        {
+            string canonique = await StyAide.AllerRetourMarkdownAsync(ctx, rtb, pose, fautes, $"cellule {casNom}");
+            Exiger(canonique == canoniqueCellule,
+                $"cellule {casNom} : canonique <{canonique}>, attendu <{canoniqueCellule}>");
+            Exiger(rtb.Text.Contains("x|y"), $"cellule {casNom} : Text <{rtb.Text}>");
+            Exiger(StyAide.RunContenant(StyAide.Runs(rtb.Document), "x|y")?.Police == "Consolas",
+                $"cellule {casNom} : code x|y sans police code");
+            Exiger(rtb.StyledText.Contains("x|y"), $"cellule {casNom} : StyledText <{rtb.StyledText}>");
+        }
+        string degrade = await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "| a |\n| --- |\n| ``x`y|z`` |", fautes, "cellule code accent+pipe");
+        ctx.Journal($"cellule code accent+pipe : canonique dégradée <{degrade}> (perte documentée : code → texte échappé)");
+        Exiger(rtb.Text.Contains("x`y|z"), $"cellule dégradée : Text <{rtb.Text}>");
+        Exiger(StyAide.RunContenant(StyAide.Runs(rtb.Document), "x`y|z")?.Police != "Consolas",
+            "cellule dégradée : code survit à tort (dégradation documentée attendue)");
+
+        ctx.Zone.Children.Remove(neufStyled);
+        ctx.Zone.Children.Remove(neufMd);
+        ctx.Zone.Children.Remove(neufEchappe);
+        ctx.Zone.Children.Remove(neufB);
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -1604,156 +2280,453 @@ public sealed class StyTableaux : ScenarioBase
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
 
-        // Piège discriminant STY-15 v2 (journal 266 : Anomalie
-        // 11 067 ms, plafond 4 000 inchangé ; le piège v1 du
-        // push 231 est invalidé par sa comparaison chaud/froid :
-        // le re-rendu librairie chaud du même texte géant déjà
-        // rendu, totalLib=36 ms, était opposé à un témoin natif
-        // froid, totalNatif=3 959 ms — les deux totaux ne
-        // mesuraient pas la même chose). V2 compare FROID des
-        // deux côtés : RichTextBoxCustom neuf jamais rendu sur
-        // le tableau géant + RichTextBox natif neuf, textes
-        // anti-cache (cellules « w »+r au lieu des « v »+r du
-        // segment jugé, mêmes textes des deux côtés), split
-        // build/pompe/layout forcé + cpuThread + GC par segment.
-        // Journal-seul : aucune assertion ni plafond touchés,
-        // temps du piège exclu de la durée jugée
-        // (ExclureTempsJournalSeul, patron TXT-03/PERF-09),
-        // contrôles du piège retirés dans tous les cas.
-        // Seuils pré-enregistrés (feuille push 232, avant
-        // mesure) :
-        //  - total natif froid >= 70 % du total librairie froid
-        //    -> Lent OK documenté proposé à Samuel (le coût
-        //    est celui du Table WPF natif, pas de la librairie) ;
-        //  - build librairie >= 50 % du total librairie ET
-        //    >= 1,5x build natif -> levier librairie au push
-        //    suivant (construction Table du renderer ; le build
-        //    librairie inclut parse Markdown + construction du
-        //    Table, le build natif la construction Table directe
-        //    seule — l'écart nomme parse+renderer) ;
-        //  - sinon piège conservé un journal de plus.
-        // Lecture journalisée : le levier librairie prime sur
-        // le Lent OK quand les deux seuils tiennent (le build
-        // est le discriminant direct) ; les deux drapeaux sont
-        // journalisés séparément.
-        ctx.Etape("piège STY-15 v2 froid");
-        var chronoPiegeSty15 = System.Diagnostics.Stopwatch.StartNew();
-        RichTextBoxCustom? rtbFroid = null;
-        RichTextBox? natifFroid = null;
+        // Piège discriminant STY-15 v3 (push 233, journal 267 : Lent 7 033, plafond 4 000 inchangé).
+        // POURQUOI v3 : le témoin v2 ne construisait PAS la même structure
+        // que le renderer (0 colonne étoile, 0 bordure/padding par cellule,
+        // 0 alignement/marge locaux, pas d'en-tête stylée) : partNatif=53 %
+        // au journal 267 ne sépare ni le coût du Table WPF à structure
+        // égale, ni l'étoile, ni les bordures, ni l'hôte RichTextBoxCustom,
+        // ni le parse. Comptes (mission B, push 233) : éléments à parité
+        // (20 000 cellules/paragraphes/runs des deux côtés ; librairie +10
+        // TableColumn étoile et ~100 034 poses de propriétés locales contre
+        // 0 côté témoin v2) ; excès journal 267 = build +932 ms (parse +
+        // modèle + poses) et pompe +2 232 ms (71 % de l'excès, ratio pompe
+        // 2,05×). Suspects pompe nommés : (1) colonnes étoile re-mesurées
+        // quand la barre de défilement apparaît (PreparerBarrePourGrosDocument
+        // n'est pas engagée pour un document d'UN bloc : condition
+        // Blocks.Count > 200 dans RendreApercuInterne) — prédit un ratio
+        // ~2× ; (2) bordures+padding par cellule (mesure + rendu de 20 000
+        // bordures) ; (3) hôte (chrome, police, compteurs).
+        //
+        // VARIANTES (toutes froides : contrôle neuf jamais rendu sur le
+        // tableau, même texte géant « w »+r, 10 colonnes × 3 000 rangées
+        // source, borné 20 000 cellules ; échauffement petit tableau avant
+        // les variantes pour payer JIT/polices hors mesure) :
+        //  - LIBCUSTOM : RichTextBoxCustom neuf, chemin jugé (Text posé,
+        //    build = MarkdownPreview=true : parse + rendu + assignation +
+        //    rafraîchissements hôte), pompe, layout forcé, relayout.
+        //  - LIBDIRECT : MarkdownParser.Parse puis MarkdownRenderer.Render
+        //    chronométrés séparément, document posé dans un RichTextBox
+        //    NATIF neuf (hôte bare) : sépare parse/rendu de l'hôte custom.
+        //  - EGAL : témoin natif STRUCTURE ÉGALE — réplique exacte de
+        //    MarkdownRenderer.CreerTableau/CreerRangee aux options par
+        //    défaut (10 colonnes étoile, CellSpacing 0, bordure de table
+        //    1,1,0,0 pinceau #CCCCCC, marge basse 8 ; par cellule :
+        //    Paragraph Margin 0 + TextAlignment Left, TableCell Padding
+        //    6,3,6,3 + BorderThickness 0,0,1,1 + BorderBrush #CCCCCC ;
+        //    en-tête Paragraph gras + fond #F5F5F5 ; mêmes textes c0..c9 /
+        //    w0..w1998), RichTextBox natif neuf.
+        //  - SANSETOILE : EGAL sans les TableColumn (largeurs de contenu).
+        //  - SANSBORDURES : EGAL sans Padding/BorderThickness/BorderBrush
+        //    par cellule, sans bordure de table ni fond d'en-tête (étoile,
+        //    marges/alignements locaux et gras d'en-tête conservés).
+        //  - V2 : témoin bare du journal 267 (continuité de lecture).
+        // Segments par variante : construction (parse/rendu séparés côté
+        // LIBDIRECT), assignation du document, pompe (PomperAsync),
+        // layout forcé (UpdateLayout), relayout (largeur 600 -> 560 +
+        // UpdateLayout : coût de re-mesure à largeur changée, discriminant
+        // étoile/barre). cpuThread + GC par segment. Comptes d'éléments et
+        // census des valeurs locales par parcours du FlowDocument construit.
+        // total = construction + assignation + pompe + layoutForce
+        // (relayout exclu du total, rapporté comme discriminant).
+        //
+        // SEUILS PRÉ-ENREGISTRÉS (avant tout journal, feuille push 233) :
+        //  - structureEgale : comptes EGAL vs LIBDIRECT égaux à ±5 %
+        //    (cellules, paragraphes, runs) — attendu exact.
+        //  - Lent OK proposable à Samuel SEULEMENT si structureEgale ET
+        //    totalEgal >= 70 % totalLibDirect ET excès hôte
+        //    (totalLibCustom - totalLibDirect) < 10 % de totalLibDirect :
+        //    le coût est alors celui du Table WPF à structure égale.
+        //  - levierEtoile : pompeEgal >= 1,5× pompeSansEtoile OU
+        //    relayoutEgal >= 30 % pompeEgal -> levier hôte/renderer au
+        //    push suivant (engager la préparation de barre pour les gros
+        //    documents d'un bloc, ou revoir l'étoile — décision Samuel,
+        //    spec D2).
+        //  - levierHote : totalLibCustom >= 1,3× totalLibDirect -> le
+        //    chemin RichTextBoxCustom (pas le renderer) porte l'excès.
+        //  - levierBordures : pompeEgal >= 1,3× pompeSansBordures ->
+        //    arbitrage visuel grille (décision Samuel, rendu D2).
+        //  - levierBuild : parse >= 25 % du build LIBDIRECT (parse+rendu+
+        //    assignation) OU rendu >= 1,5× constructionEgal -> levier
+        //    parseur/renderer (découpe au-delà du plafond, poses locales
+        //    redondantes — candidats nommés au rapport B).
+        //  - sinon piège conservé, mécanisme re-nommé au journal suivant.
+        // Priorité de lecture : levierEtoile/levierHote > levierBordures >
+        // levierBuild > Lent OK proposé > piège conservé. Tous les
+        // drapeaux sont journalisés séparément.
+        // =====================================================================
+
+        ctx.Etape("piège STY-15 v3 discriminant");
+        var chronoPiegeSty15V3 = System.Diagnostics.Stopwatch.StartNew();
+        var controlesV3 = new List<FrameworkElement>();
         try
         {
-            long DeltaCpu(long avant, long apres) => avant < 0 || apres < 0 ? -1 : apres - avant;
-            ctx.Journal("PIEGE-STY15 seuils pré-enregistrés v2 froid : totalNatif>=70%totalLib -> Lent OK proposé ; buildLib>=50%totalLib et buildLib>=1.5xbuildNatif -> levier librairie (construction Table du renderer) ; sinon piège conservé ; journal-seul, temps exclu");
+            long DeltaCpuV3(long avant, long apres) => avant < 0 || apres < 0 ? -1 : apres - avant;
+            ctx.Journal("PIEGE-STY15-V3 seuils pré-enregistrés : structureEgale(±5%) et totalEgal>=70%totalLibDirect et excèsHôte<10% -> Lent OK proposé ; pompeEgal>=1.5xPompeSansEtoile ou relayoutEgal>=30%pompeEgal -> levier étoile/barre ; totalLibCustom>=1.3xtotalLibDirect -> levier hôte ; pompeEgal>=1.3xPompeSansBordures -> arbitrage bordures ; parse>=25%buildLibDirect ou rendu>=1.5xConstructionEgal -> levier build ; sinon piège conservé ; journal-seul, temps exclu");
 
             // Texte géant anti-cache : même forme que le segment
             // jugé (10 colonnes x 3 000 rangées, borné 20 000
-            // cellules), cellules « w »+r au lieu de « v »+r.
-            var geantFroid = new StringBuilder();
-            geantFroid.Append("|");
-            for (int c = 0; c < 10; c++) geantFroid.Append(" c").Append(c).Append(" |");
-            geantFroid.Append("\n|");
-            for (int c = 0; c < 10; c++) geantFroid.Append("---|");
-            for (int r = 0; r < 3000; r++)
+            // cellules), cellules « w »+r.
+            string SourceGeanteV3()
             {
-                geantFroid.Append("\n|");
-                for (int c = 0; c < 10; c++) geantFroid.Append(" w").Append(r).Append(" |");
+                var sb = new StringBuilder();
+                sb.Append("|");
+                for (int c = 0; c < 10; c++) sb.Append(" c").Append(c).Append(" |");
+                sb.Append("\n|");
+                for (int c = 0; c < 10; c++) sb.Append("---|");
+                for (int r = 0; r < 3000; r++)
+                {
+                    sb.Append("\n|");
+                    for (int c = 0; c < 10; c++) sb.Append(" w").Append(r).Append(" |");
+                }
+                return sb.ToString();
+            }
+            string sourceV3 = SourceGeanteV3();
+
+            // Comptes d'éléments + census des valeurs locales du
+            // premier tableau du document (parcours du
+            // FlowDocument construit, jamais le modèle).
+            (int Colonnes, int Rangees, int Cellules, int Paragraphes, int Runs, int Spans, int Liens, int PadLocal, int BordLocal, int MargeLocal, int AlignLocal) CompterV3(FlowDocument? doc)
+            {
+                int colonnes = 0, rangees = 0, cellules = 0, paragraphes = 0, runs = 0, spans = 0, liens = 0;
+                int padLocal = 0, bordLocal = 0, margeLocal = 0, alignLocal = 0;
+                Table? table = StyAide.PremierTableau(doc);
+                if (table == null) return (0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+                colonnes = table.Columns.Count;
+                void CompterInlinesV3(InlineCollection inlines)
+                {
+                    foreach (Inline inline in inlines)
+                    {
+                        if (inline is Run) runs++;
+                        else if (inline is Hyperlink lien) { liens++; CompterInlinesV3(lien.Inlines); }
+                        else if (inline is Span span) { spans++; CompterInlinesV3(span.Inlines); }
+                    }
+                }
+                foreach (TableRowGroup groupe in table.RowGroups)
+                {
+                    foreach (TableRow rangee in groupe.Rows)
+                    {
+                        rangees++;
+                        foreach (TableCell cellule in rangee.Cells)
+                        {
+                            cellules++;
+                            if (DependencyPropertyHelper.GetValueSource(cellule, TableCell.PaddingProperty).BaseValueSource == BaseValueSource.Local) padLocal++;
+                            if (DependencyPropertyHelper.GetValueSource(cellule, TableCell.BorderThicknessProperty).BaseValueSource == BaseValueSource.Local) bordLocal++;
+                            foreach (Block blocCellule in cellule.Blocks)
+                            {
+                                if (blocCellule is Paragraph para)
+                                {
+                                    paragraphes++;
+                                    if (DependencyPropertyHelper.GetValueSource(para, Block.MarginProperty).BaseValueSource == BaseValueSource.Local) margeLocal++;
+                                    if (DependencyPropertyHelper.GetValueSource(para, Paragraph.TextAlignmentProperty).BaseValueSource == BaseValueSource.Local) alignLocal++;
+                                    CompterInlinesV3(para.Inlines);
+                                }
+                            }
+                        }
+                    }
+                }
+                return (colonnes, rangees, cellules, paragraphes, runs, spans, liens, padLocal, bordLocal, margeLocal, alignLocal);
             }
 
-            // Librairie froide : contrôle neuf, jamais rendu sur
-            // ce tableau ; la pompe vide applique le template
-            // (comme NouveauAsync), le tableau n'est rendu qu'une
-            // fois, dans les segments mesurés. Pose Text non
-            // pompée avant le build, comme le segment jugé.
-            rtbFroid = new RichTextBoxCustom { Width = 600, Height = 300 };
-            ctx.Zone.Children.Add(rtbFroid);
-            await ctx.PomperAsync();
-            rtbFroid.Text = geantFroid.ToString();
-            long gcAvantLib = GC.GetTotalMemory(false);
-            int gen0AvantLib = GC.CollectionCount(0);
-            int gen1AvantLib = GC.CollectionCount(1);
-            int gen2AvantLib = GC.CollectionCount(2);
-            long cpuAvantLib = LireCpuThreadMsSty15();
-            var chrono = System.Diagnostics.Stopwatch.StartNew();
-            rtbFroid.MarkdownPreview = true;
-            long tBuild = chrono.ElapsedMilliseconds;
-            long cpuBuildLib = DeltaCpu(cpuAvantLib, LireCpuThreadMsSty15());
-            chrono.Restart();
-            long cpuPompe0Lib = LireCpuThreadMsSty15();
-            await ctx.PomperAsync();
-            long tPompe = chrono.ElapsedMilliseconds;
-            long cpuPompeLib = DeltaCpu(cpuPompe0Lib, LireCpuThreadMsSty15());
-            chrono.Restart();
-            long cpuLayout0Lib = LireCpuThreadMsSty15();
-            rtbFroid.UpdateLayout();
-            long tLayout = chrono.ElapsedMilliseconds;
-            long cpuLayoutLib = DeltaCpu(cpuLayout0Lib, LireCpuThreadMsSty15());
-            long totalLib = tBuild + tPompe + tLayout;
-            long cpuTotalLib = cpuBuildLib < 0 || cpuPompeLib < 0 || cpuLayoutLib < 0
-                ? -1 : cpuBuildLib + cpuPompeLib + cpuLayoutLib;
-            Table? tableFroide = StyAide.PremierTableau(TxtAide.BoiteApercu(rtbFroid)?.Document);
-            ctx.Journal($"PIEGE-STY15-LIB froid build={tBuild} pompe={tPompe} layoutForce={tLayout} total={totalLib} cpuThreadBuild={cpuBuildLib} cpuThreadPompe={cpuPompeLib} cpuThreadLayout={cpuLayoutLib} cpuThreadTotal={cpuTotalLib} gcDeltaKio={(GC.GetTotalMemory(false) - gcAvantLib) / 1024} gen0={GC.CollectionCount(0) - gen0AvantLib} gen1={GC.CollectionCount(1) - gen1AvantLib} gen2={GC.CollectionCount(2) - gen2AvantLib} cellules={(tableFroide == null ? -1 : StyAide.NombreCellules(tableFroide))}");
-            ctx.Zone.Children.Remove(rtbFroid);
-            rtbFroid = null;
-            await ctx.PomperAsync();
-
-            // Témoin natif froid : RichTextBox neuf, même tableau
-            // 20 000 cellules « w »+r construit directement en
-            // Table WPF, même séquence de mesure.
-            natifFroid = new RichTextBox { Width = 600, Height = 300 };
-            ctx.Zone.Children.Add(natifFroid);
-            await ctx.PomperAsync();
-            long gcAvantNatif = GC.GetTotalMemory(false);
-            int gen0AvantNatif = GC.CollectionCount(0);
-            int gen1AvantNatif = GC.CollectionCount(1);
-            int gen2AvantNatif = GC.CollectionCount(2);
-            long cpuAvantNatif = LireCpuThreadMsSty15();
-            chrono.Restart();
-            var docNatif = new FlowDocument();
-            var tableNatif = new Table();
-            var groupeNatif = new TableRowGroup();
-            for (int r = 0; r < 2000; r++)
+            (int Colonnes, int Rangees, int Cellules, int Paragraphes, int Runs, int Spans, int Liens, int PadLocal, int BordLocal, int MargeLocal, int AlignLocal) JournalComptesV3(string etiquette, FlowDocument? doc)
             {
-                var ligneN = new TableRow();
-                for (int c = 0; c < 10; c++)
-                    ligneN.Cells.Add(new TableCell(new Paragraph(new Run("w" + r))));
-                groupeNatif.Rows.Add(ligneN);
+                var c = CompterV3(doc);
+                ctx.Journal($"PIEGE-STY15-V3-COMPTES {etiquette} colonnes={c.Colonnes} rangees={c.Rangees} cellules={c.Cellules} paragraphes={c.Paragraphes} runs={c.Runs} spans={c.Spans} liens={c.Liens} padLocal={c.PadLocal} bordLocal={c.BordLocal} margeLocal={c.MargeLocal} alignLocal={c.AlignLocal}");
+                return c;
             }
-            tableNatif.RowGroups.Add(groupeNatif);
-            docNatif.Blocks.Add(tableNatif);
-            natifFroid.Document = docNatif;
-            long tBuildNatif = chrono.ElapsedMilliseconds;
-            long cpuBuildNatif = DeltaCpu(cpuAvantNatif, LireCpuThreadMsSty15());
-            chrono.Restart();
-            long cpuPompe0Natif = LireCpuThreadMsSty15();
-            await ctx.PomperAsync();
-            long tPompeNatif = chrono.ElapsedMilliseconds;
-            long cpuPompeNatif = DeltaCpu(cpuPompe0Natif, LireCpuThreadMsSty15());
-            chrono.Restart();
-            long cpuLayout0Natif = LireCpuThreadMsSty15();
-            natifFroid.UpdateLayout();
-            long tLayoutNatif = chrono.ElapsedMilliseconds;
-            long cpuLayoutNatif = DeltaCpu(cpuLayout0Natif, LireCpuThreadMsSty15());
-            long totalNatif = tBuildNatif + tPompeNatif + tLayoutNatif;
-            long cpuTotalNatif = cpuBuildNatif < 0 || cpuPompeNatif < 0 || cpuLayoutNatif < 0
-                ? -1 : cpuBuildNatif + cpuPompeNatif + cpuLayoutNatif;
-            ctx.Journal($"PIEGE-STY15-NATIF froid build={tBuildNatif} pompe={tPompeNatif} layoutForce={tLayoutNatif} total={totalNatif} cpuThreadBuild={cpuBuildNatif} cpuThreadPompe={cpuPompeNatif} cpuThreadLayout={cpuLayoutNatif} cpuThreadTotal={cpuTotalNatif} gcDeltaKio={(GC.GetTotalMemory(false) - gcAvantNatif) / 1024} gen0={GC.CollectionCount(0) - gen0AvantNatif} gen1={GC.CollectionCount(1) - gen1AvantNatif} gen2={GC.CollectionCount(2) - gen2AvantNatif} cellules=20000 (témoin RichTextBox natif neuf, Table 20000 cellules direct)");
 
-            bool lentOkProposable = totalLib > 0 && totalNatif * 100 >= totalLib * 70;
-            bool levierLibrairie = totalLib > 0 && tBuild * 2 >= totalLib && tBuild * 2 >= tBuildNatif * 3;
-            string lectureSty15 = levierLibrairie ? "levier librairie" : lentOkProposable ? "Lent OK proposé" : "piège conservé";
-            ctx.Journal($"PIEGE-STY15-VERDICT froid totalLib={totalLib} totalNatif={totalNatif} buildLib={tBuild} buildNatif={tBuildNatif} partNatif={(totalLib > 0 ? totalNatif * 100 / totalLib : -1)}% partBuildLib={(totalLib > 0 ? tBuild * 100 / totalLib : -1)}% lentOkProposable={lentOkProposable} levierLibrairie={levierLibrairie} lecture={lectureSty15} seuils: totalNatif>=70%totalLib -> Lent OK proposé ; buildLib>=50%totalLib et buildLib>=1.5xbuildNatif -> levier librairie ; sinon piège conservé");
+            // Construction native paramétrée : egal=true réplique
+            // MarkdownRenderer.CreerTableau/CreerRangee (options
+            // par défaut) ; etoile=false retire les TableColumn ;
+            // bordures=false retire padding/bordures/fond en-tête ;
+            // bare=true = témoin v2 du journal 267 (aucune pose).
+            FlowDocument ConstruireNatifV3(bool egal, bool etoile, bool bordures, bool bare)
+            {
+                var pinceauRegle = new SolidColorBrush(Color.FromRgb(0xCC, 0xCC, 0xCC));
+                pinceauRegle.Freeze();
+                var pinceauFond = new SolidColorBrush(Color.FromRgb(0xF5, 0xF5, 0xF5));
+                pinceauFond.Freeze();
+                var doc = new FlowDocument();
+                var table = new Table();
+                if (egal)
+                {
+                    table.CellSpacing = 0;
+                    if (bordures)
+                    {
+                        table.BorderThickness = new Thickness(1, 1, 0, 0);
+                        table.BorderBrush = pinceauRegle;
+                    }
+                    table.Margin = new Thickness(0, 0, 0, 8);
+                    if (etoile)
+                        for (int c = 0; c < 10; c++)
+                            table.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+                }
+                var groupe = new TableRowGroup();
+                int rangeesData = bare ? 2000 : 1999;
+                if (!bare)
+                {
+                    var entete = new TableRow();
+                    for (int c = 0; c < 10; c++)
+                    {
+                        var para = new Paragraph { Margin = new Thickness(0), FontWeight = FontWeights.Bold, TextAlignment = TextAlignment.Left };
+                        para.Inlines.Add(new Run("c" + c));
+                        var cellule = new TableCell(para);
+                        if (bordures)
+                        {
+                            cellule.Padding = new Thickness(6, 3, 6, 3);
+                            cellule.BorderThickness = new Thickness(0, 0, 1, 1);
+                            cellule.BorderBrush = pinceauRegle;
+                            cellule.Background = pinceauFond;
+                        }
+                        entete.Cells.Add(cellule);
+                    }
+                    groupe.Rows.Add(entete);
+                }
+                for (int r = 0; r < rangeesData; r++)
+                {
+                    var ligne = new TableRow();
+                    for (int c = 0; c < 10; c++)
+                    {
+                        if (bare)
+                        {
+                            ligne.Cells.Add(new TableCell(new Paragraph(new Run("w" + r))));
+                        }
+                        else
+                        {
+                            var para = new Paragraph { Margin = new Thickness(0), TextAlignment = TextAlignment.Left };
+                            para.Inlines.Add(new Run("w" + r));
+                            var cellule = new TableCell(para);
+                            if (bordures)
+                            {
+                                cellule.Padding = new Thickness(6, 3, 6, 3);
+                                cellule.BorderThickness = new Thickness(0, 0, 1, 1);
+                                cellule.BorderBrush = pinceauRegle;
+                            }
+                            ligne.Cells.Add(cellule);
+                        }
+                    }
+                    groupe.Rows.Add(ligne);
+                }
+                table.RowGroups.Add(groupe);
+                doc.Blocks.Add(table);
+                return doc;
+            }
+
+            // Échauffement hors mesure : petit tableau rendu et
+            // mis en page des deux hôtes (JIT, polices, caches
+            // texte) pour que la première variante ne paie pas
+            // l'initialisation.
+            {
+                var chaudCustom = new RichTextBoxCustom { Width = 600, Height = 300 };
+                controlesV3.Add(chaudCustom);
+                ctx.Zone.Children.Add(chaudCustom);
+                await ctx.PomperAsync();
+                chaudCustom.Text = "| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |";
+                chaudCustom.MarkdownPreview = true;
+                await ctx.PomperAsync();
+                chaudCustom.UpdateLayout();
+                ctx.Zone.Children.Remove(chaudCustom);
+                controlesV3.Remove(chaudCustom);
+                var chaudNatif = new RichTextBox { Width = 600, Height = 300 };
+                controlesV3.Add(chaudNatif);
+                ctx.Zone.Children.Add(chaudNatif);
+                await ctx.PomperAsync();
+                var docChaud = new FlowDocument();
+                var tableChaude = new Table();
+                var groupeChaud = new TableRowGroup();
+                var ligneChaude = new TableRow();
+                ligneChaude.Cells.Add(new TableCell(new Paragraph(new Run("x"))));
+                groupeChaud.Rows.Add(ligneChaude);
+                tableChaude.RowGroups.Add(groupeChaud);
+                docChaud.Blocks.Add(tableChaude);
+                chaudNatif.Document = docChaud;
+                await ctx.PomperAsync();
+                chaudNatif.UpdateLayout();
+                ctx.Zone.Children.Remove(chaudNatif);
+                controlesV3.Remove(chaudNatif);
+                await ctx.PomperAsync();
+                ctx.Journal("PIEGE-STY15-V3 échauffement petit tableau des deux hôtes terminé (hors mesure)");
+            }
+
+            // Variante native complète : construction, assignation,
+            // pompe, layout forcé, relayout (largeur 600 -> 560).
+            async Task<(long Construction, long Pompe, long Relayout, long Total, int Cellules, int Paragraphes, int Runs)> MesurerNatifV3(
+                string etiquette, bool egal, bool etoile, bool bordures, bool bare)
+            {
+                var boite = new RichTextBox { Width = 600, Height = 300 };
+                controlesV3.Add(boite);
+                ctx.Zone.Children.Add(boite);
+                await ctx.PomperAsync();
+                var chrono = System.Diagnostics.Stopwatch.StartNew();
+                long cpu0 = LireCpuThreadMsSty15();
+                long gc0 = GC.GetTotalMemory(false);
+                FlowDocument doc = ConstruireNatifV3(egal, etoile, bordures, bare);
+                long tConstruction = chrono.ElapsedMilliseconds;
+                long cpuConstruction = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcConstruction = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                boite.Document = doc;
+                long tAssignation = chrono.ElapsedMilliseconds;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                gc0 = GC.GetTotalMemory(false);
+                await ctx.PomperAsync();
+                long tPompe = chrono.ElapsedMilliseconds;
+                long cpuPompe = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcPompe = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                boite.UpdateLayout();
+                long tLayout = chrono.ElapsedMilliseconds;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                gc0 = GC.GetTotalMemory(false);
+                boite.Width = 560;
+                boite.UpdateLayout();
+                long tRelayout = chrono.ElapsedMilliseconds;
+                long cpuRelayout = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcRelayout = (GC.GetTotalMemory(false) - gc0) / 1024;
+                long total = tConstruction + tAssignation + tPompe + tLayout;
+                var comptes = JournalComptesV3(etiquette, doc);
+                ctx.Journal($"PIEGE-STY15-V3-{etiquette} construction={tConstruction} assignation={tAssignation} pompe={tPompe} layoutForce={tLayout} relayout={tRelayout} total={total} cpuConstruction={cpuConstruction} cpuPompe={cpuPompe} cpuRelayout={cpuRelayout} gcConstructionKio={gcConstruction} gcPompeKio={gcPompe} gcRelayoutKio={gcRelayout}");
+                ctx.Zone.Children.Remove(boite);
+                controlesV3.Remove(boite);
+                await ctx.PomperAsync();
+                return (tConstruction, tPompe, tRelayout, total, comptes.Cellules, comptes.Paragraphes, comptes.Runs);
+            }
+
+            // LIBCUSTOM : chemin jugé froid (réplique v2 + relayout).
+            long totalLibCustom = 0, pompeLibCustom = 0;
+            {
+                var rtbFroid = new RichTextBoxCustom { Width = 600, Height = 300 };
+                controlesV3.Add(rtbFroid);
+                ctx.Zone.Children.Add(rtbFroid);
+                await ctx.PomperAsync();
+                rtbFroid.Text = sourceV3;
+                var chrono = System.Diagnostics.Stopwatch.StartNew();
+                long cpu0 = LireCpuThreadMsSty15();
+                long gc0 = GC.GetTotalMemory(false);
+                rtbFroid.MarkdownPreview = true;
+                long tBuild = chrono.ElapsedMilliseconds;
+                long cpuBuild = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcBuild = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                gc0 = GC.GetTotalMemory(false);
+                await ctx.PomperAsync();
+                long tPompe = chrono.ElapsedMilliseconds;
+                long cpuPompe = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcPompe = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                rtbFroid.UpdateLayout();
+                long tLayout = chrono.ElapsedMilliseconds;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                rtbFroid.Width = 560;
+                rtbFroid.UpdateLayout();
+                long tRelayout = chrono.ElapsedMilliseconds;
+                long cpuRelayout = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                totalLibCustom = tBuild + tPompe + tLayout;
+                pompeLibCustom = tPompe;
+                JournalComptesV3("LIBCUSTOM", TxtAide.BoiteApercu(rtbFroid)?.Document);
+                ctx.Journal($"PIEGE-STY15-V3-LIBCUSTOM build={tBuild} pompe={tPompe} layoutForce={tLayout} relayout={tRelayout} total={totalLibCustom} cpuBuild={cpuBuild} cpuPompe={cpuPompe} cpuRelayout={cpuRelayout} gcBuildKio={gcBuild} gcPompeKio={gcPompe}");
+                ctx.Zone.Children.Remove(rtbFroid);
+                controlesV3.Remove(rtbFroid);
+                await ctx.PomperAsync();
+            }
+
+            // LIBDIRECT : parse et rendu séparés, hôte natif bare.
+            long tParse = 0, tRendu = 0, totalLibDirect = 0;
+            int cellulesLibDirect = 0, paragraphesLibDirect = 0, runsLibDirect = 0;
+            {
+                var boite = new RichTextBox { Width = 600, Height = 300 };
+                controlesV3.Add(boite);
+                ctx.Zone.Children.Add(boite);
+                await ctx.PomperAsync();
+                var chrono = System.Diagnostics.Stopwatch.StartNew();
+                long cpu0 = LireCpuThreadMsSty15();
+                long gc0 = GC.GetTotalMemory(false);
+                MarkdownDocument modele = MarkdownParser.Parse(sourceV3);
+                tParse = chrono.ElapsedMilliseconds;
+                long cpuParse = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcParse = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                gc0 = GC.GetTotalMemory(false);
+                FlowDocument doc = MarkdownRenderer.Render(modele);
+                tRendu = chrono.ElapsedMilliseconds;
+                long cpuRendu = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcRendu = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                boite.Document = doc;
+                long tAssignation = chrono.ElapsedMilliseconds;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                gc0 = GC.GetTotalMemory(false);
+                await ctx.PomperAsync();
+                long tPompe = chrono.ElapsedMilliseconds;
+                long cpuPompe = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                long gcPompe = (GC.GetTotalMemory(false) - gc0) / 1024;
+                chrono.Restart();
+                boite.UpdateLayout();
+                long tLayout = chrono.ElapsedMilliseconds;
+                chrono.Restart();
+                cpu0 = LireCpuThreadMsSty15();
+                boite.Width = 560;
+                boite.UpdateLayout();
+                long tRelayout = chrono.ElapsedMilliseconds;
+                long cpuRelayout = DeltaCpuV3(cpu0, LireCpuThreadMsSty15());
+                totalLibDirect = tParse + tRendu + tAssignation + tPompe + tLayout;
+                var comptesLibDirect = JournalComptesV3("LIBDIRECT", doc);
+                cellulesLibDirect = comptesLibDirect.Cellules;
+                paragraphesLibDirect = comptesLibDirect.Paragraphes;
+                runsLibDirect = comptesLibDirect.Runs;
+                ctx.Journal($"PIEGE-STY15-V3-LIBDIRECT parse={tParse} rendu={tRendu} assignation={tAssignation} pompe={tPompe} layoutForce={tLayout} relayout={tRelayout} total={totalLibDirect} cpuParse={cpuParse} cpuRendu={cpuRendu} cpuPompe={cpuPompe} cpuRelayout={cpuRelayout} gcParseKio={gcParse} gcRenduKio={gcRendu} gcPompeKio={gcPompe}");
+                ctx.Zone.Children.Remove(boite);
+                controlesV3.Remove(boite);
+                await ctx.PomperAsync();
+            }
+
+            var egalV3 = await MesurerNatifV3("EGAL", egal: true, etoile: true, bordures: true, bare: false);
+            var sansEtoileV3 = await MesurerNatifV3("SANSETOILE", egal: true, etoile: false, bordures: true, bare: false);
+            var sansBorduresV3 = await MesurerNatifV3("SANSBORDURES", egal: true, etoile: true, bordures: false, bare: false);
+            var v2V3 = await MesurerNatifV3("V2", egal: false, etoile: false, bordures: false, bare: true);
+
+            // Verdicts aux seuils pré-enregistrés (arithmétique
+            // entière, gardes division par zéro).
+            bool EgalA5PourCent(int a, int b) => b > 0 && Math.Abs(a - b) * 100 <= b * 5;
+            bool structureEgale = EgalA5PourCent(egalV3.Cellules, cellulesLibDirect)
+                && EgalA5PourCent(egalV3.Paragraphes, paragraphesLibDirect)
+                && EgalA5PourCent(egalV3.Runs, runsLibDirect);
+            ctx.Journal($"PIEGE-STY15-V3-VERDICT totaux libCustom={totalLibCustom} libDirect={totalLibDirect} egal={egalV3.Total} sansEtoile={sansEtoileV3.Total} sansBordures={sansBorduresV3.Total} v2={v2V3.Total} pompes libCustom={pompeLibCustom} egal={egalV3.Pompe} sansEtoile={sansEtoileV3.Pompe} sansBordures={sansBorduresV3.Pompe} relayoutEgal={egalV3.Relayout} parse={tParse} rendu={tRendu} constructionEgal={egalV3.Construction} structureEgale={structureEgale}");
+            bool levierEtoile = (sansEtoileV3.Pompe > 0 && egalV3.Pompe * 2 >= sansEtoileV3.Pompe * 3)
+                || (egalV3.Pompe > 0 && egalV3.Relayout * 100 >= egalV3.Pompe * 30);
+            bool levierHote = totalLibDirect > 0 && totalLibCustom * 10 >= totalLibDirect * 13;
+            bool levierBordures = sansBorduresV3.Pompe > 0 && egalV3.Pompe * 10 >= sansBorduresV3.Pompe * 13;
+            long buildLibDirect = tParse + tRendu;
+            bool levierBuild = (buildLibDirect > 0 && tParse * 4 >= buildLibDirect)
+                || (egalV3.Construction > 0 && tRendu * 2 >= egalV3.Construction * 3);
+            bool lentOkProposable = structureEgale && totalLibDirect > 0
+                && egalV3.Total * 100 >= totalLibDirect * 70
+                && (totalLibCustom - totalLibDirect) * 100 < totalLibDirect * 10;
+            string lectureV3 = levierEtoile ? "levier étoile/barre"
+                : levierHote ? "levier hôte"
+                : levierBordures ? "arbitrage bordures"
+                : levierBuild ? "levier build"
+                : lentOkProposable ? "Lent OK proposé"
+                : "piège conservé";
+            ctx.Journal($"PIEGE-STY15-V3-LECTURE structureEgale={structureEgale} levierEtoile={levierEtoile} levierHote={levierHote} levierBordures={levierBordures} levierBuild={levierBuild} lentOkProposable={lentOkProposable} lecture={lectureV3} partEgalSurLibDirect={(totalLibDirect > 0 ? egalV3.Total * 100 / totalLibDirect : -1)}% partParseSurBuild={(buildLibDirect > 0 ? tParse * 100 / buildLibDirect : -1)}% seuils: structureEgale et egal>=70%libDirect et hôte<10% -> Lent OK proposé ; pompeEgal>=1.5xsansEtoile ou relayoutEgal>=30%pompeEgal -> étoile/barre ; libCustom>=1.3xlibDirect -> hôte ; pompeEgal>=1.3xsansBordures -> bordures ; parse>=25%build ou rendu>=1.5xconstructionEgal -> build");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            ctx.Journal($"PIEGE-STY15 échec du piège v2 (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+            ctx.Journal($"PIEGE-STY15-V3 échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
         }
         finally
         {
-            if (rtbFroid != null) ctx.Zone.Children.Remove(rtbFroid);
-            if (natifFroid != null) ctx.Zone.Children.Remove(natifFroid);
+            foreach (FrameworkElement controle in controlesV3) ctx.Zone.Children.Remove(controle);
         }
-        ctx.ExclureTempsJournalSeul(chronoPiegeSty15.ElapsedMilliseconds, "piège STY-15 v2 froid (librairie + témoin natif)");
+        ctx.ExclureTempsJournalSeul(chronoPiegeSty15V3.ElapsedMilliseconds, "piège STY-15 v3 discriminant (librairie custom/directe + témoins structure égale)");
+
 
         // Dégradation StyledText (D2) : cellules par espaces, rangées par \n.
         ctx.Etape("dégradation D2");

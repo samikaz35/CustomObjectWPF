@@ -1486,7 +1486,14 @@ public static class MarkdownParser
     // « \\ » reste deux barres obliques (le pipe qui suit
     // sépare alors, comme en GFM), et un « | » entre accents
     // graves ne sépare pas (contenu littéral ; accent sans
-    // fermeture : littéral, les « | » séparent). Les pipes de
+    // fermeture : littéral, les « | » séparent). La clôture
+    // d'un code de cellule suit la règle inline (N accents
+    // graves fermés par N accents graves) et « \| » y est
+    // restitué en pipe, comme en GFM : le sérialiseur émet
+    // « \| » dans un code de cellule, la découpe le rend
+    // au contenu du code (STY-08, push 233 — avant, la
+    // recherche d'un seul accent fermant coupait un code
+    // à clôture multiple sur son pipe). Les pipes de
     // bord optionnels ne produisent pas de cellule vide.
     // Chaque cellule est élaguée (Trim) : les espaces de
     // présentation autour des pipes ne font pas partie du
@@ -1521,11 +1528,41 @@ public static class MarkdownParser
             }
             if (c == '`')
             {
-                int fermeture = ligne.Slice(k + 1).IndexOf('`');
-                if (fermeture >= 0)
+                // Clôture de N accents graves fermée par la
+                // première suite de exactement N accents
+                // graves (même règle que ChercherClotureCode
+                // de l'analyse inline) : un code ``a|b`` ne
+                // se coupe plus sur son pipe. Dans le span,
+                // « \| » redevient un pipe du contenu (forme
+                // GFM émise par le sérialiseur) ; tout autre
+                // antislash reste littéral, donc « \\| »
+                // rend « \| » (le premier antislash n'est
+                // pas suivi d'un pipe, le second l'est).
+                int cloture = 0;
+                while (k + cloture < ligne.Length && ligne[k + cloture] == '`') cloture++;
+                int finCode = -1;
+                for (int j = k + cloture; j < ligne.Length;)
                 {
-                    courant.Append(ligne.Slice(k, fermeture + 2));
-                    k += fermeture + 1;
+                    if (ligne[j] != '`') { j++; continue; }
+                    int suite = 0;
+                    while (j + suite < ligne.Length && ligne[j + suite] == '`') suite++;
+                    if (suite == cloture) { finCode = j; break; }
+                    j += suite;
+                }
+                if (finCode >= 0)
+                {
+                    courant.Append(ligne.Slice(k, cloture));
+                    for (int j = k + cloture; j < finCode; j++)
+                    {
+                        if (ligne[j] == '\\' && j + 1 < finCode && ligne[j + 1] == '|')
+                        {
+                            courant.Append('|');
+                            j++;
+                        }
+                        else courant.Append(ligne[j]);
+                    }
+                    courant.Append(ligne.Slice(finCode, cloture));
+                    k = finCode + cloture - 1;
                     premierCaractere = false;
                     dernierEtaitPipe = false;
                     continue;

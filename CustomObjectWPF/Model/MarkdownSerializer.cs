@@ -17,7 +17,10 @@
 // liste vide se sérialise en marqueur nu ; un code inline
 // portant aussi un lien perd le code (le lien survit) ; un
 // code de cellule contenant à la fois un accent grave et un
-// pipe dégrade en texte échappé ; un accent grave littéral
+// pipe dégrade en texte échappé ; un pipe dans un code de
+// cellule part échappé en \| (forme GFM : relu tel quel
+// dehors, restitué en pipe par la découpe des cellules) ;
+// un accent grave littéral
 // collé à un code inline fusionne dans le code (un \`
 // devant la clôture raccourcirait la clôture relue). Les échappements sont
 // propres à Markdown (\\, \`, \*, \[, \~ et \| en cellule) :
@@ -466,7 +469,14 @@ internal static class MarkdownSerializer
             pile = cible;
             string rendu;
             if (style.Code && !CodeDegrade(texte, cellule))
-                rendu = texte;
+                // En cellule, un pipe du code part en \| :
+                // émis nu, il était stable chez nous (la
+                // découpe suit les accents graves) mais mort
+                // dehors — GFM coupe la cellule sur un pipe
+                // de code non échappé. La découpe restitue
+                // \| en pipe du contenu, donc l'aller-retour
+                // reste stable (STY-08, push 233).
+                rendu = cellule ? texte.Replace("|", "\\|") : texte;
             else if (style.Lien != null)
                 rendu = EchapperEtiquette(texte, cellule);
             else

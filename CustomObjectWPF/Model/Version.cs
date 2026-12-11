@@ -702,6 +702,18 @@
 //        STY-16 invalidation du cache MarkdownText aux
 //        bascules de mode d'affichage. Corrections sincères
 //        STY-13/17 et pièges PERSO-06/STY-15 v2 côté harnais.
+//        Étape 6 v60 (push 233) : cohérence des trois
+//        vues Text/StyledText/MarkdownText — invalidation
+//        et remontée des vues sœurs fermées sur cinq
+//        chemins (pose StyledText, confirmation d'édition
+//        de bloc, poses avant template) ; conversions
+//        croisées par le document-moyeu prouvées par
+//        STY-06/08 (dénominateur 321) ; cellule de
+//        tableau code+pipe : émission GFM \| en code de
+//        cellule et découpe en clôture N-accents (pipe
+//        restitué dans le span) ; piège discriminant
+//        STY-15 v3 journal-seul (structure égale, seuils
+//        pré-enregistrés, plafond 4 000 inchangé).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
