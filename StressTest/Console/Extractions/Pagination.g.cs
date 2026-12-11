@@ -1,8 +1,8 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de PaginationCustom.cs:951 le 2026-12-02 — adaptations : DP CurrentPage/TotalPages/MaxVisiblePages -> paramètres ; corps inchangé. Dans l'original, CurrentPage lu ici est la valeur EFFECTIVE (déjà bornée par CoerceCurrentPage) : les tests composent les deux.
-// Extrait de PaginationCustom.cs:600 le 2026-12-02 — adaptations : callback DP -> fonction pure ; le garde 'd is not PaginationCustom' (toujours faux quand le callback roule) est retiré.
-// Extrait de PaginationCustom.cs:610 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
-// Extrait de PaginationCustom.cs:619 le 2026-12-02 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de PaginationCustom.cs:1219 le 2026-12-08 — adaptations : DP CurrentPage/TotalPages/MaxVisiblePages -> paramètres ; corps inchangé. Dans l'original, CurrentPage lu ici est la valeur EFFECTIVE (déjà bornée par CoerceCurrentPage) : les tests composent les deux.
+// Extrait de PaginationCustom.cs:758 le 2026-12-08 — adaptations : callback DP -> fonction pure ; le garde 'd is not PaginationCustom' (toujours faux quand le callback roule) est retiré.
+// Extrait de PaginationCustom.cs:789 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé.
+// Extrait de PaginationCustom.cs:805 le 2026-12-08 — adaptations : callback DP -> fonction pure ; corps inchangé (plafond 100 v59).
 
 #nullable enable
 
@@ -19,7 +19,12 @@ public static class PaginationExtrait
         int total = totalPages;
         if (total < 1) return pages;
 
-        int max = maxVisiblePages;
+        // Ceinture (v59) : la coercition borne déjà maxVisiblePages
+        // à 100, mais le calcul reste O(plafond) même si la valeur
+        // effective contournait la coercition — avec le plafond,
+        // la branche total <= max ne remplit jamais plus de 100
+        // entrées et la fenêtre reste bornée.
+        int max = Math.Min(maxVisiblePages, 100);
         // 0 : aucun numéro (les boutons de navigation restent).
         if (max <= 0) return pages;
         if (total <= max)
@@ -102,6 +107,6 @@ public static class PaginationExtrait
     }
     public static int CoerceMaxVisiblePages(int baseValue)
     {
-        return Math.Max(0, baseValue);
+        return Math.Clamp(baseValue, 0, 100);
     }
 }

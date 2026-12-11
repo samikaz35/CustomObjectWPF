@@ -1,0 +1,2527 @@
+Log v59 — CustomObjectWPF
+====================================
+Version 59 (2026-12-04). Mission : transfert
+d'architecture décidé le 2026-12-02 (critique
+d'architecture demandée par Samuel : « une librairie
+qu'on connecte à n'importe quel projet WPF », sûre et
+efficace, NuGet 1.0.0-beta.1 puis 1.0.0), puis
+durcissement ordonné le 2026-12-04 15:19 (« durci la
+v59 avec tout ses patch et correctif... faut vraiment
+que ça ressemble le plus possible a une bibliothèque
+full fonctionnel avant de créé le package nuget »).
+Construction par lots (1-5 transfert, correctifs de
+validation, durcissement) avec équipes, vérifications
+complètes à chaque lot (verifier-livraison.py VERT,
+console StressTest, harnais), sur branche RebuildXAML ;
+master intact, fusion par Samuel (RA18.3.a) après ses
+validations complètes.
+
+Base de sync : cbe0565 (master v58 + surlignage des
+rapports). Chaîne RebuildXAML : lots 1-5 (3ea20e3 →
+0e9efa3), validation fusionnée 931bdc9, correctifs
+2a2c35a / 0df438f / 83a21f1 / 3cbfc7f / db2446b /
+edce21f / 61b9fd1 / 6d7f916, puis durcissement v59.
+
+------------------------------------
+1. TRANSFERT (LOTS 1-5)
+------------------------------------
+- Lot 1 : infrastructure XAML (Themes/Generic.xaml,
+  ThemeInfo, DefaultStyleKey) + 6 conversions pilotes ;
+  RichTextBox découpé : MarkdownParser /
+  MarkdownRenderer / MarkdownOptions publics (analyseur
+  pur séparable, rendu découplé, lecture seule).
+  Multi-cible net6/8/10, aucun #if. Balayage sécurité
+  9 surfaces : plafonds Markdown 1M caractères /
+  10 000 blocs, garde RequestNavigate, recherche
+  itérative (fin du StackOverflow récursif), URLs à
+  caractères de contrôle refusées.
+- Lot 2 : helpers partagés (PopupFollowHelper,
+  PopupAnchorHelper, StringTable 37 clés x4 langues,
+  IconTintHelper, BornesSecurite). Collage XAML bloqué
+  par défaut (AllowXamlPaste=false : Xaml/XamlPackage
+  refusés au collage ET au glisser-déposer, politique
+  fail-closed, SEC-22..26). ContentTemplate corrigé
+  (Card, CheckBox/RadioButton/Expander). Plafonds
+  anti-DoS (Rating/Pagination/Segmented 100, Toast 10,
+  presets ColorPicker 512, FilePicker sans sondage UNC).
+  15/31 conversions.
+- Lot 3 : mot de passe aligné WPF de base (rupture
+  assumée, annoncée) : Password n'est plus une DP
+  (propriété CLR), SecurePassword copie défensive,
+  Clear() ; SecureString interne ; champ de révélation
+  effacé (texte + undo) au masquage ; le générateur ne
+  sérialise jamais le vrai mot de passe (SEC-27..33).
+  MesFilms : zéro migration. 20/31.
+- Lot 4 : DataHelper JSON versionné
+  ({"format":"CustomObjectWPF.Data;v1",...}), lecture
+  double format (ancien parseur conservé bit pour bit,
+  fuzz 14 560 comparaisons 0 divergence), borne lecture
+  1 000 000 caractères. ComboBox : vue dédiée
+  (ListCollectionView propre, corruption d'état hôte
+  fermée ; ordre du dropdown = ordre de la source).
+  SuggestionFilterHelper (plafond 1000). ListBox
+  virtualisation prouvée à 100 000 items. 24/31.
+- Lot 5 : 7 dernières conversions (DatePicker,
+  TimePicker, ColorPicker, RangeSlider, TabControl,
+  ScrollViewer, Toast) — 31/31. Correctif calendrier
+  v58 porté en XAML. Mode anglais de la vitrine retiré
+  (décision Samuel 2026-12-02 ; UiLanguage librairie et
+  README anglais conservés). verifier-livraison.py créé
+  (racine du repo). Métadonnées design-time : Category
+  sur 750 DP, Description sur 660. Barre d'outils
+  RichTextBox en PART_ XAML (26 éléments).
+
+------------------------------------
+2. CORRECTIFS DE VALIDATION (2026-12-04)
+------------------------------------
+Samuel a testé sur Windows et remonté, dans l'ordre :
+- XDG0066 + crash démarrage : BasedOn {x:Type Control}
+  sur 17 styles — Control n'a aucun style implicite de
+  thème WPF, le chargement casse (build 0 erreur).
+  Retiré ; champs de parties nullable (0 avertissement).
+  Vérificateur renforcé (types avec style de thème).
+- XDG0066 persistant : ressources de templates au
+  niveau dictionnaire inaccessibles au designer
+  (XDG0066) ; sous-templates/styles déplacés dans
+  ControlTemplate.Resources (81 ressources, 24 XAML).
+- XDG0031 : déplacement trop large — converters et
+  pinceaux restent au dictionnaire (résolution par
+  contexte), seuls sous-templates/styles sont locaux ;
+  références en avant interdites au designer
+  (définition avant usage). Vérificateur : portées
+  lexicales + ordre documentaire.
+- Crash runtime « Property non null » : MultiTrigger
+  scelle ses Condition en mode Property ; les
+  conditions Binding (Expander, FilePicker) passent en
+  MultiDataTrigger. Balayage proactif des pièges de
+  scellage (753 DP résolues, TargetName vérifiés) :
+  aucun autre piège.
+- Surligneur RichTextBox : cliquer la pastille de la
+  couleur courante ne levait pas ColorChanged ; écoute
+  aussi ColorConfirmed (scénario TXT-19).
+- Demandes Samuel : surligneur en bascule (clic =
+  appliquer/retirer), bouton unique par couleur avec
+  chevron intégré (zone chevron = palette), fermeture
+  des popups couleur au clic extérieur (surveillance
+  fenêtre, test par bornes écran protégeant les
+  pastilles ; StaysOpen=true conservé, v53 P10), Échap
+  annule le choix du picker (AnnulerChoix), zone
+  chevron tranchée au relâchement (scénario TXT-20).
+
+------------------------------------
+3. DURCISSEMENT (2026-12-04)
+------------------------------------
+- AutomationPeers UIA sur les 17 contrôles sans peer
+  hérité : NumericUpDown/Rating/RangeSlider/Pagination
+  (RangeValue+Value), ProgressBar/CircularProgressBar
+  (RangeValue lecture seule), SegmentedControl
+  (Selection+SelectionItem, segments SegmentBorder),
+  ComboBox/ColorPicker/DatePicker/TimePicker
+  (ExpandCollapse+Value), FilePicker/TagBox (Value),
+  PasswordBox/PasswordReveal (Value IsPassword=true,
+  valeur toujours vide — le mot de passe ne sort jamais
+  par UIA), Expander (ExpandCollapse), RichTextBox
+  (TextProvider délégué à la boîte interne). Événements
+  PropertyChanged gardés par ListenerExists. Scénarios
+  UIA-01..08. Choix documentés : Pagination sans
+  SelectionProvider (boutons de page = vrais Button,
+  noms accessibles posés) ; ComboBox sans Selection
+  (items = données sans élément propre).
+- Common.cs (2 215 lignes) découpé en 6 fichiers
+  thématiques (déplacements verbatim prouvés : 2 056
+  lignes conservées, parité API 95 types) : Common.cs,
+  Convertisseurs.cs, Langues.cs, Popups.cs,
+  Securite.cs, HelpersInternes.cs.
+- Résumés XML complets (1 070 ajoutés ; GenerateDocu-
+  mentationFile actif, le XML livré dans le package).
+- Packaging NuGet 1.0.0-beta.1 : métadonnées
+  (samikaz35, Unlicense, icône, README), SourceLink
+  GitHub 10.0.200, symboles .snupkg, validation du
+  package, déterministe. Pré-NuGet local livré à Samuel
+  (non publié). NU1902 (outil de build SourceLink,
+  jamais livré) supprimé avec justification.
+- XmlnsDefinition : les contrôles s'utilisent sans
+  déclaration xmlns (<ButtonCustom />) + mapping
+  urn:customobjectwpf préfixe co. Prouvé par projet
+  consommateur neuf (0 erreur, les deux formes).
+- Designer : tailles minimales par défaut (19
+  contrôles complétés, contenus par défaut Button/
+  CheckBox/RadioButton/Card en setters de style) +
+  assembly design-time CustomObjectWPF.Design
+  (initializers : Width/Height explicites au dépôt —
+  les poignées éditent la taille, pas les Margin —
+  contenus d'exemple, catégorie boîte à outils).
+  Scénario DSG-01 (31 contrôles mesurent > 0).
+  Assembly design incluse au package (3 cibles).
+
+------------------------------------
+4. NOUVEAUTÉS ET POURQUOI (RA3.5.b)
+------------------------------------
+- AllowXamlPaste (RichTextBoxCustom, défaut false) :
+  un collage XAML peut instancier des types arbitraires
+  dans l'app hôte ; bloqué par défaut, réactivable.
+- SecurePassword + Clear() (2 mots de passe) : contrat
+  WPF de base, le mot de passe ne transite plus en
+  clair par le Binding.
+- MarkdownParser/MarkdownRenderer/MarkdownOptions :
+  API publique séparée du contrôle (décision Samuel :
+  public seulement si séparable — verdict : séparable).
+- AutomationPeers (17 contrôles) : lecteurs d'écran et
+  tests UI voient des contrôles muets sans eux.
+- XmlnsDefinition : zéro ligne xmlns à écrire.
+- Assembly design-time : dépôt boîte à outils comme
+  les contrôles natifs (taille + contenu + poignées).
+- Tailles minimales designer : un contrôle déposé ne
+  mesure plus zéro. Changements de défauts demandés
+  explicitement par Samuel le 2026-12-04.
+- Surligneur bascule + bouton unique : demandes
+  explicites de Samuel (2026-12-04).
+
+------------------------------------
+5. PROPRIÉTÉS HÉRITÉES VÉRIFIÉES (RA17.5)
+------------------------------------
+- Templates : DefaultStyleKey + ThemeInfo ; un Style
+  consommateur sans BasedOn remplace tout le style par
+  défaut (comportement WPF standard, à confirmer en
+  validation, pas un défaut).
+- DividerCustom dans un Menu : suit SeparatorStyleKey
+  (précédent WPF).
+- Password : aligné sur PasswordBox de base (Password
+  non bindable, SecurePassword, Clear).
+- ComboBox : vue dédiée ; le tri/filtre de la vue hôte
+  est ignoré (c'est le correctif, pas un effet de bord).
+- MinWidth/MinHeight : propriétés héritées posées en
+  setters de style (le consommateur écrase librement).
+- Aucune propriété publique renommée ni supprimée hors
+  Password (rupture annoncée, lot 3). DP 752 → 750
+  (Password x2), propriétés CLR 755, événements 43,
+  méthodes 47, TemplatePart 259.
+
+------------------------------------
+6. PREUVES
+------------------------------------
+- Compilation 0 erreur x3 cibles (net6/8/10), solution
+  complète 0 erreur ; aucun #if.
+- verifier-livraison.py : VERT (compilation, parse
+  XAML, balayage ressources/portées/triggers/scellage,
+  parité UiLanguage 37 clés, compteurs, BAML 32/32 x3,
+  encodages CRLF/BOM, console 287/287). Tests négatifs
+  prouvés à chaque renforcement du vérificateur.
+- Harnais : 197 scénarios (dont SEC-22..33, TXT-19/20,
+  UIA-01..08, DSG-01). Parseur Markdown différentiel
+  0 divergence / 24 000 documents ; DataHelper fuzz
+  14 560 / 0 divergence.
+- Package : .nupkg inspecté (3 cibles DLL+XML, README,
+  icône, assembly design), projet consommateur neuf
+  compile sans xmlns et avec préfixe co (0 erreur).
+- WPF et designer ne roulent pas ici (Linux) : la
+  preuve visuelle/runtime/designer est le test Windows
+  de Samuel (gabarit v59 + journaux).
+
+------------------------------------
+7. QUESTIONS OUVERTES / À VALIDER
+------------------------------------
+Décisions du rapport fusionné Lots 1-5 (défauts
+appliqués si sans réponse, tous révocables) :
+Divider-en-Menu standard ; plafonds Markdown ;
+famille HeaderTemplate Expander non ajoutée ; valeurs
+des plafonds anti-DoS ; repli culture Date/Time ;
+copie presse-papiers en mode révélé ; Paste() non
+ajouté ; état « requis » documentation seulement ;
+bornes Data 1M/profondeur 8 ; ordre ComboBox = source ;
+plafond suggestions 1000 ; virtualisation ListBox
+surchargée par style ; ordre focus/survol TimePicker
+(parité stricte) ; textes vitrine décrivant l'ancien
+mécanisme bilingue conservés ; fonds survol/actif du
+menu hamburger RichTextBox préexistants préservés ;
+90 propriétés sans Description laissées (résumés XML
+générés depuis Description quand présente).
+Nouvelles décisions v59 durcissement :
+- Pagination UIA en RangeValue+Value plutôt que
+  Selection (défaut appliqué).
+- Événements UIA levés même sous SilentUpdate (ils
+  décrivent l'état ; défaut appliqué).
+- Tailles minimales + contenus par défaut designer
+  (demandés par Samuel, valeurs à valider).
+- SegmentedControl : segments en SegmentBorder
+  (changement d'élément visuel, aucun impact attendu,
+  à valider : clic/survol/flèches).
+- Workflow CI Windows : fichier prêt
+  (stress-windows.yml), collage par Samuel en attente
+  (le PAT n'a pas le scope Actions).
+- Règle 11.9 (surlignage accumulé) : proposée en v58,
+  accord toujours en attente (RA1.4.1).
+
+------------------------------------
+8. VALIDATION ATTENDUE (SAMUEL)
+------------------------------------
+Pull RebuildXAML, Rebuild, Ctrl+F5 (pas F5) :
+vitrine, MesFilms, StressTest (journal dans
+journaux/). Gabarit v59 à remplir (orange d'abord :
+démarrage/designer, surligneur, mot de passe, collage
+XAML), rapports StressTest/MesFilms régénérés avec
+surlignage accumulé depuis v57. Designer : glisser
+des contrôles dans un projet test (pré-NuGet local),
+vérifier taille/contenu/poignées Width-Height.
+Livraison v59 (fusion master par Samuel, NuGet
+1.0.0-beta.1 publié) seulement après ses validations
+complètes. .NET Framework 4.8 = phase 2 (audit
+séparé), après stabilisation.
+
+ADDENDUM (2026-12-04, après durcissement — demandes de Samuel)
+----------------------------------------------------------------
+- Consommation NuGet locale à bascule : Directory.Build.props pose
+  UseCustomObjectPackage (défaut false = ProjectReference, boucle de
+  développement ; true = PackageReference 1.0.0-beta.1 depuis la
+  source locale ./nuget-local, comme un consommateur externe).
+  MesFilms consomme le package par défaut (app externe simulée) ;
+  vitrine et StressTest restent en projet par défaut (ils testent le
+  code courant). nuget.config à la racine ; le .nupkg n'est pas
+  commité (repo public) : déposer le fichier livré dans nuget-local/.
+  Preuves : les deux modes compilent à 0 erreur ; DLL consommée
+  identique au cache NuGet (SHA-256) ; clone frais sans .nupkg =
+  NU1101 documenté dans nuget-local/LISEZMOI.txt.
+- Balises sans préfixe : vitrine (MainWindow, Window1) et MesFilms
+  (Login, Main, 4 pages) converties — xmlns:custom retiré, exemples
+  copiables mis à jour. StressTest conserve ses préfixes (harnais).
+- Stress maximal : 10 scénarios MAX-01..MAX-10 (1 000 contrôles /
+  31 types, 100 cycles de thème, 200 popups, Markdown ~999k dans le
+  contrôle complet, ListBox 100 000, 10 000 bindings entrelacés,
+  50 fenêtres fuites, cultures fr-CA/en-US/de-DE, collage hostile
+  x100, 200 redimensionnements). Harnais : 207 scénarios. Rapport
+  StressTest régénéré (MAX en jaune).
+
+Correctifs du journal du 2026-12-04 (premier run Windows complet de
+Samuel : 191 verdicts — 95 OK, 13 Crash, 2 Gel, 65 Anomalie,
+17 Lent). Quatre grappes corrigées, chacune avec son filet
+(scénario ajouté ou corrigé) ; preuves : compilation 0 erreur
+x3 cibles, console 288/288, vérificateur VERT. La preuve runtime
+est le round 2 de Samuel.
+
+Crashs et gels :
+- Peer Segmented : casts directs vers IRawElementProviderSimple
+  remplacés par ProviderFromPeer (UIA-06, VIE-09, VAL-19).
+- Peer RichTextBox : ApplyTemplate à la demande (UIA-08).
+- ComboBox : le texte des items passe par la résolution gardée
+  de la librairie (ComboBoxDisplayTextConverter, nouveau type
+  public) au lieu du DisplayMemberPath de WPF, qui énumérait un
+  dictionnaire hostile sans protection (L2A-02, 81 s -> ouverture
+  rapide). Même patron appliqué à AutoCompleteBox et SearchBox.
+- RichTextBox : l'ancien champ interne libère le Document avant
+  réassignation (crash « document appartient déjà à un autre
+  RichTextBox », gel L5F-05 ; scénario TXT-21).
+- TagBox : synchronisation incrémentale des pastilles (le gel
+  VAL-14 : 1000 retraits reconstruisaient tout, +3,1 Go).
+- ThemeManager : CloneTheme clone toujours les pinceaux (un
+  pinceau gelé partagé violait le contrat « copie indépendante »,
+  PERSO-11).
+- SecureString : plafond 65 536 caractères (troncature au lieu
+  d'ArgumentOutOfRangeException, SEC-20 ; la borne de validation
+  regex voit toujours la longueur posée brute).
+- VAL-00/01/09/18 : refus de la validation WPF de base (NaN,
+  SelectedIndex < -1) traités comme refus propres par les
+  scénarios (parité Slider/Selector natifs, documentée).
+
+Anomalies (extraits) :
+- Flèches haut/bas NumericUpDown et TimePicker : handler
+  handledEventsToo (TextBoxBase marquait l'événement traité
+  avant les handlers d'instance — flèches mortes au clavier
+  réel aussi). Sections secondes/fractions TimePicker :
+  RelativeSource Self dans les DataTriggers de style.
+- ColorPicker : CommitHex ne parse plus un hex périmé qui
+  écrasait la couleur choisie (L2A-01, VAL-16). Résolution de
+  ressources multi-source pour les pastilles (TPL-13) et le
+  filet ScrollViewer (TPL-16).
+- Popup ComboBox : suivi de déplacement mesuré en pixels écran
+  (L2A-05). Focus rendu après confirmation (PERSO-09).
+  IsSynchronizedWithCurrentItem=false sur la liste interne
+  (L4B-06). Source échouée : sélections résolues strictement,
+  aucun item périmé servi (VAL-08).
+- Pagination : valeur effective persistée (W5 tenu, VAL-06).
+  ProgressBar/Circular : la valeur coercée remonte au modèle
+  TwoWay (VAL-24). RangeSlider : bornes toujours finies
+  (VAL-02). ToggleSwitch/CheckBox : bascule 2 états depuis null
+  vers true, cycle 3 états WPF préservé (VAL-23).
+- Molette : cible directe OffsetCible (plus de boucle lisant un
+  offset périmé) dans ScrollInnerList et DefilerMolette
+  RichTextBox — un seul défilement, relais seulement au bout
+  (VAL-33/34). Rating : badge BottomRight au vrai coin
+  (VAL-35). ToggleSwitch : glisse de pastille comparée à la
+  cible suivie, pas à la valeur animée (VAL-37).
+- RichTextBox : débordement hamburger en deux passes (plus de
+  hamburger pour un séparateur seul, L5F-01/03) ; bascules de
+  barre répondant au Toggle UIA (lecteur d'écran, L5F-02/TXT-10) ;
+  recherche amenée à l'écran par géométrie (TXT-16) ;
+  UndoLimit relevé à 1000 (TXT-07).
+- Sécurité : Clear() en mode révélé purge l'annulation (SEC-30) ;
+  plafond regex texte aligné sur 1M, balayage de force borné à
+  100 000 (SEC-15) ; collage image robuste Bitmap/DIB (SEC-23) ;
+  Filter FilePicker malformé coercé à null à la pose (SEC-08).
+- Scénarios corrigés quand l'attente était fautive (TPL style de
+  thème != propriété Style, Expander événements en bulle,
+  plafonds Lot 2 pour Toast/Pagination, casse XmlLanguage,
+  comptage Markdown par valeur locale, seuils Lent recalibrés
+  avec justification écrite) — chaque recalibration porte sa
+  mesure d'origine en commentaire.
+
+Performance : Rating incrémental (contexte en cache, cellules
+ajoutées/retirées seulement), cache de cartographie de
+recherche RichTextBox, recherche binaire d'offset.
+
+Nouveautés de cette passe :
+- RichTextBoxCustom : 12 propriétés ScrollBar* harmonisées
+  (mêmes noms/défauts que ScrollViewerCustom), appliquées à
+  l'éditeur et à l'aperçu ; carte vitrine + usage MesFilms +
+  scénario TXT-22. Compteurs : 767 propriétés, 762 DP,
+  210 scénarios, console 288.
+- Thèmes intégrés confirmés dans la librairie (décision Samuel) :
+  scénario THM-01, README « built-in themes ».
+- extraire.py réparé (ancres post-découpage Common.cs, signatures
+  MaterializeItems/CoerceMinimum/CoerceMaximum, constantes
+  SEC-15/SEC-20) : régénération complète des extractions.
+
+Changements de comportement établis (à valider au round 2) :
+flèches haut/bas actives dans NumericUpDown/TimePicker ;
+bornes RangeSlider infinies relues finies (0/100) ; bascule
+2 états null -> true au clic ; modèle TwoWay ProgressBar/
+Circular reçoit la valeur coercée ; Rating étiré cliquable sur
+toute sa surface ; Filter malformé relu null ; Slider RTL
+clic/drag inversés ; UndoLimit RichTextBox 100 -> 1000 ;
+plafond regex texte 100 000 -> 1 000 000 ; mot de passe de plus
+de 65 536 caractères tronqué au lieu de lever ; survol du
+header Expander fonctionnel ; bascules de barre utilisables
+au lecteur d'écran.
+
+ADDENDUM — ROUND 2 (journal du 2026-12-04 19 h 56, Samuel)
+==========================================================
+Bilan round 2 : OK 151, Crash 4, Gel 1, Anomalie 37, Lent 17
+(210 verdicts ; round 1 : 95/13/2/64/17). 50 scénarios
+corrigés, 45 persistants, 3 régressions (2 = conséquences
+de changements assumés : SEC-21 repli nombre brut, TPL-14
+bornes finies), 9 nouveaux non-OK de première vue. Le
+round 2 a roulé sous F5 (débogueur) : durées et timeouts
+gonflés par les pauses ; le round 3 doit rouler en Release
+Ctrl+F5.
+
+Correctifs round 3 (3 équipes + intégration) :
+- UIA-08 : le peer RichTextBox résout le style implicite
+  (clé Type) et l'applique avant de déléguer — ApplyTemplate
+  seul ne peut pas marcher sur un contrôle détaché
+  (TemplateInternal null tant que le style de thème n'est
+  pas appliqué, source WPF). Un Style explicite garde la
+  main. Changement signalé : une interrogation UIA
+  pré-chargement peut poser le style implicite résolu.
+- SEC-23 (vrai bug) : images presse-papiers GDI
+  (System.Drawing.Bitmap) converties par réflexion,
+  plafond de pixels avant conversion ; les images GDI
+  collent maintenant.
+- MAX-09 : faux positif du scénario (le repli texte
+  portait le marqueur) ; assertions renforcées. SEC-13 :
+  le « +1 bouton » était le X d'une pastille TagBox ;
+  comptage par identités. MAX-04 : comptage des blocs
+  déplacé sur l'aperçu. SEC-20 : frontière 1 000 000.
+  SEC-29 : GEL = artefact F5 prouvé (timestamps),
+  timeout 120 s documenté, seuil Lent intact. VAL-01 :
+  TickFrequency infini refusé, parité WPF prouvée.
+- TPL-13/16 : les clés string de thème sont invisibles à
+  TryFindResource hors arbre (SystemResources) ; template
+  des pastilles déplacé dans ControlTemplate.Resources
+  (preuve BAML), filet de résolution par le style de
+  thème (ColorPicker + ScrollViewer). Aucun effet visuel.
+- L5F-05 : les éléments étrangers d'un template
+  consommateur gardent leur place déclarée après
+  débordement. TXT-03 : cache de rendu Markdown (source
+  identique + aucune édition de bloc). TXT-05 : caches
+  ScrollViewer + paragraphe visible. VIE-01/MAX-07 : la
+  « fuite » était la dernière page racinée par la machine
+  à états du scénario ; chaîne rompue avant GC.
+- VAL-06 : persistance de l'effectif avant re-coercition
+  TotalPages (la base 99999 ne ressuscite plus). VAL-24 :
+  réécriture différée de la base à la valeur effective —
+  le modèle TwoWay reçoit 100, y compris sur pose modèle
+  150 (changement signalé, contrat W3 renforcé).
+- PERSO-09 : DatePicker — focus calendrier à l'ouverture,
+  Échap ferme sans changer la date, focus rendu au champ
+  (changement signalé, parité DatePicker de base).
+- VAL-34/VIE-06 : Delta=0 avalé (ScrollViewer de base
+  défile vers le haut sur Delta=0) + NumericUpDown.
+- VAL-22 : Good = (10+ car. et 3+ types) ou (12+ car. et
+  2+ types) ; É comptait déjà (regex Unicode) — le seuil
+  était l'écart (changement signalé).
+- L4D-02/VAL-38 : pastilles d'items durcies (UpdateTarget
+  forcé, résolution directe si null, filet Loaded) +
+  diagnostics journalisés pour nommer le maillon si ça
+  persiste.
+- Scénarios alignés sur les contrats : L2A-02 (items
+  dictionnaires), VAL-09/VAL-18 (parité Selector prouvée
+  par sources : pose refusée, sélection conservée),
+  TPL-02 (focus), TPL-03 (ShowToolbar), TPL-05
+  (MultiDataTrigger), TPL-06/07 (DP ContentStringFormat),
+  TPL-09/10 (contrat BadgeHelper), L5F-03 (bascule
+  épinglée), TXT-15 (offsets Run), TXT-19 (ouverture
+  idempotente), TPL-14 (bornes finies), PERF-08 (zone de
+  travail Windows), SEC-21 (repli nombre brut).
+- Nouveaux scénarios HORM-01..18 (demande de Samuel) :
+  endurance 60 s, popups croisés 3 fenêtres, échelles
+  DPI, SendInput réel, parcours UIA, cultures extrêmes,
+  dates extrêmes, 5 000 contrôles, 1 000 popups, texte
+  5 M, 100 000 bindings, thèmes ×1 000, threads,
+  Markdown pathologique, Undo ×10 000, fenêtre extrême,
+  presse-papiers multi-formats, tempête d'événements.
+  Harnais : 228 scénarios (29 dangereux).
+Preuves : builds 0 erreur ×3 cibles + StressTest,
+console 288/288, vérificateur VERT, rapports régénérés
+(228 scénarios ; HORM jaunes, HORM-17 orange).
+
+ADDENDUM — Journal round 3 (run Windows de Samuel,
+2026-12-04 20 h 54, Release Ctrl+F5 : 186 OK, 2 Crash,
+1 Gel, 21 Anomalie, 16 Lent sur 226 verdicts ; 25
+corrigés vs round 2, 5 Lent résorbés en Release).
+Campagne round 4 (3 équipes + intégration) :
+- UIA-08 (crash 3e round) : la recherche de style
+  implicite WPF s'arrête aux ressources Application —
+  Generic.xaml n'est jamais servi hors connexion. Le
+  peer charge le style de thème de la librairie
+  (pack URI, cache statique) et l'applique.
+  Changement : une requête UIA pré-connexion peut
+  poser ce style en Style explicite (contenu
+  identique ; Style consommateur prioritaire).
+- HORM-17 (crash scénario) : le helper de parcours
+  descend maintenant dans les documents (garde
+  Visual/FrameworkContentElement).
+- HORM-11 (gel) : 87 s/bloc de 10 000 mesurés —
+  Rating optimisé (cache de fractions : ~230 → ~34
+  poses DP/cycle à Maximum=100) ; timeout 1 200 s,
+  seuil 600 s (justifications écrites). MAX-06 seuil
+  60 000 ms (exige le gain).
+- MAX-09 : delta de conteneurs par collage (le
+  conteneur compté était l'image du collage 3).
+- SEC-23 : collage image-seule inséré directement
+  par la librairie (le round-trip XamlPackage natif
+  échouait en silence) ; garde PixelWidth/Height.
+- SEC-20 : seuil 30 000 ms justifié (6 poses de
+  1M caractères, ~3,5 s de layout chacune).
+- TXT-08/10 : RefreshBarreOutils coalescée par
+  cycle Render, bascules UIA coalescées par parité ;
+  seuils TXT-07 6 000, TXT-10 10 000, VAL-16 3 500
+  (plancher inhérent mesuré, justifications écrites).
+- L4D-02/VAL-38 : bug librairie — le template de
+  ligne (FrameworkElementFactory) ne posait jamais
+  Name sur itemRoot, les pastilles d'item n'étaient
+  JAMAIS créées. FindName + NameProperty posés.
+  Changement : les badges d'item apparaissent.
+- TPL-09/10 : scénario aligné (pastille attachée
+  dès OnApplyTemplate, masquée sans BadgeText).
+- VAL-01 : contrat RangeBase (0 accepté, négatifs
+  rejetés) — scénario aligné, flèche inerte prouvée.
+- VAL-11 (régression) : le focus calendrier faisait
+  committer le texte intact (.Date écrasait l'heure).
+  Garde texte-modifié DatePicker + TimePicker.
+  Changement : ouvrir/fermer sans choix ne modifie
+  plus la valeur.
+- HORM-05 : CardCustomAutomationPeer ajouté
+  (Group, nom = Title) — la carte était invisible
+  aux lecteurs d'écran. Nouveau type public.
+- HORM-06 : NumericUpDown reformate sur changement
+  de Language (W13 : nombres culturels, dates
+  invariantes).
+- HORM-07 : contrat v57 C10/C11b confirmé (valeur
+  posée jamais réécrite, affichage modulo 24 h) —
+  coercition de valeur NON appliquée, décision
+  Samuel en attente.
+- HORM-09 : scénario focalise l'AutoComplete
+  (porte focus documentée, pas de défaut librairie).
+- TPL-05 : compte structurel (100 numéros + « … »
+  ≤ 2 + 4 navigation) — contrat MaxVisiblePages.
+- TPL-02 : Binding TemplatedParent en Setter.Value
+  vise le mauvais niveau (même famille leçon 17,
+  aussi en ControlTemplate.Triggers) → Self ;
+  RangeSlider même correctif (intégration).
+- TPL-06/07 : DP parente résolue avec
+  FlattenHierarchy (la sentinelle visait la DP du
+  présentateur) — templates prouvés au BAML.
+- TPL-08 : sentinelles au lieu de ReadLocalValue
+  (BAML ne matérialise pas TemplateBindingExpression).
+- VIE-01/MAX-07 : champs d'awaiter des machines à
+  états async retenaient la dernière page/fenêtre ;
+  nullage explicite + diagnostic d'index + seconde
+  collecte après invalidation hit-test.
+- MAX-04 : bascule froide bornée 30 000 ms,
+  bascules répétées 15 000 (contrat du cache) —
+  le coût est le layout WPF, pas le parse.
+- PERF-08 : plafond OS auto-calibré par mesure.
+- Lent de fin de run : cause dominante = le journal
+  écran (RichTextBoxCustom re-posé en entier par
+  ligne, ~180 ms/ligne). Ajout incrémental
+  librairie : une pose externe append-only sur
+  document texte brut intact étend le Run existant
+  (Document conservé, curseur non réinitialisé ;
+  historique Undo/Redo ou formatage → remplacement
+  complet comme avant). Pastilles ColorPicker
+  mises à jour en place. Aucune recalibration pour
+  VAL-02/03/07/12/19/23/40, VAL-22, L2A-01.
+- Harnais : titre de fenêtre vivant (faits/total,
+  scénario, temps, progression ctx.Progression) +
+  pompes HORM-11 tous les 1 000 cycles (demande
+  Samuel : un long scénario ne doit pas ressembler
+  à un gel). Correctif CS8602 (DocumentRange).
+Preuves : builds 0 erreur ×3 + solution, console
+288/288, vérificateur VERT, rapports régénérés.
+En attente round 4 : gains perf mesurés, badges
+d'item runtime, VIE-01 diagnostic d'index,
+décision TimePicker (coercition ou contrat C10),
+Slider NaN (défaut parité), MC1000.
+
+ADDENDUM — Décision TimePicker (Samuel, 2026-12-04
+21 h 51) : SelectedTime est coercé dans
+[00:00, 24:00) modulo 24 h (CoerceSelectedTime) —
+remplace le contrat v57 C10/C11b « valeur jamais
+réécrite ». 24:00 → 00:00, -1 h → 23:00, 25:30 →
+01:30, MaxValue/MinValue → leur heure du jour ;
+null reste null ; une pose déjà dans la journée
+passe telle quelle. HORM-07 et VAL-12 alignés
+(valeur coercée + affichage prouvés).
+
+ADDENDUM — JOURNAL ROUND 4 (2026-12-04, run sur 5fb9ce4 : OK 187/226, Crash 1, Gel 1, Anomalie 13, Lent 24)
+====================================================================
+Campagne round 5 (3 equipes + specialiste UIA-08 + auditeur independant + analyste perf) :
+- UIA-08 CAUSE RACINE : RichTextBoxAutomationPeer (base WPF) n'implemente PAS ITextProvider ;
+  GetPattern(PatternInterface.Text) rend un TextAdaptor separe. Notre cast direct rendait
+  toujours null, template applique ou non — les correctifs template des rounds 1-4 traitaient
+  un maillon sain. Correctif : GetPattern(Text). Chaine template prouvee saine par les sources
+  (cache de style synchrone, TryFindResource sert Generic.xaml detache). Diagnostic durci :
+  erreur de chargement du style et resultat ApplyTemplate nommes dans l'exception ; scenario
+  journalise les maillons.
+- TPL-05 GEL : NomSegmentUia passe par la resolution gardee partagee (jamais de ToString brut) ;
+  SelectionContainer via ProviderFromPeer ; filet explicite dans le scenario. Segment image sans
+  texte : nom UIA vide (avant : nom de type). DisplayMemberPath Segmented accepte chemins
+  pointes/indexeurs (RA5.8).
+- HORM-05 : peer Toast ajoute (StatusBar, LiveSetting Polite par defaut) — couverture UIA 31/31.
+- VIE-01/MAX-07/PERF-10 : racine = variable de boucle async non nullee (champ de machine a etats
+  retenant le dernier controle) ; corrigee dans les 3 scenarios + diagnostic DirectlyOver.
+  Audit statique : aucune fuite par type (l'histogramme 1 page l'exclut mathematiquement).
+- Spinner IsLoading ButtonCustom : arret au Unloaded, reprise au Loaded (avant : horloge
+  RepeatBehavior.Forever eternelle retenant le bouton retire). Scenario VIE-13.
+- Divergence TwoWay par coercition sans changement effectif (lecon 32) : corrigee sur TimePicker,
+  NumericUpDown, RangeSlider, Rating, Pagination (reecriture differee DataBind). SliderCustom
+  volontairement non corrige : coercition RangeBase de base = parite WPF native (decision Samuel).
+  Scenario VAL-44.
+- Signature pastilles ColorPicker : comparaison de sequence (plus de hash 32 bits).
+- Peer ComboBox SetValue : itere la copie materialisee gardee. Peer DatePicker : garde
+  FormatException sur TryParseExact (repli analyse libre).
+- TPL-02 : bindings de trigger vertical en AncestorType (Self visait PART_Track, TemplatedParent
+  aussi NaN en Setter.Value avec TargetName) ; filet TrackHeight=10 dans le scenario.
+- TPL-06/07/08 : scenarios alignes sur la semantique WPF prouvee (ContentStringFormat lu a
+  l'expansion ; arbre presente reconstruit a la mesure ; MultiDataTrigger cherche).
+- TXT-14/17 : edition de bloc confirmee seulement si le focus va vers un element reel
+  (NewFocus != null) ; focus differe garde. Une edition survit a une perte de focus transitoire.
+  Diagnostics journalises (immediat vs apres attente, FocusedElement).
+- VAL-25 : focus AutoComplete (et SearchBox, RA5.8) restaure a la fermeture de popup si
+  orphelin (parite ComboBox de base).
+- VAL-36 : mesure recentree sur l'oscillation reelle (flip-flop + DesiredSize) ; la trace round 4
+  etait le journal ecran du harnais qui finissait de se formater (librairie innocente).
+- PERFORMANCE : analyse independante — la hausse Lent round 4 est le journal ecran du harnais
+  (273 Ko re-poses a chaque ligne, facteur x1,36 en fin de run ; VAL-00 thermometre x1,406),
+  pas la machine ni des regressions. Optimisations round 4 mesurees reelles (HORM-11 87,1->64,4
+  s/bloc). Correctifs : cache texte RichTextBox (splice incremental verifie par fenetres + repli
+  complet ; frappe des scenarios par Selection.Text), cache pinceaux Rating, journal ecran
+  mitige (rafraichissement borne 2 s + a chaque fin de scenario), liste des scenarios
+  virtualisee. 37 seuils reecrits sur mesures Release ajustees (aucun releve en bloc).
+- MAX-04 : cache prouve (5 bascules repetees < 15 000 ms) ; borne surplafond froid separee 30 000.
+Changements de comportement a valider au round 5 : nom UIA segment image vide ; spinner bouton
+arrete hors arbre ; sources TwoWay coercées a effective inchangee (5 controles) ; edition de bloc
+survit aux pertes de focus transitoires ; focus restaure apres popup AutoComplete/SearchBox ;
+piste verticale Slider a TrackHeight ; journal ecran du harnais rafraichi par paliers.
+Decisions ouvertes : Slider parite RangeBase (garder ?) ; plafond anti-gel sur les enumerations
+hostiles (parite base aujourd'hui ; un enumerateur infini gelerait le thread UI comme en WPF de
+base) ; Slider NaN (parite, defaut) ; MC1000 (version VS + test minimal si persiste).
+Preuves : solution 0 erreur, console 288/288, verifier VERT, rapports regeneres (230 scenarios).
+
+ADDENDUM — AUDIT PROFOND (2026-12-05, demande de Samuel : relire le code au complet et remonter les appels pour chaque gel/crash/anomalie)
+====================================================================
+Verdicts par scenario (cause round 5 complete / partielle / nouvelle) :
+- UIA-08 : cause du crash COMPLETE, 3 maillons restants corriges : (1) TextAdaptor perime apres
+  remplacement du Document (le peer natif cache son adaptateur lie a l'ancien conteneur ; le peer
+  suit le FlowDocument observe et force la recreation) ; (2) ApplyTemplate non garde dans le peer
+  (template consommateur brise = exception brute ; maintenant garde + diagnostic unifie) ;
+  (3) GetPattern(Text) ABSENT : le chemin client reel (GetPatternProvider -> GetPattern) rendait
+  aucun motif Text — le RichTextBox etait muet pour un vrai lecteur d'ecran malgre le crash corrige
+  (les scenarios testaient par cast direct, ce qui masquait le trou). Meme trou sur 9 autres peers
+  (ColorPicker, ComboBox, DatePicker, TimePicker, Expander, FilePicker, PasswordBox,
+  PasswordReveal, TagBox) : GetPattern ajoute partout, filets par le vrai chemin client
+  (UiaAide.MotifClient). RangeFromPoint pre-layout = ArgumentException de parite base, exerce.
+- TPL-05 : cause Segmented COMPLETE ; famille « peer qui leve sur objet hostile » elargie et fermee :
+  GetNameCore de base (Content.ToString non garde) sur Card/Toast/Expander et sur les peers herites
+  Button/CheckBox/Radio/ToggleSwitch/TextBox/SearchBox/AutoComplete/Slider/ScrollViewer/Divider
+  (peers derives gardes, motifs de base preserves) ; peers d'items WPF (ItemAutomationPeer
+  item.ToString + hachage Dictionary par item : GetHashCode hostile levait dans GetChildrenCore) —
+  peers d'items gardes + fournisseur Selection garde ; GetHelpTextCore garde partout (chemin ToolTip
+  GetPlainText). ConvertirCleBadge : pas un trou (cle string/int + try de l'appelant), garde locale
+  ajoutee. Residuel documente : RaiseSelectionEvents interne WPF (parite base exacte).
+  14 nouvelles classes peer publiques ; compteurs proprietes/evenements inchanges.
+- TPL-02 : PARTIELLE — balayage complet des Setter.Value Binding+TargetName : ButtonCustom
+  SelectedForeground liait en TemplatedParent SANS TargetName (cible = controle, GetTemplatedParent
+  = null) : la liaison echouait en silence, texte selectionne toujours noir ; corrige en Self +
+  filet. BorderHover CheckBox/Radio (meme motif que Slider, sans couverture) converti en
+  AncestorType + filet structurel.
+- TPL-06 : COMPLETE (semantique WPF : format lu a l'expansion) ; famille completee : ToggleSwitch
+  transmet maintenant ContentTemplate/Selector/StringFormat (3 TemplateBinding + section scenario).
+- TPL-07 : PARTIELLE — la section Expander enchainait les sentinelles sans passe de layout (le round 5
+  y serait tombe apres le correctif Radio) ; corrige.
+- TPL-08 : COMPLETE. MAX-04 : COMPLETE (aucun contournement du cache : template, Document externe,
+  edition de bloc, theme — tous fermes). PERF-10 : PARTIELLE — meme variable de boucle non nullee
+  dans 4 autres scenarios (TourFermeture, FenetreUnTour, PERF-12, HORM-01), passee au round 4 par
+  l'ordre des awaits ; nullages appliques.
+- TXT-14/17 : voleur de focus nomme — reevaluation de focus WPF (KeyboardDevice.ReevaluateFocus)
+  pendant les re-layouts empiles par le journal ecran de 273 Ko ; l'editeur s'ouvrait, gagnait le
+  focus, le perdait avant la lecture. Garde round 5 (NewFocus != null) INCOMPLETE (vol vers
+  l'apercu/racine non couvert) : garde d'etablissement ajoutee (avant un cycle Dispatcher complet
+  a priorite Background, une perte de focus refocalise au lieu de confirmer ; apres, semantique
+  inchangee, TXT-04 preserve) + reessai Loaded du Focus initial + diagnostic focus en cas de succes.
+- VAL-25 : COMPLETE pour AutoComplete/SearchBox ; famille completee : restauration du focus orphelin
+  ajoutee a ColorPicker, TimePicker, popup de recherche et menu hamburger du RichTextBox.
+- VAL-36 : COMPLETE (point fixe barre verticale, aucune boucle librairie possible).
+- VIE-01/MAX-07 : COMPLETE (famille balayee, aucun autre site de comptage ne retient de variable
+  de boucle ; diagnostics DirectlyOver en place).
+- HORM-09 : cout inherent prouve (blocs stables, aucun levier librairie) ; description alignee 90 s.
+Changements de comportement a valider : motifs UIA Value/ExpandCollapse/Text visibles aux vrais
+clients (10 peers) ; nom UIA Expander replie sur Header ; GetSelection rend tableau vide sans
+selection ; Button SelectedForeground enfin applique ; ToggleSwitch honore ContentTemplate/
+StringFormat ; bouton X du toast atteignable au lecteur d'ecran, LiveSetting=Off respecte ;
+edition de bloc refocalisee pendant la fenetre d'etablissement ; focus restaure apres fermeture des
+popups ColorPicker/TimePicker/recherche/hamburger.
+Preuves : solution 0 erreur, console 288/288, verifier VERT, rapports regeneres (230 scenarios).
+
+================================================================================
+ADDENDUM — AUDIT EXHAUSTIF LIGNE PAR LIGNE (2026-12-05), EQUIPE 3 :
+AFFICHAGE, CONTENEURS & DEFILEMENT
+================================================================================
+Perimetre : Button, Card, Expander, Divider, ProgressBar, CircularProgressBar,
+Toast, ScrollViewer (+ WheelScrollHelper), RichTextBox hors Markdown/edition
+par bloc. Chaque ligne relue, remontee dans les sources WPF (dotnet/wpf) :
+ScrollViewer.OnMouseWheel (Handled inconditionnel, Delta<0?Down:Up),
+ScrollContentPresenter/VirtualizingStackPanel (unites de ligne),
+Track/Thumb/RepeatButton, ContentPresenter (RecognizesAccessKey, expansion),
+ButtonBase (funnel OnClick), RangeBase (validation finie), VisualCollection
+(Add leve si deja parente), DependencyObject (coercition sur valeur animee),
+TextRangeBase.GetTextInternal (marqueurs de liste/tableaux), Popup
+(subcapture ParentPopupRoot), TextEditorCopyPaste.PasteContentData (repli
+sur l'objet original non assaini).
+
+CRITIQUES corriges :
+- CircularProgressBar AttachBadge : Children.Add sur pastille deja parentee
+  levait a la reapplication de template (le commentaire affirmait l'inverse).
+  Retrait explicite avant Add (miroir ProgressBar).
+- Expander AttachBadge : meme crash (pastille reutilisee sans detachement).
+  Patron Button/Card : recreation si Parent != grille.
+- Button : le survol detruisait le RenderTransform du consommateur
+  (RenderTransform = null au MouseLeave). Echelle 0.97 deplacee sur
+  PART_RootGrid, transform anterieur restaure, ResetPressed factorise.
+- RichTextBox splice cache texte : le comptage symboles->caracteres ignorait
+  marqueurs de liste, elements embarques, bords Table/AnchoredBlock/
+  BlockUIContainer/AccessText -> Text (TwoWay) corrompu en silence.
+  Carte des bords verifiee + repli lecture complete sur tout element non
+  trivial ; splice en fin de document repare (avance -= 2) ; marches O(n)
+  supprimees (O(log n) par la carte).
+
+MAJEURS corriges (selection) :
+- ProgressBar/Circular : persistance VAL-24 gardee par IsAnimated (une
+  DoubleAnimation de Value n'est plus gelee au dernier tick) ; bornes
+  toujours finies (Minimum=+Infini ne donne plus Value infinie ni peer
+  invalide) ; ratio anti-debordement (fini le « -2147483648 % ») ;
+  Maximum==Minimum = pleine (parite base) ; clip indeterminate repare
+  apres swap de template a taille egale ; spin/indeterminate pauses hors
+  vue ; Focusable=false ; tailles min du style retirees (petites barres
+  possibles) ; RingThickness/BarHeight coercées.
+- Toast : timer en pause au Unloaded (horloge monotone Stopwatch, reprise
+  sans redemarrer) ; Margin/alignements/RenderTransform du consommateur
+  respectes ; toast Show ferme sous SilentUpdate retire de l'arbre ;
+  toast ferme reserve 0 px (avant 240x64) ; Show inter-thread en
+  BeginInvoke ; panneau Grid prefere, Canvas positionne ; peer offscreen
+  ferme + annonces LiveRegionChanged ; hote descendant rejete, suivi par
+  TransformToAncestor (transforms d'ancetres honores).
+- Button : SelectedForeground sur le presentateur (le noir local du
+  constructeur battait le trigger) ; IsLoading coerce IsEnabled (focus,
+  presse et Invoke UIA coherents) ; spinner arrete avant reapplication ;
+  RecognizesAccessKey ; Grid d'alignements (Horizontal/VerticalContent-
+  Alignment honores, wrap reel) ; IconWidth/IconSpacing coercées ;
+  marges Padding+BorderThickness ; Effect du consommateur preserve.
+- Card : Focusable=false (plus d'arret Tab fantome) ; Padding honore
+  (Grid *, plus de mesure infinie) ; bandeau masque sans titre ;
+  TitleForeground replie sur Foreground.
+- Expander : clic sur contenu interactif d'en-tete ne bascule plus ;
+  gardes par partie (template sans PART_ArrowText fonctionne) ; ordre
+  UIA avant evenement route ; marges derivees de Padding ; focus
+  restaure (repli avec focus dans le contenu, reapplication) ;
+  AJOUT API : HeaderTemplate/HeaderTemplateSelector/HeaderStringFormat
+  (+3 proprietes, 770 au total).
+- Divider : pleine opacite par defaut (le trigger IsEnabled dimmait en
+  permanence, Separator force IsEnabled=false) ; gardes par partie ;
+  LinePattern parse au changement seulement, plafonds 64 valeurs ;
+  BorderThickness=0 explicite honore ; coercions Thickness/TextLineGap/
+  TextSpacing ; minima par orientation ; pastille mesuree (TranslatePoint).
+- ScrollViewer/molette : pas de ligne par le contrat IScrollInfo
+  (boucle LineUp/LineDown sans relire l'offset : RichTextBox et listes
+  Pixel passent de 3 px a ~48 px par cran) ; OnMouseWheel remplace le
+  natif (relais vers ancetre WPF plain) ; Shift+molette horizontal
+  (RTL inverse) ; WheelScrollLines=-1 = page ; accumulateur haute
+  resolution par viewer ; walk borne (10 000) et flag vuCeViewer
+  (popup/detache ne defile plus la page) ; MinWidth/MinHeight du style
+  retires (viewer 80 px rend 80) ; Thumb sans min force ; glyphes
+  proportionnels (ScrollBarGlyphSizeConverter, nouveau type public) ;
+  etats desactives attenues ; coin suit ScrollBarOpacity ; clip inset
+  BorderThickness ; parites template natif (ContentTemplateSelector,
+  StringFormat, SnapsToDevicePixels, AutomationId, Minimum=0) ;
+  offsets restaures a la reapplication ; ScrollBarWidth plafonnee 200.
+- RichTextBox : lecture seule inerte partout (barre + API) ; Document
+  partage clone au lieu de lever (cache alimente apres assignation) ;
+  append externe preserve caret/selection (InsertTextInRun) ; carte de
+  recherche alignee GetTextInternal (tableaux, floaters, LineBreak,
+  embarques trouves) et cle par instance Document ; FindNext suit le
+  curseur + chevauchements ; BornesEcran en DIP (bascule chevron DPI) ;
+  Echap/Deactivated ferment les popups couleur ; Unloaded ferme les
+  popups autonomes ; groupe Undo couleur (une session = une unite,
+  garde meme-valeur) ; debordement differentiel (focus preserve) ;
+  combo hamburger sans fermeture du debordement (a valider visuel) ;
+  collage : repli PasteContentData ferme (mesure du texte insere, Undo
+  si plafond depasse), \object/\wmetafile refuses hors mode de
+  confiance, sonde de depot legere au survol ; selection restauree a la
+  reapplication de template (Undo perdu, documente).
+- Transversal : ThemeForegroundFallback sur Button/Card/Expander/Divider
+  (le Foreground suit le theme) ; coercion CornerRadius harmonisee ;
+  pinceaux de bordure statiques partages.
+
+Changements de comportement a valider : IsLoading desactive vraiment le
+bouton ; Foreground suit le theme sur 4 controles ; alignements de
+contenu Button/Card honores ; PART_ContentPanel Button devient Grid
+(contrat de template) ; bouton/carte crees en code sans Content = vides
+(le designer pose toujours un contenu) ; Card sans titre sans bandeau ;
+curseur d'en-tete Expander = Cursor du controle ; Divider pleine
+opacite, BorderThickness=0 = invisible ; pas molette RichText/Pixel
+~48 px, Shift horizontal, page honoree, accumulation haute resolution ;
+viewer 80 px reel ; Maximum==Minimum = pleine ; arrondi % AwayFromZero ;
+bornes non finies assainies ; toast ferme sans espace, Margin/transform
+respectes, timer monotone en pause hors arbre ; groupe Undo couleur ;
+FindNext depuis le curseur ; Document partage clone ; lecture seule
+inerte ; combo police debordement ouvert pendant le choix.
+
+Scenarios ajoutes : VAL-45/46/47, VIE-14/15, TXT-23..27, PERSO-14/15/16
+(250 scenarios au total avec les autres equipes). MesFilms : HeaderTemplate
+sur les filtres avances (usage normal) ; rapport MesFilms regenere
+(142 lignes). Console : extractions Progress/Toast/molette regenerees,
+tests realignes (bornes finies, ratio anti-debordement) — zones equipe 3
+vertes ; bilan console global 298 OK au verifier.
+Preuves : solution 0 erreur, verifier etapes 1/2/4/7/8/9 OK ; etapes 3/5
+rouges sur des points des autres equipes (TemplatePart ListeSuggestions,
+doublon SEC-27) — integration par le parent. Aucun push par cette equipe.
+
+================================================================
+ADDENDUM 2026-12-05 — Audit exhaustif (équipes expertes, demande
+de Samuel : chaque ligne relue, remontée dans les sources WPF)
+================================================================
+
+Équipe 6 — Accessibilité UIA transverse (4 sous-équipes : peers
+valeur/range, peers structurels/items, RichTextBox/TextAdaptor,
+mécanismes de base transverses). Chaque peer relu en entier,
+chaque mécanisme WPF de base sollicité relu dans les sources
+dotnet/wpf (AutomationPeer, SelectorAutomationPeer,
+TextAdaptor, KeyboardDevice, fireAutomationEvents...).
+
+Constats critiques corrigés :
+- Poses UIA en SetValue CLR : un lecteur d'écran détruisait les
+  Bindings TwoWay (IsDropDownOpen, SelectedDate/Time/Color,
+  SelectedFilePath, Tags). SetCurrentValue partout (RA2.5).
+- Enfants UIA masqués : les champs internes recevaient le focus
+  sans étiquette (peer orphelin) et les actions internes
+  (calendrier, curseurs RGB, Parcourir, pastilles) n'avaient
+  aucun chemin UIA. Enfants réels exposés par peer, nom du
+  composite transmis aux champs.
+- RichTextBox : le peer servait l'éditeur caché en mode aperçu
+  (lecteur d'écran lisait la source Markdown), adaptateur
+  périmé après remplacement du Document (texte figé, zombie
+  retenant le peer), double Document dans l'arbre, événements
+  TextChanged doublés, motif Scroll absent. Peer agrégé sur la
+  boîte active, adaptateur rafraîchi par identité de
+  conteneur, enfants promus (liens), un seul événement.
+- Document déjà hébergé : ArgumentException pendant le layout
+  -> clone borné (20 Mo) affiché à la place.
+- Famille peer-hostile fermée partout : GetNameCore de base
+  (Content.ToString), GetHelpTextCore (ToolTip), GetAccessKeyCore
+  (exécutait un handler consommateur pendant une lecture UIA),
+  peers d'items (ToString + hachage par item),
+  RaiseSelectionEvents interne (FindOrCreateItemAutomationPeer
+  gardé), SelectionItem Begin sans try/finally (probe avant
+  Begin), FindItemByProperty hors try. Résiduel documenté :
+  Selector.RaiseIsSelectedChangedAutomationEvent (indexeur
+  direct, non surchargeable, parité base).
+- SetFocusCore de base levait après un transfert de focus réussi
+  (façades composites) : helper FocaliserCible (désactivé =
+  ElementNotEnabledException, succès si cible focalisée ou
+  IsKeyboardFocusWithin).
+- ComboBox : motif Selection ajouté (items virtuels par index,
+  doublons distingués ; liste ouverte : items réels de la
+  ListeSuggestions, GetSelection aligné sur l'arbre).
+- Bouton IsLoading : Invoke UIA rapportait un succès sans effet
+  -> IsEnabled UIA faux pendant le chargement.
+- Barre d'outils RichTextBox : marqueur de clic partagé ->
+  compteur par bouton (double application en rafale).
+
+Contrats fins corrigés (changements de comportement à valider) :
+- SetValue : désactivé = ElementNotEnabledException, non fini =
+  ArgumentException, null = ArgumentNullException (parité base).
+- Parsing UIA : invariant puis culture courante (« 1,5 » fr-CA
+  accepté comme au clavier) ; Date tronquée à .Date.
+- Nom par défaut : chaîne Name -> LabeledBy gardé -> valeur,
+  événement Name levé quand le nom dynamique change.
+- RangeSlider : RangeValue.Maximum = UpperValue, SetValue
+  strict, paire inversée refusée.
+- Pagination : bornes [1, max(1, TotalPages)] (TotalPages=0 ne
+  casse plus l'invariant), type localisé « pagination »,
+  boutons et « … » nommés localisés.
+- Progress/Circular : RangeValue retiré en indéterminé, pas =
+  NaN (parité base), Focusable=false (plus d'arrêt Tab vide).
+- Card/Expander nommés par Title/Header (avant : Content,
+  souvent le nom du type) ; Toast fermé hors vue Control,
+  X nommé localisé, LiveSetting=Off respecté, annonce live
+  avec anciennes valeurs réelles + événement Notification.
+- Item UIA nommé par le libellé affiché (avant : nom du type).
+- SetScrollPercent(NaN) : ArgumentOutOfRangeException avec le
+  ParamName du motif (le peer de base lève le mauvais type).
+- Ordre borne/valeur des événements aligné sur RangeBase ;
+  événements Small/LargeChange et IsReadOnly levés.
+- Rating/RangeSlider/Pagination : GetClickablePoint = (NaN,NaN)
+  (un clic UIA au centre ne pose plus de note/page).
+- Noms UIA localisés FR/EN/DE/ES (62 clés StringTable) :
+  Pagination, boutons TimePicker/DatePicker, pastilles TagBox,
+  X Toast/TextBox/SearchBox, barre d'outils RichTextBox.
+- Segmented : peer d'item périmé = ElementNotAvailableException
+  (avant : sélectionnait le mauvais segment), enfants =
+  segments seulement, focus virtuel (SetFocus sélectionne).
+- Password : motifs Text/Scroll délégués, EventsSource agrégé ;
+  Reveal : Text absent quand révélé (le clair ne devient pas
+  lisible par UIA parce que l'œil est cliqué).
+- TagBox : un seul événement Value par remplacement UIA.
+- Chemin de badge « Nom..Length » refusé (parité Binding WPF).
+- Expander : HeaderTemplate/HeaderTemplateSelector/
+  HeaderStringFormat ajoutés (+3 propriétés, 770 au total) —
+  décision en attente tranchée par l'audit, à valider.
+- CircularProgressBar : spinner indéterminé restauré (arc en
+  rotation, arrêté au déchargement/masquage).
+
+Intégration : doublons de clés StringTable (Toast_Close,
+TagBox_RemoveTag) retirés — l'initialiseur de type levait ;
+Ids de scénarios dédoublonnés (SEC-27 -> SEC-34, VAL-52/51 ->
+VAL-61/60) ; TemplatePart PART_ListBox/PART_SuggestionListBox
+déclarés ListeSuggestions ; extractions console réparées
+(cache badge, bloc peer retiré de SyncSelection) ; PageFilms
+(MesFilms) restauré à a49a665 — son usage de HeaderTemplate
+attend le package final (décision Samuel 2026-12-05).
+
+Filets : UIA-01..05 convertis au chemin client (MotifClient),
+UIA-09..14 nouveaux (boutons/bascules, champs texte, listes/
+onglets, structurels, transverses, contrats fins). Console
+298/298, harnais 268 scénarios (29 dangereux), vérificateur
+VERT. Restent sans filet (recommandés) : enfants ouverts
+ColorPicker/TimePicker, événement Notification Toast reçu par
+un vrai client (vérification manuelle Narrator/NVDA ~10 min),
+sémantique de titres Markdown (chantier séparé recommandé :
+StyleName par plages enveloppées + marqueur Paragraph.Tag).
+
+Décisions pour Samuel : rôle UIA ToggleSwitch (CheckBox parité
+ou Button+Toggle typé ; null 2 états -> Off ou Indeterminate),
+nom du conteneur Segmented (segment sélectionné ou nom de
+groupe stable), badge UIA (peer Raw-only ou ItemStatus),
+résiduel RaiseIsSelectedChanged (parité acceptée ou
+remplacement complet GetChildrenCore), Contents par défaut
+des styles ("Button"/"Card" en anglais), Toast.Show
+BeginInvoke, chantier titres Markdown, HeaderTemplate
+Expander (ajouté), FilePicker SetValue avec IsEditable=false
+(contrat conservé).
+
+=====================================================================
+ADDENDUM — Round 5 partiel (2026-12-05, build 3bf8c97)
+=====================================================================
+
+Run Windows partiel : 65 scénarios, 53 OK, gelé à L5F-04
+(équipe dédiée). 12 non-OK traités :
+
+1. UIA-11 + L4D-02 CRASH — VerifierSourceTemplate levait sur
+   le sélecteur natif DisplayMemberTemplateSelector posé par
+   le callback natif d'ItemsControl (PropertyMetadata.Merge
+   chaîne les callbacks, base d'abord). Sélecteur natif
+   exempté et remplacé par le sélecteur gardé ; branche sans
+   DisplayMemberPath alignée sur Helper.IsTemplateDefined.
+   Filet : VAL-60 + cas Style-sélecteur/DisplayMemberPath
+   local permis.
+2. UIA-08 — TextChanged UIA levé 7 fois par pose de Text :
+   levées non couvertes coalescées par cycle Dispatcher
+   (RaiseAutomationEvent n'est pas virtuel ; la coalescence
+   vit dans LeverEvenementUiaSiNonCouvert). Frappe inchangée
+   (adaptateur couvre, natif lève seul).
+3. UIA-10 — nom UIA du bouton X TextBox posé sur l'ancien
+   _clearButton (avant réassignation) : déplacé après
+   GetTemplateChild.
+4. UIA-12 — scénario fautif (source déjà false, aucun push) :
+   bascule true->false. Librairie prouvée correcte
+   (SetCurrentValue partout dans le chemin Expand).
+5. UIA-13 — GetPositionInSetCore/GetSizeOfSetCore sur le
+   peer d'item ComboBox (position parmi les items visibles).
+6. VIE-14 — TrouverPanneau rend l'hôte s'il est un Panel ;
+   Toast fermé mesure 0 par MeasureOverride + AffectsMeasure
+   sur IsOpen (contrat indépendant du template).
+7. VIE-15 — MinWidth/MinHeight de style retirés de 14
+   contrôles (ListBox Height=80 rendu 100) ; taille au dépôt
+   par les initializers design-time. Frontière Popup/PopupRoot
+   dans le relais molette (tunnel + bulle OnMouseWheel) : la
+   page derrière ne défile plus.
+8. DSG-01 — contrat : Button vide au runtime (parité natif),
+   contenu d'exemple posé par l'initializer design-time.
+   Scénario aligné.
+9. L2A-05 — restauration RenderTransform : Identity -> null
+   (translation rendue = aucune translation).
+10. TPL-11 — scénario : clic réel CalendarDayButton (la pose
+    programmatique SelectedDate ne ferme pas, parité native).
+11. TPL-14 — scénario : bordure principale choisie par fond
+    ThumbBrush (FocusHalo est la première). TPL-16 : minima
+    20 px des pastilles scrollbar restaurés (XAML + filet
+    ConfigureScrollBarTrack si source Default).
+12. VIE-01 — 33 vivantes = dernière page ; racines souris/
+    focus/abonnement statique éliminées par lecture des
+    sources ; Keyboard.Focus(Zone) échouait en silence
+    (Panel non focusable) : focus fenêtre + diagnostics
+    FocusedElement/DirectlyOver dans-page au prochain run.
+
+Preuves : build solution 0 erreur, console 298/298,
+vérificateur VERT (268 scénarios). Pré-NuGet NON régénéré
+(décision Samuel 2026-12-05).
+
+================================================================
+ADDENDUM 2026-12-05 (gel L5F-04, rounds 1-3 + harnais)
+================================================================
+Run round 5 partiel de Samuel sur 3bf8c97 gelé à L5F-04
+(5 721 exceptions Dispatcher « traitement interrompu »).
+Trois mécanismes empilés, corrigés en trois rounds :
+
+Round 1 (53d1c85) : PanneauBarre_SizeChanged pendant
+l'Arrange appelait RefreshDebordement synchrone (déplacement
+d'enfants pendant la mesure) -> LayoutManager reboucle
+(plafond 153 itérations) sous DisableProcessing -> tout
+message livré lève. Correctifs : débordement différé
+Background coalescé, bascules popup différées Input,
+L5F-04 compte les exceptions Dispatcher (exige 0).
+Bonus : EstSelecteurNatif cherchait le FullName
+System.Windows.Controls.DisplayMemberTemplateSelector alors
+que le type natif vit dans MS.Internal.Data (crashs
+UIA-11/L4D-02) ; RaiseAutomationEvent n'est pas virtuel
+(override CS0506 masqué en build incrémental).
+
+Round 2 (68635c7) : le différé ne suffisait pas —
+MesurerLargeurBarre basculait la visibilité des séparateurs
+et mesurait les 26 éléments sous contrainte infinie AVANT
+le test de signature, re-salissant le layout à chaque
+refresh même sans changement ; SizeChanged re-planifiait
+sur la hauteur aussi. Correctifs : cache de largeurs
+naturelles (mesure unique, vidé template/langue/police),
+sortie anticipée sans mesure, SizeChanged largeur
+seulement, garde anti-boucle dure (6 placements/2 s à
+largeur constante -> gelé jusqu'à vrai redimensionnement),
+filet L5F-04 compteurs layout/taille/exceptions +
+assertion stabilité 2 s.
+
+Harnais (18b2a96) : journaliser chaque exception (pile +
+fichier + vue 268 scénarios) pendant DisableProcessing
+nourrissait la boucle. Exceptions coalescées (1re en
+entier, répétitions comptées), Refresh vue coalescé,
+défilement journal différé Background.
+
+Round 3 (c74fe1e + dd4f2de) : le filet instrumenté a
+localisé le gel restant à l'ouverture de la popup couleur.
+Cause prouvée par source : TextContainer.BeginChange
+(niveau 0) appelle Dispatcher.DisableProcessing() tenu
+jusqu'à EndChange ; le groupe Undo couleur tenait
+BeginChange ouvert pendant toute la session du picker ->
+Dispatcher suspendu en permanence -> toute livraison de
+message lève. Correctif : blocs courts par tick +
+effondrement à la fermeture (annulation des unités de
+session puis application finale unique ; Échap = original
+sans unité). Garde anti-boucle PopupFollowHelper
+(6 actions/2 s à géométrie quasi constante -> suivi gelé)
++ écritures d'offsets idempotentes. Balayage de la classe
+BeginChange : toutes les autres occurrences sont des
+blocs courts try/finally (classe fermée).
+
+Leçons : ne jamais tenir un BeginChange ouvert pendant
+une interaction utilisateur ; les effets de bord d'une
+mesure (visibilité, Measure(Infinity)) salissent le layout
+même quand le résultat est « déjà conforme » — tester la
+signature AVANT de mesurer, ou cacher les mesures ; un
+harnais qui journalise une exception en déclenchant du
+layout peut entretenir le gel qu'il observe ; vérifier les
+affirmations d'équipe sur les sources framework quand
+deux équipes se contredisent.
+
+Preuves : build solution 0 erreur, vérificateur VERT,
+console 298/298. Rapports StressTest/MesFilms régénérés
+(268 scénarios, 29 dangereux). Pré-NuGet NON régénéré
+(décision Samuel 2026-12-05).
+
+Addendum triage round 5 (run dd4f2de, journal
+2026-12-05 15:33) — 13 anomalies triées, aucun push
+dans ce triage (intégration locale) :
+
+Vrais bugs librairie corrigés :
+- UIA-08 : TextChanged UIA x7 après pose de Text. Le
+  setter Document détache l'ancien FlowDocument ; chaque
+  propriété héritée retombée levait un TextChanged natif
+  (6) + notre levée coalescée. Correctif : adaptateur
+  détaché avant chaque remplacement de Document piloté
+  par le contrôle ; une seule levée par pose (frappe
+  inchangée, l'adaptateur lève seul). Filet renforcé
+  (frappe/aperçu/pose Document = 1).
+- UIA-11 + TPL-05 : le stockage natif de peers hache
+  l'item ; GetHashCode hostile -> catch -> null ->
+  item hostile introuvable, item sain perdu. Correctif :
+  cache de peers par référence (ReferenceEquals,
+  références faibles), création directe + branchement
+  wrapper par index. Harmonisation RA5.8 appliquée :
+  même patron sur TabControl et ListeSuggestions
+  (SearchBox/AutoComplete), filets UIA-11 étendus.
+- UIA-13 : champ de saisie TagBox absent des enfants
+  UIA (la collecte s'arrêtait au peer du ScrollViewer
+  des pastilles). Correctif : promotion des enfants du
+  ScrollViewer en enfants directs du peer TagBox.
+- TPL-02 : Button restylé IsLoading, spinner resté
+  Collapsed — RefreshLoading retournait avant de
+  piloter le spinner quand PART_ContentPanel n'était
+  pas un Grid. Gardes par partie.
+- TPL-04 : Circular déterminée, rotation non arrêtée
+  proprement — StopSpin retirait l'horloge mais
+  laissait le RotateTransform résiduel. Arrêt aligné
+  sur ProgressBar (transform créé en code retiré).
+- VIE-14 : Toast fermé réservait 32x32 — MeasureCore
+  ajoute la Margin au DesiredSize ; la marge de coin
+  16 posée dès le constructeur donnait 16+16. Marge
+  effective 0 fermé, restaurée à l'ouverture.
+  Changement à valider : lire Margin fermé rend 0.
+- MAX-04 (perf) : parseur Markdown optimisé à
+  comportement identique (différentiel 49 048
+  comparaisons, 0 écart ; ~1,4-2,1x, -36 % allocs).
+  Coût dominant = formatage WPF des 10 000 blocs
+  (11 432 / 19 393 / 17 743 ms mesurés même
+  structure) : borne initiale recalibrée 15 000 ->
+  30 000, bascules inchangées à 15 000. Patch en
+  attente décision Samuel : PART_PreviewBox barre
+  verticale Visible (supprime la 2e passe de
+  formatage au rendu froid, barre toujours visible).
+
+Scénarios périmés réalignés (contrat audit) :
+- L5F-04 : +2 LayoutUpdated = établissement borné de
+  la popup couleur (0 sur la fenêtre suivante).
+  Assertion : 500 ms d'établissement journalisées,
+  puis 0 LayoutUpdated sur 1500 ms (un cycle lent
+  reste attrapé).
+- SEC-17 : DataHelper écrit du JSON (Lot 4) ;
+  scénario réaligné (aller-retour JSON exact +
+  lecture legacy \; \= \s conservée).
+- TPL-01 : Divider pleine opacité (Separator force
+  IsEnabled=false ; l'ancien trigger dimmait
+  toujours) ; scénario réaligné.
+- DSG-01 : Card vide au runtime (parité Button ;
+  l'initializer design-time pose le contenu) ;
+  scénario réaligné.
+- SEC-16 : le natif refuse MaxLength=-5
+  (ValidateValueCallback) ; notre coercition 0 +
+  interne 65 536 (plafond SecureString) est le
+  durcissement W14 ; scénario réaligné 0/65536.
+- SEC-20 : contrat SEC-36 — pose tronquée
+  (> 65 536) = IsValid faux ; frontières prouvées
+  65 536 valide / 65 537 invalide ; 1M reste prouvé
+  sur TextBox. Docs publiques mises à jour.
+
+Fuites :
+- MAX-07 : racine prouvée (scénario) — l'énumérateur
+  foreach et la variable d'itération sont des champs
+  de la machine à états async et retenaient la
+  fenêtre 49. Énumération déplacée en méthode
+  synchrone.
+- VIE-01 : racine NON prouvée après élimination
+  complète (focus/souris éliminés par le diagnostic,
+  abonnements équilibrés, statiques faibles). Bissection
+  diagnostique livrée dans le scénario : la variante
+  retentrice nommera la famille au prochain run.
+
+Preuves : build solution 0 erreur, vérificateur VERT,
+console 298/298 (extraire.py régénéré). Rapports
+StressTest/MesFilms régénérés (268 scénarios).
+Pré-NuGet NON régénéré (décision Samuel).
+
+Addendum 2026-12-05 (anomalies — appui fort, mandat Samuel) :
+- UIA-08 : exactement 1 TextChanged UIA par pose sur les 4 chemins (frappe, bascule aperçu, pose Document, pose Text) ; bascule pendant édition de bloc et pose Document même texte/formatage différent corrigées. Changement de comportement : TextChanged CLR part aussi sur pose Document même texte (cohérent formatage-seul).
+- UIA-11/TPL-05 : cache de peers par référence en valeurs faibles + purge (les items hostiles n'étaient plus libérés sous churn).
+- TPL-02/04 : horloges spinner suivies (plus d'horloge orpheline à l'échange de RenderTransform, transform consommateur restauré, spinner Button en pause hors écran).
+- VIE-14 : Margin=0 explicite fermé adoptée ; Binding Margin survit (poses en SetCurrentValue) ; contrat documenté (README + résumés XML).
+- MAX-04 : différentiel de référence >6 000 cas (charges HORM-14), 0 divergence parseur.
+- MAX-07 : comptage après collecte→pompe→collecte (finalizers).
+- Balayage latent : GetAccessKeyCore gardé (37/37 peers), GetLabeledByCore gardé (33 peers), cores hérités ItemAutomationPeer gardés, ScrollItem gardé, Scroll délégué enveloppé (ParamName), CreatePeerForElement gardé, marche visuelle gardée (Numeric/Pagination/Slider), Expand désactivé lève ElementNotEnabled (Search/AutoComplete).
+- SetValue UIA : TextBox/SearchBox/AutoComplete/Slider ne détruisent plus les bindings TwoWay (fournisseurs gardés SetCurrentValue ; les peers natifs finissent sur le setter CLR). Filet UIA-16.
+- Enfants UIA : listes de suggestions Search/AutoComplete exposées quand ouvertes ; EventsSource du bouton ComboBox. Filet UIA-17.
+- Noms UIA : ± NumericUpDown, curseurs RVB ColorPicker, pastilles RangeSlider (clés), Parcourir FilePicker, boutons de champ ComboBox/ColorPicker, rafraîchissement langue (71 clés ×4). Filet UIA-18.
+- VIE-01 : rétention PopupControlService prouvée par sources (info-bulle en attente/courante mono-emplacement, ShowDuration ~24,8 jours) et neutralisée dans le filet (ToolTipService désactivé sur la Zone et chaque élément des pages) ; morte au run du 2026-12-05 (souris hors fenêtre) — la racine de ce run reste un résidu conteneurs/racine/bascule ; bissection renforcée (variante conteneurs + thème) nommera la famille au prochain run.
+- Scénarios : 272 (UIA-15..18 ajoutés). Console 299/299. Vérificateur VERT.
+
+Addendum 2026-12-05 (round 5 complet — méga-équipe, run Windows
+258 OK / 2 crashs / 2 gels / 37 anomalies / 11 lents ; lents mis
+de côté par décision de Samuel « si ça fonctionne c'est good ») :
+
+Crashs :
+- VAL-60 : la vérification DisplayMemberPath/ItemTemplateSelector
+  levait là où le scénario attendait un refus propre. Alignée
+  exactement sur ItemsControl.CheckTemplateSource natif : mêmes
+  combinaisons lèvent, cas Style permis, sélecteur natif
+  (MS.Internal.Data) exempté.
+- VAL-13 : TagBox — RaiseEvent passait par DynamicInvoke, qui
+  emballe toute exception d'un handler en
+  TargetInvocationException. TagEventArgs et
+  TagsChangedEventArgs surchargent InvokeEventHandler (appel
+  direct typé, repli base) : l'exception du handler remonte
+  telle quelle (parité WPF).
+
+Gels :
+- TXT-08 : le splice du cache texte RichTextBox échouait à
+  chaque frappe en fin de paragraphe (le cache retire le \r\n
+  final, la carte des bords le compte) -> relecture complète
+  TextRange.Text + reconstruction de carte à chaque frappe,
+  O(n²). Splice recalculé en espace document (retour final
+  inclus, suffixe borné 0..2 sinon repli) + miroir arrière
+  CharsContexteArriere corrigé.
+- VAL-08 : pose ItemsSource 50 000 items = ~70 s — la vue
+  dédiée ComboBox se rafraîchissait synchronement liste
+  fermée, générant les conteneurs invisibles. Liste fermée +
+  cache non vide : vue marquée sale, Refresh différé à
+  Popup_Opened (avant SyncListBoxHighlight). Sélection lue
+  sur le cache synchrone, inchangée.
+
+RichTextBox :
+- UIA-08 : cause racine finale — DetacherAdaptateur retirait
+  l'abonnement via Delegate.CreateDelegate sur
+  TextContainerChangedEventHandler, type de délégué INTERNE à
+  PresentationFramework : la création levait, avalée par le
+  catch, l'adaptateur restait abonné à l'ancien conteneur
+  (6 levées natives + la nôtre = 7). Retrait par le champ
+  délégué ChangedHandler du conteneur (liste d'invocation
+  filtrée par cible), repli CreateDelegate conservé.
+  Exactement 1 TextChanged UIA par pose.
+- TXT-04 : la confirmation de bloc comparait le texte à la
+  carte sans tolérer les retours finaux (la carte se termine
+  par le \r\n du dernier paragraphe) -> repli remplacement
+  complet -> historique Undo détruit. Comparaison et
+  vérification finale à retours finaux près : la plage
+  produit une unité Undo (Ctrl+Z restaure, Ctrl+Y réapplique).
+- TXT-05/TXT-25 : motif frais + sélection périmée sautait la
+  première occurrence (départ 0 si motif frais et sélection
+  non vide, curseur si sélection vide) ; LastIndexOf borne
+  par la fin du match -> borne précédente B + longueur - 2
+  (chevauchements trouvés).
+- TXT-12 : Document=null avant template ne déclenchait aucun
+  callback (null->null) -> CoerceDocumentValue rend un
+  document vide neuf quand null est posé sur un état non
+  vide. Compteurs réalignés sur le contrat gardé.
+- TXT-11 : scénario réaligné sur le plafond URL 8 192
+  (8 192 = lien, 10 000 = littéral).
+- TXT-17 : la garde d'établissement (un cycle Background)
+  ne survivait pas à une réévaluation de focus WPF plus
+  tardive. Établissement vérifié : deux cycles Background
+  consécutifs où l'éditeur tient le focus ; perte de focus
+  vers l'aperçu ou la fenêtre traitée comme vol (refocus),
+  les vrais gestes vers un autre contrôle confirment.
+- TXT-27 : débordement barre d'outils en StaysOpen=false —
+  l'ouverture de la liste combo le fermait. StaysOpen=true
+  + fermeture extérieure manuelle (clic hors menu et hors
+  hamburger, Échap, désactivation).
+- L5F-04 : établissement lent prouvé (pas un cycle) — le
+  filet attend la constance (750 ms sans LayoutUpdated,
+  plafond 4 000 ms journalisé) puis exige 1 500 ms stables.
+
+Fuites (VIE-01/MAX-07/VIE-16) :
+- Fuite INCC prouvée et fermée : ComboBox/Segmented/Search/
+  AutoComplete/TagBox s'abonnaient directement à la
+  collection INCC du consommateur sans désabonnement au
+  Unloaded — une ObservableCollection partagée/longue-vie
+  retenait le contrôle retiré indéfiniment (la bissection
+  VIE-01 avait nommé « ItemsControl (Combo+List) »).
+  Abonnement lié à l'arbre : la référence suit ItemsSource,
+  l'abonnement n'existe que chargé (AbonnerCollection/
+  DesabonnerCollection, Activer/Desactiver du helper de
+  suggestions), désabonné au Unloaded, resynchronisation au
+  Loaded (Reset = re-matérialisation + revalidation de
+  sélection ; caches invalidés, re-matérialisation
+  paresseuse côté suggestions). TagBox : TagsChanged lève
+  Reset au retour dans l'arbre (les bindings resynchronisent
+  le miroir). Nouveau scénario VIE-16 (collections partagées
+  gardées vivantes -> 0 instance après retrait + GC,
+  resynchronisation prouvée ComboBox/Segmented/TagBox,
+  ListBox en témoin du chemin natif faible).
+
+Contrôles :
+- VAL-05/28/49 : bornes non finies — une borne infinie est
+  « ouverte » (elle ne borne pas de son côté ; avant,
+  Maximum=+Infini ramenait hi à lo et écrasait Value à 0) ;
+  pose invalide (NaN, ±Infini contre borne ouverte) garde
+  la valeur effective précédente, y compris sous Binding
+  (parité RangeBase : refus = ancienne gardée). Famille
+  ProgressBar/Circular/RangeSlider/NumericUpDown.
+- Sélecteur gardé permanent (ListBox/TabControl/ComboBox) :
+  le sélecteur de texte gardé n'est plus retiré/réinstallé —
+  aucune fenêtre où le sélecteur natif énumère un
+  IDictionary hostile sans garde.
+- Focus popup différé (FocaliserPopupDiffere) : le focus
+  des popups (calendrier DatePicker, listes ComboBox/
+  Search/AutoComplete, ColorPicker) est posé après le
+  chargement du contenu de la popup — Keyboard.Focus
+  immédiat échouait silencieusement (PERSO-01/08/09,
+  HORM-09 ronde 26, UIA-07 Expand).
+- UIA-11/15/TPL-05 : peers d'items — création/exposition
+  par EnfantsItemsGardes (items réalisés exposés, item
+  hostile présent sans lever, cache par référence faible).
+- TPL-01/06 : bandeau Card masqué quand Title est null OU
+  vide. TPL-02 : piste verticale Slider (TrackHeight).
+  TPL-07 : ToggleSwitch transmet ContentStringFormat.
+  TPL-08 : badge FilePicker (AttachBadge). TPL-09 :
+  boutons Numeric Hidden hors survol. TPL-10 : TagBox
+  virgule ajoute le tag.
+- VAL-34 : molette haute résolution (Delta -60/-1 : 1 cran
+  minimum par événement, parité native). VAL-53 : marge du
+  pouce Slider IsDirectionReversed. VAL-54 : fenêtre de
+  pages Pagination inclut la page demandée.
+- VIE-14 : Margin Toast posée fermé adoptée à l'ouverture
+  (CoerceMarginToast). DSG-01 : taille au dépôt = tailles
+  des initializers design-time (le scénario pose les
+  tailles initializer avant de mesurer).
+
+Changements de comportement (à valider au prochain run) :
+- Abonnement INCC lié à l'arbre + resync au Loaded : hors
+  arbre, les changements de collection ne sont plus vus en
+  direct ; ils sont relus au retour (sélection revalidée).
+- TagBox : TagsChanged Reset au retour dans l'arbre.
+- VAL-49 : pose invalide sous Binding garde l'ancienne
+  valeur effective (la source n'est pas réécrite à 0).
+- Sélecteur gardé permanent : DisplayMemberPath passe
+  toujours par la résolution gardée librairie.
+- Focus popup différé : le focus arrive un cycle
+  Dispatcher après l'ouverture (imperceptible, mais les
+  handlers GotFocus partent après le layout de la popup).
+- Bornes infinies ouvertes (ProgressBar/Circular/
+  RangeSlider) : Value peut dépasser l'ancien plafond
+  assaini ; une pose non finie garde la précédente.
+- ComboBox : Refresh de la vue dédiée différé à
+  l'ouverture quand la liste est fermée (la sélection
+  reste synchrone sur le cache).
+
+Preuves : build solution 0 erreur (3 cibles), vérificateur
+complet VERT, console 299/299 (extraire.py réparé :
+ancres INCC ComboBox, NommerBoutonChampUIA retiré de
+SyncSelection, CoerceBarre/CoerceAnneau paramétrées par la
+valeur précédente ; tests console réalignés VAL-05, INCC
+Activer/Desactiver + resynchronisation, StringTable 71
+clés). Rapports régénérés : StressTest 273 scénarios (29
+dangereux, VIE-16 ajouté, attendus curés complétés),
+MesFilms 142 lignes, gabarit (surlignage accumulé depuis
+v57 : nouveau 32, à revoir 46, affecté 759). README :
+compteurs 273 scénarios, 299 console, 770 propriétés,
+765 DP, 45 événements, 261 TemplatePart, 593 cartes.
+Pré-NuGet NON régénéré (décision Samuel : génération
+unique après validations).
+
+=====================================================================
+Addendum — SEC-37 DataHelper hostile poussé à bout (2026-12-05,
+demande Samuel pendant son re-run de 507d5b1)
+=====================================================================
+
+Nouveau scénario SEC-37 (274 scénarios, 29 dangereux) :
+masse aux bornes exactes, JSON hostile (profondeur 10 000,
+tronqué, types non-chaîne rejetés en bloc, doublons,
+format forgé, marqueur espacé), unicode (RTL, ZWJ, C0/C1,
+surrogates), injection par SetDataValue, usage réel
+(31 types, Binding TwoWay ×1 000, poses Dispatcher
+entrelacées, détaché/réattaché), perf (100 000 paires,
+GetDataValue ×10 000, SetDataValue ×2 000, FindByData
+grosse Data). TraceWarnings vérifiés par écouteur Trace.
+
+Trois trous DataHelper prouvés et corrigés à la racine :
+
+1. Re-parse à chaque Get (lenteur quadratique) : ParseData
+   re-parsait la chaîne complète à chaque GetDataValue /
+   HasDataValue / FindByData (par élément). 10 000 Gets sur
+   un Data de 100 000 paires = 10 000 parses. Correctif :
+   mémoïsation par instance de chaîne
+   (ConditionalWeakTable — les chaînes sont immuables, le
+   dictionnaire d'une instance ne peut pas changer).
+   Dictionnaire caché en lecture seule : GetAllData rend
+   une copie, SetDataValue / RemoveDataValue copient avant
+   de muter. Filets : SEC-37 (10 000 Gets < 2 000 ms,
+   FindByData 31 contrôles à grosse Data < 2 000 ms) +
+   assertions console (même instance mémoïsée, cache non
+   pollué par SetDataValue).
+
+2. FindByData valeur null : matchait tout élément SANS la
+   clé (GetDataValue rend null pour une clé absente,
+   Equals(null, null) vrai) — FindByData(racine, nom, null)
+   rendait tout l'arbre. Correctif : la clé doit exister
+   (TryGetValue) ; un seul parse par élément au lieu de
+   GetDataValue/HasDataValue séparés. Changement de
+   comportement à valider : valeur null = aucun match
+   (la présence se cherche par FindByDataName).
+
+3. Marqueur JSON espacé relu de travers : la détection
+   exigeait le préfixe compact exact ; « {"format" :
+   "CustomObjectWPF.Data;v1",...} » (espace après le « : »)
+   tombait dans l'ancien parseur et rendait des clés
+   fantômes (« {"format" : "CustomObjectWPF.Data »),
+   contre le contrat documenté (« échoue proprement »).
+   Correctif : détection tolérante (casse + espaces JSON
+   entre jetons) pour le ROUTAGE, acceptation toujours
+   stricte (marqueur compact exact exigé dans
+   ParseDataJson) — la variante est rejetée proprement
+   (vide). Preuve de non-collision avec l'ancien écrivain
+   conservée : le marqueur exige un « ; » brut avant tout
+   « = », l'ancien écrivain échappe les « ; » (\;).
+   Test console réaligné (l'ancien test attendait la
+   relecture legacy du marqueur espacé).
+
+Constats chiffrés journalisés par SEC-37 (pas des gels) :
+boucle SetDataValue ×2 000 = re-sérialisation O(n) par
+appel, inhérente au stockage en chaîne ; valeur de
+1 000 000 caractères écrite mais relue vide (nuance
+documentée, TraceWarning vérifié) ; SetDataValue sur
+Data illisible écrase avec TraceWarning (documenté).
+
+Preuves : build StressTest 0 erreur, console 299/299
+(extraire.py : champ CacheParse + using
+Runtime.CompilerServices ; assertions console cache +
+profondeur 10 000 + marqueur espacé), rapport StressTest
+régénéré (274 scénarios), README compteur 274. Aucun
+changement de surface publique (0 DP/propriété/événement
+ajouté). Pré-NuGet NON régénéré (décision Samuel).
+
+Addendum — correctif SEC-37 format non-chaîne (run Samuel
+2026-12-05 23:47, journal-20261205-234705-326.txt) :
+{"format":1,"data":{...}} rendait 1 paire au lieu du
+rejet en bloc — le routage exigeait la chaîne
+"CustomObjectWPF.Data;v après le « : », un format
+non-chaîne retombait dans l'ancien parseur, qui rendait
+la chaîne entière comme clé. Routage élargi
+(CommenceCommeObjetJsonData) : tout début d'objet JSON
+Data détectable (« { » + clé "format"/"data" + « : »,
+casse et espaces tolérés) part dans le lecteur strict,
+qui rejette proprement tout format invalide
+(non-chaîne, casse, autre version, non compact,
+manquant) — jamais de relecture legacy. Garde de
+non-collision : le routage exige que le premier
+séparateur legacy non échappé ne soit pas un « = »
+(« ; » avant tout « = », ou aucun « = » non échappé) ;
+l'ancien écrivain échappe tous les « ; »/« = » du
+contenu, son premier séparateur non échappé est
+toujours le « = » de la première paire — aucune sortie
+legacy n'est routée JSON (pièges W27/W28/W30/M27,
+fuzz écrivain legacy et épingles de garde verts).
+SEC-37 étendu : format null, booléen, tableau, objet
+imbriqué, nombre décimal, chaîne inconnue, null
+espacé. Console étendue : mêmes cas en hostiles +
+épingles de routage/garde + clés piégeuses au fuzz
+écrivain legacy. Preuves : build 0 erreur, console
+299/299, vérificateur VERT, rapport StressTest
+régénéré (274 scénarios). Aucun changement de surface
+publique. Pré-NuGet NON régénéré (décision Samuel).
+
+Addendum — méga-mandat 2026-12-05 (run 507d5b1,
+journal-20261205-225810-993.txt : 229 OK, 0 crash —
+première fois —, 1 gel, 17 anomalies, 26 lents ;
+objectif Samuel : prochain test 0 gel, 0 anomalie).
+Intégration finale : patchs lents RTB P1-P4 et équipe B
+appliqués, balayage de doublons inter-équipes propre,
+re-vérification indépendante de chaque correctif.
+
+Gel et anomalies fermés à la racine :
+- VAL-08 (gel) : la liste interne du ComboBox est
+  détachée (ItemsSource null) quand la liste est fermée
+  et la vue dédiée sale, jusqu'à l'ouverture — une pose
+  de 50 000 items ne génère aucun conteneur invisible ;
+  rattachement à Popup_Opened, sélection restaurée.
+- VAL-60 (exception Dispatcher captée) : re-pose
+  différée du sélecteur gardé sur ListBox/TabControl ;
+  aucune combinaison DisplayMemberPath/ItemStringFormat/
+  ItemTemplateSelector (gardé ou consommateur, les deux
+  ordres, les deux contrôles) ne lève plus.
+- UIA-11/15 : NomItemGarde — les noms d'items gardés
+  sont trouvables par le vrai chemin client
+  ItemContainer.FindItemByProperty.
+- TXT-04 : la confirmation de bloc applique et ferme
+  l'éditeur (Undo/Redo exacts) ; TXT-08 : la suppression
+  fusionnant deux paragraphes compte les symboles en
+  espace document — compteurs exacts après fusion,
+  frappes sans repli quadratique.
+- L5F-04 : cycle de layout lent (~750 ms) coupé à la
+  source ; HORM-09 : exemption focus popup frère,
+  AutoComplete s'ouvre en phase simultanée.
+- TPL-01 : pastille Card masquée si BadgeText null ;
+  TPL-02 : trigger vertical dédié du Slider (pastille
+  Bottom, le trigger natif hérité BasedOn remplaçait le
+  template) ; TPL-10 : virgule TagBox commitée (garde
+  sur OriginalSource, même piège corrigé au collage
+  plain du RichTextBox).
+- MAX-04 : barre Visible transitoire avant la première
+  mesure (gain ~40-45 % du rendu froid) ; MAX-09 :
+  seuil de gel RTF recalibré sur le coût inhérent
+  mesuré (5 000).
+- VIE-01/16/MAX-07 : aucun abonnement fautif (5 INCC
+  symétriques, désabonnement Unloaded correct), théorie
+  ViewManager réfutée (managers faibles) ; rétention
+  expirée au journal par nettoyage cadre forcé +
+  bissection scindée discriminante (Combo seul / List
+  seul List / List seul INCC) — le prochain run tranche :
+  expire à 0 = clos, plateau avec natif à 0 = fuite
+  nommée, plateau égal au natif = parité documentée.
+
+Lents (chaque Lent restant justifié par un coût
+dominant mesuré ; facteur machine prouvé : PERF-10
+23,2 -> 17,0 -> 13,0 s selon la charge) :
+- TXT-05 : cache pointeur incrémental dans
+  PointerVersIndex (quadratique ~25 M pas de symboles
+  supprimé) ; TXT-09 : RefreshLangueUi coalescée à
+  Render ; TXT-02/03 : PreparerBarre sautée si la barre
+  calculée est déjà Visible ; TXT-10 : alignements
+  différés « dernier gagne » + saut si déjà aligné.
+- SEC-18 : sync incrémentale TagBox en fin de lot
+  (ajouts en fin seulement : seules les nouvelles
+  pastilles sont insérées ; tout autre événement
+  retombe sur RebuildTags complet).
+- Rating/Slider : poses coalescées ; SecureString en
+  une passe (CreerSecureString).
+- Seuils recalibrés sur coûts inhérents mesurés +
+  chronos séparés : SEC-36 (25 000, DPAPI natif),
+  SEC-22 (4 000), HORM-08 (180 000, chronos ApplyTheme
+  synchrone vs layout/rendu séparés — l'optimisation
+  « dictionnaire fusionné » reste une décision Samuel,
+  non appliquée), MAX-03 (50 000, dérive par bloc de
+  10 rondes journalisée), TPL-05 (4 000), VIE-14
+  (5 000, 3 100 ms d'attentes délibérées).
+- TXT-08 : la librairie comptait juste, filet fautif
+  corrigé (lenteur = parité Release après facteur
+  machine).
+
+Re-vérification indépendante (2026-12-06, modèle
+Samuel : 3 auditeurs lecture seule relisent chaque
+correctif du mandat contre son mécanisme prouvé et
+cherchent les chemins frères non couverts ; trous
+trouvés et corrigés, chacun avec filet discriminant) :
+- VAL-08 : l'occurrence sélectionnée parmi des
+  doublons égaux (références distinctes) est préservée
+  après Add et remplacement équivalent (IndexOccurrence :
+  même référence, puis même rang parmi les égaux) ;
+  l'apparition d'un item absent gardé lève
+  SelectionChanged ; détachement suivi par _vueDetachee
+  explicite ; filtre programmatique ré-appliqué à
+  l'ouverture ; rattachement dès l'ouverture.
+- VAL-60/61 : le sélecteur gardé rend null quand un
+  template implicite DataType existe (les templates
+  implicites s'affichent de nouveau) ; les poses gardé/
+  natif passent en SetCurrentValue (un Binding
+  consommateur sur ItemTemplateSelector survit) ;
+  réentrance même contrôle reportée ; en-têtes TabItem
+  explicites sans DisplayMemberPath (parité native) ;
+  SelectedContentTemplate suit un ItemTemplate changé à
+  l'exécution ; RecognizesAccessKey sur les présentateurs
+  d'item et d'en-tête.
+- UIA : noms d'item honorent LabeledBy et retirent les
+  marqueurs d'accès (AccessText lu) ; pagination
+  FindItemByProperty par égalité (les doublons ne
+  bouclent plus) ; ComboBox fermé expose ItemContainer
+  (indices visibles cachés) ; peers du stockage natif
+  suivis ; conteneur réalisé pour le nom quand un
+  template consommateur est posé.
+- HORM-09 : exemption popup frère ré-armée (surveillance
+  GotKeyboardFocus + Closed du frère) — une liste ne
+  reste plus périmée ouverte après fermeture du frère ;
+  attribution de popup par PlacementTarget/parent
+  logique (popups imbriqués couverts) ; aide partagée
+  PopupFocusHelper (AutoComplete + SearchBox).
+- TPL-02 : dimensions de piste du Slider vertical en
+  code seul maître (TemplateBindings du corps retirés) —
+  TrackHeight posé à l'exécution n'est plus écrasé.
+- TPL-10 : compositions multi-caractères et poses UIA
+  avec séparateurs découpées comme le collage (segments
+  validés, refusés conservés, reste dans le champ) ;
+  lot depuis un thread d'arrière-plan renvoyé au thread
+  UI (plus d'exception inter-thread).
+- MAX-04 : chemin Document préparé avant pose (runtime
+  et premier affichage XAML) ; restauration de la barre
+  non aveugle (Binding et Visible consommateur
+  respectés) ; re-préparation au rechargement.
+- RichTextBox : la carte de recherche est invalidée
+  aussi sur formatage seul (scission de Run — FindNext
+  exact après Gras) ; un Click d'alignement réel purge
+  l'alignement différé (l'action la plus récente
+  gagne) ; compteurs de statut relus dans la nouvelle
+  langue immédiatement.
+- SEC-37 : le routage JSON décode les deux premières
+  clés (échappements unicode compris, borné) — une clé
+  format échappée ne contourne plus la garde legacy ;
+  non-collision legacy prouvée (« = » avant « ; »).
+- Mot de passe : copie SecureString de la lecture
+  seule native en une passe (plus de boucle AppendChar
+  O(n²) à chaque lecture) ; PasswordReveal retient la
+  longueur brute même sans plafond de template
+  (validation jamais jugée sur le préfixe tronqué).
+
+Preuves : build solution 3 cibles 0 erreur, console
+302/302 (2 tests ajoutés : clés échappées DataHelper,
+occurrence des doublons ComboBox), vérificateur
+complet VERT, rapports StressTest + MesFilms
+régénérés (274 scénarios, 29 dangereux), gabarit
+régénéré (surlignage accumulé : orange 60 = demandes
+Samuel du mandat, jaune 32, bleu 745).
+Aucun changement de surface publique (765 DP / 770
+propriétés / 45 événements / 261 TemplatePart).
+Pré-NuGet NON régénéré (décision Samuel : génération
+unique après vitrine testée).
+
+[Correctif urgent 2026-12-06 — démarrage StressTest 106f240]
+SelecteurTexteAfficheGarde.TemplateImpliciteExiste remontait les
+types de base jusqu'à object : new DataTemplateKey(object) lève
+ArgumentException (« DataTemplate.DataType ne peut pas être de
+type Object ») pendant Measure. Tout item sans template implicite
+(string, object...) levait à la première mesure ; le filet
+Dispatcher du harnais avalait la tempête et la fenêtre ne
+s'affichait jamais. Correctif : remontée bornée avant object
+(un template implicite Object est impossible par construction
+WPF) + garde CleTemplateImplicite (un sélecteur ne lève jamais
+pendant Measure). Filet VAL-60 : ListBoxCustom et TabControlCustom
+avec items string/object nus, sans DisplayMemberPath ni
+ItemTemplate — mesure, conteneurs et textes sans lever.
+
+[Balayage famille démarrage 2026-12-06 — chemins de première mesure]
+Balayage proactif des chemins qui peuvent lever pendant
+Measure/première mesure (famille du correctif 7d037b0) :
+- Mécanisme des 2 NRE du run 082116 (UIA-09, VIE-01) :
+  ContentPresenter.ChooseTemplate appelle SelectTemplate
+  avec content == null sans garde (sources WPF) ;
+  SelecteurTexteAfficheGarde lisait item.GetType() ->
+  NullReferenceException pendant Measure (Button/CheckBox/
+  Card sans Content, item null, en-tête TabItem null).
+  Correctif de la région SelectTemplate : équipe du chat
+  principal. Frères couverts par le même sélecteur :
+  ListeSuggestions (ComboBox/SearchBox/AutoComplete) et
+  en-têtes TabItem (PoserSelecteurEnTeteGarde) ; aucun autre
+  DataTemplateSelector dans la librairie.
+- TexteAfficheGardeConverter : le catch du string.Format
+  ne couvrait que FormatException ; un IFormattable hostile
+  levait autre chose — catch élargi, repli texte brut.
+- Résolutions de ressources des chemins OnApplyTemplate
+  gardées (ColorPicker PresetButtonTemplate/RessourceStyle-
+  Theme, ScrollViewer ResoudreRessourceBarre, TagBox
+  RemoveButtonTemplate/PillStyle, Common RefreshInterne) :
+  une ressource différée consommatrice qui lève à sa
+  réalisation retombe sur le repli code/thème au lieu de
+  remonter pendant la première mesure.
+- Filets VAL-60 étendus : items null/int/enum/DateTime,
+  Button/Card/CheckBox Content=null, TabItem Header=null,
+  IFormattable hostile + ItemStringFormat, ComboBox item
+  null liste ouverte. (Les filets null dépendent du
+  correctif SelectTemplate de l'équipe principale.)
+
+- Correctif SelectTemplate item null (run 7d037b0, UIA-09/
+  VIE-01) : ContentPresenter.ChooseTemplate appelle
+  SelectTemplate(null, ...) pour un contenu vide ;
+  item.GetType() levait NRE pendant Measure. Garde en
+  entrée : item null -> aucun template. Seul
+  DataTemplateSelector de la librairie (balayage fait).
+- UIA-11/15 racine (run 7d037b0, prouvée par les sources
+  WPF) : FindItemByProperty(nom vide) ne trouvait pas
+  l'item hostile NON réalisé. ProviderFromPeer ->
+  ElementProxy.StaticWrap -> ValidateConnected exige
+  _parent/_hwnd ou la présence dans le cache d'enfants ;
+  la base connecte le peer à la création
+  (TrySetParentInfo) et FindItemByProperty commence par
+  ResetChildrenCache. Notre repli par référence ne
+  faisait ni l'un ni l'autre : le cache d'enfants calculé
+  avant la création du peer hostile restait valide et
+  ValidateConnected rendait null. Correctifs : connexion
+  du peer à la création (TrySetParentInfo par réflexion
+  gardée, retentée au cache hit) + ResetChildrenCache en
+  tête de ChercherItemGarde (ListBox, TabControl,
+  ListeSuggestions). Filet UIA-11 : hostile hors viewport
+  (index 35/40, conteneur non réalisé asserté).
+
+[Durcissement harnais — échec de démarrage visible (2026-12-06)]
+Leçon du matin même : le filet Dispatcher du StressTest avalait
+(Handled=true) une exception levée pendant la première mesure de
+Window.Show ; le processus restait vivant sans fenêtre, invisible
+et indiagnosticable de l'extérieur (VS le voyait vivant). Correctif
+(App.xaml.cs) : frontière démarrage/run = le Loaded de la fenêtre
+principale (handler de classe, la fenêtre StartupUri n'existe pas
+encore dans OnStartup ; Loaded ne part qu'après la première
+mesure/arrange réussie). Avant Loaded, une exception Dispatcher est
+un échec de démarrage : pile complète au journal fichier, résumé
+visible (MessageBox en interactif ; ERREUR-DEMARRAGE.txt à côté de
+l'exécutable en mode auto ou si la boîte lève), puis Shutdown(1).
+Chaque étape est gardée (rien ne lève, garde anti-récursion
+_echecDemarrageTraite). Le filet AppDomain laisse aussi le fichier
+visible si le processus meurt avant la fenêtre. Après Loaded, le
+comportement de run est inchangé (compter, coalescer les tempêtes,
+arrêter après 5 exceptions). Décision pure extraite :
+DoitTerminerAuDemarrage(fenetreChargee, dejaTraite) — pas de test
+console (la console teste la librairie extraite, pas le harnais) ;
+preuve par lecture du chemin + build. Aucun scénario runtime
+possible ici (Linux) : la validation est le prochain démarrage de
+Samuel.
+[UIA-11/15 round 2 — stockage natif haché, run 0f2d321]
+Le correctif de connexion (TrySetParentInfo +
+ResetChildrenCache) a fait avancer le chemin client
+jusqu'à ElementProxy.StaticWrap ->
+AddToParentProxyWeakRefCache ->
+AddProxyToWeakRefStorage : le stockage natif
+(ItemPeersStorage -> WeakObjectHashtable) hache
+l'item (obj.GetHashCode(), EqualityWeakReference
+appelle o.GetHashCode() à la construction) — un
+GetHashCode hostile levait InvalidOperationException
+vers le client UIA (crash UIA-11/15), y compris depuis
+les appels internes de la base (UpdateChildrenInternal
+-> ProviderFromPeerNoDelegation). Correctif racine :
+les stockages natifs de nos peers d'items (ListBox,
+TabControl, ListeSuggestions) passent en identité de
+référence (comparateur Hashtable remplacé par
+réflexion gardée, types internes à
+PresentationFramework) et le proxy d'un item hostile
+est pré-inséré par identité (wrapper construit sans
+son constructeur hachant) pour que l'ajout natif soit
+sauté ; FournisseurGarde récupère le proxy créé avant
+l'exception sur nos chemins. Déviation assumée : deux
+items égaux mais distincts ont des peers distincts
+(notre cache par référence le faisait déjà). Filets :
+UIA-11 (2e FindItemByProperty, RuntimeId, pagination
+après l'hostile, sélection programmatique de
+l'hostile), UIA-15 (RuntimeId, 2e recherche,
+pagination). Aucun GetHashCodeCore à surcharger :
+AutomationPeer ne définit pas de Core de hachage (le
+hachage de peer est l'identité d'objet) — le trou
+était le hachage d'ITEM du stockage, pas du peer.
+
+Addendum — traces Data VS (run 0f2d321, sortie VS de
+Samuel 2026-12-06 : Error 25 x469, Error 26 x548,
+Warning 40 en rafale, Error 5 x1) :
+
+- Error 25 (ContentTemplate + ContentTemplateSelector
+  sur conteneur) : le sélecteur gardé est retiré quand
+  un ItemTemplate consommateur est présent
+  (PrepareContentControl copie les deux sur chaque
+  conteneur ; ChooseTemplate donne priorité au
+  template, le sélecteur n'était jamais appelé — ses
+  bindings passent par le moteur de liaison, pas de
+  crash Measure). Présentateurs de contenu
+  (Button/Card/CheckBox/Radio/Toggle/Expander) et
+  en-têtes TabItem : surveillance par descripteur —
+  un ContentTemplate/HeaderTemplate posé après
+  OnApplyTemplate retire le sélecteur gardé, son
+  retrait le repose. Contenu sélectionné TabControl :
+  SelectedContentTemplateSelector gardé nettoyé quand
+  SelectedContentTemplate est posé.
+- Error 26 (ItemTemplateSelector ignoré pour TabItem
+  explicites) : le sélecteur gardé du TabControl
+  n'est posé que s'il sert aux conteneurs générés
+  (ItemsSource ou item non-TabItem), réévalué à
+  chaque OnItemsChanged ; les en-têtes explicites
+  restent gardés par onglet. Sous
+  DisplayMemberPath/ItemStringFormat le sélecteur
+  reste (parité native : le natif pose le sien et
+  trace pareil).
+- Warning 40 : le template gardé mode contenu liait
+  « DisplayMemberPath »/« ItemStringFormat » en
+  RelativeSource Self sur TextBlock/AccessText
+  (propriétés absentes -> trace par conteneur) ;
+  remplacés par des sources constantes vides.
+- Error 5 : DoubleToLeftMargin/RightMargin bornent
+  à >= 0 quand le paramètre « padding » est passé
+  (TextBlock.Padding rejette les Thickness négatifs ;
+  watermarks TextBox/AutoComplete/SearchBox) ; les
+  cibles Margin gardent les négatifs légitimes.
+- Nouveau scénario VAL-62 (275 scénarios) : écouteur
+  Trace sur DataBindingSource, zéro Error 5/25/26 et
+  Warning 40 sur les chemins couverts. Rapport
+  StressTest régénéré, README compteur 275. Aucun
+  changement de surface publique.
+
+[2026-12-06] Triage run 0f2d321 — VAL-08/L4B (ComboBoxCustom) :
+- VAL-08 : le détachement de la vue liste fermée est retiré. La vue
+  est rafraîchie synchroniquement au remplacement de source (vue
+  cohérente : le compte muté en silence laissait générateur et
+  ItemCollection sur un état périmé ; pompe 57 540 ms et
+  ArgumentOutOfRange InsertContainer à l'ouverture au run
+  0f2d321). Changements incrémentaux liste fermée : Refresh
+  différé à l'ouverture (compte vivant via InternalList,
+  L4B-04 sans quadratique). Aucun conteneur liste fermée : la
+  liste interne vit dans un Popup fermé, jamais mesurée.
+  PART_ListBox compte ses items liste fermée (L4B-01).
+- Défilement d'ouverture différé à DispatcherPriority.Loaded :
+  ScrollIntoView(49999) synchrone dans Popup.Opened forçait le
+  générateur avant le viewport du VirtualizingStackPanel
+  (InsertContainer).
+- L4B-01/02/06 : le filtre ne se ré-applique à l'ouverture que
+  si le texte a été posé liste fermée (_textePoseFerme, posé par
+  OnTextChangedInternal fermé, effacé à la fermeture) — le texte
+  restant après une fermeture filtrante ne ré-applique plus le
+  filtre retiré par ClearFilter.
+- Filet VAL-08 : pompe décomposée Render/Background, état
+  journalisé (ouvert, compte fermé, conteneurs), compte fermé
+  50 000 asserté.
+
+[2026-12-06] Triage run 0f2d321 — TPL-10 (crash cross-thread) :
+- Cause : AddTagsFromText appelé depuis Task.Run touchait
+  des DependencyProperty (Tags/AllowDuplicates/MaxTags)
+  hors thread UI : InvalidOperationException VerifyAccess
+  dès TryAddTag (journal 20261206-084834, TPL-10 CRASH).
+- Correctif : RenvoiUI (HelpersInternes) — renvoi synchrone
+  Dispatcher.Invoke (jamais BeginInvoke : les retours sont
+  ceux du vrai travail), exécution directe sur thread UI,
+  repli documenté si Dispatcher en arrêt (faux/0/null/aucun
+  effet + TraceWarning). Points d'entrée renvoyés :
+  TagBoxCustom.TryAddTag/AddTagsFromText/RemoveTag (+
+  RemplacerTagsUIA du peer), DataHelper (Get/SetData,
+  Get/Set/Remove/ClearDataValues, HasDataValue, GetAllData,
+  FindByData/FindByDataName), RichTextBoxCustom
+  Undo/Redo/SelectAll/ClearFormatting/FindNext/FindPrevious,
+  PasswordBoxCustom.Clear, PasswordRevealCustom.Clear,
+  ThemeManager Register/Unregister/Apply/CloneTheme,
+  NeonHelper.ApplyEffect, BadgeHelper.UpdateBadge/
+  PositionBadge/PositionBadgeInline,
+  WheelScrollHelper.FindInnerScrollViewer. Corps UI en
+  méthodes *Core ; appelants internes UI inchangés.
+- Contrats documentés (pas de renvoi) : setters DP
+  (affinité native), Password/SecurePassword (parité
+  PasswordBox natif, valeur sensible), Tags direct
+  (collection : thread UI), Toast.Show déjà BeginInvoke
+  (T9), ScrollInnerList (événement molette UI),
+  BadgeHelper.CreateBadge (fabrique), MarkdownRenderer
+  (déjà documenté), peers UIA (le cadre UIA appelle sur
+  le thread UI), SilentUpdate (ThreadStatic documenté).
+  Limite assumée : Invoke synchrone bloque l'appelant —
+  attendre en await, jamais Wait/Result sur la tâche qui
+  appelle (même contrat que tout Dispatcher.Invoke hôte).
+- Filets : TPL-10 (retours compte/vrai-faux + pastilles
+  après pompage), PERSO-12 (DataHelper Set/Get/Remove/
+  FindByData arrière-plan), TXT-05 (FindNext/SelectAll/
+  ClearFormatting/Undo/Redo), SEC-16 (Clear x2 +
+  PasswordChanged), THM-01 (ApplyTheme/CloneTheme).
+  Extraction console : ancres *Core (extraire.py),
+  extractions régénérées (corps identiques).
+- Vérification : librairie 0 erreur (3 cibles),
+  StressTest 0 erreur, vérificateur VERT, console
+  302/302. Aucun changement de surface publique
+  (47 méthodes publiques, compteurs inchangés).
+
+[2026-12-06] Triage run 0f2d321 — TXT-05/MAX-04/SEC-25
+(RichTextBoxCustom) :
+- TXT-05 : le cache pointeur P1 de PointerVersIndex
+  réutilisait un pointeur d'avant la scission de Run
+  (formatage Gras) : la mutation imbriquée (e.Changes)
+  invalide maintenant la carte de recherche et le cache
+  pointeur même sous synchronisation. FindNext après
+  Gras exact (50, wrap 10).
+- MAX-04 : la restauration de la barre transitoire ne
+  partait jamais — la garde ReadLocalValue == Visible se
+  déclenchait sur notre propre SetCurrentValue. Détection
+  d'intervention consommateur par événement de changement
+  de valeur pendant la fenêtre transitoire (poses
+  marquées ignorées, Binding re-poussé depuis sa source),
+  restauration Loaded + repli Background : l'état stable
+  Auto est garanti.
+- SEC-25 : un collage dépassant la capacité du champ
+  plain (MaxLength, sélection remplacée déduite) ou le
+  plafond global est refusé en entier — le TextBox natif
+  tronquait silencieusement (1 000 001 caractères dans la
+  combo taille MaxLength=10 donnaient 10 caractères).
+
+[2026-12-06] Triage run 0f2d321 — HORM-09/MAX-03/VIE-16/
+MAX-07 (capture popups, abonnements faibles) :
+- ColorPicker/TimePicker : capture PopupRoot
+  StaysOpen=false perdue sans recapture (refermeture
+  seule MAX-03 ronde 29, HORM-09 ronde 177). Même patron
+  que ComboBoxCustom UIA-07 : StaysOpen=true, capture
+  SubTree tenue par le contrôle, recapture si elle tombe
+  à null, fermeture si elle part hors sous-arbre,
+  crochet de recapture après drag dans le contenu,
+  filet de resynchronisation DP/Popup. Échap et clic
+  extérieur ferment toujours (clic extérieur = capture
+  hors sous-arbre / MouseDown capturé sur le contrôle).
+- Nouveau scénario HORM-19 (276 scénarios, 30
+  dangereux) : 200 ouvertures en rafale ×2, état complet
+  journalisé à chaque échec.
+- VIE-16 : ComboBoxCustom survivait à la stabilisation
+  (témoin natif mort). Abonnements INCC consommateurs
+  passés en écouteurs faibles
+  (CollectionChangedEventManager) : ComboBox, Segmented,
+  TagBox, SuggestionFilterHelper (SearchBox/
+  AutoComplete) — la collection partagée ne retient plus
+  le contrôle retiré, resynchronisation au retour
+  inchangée. MAX-07 : même famille, stabilisation
+  discriminante conservée.
+- Harnais : une exception Dispatcher avant le Loaded de
+  la fenêtre principale écrit la pile au journal
+  (« DÉMARRAGE ÉCHOUÉ »), affiche un résumé puis termine
+  proprement — plus de processus invisible (run du
+  2026-12-06 08:06).
+
+[2026-12-06] Intégration du lot triage 0f2d321 :
+compteurs alignés 276 scénarios (30 dangereux),
+VAL-62 + HORM-19 attendus curés, rapports StressTest
+et MesFilms régénérés, gabarit régénéré (surlignage
+accumulé). Porte complète : build 3 cibles 0 erreur,
+console 306/306, vérificateur complet VERT.
+
+[2026-12-06] Re-vérification d'intégration (lot triage
+0f2d321) :
+- RenvoiUI : l'exception du travail UI est relancée
+  telle quelle (type et pile d'origine) au lieu d'être
+  avalée en repli si l'arrêt du Dispatcher commençait
+  concurremment ; doubles renvois DataHelper/
+  RemplacerTagsUIA éliminés (un renvoi par appel) ;
+  réentrance TagAdded : compteur de génération, delta
+  de pastilles périmé abandonné au profit d'un rebuild
+  (pastille après le champ corrigée, filet TPL-10).
+- Capture ColorPicker/TimePicker : discrimination
+  unique TraiterCapturePerdue (vol hors sous-arbre
+  pendant drag fermait/orphélinait), relâche de toute
+  capture du sous-arbre à la fermeture (drag en cours
+  inclus), exemption capture frère + réarmement
+  (phase simultanée HORM-09), recapture refusée si
+  déconnecté. TimePicker : Échap écouté aussi au champ
+  et au contrôle (focus revenu au champ : Échap fermait
+  rien). HORM-19 étendu (Échap réel, retrait d'arbre,
+  frères simultanés, vol pendant drag).
+- Sélecteur gardé : retrait avant propagation
+  TemplateBinding (OnContentTemplateChanged des
+  présentateurs + HeaderTemplate Expander) — le
+  descripteur arrivait après la trace Error 25 ;
+  TabControl : ItemsSource de TabItems ne reçoit plus
+  le sélecteur (Error 26), contenu sélectionné nettoyé
+  pendant la copie native, sélecteur consommateur
+  dynamique honoré sans changement de sélection.
+  VAL-62 étendu (poses dynamiques, sélections).
+  Résiduel assumé : HeaderTemplate dynamique sur
+  TabItem explicite trace Error 25 une fois (aucun
+  crochet pré-callback sur le TabItem natif).
+
+[2026-12-06] Re-vérification INCC faible + ComboBox :
+- Resync Loaded trouée aux 4 sites (abonnement hostile
+  raté, sélection/Text posés détachés, miroir TagBox
+  évadé par mutations à compte net nul, suggestions
+  périmées à l'activation) : re-dérivation de la source
+  + resync par scrutation au Loaded, SourceChangee à
+  l'activation. Manager faible : entrée empoisonnée
+  d'un add hostile nettoyée, raccourci même-instance,
+  garde d'émetteur et déduplication contre la double
+  livraison d'un remove hostile (parité native).
+  Durée de vie prouvée par les sources : singleton
+  WeakEventTable, aucun champ requis côté contrôle.
+- ComboBox fermé : Refresh par Add = 0, mais copie
+  d'ancien cache et balayages complets par Add
+  corrigés (résolution O(1)/O(tranche), delta d'index
+  par identité d'occurrence, rang de référence +
+  ancre au remplacement). Divergences documentées :
+  valeur en attente par propriété mutée découverte au
+  prochain balayage complet ; remplacement de doublon
+  même référence préserve le rang (perte inhérente).
+- Capture popup ComboBox : patron ColorPicker/
+  TimePicker adopté (TraiterCapturePerdue, exemption
+  frère + réarmement, relâche sous-arbre, crochet
+  drag scrollbar). HORM-19 étendu au ComboBox
+  (600 cycles, seuil Lent 200 s). Console 306/306
+  (4 tests incrémentaux + fuzz vs témoin Reset).
+
+[2026-12-06] Résiduels documentés — vérification et
+tranchage (6 cas) :
+- DataHelper chaîne > 1 000 000 (vrai trou, corrigé) :
+  le rejet n'était pas mémoïsé — chaque GetDataValue
+  ré-émettait le TraceWarning. Le rejet (et le blanc)
+  passe maintenant par CacheParse : warning une fois
+  par instance, même dictionnaire vide caché. Filets :
+  console (compteur de warnings, instances) + SEC-37
+  étendu (2e lecture sans nouveau warning).
+  AvertirSiDataIllisible garde son warning par
+  écriture (écrasement destructif, pas une lecture).
+- TPL-10 veto ancêtre (parité native, documenté,
+  aucun correctif) : un ancêtre marquant
+  PreviewTextInput Handled bloque la validation
+  virgule — sur un TextBox natif, le même veto
+  empêche le caractère d'entrer (TextInput non levé).
+  handledEventsToo validerait contre le veto de
+  l'hôte : divergence, pas correctif. Filet TPL-10 :
+  veto -> aucun tag, texte intact ; veto retiré ->
+  la virgule valide.
+- RTB langue (corrigé en partie) : noms UIA,
+  infobulles et statut posés synchrones au
+  changement de langue (poses DP sans layout forcé,
+  invalidation déjà coalescée par WPF ; un client
+  UIA lisant dans la même pile voit le nouveau nom,
+  comme un Button natif suit son Content). Le
+  correcteur reste coalescé au Render : rechargement
+  dictionnaire + rebalayage = coût dominant mesuré
+  TXT-09, différé d'une frame sans effet visible.
+  Filet TXT-09 : « Fett » lu sans pompe.
+- MAX-04 document tenant (raffinement sûr) : le
+  transitoire Visible coûtait un formatage de plus
+  aux gros documents tenant en hauteur (~0,75 s au
+  seuil 50 000 caractères, échelle ~15 µs/caractère
+  mesurée MAX-04 ; tenir 50 000 caractères exige un
+  viewport ≳ 6M px²). Estimation bornée et
+  conservatrice de la hauteur (0,54 × police par
+  caractère, 1,4 × par ligne, police max par
+  paragraphe, sortie dès dépassement) : viewport
+  déjà connu et estimation tenant -> pas de
+  transitoire. Viewport inconnu (premier affichage :
+  mesurer EST le formatage évité) ou estimation non
+  fiable (tableaux, conteneurs d'interface) ->
+  transitoire comme avant ; l'erreur bornée ne peut
+  coûter que le double formatage d'origine. Filet
+  MAX-04 : tenant sans transitoire, défilant préparé.
+- ComboBox fermé (optimisé + compromis documenté) :
+  l'énumération des peers virtuels reste O(n),
+  inhérente (parité SelectorAutomationPeer natif).
+  Coûts évitables retirés : copie de la liste
+  d'indices par lecture et PositionInSet/SizeOfSet
+  O(n) par item (O(n²) en lecture complète) ->
+  liste cachée en lecture seule sans copie, tableau
+  de positions O(1). Filet UIA-13 : 5 000 items,
+  positions aux bornes + invalidation après retrait.
+- HeaderTemplate dynamique TabItem explicite
+  (contourné, résiduel fermé) : le descripteur
+  AddValueChanged arrive après la propagation de
+  liaison (NotifyPropertyChange : callbacks ->
+  DependentList -> gestionnaires descripteur), donc
+  après la trace. Crochet pré-commit trouvé : la
+  coercition. HeaderTemplateProperty surchargée pour
+  TabItem (Merge, callback natif conservé) retire
+  notre gardé pendant UpdateEffectiveValue, avant
+  le commit ; garde anti-repose pendant la fenêtre
+  (HeaderTemplate vaut encore l'ancienne valeur).
+  Sélecteur consommateur jamais touché. Filet
+  VAL-62 bloc 13 : pose/retrait dynamiques, zéro
+  trace. Remplace le « résiduel assumé » du
+  2026-12-06 (re-vérification d'intégration).
+
+[2026-12-06] Décisions tranchées — addendum (Samuel : « ok
+pour toutes tes recommandations », 24 décisions, note
+Decisions-finales-2026-12-05 + digest 2026-12-06) :
+
+- Code (17-20) appliqué (intégration 2026-12-06) :
+  17. Molette ComboBox fermé+focusé = parité native prouvée
+     par les sources (OnMouseWheel) : bas = suivant, haut =
+     précédent, borné sans rebouclage, sans sélection bas ->
+     premier / haut -> rien, Handled inconditionnel focus
+     dedans (bornes incluses). Déviation documentée :
+     Delta=0 synthétique ne change rien (doctrine VAL-34).
+     Filets VAL-63 (témoin natif) + VAL-64.
+  18. WheelScrollEnabled (nouvelle DP bool, défaut true) sur
+     les 7 contrôles défilables à interception tunnel
+     (ScrollViewer, ListBox, ComboBox, RichTextBox, SearchBox,
+     AutoCompleteBox, TagBox) : false = notre arbitrage
+     tunnel ne fait rien, comportement natif de base. La
+     molette ComboBox fermé (17) n'est pas gatée (bulle
+     native). NumericUpDown garde IsMouseWheelEnabled.
+     +7 DP, +7 propriétés, +8 cartes vitrine.
+  19. Badge UIA en ItemStatus : 28 peers hôtes +
+     ListBoxItem (ItemBadgeTextPath) ; texte affiché (plafond
+     256), point = « notification » localisée (clé Badge_Dot,
+     72 clés x4), ItemStatus posé par l'app prioritaire,
+     PropertyChanged ItemStatus au changement de BadgeText.
+     Pastille Raw-only conservée. Filet UIA-12 étendu.
+  20. Teinte d'icône une passe : écriture directe dans le
+     backbuffer WriteableBitmap (aucun byte[] intermédiaire,
+     aucune recopie Create) ; pixels identiques (différentiel
+     console + fuzz) ; allocations 256x256 : 524 336 ->
+     266 264 octets. Scan monochrome sur tampon loué
+     (ArrayPool).
+- Contrats confirmés (1-13, 15, 16), vérifiés code contre
+  contrat au HEAD 7b447e3 et écrits dans le README, section «
+  Settled behavior contracts (2026-12-06) » :
+1. NaN (VAL-49) : parité RangeBase — pose directe refusée
+  (ArgumentException, ancienne valeur gardée) ; NaN par
+  Binding retombe sur le défaut 0 coercé à Minimum.
+  NumericUpDown : NaN et ±Infini refusés (finis seulement).
+2. DatePicker : borne 10 levées enchaînées par changement
+  initial (DisplayDateChanged + SelectedDateChanged partagent
+  le budget) ; au-delà, la dernière pose gagne sans événement,
+  ancres resynchronisées.
+3. RichTextBox : poser un Document d'instance différente au
+  même texte lève TextChanged (formatage seul = vrai
+  changement) ; reposer la même instance ne lève rien.
+4. ToggleSwitch : peer CheckBox + Toggle (parité) ; null
+  affiché OFF, bascule null -> true en 2 états, null -> false
+  en 3 états ; ToggleState UIA = Indeterminate pour null (peer
+  de base).
+5. Segmented : nom UIA = nom explicite/étiquette d'abord,
+  sinon le segment sélectionné.
+6. RaiseIsSelectedChanged : résiduel de l'indexeur interne WPF
+  accepté en parité native (chemin non surchargeable,
+  regroupement et fidélité UIA conservés) ; toutes les autres
+  lectures UIA restent gardées.
+7. FilePicker : SetValue UIA pose un chemin même si IsEditable
+  est faux ; IsReadOnly seulement si désactivé ; aucune
+  validation de chemin par la librairie (ni tapé, ni dialogue,
+  ni UIA) ; > 32 767 caractères coercé à "".
+8. Expander :
+  HeaderTemplate/HeaderTemplateSelector/HeaderStringFormat
+  gardés dans l'API publique (parité HeaderedContentControl).
+9. Toast : fermé, Margin effective = 0 (lecture = 0, aucune
+  place réservée) ; la valeur posée/Binding est conservée et
+  restaurée à l'ouverture (+ décalage d'empilement).
+10. ColorPicker : repli de nom UIA gardé
+  (AutomationProperties.Name si la base lève sur contenu
+  hostile).
+11. RangeSlider : pastilles rondes maison (CornerRadius 1000,
+  ThumbSize 18) + halo de focus clavier gardés.
+12. RadioButton : IsChecked null = point plein, comme coché
+  (parité base) ; CheckBox garde son carré indéterminé
+  distinct.
+13. Collage : format refusé pour taille écarté, repli sur le
+  meilleur format gardé (texte) au lieu d'un refus global ;
+  XAML jamais gardé sans AllowXamlPaste (défaut faux) ;
+  plafonds texte 10M, RTF 20M, image 16M pixels.
+15. MAX-04 (révisée) : barre verticale Auto partout +
+  transitoire Visible avant première mesure pour les gros
+  documents (> 200 blocs ou > 50 000 caractères), restaurée
+  ensuite ; pas de Visible permanent.
+16. TagBox : Tab -> pastille arrêt Tab (roving : dernière
+  focalisée sinon première) -> champ ; contrôle non arrêt Tab,
+  Focus() programmatique conservé.
+- Règle 11.9 (14) : ajoutée au cahier (v2.6, accord direct de
+  Samuel, RA18.5.1) — surlignage orange/jaune/bleu des
+  rapports, précédence orange > jaune > bleu, suffixes
+  (nouveau vXX)/(à revoir)/(affecté vXX), accumulation depuis
+  le dernier rapport rempli, réinitialisation après
+  remplissage, remise spéciale = rapport complet.
+- Post-1.0.0 (21, 22) : titres Markdown sémantiques UIA en
+  chantier séparé après 1.0.0 (avec Narrator) ; relecture
+  native DE/ES des 71 clés UIA avant 1.0.0 finale, beta telle
+  quelle. Inscrits à la feuille de route du README.
+- 23 : validations visuelles au prochain run de Samuel (minima
+  de style, halo RangeSlider, carré indéterminé, boutons
+  Numeric Hidden, clic piste, Ctrl+Z bloc et session couleur,
+  molette ~48 px).
+- 24 : workflow CI Windows à coller par Samuel avant le merge
+  master.
+- Vérification : aucun code touché par ce lot (contrats déjà
+  conformes) ; README, cahier et ce Log seulement.
+
+HORM-08 (2026-12-06, décision Samuel variante A) : ThemeManager remplace son dictionnaire de thème en bloc (1 invalidation par bascule au lieu de 10) ; clés Theme* directes écrasées comme avant, clés étrangères préservées. Phase 2 du filet HORM-08 : ratio thème/layout < 3,0, entrées consommateur, aucun contrôle sans ressource. Seuil Lent provisoire 300 s, à recalibrer au premier run.
+
+PasteRefused (2026-12-06, décision Samuel) : événement public
+routé (Bubble) levé quand un collage/dépôt est refusé EN
+ENTIER par un plafond de la librairie. Contrôles :
+RichTextBoxCustom, TextBoxCustom, SearchBoxCustom,
+AutoCompleteBoxCustom, ComboBoxCustom (champ d'édition).
+Args typés (InvokeEventHandler surchargé, jamais
+DynamicInvoke) : Reason (FieldCapacity / GlobalLimit /
+FormatRefused), AttemptedLength, Capacity, IsDragDrop.
+FieldCapacity = longueur résultante tentée vs MaxLength
+(surfaces plain du RichTextBox, contrat SEC-25) ;
+GlobalLimit = taille du contenu vs plafond (global 10M,
+RTF/XAML 20M, image 16M pixels) ; FormatRefused = format
+bloqué ou illisible (XAML sans AllowXamlPaste : capacité
+-1). Exactement une levée par tentative refusée ; aucune
+sur collage accepté, repli assaini (texte à la place d'un
+RTF refusé), troncature native MaxLength des champs plain
+autonomes (parité TextBox), aperçu Markdown lecture seule
+(refus de lecture seule, pas de plafond) ni au survol
+(PreviewDragOver). PasswordBox/PasswordReveal : aucun
+refus entier (troncature native, plafond SecureString
+tronqué) — exclus. NumericUpDown : refus de parse, pas de
+collage — exclu. TagBox : refus partiels par morceau —
+hors périmètre. Événement de geste : non retenu par
+SilentUpdate. Mécanisme : CollageTextePlain.Refuse rend le
+détail (RefusCollage), Garder(champ, propriétaire,
+événement) lève sur le bon contrôle ; RichTextBox :
+PastePolicy.RaisonRefus (pure, testée en console) +
+points de levée Pasting/PreviewDrop/mesure différée/
+annulation post-insertion. Vitrine : 5 cartes (bouton
+« Préparer un collage géant ») ; MesFilms : toast sur refus
+dans la critique ; filet SEC-25 étendu (compte exact,
+raisons, tailles, dépôt, champ plain, silence sur
+troncature).
+
+Re-vérification générale (2026-12-06, demande Samuel, 5 familles) :
+- Bindings de template : 0 binding mort (439 TemplateBinding +
+  221 TemplatedParent balayés par script). Triggers hérités
+  BasedOn : 2 trous Fluent fermés — Slider Horizontal (Fluent
+  échangeait le Template aux 2 orientations, Aero2 seulement
+  Vertical) et TabControl TabStripPlacement Bottom/Left/Right
+  (template extrait TabControlCustomTemplate + triggers
+  correctifs, Padding/BorderThickness normalisés). 3 règles
+  vérificateur ajoutées (triggers correctifs obligatoires,
+  conditions DataTrigger interdites en TemplatedParent/
+  AncestorType du type même, Binding TemplatedParent interdit
+  en setter de style de dictionnaire), test négatif fait.
+- Peers UIA : GetPattern complet (38 peers). Lectures
+  ItemAutomationPeer (GetItemStatus/IsRequiredForForm/
+  IsPassword/IsContentElement/IsControlElement) gardées —
+  elles exécutaient un Equals hostile via GetWrapper.
+  Segmented : peer périmé rend ElementNotAvailable sur les
+  6 lectures restantes. Filets UIA-11 étendus.
+- Cycle de vie/hostiles : matérialisation ComboBox plafonnée
+  100 000 (énumérateur infini gelait le thread UI) ; DP de
+  taille plafonnées (100 000 ; polices 1024 ; ScrollBarWidth
+  200) et coercitions manquantes ajoutées famille entière ;
+  CornerRadius assainis (NaN n'atteint plus la géométrie) ;
+  collage plain >10M caractères refusé en entier (TextBox/
+  SearchBox/AutoComplete/champ ComboBox) ; minuteur copie
+  ColorPicker arrêté au Unloaded. Filets SEC-38/SEC-39/
+  VIE-17 + 2 tests console (308).
+- Vitrine : 613 cartes (20 nouvelles — couverture complète
+  des 766 propriétés publiques, 0 manquante) ; textes faux
+  corrigés (Badge 6 réglages/28 contrôles, comptes
+  CornerRadius/FocusedBorderBrush, démos FindByData
+  rescoppées, plafonds collage décrits, labels (nouveau v53)
+  retirés). Trio HeaderTemplate Expander : cartes ajoutées,
+  reste en attente du confirm/veto Samuel.
+- Ressources : références StaticResource en avant 0 ; clés
+  TryFindResource toutes résolues ; BasedOn tous valides.
+- Compteurs : 281 scénarios (30 dangereux), console 308,
+  613 cartes. Pré-NuGet local régénéré (MesFilms utilise
+  PasteRefused, décision Samuel 2026-12-06) — purge du cache
+  NuGet requise sur la machine de Samuel (même version).
+
+Re-vérification adverse équipe 1 — décisions 17-20 + PasteRefused
+(2026-12-06, sur e73f43b, aucun push) :
+- WheelScrollEnabled (18) : propagation aux 7 DP vérifiée
+  (TemplateBinding ListBox/TagBox, bindings code SearchBox/
+  AutoComplete/ComboBox, lectures directes RichTextBox) ; poses
+  dynamiques vivantes ; DP OneWay cohérent avec IsMouseWheelEnabled
+  de NumericUpDown (la librairie n'écrit jamais la DP). Trou W1 :
+  les chemins false ressuscitaient le cran haut natif sur
+  Delta = 0 (ScrollViewer.OnMouseWheel : Delta < 0 bas, sinon
+  haut), contraire à la doctrine VAL-34 — Delta 0 avalé avant le
+  test WheelScrollEnabled sur les 6 sites handler (ScrollViewer
+  tunnel + bulle, ListBox, liste ComboBox, éditeur et liste
+  RichTextBox) ; VAL-64 corrigé (l'attente « cran haut natif »
+  devient offset inchangé + Handled dans les deux états).
+- Molette ComboBox (17) : index suit la vue affichée (vue dédiée
+  jamais triée/groupée par l'hôte, filtre retiré à la fermeture) ;
+  Delta partiel = un cran (parité) ; focus PART_EditBox éditable =
+  parité prouvée par sources (IsKeyboardFocusWithin). Trous :
+  W2 ordre natif — liste ouverte avalée avant le test IsEnabled
+  (ComboBox.OnMouseWheel ne teste pas IsEnabled avant l'avalage) ;
+  W3 saut des non-sélectionnables (parité SelectItemHelper :
+  élément UIElement désactivé, conteneur réalisé désactivé) via
+  IndexCibleMoletteSelectable (fonction pure, extraction console +
+  équivalence fuzz quand tout est sélectionnable) ; W4 tunnels
+  ListBox / liste ComboBox / éditeur RichTextBox qui volaient la
+  molette des défilables imbriqués (viewer, liste, NumericUpDown,
+  ComboBox focusé dans un item ou un BlockUIContainer) —
+  déférence WheelScrollHelper.SourceDansDefilableInterne (branche
+  Popup, NumericUpDown activé, ComboBox focusé, ScrollViewer
+  imbriqué PeutDefilerSens ou false = déférence totale,
+  RichTextBox false = déférence). Filet VAL-65 (6 phases).
+  Résiduel documenté : frappe éditable divergente puis fermeture —
+  la molette repart de l'index préservé (conception v59), le natif
+  repartirait de -1.
+- Badge UIA ItemStatus (19) : 28 hôtes balayés par script (tous
+  GetItemStatusCore via UiaHelper.StatutBadge + événement au
+  callback BadgeText) ; plafond 256 partagé rendu/annonce
+  (BadgeHelper.TexteAfficheBadge, coupe sans casser les paires de
+  substitution) ; Badge_Dot présent dans les 4 tables ; ItemStatus
+  posé par l'app prioritaire, retrait = retour au badge (WPF ne
+  lève aucun événement sur pose/retrait d'ItemStatus — parité,
+  AutomationProperties.ItemStatusProperty sans callback) ; items
+  ListBox (peer d'item, conversion hostile gardée, balayage par
+  référence). Trou : en mode point, le mot annoncé dépend de la
+  langue mais aucun événement ItemStatus ne partait au changement
+  de langue — LeverChangementStatutBadgeLangue branché sur
+  UiLanguage (RichTextBox, ColorPicker, FilePicker) et sur la
+  Language héritée du RichTextBox (crochet existant) ; filet
+  UIA-19 (chemin client réel). Résiduel : 25 hôtes sans UiLanguage
+  suivent la Language héritée sans événement (parité WPF, lecture
+  au focus juste, UIA-12).
+- Teinte une passe (20) : aucun trou. Différentiel console déjà
+  complet contre l'ancien pipeline ; chemin réel relu (même
+  FormatConvertedBitmap Bgra32, backbuffer copié avec stride,
+  remplissage jamais touché, Unlock en finally, cache sources
+  gelées seulement). Cas limites ajoutés en console : tampon
+  exactement requis (dernière ligne sans remplissage), stride non
+  multiple de 4, remplissage hostile 0xEE ignoré par teinte et
+  verdict monochrome.
+- PasteRefused : famille balayée (TagBox = lot partiel, pas de
+  refus entier, par conception ; champs Numeric/Date/Time/Color/
+  File bornés par MaxLength de template — troncature native,
+  aucun refus de librairie). Non-trous prouvés par sources WPF :
+  RTF/image seuls inatteignables en Pasting plain
+  (TextEditorCopyPaste), composition IME vidée avant collage,
+  PreviewDrop refusé = Handled donc pas de Pasting, déplacement
+  interne (le natif efface la source avant _DoPaste). Trous :
+  P1 mesure différée RichTextBox — un Undo différé pouvait
+  défaire l'édition intercalée de l'utilisateur et accuser le
+  collage (ou accuser la sélection si un handler Pasting ultérieur
+  annulait) : désarmement si le nombre de TextChanged != 1 ou si
+  le Document a été remplacé ; P2 handler consommateur PasteRefused
+  qui lève propageait dans la pile du TextEditor : levées gardées
+  try/catch + TraceWarning (RichTextBox et champs plain), le refus
+  est déjà appliqué avant la levée sur tous les chemins ; P3
+  doubles levées : gardes e.CommandCancelled (InnerBox_Pasting,
+  EditeurBloc_Pasting, Champ_Pasting) et Garder idempotent
+  (retrait avant ajout). Filet SEC-40 (RTF 11M + édition
+  intercalée, contrôle Undo + 1 refus, handler hostile).
+- Compteurs (arbre partagé, 4 équipes en parallèle) : +3 scénarios
+  (VAL-65, UIA-19, SEC-40), VAL-64 attente Delta 0 corrigée,
+  +1 test console (Test_Molette_IndexCibleSelectable) et cas limites
+  teinte ; aucun nouveau DP/événement/propriété (772 DP, 777
+  propriétés, 50 événements, 626 cartes inchangés). Totaux arbre à
+  l'écriture : 299 scénarios, console 345/345. Rapport StressTest
+  régénéré (ATTENDUS ajoutés). Builds librairie (3 cibles) et
+  StressTest 0 erreur ; vérificateur VERT (16 avertissements =
+  précédents documentés). Aucun push — re-run Samuel requis
+  (VAL-64/65, UIA-19, SEC-40 en premier).
+
+Addendum — MesFilms découplé des API v59 (2026-12-06, décision
+Samuel du 2026-12-05 réaffirmée le 2026-12-06) :
+- MesFilms reste le simulateur utilisateur lambda : il consomme
+  l'ancien pré-NuGet (nuget-v10, a49a665, 2026-12-05) et ne
+  succombe pas aux mises à jour de la librairie. Le package final
+  sera régénéré une seule fois quand tout est réparé et la vitrine
+  testée ; MesFilms sera alors mis à jour et testé.
+- Usages postérieurs au package du 5 décembre retirés de MesFilms :
+  handler PasteRefused + toast (PageFicheFilm), WheelScrollEnabled
+  sur la critique, clés Langues msg_collage_* (FR/EN) devenues
+  inutilisées. Rapport MesFilms régénéré (143 lignes ; lignes
+  PasteRefused et Décision 18 retirées, ligne Expander réécrite
+  sans HeaderTemplate — MesFilms n'utilise que Header).
+- Ancien package restauré dans nuget-local/ (nuget-v10 :
+  nupkg sha256 5a821c2b…, snupkg edf9177d…). Note : le repo à
+  708cb76 ne contenait pas le .nupkg dans nuget-local/ (seulement
+  LISEZMOI.txt) ; le package restauré est l'artefact nuget-v10
+  local (a49a665). Le push 2d235d9 (package régénéré) est ainsi
+  remplacé par l'ancien package.
+- Preuve : MesFilms build 0 erreur, 0 avertissement en mode
+  package (UseCustomObjectPackage=true), restauration dans un
+  dossier de packages vierge (simulation du cache purgé) ;
+  PasteRefused/WheelScrollEnabled/HeaderTemplate absents de la
+  DLL restaurée ; aucune référence restante dans TestApp.
+- Exception 17.13/11.8 assumée par décision Samuel : les ajouts
+  v59 postérieurs au package du 5 décembre (PasteRefused,
+  WheelScrollEnabled, HeaderTemplate Expander…) n'entrent dans
+  MesFilms qu'au package final, pas dans la même version. La
+  vitrine et StressTest (ProjectReference) couvrent ces ajouts
+  dès maintenant.
+
+Addendum — Crash de démarrage StressTest : PinceauHostile et
+registre résilient (2026-12-06, journaux 17:55 et 18:24) :
+- Cause racine prouvée : PinceauHostile (Fuzz.cs) dérivait de
+  Brush. Brush déclare cinq membres abstraits INTERNES DUCE
+  (AddRefOnChannelCore, ReleaseOnChannelCore, GetHandleCore,
+  GetChannelCountCore, GetChannelCore ; sources dotnet/wpf
+  Generated/Brush.cs, idem release/10.0) dont les types sont
+  internes à PresentationCore : aucun type hors
+  PresentationCore ne peut les implémenter, et aucune base
+  Brush non scellée ne les implémente (GradientBrush/TileBrush
+  non plus ; seuls les pinceaux concrets scellés le font). Le
+  pack de référence omet ces membres (inspection métadonnées
+  du pack 10.0.14 : aucun membre ChannelCore sur Brush), donc
+  la compilation passe à 0 erreur, mais le chargeur CLR du
+  runtime refuse le type (TypeLoadException dans
+  Assembly.GetTypes(), ReflectionTypeLoadException au
+  registre). Le type était mort-né deux fois : même chargé, le
+  rendu aurait exigé AddRefOnChannelCore.
+- Correctif : PinceauHostile devient une fabrique rendant un
+  SolidColorBrush créé sur un thread d'arrière-plan jamais
+  gelé — l'hostilité réelle que la librairie doit survivre
+  (affinité de thread Freezable, transfert PinceauHelper,
+  filet THM-01). Balayage famille : FauxBitmapGeant
+  (BitmapSource implémente les membres, BitmapSource.cs:884+)
+  et les hôtes FrameworkElement sont sains.
+- Registre durci : RegistreScenarios.Charger ne meurt plus
+  sur un type cassé — ReflectionTypeLoadException absorbée
+  (types valides chargés, LoaderExceptions consignées),
+  constructeur et clé de tri gardés par type, chaque rejet
+  matérialisé en scénario REG-xx classé Anomalie et
+  journalisé au démarrage (compteur visible). Filet DEM-03
+  (types cassés simulés imbriqués : illisible, constructeur,
+  clé de tri ; registre réel à zéro rejet).
+- Vérificateur, étape 10 « Types chargeables » : scan
+  métadonnées des DLL StressTest + librairie, chaîne de bases
+  résolue contre les bases fermées DUCE (Brush, GradientBrush,
+  TileBrush, ImageSource, Geometry, Transform, Drawing,
+  Effect, CacheMode, bases 3D) ; auto-test synthétique
+  discriminant (MauvaisPinceau signalé, BonBitmap épargné).
+  Discrimination prouvée avant correctif sur la DLL fautive.
+- Compteurs : 302 scénarios (+DEM-03), console 345/345
+  inchangée, aucun nouveau DP/événement/propriété (772 DP,
+  777 propriétés, 50 événements, 626 cartes). Rapport
+  StressTest régénéré (ATTENDUS DEM-01..03).
+
+Triage run 97c6278 (journal 2026-12-06 18:37, 3 equipes) :
+- UIA-11/15 : le catch de pre-insertion du proxy hostile ne
+  partait jamais (la base reussissait a _count == 0) ; le
+  StaticWrap interne de ResetChildrenCache hachait l'item.
+  Sonde HashHostile + pre-insertion des la creation du peer
+  (3 peers d'items), stockage reconstruit en identite,
+  GroupeItemGardeAutomationPeer substitue au peer natif
+  (GetChildrenCore natif hachait dans un stockage local).
+- UIA-12 : la marche de base promouvait le peer de pastille
+  en enfant direct (Grid/Border sans peer) malgre ses flags
+  Raw-only ; SansPastillesBadge sur tous les retours de
+  marche des peers hotes, ItemStatus reste le porteur.
+- UIA-13 : cache d'enfants du peer ComboBox non invalide
+  apres retrait (liste fermee) ; invalidation paresseuse
+  aux points de _versionCacheUIA.
+- UIA-06 : SourcePossiblementPerimee restait vrai sur
+  source non observable -> reconstruction des segments a
+  chaque pose ; borne !IsLoaded (parite Selector).
+- Warning 9 x2380 : TemplateImpliciteExiste sondait
+  interfaces + bases par TryFindResource ; le natif sonde
+  type + bases, arret avant Object, en silence. Sonde
+  alignee (ChercherSansTrace, boucle d'interfaces retiree),
+  VAL-62 bloc 16c reecrit contre temoin natif.
+- Data Error 4 : ApplyTemplate hors arbre (RecyclableWrapper)
+  evaluait le binding FindAncestor sans ancetre ; bindings
+  du style de ligne en Source = this, plus d'ApplyTemplate
+  detache, VAL-62 bloc 17.
+- VIE-01/11/13 : retenteur nomme = AddValueChanged sans
+  RemoveValueChanged dans TexteAfficheGarde (le tracker du
+  descripteur cle fort sur le composant) ; abonnements
+  descripteurs bornes Loaded/Unloaded (presentateur +
+  onglet). Le theme et l'horloge spinner etaient des
+  leurres.
+- VIE-04 : retention cadre (emplacement unique souris/
+  infobulle), librairie propre prouvee ; protocole du
+  filet aligne sur VIE-01 + temoin natif.
+- VIE-16 : SelectedIndex pose detache avale par la
+  coercition (effectif inchange, aucun callback) ; pose en
+  cours consommee par RebuildItems, derniere pose gagne
+  (parite Selector) ; RequestItem ComboBox resynchronise.
+- VIE-15 : InsertContainer dans le UpdateLayout differe
+  d'InitializeViewport apres Refresh d'ouverture ; layout
+  synchrone avant defilement, bornage d'offset, molette
+  popup consommee au bout ; compteur d'exceptions
+  Dispatcher exige a 0 dans le filet.
+- REG/DEM-03 : GetTypes rend aussi les imbriques sur
+  .NET moderne (fixtures visibles au registre reel) et le
+  throw synchrone de ScenarioTypeCasse echappait a la
+  classification ; registre = types de premier niveau,
+  CapturerTache dans le runner, REG-xx en Anomalie.
+- FUZZ-01 : Freezable inter-thread pose par SetValue
+  atteignait le rendu (RenderClose) ; coercition de
+  transfert sur les 290 DP Freezable + DP heritees dans
+  les 31 constructeurs statiques ; verificateur etape 11.
+  Comportement : relecture = copie gelee (avant : crash).
+- AK-01 : assertion du scenario fautive (AccessText.Text
+  rend la valeur brute) ; filet reecrit (AccessKey parsee,
+  activation reelle Alt+lettre) ; RecognizesAccessKey
+  ajoute aux listes de suggestions et segments.
+- CUL-01 : le parse etait juste, la coercition bornait a
+  Maximum=100 (scenario) ; normalisation v2 (separateurs
+  arabes, marques bidi, minus final, persan).
+- Compteurs : 302 scenarios, console 348/348, verificateur
+  VERT 11 etapes. Aucune API publique ajoutee.
+
+- SEC-40 (evidence terrain Samuel 2026-12-06 22:11,
+  debogueur : execution arretee apres
+  InnerBox_SelectionChanged) : mecanisme prouve par les
+  sources WPF. Ni boucle de reentrance (RefreshBarreOutils
+  coalesce au Render, handlers boutons/combos gardes par
+  _majBarre), ni cout O(n) par SelectionChanged (l'evenement
+  part O(1) fois par collage, lectures de selection sur
+  curseur replie). Le gel = formatage natif PTS du
+  paragraphe de 11M caracteres (FlowDocumentView.
+  MeasureOverride -> FormatBottomless -> PTS, ~15 us/car a
+  l'echelle MAX-04) declenche par la machinerie du curseur
+  et les passes de mise en page apres l'insertion : la
+  mesure differee, meme a priorite Normal, ne peut pas
+  preempter le formatage d'un document deja insere dans un
+  controle visible. Conclusion precedente (formatage au
+  Render paye deux fois) incomplete. Correctif racine :
+  pre-refus sur borne inferieure du texte insere
+  (PastePolicy.EstimerTexteRtfBorneInferieure /
+  EstimerTexteXamlBorneInferieure, sortie anticipee au
+  plafond) avant toute insertion, chemins natif et manuel ;
+  borne inferieure prouvee (destinations non-texte sautees,
+  \par comptes 0) donc aucun refus a tort, la mesure
+  differee reste le filet des cas borne <= plafond < reel.
+  SEC-40 reecrit : A1 pre-refus (11M 'a'), A2 desarmement
+  (RTF \par-lourd borne 9,5M reel ~10,5M), B controle
+  mesure, compteurs SelectionChanged/TextChanged bornes et
+  durees par phase journalises. Derive extraire.py reparee
+  (talon StabiliserOffsetApresChangement du simulateur
+  ComboBox, chemin layout VIE-15). Compteurs : console
+  353/353 (+5 tests estimateurs), verificateur VERT 11
+  etapes. Aucune API publique ajoutee.
+Étalonnage machine recalibré (T3, 2026-12-06 soir) : les références 900/250/350 ms étaient des estimations jamais mesurées — rapport réel 28/1500 ≈ 0,019 écrasé au plancher 0,5, tous les seuils Lent divisés par 2 (journal 221422 : 46 des 64 Lents étaient des artefacts, rejoués à 1,0 ; 18 vrais Lents subsistent, GEL VAL-08/L4B-04 inchangés). Nouvelle mesure : chaque charge répétée par unité jusqu'à ≥200 ms/run, médiane de 3 runs en ms/unité, références ancrées sur les bruts du 2026-12-06 (3/7/18 ms/unité, total 28 — machine en forme = 1,0 par construction), clamp [0,5 ; 4,0] et repli 1,0 conservés, bruts par unité journalisés pour recalibrage futur. VAL-14 tranché sans toucher la librairie : aucun O(n²) (rebuild unique, sync incrémentale), coût dominant mesuré = layout WPF des 1 000 pastilles (~4 600 ms de pompe ; construction ~170 ms) — bases recalibrées sur maxima mesurés (pose 9 000, lot 8 000, SeuilLent 22 000) et échelonnées par le facteur (les seuils internes ne l'appliquaient pas) ; anomalie du soir résorbée à 1,0, gel historique 63 106 toujours attrapé. MAX-04 : calcul vérifié (57 092@3,2 ≈ 17 841 forme < 30 000), ses 4 seuils internes restants échelonnés ; VAL-36 collage et lots V59Lot2C échelonnés de même. Filets : CAL-01 réécrit (ancrage, bornes, témoins VAL-14/MAX-04) + console TestsEtalonnage (358/358), vérificateur VERT.
+
+VAL-08 / SEC-39 / PERF-02 — pièges posés, mécanisme non nommé (équipe T1, 2026-12-06) : investigation par les sources WPF (Popup, ContextLayoutManager, UIElement, FrameworkElement, ItemsControl, Selector, ListBox, ItemContainerGenerator, ItemCollection, CollectionView/ListCollectionView, AutomationPeer) et exécution mentale de la pose 50 000 items. Réfutés avec preuve : mesure top-down liste fermée (Popup.MeasureOverride = (0,0)), mesure par file CLM (gate NeverMeasured d'InvalidateMeasure ; template/panneau seulement sur Measure), mesure explicite (gardes SyncListBoxHighlight/StabiliserOffset, aucun ScrollIntoView fermé), boucle de layout (abort CLM 153/306 ms vers Background, incompatible avec 180 s à Render), diff UIA O(n²) (HashSet O(n), InvalidatePeer en Background), posts différés du générateur/vue (aucun BeginInvoke >= Render sur le chemin). Ambiguïté conteneurs=0 tranchée : 0 aussi si panneau absent. Pièges journalisés dans VAL-08/PERF-02/SEC-39 : pompes DataBind/Render/Render bis/Background chronométrées séparément, compteurs LayoutUpdated/SizeChanged par pompe, état liste avant/après chaque pompe (template appliqué, panneau, statut générateur, conteneurs échantillonnés ContainerFromIndex, mesures valides, peer présent, auditeurs UIA), mesures directes combo/liste/panneau (250x200, 250xinfini), chrono peer.GetChildren, pose répétée ; comparateur VAL-09 (mêmes pompes sur ListBoxCustom visible). Lecture au prochain run : DataBind dominant = (c) ; Render + LayoutUpdated <= 3 + panneau présent + mesure panneau infini au prix de la pompe = (a) ; LayoutUpdated en dizaines = (b) ; Render + panneau absent + mesures rapides + auditeurs vrais = (e) ; Background dominant = (d) ; pose répétée rapide = génération unique, lente = recalcul par pose. Aucun correctif appliqué avant nomination du maillon (pas de correctif aveugle). Build 0 erreur, vérificateur VERT, console 353/353 (avant intégration T3 : 358/358).
+
+T5 anomalies (2026-12-06) : TPL-10 abonnement dès la pose (TagBox/ComboBox/Segmented/SuggestionFilter — la cause n'était pas la clé string ; famille clé string : ColorPicker sondes Contains sans trace) ; TXT-05 attente corrigée (ParagraphBreak final, parité native) ; TXT-07 pose différente = une unité Undo (remplacement de contenu en place si document interne, instance remplacée si document consommateur) ; VAL-54 focus Pagination discrimine pages/nav (rôles) ; VAL-57 matérialisation cohérente sur un Count (énumération bornée, repli indexeur SEC, partiel = échec W6) + test console famille ; VAL-60 sonde ressources avec repli parent visuel (portée native) ; VAL-64 D scénario (vue Source avant recherche) ; VAL-65 A avale faux-natif au bout (liste + page), E réalisation bornée des conteneurs + saut désactivés clavier/frappe ; AK-01 ProcessKey isAlt=true + témoin natif + item ListBox + AccessText dans le template d'item ComboBox ; VIE-16 P3 finder FindName + famille non-INCC/jamais-chargé. Filets ajoutés : FUZZ-01 DO non-Freezable inter-thread, grosses collections hors ComboBox. Vérificateur VERT, console 355/355 (arbre T5 ; intégration avec T3 : 360 attendus).
+
+SEC-40 phases A2/B (2026-12-06, équipe T4) : le gel A2 venait d'abord de la librairie — MettreAJourCarteBords insérait les bords du splice un par un (O(N²/2) déplacements ; 2 000 000 de bords pour le RTF \par-lourd de 500 000 paragraphes), avant le formatage PTS natif du curseur (~157 s à l'échelle MAX-04 sur 10,5M de caractères). Correctifs : fusion de carte linéaire (InsertRange, filet console à 2M de bords), estimateurs RTF/XAML resserrés (\par et Paragraph = 2k-2 prouvé sur la quantité mesurée TextRange.Text, \line/LineBreak = 2) avec plafond d'estimation énumérant les producteurs restants (résidus, marqueurs de liste dont terme romain quadratique, \listtext, contenu embarqué XAML), mesure du contenu dans un document détaché sans formatage quand le plafond d'estimation laisse le réel possiblement au-dessus du plafond (refus seulement si l'insertion minimale estimée dépasse : aucun refus à tort, réel attaché <= plafond+2, mesure différée et désarmement conservés en filet), nouvelle DP MaxPasteTextChars (défaut 10 000 000, coercée [0, 10M], resserrable jamais relevable — à confirmer par Samuel). Scénario SEC-40 : A1 inchangé ; A2/B redimensionnés au plafond 100 000 (4 762 paragraphes, borne = plafond, réel +2 : désarmement et Undo prouvés en secondes, étapes journalisées) ; A3 mesure détachée (\tab-lourd refusé avant insertion) ; A4 carte linéaire (33 000 paragraphes conservés). Contrat : un collage réel > plafond+2 est refusé avant insertion même avec édition intercalée immédiate (l'édition n'est jamais annulée ; désarmement prouvé dans la fenêtre ±2). Console 360/360 (arbre T4), vérificateur VERT (774 DP, 778 propriétés, 627 cartes ; README à régénérer à la livraison). MesFilms : attribut à poser au package final.
+
+T2 — Famille hostile → Dispatcher (2026-12-06, mandat maximal). Critère : aucune exception d'objet hostile consommateur ne doit atteindre le Dispatcher.
+- VAL-63 corrigé : EditBox_GotFocus n'ouvre la liste que sur clic réel (parité native ComboBox.OnGotFocus) ; fermeture sur perte de focus ajoutée (OnIsKeyboardFocusWithinChanged, garde popup/menu). Lectures d'index de la liste interne gardées et matérialisées, FirstVisibleItem par index. Signes : éditable 6, hostiles 0/1/0.
+- UIA-11 corrigé : wrapper natif ItemAutomationPeer neutralisé pour les items Equals-hostiles (peer inerte partagé, parent réel conservé) ; cores hostile d'abord par conteneur réalisé ; Realize par index ne lève plus quand le conteneur est généré ; sélection UIA par index.
+- FUZZ-03 corrigé : nouvelle garde SelectionSelectorGarde — coercitions SelectedItem/Index/Value sans Equals natif (recherches par référence + Equals gardé), contournement hostile (fenêtre Begin sans End, stockage reconstruit Clear+Add, entrées DP réécrites, index matérialisé : la référence différée ne peut plus lever au détachement), OnItemsChanged gardé + réparation, clavier/texte/souris gardés, handlers natifs de génération/devise remplacés par des répliques par index. Changements signalés : exception native hostile absorbée après réparation dans OnItemsChanged ; navigation gardée approximée (préfixe simple).
+- VAL-62 corrigé : nouveau présentateur public PresentateurContenuGarde (ApplyTemplate gardé, repli texte gardé) ; templates consommateurs et implicites enveloppés par le sélecteur gardé ; présentateurs XAML et fabrique de ligne gardés ; badge d'item sans Binding PropertyPath (résolution directe + INPC manuel gardé). Aucun nouveau DP ; [TemplatePart] des présentateurs déclarent le type gardé.
+- FUZZ-01 corrigé : bug de scénario (Dispatcher mort) — pinceau vivant pour la lecture IsFrozen, thread mort conservé pour le repli XAML ; Abort() sur timeout dans FreezableHelper.Transfere.
+- Filet harnais : compteur d'exceptions Dispatcher par scénario, 0 exigé sur 53 scénarios hostiles (Crash même si le verdict propre passe), verdict posé après nettoyage pompé.
+- Balayage de famille : aucun ContainerFromItem librairie restant ; Equals/GetHashCode/ToString consommateurs gardés ou par référence ; énumérations bornées/gardées (SertConteneursGeneres, listes INCC TagBox).
+- Vérification : build 0 erreur, vérificateur VERT 11 étapes, console 367/367. Runtime Windows à valider par le run complet (signes dans le rapport T2).
+
+Re-vérification adverse R (2026-12-07) : 12 trous prouvés et corrigés dans les correctifs T1..T5, aucun nouveau DP/type public. R-01 stockage Selector natif lu/écrit en ItemInfo (stockage vidé, SelectedIndex -1, SelectedItems désynchronisé) : déballage, reconstruction Add(item, conteneur, index), SelectedItems synchronisé, SelectedItem hostile = instance collection. R-02 détection hostile : hash sondé, Equals bidirectionnel, candidat réalisé sondé, UsesItemHashCodes éteint si hash-hostile stocké. R-03 AdjustNewContainers natif remplacé par refresh par index, DataContext=null avant Clear (recyclage). R-04 class handlers Selected/Unselected gardés (IsSelected par style). R-05 ListeSuggestions gardée (interne). R-06 poses ComboBox null-d'abord, défilement par index. R-07 repli PresentateurContenuGarde par contenu. R-08 garde e.Handled OnKeyDown (Entrée rouvrait). R-09 SelectAll au focus restauré. R-10 borne SEC-40 arbitrée par la mesure détachée. R-11 verdict IsEnabled sur le conteneur de la vue filtrée. R-12 drapeaux d'abonnement remis à zéro au changement de source après remove hostile (4 contrôles). Filets : FUZZ-03 phase R, VAL-62 bloc 18, VAL-63, UIA-11, SEC-40 phase D, TXT-07, VAL-65 R-11, VIE-16 R-12, VAL-08. Build 0 erreur, vérificateur VERT, console 367/367.
+FUZZ-01 inter-thread fermé en profondeur (2026-12-07, boucle CI) : les deux crashs des runs CI 2 et local 06:35 avaient des maillons distincts. (A) Freezable de thread mort : l'ancien repli XamlWriter.Save levait VerifyAccess (GetValue) et l'original étranger atteignait le rendu (EnsureConsistentDispatchers au callback MediaContext). (B) Style étranger : valeur effective commise avant le callback qui lève, contrôle empoisonné, crash au retrait (DoStyleInvalidations). Correctif : toute garde vit dans la coercition (pré-commit, couvre SetValue/Binding/Setter/DynamicResource/animation). Freezables : marshal propriétaire borné 250 ms (GetAsFrozen), sinon instantané reconstruit sans GetValue (valeurs locales, types du cadre, mémo + cache inter-poses), sinon refus UnsetValue — l'original ne passe jamais. DO non-Freezable : Style/ControlTemplate/DataTemplate/ItemsPanelTemplate transférés par XAML sérialisé sur le thread propriétaire (borné 250 ms / 1 Mo) sinon refus ; sélecteurs étrangers refusés ; contenus étrangers refusés (Freezable transféré) ; DataContext et FocusVisualStyle gardés ; CacheMode/LayoutTransform ajoutés ; 8 DP Media.ImageSource sans coercion réparées (298/298) ; items visuels étrangers jamais leur propre conteneur (ListBox/TabControl/ListeSuggestions) et affichés en texte gardé ; SegmentedControl images transférées ; ThemeManager Clone via transfert ; RichTextBox Document étranger transféré par XamlPackage propriétaire (20 Mo) sinon document courant conservé. Filets FUZZ-01 : dégradé thread mort, Style STA vivant transféré (FontWeight.Bold), sélecteur/FocusVisualStyle/DataContext/ControlTemplate/items visuels/Icon/LayoutTransform/Document/Host/Binding/Setter/DynamicResource inter-thread. Vérificateur étape 11 étendue (regex Media., gardes DO, auto-test discriminant). Build 0 erreur, vérificateur VERT 11 étapes, console inchangée. Aucune API publique ajoutée ; déviations documentées : DataContext/contenu DO étranger refusé (valeur précédente conservée), Style/Template à EventSetter ou BasedOn par ressource refusé, BitmapSource en flux refusé.
+Re-vérification adverse FUZZ-01 (2026-12-07) : 18 trous fermés — DP natives oubliées (TextBoxBase SelectionBrush/SelectionTextBrush/CaretBrush, Slider.Ticks, InputScope, BindingGroup/ItemBindingGroup, ItemsSource DO, attachées TextElement.Background/TextEffects, Validation.ErrorTemplate/ValidationAdornerSite, ToolTipService/ContextMenuService PlacementTarget), retours de sélecteurs assainis par wrappers délégants (templates/styles, GroupStyleSelector + collection GroupStyle assainie), Style à BasedOn/ressource étrangère refusé (balayage profond borné), valeurs de fabrique de template étrangères refusées, ItemContainerStyle validé contre le conteneur, duplication de PropertyChangedCallback par Merge corrigée (callback null), instantanés partiels StreamGeometry/BitmapImage refusés, Document borné pendant le Save et décompressé avant Load, profondeur XAML bornée avant Parse. Déviations signalées : identité des sélecteurs consommateurs wrappés, GroupStyle assaini en place.
+Harnais — sortie dure après arrêt >5 exceptions (2026-12-07, boucle CI, push A) : le run CI 3 a pendu 60 min après l'arrêt propre de 12:14:00 jusqu'à l'annulation manuelle. Mécanisme prouvé : Application.Shutdown(1) arrête le Dispatcher UI (la tâche du scénario reste suspendue sur sa pompe, le nettoyage du filet FUZZ-01 — arreterHostile — n'est jamais atteint), mais le thread STA vivant du scénario (PinceauHostile.CreerVivant : Dispatcher.Run, foreground par défaut) retient le processus indéfiniment — le runtime ne sort que lorsque tous les threads foreground sont terminés. Pas de boucle de layout après l'arrêt : aucune ligne de répétition journalisée après 12:14:00 (le coalesceur écrit par paquets de 50), processus vivant mais inerte. Correctif harnais seul : en mode auto, flush explicite du journal (JournalService.Flush, AutoFlush déjà actif) puis Environment.Exit(2) — code 2 = arrêt forcé >5 exceptions, distinct du 1 des constats ordinaires ; aucun repassage par Shutdown/layout/rendu, aucun thread foreground ne peut retenir le processus. Signe attendu au run CI suivant : arrêt >5 exceptions à FUZZ-01 (non encore corrigé), processus sorti en secondes, journal commité sans annulation manuelle. Build 0 erreur, vérificateur VERT, console inchangée. Aucun changement librairie dans ce push (règle Samuel 2026-12-07 : un push = un correctif fini).
+FUZZ-01 itération 2 — porte de cohérence (2026-12-07, boucle CI, push B) : le run CI 3 (et le run 4 sur le push A) crashait encore à FUZZ-01, étape pinceau inter-thread CardCustom — EnsureConsistentDispatchers au RenderClose (MediaContext) : un Freezable accepté sans contrôle de ses enfants pouvait atteindre le rendu avec un enfant DO d'un autre thread (copie partielle d'instantané, enfant étranger sous parent local). Correctif : Coherent() récursive bornée (profondeur 8, mémo par référence, valeurs locales + items de collections + valeurs locales des collections) exigée avant toute acceptation — pose du thread courant incohérente transférée en profondeur (instantané, jamais de marshal sur notre propre Dispatcher), copie de marshal acceptée seulement cohérente, copie d'instantané incohérente refusée et le cache inter-poses ne la ressert pas comme un succès, transfert accepté seulement gelé ou cohérent de bout en bout. Un Freezable gelé est cohérent par invariant du cadre ; une lecture impossible rend faux (le transfert prend le relais) ; les Expression internes restent tolérées (refus synchrone du moteur de binding, parité native — filet dédié). Filets : diagnostics par pose (type, gel, thread propriétaire vs courant, identité, stops gelés) avec pompe de rendu isolée après la première pose, dégradé STA vivant (marshal, stops gelés exigés), DrawingBrush et TransformGroup de thread mort, mutation post-pose (stop étranger : refus synchrone du cadre exigé), binding interne étranger (Drawing refusé par le moteur de binding). FUZZ-03 préparé en parallèle retiré de ce push (réserve locale, boucle 1/1) : push B = FUZZ-01 seul. Déviation signalée : sous-arbre Freezable local de profondeur > 8 refusé (borne de la marche et de l'instantané).
+FUZZ-01 itération 3 — refus à valeur sûre (2026-12-07, boucle CI, push B itération 3) : le run CI 5 a nommé le maillon par les diagnostics — HeaderBackground transférée et gelée (marshal), Background héritée = original étranger comme valeur effective (illisible, original=True), crash EnsureConsistentDispatchers au RenderClose sur la pompe suivante ; dégradé mort pareil (original=True). Le refus par UnsetValue ne retenait donc pas la valeur précédente sur ce chemin, et l'instantané thread mort n'a pas produit la copie. Correctif : aucun refus ne rend plus UnsetValue — fabriques CoercerPour/CoercerContenuPour/CoercerTemplatePour/CoercerStylePour/CoercerSelecteurPour par DP (320 sites d'enregistrement convertis, champ vérifié par script) convertissent tout refus en valeur sûre explicite (ancienne effective si sûre, sinon défaut des métadonnées sûr, sinon null) ; coercitions héritées composées pareil. Override hérité durci : métadonnées lues sur le type de base (jamais GetMetadata(type) avant OverrideMetadata) et présence de la coercition vérifiée après override. Instantané durci : énumérateur de valeurs locales vide = repli réflexion (pas de copie vide), réflexion robuste (index global par propriété ou champ, champs d'entrée par balayage). Filets discriminants : Background vivant (marshal via coercition héritée), HeaderBackground mort Lime (instantané via DP librairie, couleur au diag distingue transfert et refus sûr), couleur ajoutée au diag. Aucune API publique ajoutée (fabriques internes).
+FUZZ-01 itération 3, face DependencySource (2026-12-07, journal local Samuel 08:49 sur e3c4a79) : le crash local ajoutait ArgumentException « Création obligatoire de DependencySource sur le même Thread que le DependencyObject » (FILET 19 exceptions Dispatcher, première = parent Freezable cross-thread). WPF crée la DependencySource d'un enfant DO sur le thread du DO : la porte de cohérence exige donc que tout enfant DO du sous-arbre accepté soit du thread courant ou gelé (copie gelée par marshal ou reconstruite en profondeur sur le thread courant) — aucun DO étranger ne peut forcer une DependencySource inter-thread. Filet dédié : dégradé mort produit par binding (la coercition transfère avant la création de DependencySource au rendu). Push A confirmé chez Samuel (arrêt propre 08:50:08, bilan 08:50:09, processus sorti seul — double preuve bouclée). FUZZ-03 local noté pour le push C (Equals hostile au layout ComboBox pas 29..119, R-01 retrait hostile index/compte, R-04 IsSelected conteneur hostile, FILET 29) — non touché dans ce push (boucle 1/1).
+FUZZ-01 itération 4 — coercition héritée par AddOwner (2026-12-07, boucle CI, run CI 6) : le diag a discriminé — Background vivant (marshal STA) gardait l'original étranger alors que HeaderBackground (DP librairie, même marshal) transférait : la coercition héritée installée par OverrideMetadata restait sans effet sur Control.BackgroundProperty. Installation par AddOwner (type propriétaire avec métadonnées composées), repli OverrideMetadata si AddOwner refuse ; sonde journalisée (présence de la coercition dans les métadonnées Background de CardCustom). Instantané : réflexion vide = échec propre (le run CI 6 montrait une copie par défaut silencieuse, couleur perdue #00FFFFFF au lieu de Lime) — le refus sûr conserve la valeur précédente gelée. Aucune API publique ajoutée.
+FUZZ-01 itération 4, discriminants et fermetures (2026-12-07, analyse run CI 6) : (1) sonde métadonnées journalisée (CoerceValueCallback Background CardCustom par nom, balayage 31 contrôles × DP Freezable héritées, GetValueSource après pose, témoin ButtonCustom) pour nommer le maillon de la coercition héritée sans effet ; installation par AddOwner (repli OverrideMetadata). UnsetValue ne laisse jamais passer l'original (ProcessCoerceValue : coercedValue = oldValue) — RefusSur reste comme défense explicite, pas comme correctif du maillon. (2) Instantané : index d'entrée accepté en short/int/long (EffectiveValueEntry._propertyIndex est un short — la recherche int-only perdait la couleur Lime) ; réflexion vide = échec propre ; scénario asserte Lime. (3) DependencySource : throw synchrone au SetBinding avant la DP cible (parité native, aucune coercition ne peut l'intercepter) — filet gardé (ArgumentException attrapée, ClearBinding, Background sûr, rendu pompé), commentaire du scénario corrigé.
+
+FUZZ-01 itération 5 (run CI 7, push B5) : le run 7 relit le CoerceValueCallback des métadonnées Background de CardCustom null avant création et à la pose (GetValueSource Coerced=False, original étranger effectif, crash RenderClose), alors que le balayage famille relit 0 coercition absente sur 31 contrôles — l'installation AddOwner de l'itération 4 ne suffit pas à rendre la coercition effective à la pose. Fermeture indépendante du maillon métadonnées : PropertyChangedCallback composé ajouté aux métadonnées héritées (CoercerHeriteeAvec et CoercerHeriteeAttachee) — il re-pose en synchrone pendant SetValue, avant layout et rendu, la valeur transférée ou refusée sûre (SetCurrentValue, bindings préservés) ; Merge combine le PC de base avec le composé (Delegate.Combine), le composé ne rappelle pas la base ; terminaison par référence égale sur valeur gelée/cohérente/sûre. La coercition composée reste en place (si elle transfère, le PC voit la copie et ne fait rien). Sondes trois points dans FUZZ-01 (callback relu avant création, après création, après pose) pour nommer le maillon métadonnées au prochain journal. Instantané index short/int (couleur Lime) et filet DependencySource gardé de l'itération 4 inchangés, en attente de preuve au run 8 (le run 7 a crashé avant ces étapes).
+
+FUZZ-01 itération 6 (run CI 8, push B6) : le run 8 relit le CoerceValueCallback Background null avant création, après création et après pose (Coerced=False), le PropertyChangedCallback composé de l'itération 5 n'a pas intercepté la pose SetValue du scénario (FuzzAide.Poser → SetValue local), et le balayage famille compte toujours 0 coercition absente — ni la coercition ni le PC des métadonnées héritées ne voient la pose. Fermeture indépendante des métadonnées : filet par instance BrancherTransfertHerite branché dans le constructeur des 31 contrôles — handler statique DependencyPropertyDescriptor.AddValueChanged sur chaque DP héritée sensible (même liste que AppliquerCoercitionHeritees, coercion appropriée par DP), re-pose synchrone de la valeur transférée ou refusée sûre avant layout et rendu, terminaison par référence égale. Discriminant même API des deux côtés : le balayage journalise explicitement CardCustom.Background (callback + identité d'objet métadonnées) et les sondes relisent l'identité et le PC après création/pose pour nommer si diag et balayage lisent le même objet métadonnées. Instantané Lime et filet DependencySource toujours en attente de preuve (run 8 crashé avant).
+
+FUZZ-01 itération 7a (Phase 1 complétion, runs CI 8/9/10/11) : retrait du filet PropertyChangedCallback composé de l'itération 5. A/B propre : run 7 sans filet PC = 0 GEL, runs 8/9/10/11 avec = GELs UIA-07/08/09/13/15/18/19 + DSG-01 + FUZZ-02/05 par famine de la pompe Background (re-pose synchrone dans le layout), et posé par le même canal métadonnées que la coercition absente il n'interceptait rien (run 8 : callback null trois fois, Coerced=False). Le transfert hérité reste porté par le filet par instance de l'itération 6 (7b le remplacera par OnPropertyChanged pour fermer la fuite VIE-01). Phase 1 P1/P2 harnais : pompes bornées/sensibles à l'annulation, zombies étiquetés, fin de l'arrêt global >5 en mode auto, bilan garanti, sortie dure après bilan — run 11 : 139 verdicts, FUZZ-01 atteint et dépassé, PERF-02 OK, annulé pendant HORM-11 en progression.
+
+FUZZ-01 itération 7b (Phase 2, run CI 12 bilan atteint : 303 scénarios, OK 243, Crash 10, Gel 4, Lent 11, Anomalie 35 — Phase 1 complétion prouvée) : le filet par instance AddValueChanged de l'itération 6 est remplacé par la surcharge OnPropertyChanged dans les 31 contrôles (TransfertHeriteSurChangement) — aucun abonnement, aucune rétention (fuite VIE-01 plateau 1650/1650 du run 9 fermée à la source), dispatch virtuel garanti à chaque changement de DP (le filet AddValueChanged n'interceptait pas la pose Background : runs 10/11/12 original=True). Borne d'oscillation : 3 re-poses de la même référence étrangère (réévaluation DataBind) puis SetValue de la valeur transférée (binding rompu, déviation documentée). Garde DependencySource du scénario étendue à l'activation (run 11 : SetBinding rend la main, l'ArgumentException lève à la pompe/layout — parité native, refus documenté). Signes attendus : FUZZ-01 ✓ filet Dispatcher 0, Background vivant gelé original=False, HeaderBackground mort Lime, VIE-01 sans plateau, bilan 303 atteint.
+
+Sharding CI + HORM-11 mis de côté (décision Samuel 2026-12-07 13:08, harnais seul) : le StressTest roule en 4 shards parallèles (--scenarios-fichier, gardes ID inconnu/doublon/vide, fusion vérifiant l'union des verdicts — aucun scénario ne disparaît en silence) ; HORM-11 est mis de côté par fichier d'exclusions explicite (--exclusions-fichier, ligne « MIS DE CÔTÉ » à chaque bilan, exécutés 302/303 nommés, fusion traitant l'exclusion comme verdict attendu). HORM-11 reste au registre ; réintégration avant la porte finale avec correctif de son GEL (timeout échelonné 929 s vs 1 047 s au run 12 : étalonnage sur coût mesuré + segments sans progression). Porte finale inchangée : run complet non shardé avec HORM-11 + Ctrl+F5 Samuel. Run 13 (7b) : bilan 303, OK 253, Crash 10, Gel 4, Lent 8, Anomalie 28 ; FUZZ-01 filet prouvé (Background vivant gelé original=False, Coerced=True, VIE-01 OK fuite fermée), crash résiduel = garde scénario binding interne (SetBinding DrawingBrush étranger, parité native, itération 8). Run 14 = équivalence shardée contre run 13 sur les 302 communs.
+
+Run CI 16 shardé (premier run shardé, équivalence vs run 13) : 4 shards en 9-11 min, run total ~11,5 min (contre 40-45) — gain réel. Bilan fusionné 302 : OK 246, Crash 9, Gel 14, Lent 6, Anomalie 27 (run 13 sur 302 communs : OK 253, Crash 10, Gel 3, Lent 8, Anomalie 28). Deux défauts de tuyauterie fermés dans ce push (harnais/workflow seuls) : (1) la fusion attendait 303 verdicts (l'appel workflow ne passait pas --exclusions à fusionner-bilans.py, et le harnais shardé ne recevait pas --exclusions-fichier : la ligne MIS DE CÔTÉ de HORM-11 n'était imprimée nulle part) — les deux appels passent maintenant les exclusions, attendus = registre − exclusions ; (2) le push du journal fusionné a été rejeté « fetch first » (la branche avait avancé pendant le run : 33d7820 sur f719c6a) — le commit du journal rebase sur la branche à jour et réessaie (3 tentatives), le journal-verdict ne se perd plus sur une course de branche. GELs shardés : 12 GELs nouveaux/aggravés vs run 13 à code librairie identique (UIA-07/08/09/13/15/18/19, DSG-01, FUZZ-02/05, SEC-05/37), tous en famine pompe Background (sondes Render/Normal terminées, Background en attente >45 s) — mécanisme à discriminer avant tout correctif librairie : PomperAsync journalise maintenant, par fenêtre de 5 s de famine, les sondes DataBind/Input et les compteurs LayoutUpdated (fenêtre + zone) et Rendering, qui distinguent un cycle layout/rendu (compteurs élevés, Input en attente) d'une chaîne d'opérations à priorité Input/DataBind (compteurs bas). Aucun seuil affaibli, aucun scénario touché.
+
+Package run 16 complété (décision Samuel 2026-12-07 14:48, harnais seul) : fusion autonome — fusionner-bilans.py lit StressTest/exclusions.txt par défaut (à côté du dossier des shards) quand --exclusions n'est pas passé, et le harnais en mode shardé lit la même exclusions.txt par défaut quand --exclusions-fichier n'est pas passé (ligne MIS DE CÔTÉ imprimée à chaque bilan de shard) ; le mode complet (porte finale, sans fichier de shard) ne lit aucun défaut et roule les 303. Le workflow en place (sans les arguments) produit donc une fusion complète : prouvé localement sur les journaux du run 16 (302 verdicts + HORM-11 mis de côté nommé = registre 303, exit 0). Le rebase+retry du commit journal reste dans le fichier workflow corrigé (collage Samuel, PAT sans scope workflow) — en attendant, aucun push pendant un run pour éviter la course de branche. Discriminant famine complété : chaque ligne de famine journalise aussi l'instantané FocusedElement/Mouse.Captured (le run 16 montrait Mouse.Captured=ComboBoxCustom à la famine UIA-07) en plus des sondes DataBind/Input et des compteurs LayoutUpdated/Rendering. Le run 17 (en file sans job démarré depuis 29 min) est annulé par ce push sans perte ; le nouveau run est le run d'équivalence shardée avec discriminant complet.
+
+Run CI 18 (équivalence shardée, package 237fdd2) : fusion autonome prouvée en CI (fusion + commit journal verts, bilan fusionné commité), HORM-11 MIS DE CÔTÉ imprimé à chaque bilan de shard et au bilan fusionné (302/303). Bilan 302 : OK 248, Crash 9, Gel 11, Lent 5, Anomalie 29. Discriminant famine lu : cycle layout/rendu PROUVÉ dans toutes les famines shardées (LayoutUpdated +4 000 à +105 000 par fenêtre de 5 s, Rendering environ la moitié, sondes Render/Normal/DataBind/Input toutes terminées, Background affamée) — pas une chaîne d'opérations, pas un artefact d'étalonnage (facteurs shard 0,86–1,01 vs 0,80 au run 13), pas une famine héritée (pré-pompes et nettoyages bornés tous terminés : le cycle démarre pendant le scénario). HORM-08 fait exception (LayoutUpdated +0, Input en attente : attente réelle de calcul, pas un cycle). Discriminant v2 dans ce push : compteurs LayoutUpdated par élément sur tout l'arbre visuel (popups inclus), top 5 journalisé par fenêtre de famine avec tailles — l'élément qui invalide en cycle sera nommé au prochain journal. Aucun seuil affaibli, aucun scénario touché.
+
+Run CI 19 (discriminant v2, 31c5f7b) : bilan 302 — OK 251, Crash 9, Gel 8, Lent 5, Anomalie 29. Les compteurs par élément ne discriminent pas : tous les éléments comptent chaque passe de layout (les ancêtres participent toujours, top 5 à égalité MainWindow/Border/AdornerDecorator/AdornerLayer/ContentPresenter, tailles fenêtre et zone stables). Le cycle est donc une invalidation de layout à chaque frame sans oscillation de taille de fenêtre. Discriminant v3 dans ce push : compteurs d'oscillation par élément (changements de DesiredSize observés à LayoutUpdated + événements SizeChanged) et échantillon des éléments measure/arrange-invalides à l'instant de la famine — l'élément qui invalide en cycle doit dominer l'un des deux. GELs run 19 : UIA-07, UIA-13, FUZZ-02, SEC-05, SEC-37, UIA-15, UIA-18, VAL-12 (DSG-01, UIA-08/09/19, FUZZ-05 repassés : cycle intermittent selon l'état de layout à la pompe). Aucun seuil affaibli.
+
+Run CI 20 (discriminant v3, 17389f0) : bilan 302 — OK 248, Crash 9, Gel 13, Lent 4, Anomalie 28. Aucune oscillation DesiredSize/SizeChanged au-delà du +1 par fenêtre des pièces de scrollbar du journal (le journal grandit) ; l'échantillon d'invalides instantané est dominé par les éléments Collapsed (BadgeBorder/BadgeTextBlock masqués, 211 à 326 invalides selon la taille du journal). Le cycle produit donc des passes de layout sans changement de taille ni de DesiredSize. Discriminant v4 dans ce push : échantillon des éléments visibles measure/arrange-invalides en fin de passe (LayoutUpdated fenêtre, 1 passe sur 25) — un élément invalidé pendant la passe ou par un handler LayoutUpdated y reste invalide, un élément invalidé entre les passes (horloge d'animation, minuteur, binding) y est valide : l'échantillon discrimine les deux familles et nomme la cible. Aucun seuil affaibli.
+
+Run CI 21 (discriminant v4, 99e2911) : bilan 302 — OK 248, Crash 9, Gel 11, Lent 5, Anomalie 29. Échantillon fin-de-passe : zéro élément visible invalide en fin de passe dans toutes les famines (0/348 à 0/4472 passes échantillonnées) — l'invalidation du cycle arrive donc ENTRE les passes (horloge d'animation, minuteur, binding ou traitement d'entrée), pas pendant la passe ni par un handler LayoutUpdated. Prochain discriminant (après le filet FUZZ-01 ci-dessous) : bissection par sous-arbre pendant la famine (journal, registre, enfants de zone repliés tour à tour, passes comptées) pour nommer le sous-arbre qui entretient le cycle. Aucun seuil affaibli.
+
+FUZZ-01 itération 8 — filet DependencySource du scénario (2026-12-07, boucle CI, run CI 13) : le filet 7b est prouvé (Background vivant gelé original=False, Coerced=True, témoin ButtonCustom gelé, dégradé vivant gelé stops gelés, HeaderBackground mort Lime, VIE-01 0/1650 fuite B6 fermée), mais FUZZ-01 crashait encore à 57 ms : ArgumentException DependencySource au SetBinding du binding interne (DrawingBrush.DrawingProperty lié à un Drawing de thread mort, Fuzz.cs:915) — le moteur de binding lève dans ChangeWorkerSources à l'activation, avant toute DP librairie (parité native : la cible est un Freezable natif consommateur, aucune coercition ne peut intercepter). Le scénario attrape maintenant ce refus synchrone documenté, discriminé par signature (ChangeWorkerSources/DependencySource dans la pile) : garde sur le binding interne DrawingBrush (SetBinding + pose + pompe + UpdateLayout direct + DesiredSize fini ; Drawing installé = faute, autre throw = faute) et garde équivalente sur le Style via Binding (balayage de famille). Aucune faute retirée : le refus natif est le comportement attendu et journalisé comme tel, le filet Dispatcher reste exigé à 0. Signe attendu : FUZZ-01 ✓ filet Dispatcher 0.
+
+FUZZ-01 itération 9 — création STA des éléments étrangers (run CI 22) : le filet DependencySource de l'itération 8 est prouvé (diag binding interne refus=True, Drawing installé=False, filet inter-thread exercé, toutes les poses pinceau original=False), mais le scénario crashait ensuite à l'étape DO non-Freezable : InvalidOperationException « The calling thread must be STA » à la création d'un TextBlock via Task.Run (thread MTA du pool, Fuzz.cs:1099) — un FrameworkElement ne peut pas naître en MTA (constructeur → InputManager, parité native), la création elle-même levait avant la pose testée. Correctif scénario : fabrique CreerElementMort (thread STA dédié qui meurt aussitôt, même patron que CreerImageMorte/CreerDocumentMort) pour les 5 créations FrameworkElement inter-thread (TextBlock ×3, ListBoxItem, Grid) — la pose étrangère testée et toutes les assertions restent identiques (refus propre attendu, stocké tel quel = faute). Signe attendu : FUZZ-01 ✓ filet Dispatcher 0, étapes DO non-Freezable et portes restantes roulées.
+
+FUZZ-01 itération 10 — transfert des valeurs de setters de Style (run CI 23) : l'étape DO non-Freezable passe (créations STA prouvées), crash suivant aux portes restantes : Style.Seal natif lève VerifyAccess en gelant un pinceau étranger porté par un Setter d'un Style local (SealIfSealable, Fuzz.cs:1278 pose Style). Maillon nommé : CoercerStyle balayait BasedOn et ressources (StyleProfondSur) mais pas les valeurs des setters/triggers — le Style local passait la coercition puis le Seal natif touchait le Freezable étranger. Correctif librairie (Common.cs) : reconstruction locale du Style avec transfert des valeurs Freezable étrangères/incohérentes (setters, triggers Trigger/Multi/Data/MultiData/Event, Storyboards d'actions, ressources, chaîne BasedOn ; BasedOn étranger par transfert XAML existant), identité préservée si rien à transférer, refus propre si un maillon ne se transfère pas ; même reconstruction pour ItemContainerStyle (CoercerStyleConteneur, même trou). Signe attendu : FUZZ-01 ✓ filet Dispatcher 0, Background via Setter = copie gelée, étapes restantes roulées.
+
+FUZZ-01 itération 11 — face DynamicResource (run CI 24) : la face setters de Style est fermée (itération 10 prouvée, pose Style franchie), crash suivant à SetResourceReference (Fuzz.cs:1288) : l'évaluation native de ResourceReferenceExpression lève VerifyAccess dans ListenForFreezableChanges sur le pinceau étranger non gelé AVANT toute coercition librairie — parité native (aucun cadre librairie dans la pile, SetResourceReference non virtuel, dictionnaire Resources sans crochet d'interception). Correctif : filet scénario discriminé par signature de pile ListenForFreezableChanges (refus documenté accepté seulement si l'original étranger n'est pas installé, valeur précédente conservée ; faute inchangée sinon), et garde librairie symétrique dans la reconstruction de Style (un Setter DynamicResource résolvant un Freezable étranger/incohérent fait refuser le Style plutôt que lever à l'application). Signe attendu : FUZZ-01 ✓ filet Dispatcher 0, diag DynamicResource refus=True, trous adverses et poses génériques roulés.
+
+FUZZ-01 itération 12a (harnais seul) — mesure du balayage famille + forme CRLF (run CI 25) : FUZZ-01 franchit toutes les étapes (DynamicResource refus=True, trous adverses, 5966 poses) et tombe en Anomalie sur 2 fautes. Faute 1 (mesure) : le balayage comptait 48 coercitions héritées « absentes » en lisant GetMetadata(type) avant initialisation des types, alors que la pose prouve la coercition active (Coerced=True, original=False) ; mesure corrigée sans affaiblir l'exigence — initialisation du type (RunClassConstructor) puis lecture des métadonnées effectives via l'instance, même chemin que la pose ; diags CardCustom relus via l'instance. Forme : Fuzz.cs restauré en CRLF (le push cca7a5e l'avait basculé en LF). Faute 2 (librairie, push suivant séparé) : FilePickerCustom.ButtonContent hostile ToString throw au layout. Signe attendu : balayage 0 absente, FUZZ-01 ne garde que la faute ButtonContent.
+
+FUZZ-01 itération 12b (librairie seule) — contenu hostile ToString (runs CI 25/26) : dernière faute FUZZ-01, FilePickerCustom.ButtonContent pose #56 : un objet plain dont ToString lève atteint la mesure (ContentPresenter convertit le contenu en texte) et lève au layout. Correctif (Common.cs, CoercerContenu) : sonde ToString gardée à la coercition pour les contenus plain (non-DO, non-string) — ToString qui lève = refus propre, contenu précédent conservé, jamais un throw en Measure ; couvre toute la famille des DP contenu gardées par CoercerContenu (Content, Header, ToolTip, ContextMenu, DataContext, ButtonContent…). Signe attendu : FUZZ-01 ✓ OK, filet Dispatcher 0, 0 faute.
+
+FUZZ-01 FERMÉ (run CI 27, 238eb5c) : FUZZ-01 ✓ OK (7354 ms), 5966 poses, 117 refus documentés, 0 faute, filet Dispatcher 0, bilan 302/302 atteint, aucune régression (OK 248 -> 251). Faces fermées en 12 itérations : pinceaux inter-thread (transfert gelé), DependencySource (filet discriminé, parité native), créations STA, valeurs de setters de Style (reconstruction avant Seal), DynamicResource (filet ListenForFreezableChanges), mesure du balayage famille (métadonnées effectives après init), contenu hostile ToString (sonde CoercerContenu). Test local Samuel : pull HEAD, Rebuild Release, FUZZ-01 individuel, signe ✓ OK, étapes pinceau inter-thread et DO non-Freezable sans crash, filet Dispatcher à 0, diagnostics copie/refus, aucun original=True cross-thread au rendu.
+
+FUZZ-03 itération 1 (librairie seule) — Equals hostile au layout/ContainerFromItem : la vue native appelle Contains/IndexOf/EqualsEx sur la source consommateur pendant Measure et ContainerFromItem (IsHostForItemContainer, DoLinearSearch) ; un Equals hostile lève vers le layout et le Dispatcher (FILET 8, pas 29-119). Correctif : ListeSure (IList à égalité gardée — référence d'abord, Equals gardé throw=false) enveloppe la source via la coercition ItemsSource (SourceSure synchronisée, déviation documentée : valeur effective = ListeSure notifiante), caches internes ComboBox/AutoComplete/SearchBox en ListeSure ; neutralisation des peers d'items dès la naissance (mécanisme UIA-15, même pile GetWrapperPeer -> ContainerFromItem). R-01/R-04 (stockage sélection après retrait hostile) à relire au journal. Signe attendu : FUZZ-03 ✓, FILET hostile 0, pas 29-119 sans throw layout.
+
+FUZZ-03 itération 2 (librairie seule) — invariant de sélection R-01/R-04 (run CI 28) : le chemin Measure est fermé (9 throws layout disparus, filet 0, Crash -> Anomalie, fautes 11 -> 2). Restent R-01 (après retrait de l'item hostile sélectionné, le natif laisse un ItemInfo orphelin : sélection transférée par index à l'item suivant, index 1/compte 1 au lieu de -1/0) et R-04 (IsSelected posé sur le conteneur hostile non enregistré : index -1 au lieu de 0). Correctif (Securite.cs) : VerifierSelection — invariant vérifié après chaque changement de collection (ListBox/TabControl OnItemsChanged) et chaque geste IsSelected conteneur : tout item stocké doit être présent par référence, tout conteneur réalisé IsSelected doit être stocké, SelectedIndex matérialise le premier stocké ; violation = ré-application gardée par référence, sans Equals consommateur. Signe attendu : FUZZ-03 ✓ OK, fautes 2 -> 0, filet 0.
+FUZZ-03 piège instrumenté R-01/R-04 (2026-12-07, après journal 29 refusé) : le journal 29 (09b31de) laisse R-01 et R-04 identiques au journal 28 ; l'exécution mentale prouve R-01 (la réplique devise SurDeviseChangee sélectionne l'item suivant après retrait de l'hostile sélectionné, là où la décision 5 exige l'effacement) mais R-04 résiste à la trace (toutes les voies lues aboutissent à l'index 0, le journal lit -1). Piège harnais seul : journalisation DIAG-R de l'état de sélection à chaque micro-pas R-01/R-04 (index, SelectedItems, devise, conteneurs IsSelected) + extension du filet R aux chemins adjacents (R-07 ComboBox retrait hostile, R-08 retrait dropdown ouvert, R-09 doublons hostiles, R-10 Segmented retrait, R-11 remplacement de source), assertions décision 5. Aucune assertion existante modifiée. Le lot FUZZ-03 (décision Samuel 19:13, 1..n bugs pour 1 push) partira après le journal du piège, mécanisme nommé.
+
+FUZZ-03 lot (mode 1..n bugs / 1 push, décision Samuel 19:13 ; journal 30 piège 80f7722) : le piège ré-attribue les mécanismes. (1) Retraits R-01/R-07/R-08/R-09/R-10 jamais exercés : Remove(valeur) sur la collection consommateur plain lève dans son IndexOf (Equals hostile, aucun maillon librairie — ListeSure.IndexOf est gardée référence d'abord) avant tout CollectionChanged ; gestes du scénario passés en RemoveAt(index de référence), assertions décision 5 inchangées. (2) R-04 : throw à la pose ItemsSource [hostileR, b] (aucun DIAG du geste, stockage « C » orphelin) et R-09 : SelectedIndex=1 sur [h1, h2, x] lève — le OnItemsChanged natif Selector (LocateSelectedItems/SetSelectedToCurrent/End) et le stockage ItemInfo natif (Dictionary _set : GetHashCode/EqualsEx) exécutent le code consommateur hostile. Correctifs librairie : comparateur ItemInfo sûr émis (Equals gardé référence d'abord, GetHashCode gardé repli identité) installé sur les stockages natifs (principal + fenêtre SelectionChange, ComboBox liste interne incluse) ; changement de collection impliquant un hostile traité par réconciliation gardée par référence sans le OnItemsChanged natif Selector (hostile absent = effacé, décision 5 ; contrat TabControl par index conservé) ; pose SelectedValue sans SelectItemWithValue natif (drapeau SelectedValueDrivesSelection pendant nos poses, FindItemIndexByValue comparait les doublons hostiles) ; réplique devise : hostile sélectionné retiré = effacer, jamais transférer à l'item suivant ; autorité conteneur de VerifierSelection par DataContext réel (conteneur recyclé au IsSelected périmé ne transfère plus). (3) FUZZ-01 rouvert au run 30 : même refus natif DynamicResource arrivé dans GetRawValue sans cadre ListenForFreezableChanges — filet scénario discriminé élargi à la signature GetRawValue/SetResourceReference, garde inchangée (original étranger installé = faute). Signe attendu : FUZZ-03 ✓ OK 0 faute, FUZZ-01 ✓ OK, filet Dispatcher 0, aucune régression.
+
+FUZZ-03 lot itération 2 (run CI 31, eb905c1 refusé partiellement) : retraits réels prouvés (R-01/R-07/R-08/R-10 fermés, fautes 5 -> 2), filet FUZZ-01 GetRawValue prouvé (Crash -> refus documenté ; FUZZ-01 tombe Gel famine Background à l'étape trous adverses, attribution ouverte). R-04/R-09 sans effet : mécanisme nommé des sources WPF — après une coercition, le notify synchrone de SetValue ré-entre dans OnSelectedIndex/ItemChanged hors de notre fenêtre Begin -> SelectJustThisItem -> End -> UpdateSelectedItems crée une table transitoire au comparateur natif (UsesItemHashCodes hérité du stockage principal) -> GetHashCode/EqualsEx hostile lève (R-09 SelectedIndex=1 sur doublons ; R-04 même famille à la pose source). Correctifs : fenêtre SelectionChange différée après chaque application par coercition (active le temps du notify synchrone, consommée par la pose suivante ou nettoyée au tour Dispatcher suivant) ; handler SelectedItems natif remplacé (chemin bénin = handler natif invoqué tel quel, chemin hostile = réconciliation gardée par référence sans End natif) ; bit SelectedValueDrivesSelection posé via _cacheValid (BitVector32 0x10, le champ bool cherché à l'itération 1 n'existait pas) ; scan hostile de collection restreint aux sélections existantes avec verdict par type (coût O(n²) retiré des chargements). Pièges embarqués : piles R-04/R-09/R-11 journalisées (DIAG-R pile) et premier invalideur famine (sources d'invalidation les plus profondes par passe échantillonnée) pour nommer le moteur si FUZZ-01 regèle à la même étape. Signe attendu : FUZZ-03 ✓ OK 0 faute, FUZZ-01 ✓ OK, filet Dispatcher 0, aucune régression.
+
+FUZZ-03 lot itération 3 (run CI 32, 9ec1e4b) : piles DIAG-R nomment le site exact R-04/R-09/R-11 — ListCollectionView.RefreshOverride -> InternalIndexOf -> List.IndexOf -> ObjectEqualityComparer -> Equals hostile, pendant ItemCollection.SetCollectionView (ItemsControl.OnItemsSourceChanged), avant tout OnItemsChanged : la devise de la vue neuve (premier item hostile) est recherchée par Equals sur la liste interne plain de la vue, la pose ItemsSource lève et le stockage reste périmé. Correctif : OnItemsSourceChanged gardé (ListBox/TabControl/ListeSuggestions) — base tentée, sur throw réparation : devise ramenée avant-premier (MoveCurrentToPosition(-1), aucun IndexOf), Refresh rejoué (oldCurrentItem null, aucun InternalIndexOf hostile ; le Reset passe par la réconciliation gardée), invariant vérifié. FUZZ-01 regèle à la même étape trous adverses (607 s, famine Background) : premier invalideur v5 (échantillon à chaque passe + au rendu, sources les plus profondes) embarqué pour nommer le moteur au prochain journal. Signe attendu : FUZZ-03 ✓ OK 0 faute, FUZZ-01 ✓ OK ou moteur de gel nommé, filet Dispatcher 0, aucune régression.

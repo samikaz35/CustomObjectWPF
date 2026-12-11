@@ -90,8 +90,8 @@ public static class TestsListBoxBadge
             "indexeur qui lève refusé sans crash");
         Cadre.Verifier(!ListBoxBadgeExtrait.EssayerResoudreValeurBadge(c, "Membres[", out _),
             "crochet non fermé refusé");
-        Cadre.Verifier(ListBoxBadgeExtrait.EssayerResoudreValeurBadge(c, "Nom..Length", out _),
-            "double point toléré comme un seul (segment vide ignoré)");
+        Cadre.Verifier(!ListBoxBadgeExtrait.EssayerResoudreValeurBadge(c, "Nom..Length", out _),
+            "double point refusé (parité Binding WPF : la résolution directe ne réussit pas là où le Binding échoue)");
     }
 
     public static void Test_ListBoxBadge_ConversionTexte()
@@ -186,11 +186,13 @@ public static class TestsTagBoxV58
         var t = new TagBoxSim();
         int ajoutes = t.AddTagsFromText(string.Join(",", Enumerable.Range(0, 200).Select(i => "tag" + i)));
         Cadre.VerifierEgal(200, ajoutes, "200 tags d'un collage");
-        Cadre.VerifierEgal(1, t.NombreRebuilds,
-            "un seul rebuild pour 200 tags (avant v58 : un rebuild complet par tag, O(n²))");
+        Cadre.VerifierEgal(1, t.NombreSyncsIncrementales,
+            "une seule sync incrémentale pour 200 tags (SEC-18 : ajouts en fin, pastilles insérées sans rebuild)");
+        Cadre.VerifierEgal(0, t.NombreRebuilds,
+            "aucun rebuild complet pour un lot d'ajouts en fin (avant SEC-18 : un rebuild par lot ; avant v58 : un par tag, O(n²))");
         t.AddTagsFromText("solo1, solo2");
-        Cadre.VerifierEgal(2, t.NombreRebuilds,
-            "deuxième lot : un rebuild de plus (un par lot, pas un par tag)");
+        Cadre.VerifierEgal(2, t.NombreSyncsIncrementales,
+            "deuxième lot : une sync incrémentale de plus (une par lot, pas une par tag)");
     }
 
     public static void Test_TagBox_EspacementAssaini()
@@ -200,6 +202,8 @@ public static class TestsTagBoxV58
         Cadre.VerifierPresque(0, TagBoxSim.AssainirEspacement(double.PositiveInfinity), 0, "+infini -> 0");
         Cadre.VerifierPresque(0, TagBoxSim.AssainirEspacement(double.NegativeInfinity), 0, "-infini -> 0");
         Cadre.VerifierPresque(0, TagBoxSim.AssainirEspacement(-3), 0, "négatif -> 0");
+        Cadre.VerifierPresque(10000, TagBoxSim.AssainirEspacement(1e9), 0, "1e9 -> plafond 10000 (audit v59)");
+        Cadre.VerifierPresque(1000, TagBoxSim.AssainirEspacement(1000), 0, "1000 (pilule) -> 1000 inchangé");
         foreach (double v in Cadre.FuzzDoubles(59, 1000))
         {
             double r = TagBoxSim.AssainirEspacement(v);

@@ -1,7 +1,6 @@
 <Window x:Class="MesFilms.MainWindow"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
         xmlns:pages="clr-namespace:MesFilms.Pages"
         Title="{DynamicResource app_titre}" Width="1100" Height="720"
         WindowStartupLocation="CenterScreen"
@@ -21,7 +20,7 @@
                 <StackPanel DockPanel.Dock="Top">
                     <TextBlock Text="{DynamicResource app_titre}" FontSize="20" FontWeight="Bold"
                                Foreground="{DynamicResource ThemeForeground}" Margin="0,0,0,14" />
-                    <custom:SearchBoxCustom x:Name="rechercheGlobale" Height="36" Margin="0,0,0,14"
+                    <SearchBoxCustom x:Name="rechercheGlobale" Height="36" Margin="0,0,0,14"
                                             Watermark="{DynamicResource nav_recherche}"
                                             Foreground="{DynamicResource ThemeForeground}"
                                             Background="{DynamicResource ThemeBackground}"
@@ -31,10 +30,10 @@
                 </StackPanel>
 
                 <StackPanel DockPanel.Dock="Bottom">
-                    <custom:DividerCustom Margin="0,10,0,10" />
+                    <DividerCustom Margin="0,10,0,10" />
                     <TextBlock x:Name="txtUtilisateur" Margin="0,0,0,10"
                                Foreground="{DynamicResource ThemeForegroundSecondary}" />
-                    <custom:ButtonCustom Content="{DynamicResource nav_deconnexion}" Height="36"
+                    <ButtonCustom Content="{DynamicResource nav_deconnexion}" Height="36"
                                          Background="{DynamicResource ThemeAccent}"
                                          Foreground="{DynamicResource ThemeAccentForeground}"
                                          Click="Deconnexion_Click" />
@@ -47,7 +46,7 @@
                      ItemHoverBackground (v58) : le survol des lignes
                      prend la couleur de fond du thème (avant : un
                      bleu clair codé en dur dans la librairie). -->
-                <custom:ListBoxCustom x:Name="nav" BorderThickness="0"
+                <ListBoxCustom x:Name="nav" BorderThickness="0"
                                       Background="{DynamicResource ThemeSurface}"
                                       Foreground="{DynamicResource ThemeForeground}"
                                       ItemHoverBackground="{DynamicResource ThemeBackground}"
@@ -55,30 +54,30 @@
                                       BadgeBackground="{DynamicResource ThemeAccent}"
                                       BadgeForeground="{DynamicResource ThemeAccentForeground}"
                                       SelectionChanged="Nav_SelectionChangee">
-                    <ListBoxItem x:Name="itemFilms" custom:DataHelper.Data="page=films">
+                    <ListBoxItem x:Name="itemFilms" DataHelper.Data="page=films">
                         <TextBlock Text="{DynamicResource nav_films}" FontSize="14"
                                    Foreground="{DynamicResource ThemeForeground}" />
                     </ListBoxItem>
-                    <ListBoxItem x:Name="itemVus" custom:DataHelper.Data="page=vus">
+                    <ListBoxItem x:Name="itemVus" DataHelper.Data="page=vus">
                         <TextBlock Text="{DynamicResource nav_vus}" FontSize="14"
                                    Foreground="{DynamicResource ThemeForeground}" />
                     </ListBoxItem>
-                    <ListBoxItem x:Name="itemStatistiques" custom:DataHelper.Data="page=statistiques">
+                    <ListBoxItem x:Name="itemStatistiques" DataHelper.Data="page=statistiques">
                         <TextBlock Text="{DynamicResource nav_statistiques}" FontSize="14"
                                    Foreground="{DynamicResource ThemeForeground}" />
                     </ListBoxItem>
-                    <ListBoxItem x:Name="itemParametres" custom:DataHelper.Data="page=parametres">
+                    <ListBoxItem x:Name="itemParametres" DataHelper.Data="page=parametres">
                         <TextBlock Text="{DynamicResource nav_parametres}" FontSize="14"
                                    Foreground="{DynamicResource ThemeForeground}" />
                     </ListBoxItem>
-                </custom:ListBoxCustom>
+                </ListBoxCustom>
             </DockPanel>
         </Border>
 
         <!-- Contenu : une page visible à la fois. CornerRadius
              (v58) : le contenu est détouré aux coins arrondis en
              défilant ; bordure fine du thème. -->
-        <custom:ScrollViewerCustom Grid.Column="1" VerticalScrollBarVisibility="Auto"
+        <ScrollViewerCustom Grid.Column="1" VerticalScrollBarVisibility="Auto"
                                    CornerRadius="12" BorderThickness="1"
                                    BorderBrush="{DynamicResource ThemeBorder}">
             <Grid Margin="18">
@@ -87,7 +86,7 @@
                 <pages:PageStatistiques x:Name="pageStatistiques" Visibility="Collapsed" />
                 <pages:PageParametres x:Name="pageParametres" Visibility="Collapsed" />
             </Grid>
-        </custom:ScrollViewerCustom>
+        </ScrollViewerCustom>
 
     </Grid>
 </Window>

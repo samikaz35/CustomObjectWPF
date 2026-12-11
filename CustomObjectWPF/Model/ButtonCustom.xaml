@@ -1,0 +1,244 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- ButtonCustom — template par défaut.
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure, mêmes liaisons,
+         mêmes triggers DANS LE MÊME ORDRE (l'ordre est la priorité :
+         Survol < Sélectionné < Sélectionné+Survol < Pressé
+         < Pressé tenu < Sélectionné+Pressé(+tenu) < Désactivé —
+         dans un template WPF, le dernier trigger actif qui pose
+         une propriété gagne).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans ButtonCustom.cs) :
+           PART_RootGrid         : Grid racine (badge ajouté en code)
+           PART_GlowBorder       : Border fond/bordure (porte le Néon)
+           PART_ContentPanel     : Grid icône + texte, 2 colonnes
+                                   (Auto icône, * présentateur ;
+                                   marges et colonnes pilotées en
+                                   code, RefreshIconPosition — B6 :
+                                   le présentateur reçoit une
+                                   mesure finie et les alignements
+                                   de contenu sont honorés)
+           PART_IconImage        : Image de l'icône (Source teintée
+                                   en code, RefreshIconColor)
+           PART_ContentPresenter : texte du bouton
+           PART_LoadingSpinner   : Ellipse de chargement (rotation
+                                   créée en code par RefreshLoading —
+                                   un RotateTransform déclaré ici
+                                   serait gelé à la scellage du
+                                   template et lèverait à l'animation)
+
+         Les fonds d'état passent par FirstNonNullBrushConverter
+         (premier pinceau non nul) : survol/pressé retombent sur
+         Background, la sélection sur le cyan RA5.7 #FF00D1FF. -->
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <SolidColorBrush x:Key="SelectedDefaultBackground" Color="#FF00D1FF"/>
+
+    <Style TargetType="{x:Type local:ButtonCustom}" BasedOn="{StaticResource {x:Type Button}}">
+        <!-- Pas de MinWidth/MinHeight de style : ils
+             écrasaient un Width/Height explicite du consommateur
+             (ListBox Height=80 rendu 100). La taille au dépôt vient
+             des initializers design-time (Width/Height explicites). -->
+        <!-- B10 : plus de Setter Content
+             ici — le designer pose déjà « Button » au dépôt
+             (CustomObjectInitializer, assemblage Design) et
+             le Setter du style imposait un contenu à tout
+             bouton créé en code sans contenu. -->
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:ButtonCustom}">
+                    <!-- B1 : l'échelle du clic (0.97) est posée
+                         en code sur cette grille, origine au
+                         centre — le RenderTransform du
+                         contrôle reste au consommateur. -->
+                    <!-- Fond Transparent sur la grille racine (correctif famine
+                             2026-12-08, journal 46) : la surface de hit-test ne doit
+                             jamais dépendre du Background de PART_GlowBorder. Le
+                             trigger IsMouseOver repose ce Background par MultiBinding
+                             (remplace le TemplateBinding, valeur transitoirement
+                             nulle pendant le transfert) : fond nul = trou de
+                             hit-test = IsMouseOver tombe = trigger se retire =
+                             fond restauré = oscillation hit-test à chaque passe
+                             (famine Background, gels VAL-12/FUZZ-01/UIA). Le fond
+                             Transparent garde le hit-test stable pendant le
+                             transfert ; le rendu ne change pas (Transparent). -->
+                    <Grid x:Name="PART_RootGrid" Background="Transparent" RenderTransformOrigin="0.5,0.5">
+                        <Border x:Name="PART_GlowBorder"
+                                Background="{TemplateBinding Background}"
+                                CornerRadius="{TemplateBinding CornerRadius}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"/>
+                        <Grid x:Name="PART_ContentPanel">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+                            <Image x:Name="PART_IconImage" Grid.Column="0"
+                                   Width="{TemplateBinding IconWidth}" Height="{TemplateBinding IconWidth}"
+                                   Stretch="Uniform" VerticalAlignment="Center"/>
+                            <!-- B5 : RecognizesAccessKey — les
+                                 mnémoniques (Alt+lettre) du
+                                 contenu fonctionnent comme sur
+                                 un Button de base. B6 :
+                                 alignements de contenu honorés. -->
+                            <local:PresentateurContenuGarde x:Name="PART_ContentPresenter" Grid.Column="1"
+                                              RecognizesAccessKey="True"
+                                              HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                        </Grid>
+                        <Ellipse x:Name="PART_LoadingSpinner" Width="16" Height="16"
+                                 HorizontalAlignment="Center" VerticalAlignment="Center"
+                                 Visibility="Collapsed" StrokeThickness="2" StrokeDashArray="12,38"
+                                 RenderTransformOrigin="0.5,0.5">
+                            <Ellipse.Stroke>
+                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                    <Binding Path="LoadingColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                </MultiBinding>
+                            </Ellipse.Stroke>
+                        </Ellipse>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Pas d'icône : on cache l'image. -->
+                        <Trigger Property="Icon" Value="{x:Null}">
+                            <Setter TargetName="PART_IconImage" Property="Visibility" Value="Collapsed"/>
+                        </Trigger>
+                        <!-- Survol : HoverBackground, ou Background. -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Sélectionné (chip actif) : gagne sur le survol. -->
+                        <Trigger Property="IsSelected" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="SelectedBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{StaticResource SelectedDefaultBackground}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                            <!-- B2 : le setter
+                                 cible le présentateur, pas le
+                                 contrôle — le Foreground local
+                                 du contrôle (valeur locale,
+                                 rang 3) battait le setter de
+                                 trigger (rang 5/6) et le texte
+                                 restait noir sur fond sombre.
+                                 Le présentateur n'a pas de
+                                 Foreground local : le trigger
+                                 gagne. TextElement.Foreground
+                                 est la propriété héritable que
+                                 le texte du contenu lit. -->
+                            <Setter TargetName="PART_ContentPresenter" Property="TextElement.Foreground">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="SelectedForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{x:Static Brushes.Black}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="SelectedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Sélectionné + survolé : le survol reste visible si HoverBackground est posé. -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsSelected" Value="True"/>
+                                <Condition Property="IsMouseOver" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="SelectedBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{StaticResource SelectedDefaultBackground}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </MultiTrigger>
+                        <!-- Clic : PressedBackground, ou HoverBackground, sinon Background. -->
+                        <Trigger Property="IsPressed" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="PressedBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Clic tenu hors du bouton : même fond pressé. -->
+                        <Trigger Property="IsPressedHeld" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="PressedBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Sélectionné + pressé : retombée sur le fond sélectionné. -->
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsSelected" Value="True"/>
+                                <Condition Property="IsPressed" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="PressedBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="SelectedBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{StaticResource SelectedDefaultBackground}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </MultiTrigger>
+                        <MultiTrigger>
+                            <MultiTrigger.Conditions>
+                                <Condition Property="IsSelected" Value="True"/>
+                                <Condition Property="IsPressedHeld" Value="True"/>
+                            </MultiTrigger.Conditions>
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="PressedBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="SelectedBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{StaticResource SelectedDefaultBackground}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </MultiTrigger>
+                        <!-- Désactivé : estompé, prioritaire sur tout. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_RootGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

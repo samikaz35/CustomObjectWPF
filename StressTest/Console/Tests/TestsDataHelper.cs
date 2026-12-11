@@ -3,9 +3,10 @@ using StressConsole.Extractions;
 namespace StressConsole.Tests;
 
 /// <summary>
-/// DataHelper : format "nom=valeur;nom=valeur" (ParseData /
-/// SerializeData / Get / Set / Remove). Clés insensibles à la casse,
-/// coupe sur le premier « = », espaces rognés à la lecture.
+/// DataHelper : lecture double format (ancien "nom=valeur;nom=valeur"
+/// toujours lu, écriture JSON v59 — voir TestsDataHelperJson pour
+/// les preuves JSON). Clés insensibles à la casse, coupe sur le
+/// premier « = » en ancien format, espaces rognés à la lecture.
 /// </summary>
 public static class TestsDataHelper
 {
@@ -54,7 +55,7 @@ public static class TestsDataHelper
         string? relu = DataHelperExtrait.GetDataValue(data, "k");
         Cadre.VerifierEgal("a;b", relu,
             $"Aller-retour Set->Get valeur \"a;b\" : data sérialisée=[{data}], " +
-            $"clé parasite \"b\" présente={DataHelperExtrait.HasDataValue(data, "b")} (aucun échappement dans le format)");
+            $"clé parasite \"b\" présente={DataHelperExtrait.HasDataValue(data, "b")} (JSON v59 : le ; est dans une chaîne JSON)");
     }
 
     public static void Test_Data_CleEgalCorrompue()
@@ -97,16 +98,22 @@ public static class TestsDataHelper
         string? injection = DataHelperExtrait.SetDataValue(null, "k", "x;admin=oui");
         Cadre.VerifierEgal(null, DataHelperExtrait.GetDataValue(injection, "admin"),
             $"Valeur « x;admin=oui » : aucune clé admin injectée (data=[{injection}])");
-        // La forme sérialisée porte les échappements attendus.
+        // La forme sérialisée est du JSON v59 (adaptation Lot 4A :
+        // avant, on vérifiait les échappements \\; \\= \\s de
+        // l'ancien écrivain ; l'écriture est maintenant JSON, les
+        // aller-retours ci-dessus restent la preuve fonctionnelle).
         string? ser = DataHelperExtrait.SetDataValue(null, "k", "a;b=c");
-        Cadre.Verifier(ser != null && ser.Contains("\\;") && ser.Contains("\\="),
-            $"Sérialisation de « a;b=c » : échappements \\; et \\= attendus, obtenu [{ser}]");
+        Cadre.VerifierEgal(
+            "{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"k\":\"a;b=c\"}}", ser,
+            "Sérialisation de « a;b=c » : JSON v59 exact attendu");
         string? serEspaces = DataHelperExtrait.SetDataValue(null, "k", " v ");
-        Cadre.Verifier(serEspaces != null && serEspaces.Contains("\\s"),
-            $"Sérialisation de «  v  » : espaces de bord en \\s attendus, obtenu [{serEspaces}]");
-        // Espaces internes : littéraux, pas d'échappement inutile.
-        Cadre.VerifierEgal("k=a b", DataHelperExtrait.SetDataValue(null, "k", "a b"),
-            "Espace interne : sérialisé littéral « k=a b »");
+        Cadre.Verifier(serEspaces != null && serEspaces.Contains("\" v \""),
+            $"Sérialisation de «  v  » : espaces de bord littéraux dans la chaîne JSON, obtenu [{serEspaces}]");
+        // Espace interne : littéral dans la chaîne JSON.
+        Cadre.VerifierEgal(
+            "{\"format\":\"CustomObjectWPF.Data;v1\",\"data\":{\"k\":\"a b\"}}",
+            DataHelperExtrait.SetDataValue(null, "k", "a b"),
+            "Espace interne : JSON littéral « a b »");
     }
 
     public static void Test_Data_Retrocompatibilite()
@@ -125,8 +132,9 @@ public static class TestsDataHelper
             "« k = v » : espaces de mise en forme rognés à la lecture");
         Cadre.VerifierEgal("a b", DataHelperExtrait.ParseData("k=a b")["k"], "Espace interne ancien : gardé");
         // Une séquence reconnue dans une ancienne chaîne se décode :
-        // c'est le prix documenté de l'échappement (les données
-        // écrites par SetDataValue sont toujours échappées).
+        // c'est le prix documenté de l'échappement v57 (les données
+        // écrites par SetDataValue sont maintenant du JSON, relu
+        // par le lecteur JSON — voir TestsDataHelperJson).
         Cadre.VerifierEgal("a\nb", DataHelperExtrait.ParseData("k=a\\nb")["k"],
             "« k=a\\nb » : \\n reconnu -> vrai retour de ligne (documenté)");
         Cadre.VerifierEgal("é", DataHelperExtrait.ParseData("k=\\u00E9")["k"],
@@ -199,12 +207,27 @@ public static class TestsDataHelper
 
     public static void Test_Data_GeantPerf()
     {
-        string geant = string.Join(";", Enumerable.Range(0, 100000).Select(i => $"cle{i}=val{i}"));
+        // Adaptation Lot 4A : la borne de lecture v59 (1 000 000
+        // caractères) rejette l'ancien géant de 100 000 paires
+        // (~1,5 M caractères). Perf mesurée SOUS la borne (30 000
+        // paires : ancien format ~450 k, JSON relu ~700 k), rejet
+        // rapide AU-DESSUS de la borne.
+        string geant = string.Join(";", Enumerable.Range(0, 30000).Select(i => $"cle{i}=val{i}"));
+        Cadre.Verifier(geant.Length < DataHelperExtrait.LongueurMaxData,
+            $"Géant sous la borne : {geant.Length} caractères");
         var (dico, dureeParse) = Cadre.Chronometrer(() => DataHelperExtrait.ParseData(geant));
-        Cadre.VerifierEgal(100000, dico.Count, "Parse de 100000 paires");
-        Cadre.Verifier(dureeParse < 2000, $"ParseData 100000 paires : attendu < 2000 ms, obtenu {dureeParse} ms");
+        Cadre.VerifierEgal(30000, dico.Count, "Parse de 30000 paires (ancien format)");
+        Cadre.Verifier(dureeParse < 2000, $"ParseData 30000 paires : attendu < 2000 ms, obtenu {dureeParse} ms");
         var (apres, dureeSet) = Cadre.Chronometrer(() => DataHelperExtrait.SetDataValue(geant, "nouvelle", "x"));
-        Cadre.VerifierEgal("x", DataHelperExtrait.GetDataValue(apres, "nouvelle"), "Set sur 100000 paires");
-        Cadre.Verifier(dureeSet < 2000, $"SetDataValue sur 100000 paires : attendu < 2000 ms, obtenu {dureeSet} ms");
+        Cadre.Verifier(apres != null && apres.Length < DataHelperExtrait.LongueurMaxData,
+            $"JSON relu sous la borne : {apres?.Length} caractères");
+        Cadre.VerifierEgal("x", DataHelperExtrait.GetDataValue(apres, "nouvelle"), "Set sur 30000 paires (réécriture JSON)");
+        Cadre.VerifierEgal("val29999", DataHelperExtrait.GetDataValue(apres, "cle29999"), "Réécriture JSON : les anciennes paires survivent");
+        Cadre.Verifier(dureeSet < 2000, $"SetDataValue sur 30000 paires : attendu < 2000 ms, obtenu {dureeSet} ms");
+        // Au-dessus de la borne : rejet rapide, dictionnaire vide.
+        string tropGrand = "k=" + new string('a', DataHelperExtrait.LongueurMaxData);
+        var (rejete, dureeRejet) = Cadre.Chronometrer(() => DataHelperExtrait.ParseData(tropGrand));
+        Cadre.VerifierEgal(0, rejete.Count, "Ancien format > 1 000 000 caractères : vide (borne v59)");
+        Cadre.Verifier(dureeRejet < 2000, $"Rejet > borne : attendu < 2000 ms, obtenu {dureeRejet} ms");
     }
 }

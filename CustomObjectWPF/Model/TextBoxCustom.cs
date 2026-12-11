@@ -6,6 +6,9 @@ using System.ComponentModel;
 using System.Globalization;
 using System.Text.RegularExpressions;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -25,14 +28,43 @@ namespace CustomObjectWPF.Model;
 /// qui change au focus (FocusedBorderBrush).
 /// Tout le reste est hérité de TextBox : Text, MaxLength, sélection,
 /// clavier, copier/coller, etc.
-/// Validation (nouveau v37) : InputMask (regex) + IsValid / ErrorMessage.
+/// Validation : InputMask (regex) + IsValid / ErrorMessage.
 /// Quand le texte ne matche pas le masque, la bordure devient rouge
 /// (ErrorBorderBrush, sinon rouge) et un message s'affiche sous le champ
 /// (sauf si ShowErrorMessage est faux). La saisie n'est jamais bloquée :
 /// on valide, on n'empêche pas de taper.
+/// Template en XAML (Model/TextBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
+/// le contrat du template (voir [TemplatePart] ci-dessous) ;
+/// PART_ContentHost est la partie obligatoire de TextBoxBase.
 /// </summary>
+[TemplatePart(Name = "PART_FieldGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Watermark", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_ContentHost", Type = typeof(ScrollViewer))]
+[TemplatePart(Name = "PART_ClearButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_ClearImage", Type = typeof(Image))]
+[TemplatePart(Name = "PART_ErrorText", Type = typeof(TextBlock))]
 public class TextBoxCustom : Controls.TextBox
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new TextBoxCustomAutomationPeer(this);
+    // Le template vit en XAML (Model/TextBoxCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur TextBoxCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static TextBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(TextBoxCustom),
+            new FrameworkPropertyMetadata(typeof(TextBoxCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(TextBoxCustom));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -43,7 +75,63 @@ public class TextBoxCustom : Controls.TextBox
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(TextBoxCustom),
-            new PropertyMetadata(new CornerRadius(10)));
+            new PropertyMetadata(new CornerRadius(10), OnCornerRadiusChanged, CoerceCornerRadius));
+
+    // Le rond de survol du X suit les coins du champ : sans
+    // callback, un CornerRadius changé après l'application du
+    // template (binding, thème) laissait le survol du X sur
+    // l'ancien rayon — la Border du champ suivait par
+    // TemplateBinding, pas le bouton.
+    private static void OnCornerRadiusChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is TextBoxCustom control) control.RefreshClearButtonCornerRadius();
+    }
+
+    // Garde géométrique des rayons (audit v59, équipe A —
+    // même garde que ScrollViewerCustom.CoerceCornerRadius,
+    // RA5.8) : chaque coin non fini ou négatif devient 0.
+    // Sans elle, un CornerRadius NaN/négatif venu d'un
+    // binding traversait le TemplateBinding (rejeté en
+    // silence par la validation de Border.CornerRadius) puis
+    // levait ArgumentException dans
+    // RefreshClearButtonCornerRadius, qui pose le rayon en
+    // code sur la bordure du bouton (survol, changement de
+    // propriété).
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+        => double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+
+    // Garde géométrique des épaisseurs de bordure : chaque côté
+    // non fini ou négatif devient 0. Border.BorderThickness
+    // refuse ces valeurs (validation WPF) : sans coercition, un
+    // BadgeBorderThickness NaN levait ArgumentException dans
+    // BadgeHelper.UpdateBadge (Math.Max(0, NaN) vaut NaN) au
+    // callback du DP, et un ErrorBorderThickness invalide
+    // échouait en silence dans le binding du trigger (bordure
+    // d'erreur figée sur l'ancien rendu).
+    private static object CoerceEpaisseurBordure(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not Thickness e) return baseValue;
+        return new Thickness(
+            CoteSur(e.Left), CoteSur(e.Top), CoteSur(e.Right), CoteSur(e.Bottom));
+    }
+
+    private static object CoerceEpaisseurBordureNullable(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not Thickness e) return baseValue;
+        return new Thickness(
+            CoteSur(e.Left), CoteSur(e.Top), CoteSur(e.Right), CoteSur(e.Bottom));
+    }
+
+    private static double CoteSur(double cote)
+        => double.IsFinite(cote) ? Math.Clamp(cote, 0.0, 10000.0) : 0.0;
 
     /// <summary>
     /// Couleur de la bordure quand le champ a le focus (clavier).
@@ -54,10 +142,10 @@ public class TextBoxCustom : Controls.TextBox
             nameof(FocusedBorderBrush),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => FocusedBorderBrushProperty)));
 
     /// <summary>
-    /// Texte d'aide affiché quand le champ est vide (ex. "Mot de passe").
+    /// Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »). "Mot de passe").
     /// Vide (défaut) = pas de texte d'aide.
     /// </summary>
     public static readonly DependencyProperty WatermarkProperty =
@@ -65,7 +153,17 @@ public class TextBoxCustom : Controls.TextBox
             nameof(Watermark),
             typeof(string),
             typeof(TextBoxCustom),
-            new PropertyMetadata(""));
+            new PropertyMetadata("", null, CoerceWatermark));
+    // Coercition Watermark (fuzz équipe 4, 2026-12-06) :
+    // harmonisée avec PasswordBox/FilePicker/TagBox — un
+    // watermark géant (1M de caractères) partait en mesure de
+    // TextBlock à chaque layout. Troncature à 256 sans couper
+    // une paire de surrogates ; null préservé.
+    private static object CoerceWatermark(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not string texte || texte.Length <= 256) return baseValue;
+        return texte.Substring(0, char.IsHighSurrogate(texte[255]) ? 255 : 256);
+    }
 
     /// <summary>
     /// Couleur du texte d'aide. Défaut : gris #FF808080.
@@ -78,7 +176,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(Brush),
             typeof(TextBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF808080"))));
+                (Color)ColorConverter.ConvertFromString("#FF808080")), null, FreezableHelper.CoercerPour(() => WatermarkColorProperty)));
     /// <summary>
     /// Affiche le bouton X (effacer) à droite du champ. Faux par défaut
     /// (il faut l'activer explicitement, comme le Néon). Quand il est
@@ -91,6 +189,9 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(false, OnShowClearButtonChanged));
 
+    /// <summary>Affiche le bouton X (effacer) à droite du champ.</summary>
+    [Category("Comportement")]
+    [Description("Affiche le bouton X (effacer) à droite du champ.")]
     public bool ShowClearButton
     {
         get => (bool)GetValue(ShowClearButtonProperty);
@@ -112,8 +213,11 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIcon),
             typeof(Media.ImageSource),
             typeof(TextBoxCustom),
-            new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged));
+            new PropertyMetadata(EmbeddedClearIcon(ClearIconBase64), OnClearIconChanged, FreezableHelper.CoercerPour(() => ClearIconProperty)));
 
+    /// <summary>Image du X (effacer).</summary>
+    [Category("Comportement")]
+    [Description("Image du X (effacer).")]
     public Media.ImageSource? ClearIcon
     {
         get => (Media.ImageSource?)GetValue(ClearIconProperty);
@@ -122,7 +226,13 @@ public class TextBoxCustom : Controls.TextBox
 
     private static void OnClearIconChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is TextBoxCustom control) control.RefreshClearIcon();
+        if (d is TextBoxCustom control)
+        {
+            control.RefreshClearIcon();
+            // ClearIcon null ↔ image : la visibilité du bouton entier
+            // suit.
+            control.RefreshClearButton();
+        }
     }
 
     /// <summary>
@@ -133,8 +243,11 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIconColor),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnClearIconColorChanged));
+            new PropertyMetadata(null, OnClearIconColorChanged, FreezableHelper.CoercerPour(() => ClearIconColorProperty)));
 
+    /// <summary>Couleur du X (teinte).</summary>
+    [Category("Apparence")]
+    [Description("Couleur du X (teinte).")]
     public Brush? ClearIconColor
     {
         get => (Brush?)GetValue(ClearIconColorProperty);
@@ -155,8 +268,11 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIconHoverColor),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnClearIconHoverColorChanged));
+            new PropertyMetadata(null, OnClearIconHoverColorChanged, FreezableHelper.CoercerPour(() => ClearIconHoverColorProperty)));
 
+    /// <summary>Couleur du X quand la souris est dessus.</summary>
+    [Category("Apparence")]
+    [Description("Couleur du X quand la souris est dessus.")]
     public Brush? ClearIconHoverColor
     {
         get => (Brush?)GetValue(ClearIconHoverColorProperty);
@@ -177,8 +293,11 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ClearIconHoverBackground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnClearIconHoverBackgroundChanged));
+            new PropertyMetadata(null, OnClearIconHoverBackgroundChanged, FreezableHelper.CoercerPour(() => ClearIconHoverBackgroundProperty)));
 
+    /// <summary>Fond du cercle derrière le X quand la souris est dessus.</summary>
+    [Category("Apparence")]
+    [Description("Fond du cercle derrière le X quand la souris est dessus.")]
     public Brush? ClearIconHoverBackground
     {
         get => (Brush?)GetValue(ClearIconHoverBackgroundProperty);
@@ -197,7 +316,13 @@ public class TextBoxCustom : Controls.TextBox
     /// code postal canadien : @"[A-Za-z]\d[A-Za-z] \d[A-Za-z]\d".
     /// null ou vide (défaut) = pas de masque, le champ accepte tout et
     /// IsValid reste vrai. Un champ vide est toujours valide (pas d'erreur
-    /// avant d'avoir tapé). La saisie n'est jamais bloquée.
+    /// avant d'avoir tapé) : IsValid signifie « format correct ou
+    /// champ vide », pas « champ requis rempli » — une app qui exige
+    /// une valeur doit vérifier la présence séparément. La saisie
+    /// n'est jamais bloquée. Plafonds de sécurité :
+    /// un pattern de plus de 4096 caractères est traité comme un
+    /// masque invalide (jamais compilé) et un texte de plus de
+    /// 100 000 caractères est invalide sans lancer le regex.
     /// </summary>
     public static readonly DependencyProperty InputMaskProperty =
         DependencyProperty.Register(
@@ -218,7 +343,9 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Vrai quand le texte matche le masque (ou quand il n'y a pas de
     /// masque). Lecture seule : calculé à chaque changement de texte,
-    /// au chargement et quand InputMask / ErrorMessage change.
+    /// au chargement et quand InputMask / ErrorMessage change. Un
+    /// champ vide est toujours valide : IsValid signifie « format
+    /// correct ou vide », pas « champ requis rempli ».
     /// </summary>
     private static readonly DependencyPropertyKey IsValidPropertyKey =
         DependencyProperty.RegisterReadOnly(
@@ -227,6 +354,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(true));
 
+    /// <summary>Identifie la propriété de dépendance IsValid.</summary>
     public static readonly DependencyProperty IsValidProperty =
         IsValidPropertyKey.DependencyProperty;
 
@@ -257,7 +385,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ErrorBorderBrush),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ErrorBorderBrushProperty)));
 
     /// <summary>
     /// Épaisseur de la bordure quand le texte est invalide (nouveau
@@ -273,7 +401,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ErrorBorderThickness),
             typeof(Thickness?),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, CoerceEpaisseurBordureNullable));
 
     /// <summary>
     /// Couleur du message d'erreur sous le champ.
@@ -284,7 +412,7 @@ public class TextBoxCustom : Controls.TextBox
             nameof(ErrorForeground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ErrorForegroundProperty)));
 
     /// <summary>
     /// Affiche ou non le message d'erreur sous le champ. Vrai par défaut.
@@ -299,6 +427,7 @@ public class TextBoxCustom : Controls.TextBox
             new PropertyMetadata(true));
 
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -306,6 +435,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -313,6 +443,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -322,6 +453,7 @@ public class TextBoxCustom : Controls.TextBox
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -329,6 +461,7 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -336,68 +469,88 @@ public class TextBoxCustom : Controls.TextBox
             typeof(TextBoxCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(TextBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(TextBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceEpaisseurBordure));
 
     #endregion
 
     #region Propriétés
 
+    /// <summary>Coins arrondis du champ.</summary>
+    [Category("Apparence")]
+    [Description("Coins arrondis du champ.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le champ a le focus (clavier).</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le champ a le focus (clavier).")]
     public Brush FocusedBorderBrush
     {
         get => (Brush)GetValue(FocusedBorderBrushProperty);
         set => SetValue(FocusedBorderBrushProperty, value);
     }
 
+    /// <summary>Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »).</summary>
+    [Category("Texte")]
+    [Description("Texte d'aide affiché quand le champ est vide (ex. « Rechercher… »).")]
     public string Watermark
     {
         get => (string)GetValue(WatermarkProperty);
         set => SetValue(WatermarkProperty, value);
     }
 
+    /// <summary>Couleur du texte d'aide.</summary>
+    [Category("Apparence")]
+    [Description("Couleur du texte d'aide.")]
     public Brush WatermarkColor
     {
         get => (Brush)GetValue(WatermarkColorProperty);
         set => SetValue(WatermarkColorProperty, value);
     }
 
+    /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -405,9 +558,11 @@ public class TextBoxCustom : Controls.TextBox
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -417,6 +572,8 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -427,6 +584,8 @@ public class TextBoxCustom : Controls.TextBox
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -436,6 +595,8 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -445,6 +606,8 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -454,18 +617,25 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Masque de saisie (regex) : le texte doit matcher le pattern EN ENTIER (le pattern est entouré de ^(?:...)$ en interne, pas besoin de mettre les ancres).</summary>
+    [Category("Comportement")]
+    [Description("Masque de saisie (regex) : le texte doit matcher le pattern EN ENTIER (le pattern est entouré de ^(?:...)$ en interne, pas besoin de mettre les ancres).")]
     public string? InputMask
     {
         get => (string?)GetValue(InputMaskProperty);
@@ -475,35 +645,52 @@ public class TextBoxCustom : Controls.TextBox
     /// <summary>
     /// Lecture seule : posée en code par ValidateText (via la clé).
     /// </summary>
+    [Category("Comportement")]
+    [Description("Lecture seule : posée en code par ValidateText (via la clé).")]
     public bool IsValid
     {
         get => (bool)GetValue(IsValidProperty);
     }
 
+    /// <summary>Message affiché sous le champ quand le texte est invalide.</summary>
+    [Category("Comportement")]
+    [Description("Message affiché sous le champ quand le texte est invalide.")]
     public string? ErrorMessage
     {
         get => (string?)GetValue(ErrorMessageProperty);
         set => SetValue(ErrorMessageProperty, value);
     }
 
+    /// <summary>Couleur de la bordure quand le texte est invalide.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la bordure quand le texte est invalide.")]
     public Brush? ErrorBorderBrush
     {
         get => (Brush?)GetValue(ErrorBorderBrushProperty);
         set => SetValue(ErrorBorderBrushProperty, value);
     }
 
+    /// <summary>Épaisseur de la bordure quand le texte est invalide (nouveau v53, P23 : comme ErrorBorderBrush, mais pour l'épaisseur).</summary>
+    [Category("Apparence")]
+    [Description("Épaisseur de la bordure quand le texte est invalide (nouveau v53, P23 : comme ErrorBorderBrush, mais pour l'épaisseur).")]
     public Thickness? ErrorBorderThickness
     {
         get => (Thickness?)GetValue(ErrorBorderThicknessProperty);
         set => SetValue(ErrorBorderThicknessProperty, value);
     }
 
+    /// <summary>Couleur du message d'erreur sous le champ.</summary>
+    [Category("Apparence")]
+    [Description("Couleur du message d'erreur sous le champ.")]
     public Brush? ErrorForeground
     {
         get => (Brush?)GetValue(ErrorForegroundProperty);
         set => SetValue(ErrorForegroundProperty, value);
     }
 
+    /// <summary>Affiche ou non le message d'erreur sous le champ.</summary>
+    [Category("Comportement")]
+    [Description("Affiche ou non le message d'erreur sous le champ.")]
     public bool ShowErrorMessage
     {
         get => (bool)GetValue(ShowErrorMessageProperty);
@@ -514,6 +701,7 @@ public class TextBoxCustom : Controls.TextBox
 
     #region Constructeur
 
+    /// <summary>TextBoxCustom().</summary>
     public TextBoxCustom()
     {
         // Défauts neutres posés avec SetCurrentValue (pas d'affectation
@@ -532,12 +720,11 @@ public class TextBoxCustom : Controls.TextBox
         SetCurrentValue(MinHeightProperty, 32.0);
         SetCurrentValue(PaddingProperty, new Thickness(8, 2, 8, 2));
         SetCurrentValue(VerticalContentAlignmentProperty, VerticalAlignment.Center);
-        // Bordure par défaut (audit Bordure v58) : gris #FFABADB3,
-        // épaisseur 1 (RA5.7) — les mêmes valeurs que le thème WPF
-        // du TextBox fournissait déjà : aucun changement visuel,
-        // mais le défaut est maintenant posé par la librairie
-        // (SetCurrentValue, RA5.3) comme les autres champs
-        // (SearchBox, PasswordBox...).
+        // Bordure par défaut : gris #FFABADB3, épaisseur 1 (RA5.7) —
+        // les mêmes valeurs que le thème WPF du TextBox fournissait
+        // déjà : aucun changement visuel, mais le défaut est
+        // maintenant posé par la librairie (SetCurrentValue, RA5.3)
+        // comme les autres champs (SearchBox, PasswordBox...).
         SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         // Texte noir par défaut : le fond du champ est blanc par défaut,
@@ -550,8 +737,46 @@ public class TextBoxCustom : Controls.TextBox
         // (posé après le constructeur) ; un Setter de Style, non.
         SetValue(ForegroundProperty, Media.Brushes.Black);
 
-        Template = BuildTemplate();
+
+        // Garde de collage/dépôt (re-vérification cycle de
+        // vie/hostiles 2026-12-06) : refus au-delà du plafond
+        // global de texte (CollageTextePlain, Securite.cs).
+        CollageTextePlain.Garder(this, this, PasteRefusedEvent);
+
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
+    }
+
+    #endregion
+
+    #region Événements
+
+    /// <summary>
+    /// Se déclenche quand un collage ou un dépôt est refusé EN
+    /// ENTIER par un plafond de la librairie :
+    /// plafond global de texte dépassé (e.Reason = GlobalLimit,
+    /// e.AttemptedLength = caractères tentés, e.Capacity = le
+    /// plafond) ou contenu illisible (FormatRefused). Rien n'est
+    /// inséré, le champ est inchangé. La troncature native à
+    /// MaxLength (parité TextBox) ne lève pas cet événement :
+    /// sous le plafond global, coller trop de texte tronque
+    /// comme le TextBox de WPF. Événement de
+    /// geste : non retenu pendant un scope SilentUpdate. Remonte
+    /// (Bubble) : un ancêtre peut l'observer.
+    /// En XAML : PasteRefused="MonChamp_PasteRefused".
+    /// En code : monChamp.PasteRefused += (s, e) => Avertir(e.Reason);
+    /// </summary>
+    public static readonly RoutedEvent PasteRefusedEvent =
+        EventManager.RegisterRoutedEvent(
+            nameof(PasteRefused),
+            RoutingStrategy.Bubble,
+            typeof(PasteRefusedEventHandler),
+            typeof(TextBoxCustom));
+
+    /// <summary>PasteRefused.</summary>
+    public event PasteRefusedEventHandler PasteRefused
+    {
+        add => AddHandler(PasteRefusedEvent, value);
+        remove => RemoveHandler(PasteRefusedEvent, value);
     }
 
     #endregion
@@ -571,6 +796,8 @@ public class TextBoxCustom : Controls.TextBox
         if (d is TextBoxCustom txt)
         {
             txt.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(txt, e.OldValue as string, e.NewValue as string);
         }
     }
 
@@ -578,7 +805,7 @@ public class TextBoxCustom : Controls.TextBox
 
     #region Néon (lueur sur la bordure, texte net)
 
-    // La lueur est appliquée sur la bordure du champ ("glowBorder"),
+    // La lueur est appliquée sur la bordure du champ ("PART_GlowBorder"),
     // PAS sur le contrôle entier : le texte reste net (sinon ClearType
     // désactivé + flou).
     private Border? _glowBorder;
@@ -678,37 +905,14 @@ public class TextBoxCustom : Controls.TextBox
         return image;
     }
 
-    // Teinte une image : tous les pixels opaques prennent la couleur
-    // donnée (l'alpha est conservé). Une image non bitmap s'affiche
-    // telle quelle, non teintée.
-    private static Media.ImageSource? TintedClearIcon(Media.ImageSource? source, Brush? brush)
-    {
-        if (source == null) return null;
-        if (source is not Media.Imaging.BitmapSource bitmap) return source;
-        if (brush is not SolidColorBrush solid) return bitmap;
-        Media.Imaging.FormatConvertedBitmap converted =
-            new(bitmap, Media.PixelFormats.Bgra32, null, 0);
-        int width = converted.PixelWidth;
-        int height = converted.PixelHeight;
-        int stride = width * 4;
-        byte[] pixels = new byte[height * stride];
-        converted.CopyPixels(pixels, stride, 0);
-        Media.Color tint = solid.Color;
-        for (int n = 0; n < pixels.Length; n += 4)
-        {
-            if (pixels[n + 3] > 0)
-            {
-                pixels[n] = tint.B;
-                pixels[n + 1] = tint.G;
-                pixels[n + 2] = tint.R;
-            }
-        }
-        Media.Imaging.BitmapSource tinted = Media.Imaging.BitmapSource.Create(
-            width, height, converted.DpiX, converted.DpiY,
-            Media.PixelFormats.Bgra32, null, pixels, stride);
-        tinted.Freeze();
-        return tinted;
-    }
+    // Teinte une image : tous les pixels opaques prennent la
+    // couleur donnée (l'alpha est conservé). Une image non
+    // bitmap s'affiche telle quelle, non teintée. Délégué à
+    // IconTintHelper : garde de dimensions, arithmétique sûre,
+    // échec = source non teintée, cache borné. Mêmes pixels que
+    // l'ancienne copie locale pour les images normales.
+    private static Media.ImageSource? TintedClearIcon(Media.ImageSource? source, Brush? brush) =>
+        IconTintHelper.Teinter(source, brush);
 
     // Voile gris par défaut derrière le X au survol (noir à 12 %).
     private static readonly Brush DefaultClearHoverBackground =
@@ -716,6 +920,7 @@ public class TextBoxCustom : Controls.TextBox
 
     #endregion
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -728,21 +933,37 @@ public class TextBoxCustom : Controls.TextBox
         TextChanged -= TextBox_TextChanged;
         if (_glowBorder != null) _glowBorder.SizeChanged -= OnFieldSizeChanged;
         SizeChanged -= OnFieldSizeChanged;
-        _glowBorder = Template.FindName("glowBorder", this) as Border;
-        _errorTextBlock = Template.FindName("errorText", this) as Controls.TextBlock;
-        _clearButton = Template.FindName("clearButton", this) as Controls.Button;
-        _clearImage = Template.FindName("clearImage", this) as Controls.Image;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Border;
+        _errorTextBlock = GetTemplateChild("PART_ErrorText") as Controls.TextBlock;
+        _clearButton = GetTemplateChild("PART_ClearButton") as Controls.Button;
+        _clearImage = GetTemplateChild("PART_ClearImage") as Controls.Image;
+        // Réapplication du template : oublier la bordure de survol
+        // de l'ancien template, sinon le ??= de
+        // EnsureClearButtonBorder gardait une bordure détachée et le
+        // fond/rayon de survol du nouveau bouton n'était plus jamais
+        // posé (même correctif que SearchBoxCustom, Lot 4C). Le
+        // survol repart aussi à faux : l'ancien bouton a pu
+        // disparaître sous la souris sans MouseLeave.
+        _clearButtonBorder = null;
+        _isClearHovered = false;
         if (_clearButton != null)
         {
             _clearButton.Click += ClearButton_Click;
             _clearButton.MouseEnter += ClearButton_MouseEnter;
             _clearButton.MouseLeave += ClearButton_MouseLeave;
+            // Nom UIA du bouton X (audit UIA, équipe B ; déplacé après
+            // GetTemplateChild au round 5, UIA-10 : posé avant la
+            // réassignation, il visait l'ancien bouton — null à la
+            // première application — et le bouton réel restait sans
+            // nom). Contenu Image seule : le peer de base rendait un nom
+            // vide. Nom localisé, rafraîchi au changement de Language.
+            NommerBoutonEffacerUIA();
         }
         TextChanged += TextBox_TextChanged;
         CompileMask();
         ValidateText();
         RefreshNeon();
-        AttachBadge(Template.FindName("fieldGrid", this) as Controls.Grid);
+        AttachBadge(GetTemplateChild("PART_FieldGrid") as Controls.Grid);
         // La pastille couvre les DEUX colonnes du champ (texte + X) :
         // sinon, alignee a droite de la colonne texte, elle sauterait
         // de la largeur du bouton quand le X apparait / disparait.
@@ -751,11 +972,11 @@ public class TextBoxCustom : Controls.TextBox
         RefreshClearIcon();
         RefreshClearButtonBackground();
         RefreshClearButtonCornerRadius();
-        // Taille responsive du X (P14, v53) : elle suit la hauteur
-        // du champ (SizeChanged du contrôle + SizeChanged de la
-        // bordure du champ, qui change aussi quand le message
-        // d'erreur apparaît avec une Height fixée — le champ se
-        // tasse alors, le X doit se tasser avec lui).
+        // Taille responsive du X : elle suit la hauteur du champ
+        // (SizeChanged du contrôle + SizeChanged de la bordure du
+        // champ, qui change aussi quand le message d'erreur apparaît
+        // avec une Height fixée — le champ se tasse alors, le X doit
+        // se tasser avec lui).
         SizeChanged -= OnFieldSizeChanged;
         SizeChanged += OnFieldSizeChanged;
         if (_glowBorder != null)
@@ -802,8 +1023,23 @@ public class TextBoxCustom : Controls.TextBox
     /// </summary>
     protected override Size MeasureOverride(Size availableSize)
     {
-        Size size = base.MeasureOverride(availableSize);
-        size.Width = LargeurDesireeFixe(Width, MinWidth, size.Width);
+        if (!double.IsNaN(Width)) return base.MeasureOverride(availableSize);
+        // Mesure à la largeur fixe : avant, la base mesurait à la
+        // largeur offerte (parfois infinie, ex. StackPanel
+        // horizontal) puis seule la largeur retournée était ramenée
+        // à MinWidth — la hauteur, elle, restait celle du texte
+        // mesuré à l'autre largeur. En multiligne TextWrapping=Wrap,
+        // le champ arrangé à MinWidth gardait la hauteur d'une ligne
+        // mesurée large et le texte enroulé était rogné/défilant au
+        // lieu que la hauteur suive les lignes (contraire au contrat
+        // ci-dessus). On mesure donc directement à la largeur qui
+        // sera arrangée (bornée par la largeur offerte quand le
+        // parent est plus étroit : la hauteur mesurée reste alors
+        // celle de la largeur réelle d'arrangement).
+        double largeurFixe = LargeurDesireeFixe(Width, MinWidth, 0);
+        double largeurMesure = Math.Min(availableSize.Width, largeurFixe);
+        Size size = base.MeasureOverride(new Size(largeurMesure, availableSize.Height));
+        size.Width = largeurFixe;
         return size;
     }
 
@@ -854,307 +1090,25 @@ public class TextBoxCustom : Controls.TextBox
 
     #endregion
 
-    #region Template
-
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : DEUX couches superposées.
-        // - "glowBorder" : le fond + la bordure du champ (c'est elle
-        //   qui porte la lueur néon).
-        // - le ScrollViewer PART_ContentHost : le texte, SANS effet
-        //   -> reste net et lisible. (Si l'effet était sur la bordure
-        //   qui contient le texte, le ClearType serait désactivé.)
-        // Grille externe : rangée 0 = le champ (Star, toute la hauteur
-        // quand il n'y a pas d'erreur), rangée 1 = le message d'erreur
-        // (Auto, 0 quand il est caché). Sans erreur, le champ garde
-        // exactement sa hauteur actuelle ; avec erreur, le contrôle
-        // grandit (si sa Height est fixée en XAML, c'est le champ qui
-        // se tasse un peu pour laisser la place au message — laisse la
-        // hauteur auto si tu veux que le champ garde sa taille).
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        FrameworkElementFactory rowField = new(typeof(RowDefinition));
-        rowField.SetValue(RowDefinition.HeightProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory rowError = new(typeof(RowDefinition));
-        rowError.SetValue(RowDefinition.HeightProperty, GridLength.Auto);
-        rootGrid.AppendChild(rowField);
-        rootGrid.AppendChild(rowError);
-
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "fieldGrid";
-        // Deux colonnes : le texte (Star) et le bouton X (Auto : la
-        // colonne suit la taille responsive du bouton, voir
-        // RefreshClearButtonSize). Sans ça, le X recouvrirait les
-        // derniers caractères tapés.
-        FrameworkElementFactory colText = new(typeof(ColumnDefinition));
-        colText.SetValue(ColumnDefinition.WidthProperty, new GridLength(1, GridUnitType.Star));
-        FrameworkElementFactory colClear = new(typeof(ColumnDefinition));
-        colClear.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        grid.AppendChild(colText);
-        grid.AppendChild(colClear);
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "glowBorder";
-        border.SetValue(Controls.Grid.ColumnSpanProperty, 2);
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius)) { RelativeSource = templatedParent });
-
-        // PART_ContentHost : partie obligatoire de TextBoxBase.
-        // C'est ce ScrollViewer qui affiche et édite le texte ;
-        // sans lui (ou avec un autre nom), le champ reste vide.
-        FrameworkElementFactory scroll = new(typeof(Controls.ScrollViewer));
-        scroll.Name = "PART_ContentHost";
-        scroll.SetValue(FrameworkElement.FocusableProperty, false);
-        // Marge = le Padding du contrôle : le texte ne touche pas
-        // les coins arrondis.
-        scroll.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-
-
-        // Texte d'aide : visible seulement quand le champ est vide
-        // (trigger sur Text/Password = ""). Ne capte pas les clics :
-        // on peut cliquer "à travers" pour mettre le focus dans le champ.
-        // Taille = celle du texte (FontSize du contrôle), couleur =
-        // WatermarkColor, toujours un peu transparente (0,6) : la couleur
-        // se choisit, la transparence est fixe (pas de propriété pour ça).
-        FrameworkElementFactory watermark = new(typeof(Controls.TextBlock));
-        watermark.Name = "watermark";
-        watermark.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        watermark.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        watermark.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        // Toujours un peu transparente (0,6), comme un vrai placeholder :
-        // la couleur se choisit avec WatermarkColor, la transparence est fixe.
-        watermark.SetValue(UIElement.OpacityProperty, 0.6);
-        watermark.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(Padding)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.TextProperty,
-            new WPF.Data.Binding(nameof(Watermark)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            new WPF.Data.Binding(nameof(WatermarkColor)) { RelativeSource = templatedParent });
-        watermark.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        // Aligné avec le curseur : le texte est décalé d'un Padding vers
-        // la droite (le champ applique son Padding deux fois : une fois
-        // par la marge du modèle, une fois en interne), alors que le
-        // watermark n'en a qu'un. On lui ajoute donc un Padding à gauche
-        // égal au Padding du champ, sinon le curseur tombe au milieu de
-        // la première lettre du texte d'aide.
-        watermark.SetBinding(
-            Controls.TextBlock.PaddingProperty,
-            new WPF.Data.Binding("Padding.Left")
-            {
-                RelativeSource = templatedParent,
-                Converter = new DoubleToLeftMarginConverter()
-            });
-
-        // Bouton X (effacer) : à droite du champ, dans la 2e colonne.
-        // Taille responsive (P14, v53 — même correctif que la
-        // SearchBox) : posée en code par RefreshClearButtonSize,
-        // un carré de (hauteur du champ − bordure − Padding vertical
-        // − 2 px d'air). À 32 px de haut (défaut) : 24 px — le cercle
-        // de survol reste DANS le champ (avant, 28 px fixes dépassaient
-        // de 2 px et le cercle sortait du champ). Caché par défaut
-        // (RefreshClearButton l'affiche quand ShowClearButton est
-        // vrai ET que le champ n'est pas vide).
-        FrameworkElementFactory clearButton = new(typeof(Controls.Button));
-        clearButton.Name = "clearButton";
-        clearButton.SetValue(Controls.Grid.ColumnProperty, 1);
-        clearButton.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Right);
-        clearButton.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearButton.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 4, 0));
-        clearButton.SetValue(Controls.Button.TemplateProperty, BuildClearButtonTemplate());
-        clearButton.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        // Contenu du bouton : l'image du X (teintée en code).
-        FrameworkElementFactory clearImage = new(typeof(Controls.Image));
-        clearImage.Name = "clearImage";
-        clearImage.SetValue(FrameworkElement.WidthProperty, 14.0);
-        clearImage.SetValue(FrameworkElement.HeightProperty, 14.0);
-        clearImage.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        clearImage.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        clearImage.SetValue(Controls.Image.StretchProperty, Stretch.Uniform);
-        clearImage.SetValue(RenderOptions.BitmapScalingModeProperty, BitmapScalingMode.HighQuality);
-        clearButton.AppendChild(clearImage);
-
-        // Le watermark est DERRIÈRE le texte : le curseur (peint par le
-        // ScrollViewer) reste visible, juste devant la première lettre.
-        grid.AppendChild(border);
-        grid.AppendChild(watermark);
-        grid.AppendChild(scroll);
-        grid.AppendChild(clearButton);
-
-        // Message d'erreur SOUS le champ (nouveau v37). Son texte est
-        // posé en code par ValidateText ; sa couleur est ErrorForeground
-        // (sinon rouge) ; il n'apparaît que si le texte est invalide ET
-        // que ShowErrorMessage est vrai (voir le MultiTrigger plus bas).
-        // Caché par défaut (Collapsed) : la rangée 1 vaut 0, le champ
-        // garde sa hauteur. Il ne capte pas les clics.
-        FrameworkElementFactory errorText = new(typeof(Controls.TextBlock));
-        errorText.Name = "errorText";
-        errorText.SetValue(Controls.Grid.RowProperty, 1);
-        errorText.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 2, 8, 0));
-        errorText.SetValue(UIElement.VisibilityProperty, Visibility.Collapsed);
-        errorText.SetValue(UIElement.IsHitTestVisibleProperty, false);
-        errorText.SetValue(Controls.TextBlock.TextWrappingProperty, TextWrapping.Wrap);
-        errorText.SetBinding(
-            Controls.TextBlock.FontSizeProperty,
-            new WPF.Data.Binding(nameof(FontSize)) { RelativeSource = templatedParent });
-        MultiBinding errorForegroundBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        errorForegroundBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorForeground)) { RelativeSource = templatedParent });
-        errorForegroundBinding.Bindings.Add(new WPF.Data.Binding { Source = Media.Brushes.Red });
-        errorText.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            errorForegroundBinding);
-
-        rootGrid.AppendChild(grid);
-        rootGrid.AppendChild(errorText);
-
-        Controls.ControlTemplate template = new(typeof(TextBoxCustom));
-        template.VisualTree = rootGrid;
-
-        // Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie.
-        Trigger focusTrigger = new()
-        {
-            Property = UIElement.IsKeyboardFocusWithinProperty,
-            Value = true
-        };
-        MultiBinding focusBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(FocusedBorderBrush)) { RelativeSource = templatedParent });
-        focusBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-        focusTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = focusBinding
-        });
-        template.Triggers.Add(focusTrigger);
-
-        // Champ invalide : bordure rouge (ErrorBorderBrush, sinon rouge)
-        // et épaisse si ErrorBorderThickness est posée (sinon
-        // BorderThickness du champ, v53). Placé APRÈS le trigger focus :
-        // quand les deux sont actifs, c'est le rouge qui gagne (le
-        // dernier trigger l'emporte sur la même propriété). Quand le
-        // texte redevient valide, le trigger se désactive et le focus
-        // reprend le dessus normalement.
-        Trigger invalidTrigger = new()
-        {
-            Property = IsValidProperty,
-            Value = false
-        };
-        MultiBinding errorBorderBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        errorBorderBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorBorderBrush)) { RelativeSource = templatedParent });
-        errorBorderBinding.Bindings.Add(new WPF.Data.Binding { Source = Media.Brushes.Red });
-        invalidTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "glowBorder",
-            Value = errorBorderBinding
-        });
-        MultiBinding errorBorderThicknessBinding = new() { Converter = new FirstNonNullThicknessConverter() };
-        errorBorderThicknessBinding.Bindings.Add(new WPF.Data.Binding(nameof(ErrorBorderThickness)) { RelativeSource = templatedParent });
-        errorBorderThicknessBinding.Bindings.Add(new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-        invalidTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderThicknessProperty,
-            TargetName = "glowBorder",
-            Value = errorBorderThicknessBinding
-        });
-        template.Triggers.Add(invalidTrigger);
-
-        // Message d'erreur sous le champ : seulement si le texte est
-        // invalide ET que ShowErrorMessage est vrai. (La bordure rouge,
-        // elle, s'affiche même si ShowErrorMessage est faux.)
-        MultiTrigger errorTrigger = new();
-        errorTrigger.Conditions.Add(new Condition { Property = IsValidProperty, Value = false });
-        errorTrigger.Conditions.Add(new Condition { Property = ShowErrorMessageProperty, Value = true });
-        errorTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "errorText",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(errorTrigger);
-
-        // Champ vide : le texte d'aide apparaît.
-        Trigger emptyTrigger = new()
-        {
-            Property = TextProperty,
-            Value = ""
-        };
-        emptyTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "watermark",
-            Value = Visibility.Visible
-        });
-        template.Triggers.Add(emptyTrigger);
-
-        // Désactivé : champ estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "fieldGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    // Template du bouton X : une bordure (le fond de survol, posé en
-    // code) + le contenu (l'image du X). Le CornerRadius suit celui
-    // du champ (RefreshClearButtonCornerRadius), pas un cercle fixe.
-    private static Controls.ControlTemplate BuildClearButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "clearButtonBorder";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding("Content")
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        border.AppendChild(presenter);
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-        return template;
-    }
+    #region Template (état du bouton X, validation)
 
     // Visibilité du X : seulement si ShowClearButton est vrai ET que
     // le champ n'est pas vide.
     private void RefreshClearButton()
     {
         if (_clearButton == null) return;
-        _clearButton.Visibility = ShowClearButton && !string.IsNullOrEmpty(Text)
+        // ClearIcon null = « pas de X du tout » (doc du DP) : sans
+        // ce test, le bouton restait Visible avec une image
+        // Collapsed — une zone cliquable invisible qui prenait la
+        // colonne et effaçait au clic. IsReadOnly : le X ne doit pas
+        // effacer un champ en lecture seule (parité avec le bouton
+        // effacer du TextBox de base, dont le CanExecute exige
+        // !IsReadOnly).
+        Visibility souhaitee = ShowClearButton && ClearIcon != null && !IsReadOnly
+            && !string.IsNullOrEmpty(Text)
             ? Visibility.Visible : Visibility.Collapsed;
+        if (_clearButton.Visibility != souhaitee)
+            _clearButton.Visibility = souhaitee;
     }
 
     // Couleur du X (teinte). Au survol, ClearIconHoverColor gagne.
@@ -1190,7 +1144,7 @@ public class TextBoxCustom : Controls.TextBox
     // À 32 px de haut (défaut) : 24 px — le cercle de survol reste
     // DANS le champ (avant, 28 px fixes dépassaient de 2 px et le
     // cercle sortait du champ). La hauteur est celle de la bordure
-    // du champ (glowBorder), pas celle du contrôle : le contrôle
+    // du champ (PART_GlowBorder), pas celle du contrôle : le contrôle
     // grandit aussi quand le message d'erreur apparaît (rangée 1),
     // et le X ne doit pas grandir avec lui. Sur un champ plus haut,
     // le bouton grandit avec lui ; l'icône dedans (14 px) reste
@@ -1218,12 +1172,16 @@ public class TextBoxCustom : Controls.TextBox
     // (après OnApplyTemplate) : on la cherche paresseusement.
     private void EnsureClearButtonBorder()
     {
-        _clearButtonBorder ??= _clearButton?.Template?.FindName("clearButtonBorder", _clearButton) as Controls.Border;
+        _clearButtonBorder ??= _clearButton?.Template?.FindName("PART_ClearButtonBorder", _clearButton) as Controls.Border;
     }
 
     // Clic sur le X : on efface le texte et on remet le focus.
     private void ClearButton_Click(object sender, RoutedEventArgs e)
     {
+        // Lecture seule : le bouton est masqué, mais un clic déjà en
+        // vol (bascule IsReadOnly entre MouseDown et Click) ne doit
+        // pas effacer.
+        if (IsReadOnly) return;
         // SetCurrentValue : le X met à jour la source du Binding
         // TwoWay sur Text au lieu de le détruire (RA2.5).
         SetCurrentValue(TextProperty, string.Empty);
@@ -1251,44 +1209,244 @@ public class TextBoxCustom : Controls.TextBox
         ValidateText();
     }
 
+    // Propriétés héritées qui changent le rendu du X sans
+    // callback propre : IsReadOnly masque/affiche le X ; Padding
+    // et BorderThickness entrent dans le calcul de sa taille
+    // responsive, qui ne se recalculait qu'au SizeChanged — un
+    // Padding changé à taille constante laissait un X de
+    // l'ancienne taille. Nom UIA localisé du bouton X : pose
+    // initiale et rafraîchissement au changement de Language,
+    // sans écraser un nom du consommateur (variantes connues,
+    // voir UiaHelper.PoserNomLocaliseUia).
+    private void NommerBoutonEffacerUIA()
+        => UiaHelper.PoserNomLocaliseUia(_clearButton, "TextBox_Clear", "Clear text",
+            StringTable.Get("TextBox_Clear", "Clear text", null, Language.IetfLanguageTag));
+
+    /// <inheritdoc/>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+        base.OnPropertyChanged(e);
+        if (e.Property == LanguageProperty) NommerBoutonEffacerUIA();
+        if (e.Property == IsReadOnlyProperty) RefreshClearButton();
+        else if (e.Property == PaddingProperty || e.Property == BorderThicknessProperty)
+            RefreshClearButtonSize();
+    }
+
+    // Plafonds regex : le timeout de 100 ms borne UN match, pas
+    // la compilation d'un pattern géant ni la somme des
+    // validations par frappe. LongueurMaxPatternRegex : au-delà,
+    // le pattern est invalide sans compilation (un pattern
+    // légitime tient en quelques centaines de caractères).
+    // LongueurMaxTexteRegex : au-delà, le texte est invalide
+    // sans lancer le regex. RegexCacheMax : nombre de patterns
+    // compilés gardés en cache (purge totale au-delà). Plafond
+    // texte aligné sur le plafond documenté de 1M caractères
+    // (correctif SEC-15, 2026-12-04 : à 100 000, un collage
+    // légitime de 1 Mo était déclaré invalide sans validation).
+    // La protection anti-DoS tient toujours : le timeout de 100
+    // ms borne chaque match, et un pattern catastrophique tombe
+    // en timeout (texte invalide), jamais en gel.
+    internal const int LongueurMaxPatternRegex = 4096;
+    internal const int LongueurMaxTexteRegex = 1000000;
+    internal const int RegexCacheMax = 32;
+
+    // Cache de compilation borné (v59, lot 2C) : un Binding qui
+    // pousse des patterns en boucle (ou OnApplyTemplate répété) ne
+    // recompile plus le même pattern. Les patterns au-delà du
+    // plafond n'y entrent jamais (leur clé géante resterait en
+    // mémoire). Regex est thread-safe en lecture (IsMatch) ; le
+    // verrou ne protège que le dictionnaire.
+    private static readonly Dictionary<string, Regex?> CacheMasques = new(StringComparer.Ordinal);
+    private static readonly object VerrouCacheMasques = new();
+
+    // Moteur NonBacktracking (décision D15, audit 2e ronde) :
+    // RegexOptions.NonBacktracking (.NET 7+) garantit un temps
+    // linéaire — un motif catastrophique ((a+)+$...) ne peut
+    // plus exploser en backtracking. La librairie cible aussi
+    // net6 sans #if : la valeur est résolue par Enum.TryParse
+    // sur le nom du membre — sur net6 il n'existe pas, TryParse
+    // rend faux et le champ vaut None (moteur classique +
+    // timeout de 100 ms, comportement d'avant) ; sur net8/10 il
+    // vaut NonBacktracking. Résolu une fois, en champ statique.
+    private static readonly RegexOptions OptionsNonBacktracking =
+        Enum.TryParse<RegexOptions>("NonBacktracking", out RegexOptions options) ? options : RegexOptions.None;
+
+    // Retourne le Regex compilé (ancré \A(?:...)\z, timeout
+    // 100 ms) pour un pattern, ou null si le pattern est mal formé
+    // ou trop long. Ne lève jamais. Même ancrage strict et même
+    // timeout qu'avant (v57, C9/C1) : le $ de .NET matcherait avant
+    // un \n final ("123\n" passerait [0-9]+), \z exige la vraie
+    // fin ; un masque catastrophique ((a+)+$...) ne gèle plus le
+    // thread UI (au timeout, ValidateText traite le texte comme
+    // invalide).
+    // Moteur (décision D15, audit 2e ronde) : NonBacktracking
+    // d'abord quand le runtime le fournit (net8/10) et que le
+    // motif le permet — temps linéaire garanti, avec un
+    // timeout généreux de 2 s sur ce chemin : mesuré le 2026-12-05, un match
+    // NonBacktracking à froid sur 100 000 caractères prend
+    // ~300 ms (2 ms à chaud) ; le timeout de 100 ms calibré
+    // pour le moteur classique rendait donc invalides des
+    // textes légitimes (plafond documenté 1M). La garantie
+    // linéaire fait le travail anti-ReDoS ; les 2 s restent
+    // un filet contre un DFA pathologique. Repli
+    // moteur classique sinon (net6, motif incompatible) :
+    // timeout de 100 ms conservé, inchangé.
+    // Audit exhaustif (équipe 1) : l'analyseur de Regex est
+    // récursif ; un pattern de 4096 parenthèses ouvrantes peut
+    // partir en StackOverflowException à la compilation, non
+    // rattrapable. Au-delà de 100 niveaux, pattern invalide sans
+    // compilation (même garde que PasswordBoxCustom).
+    private static bool ProfondeurRegexExcessive(string pattern)
+    {
+        int profondeur = 0;
+        bool dansClasse = false;
+        for (int i = 0; i < pattern.Length; i++)
+        {
+            char c = pattern[i];
+            if (c == '\\') { i++; continue; }
+            if (dansClasse)
+            {
+                if (c == ']') dansClasse = false;
+                continue;
+            }
+            if (c == '[') dansClasse = true;
+            else if (c == '(')
+            {
+                profondeur++;
+                if (profondeur > 100) return true;
+            }
+            else if (c == ')' && profondeur > 0) profondeur--;
+        }
+        return false;
+    }
+
+    private static Regex? ObtenirRegexMasque(string pattern)
+    {
+        if (pattern.Length > LongueurMaxPatternRegex) return null;
+        if (ProfondeurRegexExcessive(pattern)) return null;
+        lock (VerrouCacheMasques)
+        {
+            if (CacheMasques.TryGetValue(pattern, out Regex? enCache)) return enCache;
+        }
+        Regex? compile;
+        string motifAncre = "\\A(?:" + pattern + ")\\z";
+        try
+        {
+            // NonBacktracking actif : pas de timeout — sa garantie de
+            // temps linéaire remplace le timeout (mesuré 2026-12-05 :
+            // 100k caractères = 300 ms à froid, 94 ms à chaud ; le
+            // timeout de 100 ms calibré pour le moteur classique
+            // rendait invalides des textes légitimes de 100k/1M).
+            // Sur net6 (OptionsNonBacktracking == None) : moteur
+            // classique, timeout de 100 ms conservé.
+            compile = new Regex(motifAncre, OptionsNonBacktracking, OptionsNonBacktracking != RegexOptions.None ? TimeSpan.FromSeconds(2) : TimeSpan.FromMilliseconds(100));
+        }
+        catch (Exception ex) when (ex is NotSupportedException
+                                    || (ex is ArgumentException && OptionsNonBacktracking != RegexOptions.None))
+        {
+            // Motif incompatible avec NonBacktracking
+            // (backreference, lookaround, groupe atomique... :
+            // NotSupportedException à la construction) ou refusé
+            // par son analyse : repli sur le moteur classique,
+            // même ancrage et même timeout de 100 ms — la
+            // validation reste correcte, bornée par le timeout.
+            // Si le motif est vraiment mal formé, la construction
+            // classique lève à son tour (ArgumentException).
+            try
+            {
+                compile = new Regex(motifAncre, RegexOptions.None, TimeSpan.FromMilliseconds(100));
+            }
+            catch (ArgumentException)
+            {
+                compile = null;
+            }
+        }
+        catch (ArgumentException)
+        {
+            compile = null;
+        }
+        lock (VerrouCacheMasques)
+        {
+            if (CacheMasques.Count >= RegexCacheMax && !CacheMasques.ContainsKey(pattern))
+                CacheMasques.Clear();
+            CacheMasques[pattern] = compile;
+        }
+        return compile;
+    }
+
     // Compile le masque une fois (au lieu de le recompiler à chaque
-    // frappe). Le pattern est entouré de \A(?:...)\z : il doit matcher
-    // le texte EN ENTIER, pas juste un bout — ancrage strict (v57,
-    // C9) : le $ de .NET matcherait avant un \n final ("123\n"
-    // passerait [0-9]+), \z exige la vraie fin. Timeout de 100 ms
-    // (v57, C1) : un masque catastrophique ((a+)+$...) ne gèle plus
-    // le thread UI ; au timeout, ValidateText traite le texte comme
-    // invalide. Un pattern mal formé ne plante pas : _maskInvalid
-    // est vrai, et ValidateText met IsValid à faux avec le message
-    // "Masque invalide".
+    // frappe). Un pattern mal formé ou trop long ne plante pas :
+    // _maskInvalid est vrai, et ValidateText met IsValid à faux
+    // avec le message "Masque invalide".
     private void CompileMask()
     {
         _maskInvalid = false;
         _maskRegex = null;
         if (string.IsNullOrEmpty(InputMask)) return;
-        try
-        {
-            _maskRegex = new Regex("\\A(?:" + InputMask + ")\\z", RegexOptions.None, TimeSpan.FromMilliseconds(100));
-        }
-        catch (ArgumentException)
-        {
-            _maskInvalid = true;
-        }
+        _maskRegex = ObtenirRegexMasque(InputMask);
+        _maskInvalid = _maskRegex == null;
     }
 
     // Recalcule IsValid + le message d'erreur. Appelé à chaque
-    // TextChanged, au chargement (OnApplyTemplate, RA6.2) et quand
-    // InputMask / ErrorMessage change. Ne touche à _errorTextBlock que
-    // s'il existe déjà (null guard, RA6.1/6.4 : le callback d'InputMask
-    // peut arriver avant que le template soit appliqué).
-    // Règles : pas de masque = valide ; champ vide = valide (pas d'erreur
-    // avant d'avoir tapé) ; masque mal formé = invalide ("Masque
-    // invalide") ; sinon le message est ErrorMessage, ou "Format
-    // invalide" si ErrorMessage est null/vide.
+    // TextChanged, au chargement (OnApplyTemplate, RA6.2) et
+    // quand InputMask / ErrorMessage change. Ne touche à
+    // _errorTextBlock que s'il existe déjà (null guard,
+    // RA6.1/6.4 : le callback d'InputMask peut arriver avant que
+    // le template soit appliqué). Règles : pas de masque =
+    // valide ; champ vide = valide (pas d'erreur avant d'avoir
+    // tapé) ; masque mal formé = invalide ("Masque invalide") ;
+    // sinon le message est ErrorMessage, ou "Format invalide" si
+    // ErrorMessage est null/vide. Garde de réentrance de
+    // ValidateText : poser IsValid peut déclencher un handler
+    // consommateur (binding, AddValueChanged) qui repose Text ou
+    // InputMask, donc ValidateText en pleine validation. Sans
+    // garde, les validations s'empilaient (récursion jusqu'à
+    // StackOverflow si le handler repose à chaque fois) et la
+    // validation externe, reprenant avec son texte périmé,
+    // écrasait le verdict frais. Le garde transforme la
+    // réentrance en une revalidation unique, sur l'état courant,
+    // après la passe en cours.
+    private bool _enValidation;
+    private bool _revaliderEnAttente;
+    private string _dernierMessageErreur = string.Empty;
+
+    /// <summary>Message d'erreur courant (pour le peer UIA : texte d'aide).</summary>
+    internal string MessageErreurActuel => _dernierMessageErreur;
+
     private void ValidateText()
+    {
+        if (_enValidation)
+        {
+            _revaliderEnAttente = true;
+            return;
+        }
+        _enValidation = true;
+        try
+        {
+            do
+            {
+                _revaliderEnAttente = false;
+                ValiderUneFois();
+            }
+            while (_revaliderEnAttente);
+        }
+        finally
+        {
+            _enValidation = false;
+        }
+    }
+
+    private void ValiderUneFois()
     {
         bool valid;
         string message;
+        // Une seule lecture de Text (audit v59, équipe A) :
+        // chaque lecture peut matérialiser la chaîne différée
+        // du TextContainer (O(n)) ; le verdict ne doit pas
+        // mélanger deux lectures si un handler repose Text
+        // entre-temps (la revalidation en attente tranchera).
+        string texte = Text ?? string.Empty;
         if (_maskInvalid)
         {
             valid = false;
@@ -1299,10 +1457,19 @@ public class TextBoxCustom : Controls.TextBox
             valid = true;
             message = string.Empty;
         }
-        else if (string.IsNullOrEmpty(Text))
+        else if (texte.Length == 0)
         {
             valid = true;
             message = string.Empty;
+        }
+        else if (texte.Length > LongueurMaxTexteRegex)
+        {
+            // Texte géant (v59, lot 2C) : invalide sans lancer le
+            // regex — 100 ms par frappe sur un texte hostile
+            // saturerait le thread UI en agrégat. Même verdict et
+            // même message qu'un non-match.
+            valid = false;
+            message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
         }
         else
         {
@@ -1313,7 +1480,7 @@ public class TextBoxCustom : Controls.TextBox
             bool matches;
             try
             {
-                matches = _maskRegex.IsMatch(Text);
+                matches = _maskRegex.IsMatch(texte);
             }
             catch (RegexMatchTimeoutException)
             {
@@ -1330,30 +1497,172 @@ public class TextBoxCustom : Controls.TextBox
                 message = string.IsNullOrEmpty(ErrorMessage) ? "Format invalide" : ErrorMessage;
             }
         }
-        SetValue(IsValidPropertyKey, valid);
-        if (_errorTextBlock != null) _errorTextBlock.Text = message;
-    }
-
-    // Convertisseur multi-valeurs (nouveau v53, P23) : renvoie la
-    // première valeur Thickness non nulle (ErrorBorderThickness, sinon
-    // BorderThickness du champ). Même pattern que
-    // FirstNonNullCornerRadiusConverter dans SearchBoxCustom.cs.
-    private sealed class FirstNonNullThicknessConverter : IMultiValueConverter
-    {
-        public object Convert(object[] values, Type targetType, object parameter, CultureInfo culture)
+        // Poses seulement sur changement (optimisation
+        // 2026-12-04, MAX-06) : ValidateText part à chaque
+        // frappe ; reposer la même valeur IsValid et le même
+        // message ne produit aucun effet visible mais coûte la
+        // machinerie DP à chaque caractère.
+        bool ancienValid = IsValid;
+        string ancienMessage = _dernierMessageErreur;
+        if (ancienValid != valid) SetValue(IsValidPropertyKey, valid);
+        _dernierMessageErreur = message;
+        if (_errorTextBlock != null && _errorTextBlock.Text != message)
+            _errorTextBlock.Text = message;
+        // Notification UIA (audit v59, équipe A) : sans elle,
+        // un lecteur d'écran ne savait pas que le message
+        // d'erreur (texte d'aide du peer, repli quand le
+        // champ est invalide) a changé. WPF n'expose pas
+        // IsDataValidForForm aux peers (sources vérifiées) :
+        // le HelpText est le canal.
+        if (ancienValid != valid || ancienMessage != message)
         {
-            foreach (object v in values)
-            {
-                if (v is Thickness epaisseur) return epaisseur;
-            }
-            return DependencyProperty.UnsetValue;
-        }
-
-        public object[] ConvertBack(object value, Type[] targetTypes, object parameter, CultureInfo culture)
-        {
-            throw new NotSupportedException();
+            AutomationPeer? peer = UIElementAutomationPeer.FromElement(this);
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
+                AutomationElementIdentifiers.HelpTextProperty, ancienMessage, message);
         }
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="TextBoxCustom"/> :
+/// même contrat que le peer de base (motifs Text et Value), nom et
+/// texte d'aide gardés — un peer ne doit jamais lever sur
+/// un objet consommateur hostile (TPL-05) : le GetNameCore
+/// de base passe par GetPlainText (Content.ToString() sans
+/// garde d'un ContentControl) et LabeledBy (GetName du peer
+/// étiquette), le GetHelpTextCore de base par le ToolTip
+/// FrameworkElement et son GetPlainText. Repli gardé : les
+/// valeurs posées par AutomationProperties, lues
+/// directement.
+/// </summary>
+public class TextBoxCustomAutomationPeer : TextBoxAutomationPeer, IValueProvider
+{
+    /// <summary>Crée le peer pour le contrôle donné.</summary>
+    public TextBoxCustomAutomationPeer(TextBoxCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as TextBoxCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        string aide;
+        try { aide = base.GetHelpTextCore(); }
+        catch { aide = AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+        // Champ invalide sans aide posée : le message d'erreur EST
+        // l'aide utile pour un lecteur d'écran — avant, l'invalidité
+        // n'existait qu'en couleur de bordure et en texte visuel
+        // sous le champ, invisibles à UIA.
+        if (string.IsNullOrEmpty(aide) && Owner is TextBoxCustom champ && !champ.IsValid)
+            return champ.MessageErreurActuel;
+        return aide;
+    }
+
+    // Motif Scroll gardé : le peer de
+    // base rend le peer du ScrollViewer interne tel quel ;
+    // son SetScrollPercent laisse passer NaN (voir
+    // FournisseurScrollGarde).
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        // Motif Value gardé : le SetValue de base pose par le setter
+        // CLR Text et détruit un Binding sur Text — voir
+        // FournisseurValeurTexteGarde.
+        if (patternInterface == PatternInterface.Value)
+            return FournisseurValeur();
+        if (patternInterface == PatternInterface.Scroll)
+        {
+            return base.GetPattern(patternInterface) is IScrollProvider interne
+                ? new FournisseurScrollGarde(interne)
+                : null;
+        }
+        return base.GetPattern(patternInterface);
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // Pastille Badge strictement Raw-only (UIA-12, run
+        // 97c6278) : la marche de base la promeut en enfant
+        // direct (les Grid/Border du template n'ont aucun
+        // peer) — écartée des enfants, ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+    }
+
+
+    // IValueProvider ré-implémenté : l'implémentation explicite
+    // de TextBoxAutomationPeer pose par le setter CLR Text — un
+    // cast direct du peer en IValueProvider (chemin des harnais
+    // de test) détruisait donc encore un Binding, même avec
+    // GetPattern gardé. Délégation au fournisseur gardé
+    // (SetCurrentValue).
+    string IValueProvider.Value => FournisseurValeur().Value;
+
+    bool IValueProvider.IsReadOnly => FournisseurValeur().IsReadOnly;
+
+    void IValueProvider.SetValue(string value) => FournisseurValeur().SetValue(value);
+
+    private FournisseurValeurTexteGarde FournisseurValeur()
+        => new((Controls.TextBox)Owner);
+
+    // Note (intégration audit équipe 1) : WPF n'expose aucun
+    // IsDataValidForFormCore sur AutomationPeer (vérifié dans
+    // les sources dotnet/wpf : ni AutomationPeer ni
+    // UIElementAutomationPeer ne portent la propriété, et
+    // GetPropertyValue(int) est interne) — l'invalidité est
+    // donc exposée par le repli GetHelpTextCore ci-dessus,
+    // seul canal UIA disponible pour un peer WPF.
 }

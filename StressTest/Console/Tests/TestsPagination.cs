@@ -80,6 +80,10 @@ public static class TestsPagination
         Cadre.VerifierEgal(0, PaginationExtrait.CoerceTotalPages(-3), "TotalPages négatif -> 0");
         Cadre.VerifierEgal(0, PaginationExtrait.CoerceMaxVisiblePages(-1), "MaxVisiblePages négatif -> 0");
         Cadre.VerifierEgal(2, PaginationExtrait.CoerceMaxVisiblePages(2), "MaxVisiblePages=2 respecté tel quel (v54)");
+        // Plafond 100 (v59, sécurité §2.8).
+        Cadre.VerifierEgal(100, PaginationExtrait.CoerceMaxVisiblePages(100), "MaxVisiblePages=100 : plafond inclus");
+        Cadre.VerifierEgal(100, PaginationExtrait.CoerceMaxVisiblePages(1000000), "MaxVisiblePages=1000000 -> 100 (plafond v59)");
+        Cadre.VerifierEgal(100, PaginationExtrait.CoerceMaxVisiblePages(int.MaxValue), "MaxVisiblePages=int.MaxValue -> 100 (plafond v59)");
     }
 
     public static void Test_Pagination_OverflowMax2()
@@ -88,6 +92,22 @@ public static class TestsPagination
         Cadre.VerifierEgal("1,…,1500000000", obtenu,
             "MaxVisiblePages=2, page 1500000000/2000000000 (2e moitié -> ancre première page) : " +
             "cur*2 déborde en int et choisit la mauvaise ancre");
+    }
+
+    public static void Test_Pagination_PlafondsGeantsBornes()
+    {
+        // v59 (sécurité §2.8) : même en appel direct (sans passer par
+        // la coercition), ComputeVisiblePages reste O(plafond) avec
+        // TotalPages et MaxVisiblePages à int.MaxValue — avant, la
+        // liste faisait ~2,1 milliards d'entrées.
+        var (pages, duree) = Cadre.Chronometrer(
+            () => PaginationExtrait.ComputeVisiblePages(int.MaxValue / 2, int.MaxValue, int.MaxValue));
+        Cadre.Verifier(pages.Count <= 102,
+            $"ComputeVisiblePages(int.MaxValue/2, int.MaxValue, int.MaxValue) : {pages.Count} entrées, attendu <= 102");
+        Cadre.Verifier(duree < 100,
+            $"ComputeVisiblePages géant plafonné : attendu < 100 ms, obtenu {duree} ms");
+        Cadre.VerifierEgal(1, pages[0], "Fenêtre géante : première page = 1");
+        Cadre.VerifierEgal(int.MaxValue, pages[^1], "Fenêtre géante : dernière page = TotalPages");
     }
 
     public static void Test_Pagination_TotalGeantPerf()

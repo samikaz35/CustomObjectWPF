@@ -1,0 +1,510 @@
+﻿[13:26:12.939] Journal fichier : D:\a\CustomObjectWPF\CustomObjectWPF\stress-journal-auto.txt
+[13:26:12.939] Chaque ligne est écrite immédiatement : ce fichier survit aux plantages du harnais.
+[13:26:14.639] StressTest prêt : 303 scénario(s) au registre.
+[13:26:14.640] Journal fichier : D:\a\CustomObjectWPF\CustomObjectWPF\stress-journal-auto.txt — écrit ligne par ligne, il survit aux plantages.
+[13:26:14.640] Les scénarios « dangereux » peuvent geler l'interface quelques secondes (c'est le constat cherché).
+[13:26:15.484] Étalonnage machine : mesure en cours (layout, allocations, collections)…
+[13:26:17.758] Étalonnage machine : layout 1.20 ms/unité (réf 3.00 ; 167 unités/run), allocations 6.44 ms/unité (réf 7.00 ; 32 unités/run), collections 14.02 ms/unité (réf 18.00 ; 17 unités/run) — total 21.66 ms/unité / réf 28.00 ms/unité (médiane de 3 runs ≥ 200 ms).
+[13:26:17.768] Facteur machine : 0.77× (borné [0.5 ; 4.0]) — seuils Lent et timeouts de coût échelonnés pour la session.
+[13:26:17.793] Mode automatique : 303 scénario(s), dangereux inclus : True.
+[13:26:17.803] ▶ UIA-01 — NumericUpDown : RangeValue et Value [NumericUpDownCustom] : en cours…
+[13:26:17.803]     Le peer offre IRangeValueProvider (bornes, SetValue) et IValueProvider (texte invariant).
+[13:26:17.931]     Mémoire GC : 22958 Kio → 24499 Kio (Δ 1541 Kio)
+[13:26:17.932] --- UIA-01 : ✓ OK (65 ms) 65 ms ---
+[13:26:17.934] ▶ UIA-02 — Rating : RangeValue et Value [RatingCustom] : en cours…
+[13:26:17.935]     Le peer offre IRangeValueProvider (0..Maximum) et IValueProvider ; SetValue pose la note.
+[13:26:18.148]     Mémoire GC : 26901 Kio → 28234 Kio (Δ 1333 Kio)
+[13:26:18.148] --- UIA-02 : ✓ OK (61 ms) 61 ms ---
+[13:26:18.149] ▶ UIA-03 — ProgressBar et CircularProgressBar : RangeValue lecture seule [ProgressBarCustom, CircularProgressBarCustom] : en cours…
+[13:26:18.149]     Les peers offrent IRangeValueProvider en lecture seule : bornes et valeur suivent le contrôle, SetValue est refusé.
+[13:26:18.240]     Mémoire GC : 30153 Kio → 31535 Kio (Δ 1381 Kio)
+[13:26:18.240] --- UIA-03 : ✓ OK (45 ms) 45 ms ---
+[13:26:18.241] ▶ UIA-04 — RangeSlider : RangeValue basse et Value « bas - haut » [RangeSliderCustom] : en cours…
+[13:26:18.241]     IRangeValueProvider pilote la borne basse ; IValueProvider lit et pose la plage « bas - haut ».
+[13:26:18.346]     Mémoire GC : 33518 Kio → 34980 Kio (Δ 1461 Kio)
+[13:26:18.346] --- UIA-04 : ✓ OK (49 ms) 49 ms ---
+[13:26:18.347] ▶ UIA-05 — Pagination : page courante en RangeValue [PaginationCustom] : en cours…
+[13:26:18.347]     IRangeValueProvider expose la page courante (1..TotalPages) ; SetValue change de page.
+[13:26:18.452]     Mémoire GC : 36955 Kio → 38907 Kio (Δ 1951 Kio)
+[13:26:18.452] --- UIA-05 : ✓ OK (59 ms) 59 ms ---
+[13:26:18.454] ▶ UIA-06 — SegmentedControl : Selection et items sélectionnables [SegmentedControlCustom] : en cours…
+[13:26:18.454]     ISelectionProvider sur le contrôle ; les peers d'items offrent ISelectionItemProvider et Select() change la sélection.
+[13:26:18.565] 💥 UIA-06 CRASH à l'étape «  » : System.NullReferenceException — Object reference not set to an instance of an object.
+[13:26:18.745]    at StressTest.Models.Scenarios.UiaSegmentedControl.ExecuterAsync(ContexteScenario ctx) in D:\a\CustomObjectWPF\CustomObjectWPF\StressTest\Models\Scenarios\Accessibilite.cs:line 285
+   at StressTest.Services.ScenarioRunner.ExecuterUnAsync(ScenarioBase s, CancellationToken annulationGlobale) in D:\a\CustomObjectWPF\CustomObjectWPF\StressTest\Services\ScenarioRunner.cs:line 240
+[13:26:18.747]     Mémoire GC : 40859 Kio → 42376 Kio (Δ 1517 Kio)
+[13:26:18.747] --- UIA-06 : ✗ CRASH (66 ms) NullReferenceException : Object reference not set to an instance of an object. ---
+[13:26:18.750] ▶ UIA-07 — ComboBox, ColorPicker, DatePicker, TimePicker : ExpandCollapse et Value [ComboBoxCustom, ColorPickerCustom, DatePickerCustom, TimePickerCustom] : en cours…
+[13:26:18.750]     Chaque peer ouvre/ferme son menu (Expand/Collapse) et pose sa valeur par SetValue (texte d'élément, hex, date, heure).
+[13:26:18.889] UIA-07 ComboBox : synchrone après Expand() IsDropDownOpen=True
+[13:26:18.923] UIA-07 ComboBox : après pompage IsDropDownOpen=True, Popup.IsOpen=True, fermetures=0, Mouse.Captured=ComboBoxCustom, FocusedElement=ListeSuggestions
+[13:26:19.503]     Mémoire GC : 44590 Kio → 54986 Kio (Δ 10395 Kio)
+[13:26:19.503] --- UIA-07 : ✓ OK (665 ms) 665 ms ---
+[13:26:19.506] ▶ UIA-08 — FilePicker, TagBox, mots de passe, Expander, RichTextBox [FilePickerCustom, TagBoxCustom, PasswordBoxCustom, PasswordRevealCustom, ExpanderCustom, RichTextBoxCustom] : en cours…
+[13:26:19.506]     Value sur chemin et tags ; champs mot de passe IsPassword avec valeur toujours vide ; Expander Expand/Collapse ; RichTextBox Document avec motif Text (enfants promus, RangeFromChild, attributs, sélection, Scroll, SetFocus, aperçu Markdown, événement TextChanged unique).
+[13:26:19.705] RichTextBox pré-layout : Style=null, Template=null, enfants visuels=0
+[13:26:19.760] RichTextBox pré-layout : RangeFromPoint a rendu une plage
+[13:26:19.785]     Mémoire GC : 57066 Kio → 62824 Kio (Δ 5757 Kio)
+[13:26:19.785] --- UIA-08 : ✗ ANOMALIE (224 ms) RichTextBox : lien du document absent des enfants UIA promus ---
+[13:26:19.786] ▶ UIA-09 — Button, CheckBox, RadioButton, ToggleSwitch : motifs hérités et états [ButtonCustom, CheckBoxCustom, RadioButtonCustom, ToggleSwitchCustom] : en cours…
+[13:26:19.786]     Invoke/Toggle/SelectionItem par GetPattern (chemin client) : Invoke désactivé lève ElementNotEnabled, Invoke pendant IsLoading lève ElementNotEnabled au lieu de réussir en silence, Toggle 3 états cycle true→null→false, Radio sans motif Toggle (parité base, SelectionItem est le contrat), Select radio désactivé lève ElementNotEnabled, marqueur d'accès retiré du nom.
+[13:26:19.990] Button/CheckBox/Radio/ToggleSwitch : motifs hérités, désactivés, 3 états, IsLoading OK
+[13:26:19.992]     Mémoire GC : 64946 Kio → 67029 Kio (Δ 2082 Kio)
+[13:26:19.992] --- UIA-09 : ✓ OK (156 ms) 156 ms ---
+[13:26:19.994] ▶ UIA-10 — TextBox, SearchBox, AutoCompleteBox : Value/Text/Scroll/ExpandCollapse [TextBoxCustom, SearchBoxCustom, AutoCompleteBoxCustom] : en cours…
+[13:26:19.994]     Value.SetValue (null et lecture seule lèvent comme la base), motif Text lisible, SetScrollPercent NaN rejeté avec le bon paramètre, bouton X du TextBox nommé et fonctionnel par Invoke, ExpandCollapse Search/AutoComplete par le chemin client, boutons loupe/X nommés.
+[13:26:20.256] TextBox/Search/AutoComplete : Value/Text/Scroll gardé/ExpandCollapse/noms de boutons OK
+[13:26:20.262]     Mémoire GC : 69121 Kio → 71767 Kio (Δ 2646 Kio)
+[13:26:20.262] --- UIA-10 : ✓ OK (211 ms) 211 ms ---
+[13:26:20.264] ▶ UIA-11 — ListBox, TabControl : Selection/ItemContainer/positions, item hostile [ListBoxCustom, TabControlCustom] : en cours…
+[13:26:20.264]     Selection par le chemin client (IsSelectionRequired vrai pour TabControl comme la base), Select/Add/Remove, FindItemByProperty (nom, IsSelected, propriété non supportée), PositionInSet/SizeOfSet, nom d'item par DisplayMemberPath, et item GetHashCode/Equals/ToString hostile : GetSelection, FindItemByProperty et les lectures de propriétés ne lèvent pas ; le stockage natif de peers (hachage d'item par StaticWrap) est neutralisé en identité (2e recherche, RuntimeId, pagination et sélection de l'hostile sans exception).
+[13:26:20.383]     Mémoire GC : 73869 Kio → 75526 Kio (Δ 1656 Kio)
+[13:26:20.383] --- UIA-11 : ✗ ANOMALIE (64 ms) ListBox : GetSelection initial : attendu [1], obtenu [0] ---
+[13:26:20.385] ▶ UIA-12 — Expander, Card, Divider, ScrollViewer, Toast, Segmented : structure UIA [ExpanderCustom, CardCustom, DividerCustom, ScrollViewerCustom, ToastCustom, SegmentedControlCustom, ButtonCustom, ListBoxCustom] : en cours…
+[13:26:20.385]     Expander nommé par son Header (pas son Content), bouton d'en-tête nommé et focalisable par SetFocus, Binding OneWay sur IsExpanded survivant à Expand UIA, direction Up ; Card nommée par Title ; Divider nommé par Text avec Orientation ; ScrollViewer SetScrollPercent bornes/NaN et Scroll ; Toast fermé hors vue Control, LiveSetting Off/Assertive respectés, X nommé ; Segmented PositionInSet, enfants sans badge, peer périmé ElementNotAvailable après reconstruction ; badge Raw-only (décision 19) : pastille et texte du badge hors vues Control/Content, aucun enfant orphelin, et texte du badge annoncé en ItemStatus par le chemin client (Button, Card, ListBox + items : texte, point localisé, null, plafond 256, ItemStatus posé prioritaire, événement de changement).
+[13:26:20.573]     Mémoire GC : 77709 Kio → 80884 Kio (Δ 3175 Kio)
+[13:26:20.573] --- UIA-12 : ✗ ANOMALIE (123 ms) Segmented : enfants après reconstruction : attendu [2], obtenu [3] ---
+[13:26:20.575] ▶ UIA-13 — Transverses : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites [NumericUpDownCustom, ComboBoxCustom, FilePickerCustom, TagBoxCustom, SegmentedControlCustom, RichTextBoxCustom, ProgressBarCustom, CircularProgressBarCustom] : en cours…
+[13:26:20.575]     LabeledBy prime sur le nom par défaut (NumericUpDown) ; SetFocus UIA aboutit sans lever sur NumericUpDown, TagBox, FilePicker, RichTextBox et un segment (HasKeyboardFocus vrai) ; ComboBox fermé : Selection par le chemin client, peers d'items par index (doublons distingués), Select/Invoke/ScrollIntoView ; FilePicker expose son bouton Parcourir (Invoke présent, non invoqué : dialogue modal), TagBox son champ et ses boutons × nommés ; RichTextBox n'expose pas un second Document enfant ; ProgressBar/Circular non focalisables.
+[13:26:20.854] ⏱ ComboBox 5000 fermé : énumération + positions : 5 ms
+[13:26:20.854] ComboBox 5000 fermé : énumération + positions 5 ms
+[13:26:22.158] Transverses équipe D : LabeledBy, SetFocus façades, Selection ComboBox, enfants composites OK
+[13:26:22.168]     Mémoire GC : 83185 Kio → 101848 Kio (Δ 18663 Kio)
+[13:26:22.168] --- UIA-13 : ✓ OK (1526 ms) 1526 ms ---
+[13:26:22.170] ▶ UIA-14 — Peers valeur/range : exceptions, invariants, événements, enfants [SliderCustom, NumericUpDownCustom, RatingCustom, ProgressBarCustom, PaginationCustom, RangeSliderCustom, ComboBoxCustom, DatePickerCustom, TagBoxCustom, PasswordBoxCustom] : en cours…
+[13:26:22.170]     Chemin client complet : SetValue hors bornes/désactivé/NaN lève le bon type d'exception, les invariants RangeValue tiennent (Pagination sans pages, RangeSlider), les événements UIA partent une fois, les enfants composites sont dans l'arbre et un Binding TwoWay survit à Expand.
+[13:26:22.644] NumericUpDown : événements Value=1, Name=2 après Value = 33
+[13:26:23.184] TagBox : événements Value après SetValue de 3 tags : 1
+[13:26:23.500]     Mémoire GC : 104224 Kio → 31613 Kio (Δ -72611 Kio)
+[13:26:23.500] --- UIA-14 : ✓ OK (1234 ms) 1234 ms ---
+[13:26:23.502] ▶ UIA-15 — Peers hostiles (cousins) : LabeledBy, AccessKey, Cores d'items, ScrollItem, Scroll NaN [TextBoxCustom, NumericUpDownCustom, SliderCustom, ComboBoxCustom, ButtonCustom, ListBoxCustom, RichTextBoxCustom, PasswordBoxCustom, SearchBoxCustom, AutoCompleteBoxCustom] : en cours…
+[13:26:23.502]     Une étiquette LabeledBy dont OnCreateAutomationPeer lève ne casse ni GetLabeledBy ni GetName ; un handler AccessKeyPressed hostile ne casse pas GetAccessKey ; sur un item hostile, ScrollItem, VirtualizedItem, les Cores hérités (bornes, point cliquable, focus, état) et SetFocus ne rendent que des réponses UIA légitimes ; SetScrollPercent(NaN) lève ArgumentOutOfRange avec le bon ParamName sur RichTextBox, ListBox et PasswordBox ; Expand sur champ désactivé lève ElementNotEnabled ; ScrollIntoView d'un item ComboBox hostile ouvre sans exception Dispatcher.
+[13:26:23.633] ▸ UIA-15 : Realize de l'item hostile (+55 ms)
+[13:26:23.639] 💥 Exception non gérée (Dispatcher) pendant UIA-15 — Peers hostiles (cousins) : LabeledBy, AccessKey, Cores d'items, ScrollItem, Scroll NaN : System.NotSupportedException — Equals hostile
+[13:26:23.773] — Niveau 0 : System.NotSupportedException — Equals hostile
+   at StressTest.Models.Scenarios.UiaPeersHostilesCousins.ObjetHostileCousins.Equals(Object obj) in D:\a\CustomObjectWPF\CustomObjectWPF\StressTest\Models\Scenarios\Accessibilite.cs:line 2875
+   at System.Windows.Controls.ItemsControl.EqualsEx(Object o1, Object o2)
+   at System.Windows.Controls.ItemContainerGenerator.DoLinearSearch[TState](Func`4 match, TState matchState, Object& item, DependencyObject& container, Int32& itemIndex, Boolean returnLocalIndex)
+   at System.Windows.Controls.ItemContainerGenerator.ContainerFromItem(Object item)
+   at System.Windows.Automation.Peers.ItemAutomationPeer.GetWrapper()
+   at System.Windows.Automation.Peers.ItemAutomationPeer.GetWrapperPeer()
+   at System.Windows.Automation.Peers.ItemAutomationPeer.set_AncestorsInvalid(Boolean value)
+   at System.Windows.Automation.Peers.AutomationPeer.UpdateSubtree()
+   at System.Windows.Automation.Peers.AutomationPeer.UpdateSubtree()
+   at System.Windows.Automation.Peers.AutomationPeer.UpdateSubtree()
+   at System.Windows.ContextLayoutManager.fireAutomationEvents()
+   at System.Windows.ContextLayoutManager.UpdateLayout()
+   at System.Windows.Controls.VirtualizingStackPanel.<>c__DisplayClass94_0.<InitializeViewport>b__0()
+   at System.Windows.Threading.ExceptionWrapper.InternalRealCall(Delegate callback, Object args, Int32 numArgs)
+   at System.Windows.Threading.ExceptionWrapper.TryCatchWhen(Object source, Delegate callback, Object args, Int32 numArgs, Delegate catchHandler)
+
+[13:26:23.993] Peers hostiles cousins : LabeledBy, AccessKey, Cores d'items, ScrollItem, Scroll NaN, Expand désactivé OK
+[13:26:24.004] ⛔ UIA-15 : filet hostile — 1 exception(s) Dispatcher pendant le scénario (première : NotSupportedException : Equals hostile)
+[13:26:24.004]     Mémoire GC : 33933 Kio → 42935 Kio (Δ 9002 Kio)
+[13:26:24.004] --- UIA-15 : ✗ CRASH (416 ms) 416 ms | FILET HOSTILE : 1 exception(s) Dispatcher pendant le scénario (première : NotSupportedException : Equals hostile) — 0 exigé ---
+[13:26:24.005] ▶ UIA-16 — Bindings préservés : Value/RangeValue SetValue en SetCurrentValue [TextBoxCustom, SearchBoxCustom, AutoCompleteBoxCustom, SliderCustom] : en cours…
+[13:26:24.005]     Un Binding TwoWay sur Text (TextBox, SearchBox, AutoCompleteBox) et sur Value (Slider) survit à Value.SetValue / RangeValue.SetValue UIA : la source est mise à jour, puis un changement de source se reflète encore dans le contrôle. Contrats de base conservés : null = ArgumentNullException, désactivé = ElementNotEnabledException, hors bornes = ArgumentOutOfRangeException.
+[13:26:24.147] Bindings préservés : Value/RangeValue UIA en SetCurrentValue, contrats de base OK
+[13:26:24.149]     Mémoire GC : 45715 Kio → 48134 Kio (Δ 2418 Kio)
+[13:26:24.149] --- UIA-16 : ✓ OK (86 ms) 86 ms ---
+[13:26:24.150] ▶ UIA-17 — Enfants UIA : suggestions SearchBox/AutoComplete, Numeric/Pagination, EventsSource ComboBox [SearchBoxCustom, AutoCompleteBoxCustom, NumericUpDownCustom, PaginationCustom, ComboBoxCustom] : en cours…
+[13:26:24.150]     Liste de suggestions ouverte = enfant List du peer avec ses items nommés (SearchBox, AutoCompleteBox) ; NumericUpDown expose son champ Edit et ses deux boutons ± ; Pagination expose ses boutons de page ; le peer du bouton du champ ComboBox porte EventsSource = peer du ComboBox (focus annoncé avec nom et valeur).
+[13:26:24.348] Enfants composites : suggestions, Numeric/Pagination, EventsSource ComboBox OK
+[13:26:24.353]     Mémoire GC : 50452 Kio → 53667 Kio (Δ 3215 Kio)
+[13:26:24.354] --- UIA-17 : ✓ OK (151 ms) 151 ms ---
+[13:26:24.355] ▶ UIA-18 — Noms UIA des boutons internes : ±, curseurs, pastilles, Parcourir, champs [NumericUpDownCustom, ColorPickerCustom, RangeSliderCustom, FilePickerCustom, ComboBoxCustom, TextBoxCustom, TagBoxCustom] : en cours…
+[13:26:24.355]     Boutons ± nommés en français puis en anglais après bascule de Language ; curseurs R/V/B du ColorPicker nommés par canal et bouton du champ nommé « Choisir une couleur » puis par le Name posé ; pastilles RangeSlider nommées dans la langue courante ; bouton Parcourir à contenu Image nommé, contenu texte nommé par son contenu ; bouton du champ ComboBox nommé par la sélection puis par le Name posé ; X TextBox et × TagBox suivent la langue.
+[13:26:24.568] Noms boutons internes : ±, curseurs, pastilles, Parcourir, champs, X/× bilingues OK
+[13:26:24.596]     Mémoire GC : 56030 Kio → 59522 Kio (Δ 3491 Kio)
+[13:26:24.596] --- UIA-18 : ✓ OK (159 ms) 159 ms ---
+[13:26:24.597] ▶ UIA-19 — Badge point : événement ItemStatus quand la langue change [RichTextBoxCustom, ColorPickerCustom, FilePickerCustom] : en cours…
+[13:26:24.597]     Re-vérification adverse 2026-12-06 (décision 19). Le mot annoncé du badge point dépend de la langue (Badge_Dot) : changer UiLanguage (RichTextBox, ColorPicker, FilePicker) ou la Language héritée (RichTextBox) doit lever l'événement UIA ItemStatus chez le client attaché, sinon un lecteur d'écran garde l'ancien mot en cache. Badge texte (non point) : aucun événement au changement de langue (le mot annoncé ne change pas). Chemin client réel (AutomationElement + AddAutomationPropertyChangedEventHandler).
+[13:26:26.004] ⏱ RichTextBox langue badge : 1355 ms
+[13:26:26.285] ⏱ ColorPicker langue badge : 281 ms
+[13:26:26.565] ⏱ FilePicker langue badge : 279 ms
+[13:26:26.566]     Mémoire GC : 61904 Kio → 67329 Kio (Δ 5425 Kio)
+[13:26:26.566] --- UIA-19 : ✓ OK (1919 ms) 1919 ms ---
+[13:26:26.569] ▶ DPI-01 — Équipe 3 : popup suit son champ après déplacement (écart DIP, régression DPI) [ComboBoxCustom (PopupFollowHelper)] : en cours…
+[13:26:26.569]     La liste ouverte suit le champ déplacé de (+150, +80) à 2 px près. L'écart popup est capturé en DIP depuis l'équipe 3 : après un déplacement vers un écran à DPI différent, l'attendu se recalcule à la nouvelle échelle (l'ancien écart en pixels physiques décalait le popup de la différence d'échelle). Le changement de DPI lui-même n'est pas simulable dans le harnais : la mathématique est prouvée en console (TestsEquipe3.Test_EcartPopupDpi), ce scénario prouve le suivi de bout en bout.
+[13:26:27.063]     Mémoire GC : 69739 Kio → 71739 Kio (Δ 2000 Kio)
+[13:26:27.063] --- DPI-01 : ✗ ANOMALIE (427 ms) DPI-01 : écart popup/champ dérivé (avant 0,34 ; après 69,34) ---
+[13:26:27.065] ▶ IMP-01 — Équipe 3 : rendu/impression avec popup ouverte et gros document (aucun crash, aucun orphelin) [ComboBoxCustom, RichTextBoxCustom] : en cours…
+[13:26:27.065]     RenderTargetBitmap (le chemin de PrintVisual) sur un ComboBox liste ouverte et sur un RichTextBox chargé de 5 000 paragraphes : aucun crash, la popup reste fonctionnelle après le rendu et se ferme proprement. La popup est une fenêtre séparée : elle n'entre pas dans le rendu du propriétaire (parité native) et ne doit pas le casser.
+[13:26:27.475] IMP-01 : rendus propres, popup fonctionnelle après impression simulée.
+[13:26:27.484]     Mémoire GC : 74108 Kio → 98446 Kio (Δ 24338 Kio)
+[13:26:27.484] --- IMP-01 : ✓ OK (329 ms) 329 ms ---
+[13:26:27.486] ▶ AK-01 — Équipe 3 : mnemonics (AccessKey) sur CheckBox/RadioButton/ToggleSwitch [CheckBoxCustom, RadioButtonCustom, ToggleSwitchCustom, ButtonCustom, ExpanderCustom, TabControlCustom, ComboBoxCustom, SegmentedControlCustom] : en cours…
+[13:26:27.486]     Content="_Fichier" : le ContentPresenter RecognizesAccessKey crée un AccessText, la touche est parsée (AccessKey) et enregistrée, l'affichage retire le souligné (AccessText.Text garde la valeur brute — sources WPF : le retrait se fait au rendu interne, RemoveAccessKeyMarker), Alt+touche active le contrôle, et le nom UIA reste sans souligné. Avant l'équipe 3, le présentateur sans RecognizesAccessKey affichait le souligné littéral et Alt+F ne faisait rien.
+[13:26:27.612] AK-01 CheckBox : AccessText touche [F], nom UIA [Fichier].
+[13:26:27.613] AK-01 RadioButton : AccessText touche [O], nom UIA [Oui].
+[13:26:27.613] AK-01 ToggleSwitch : AccessText touche [A], nom UIA [Actif].
+[13:26:27.613] AK-01 Button : AccessText touche [V], nom UIA [Valider].
+[13:26:27.613] AK-01 Expander : AccessText touche [R], nom UIA [Réglages].
+[13:26:27.617]     Mémoire GC : 100775 Kio → 104619 Kio (Δ 3843 Kio)
+[13:26:27.617] --- AK-01 : ✗ ANOMALIE (85 ms) AK-01 TabItem : AccessKey [], attendu [P] ---
+[13:26:27.619] ▶ CLV-01 — Équipe 3 : ComboBox — arrêt Tab unique, flèches liste fermée, F4 (parité native) [ComboBoxCustom] : en cours…
+[13:26:27.619]     Tab traverse le ComboBox en un seul arrêt (avant : contrôle + bouton + champ). Liste fermée : Bas/Haut changent la sélection sans ouvrir (avant : Bas ouvrait, Haut rien), Fin/Début aux extrémités, F4 bascule, Échap ferme. Mode éditable : Tab pose le focus dans le champ sans ouvrir.
+[13:26:27.889] CLV-01 : Tab unique, flèches/Début/Fin/F4/Échap conformes.
+[13:26:27.903]     Mémoire GC : 107054 Kio → 109285 Kio (Δ 2231 Kio)
+[13:26:27.903] --- CLV-01 : ✓ OK (221 ms) 221 ms ---
+[13:26:27.905] ▶ CLV-02 — Équipe 3 : Date/Time/ColorPicker — arrêt Tab unique et frappe immédiate [DatePickerCustom, TimePickerCustom, ColorPickerCustom] : en cours…
+[13:26:27.905]     Tab atteint chaque champ en un arrêt et le focus part dans le champ de frappe (avant : contrôle + champ + bouton, frappe morte au premier arrêt). F4 bascule calendrier/sélecteur/palette ; Échap referme le ColorPicker en annulant.
+[13:26:28.411] CLV-02 : arrêts uniques, frappe immédiate, F4/Échap conformes.
+[13:26:28.418]     Mémoire GC : 111617 Kio → 47362 Kio (Δ -64255 Kio)
+[13:26:28.418] --- CLV-02 : ✓ OK (461 ms) 461 ms ---
+[13:26:28.420] ▶ CLV-03 — Équipe 3 : ComboBox — recherche par frappe (TextSearch) liste fermée [ComboBoxCustom] : en cours…
+[13:26:28.420]     Taper « b » sélectionne Banane sans ouvrir (avant : rien), « ba » reste sur Banane, après 1 s de pause « c » sélectionne Cerise, « b » répété cycle entre les B. Comparaison culture (voir CUL-02 pour tr-TR).
+[13:26:31.843] CLV-03 : recherche par frappe conforme (préfixe, pause, cycle).
+[13:26:31.865]     Mémoire GC : 49678 Kio → 51683 Kio (Δ 2004 Kio)
+[13:26:31.865] --- CLV-03 : ⚠ LENT (3365 ms) 3365 ms (seuil 2000 ms × 0.77 = 1547 ms) ---
+[13:26:31.868] ▶ CUL-01 — Équipe 3 : chiffres natifs ar-EG acceptés (Numeric, Date, Time, Hex) [NumericUpDownCustom, DatePickerCustom, TimePickerCustom, ColorPickerCustom] : en cours…
+[13:26:31.868]     Sous culture ar-EG, les valeurs posées en chiffres arabo-indiens (١٢٣٤٫٥, ١٥/٠٦/٢٠٢٥, ١٤:٣٠, #FF٠٠٠٠) sont acceptées via UIA SetValue / TryParseHex. Avant l'équipe 3, tous les parseurs .NET les rejetaient et le commit restaurait l'ancienne valeur.
+[13:26:31.972] CUL-01 : chiffres natifs acceptés partout.
+[13:26:31.976]     Mémoire GC : 53906 Kio → 56043 Kio (Δ 2137 Kio)
+[13:26:31.976] --- CUL-01 : ✓ OK (60 ms) 60 ms ---
+[13:26:31.978] ▶ CUL-02 — Équipe 3 : filtre ComboBox sensible à la culture (tr-TR : I trouve ıspanak) [ComboBoxCustom] : en cours…
+[13:26:31.978]     Sous tr-TR, taper « I » dans le ComboBox éditable garde « ıspanak » visible (parité TextSearch, CompareInfo culture). Avant l'équipe 3, OrdinalIgnoreCase l'excluait. La recherche par frappe fermée suit la même comparaison.
+[13:26:32.184] CUL-02 : filtre turc conforme (I/ı, i/İ).
+[13:26:32.208]     Mémoire GC : 58445 Kio → 60766 Kio (Δ 2321 Kio)
+[13:26:32.208] --- CUL-02 : ✓ OK (164 ms) 164 ms ---
+[13:26:32.211] ▶ VIE-01 — Navigation aller/retour ×50 (pages de contrôles mixtes) [Tous (pages de 30 contrôles)] : en cours…
+[13:26:32.211]     Crée une page de 30 contrôles mixtes, l'affiche, la retire, ×50, avec bascule de thème toutes les 10 navigations (les abonnements ThemeChanged vivent entre Loaded et Unloaded). À la fin : 0 instance vivante par WeakReference et croissance mémoire ≤ 16 Mio (échauffement de 3 navigations avant mesure).
+[13:26:32.785] ⏱ Échauffement (3 navigations) + base mémoire : 462 ms
+[13:26:32.785] Base après échauffement (3 navigations) : 19616 Kio
+[13:26:33.843] Navigation 10/50 : thème basculé pendant l'affichage (Dark), mémoire 86339 Kio
+[13:26:34.936] Navigation 20/50 : thème basculé pendant l'affichage (Green), mémoire 96676 Kio
+[13:26:36.113] Navigation 30/50 : thème basculé pendant l'affichage (Sunset), mémoire 84408 Kio
+[13:26:37.462] Navigation 40/50 : thème basculé pendant l'affichage (Light), mémoire 74777 Kio
+[13:26:38.463] Navigation 50/50 : thème basculé pendant l'affichage (Dark), mémoire 61574 Kio
+[13:26:38.463] ⏱ 50 navigations aller/retour : 5677 ms
+[13:26:38.464] ⏱ 50 navigations aller/retour : 5680 ms
+[13:26:39.384] Instances de pages encore vivantes : 0 / 1650
+[13:26:39.384] Mémoire (50 navigations) : 19616 Kio → 18195 Kio (Δ -1420 Kio, seuil 16384 Kio)
+[13:26:39.385] ⏱ Fin du scénario (reste après le dernier chrono de section) : 921 ms
+[13:26:39.429]     Mémoire GC : 63125 Kio → 19521 Kio (Δ -43604 Kio)
+[13:26:39.429] --- VIE-01 : ✓ OK (7069 ms) 7069 ms ---
+[13:26:39.434] ▶ VIE-02 — Retrait du parent pendant que le popup est ouvert (6 contrôles) [ComboBoxCustom, DatePickerCustom, ColorPickerCustom, TimePickerCustom, AutoCompleteBoxCustom, SearchBoxCustom] : en cours…
+[13:26:39.434]     Pour chaque contrôle à popup : ouvrir le dropdown, retirer le contrôle de son parent, pomper, vérifier qu'aucun popup orphelin ne survit (IsDropDownOpen retombé, événement de fermeture levé, contrôle déchargé), puis ré-ajouter le même contrôle et rouvrir/fermer proprement.
+[13:26:39.641] ComboBoxCustom : popup ouvert avant retrait = True
+[13:26:39.787] ComboBoxCustom : après retrait IsDropDownOpen=False, IsLoaded=False, fermetures=1 (avant 0)
+[13:26:39.930] ComboBoxCustom : réouverture après ré-ajout = True
+[13:26:39.962] ⏱ Retrait popup ComboBoxCustom : 480 ms
+[13:26:40.157] DatePickerCustom : popup ouvert avant retrait = True
+[13:26:40.311] DatePickerCustom : après retrait IsDropDownOpen=False, IsLoaded=False, fermetures=1 (avant 0)
+[13:26:40.423] DatePickerCustom : réouverture après ré-ajout = True
+[13:26:40.482] ⏱ Retrait popup DatePickerCustom : 520 ms
+[13:26:40.614] ColorPickerCustom : popup ouvert avant retrait = True
+[13:26:40.755] ColorPickerCustom : après retrait IsDropDownOpen=False, IsLoaded=False, fermetures=1 (avant 0)
+[13:26:40.885] ColorPickerCustom : réouverture après ré-ajout = True
+[13:26:40.945] ⏱ Retrait popup ColorPickerCustom : 463 ms
+[13:26:41.135] TimePickerCustom : popup ouvert avant retrait = True
+[13:26:41.292] TimePickerCustom : après retrait IsDropDownOpen=False, IsLoaded=False, fermetures=1 (avant 0)
+[13:26:41.452] TimePickerCustom : réouverture après ré-ajout = True
+[13:26:41.493] ⏱ Retrait popup TimePickerCustom : 548 ms
+[13:26:41.688] AutoCompleteBoxCustom : popup ouvert avant retrait = True
+[13:26:41.852] AutoCompleteBoxCustom : après retrait IsDropDownOpen=False, IsLoaded=False, fermetures=1 (avant 0)
+[13:26:41.969] AutoCompleteBoxCustom : réouverture après ré-ajout = True
+[13:26:42.017] ⏱ Retrait popup AutoCompleteBoxCustom : 524 ms
+[13:26:42.241] SearchBoxCustom : popup ouvert avant retrait = True
+[13:26:42.413] SearchBoxCustom : après retrait IsDropDownOpen=False, IsLoaded=False, fermetures=1 (avant 0)
+[13:26:42.534] SearchBoxCustom : réouverture après ré-ajout = True
+[13:26:42.583] ⏱ Retrait popup SearchBoxCustom : 566 ms
+[13:26:42.583] Ouvertures de popup confirmées : 6 / 6
+[13:26:42.583] ⏱ Fin du scénario (reste après le dernier chrono de section) : 0 ms
+[13:26:42.584]     Mémoire GC : 21885 Kio → 35559 Kio (Δ 13673 Kio)
+[13:26:42.584] --- VIE-02 : ✓ OK (3104 ms) 3104 ms ---
+[13:26:42.585] ▶ VIE-03 — Bascules thème/langue popup ouvert et aperçu Markdown actif [ComboBoxCustom, ColorPickerCustom, RichTextBoxCustom] : en cours…
+[13:26:42.585]     Bascule de thème pendant que le dropdown du ComboBox puis celui du ColorPicker sont ouverts ; bascules de langue pendant que l'aperçu Markdown est actif avec un texte modifié. Le texte et l'état d'aperçu doivent survivre, les popups doivent rester cohérents (ouvert ou fermé proprement, jamais orphelin). Note : l'édition de bloc par clic n'est pas simulable sans souris réelle ; on couvre l'aperçu actif + pose de texte.
+[13:26:42.687] ComboBox ouvert : True
+[13:26:42.718] Après bascule Dark : IsDropDownOpen=True, fermetures=0, SelectedIndex=1
+[13:26:42.747] ⏱ Thème pendant dropdown ComboBox ouvert : 125 ms
+[13:26:42.777] ColorPicker ouvert : True
+[13:26:42.816] Après bascule Green : IsDropDownOpen=True, fermetures=0, couleur=#FFDC143C
+[13:26:42.871] ⏱ Thème pendant dropdown ColorPicker ouvert : 123 ms
+[13:26:42.893] Aperçu actif, texte modifié : WordCount=10
+[13:26:42.899] UiLanguage=de : MarkdownPreview=True, WordCount=10
+[13:26:42.903] UiLanguage=es : MarkdownPreview=True, WordCount=10
+[13:26:42.907] UiLanguage=en : MarkdownPreview=True, WordCount=10
+[13:26:42.911] UiLanguage=fr : MarkdownPreview=True, WordCount=10
+[13:26:42.911] ⏱ Langues pendant aperçu Markdown actif : 41 ms
+[13:26:42.918] ⏱ Fin du scénario (reste après le dernier chrono de section) : 7 ms
+[13:26:42.935]     Mémoire GC : 38001 Kio → 47734 Kio (Δ 9732 Kio)
+[13:26:42.935] --- VIE-03 : ✓ OK (300 ms) 300 ms ---
+[13:26:42.937] ▶ VIE-04 — Fermeture brutale de fenêtre pendant Toast et animations [ToastCustom, ProgressBarCustom, RichTextBoxCustom] : en cours…
+[13:26:42.937]     Fenêtre secondaire avec un Toast persistant affiché et 10 barres indéterminées animées, fermée brutalement en pleine animation. Retour propre exigé : aucune exception, bascules de thème post-fermeture sans crash, 0 instance vivante après GC (les minuteurs et horloges doivent mourir avec la fenêtre).
+[13:26:43.307] Tour 1 : fenêtre visible=True, enfants de l'hôte=2 (panneau + toast attendu)
+[13:26:43.322] Tour 1 : fermeture propre, retour au harnais OK.
+[13:26:43.322] ⏱ Tour de fermeture de fenêtre (par tour) : 342 ms
+[13:26:43.612] Tour 2 : fenêtre visible=True, enfants de l'hôte=2 (panneau + toast attendu)
+[13:26:43.645] Tour 2 : fermeture propre, retour au harnais OK.
+[13:26:43.645] ⏱ Tour de fermeture de fenêtre (par tour) : 323 ms
+[13:26:43.973] Tour 3 : fenêtre visible=True, enfants de l'hôte=2 (panneau + toast attendu)
+[13:26:44.017] Tour 3 : fermeture propre, retour au harnais OK.
+[13:26:44.018] ⏱ Tour de fermeture de fenêtre (par tour) : 372 ms
+[13:26:44.425] Instances des fenêtres fermées encore vivantes : 13 / 39, mémoire 19256 Kio
+[13:26:44.426] VIE-04 tour 1 : 0 / 13 vivante(s)
+[13:26:44.426] VIE-04 tour 2 : 0 / 13 vivante(s)
+[13:26:44.427] VIE-04 tour 3 : 13 / 13 vivante(s) (Grid×1, StackPanel×1, ProgressBarCustom×10, RichTextBoxCustom×1)
+[13:26:44.428] Diagnostic racine avant libération : DirectlyOver = Border ; FocusedElement = MainWindow ; Captured = null
+[13:26:44.645] Diagnostic racine après libération : DirectlyOver = Border ; FocusedElement = MainWindow ; Captured = null
+[13:26:46.109] Nettoyage cadre ronde 1 : 0 encore vivant(s)
+[13:26:46.111] VIE-04 après libération + stabilisation : 0 / 39 vivante(s)
+[13:26:48.108] Nettoyage cadre ronde 1 : 0 encore vivant(s)
+[13:26:48.109] VIE-04 témoin natif : 0 / 14 vivante(s) après fermeture + stabilisation (journal seulement)
+[13:26:48.109] ⏱ Bascules de thème post-fermeture + collecte : 4092 ms
+[13:26:48.109] ⏱ Fin du scénario (reste après le dernier chrono de section) : 0 ms
+[13:26:48.109]     Mémoire GC : 50280 Kio → 16476 Kio (Δ -33803 Kio)
+[13:26:48.111] --- VIE-04 : ✓ OK (5133 ms) 5133 ms ---
+[13:26:48.112] ▶ VIE-05 — Rafales ×1000 : clics Button, bascules CheckBox/ToggleSwitch [ButtonCustom, CheckBoxCustom, ToggleSwitchCustom] : en cours…
+[13:26:48.112]     1000 invocations du ButtonCustom via son AutomationPeer (chemin OnClick complet : Click + Command), 1000 bascules CheckBox et ToggleSwitch via IToggleProvider. Compteurs exacts exigés : 1000 Click, 1000 exécutions de commande, 500 Checked + 500 Unchecked par basculeur, état final = état initial.
+[13:26:48.190] ⏱ 1000 invocations ButtonCustom : 14 ms
+[13:26:48.190] Click ×1000, Command ×1000
+[13:26:48.198] ⏱ 1000 bascules CheckBoxCustom : 6 ms
+[13:26:48.199] CheckBoxCustom : Checked ×500, Unchecked ×500, IsChecked final=False
+[13:26:48.384] ⏱ 1000 bascules ToggleSwitchCustom : 184 ms
+[13:26:48.384] ToggleSwitchCustom : Checked ×500, Unchecked ×500, IsChecked final=False
+[13:26:48.574]     Mémoire GC : 18924 Kio → 24266 Kio (Δ 5342 Kio)
+[13:26:48.574] --- VIE-05 : ✓ OK (240 ms) 240 ms ---
+[13:26:48.575] ▶ VIE-06 — Molette en tempête ×500 : scrollers imbriqués, bouts, Delta extrêmes [ScrollViewerCustom, ListBoxCustom, WheelScrollHelper] : en cours…
+[13:26:48.575]     500 événements molette synthétiques (PreviewMouseWheel + MouseWheel) sur un ScrollViewerCustom dans un ScrollViewerCustom avec un ListBoxCustom dedans : offsets finaux bornés et sans NaN, relais au parent quand la liste est au bout, Delta=0 sans effet, Delta énorme (−12 000 000, 100 000 crans) chronométré, et Delta=int.MinValue (Math.Abs non gardé dans WheelScrollHelper.ScrollInnerList — RichTextBoxCustom garde ce cas). Dangereux : le Delta énorme boucle 300 000 LineDown. int.MaxValue n'est pas exécuté (≈53 M de lignes, extrapolation journalisée).
+[13:26:48.648] ScrollableHeight : liste=195.0, interne=420.0, externe=376.0
+[13:26:48.781] ⏱ Tempête molette ×500 sur le ListBox : 132 ms
+[13:26:48.782] Après tempête ×500 : offsets liste=148.0, interne=0.0, externe=0.0
+[13:26:48.785] Au bout bas + molette descendante : offsets liste=195.0, interne=420.0, externe=376.0
+[13:26:48.790] Au bout haut + molette montante : offsets liste=0.0, interne=0.0, externe=0.0
+[13:26:48.794] Relais (liste au bout bas) : offsets liste=195.0, interne=144.0, externe=0.0
+[13:26:48.794] Phase E : Delta énorme −12 000 000 (peut prendre quelques secondes)…
+[13:26:48.798] ⏱ Molette Delta = −12 000 000 (100 000 crans) : 0 ms
+[13:26:48.801] Extrapolation Delta=int.MaxValue : ≈53 000 000 de LineDown, soit ≈0 ms au rythme mesuré (non exécuté pour ne pas geler le harnais).
+[13:26:48.801] Après Delta énorme : offsets liste=195.0, interne=144.0, externe=0.0
+[13:26:48.807] Après Delta=int.MinValue : offsets liste=195.0, interne=144.0, externe=0.0
+[13:26:48.808]     Mémoire GC : 26741 Kio → 40039 Kio (Δ 13297 Kio)
+[13:26:48.808] --- VIE-06 : ✓ OK (203 ms) 203 ms ---
+[13:26:48.810] ▶ VIE-07 — Glissement Slider pendant réécriture de binding (arrondi) [SliderCustom] : en cours…
+[13:26:48.810]     Simule un glissement (2000 poses sinusoïdales fractionnaires) pendant que la source du Binding TwoWay réécrit chaque valeur arrondie à l'entier (validation applicative pendant le drag). Aucune boucle : événements bornés (≤ 3 par pose), valeur finale source = Slider = entier. Note : DragCompleted n'est pas levé par des poses programmatiques (journalisé, pas vérifié).
+[13:26:48.896] ⏱ 2000 poses de glissement (sinusoïde) : 21 ms
+[13:26:48.896] ValueChanged ×3465, réécritures source ×1999, notifications source ×3999, DragCompleted ×0 (0 attendu en programmatique)
+[13:26:48.896] Final : Slider=23, source=23
+[13:26:48.897]     Mémoire GC : 42615 Kio → 45335 Kio (Δ 2719 Kio)
+[13:26:48.897] --- VIE-07 : ✓ OK (54 ms) 54 ms ---
+[13:26:48.905] ▶ VIE-08 — TabControl : retrait de l'onglet sélectionné pendant que son contenu a le focus [TabControlCustom] : en cours…
+[13:26:48.905]     5 onglets, focus clavier dans le TextBox de l'onglet sélectionné, puis retrait de cet onglet : la sélection doit rester valide, le focus ne doit pas rester sur un élément détaché, aucun crash. Puis retrait de tous les onglets un par un et ré-ajout.
+[13:26:49.008] Focus clavier dans le champ de l'onglet 2 : True (élément focalisé : TextBoxCustom)
+[13:26:49.052] Après retrait : SelectedIndex=2, Items=4, focalisé=TextBoxCustom
+[13:26:49.052] ⏱ Retrait de l'onglet focalisé : 117 ms
+[13:26:49.148] Après vidage : SelectedIndex=-1, SelectedItem=null
+[13:26:49.148] ⏱ Vidage complet des onglets : 96 ms
+[13:26:49.152] ⏱ Fin du scénario (reste après le dernier chrono de section) : 4 ms
+[13:26:49.154]     Mémoire GC : 47911 Kio → 51391 Kio (Δ 3479 Kio)
+[13:26:49.154] --- VIE-08 : ✓ OK (221 ms) 221 ms ---
+[13:26:49.161] ▶ VIE-09 — Expander ×500 bascules et SegmentedControl ×1000 sélections [ExpanderCustom, SegmentedControlCustom] : en cours…
+[13:26:49.162]     500 bascules IsExpanded sur un ExpanderCustom chargé de 20 contrôles (250 Expanded + 250 Collapsed exacts), puis 1000 changements de sélection SegmentedControl sur 8 segments (1000 SelectionChanged exacts, chaque pose change la valeur).
+[13:26:49.262] ⏱ 500 bascules Expander : 16 ms
+[13:26:49.262] Expanded ×250, Collapsed ×250, IsExpanded final=False
+[13:26:49.262] SegmentedControl : SelectedIndex initial=0
+[13:26:49.281] ⏱ 1000 sélections SegmentedControl : 18 ms
+[13:26:49.281] SelectionChanged ×1000, SelectedIndex final=0, SelectedItem=Segment 0
+[13:26:49.283]     Mémoire GC : 53974 Kio → 57758 Kio (Δ 3783 Kio)
+[13:26:49.283] --- VIE-09 : ✓ OK (79 ms) 79 ms ---
+[13:26:49.291] ▶ VIE-10 — Retrait/ré-ajout ×100 des mêmes instances : état et événements [ButtonCustom, CheckBoxCustom, ComboBoxCustom, TextBoxCustom, RichTextBoxCustom] : en cours…
+[13:26:49.291]     Les mêmes instances sont retirées et ré-ajoutées 100 fois : Loaded ×101 / Unloaded ×100 exacts sur le bouton, état préservé (texte, sélection, texte riche), et après les 100 cycles un clic = exactement un événement Click (aucun abonnement doublé par les ré-ajouts).
+[13:26:49.772] ⏱ 100 cycles retrait/ré-ajout : 413 ms
+[13:26:49.772] Loaded +100, Unloaded +100 (100 cycles attendus chacun)
+[13:26:49.772] Click après 100 cycles : 1 (1 attendu)
+[13:26:49.776]     Mémoire GC : 60334 Kio → 77181 Kio (Δ 16846 Kio)
+[13:26:49.776] --- VIE-10 : ✓ OK (457 ms) 457 ms ---
+[13:26:49.787] ▶ VIE-11 — Fenêtres secondaires ouvertes/fermées ×20 (fuites d'abonnements) [Fenêtre + contrôles mixtes (ThemeChanged)] : en cours…
+[13:26:49.787]     20 fenêtres secondaires de 15 contrôles mixtes ouvertes puis fermées, bascule de thème à chaque fenêtre (les contrôles s'abonnent à ThemeManager.ThemeChanged entre Loaded et Unloaded). À la fin : 0 instance vivante par WeakReference — une fenêtre fermée qui reste référencée par l'événement statique serait une fuite.
+[13:26:50.007] Base après échauffement : 18424 Kio
+[13:26:50.454] Fenêtre 5/20 fermée : mémoire 40019 Kio
+[13:26:51.018] Fenêtre 10/20 fermée : mémoire 62337 Kio
+[13:26:51.550] Fenêtre 15/20 fermée : mémoire 84509 Kio
+[13:26:52.208] Fenêtre 20/20 fermée : mémoire 46477 Kio
+[13:26:52.209] ⏱ 20 fenêtres ouvertes/fermées : 2202 ms
+[13:26:52.813] Diagnostic racine avant libération : DirectlyOver = Border ; FocusedElement = MainWindow ; Captured = null
+[13:26:53.035] Diagnostic racine après libération : DirectlyOver = Border ; FocusedElement = MainWindow ; Captured = null
+[13:26:53.313] Instances de fenêtres fermées encore vivantes : 0 / 340
+[13:26:53.313] Mémoire (20 fenêtres fermées) : 18424 Kio → 19502 Kio (Δ 1078 Kio, seuil 16384 Kio)
+[13:26:53.332]     Mémoire GC : 79749 Kio → 20859 Kio (Δ -58889 Kio)
+[13:26:53.332] --- VIE-11 : ✓ OK (3501 ms) 3501 ms ---
+[13:26:53.343] ▶ VIE-12 — Toast : empilement de 3 stable, hôte déplacé/redimensionné sans oscillation [ToastCustom] : en cours…
+[13:26:53.343]     Trois toasts persistants empilés (écart 8 px conservé, aucun recouvrement), hôte déplacé et redimensionné : positions suivent sans oscillation (le « glitch » v57), fermeture du toast du milieu : la pile redescend proprement.
+[13:26:53.569] Toasts ouverts : 3
+[13:26:53.574] Toast rang 0 : 16,-24,240,64
+[13:26:53.574] Toast rang 1 : 16,48,240,64
+[13:26:53.574] Toast rang 2 : 16,119.99999999999997,240,64
+[13:26:54.125] Après déplacement rang 0 : 96,36,240,64 → repos 96,36,240,64
+[13:26:54.125] Après déplacement rang 1 : 96,107.99999999999997,240,64 → repos 96,107.99999999999997,240,64
+[13:26:54.125] Après déplacement rang 2 : 96,180,240,64 → repos 96,180,240,64
+[13:26:54.792] Après fermeture du milieu : 2 toasts ouverts
+[13:26:54.794]     Mémoire GC : 23365 Kio → 25376 Kio (Δ 2010 Kio)
+[13:26:54.794] --- VIE-12 : ✓ OK (1416 ms) 1416 ms ---
+[13:26:54.802] ▶ VIE-13 — Bouton IsLoading retiré de l'arbre : collectable [ButtonCustom] : en cours…
+[13:26:54.802]     Un bouton en chargement (spinner RepeatBehavior.Forever) est retiré de l'arbre : l'horloge d'animation doit s'arrêter au Unloaded (avant le round 5 elle tournait pour toujours, retenant le bouton). Après collecte, l'instance doit être morte par WeakReference ; ré-ajouté avec IsLoading toujours vrai, le spinner repart.
+[13:26:54.977] Bouton IsLoading retiré : vivant après collectes = False
+[13:26:55.078] Bouton sans IsLoading retiré : vivant après collectes = False
+[13:26:55.280] Spinner ré-ajouté : angle 0.0 -> 86.5
+[13:26:55.281]     Mémoire GC : 27988 Kio → 17141 Kio (Δ -10847 Kio)
+[13:26:55.281] --- VIE-13 : ✓ OK (453 ms) 453 ms ---
+[13:26:55.290] ▶ VIE-14 — Toast : espace fermé nul, retrait sous SilentUpdate, minuteur en pause [ToastCustom] : en cours…
+[13:26:55.290]     Audit profond 2026-12-05 : un toast fermé dans un StackPanel ne réserve plus 240x64 ; un toast Show fermé sous SilentUpdate est retiré de l'arbre (avant : retenu pour la vie du panneau) ; un toast retiré de l'arbre puis ré-ajouté reprend son compte à rebours sans le redémarrer et finit par se fermer ; la Margin posée par le consommateur survit à l'application du template.
+[13:26:55.352] Toast fermé dans StackPanel : taille désirée 0x0
+[13:26:55.353] Toast fermé : Margin effective 0,0,0,0 (0 attendu)
+[13:26:55.356] Margin après réapplication : 40,40,40,40
+[13:26:57.283] Après retrait 1,5 s + ré-ajout : IsOpen = True (pause attendue)
+[13:26:58.492] Fermeture SilentUpdate : retiré de l'arbre = True
+[13:26:58.492]     Mémoire GC : 19712 Kio → 22599 Kio (Δ 2886 Kio)
+[13:26:58.492] --- VIE-14 : ✓ OK (3172 ms) 3172 ms ---
+[13:26:58.499] ▶ VIE-15 — ScrollViewerCustom : Height=80 rend 80 ; molette hors arbre et popup ne défilent pas la page [ScrollViewerCustom, ListBoxCustom, ComboBoxCustom] : en cours…
+[13:26:58.499]     Audit v59 équipe 3 C4/C7 : les Setter MinWidth/MinHeight du style par défaut étaient actifs au runtime (Height=80 rendait 120, viewers internes des listes héritiers) — retirés, la taille au dépôt vient de l'assembly Design. Le walk molette ne défile ce viewer que si la remontée le rencontre : une source hors de son arbre (détachée, autre popup) ne fait plus défiler la page derrière. Une molette sur la liste déroulée d'un ComboBoxCustom au bout laisse l'offset de la page inchangé.
+[13:26:58.570] Viewer Height=80 -> ActualHeight 80.0
+[13:26:58.578] ListBox Height=80 -> ActualHeight 80.0
+[13:26:58.579] Source détachée : offset 0.0, Handled False
+[13:26:58.580] Molette normale : offset 48.0
+[13:26:58.644] Liste déroulée : ScrollableHeight 95.0
+[13:26:58.647] Molette popup au bout : page 0.0 (avant 0.0), liste 95.0 (bout 95.0)
+[13:26:58.647] Molettes ×5 au bout : liste 95.0, max 95.0
+[13:26:58.652] Molette haut depuis le bout : liste 92.0
+[13:26:58.828] Mutation ouverte (retrait 30 au bout) : offset 65.0, max 65.0
+[13:26:59.236] Réouverture + ScrollToEnd : offset 115.0, max 115.0
+[13:26:59.248] ▸ VIE-15 : verdict exceptions Dispatcher (+718 ms)
+[13:26:59.266]     Mémoire GC : 25030 Kio → 69582 Kio (Δ 44551 Kio)
+[13:26:59.266] --- VIE-15 : ✓ OK (718 ms) 718 ms ---
+[13:26:59.283] ▶ VIE-16 — ObservableCollection partagée : contrôles retirés collectables, resynchronisation au retour [ComboBoxCustom, SegmentedControlCustom, SearchBoxCustom, AutoCompleteBoxCustom, TagBoxCustom, ListBoxCustom (témoin)] : en cours…
+[13:26:59.283]     Fuite prouvée 2026-12-05 : ComboBoxCustom (et la famille Segmented/Search/AutoComplete/TagBox) s'abonnait directement à la collection INCC du consommateur sans désabonnement au Unloaded — une ObservableCollection partagée/longue-vie (VM) retenait le contrôle retiré indéfiniment. Filet : contrôles liés à une collection partagée gardée vivante par le scénario, affichés, retirés, GC forcé → 0 vivant (nettoyage cadre répété jusqu'à stabilité : la rétention bornée du cadre expire, un abonnement fautif plafonne et le survivant est nommé au journal). Resynchronisation vérifiée avant le comptage : mutation de la collection pendant le détachement, ré-ajout, la sélection/le miroir reflètent le nouvel état (ComboBox, Segmented, TagBox). ListBoxCustom en témoin (chemin natif faible) et ListBox du cadre en témoin de parité (journalisé à part). Re-vérification INCC faible : suggestions SearchBox/AutoComplete resynchronisées à l'ouverture programmatique après détachement, sélection Segmented posée détachée sur un item ajouté hors arbre, Text ComboBox non éditable posé détaché, miroir TagBox sur mutation à compte net nul (Replace hors arbre), et collections hostiles — accesseur remove qui lève (le contrôle retiré reste collectable : le manager faible ne retient pas, la double livraison est dédupliquée côté TagBox) et accesseur add qui lève une fois (l'entrée du manager nettoyée laisse la source vivante au retour).
+[13:26:59.734] Diagnostic racine avant libération : DirectlyOver = Border ; FocusedElement = MainWindow ; Captured = null
+[13:26:59.943] Diagnostic racine après libération : DirectlyOver = Border ; FocusedElement = MainWindow ; Captured = null
+[13:27:01.503] Nettoyage cadre ronde 1 : 0 encore vivant(s)
+[13:27:01.505] ⏱ Resynchronisations + collections hostiles (avant nettoyage) : 2151 ms
+[13:27:01.505] VIE-16 : hostile remove collectable (source hostile toujours vivante, 3 items).
+[13:27:01.534] VIE-16 (re-vérification) : suggestions resynchronisées, poses détachées survivent, miroir net-nul, hostiles remove/add tenus.
+[13:27:01.537] Diagnostic racine avant libération : DirectlyOver = Border ; FocusedElement = MainWindow ; Captured = null
+[13:27:01.759] Diagnostic racine après libération : DirectlyOver = Border ; FocusedElement = MainWindow ; Captured = null
+[13:27:01.810] VIE-16 : 0 / 7 vivante(s) avant nettoyage, collections partagées toujours vivantes (11 items, 2 tags)
+[13:27:01.810] VIE-16 [avant nettoyage] : survivant(s) = aucun ; ListBox natif témoin : mort
+[13:27:01.810] VIE-16 : parité native (témoin natif vivant, aucun abonnement direct survivant) — rétention du cadre documentée, pas une fuite INCC
+[13:27:01.832] P1 après second Clear + ouverture : liste interne 0 item(s), sourceB 0 item(s)
+[13:27:02.207] Blocs re-vérification VIE-16 (P1/P2/P3/P6/P9/P10) terminés.
+[13:27:02.207] ⏱ Fin du scénario (reste après le dernier chrono de section) : 703 ms
+[13:27:02.207]     Mémoire GC : 72319 Kio → 20823 Kio (Δ -51496 Kio)
+[13:27:02.207] --- VIE-16 : ✓ OK (2884 ms) 2884 ms ---
+[13:27:02.215] ▶ VIE-17 — ColorPicker : minuteur « Copié ! » arrêté au retrait de l'arbre [ColorPickerCustom] : en cours…
+[13:27:02.215]     Re-vérification 2026-12-06 : le DispatcherTimer du retour « Copié ! » (1,2 s) n'était arrêté qu'à son Tick, à la réapplication du template et au changement de langue. Retiré de l'arbre pendant ce délai, le contrôle restait retenu par le Dispatcher et le Tick reposait le texte du bouton détaché. Le minuteur est maintenant arrêté au Unloaded : après retrait + 1,5 s, le bouton affiche toujours « Copié ! » (aucun Tick hors arbre) ; au retour dans l'arbre, le Loaded restaure « Copier » (RefreshLangueUi). Témoin : sans retrait, le Tick restaure « Copier » après 1,2 s (fonctionnalité préservée).
+[13:27:05.724] Minuteur ColorPicker : arrêté au Unloaded, témoin Tick intact dans l'arbre.
+[13:27:05.735]     Mémoire GC : 23527 Kio → 26792 Kio (Δ 3264 Kio)
+[13:27:05.735] --- VIE-17 : ⚠ LENT (3488 ms) 3488 ms (seuil 2000 ms × 0.77 = 1547 ms) ---
+[13:27:05.744] ▶ DSG-01 — Tailles au dépôt : aucun contrôle à taille zéro [Tous (31 contrôles)] : en cours…
+[13:27:05.744]     Chaque contrôle instancié sans taille posée mesure une DesiredSize strictement positive (800x600) ; CheckBox/RadioButton portent leur contenu par défaut de style ; Button et Card arrivent vides au runtime (parité natif / C6 — le contenu d'exemple est posé par l'initializer design-time au dépôt VS).
+[13:27:05.800] AutoCompleteBoxCustom : DesiredSize 200x32
+[13:27:05.803] ButtonCustom : DesiredSize 4x32
+[13:27:05.805] CardCustom : DesiredSize 26x26
+[13:27:05.807] CheckBoxCustom : DesiredSize 70x16
+[13:27:05.809] CircularProgressBarCustom : DesiredSize 120x120
+[13:27:05.811] ColorPickerCustom : DesiredSize 200x32
+[13:27:05.814] ComboBoxCustom : DesiredSize 200x32
+[13:27:05.817] DatePickerCustom : DesiredSize 160x32
+[13:27:05.819] DividerCustom : DesiredSize 590x180
+[13:27:05.821] ExpanderCustom : DesiredSize 44x35
+[13:27:05.823] FilePickerCustom : DesiredSize 200x32
+[13:27:05.827] ListBoxCustom : DesiredSize 10x10
+[13:27:05.830] NumericUpDownCustom : DesiredSize 200x32
+[13:27:05.833] PaginationCustom : DesiredSize 364x40
+[13:27:05.837] PasswordBoxCustom : DesiredSize 200x32
+[13:27:05.840] PasswordRevealCustom : DesiredSize 200x32
+[13:27:05.842] ProgressBarCustom : DesiredSize 120x18
+[13:27:05.844] RadioButtonCustom : DesiredSize 87x16
+[13:27:05.846] RangeSliderCustom : DesiredSize 590x18
+[13:27:05.848] RatingCustom : DesiredSize 136x24
+[13:27:05.857] RichTextBoxCustom : DesiredSize 800x150
+[13:27:05.860] ScrollViewerCustom : DesiredSize 300x200
+[13:27:05.864] SearchBoxCustom : DesiredSize 200x335
+[13:27:05.866] SegmentedControlCustom : DesiredSize 2x32
+[13:27:05.868] SliderCustom : DesiredSize 18x18
+[13:27:05.870] TabControlCustom : DesiredSize 4x4
+[13:27:05.873] TagBoxCustom : DesiredSize 589x32
+[13:27:05.875] TextBoxCustom : DesiredSize 200x32
+[13:27:05.878] TimePickerCustom : DesiredSize 120x32
+[13:27:05.880] ToastCustom : DesiredSize 320x80
+[13:27:05.881] ToggleSwitchCustom : DesiredSize 54x26
+[13:27:05.891]     Mémoire GC : 29279 Kio → 36406 Kio (Δ 7126 Kio)
+[13:27:05.891] --- DSG-01 : ✓ OK (124 ms) 124 ms ---
+[13:27:05.901] ▶ DEM-01 — Réplique du démarrage : fenêtre jumelle de MainWindow (XAML, bindings groupés, Show) [ButtonCustom, CheckBoxCustom, ComboBoxCustom, SearchBoxCustom, RichTextBoxCustom, ProgressBarCustom, ListBox (natif)] : en cours…
+[13:27:05.901]     Rejoue le chemin de démarrage exact du harnais : ApplyTheme("Light"), chargement XAML d'une fenêtre jumelle de MainWindow (6 contrôles librairie + ListBox natif groupé), DataContext avec vue groupée/filtrée, Show + première mesure. Toute exception (chargement, activation de binding, application de style/template) est journalisée avec sa chaîne complète puis classée Anomalie. Filet du crash de démarrage du 2026-12-06.
+[13:27:06.015] DEM-01 : démarrage réplique complet (XAML + bindings + Show + templates) sans exception.
+[13:27:06.018]     Mémoire GC : 39377 Kio → 45096 Kio (Δ 5719 Kio)
+[13:27:06.019] --- DEM-01 : ✓ OK (94 ms) 94 ms ---
+[13:27:06.031] ▶ DEM-02 — Chaîne d'exceptions : la cause interne d'une XamlParseException enveloppée est journalisée [JournalService (harnais)] : en cours…
+[13:27:06.031]     Lève une XamlParseException enveloppée (ligne 12, position 7) sur une InvalidOperationException sur une ArgumentException, formate la chaîne via JournalService.FormaterChaineException et exige les trois types, les deux messages internes et les informations XAML dans le texte ; ExceptionLaPlusInterne doit rendre la racine. Filet du trou du filet durci 353bed6 (pile externe seule au journal du crash du 2026-12-06).
+[13:27:06.065] DEM-02 : chaîne formatée :
+[13:27:06.065] — Niveau 0 : System.Windows.Markup.XamlParseException — enveloppe DEM-02
+    XAML : ligne 12, position 7, base (aucune)
+    (pas de pile)
+— Niveau 1 : System.InvalidOperationException — cause interne DEM-02
+    (pas de pile)
+— Niveau 2 : System.ArgumentException — racine DEM-02
+    (pas de pile)
+
+[13:27:06.086]     Mémoire GC : 47957 Kio → 49379 Kio (Δ 1421 Kio)
+[13:27:06.086] --- DEM-02 : ✓ OK (1 ms) 1 ms ---
+[13:27:06.097] ▶ DEM-03 — Registre résilient : type refusé par le chargeur, constructeur et clé de tri cassés absorbés [RegistreScenarios (harnais)] : en cours…
+[13:27:06.097]     Simule le crash de démarrage du 2026-12-06 (ReflectionTypeLoadException dans Assembly.GetTypes() sur un type refusé par le chargeur CLR) : ExtraireTypes rend les types chargeables et les LoaderExceptions ; ChargerDepuisTypes charge les scénarios valides, rejette le type illisible, le constructeur qui lève et la clé de tri qui lève en scénarios REG-xx classés Anomalie (throw synchrone capturé par le runner), et saute ScenarioTypeCasse lui-même. Le registre réel écarte les types imbriqués (fixtures) et doit afficher zéro rejet.
+[13:27:06.134] REG : Type rejeté au chargement : (type illisible) — System.TypeLoadException : type refusé simulé DEM-03
+[13:27:06.135] DEM-03 : registre résilient prouvé (3 rejets absorbés, valides chargés, REG-xx en Anomalie).
+[13:27:06.156]     Mémoire GC : 52300 Kio → 53729 Kio (Δ 1429 Kio)
+[13:27:06.156] --- DEM-03 : ✓ OK (14 ms) 14 ms ---
+[13:27:06.166] ▶ FUZZ-01 — Poses extrêmes seedées sur toutes les DP des 31 contrôles [Tous (31 contrôles)] : en cours…
+[13:27:06.166]     Pour chaque contrôle, énumère ses DependencyProperty librairie (champs statiques publics, OwnerType CustomObjectWPF.Model, hors clés read-only) et pose des valeurs extrêmes générées par type (graine 20261206 + index du contrôle, journalisée) : doubles NaN/±∞/1e308, ints Min/Max, chaînes géantes/surrogates/formats hostiles, Thickness/CornerRadius NaN et 1e308, enums castés hors bornes, Brush hostile, collections hostiles/infinies. Layout forcé après chaque pose : tout throw de mesure (DesiredSize +Infini rejeté) est une faute ; les refus de validateurs (parité native) sont journalisés. Seuil Lent généreux : à resserrer après le premier run Windows (coût dominant : ~31 × 120 poses + layouts).
+[13:27:06.198] FUZZ-01 : graine de base 20261206 (+ index du contrôle)
+[13:27:06.199] ▸ FUZZ-01 : pinceau inter-thread sur CardCustom (+10 ms)
+[13:27:06.358] 💥 Exception non gérée (Dispatcher) pendant FUZZ-01 — Poses extrêmes seedées sur toutes les DP des 31 contrôles : System.InvalidOperationException — Cannot use a DependencyObject that belongs to a different thread than its parent Freezable.
+[13:27:06.359] — Niveau 0 : System.InvalidOperationException — Cannot use a DependencyObject that belongs to a different thread than its parent Freezable.
+   at System.Windows.Media.RenderData.PropagateChangedHandler(EventHandler handler, Boolean adding)
+   at System.Windows.UIElement.RenderClose(IDrawingContent newContent)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Grid.ArrangeOverride(Size arrangeSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Control.ArrangeOverride(Size arrangeBounds)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Grid.ArrangeOverride(Size arrangeSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Grid.ArrangeOverride(Size arrangeSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Border.ArrangeOverride(Size finalSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Grid.ArrangeOverride(Size arrangeSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Grid.ArrangeOverride(Size arrangeSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Grid.ArrangeOverride(Size arrangeSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.ContentPresenter.ArrangeOverride(Size arrangeSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Documents.AdornerDecorator.ArrangeOverride(Size finalSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Controls.Border.ArrangeOverride(Size finalSize)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.Window.ArrangeOverride(Size arrangeBounds)
+   at System.Windows.FrameworkElement.ArrangeCore(Rect finalRect)
+   at System.Windows.UIElement.Arrange(Rect finalRect)
+   at System.Windows.ContextLayoutManager.UpdateLayout()
+   at System.Windows.ContextLayoutManager.UpdateLayoutCallback(Object arg)
+   at System.Windows.Media.MediaContext.FireInvokeOnRenderCallbacks()
+   at System.Windows.Media.MediaContext.RenderMessageHandlerCore(Object resizedCompositionTarget)
+   at System.Windows.Media.MediaContext.RenderMessageHandler(Object resizedCompositionTarget)
+   at System.Windows.Threading.ExceptionWrapper.InternalRealCall(Delegate callback, Object args, Int32 numArgs)
+   at System.Windows.Threading.ExceptionWrapper.TryCatchWhen(Object source, Delegate callback, Object args, Int32 numArgs, Delegate catchHandler)
+
+[13:27:07.050] … 4 répétition(s) de la même exception Dispatcher (comptées, piles non réécrites).
+[13:27:07.050] ⛔ Plus de 5 exceptions non gérées : arrêt propre du run (le journal fichier contient tout).

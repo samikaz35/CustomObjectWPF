@@ -1,0 +1,140 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- ListBoxCustom — template par défaut.
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure (bordure
+         externe + grille racine + ScrollViewerCustom + texte
+         « vide » centré), mêmes liaisons (TemplateBinding là où
+         le code liait TemplatedParent), aucun trigger (la
+         visibilité du texte vide est pilotée en code par
+         RefreshEmptyText, comme avant).
+
+         Le style est BasedOn le style ListBox de WPF : les
+         réglages hérités (focus, sélection clavier...) restent
+         ceux du ListBox de base, seuls le template, le panneau
+         d'items et la virtualisation sont redéfinis ici.
+
+         Virtualisation explicite :
+         les setters IsVirtualizing / VirtualizationMode et le
+         ItemsPanelTemplate ci-dessous posent le panneau
+         virtualisant dans CE style — la virtualisation ne
+         dépend plus du style ListBox de l'hôte (un style global
+         sans virtualisation transformait silencieusement une
+         liste de 100 000 items en gel). CanContentScroll est
+         posé sur PART_Scroll (défilement par item, condition
+         du panneau virtualisant). Nuance assumée : posée en
+         setters de style, la virtualisation peut être
+         surchargée par un style consommateur ou une valeur
+         locale — c'est le choix du consommateur, idiomatique
+         WPF (avant le lot 4D, le constructeur la posait en
+         valeur locale : seul un attribut XAML explicite, posé
+         après le constructeur, pouvait la désactiver).
+
+         Le style des LIGNES (ItemContainerStyle, template
+         d'item, triggers survol/sélection, pastilles d'item)
+         reste construit en code (BuildItemContainerStyle) :
+         ses liaisons visent les propriétés du ListBoxCustom
+         par Source directe (ItemCornerRadius,
+         SelectedItemBackground..., ItemHoverBackground avec
+         retombée codée en dur) — pas des TemplateBinding purs
+         du ListBoxItem — et son ItemContainerStyle posé en
+         valeur locale par le constructeur garde exactement
+         sa précédence actuelle. Précédent : Pagination, lot 2.
+
+         Parties nommées (contrat du template, voir
+         [TemplatePart] dans ListBoxCustom.cs) :
+           PART_ListBorder : Border externe (porte CornerRadius,
+                             fond et bordure de la liste)
+           PART_RootGrid   : Grid racine (la pastille Badge du
+                             contrôle y est ajoutée en code,
+                             en surimpression, OnApplyTemplate)
+           PART_Scroll     : ScrollViewerCustom (défilement +
+                             scrollbar customisable par les 12
+                             propriétés ScrollBar* ; partie
+                             visuelle : le code ne la récupère
+                             pas, les liaisons suffisent — comme
+                             avant la conversion, où le
+                             ScrollViewer n'était pas nommé)
+           PART_EmptyText  : TextBlock du texte « liste vide »
+                             (visibilité pilotée en code :
+                             aucun item ET EmptyText non vide) -->
+
+    <Style TargetType="{x:Type local:ListBoxCustom}" BasedOn="{StaticResource {x:Type ListBox}}">
+        <!-- Pas de MinWidth/MinHeight de style : ils
+             écrasaient un Width/Height explicite du consommateur
+             (ListBox Height=80 rendu 100). La taille au dépôt vient
+             des initializers design-time (Width/Height explicites). -->
+        <!-- Virtualisation posée par la librairie (voir l'en-tête) :
+             panneau virtualisant en mode Recycling (les conteneurs
+             sont réutilisés au défilement ; Prepare/ClearContainer
+             relient les pastilles d'item au recyclage). -->
+        <Setter Property="VirtualizingStackPanel.IsVirtualizing" Value="True"/>
+        <Setter Property="VirtualizingStackPanel.VirtualizationMode" Value="Recycling"/>
+        <Setter Property="ItemsPanel">
+            <Setter.Value>
+                <ItemsPanelTemplate>
+                    <VirtualizingStackPanel/>
+                </ItemsPanelTemplate>
+            </Setter.Value>
+        </Setter>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:ListBoxCustom}">
+                    <!-- Bordure externe : porte le CornerRadius de la
+                         liste, plus Background / BorderBrush /
+                         BorderThickness. Le Padding de 4 garde les
+                         items à l'intérieur des coins arrondis. -->
+                    <Border x:Name="PART_ListBorder" Padding="4"
+                            Background="{TemplateBinding Background}"
+                            BorderBrush="{TemplateBinding BorderBrush}"
+                            BorderThickness="{TemplateBinding BorderThickness}"
+                            CornerRadius="{TemplateBinding CornerRadius}">
+                        <Grid x:Name="PART_RootGrid">
+                            <!-- ScrollViewerCustom au lieu du ScrollViewer
+                                 WPF : même défilement, mais la scrollbar
+                                 est customisable (les 12 propriétés
+                                 ScrollBar*, liées au ListBoxCustom).
+                                 Visibilités et CanContentScroll : verticale
+                                 en Auto, horizontale désactivée,
+                                 défilement par item (virtualisation). -->
+                            <local:ScrollViewerCustom x:Name="PART_Scroll"
+                                                      VerticalScrollBarVisibility="Auto"
+                                                      HorizontalScrollBarVisibility="Disabled"
+                                                      CanContentScroll="True" Focusable="False"
+                                                      ScrollBarThumbBrush="{TemplateBinding ScrollBarThumbBrush}"
+                                                      ScrollBarTrackBrush="{TemplateBinding ScrollBarTrackBrush}"
+                                                      ScrollBarHoverBrush="{TemplateBinding ScrollBarHoverBrush}"
+                                                      ScrollBarPressedBrush="{TemplateBinding ScrollBarPressedBrush}"
+                                                      ScrollBarWidth="{TemplateBinding ScrollBarWidth}"
+                                                      ScrollBarCornerRadius="{TemplateBinding ScrollBarCornerRadius}"
+                                                      ScrollBarOpacity="{TemplateBinding ScrollBarOpacity}"
+                                                      ShowArrowButtons="{TemplateBinding ShowArrowButtons}"
+                                                      ScrollBarTrackCornerRadius="{TemplateBinding ScrollBarTrackCornerRadius}"
+                                                      ScrollBarArrowBackground="{TemplateBinding ScrollBarArrowBackground}"
+                                                      ScrollBarArrowHoverBackground="{TemplateBinding ScrollBarArrowHoverBackground}"
+                                                      ScrollBarArrowForeground="{TemplateBinding ScrollBarArrowForeground}"
+                                                      WheelScrollEnabled="{TemplateBinding WheelScrollEnabled}">
+                                <ItemsPresenter/>
+                            </local:ScrollViewerCustom>
+                            <!-- Texte quand la liste est vide (EmptyText) :
+                                 centré par-dessus la liste, visible
+                                 seulement quand il n'y a aucun élément
+                                 et que le texte n'est pas vide (piloté
+                                 en code, RefreshEmptyText).
+                                 IsHitTestVisible=false pour ne pas
+                                 bloquer les clics sur la liste. -->
+                            <TextBlock x:Name="PART_EmptyText"
+                                       HorizontalAlignment="Center" VerticalAlignment="Center"
+                                       IsHitTestVisible="False" Visibility="Collapsed"
+                                       Text="{TemplateBinding EmptyText}"
+                                       Foreground="{TemplateBinding Foreground}"/>
+                        </Grid>
+                    </Border>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

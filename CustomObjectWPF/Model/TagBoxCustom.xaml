@@ -1,0 +1,215 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- TagBoxCustom — template par défaut.
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure (grille racine
+         transparente + bordure Néon + watermark + zone défilante
+         des pastilles), mêmes liaisons, mêmes triggers dans le
+         même ordre (focus clavier, puis désactivé). Les pastilles
+         restent générées en code dans PART_TagsPanel (RebuildTags :
+         leur nombre change tout le temps ; plafond de rendu 5000,
+         v59 lot 2C) ; PART_InputBox y est remis en dernier enfant
+         après les pastilles à chaque reconstruction.
+
+         Ajout du lot 3B (sécurité) : MaxLength=8192 sur
+         PART_InputBox — un collage sans séparateur ou une frappe
+         géante ne remplit plus le champ sans borne (le collage
+         avec séparateurs reste intercepté par le handler Pasting
+         en code, qui pose le texte programmatiquement : MaxLength
+         ne borne ni les poses programmatiques ni les tags
+         légitimes, plafonnés à 1024 caractères par TryAddTag).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans TagBoxCustom.cs) :
+           PART_RootGrid   : Grid racine, fond Transparent pour
+                             capter les clics partout (RA7.1 ;
+                             clic -> focus au champ, en code ;
+                             badge en surimpression)
+           PART_GlowBorder : Border fond/bordure (porte le Néon ;
+                             bordure de focus par trigger)
+           PART_Watermark  : TextBlock du texte d'aide (visibilité
+                             en code : aucun tag ET champ vide)
+           PART_TagsScroll : ScrollViewerCustom de la zone des
+                             pastilles (scrollbar customisable
+                             par les 12 propriétés ScrollBar* ;
+                             partie visuelle : le code ne la
+                             récupère pas, les liaisons suffisent
+                             — comme avant la conversion, où le
+                             ScrollViewer n'était pas nommé en code)
+           PART_TagsPanel  : WrapPanel hôte des pastilles
+                             (rempli en code par RebuildTags)
+           PART_InputBox   : TextBox de saisie (clavier, collage
+                             et largeur pilotés en code) -->
+
+    <!-- Sous-template du bouton X d'une pastille : bordure
+         transparente (pas le fond gris du bouton WPF par défaut)
+         + le contenu (le « × »). Partagé par tous les boutons X
+         (v59, lot 3 : ressource XAML, résolue en code en
+         multi-source — arbre, ressources du template, style
+         de thème par clé Type ; copie identique dans les
+         ControlTemplate.Resources du template ci-dessous,
+         repli code identique si un style consommateur retire
+         la ressource). -->
+    <ControlTemplate x:Key="TagRemoveButtonTemplate" TargetType="Button">
+        <Border x:Name="removeButtonBorder" Background="Transparent" CornerRadius="1000">
+            <ContentPresenter Content="{TemplateBinding Content}"
+                              HorizontalAlignment="Center" VerticalAlignment="Center"/>
+        </Border>
+    </ControlTemplate>
+
+    <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <!-- Style des pastilles (v59, D18 — navigation clavier,
+         roving tabindex) : bordure de 1 px réservée en
+         permanence (transparente au repos, pour ne pas
+         déplacer la mise en page au focus) ; pastille
+         focalisée au clavier : bordure FocusedBorderBrush,
+         repli BorderBrush — même résolution que le bouton du
+         FilePicker et que la bordure de focus du champ.
+         Résolu en code par TagBoxCustom.PillStyle en
+         multi-source (copie identique dans les
+         ControlTemplate.Resources du template ci-dessous ;
+         repli code identique si la ressource est retirée). -->
+    <Style x:Key="TagPillStyle" TargetType="Border">
+        <Setter Property="BorderThickness" Value="1"/>
+        <Setter Property="BorderBrush" Value="Transparent"/>
+        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+        <Style.Triggers>
+            <Trigger Property="IsKeyboardFocused" Value="True">
+                <Setter Property="BorderBrush">
+                    <Setter.Value>
+                        <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                            <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:TagBoxCustom}}"/>
+                            <Binding Path="BorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:TagBoxCustom}}"/>
+                        </MultiBinding>
+                    </Setter.Value>
+                </Setter>
+            </Trigger>
+        </Style.Triggers>
+    </Style>
+
+    <Style TargetType="{x:Type local:TagBoxCustom}">
+        <!-- Pas de MinWidth/MinHeight de style : ils
+             écrasaient un Width/Height explicite du consommateur
+             (ListBox Height=80 rendu 100). La taille au dépôt vient
+             des initializers design-time (Width/Height explicites). -->
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:TagBoxCustom}">
+                    <!-- Copies locales des ressources pastille (re-vérification
+                         ressources 2026-12-06) : le code les résout par le
+                         style de thème (clé Type) quand la clé string du
+                         dictionnaire est invisible à TryFindResource hors
+                         arbre logique / sans fusion Generic dans Application
+                         (même cause racine que TPL-13/16). Identiques aux
+                         copies du dictionnaire ci-dessus (double-usage,
+                         synchronisation vérifiée par verifier-livraison). -->
+                    <ControlTemplate.Resources>
+                        <ControlTemplate x:Key="TagRemoveButtonTemplate" TargetType="Button">
+                            <Border x:Name="removeButtonBorder" Background="Transparent" CornerRadius="1000">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </ControlTemplate>
+                        <Style x:Key="TagPillStyle" TargetType="Border">
+                            <Setter Property="BorderThickness" Value="1"/>
+                            <Setter Property="BorderBrush" Value="Transparent"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Style.Triggers>
+                                <Trigger Property="IsKeyboardFocused" Value="True">
+                                    <Setter Property="BorderBrush">
+                                        <Setter.Value>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:TagBoxCustom}}"/>
+                                                <Binding Path="BorderBrush" RelativeSource="{RelativeSource AncestorType={x:Type local:TagBoxCustom}}"/>
+                                            </MultiBinding>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Trigger>
+                            </Style.Triggers>
+                        </Style>
+                    </ControlTemplate.Resources>
+                    <Grid x:Name="PART_RootGrid" Background="Transparent">
+                        <Border x:Name="PART_GlowBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <!-- Texte d'aide : visible seulement quand il n'y a
+                             aucun tag et que le champ est vide (géré en
+                             code, RefreshWatermark). Ne capte pas les
+                             clics ; toujours un peu transparent (0,6). -->
+                        <TextBlock x:Name="PART_Watermark" VerticalAlignment="Center"
+                                   IsHitTestVisible="False" Visibility="Collapsed" Opacity="0.6"
+                                   Margin="{TemplateBinding Padding}"
+                                   Text="{TemplateBinding Watermark}"
+                                   Foreground="{TemplateBinding WatermarkColor}"
+                                   FontSize="{TemplateBinding FontSize}"/>
+                        <!-- Défilement : les pastilles s'enroulent sur
+                             plusieurs lignes et le champ grandit ; la
+                             barre verticale apparaît seulement si
+                             besoin, l'horizontale est désactivée (sinon
+                             le WrapPanel ne s'enroulerait jamais).
+                             Centré sur l'axe Y : à vide, la zone
+                             de texte ne flotte pas en haut. -->
+                        <local:ScrollViewerCustom x:Name="PART_TagsScroll"
+                                                  VerticalScrollBarVisibility="Auto"
+                                                  HorizontalScrollBarVisibility="Disabled"
+                                                  Focusable="False" Background="Transparent"
+                                                  BorderThickness="0" VerticalContentAlignment="Center"
+                                                  Margin="{TemplateBinding Padding}"
+                                                  ScrollBarThumbBrush="{TemplateBinding ScrollBarThumbBrush}"
+                                                  ScrollBarTrackBrush="{TemplateBinding ScrollBarTrackBrush}"
+                                                  ScrollBarHoverBrush="{TemplateBinding ScrollBarHoverBrush}"
+                                                  ScrollBarPressedBrush="{TemplateBinding ScrollBarPressedBrush}"
+                                                  ScrollBarWidth="{TemplateBinding ScrollBarWidth}"
+                                                  ScrollBarCornerRadius="{TemplateBinding ScrollBarCornerRadius}"
+                                                  ScrollBarTrackCornerRadius="{TemplateBinding ScrollBarTrackCornerRadius}"
+                                                  ScrollBarOpacity="{TemplateBinding ScrollBarOpacity}"
+                                                  ShowArrowButtons="{TemplateBinding ShowArrowButtons}"
+                                                  ScrollBarArrowBackground="{TemplateBinding ScrollBarArrowBackground}"
+                                                  ScrollBarArrowHoverBackground="{TemplateBinding ScrollBarArrowHoverBackground}"
+                                                  ScrollBarArrowForeground="{TemplateBinding ScrollBarArrowForeground}"
+                                                  WheelScrollEnabled="{TemplateBinding WheelScrollEnabled}">
+                            <WrapPanel x:Name="PART_TagsPanel" Orientation="Horizontal">
+                                <!-- Champ de saisie : vrai TextBox WPF, sans
+                                     bordure, fond transparent. VerticalContentAlignment
+                                     Center + marge haute 7 (v45/v53 : le texte
+                                     et le curseur se centrent à côté des
+                                     pastilles). MaxLength 8192 :
+                                     voir l'en-tête du fichier. -->
+                                <TextBox x:Name="PART_InputBox" BorderThickness="0" Background="Transparent"
+                                         MinWidth="80" VerticalAlignment="Center"
+                                         VerticalContentAlignment="Center" Padding="0" Margin="0,7,0,0"
+                                         MaxLength="8192"
+                                         Foreground="{TemplateBinding Foreground}"
+                                         FontSize="{TemplateBinding FontSize}"/>
+                            </WrapPanel>
+                        </local:ScrollViewerCustom>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Désactivé : champ estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_RootGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

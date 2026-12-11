@@ -61,6 +61,13 @@ public static class TestsRating
         Cadre.VerifierEgal(1, RatingExtrait.CoerceMaximum(0), "CoerceMaximum(0)");
         Cadre.VerifierEgal(1, RatingExtrait.CoerceMaximum(-3), "CoerceMaximum(-3)");
         Cadre.VerifierEgal(5, RatingExtrait.CoerceMaximum(5), "CoerceMaximum(5)");
+        // Plafond 100 (v59, sécurité §2.8) : RebuildIcons crée une
+        // cellule + 2 Path par icône ; un Maximum venu de données
+        // ne doit plus geler l'UI.
+        Cadre.VerifierEgal(100, RatingExtrait.CoerceMaximum(100), "CoerceMaximum(100) : plafond inclus");
+        Cadre.VerifierEgal(100, RatingExtrait.CoerceMaximum(101), "CoerceMaximum(101) -> 100 (plafond v59)");
+        Cadre.VerifierEgal(100, RatingExtrait.CoerceMaximum(1000000), "CoerceMaximum(1000000) -> 100 (plafond v59)");
+        Cadre.VerifierEgal(100, RatingExtrait.CoerceMaximum(int.MaxValue), "CoerceMaximum(int.MaxValue) -> 100 (plafond v59)");
         Cadre.VerifierEgal(1.0,
             RatingExtrait.ClampAndSnap(7, RatingExtrait.CoerceMaximum(0), false),
             "Maximum brut 0 (effectif 1), valeur 7 -> 1");

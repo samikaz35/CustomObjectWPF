@@ -33,6 +33,18 @@ public static class TestsDatesHeures
         Cadre.Verifier(!DateExtrait.TryParseDate("29/02/2025", "dd/MM/yyyy", Fr, out _), "\"29/02/2025\" refusé (pas bissextile)");
         Cadre.Verifier(DateExtrait.TryParseDate("29/02/2024", "dd/MM/yyyy", Fr, out _), "\"29/02/2024\" accepté (bissextile)");
         Cadre.Verifier(!DateExtrait.TryParseDate("", "dd/MM/yyyy", Fr, out _), "Vide refusé par TryParseDate (le commit efface)");
+        // Plafond de saisie analysée (v59, Lot 5A) : au-delà de 256
+        // caractères, refus sans analyse — même une date lisible
+        // noyée dans les espaces. À 256 pile, l'analyse libre lit.
+        string geante = new string(' ', 300) + "18/11/2026";
+        Cadre.Verifier(!DateExtrait.TryParseDate(geante, "dd/MM/yyyy", Fr, out _),
+            "Saisie de 310 caractères : refusée sans analyse (plafond 256, Lot 5A)");
+        string limite = new string(' ', 246) + "18/11/2026";
+        Cadre.Verifier(DateExtrait.TryParseDate(limite, "dd/MM/yyyy", Fr, out DateTime d6) && D(d6) == "2026-11-18 00:00",
+            "Saisie de 256 caractères pile : encore analysée (borne inclusive)");
+        Cadre.VerifierEgal(new DateTime(2026, 1, 5),
+            DateExtrait.CommitDate(geante, new DateTime(2026, 1, 5), "dd/MM/yyyy", Fr),
+            "Commit saisie géante : frappe jetée, date actuelle gardée");
     }
 
     public static void Test_Date_AllerRetourCultures()
@@ -119,6 +131,17 @@ public static class TestsDatesHeures
         Cadre.Verifier(!HeureExtrait.TryParseTime("abc", "HH:mm", Fr, out _), "\"abc\" refusé");
         Cadre.Verifier(HeureExtrait.TryParseTime("14:30", "x", Fr, out TimeSpan t5) && t5 == new TimeSpan(14, 30, 0),
             "TimeFormat=\"x\" invalide : les formats de secours lisent quand même \"14:30\" (protégé)");
+        // Plafond de saisie analysée (v59, Lot 5A) : au-delà de 256
+        // caractères, refus sans analyse. À 256 pile, les secours lisent.
+        string geante = new string(' ', 300) + "14:30";
+        Cadre.Verifier(!HeureExtrait.TryParseTime(geante, "HH:mm", Fr, out _),
+            "Saisie de 305 caractères : refusée sans analyse (plafond 256, Lot 5A)");
+        string limite = new string(' ', 251) + "14:30";
+        Cadre.Verifier(HeureExtrait.TryParseTime(limite, "HH:mm", Fr, out TimeSpan t6) && t6 == new TimeSpan(14, 30, 0),
+            "Saisie de 256 caractères pile : encore analysée (borne inclusive)");
+        Cadre.VerifierEgal(new TimeSpan(9, 5, 0),
+            HeureExtrait.CommitHeure(geante, new TimeSpan(9, 5, 0), "HH:mm", Fr),
+            "Commit saisie géante : frappe jetée, heure actuelle gardée");
     }
 
     public static void Test_Heure_14h30DocumenteRefuse()

@@ -58,8 +58,11 @@ jobs:
       fail-fast: false
       matrix:
         shard: [1, 2, 3, 4]
-    # En mode complet, seul le shard 1 roule (sans fichier de shard = 303 scénarios).
-    if: ${{ github.event_name == 'push' || inputs.mode != 'complet' || matrix.shard == 1 }}
+    # En mode complet, seul le shard 1 roule le harnais (sans fichier de
+    # shard = 303 scénarios) ; les shards 2 à 4 sautent compilation et
+    # harnais. La condition vit sur les étapes, pas sur le job : le
+    # contexte matrix n'existe pas dans un if de job, et GitHub rejette
+    # alors tout le fichier (run 15 du 2026-12-07 : aucun job créé).
     steps:
       - name: Récupérer le repo
         uses: actions/checkout@v4
@@ -70,9 +73,11 @@ jobs:
           dotnet-version: "10.0.x"
 
       - name: Compiler le harnais StressTest
+        if: ${{ inputs.mode != 'complet' || matrix.shard == 1 }}
         run: dotnet build StressTest/StressTest.csproj -c Release
 
       - name: Rouler le harnais WPF en mode automatique (shard ${{ matrix.shard }})
+        if: ${{ inputs.mode != 'complet' || matrix.shard == 1 }}
         shell: pwsh
         run: |
           $args = @("--auto", "--journal=$PWD/stress-journal-shard-${{ matrix.shard }}.txt")

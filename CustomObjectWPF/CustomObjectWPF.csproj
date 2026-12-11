@@ -1,10 +1,77 @@
-<Project Sdk="Microsoft.NET.Sdk">
+﻿<Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-    <TargetFramework>net10.0-windows</TargetFramework>
+    <TargetFrameworks>net6.0-windows;net8.0-windows;net10.0-windows</TargetFrameworks>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
+    <!-- SecureString en une passe (SEC-20/SEC-36, mandat lents 2026-12-05) : constructeur (char*, longueur) dans Securite.cs. -->
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
     <UseWPF>true</UseWPF>
+    <!-- Durcissement v59 (2026-12-04) : documentation XML générée
+         (IntelliSense chez le consommateur), builds déterministes,
+         symboles + Source Link pour déboguer dans la librairie. -->
+    <GenerateDocumentationFile>true</GenerateDocumentationFile>
+    <!-- System.IO.Hashing (dépendance build-time de SourceLink) ne déclare pas net6.0-windows : avertissement de support TFM sans objet, le package n'est jamais livré. -->
+    <SuppressTfmSupportBuildWarnings>true</SuppressTfmSupportBuildWarnings>
+    <!-- Pas d'assembly de référence : le service de langage XAML de Visual Studio
+         résout les XmlnsDefinition (balises sans préfixe) depuis l'assembly complète ;
+         avec l'assembly de référence d'un ProjectReference, la première balise de
+         chaque fichier échoue en MC3074 design-time (build sain, designer en erreur).
+         Le package NuGet ne contient de toute façon que lib/ : aucun effet consommateur. -->
+    <ProduceReferenceAssembly>false</ProduceReferenceAssembly>
+    <Deterministic>true</Deterministic>
+    <ContinuousIntegrationBuild Condition="'$(CI)' == 'true'">true</ContinuousIntegrationBuild>
+    <PublishRepositoryUrl>true</PublishRepositoryUrl>
+    <EmbedUntrackedSources>true</EmbedUntrackedSources>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
+    <EnablePackageValidation>true</EnablePackageValidation>
+    <!-- Paquet NuGet (préparation, publication après validation) -->
+    <PackageId>CustomObjectWPF</PackageId>
+    <Version>1.0.0-beta.1</Version>
+    <Authors>samikaz35</Authors>
+    <Description>Bibliothèque de 31 contrôles WPF personnalisés (boutons, champs, listes, RichTextBox Markdown, sélecteurs de couleur/date/heure, thèmes) en C# / XAML, multi-cible .NET 6/8/10 Windows.</Description>
+    <PackageLicenseExpression>Unlicense</PackageLicenseExpression>
+    <PackageProjectUrl>https://github.com/samikaz35/CustomObjectWPF</PackageProjectUrl>
+    <RepositoryUrl>https://github.com/samikaz35/CustomObjectWPF</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <PackageTags>wpf;controls;ui;xaml;custom-controls</PackageTags>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageIcon>icon.png</PackageIcon>
   </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.SourceLink.GitHub" Version="10.0.200" PrivateAssets="All" />
+    <!-- GHSA-23fw-v26w-5fgq : dépendance de BUILD seulement
+         (Microsoft.Build.Tasks.Git via SourceLink, PrivateAssets,
+         jamais livrée dans le package) ; le build roule sur notre
+         propre repo. Suppression documentée, à retirer quand une
+         version corrigée de SourceLink sortira. -->
+    <NuGetAuditSuppress Include="https://github.com/advisories/GHSA-23fw-v26w-5fgq" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <None Include="buildTransitive\CustomObjectWPF.props" Pack="true" PackagePath="buildTransitive\$(TargetFramework)" />
+    <None Include="../README.md" Pack="true" PackagePath="\" />
+    <None Include="../icon.png" Pack="true" PackagePath="\" />
+    <!-- Assembly design-time (2026-12-04) : Visual Studio la
+         charge depuis lib/<tfm>/ à côté de la librairie pour la
+         boîte à outils et les initializers de dépôt. Construite
+         par la cible ci-dessous avant la génération du package. -->
+    <TfmSpecificPackageFile Include="../CustomObjectWPF.Design/bin/$(Configuration)/$(TargetFramework)/CustomObjectWPF.Design.dll"
+          PackagePath="lib/$(TargetFramework)$(TargetPlatformVersion)/" />
+  </ItemGroup>
+
+  <Target Name="BuildDesignAssembly" BeforeTargets="GenerateNuspec">
+    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=net6.0-windows" />
+    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=net8.0-windows" />
+    <MSBuild Projects="../CustomObjectWPF.Design/CustomObjectWPF.Design.csproj"
+             Targets="Build"
+             Properties="Configuration=$(Configuration);TargetFramework=net10.0-windows" />
+  </Target>
 
 </Project>

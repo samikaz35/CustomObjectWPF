@@ -1,0 +1,26 @@
+Source NuGet locale — CustomObjectWPF
+=====================================
+
+Ce dossier est la source locale du package CustomObjectWPF
+(voir nuget.config à la racine de la solution).
+
+Pour builder en mode package (UseCustomObjectPackage=true,
+et MesFilms qui est en mode package par défaut), dépose ici :
+
+  CustomObjectWPF.1.0.0-beta.1.nupkg
+  CustomObjectWPF.1.0.0-beta.1.snupkg   (symboles, optionnel)
+
+Le .nupkg est livré en direct par Muse (pré-NuGet local) :
+il n'est PAS commité dans le repo, qui est public — rien
+n'est publié sur nuget.org tant que Samuel n'a pas validé.
+Les fichiers .nupkg/.snupkg de ce dossier sont ignorés par
+git (.gitignore) ; seul ce LISEZMOI est commité.
+
+Sans le .nupkg ici, MesFilms (mode package par défaut)
+échoue au restore avec NU1101 : c'est attendu sur un clone
+frais. Deux façons de builder quand même :
+  1. déposer le .nupkg dans ce dossier, ou
+  2. forcer le mode projet : dotnet build -p:UseCustomObjectPackage=false
+
+La vitrine et StressTest sont en mode projet par défaut
+(ProjectReference) : ils buildent sans package.

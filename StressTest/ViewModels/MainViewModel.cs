@@ -32,11 +32,19 @@ public sealed class MainViewModel : ViewModelBase
     private ScenarioBase? _scenarioSelectionne;
     private string _texteScenarioActuel = "Zone de test — choisis un scénario puis « Lancer le sélectionné »";
     private string _texteStatut = "Prêt.";
+    private string _titreFenetre = "StressTest — CustomObjectWPF poussé à bout";
+    private readonly DispatcherTimer _minuterieTitre = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly Stopwatch _chronoScenario = new();
+    private readonly Stopwatch _chronoRun = new();
+    private string _progressionScenario = "";
+    private int _faitsRun;
+    private int _totalRun;
     private double _progressionValeur;
     private double _progressionMaximum = 100;
     private bool _inclureDangereux;
     private bool _executionEnCours;
     private string _journalTexte = "";
+    private bool _rafraichissementVuePlanifie;
 
     public MainViewModel(JournalService journal, DialogueService dialogue)
     {
@@ -62,11 +70,18 @@ public sealed class MainViewModel : ViewModelBase
         Groupes = groupes;
 
         foreach (var s in RegistreScenarios.Tous)
-            s.EtatChange += () => _dispatcher.BeginInvoke(() => _vue.View.Refresh());
+            s.EtatChange += PlanifierRafraichissementVue;
 
         _runner.ScenarioDemarre += SurScenarioDemarre;
         _runner.Progression += SurProgression;
-        _runner.ExecutionTerminee += bilan => TexteStatut = $"Terminé — {bilan}";
+        _runner.ProgressionScenario += SurProgressionScenario;
+        _runner.ExecutionTerminee += bilan =>
+        {
+            TexteStatut = $"Terminé — {bilan}";
+            _minuterieTitre.Stop();
+            TitreFenetre = $"StressTest — terminé ({_chronoRun.Elapsed:mm\\:ss}) — {bilan}";
+        };
+        _minuterieTitre.Tick += (_, _) => RafraichirTitre();
 
         _journal.LigneAjoutee += SurLigneJournal;
 
@@ -80,6 +95,14 @@ public sealed class MainViewModel : ViewModelBase
         JournalFichierDisponible = _journal.Chemin != null;
 
         _journal.Journaliser($"StressTest prêt : {RegistreScenarios.Tous.Count} scénario(s) au registre.");
+        // Rejets du registre (type refusé par le chargeur,
+        // constructeur cassé) : journalisés et comptés ici, et
+        // matérialisés en scénarios REG-xx classés Anomalie au
+        // run — le harnais démarre malgré le trou (2026-12-06).
+        foreach (string rejet in RegistreScenarios.RejetsChargement)
+            _journal.Journaliser($"⚠ Registre : {rejet}");
+        if (RegistreScenarios.RejetsChargement.Count > 0)
+            _journal.Journaliser($"⚠ Registre : {RegistreScenarios.RejetsChargement.Count} type(s) rejeté(s) au chargement — voir les scénarios REG-xx (Anomalie au run).");
         _journal.Journaliser(_journal.Chemin != null
             ? $"Journal fichier : {_journal.Chemin} — écrit ligne par ligne, il survit aux plantages."
             : "Journal fichier indisponible : seul le journal à l'écran est conservé.");
@@ -153,6 +176,18 @@ public sealed class MainViewModel : ViewModelBase
         private set => SetProperty(ref _texteStatut, value);
     }
 
+    /// <summary>
+    /// Titre de la fenêtre : pendant un run, il montre l'avancement
+    /// (faits/total, scénario en cours, temps écoulé, progression du
+    /// scénario) pour qu'un long scénario ne ressemble pas à un gel
+    /// (demande de Samuel, 2026-12-04).
+    /// </summary>
+    public string TitreFenetre
+    {
+        get => _titreFenetre;
+        private set => SetProperty(ref _titreFenetre, value);
+    }
+
     public double ProgressionValeur
     {
         get => _progressionValeur;
@@ -208,7 +243,27 @@ public sealed class MainViewModel : ViewModelBase
     /// Reçoit la zone visuelle des scénarios (la vue l'appelle une
     /// fois, après InitializeComponent) et la transmet au runner.
     /// </summary>
-    public void AttacherZone(System.Windows.Controls.Grid zone) => _runner.AttacherZone(zone);
+    private System.Windows.Controls.Grid? _zoneTest;
+
+    public void AttacherZone(System.Windows.Controls.Grid zone)
+    {
+        _zoneTest = zone;
+        _runner.AttacherZone(zone);
+    }
+
+    // Étalonnage machine au démarrage (demande de Samuel,
+    // 2026-12-06) : mesuré une fois à l'ouverture, le
+    // facteur échelonne seuils Lent et timeouts de coût
+    // de toute la session (relances individuelles
+    // comprises). Affiché dans le titre et le statut.
+    public async Task LancerEtalonnageAsync()
+    {
+        if (_zoneTest == null) return;
+        TexteStatut = "Étalonnage machine en cours…";
+        await EtalonnageMachine.MesurerAsync(_zoneTest, _journal.Journaliser);
+        TexteStatut = $"Facteur machine : {EtalonnageMachine.Facteur:0.00}× (diagnostic) — plafonds Lent absolus pour la session.";
+        TitreFenetre = $"StressTest — facteur machine {EtalonnageMachine.Facteur:0.00}×";
+    }
 
     // ----- Commandes -----
 
@@ -259,6 +314,12 @@ public sealed class MainViewModel : ViewModelBase
         ExecutionEnCours = true;
         ProgressionMaximum = Math.Max(1, liste.Count);
         ProgressionValeur = 0;
+        _faitsRun = 0;
+        _totalRun = liste.Count;
+        _progressionScenario = "";
+        _chronoRun.Restart();
+        _minuterieTitre.Start();
+        RafraichirTitre();
         try
         {
             await _runner.ExecuterListeAsync(liste);
@@ -273,13 +334,57 @@ public sealed class MainViewModel : ViewModelBase
     {
         ScenarioSelectionne = s;
         TexteScenarioActuel = $"{s.Id} — {s.Titre}  [{s.Controle}]";
+        _progressionScenario = "";
+        _chronoScenario.Restart();
+        RafraichirTitre();
         DemandeDefilementScenario?.Invoke(s);
     }
 
     private void SurProgression(int faits, int total, ScenarioBase s)
     {
+        RafraichirJournalEcran();
         ProgressionValeur = faits;
+        _faitsRun = faits;
+        _totalRun = total;
         TexteStatut = $"{faits}/{total} — {s.Id} : {s.StatutTexte}";
+        RafraichirTitre();
+    }
+
+    private void SurProgressionScenario(ScenarioBase s, string message)
+    {
+        _progressionScenario = message;
+        TexteStatut = $"{_faitsRun}/{_totalRun} — {s.Id} : {message}";
+        RafraichirTitre();
+    }
+
+    // Titre vivant : faits/total · scénario · temps du scénario ·
+    // progression signalée par le scénario. Rafraîchi par la
+    // minuterie (500 ms) et à chaque événement du runner ; le
+    // temps qui avance prouve que le harnais vit même quand le
+    // scénario ne signale rien.
+    private void RafraichirTitre()
+    {
+        if (!ExecutionEnCours) return;
+        string id = ScenarioSelectionne?.Id ?? "…";
+        string prog = _progressionScenario.Length > 0 ? $" · {_progressionScenario}" : "";
+        TitreFenetre = $"StressTest — {_faitsRun}/{_totalRun} · {id} · {_chronoScenario.Elapsed:mm\\:ss}{prog} · ×{EtalonnageMachine.Facteur:0.00}";
+    }
+
+    // Rafraîchissement de la vue coalescé : une tempête
+    // d'exceptions Dispatcher (gel L5F-04) levait EtatChange à
+    // chaque exception et empilait des centaines de Refresh
+    // (reconstruction de la vue groupée + layout de la liste)
+    // qui nourrissaient la boucle de layout. Un seul Refresh
+    // en file à la fois suffit : il relit l'état courant.
+    private void PlanifierRafraichissementVue()
+    {
+        if (_rafraichissementVuePlanifie) return;
+        _rafraichissementVuePlanifie = true;
+        _dispatcher.BeginInvoke(() =>
+        {
+            _rafraichissementVuePlanifie = false;
+            _vue.View.Refresh();
+        });
     }
 
     // ----- Mode automatique -----
@@ -296,6 +401,109 @@ public sealed class MainViewModel : ViewModelBase
         if (!App.ModeAuto || ExecutionEnCours) return;
 
         var liste = RegistreScenarios.Tous.ToList();
+
+        // Exclusions explicites (décision Samuel 2026-12-07 :
+        // HORM-11 mis de côté pendant l'itération shardée) :
+        // --exclusions-fichier=chemin retire les IDs du run
+        // et journalise chacun « MIS DE CÔTÉ » — jamais un
+        // retrait silencieux. Le scénario reste au registre ;
+        // le mode complet (porte finale) ne passe pas
+        // l'argument et roule les 304. Un ID inconnu ou un
+        // fichier illisible arrête le run en échec visible.
+        var exclusions = new List<string>();
+        // Exclusions par défaut en mode shardé (run 16) : le
+        // workflow ne passait pas --exclusions-fichier, la
+        // ligne MIS DE CÔTÉ n'était imprimée nulle part et la
+        // fusion comptait 0 exclusion. En mode shardé sans
+        // argument explicite, exclusions.txt à côté du
+        // dossier des shards est lu s'il existe. Le mode
+        // complet (sans --scenarios-fichier, porte finale)
+        // ne lit aucun défaut : les 304 roulent.
+        string? cheminExclusions = App.CheminExclusions;
+        if (cheminExclusions == null && App.CheminScenarios != null)
+        {
+            string? dossierShards = Path.GetDirectoryName(App.CheminScenarios);
+            string? dossierParent = dossierShards != null ? Path.GetDirectoryName(dossierShards) : null;
+            if (dossierParent != null)
+            {
+                string candidat = Path.Combine(dossierParent, "exclusions.txt");
+                if (File.Exists(candidat))
+                {
+                    cheminExclusions = candidat;
+                    _journal.Journaliser($"Exclusions lues par défaut (mode shardé) : {candidat}.");
+                }
+            }
+        }
+        if (cheminExclusions != null)
+        {
+            try
+            {
+                exclusions = File.ReadAllLines(cheminExclusions)
+                    .Select(l => l.Trim())
+                    .Where(l => l.Length > 0 && !l.StartsWith('#'))
+                    .ToList();
+            }
+            catch (Exception ex)
+            {
+                _journal.Journaliser($"⛔ Fichier d'exclusions illisible ({cheminExclusions}) : {ex.GetType().Name} — {ex.Message}");
+                _journal.Flush();
+                Environment.Exit(1);
+                return;
+            }
+            var idsRegistreEx = RegistreScenarios.Tous.Select(s => s.Id).ToHashSet();
+            var inconnuesEx = exclusions.Where(id => !idsRegistreEx.Contains(id)).Distinct().ToList();
+            if (inconnuesEx.Count > 0)
+            {
+                _journal.Journaliser($"⛔ Exclusions invalides : IDs inconnus [{string.Join(", ", inconnuesEx)}] — run arrêté.");
+                _journal.Flush();
+                Environment.Exit(1);
+                return;
+            }
+            foreach (string idExclu in exclusions)
+                _journal.Journaliser($"{idExclu} : MIS DE CÔTÉ (décision Samuel 2026-12-07, réintégration avant la porte finale)");
+            liste = liste.Where(s => !exclusions.Contains(s.Id)).ToList();
+        }
+
+        // Shard CI (2026-12-07) : --scenarios-fichier=chemin
+        // restreint le run au sous-ensemble du fichier (un ID par
+        // ligne, # = commentaire), ordre du registre préservé.
+        // Garde anti-affaiblissement : un ID inconnu, en double,
+        // ou un fichier vide/illisible arrête le run en échec
+        // visible — un scénario ne disparaît jamais en silence.
+        // La complétude globale (union des shards = registre)
+        // est vérifiée par fusionner-bilans.py côté workflow.
+        if (App.CheminScenarios != null)
+        {
+            string[] idsDemandes;
+            try
+            {
+                idsDemandes = File.ReadAllLines(App.CheminScenarios)
+                    .Select(l => l.Trim())
+                    .Where(l => l.Length > 0 && !l.StartsWith('#'))
+                    .ToArray();
+            }
+            catch (Exception ex)
+            {
+                _journal.Journaliser($"⛔ Fichier de shard illisible ({App.CheminScenarios}) : {ex.GetType().Name} — {ex.Message}");
+                _journal.Flush();
+                Environment.Exit(1);
+                return; // inatteignable, satisfait le compilateur
+            }
+            var idsRegistre = RegistreScenarios.Tous.Select(s => s.Id).ToHashSet();
+            var inconnus = idsDemandes.Where(id => !idsRegistre.Contains(id)).Distinct().ToList();
+            var doublons = idsDemandes.GroupBy(id => id).Where(g => g.Count() > 1).Select(g => g.Key).ToList();
+            if (idsDemandes.Length == 0 || inconnus.Count > 0 || doublons.Count > 0)
+            {
+                _journal.Journaliser($"⛔ Fichier de shard invalide ({App.CheminScenarios}) : {idsDemandes.Length} ID(s), inconnus [{string.Join(", ", inconnus)}], doublons [{string.Join(", ", doublons)}] — run arrêté, aucun scénario exécuté.");
+                _journal.Flush();
+                Environment.Exit(1);
+                return;
+            }
+            var ensembleShard = idsDemandes.ToHashSet();
+            liste = liste.Where(s => ensembleShard.Contains(s.Id)).ToList();
+            _journal.Journaliser($"Mode automatique (shard) : {liste.Count} scénario(s) sur {RegistreScenarios.Tous.Count} au registre (fichier {App.CheminScenarios}).");
+        }
+
         if (!App.InclureDangereux)
         {
             foreach (var d in liste.Where(s => s.Dangereux))
@@ -324,6 +532,8 @@ public sealed class MainViewModel : ViewModelBase
             or StatutScenario.Gel or StatutScenario.Anomalie);
         int lents = liste.Count(s => s.Statut == StatutScenario.Lent);
         _journal.Journaliser($"Mode automatique terminé : {constats} constat(s) (Crash/Gel/Anomalie), {lents} lent(s).");
+        if (exclusions.Count > 0)
+            _journal.Journaliser($"Exécutés : {liste.Count}/{RegistreScenarios.Tous.Count} (mis de côté : {string.Join(", ", exclusions)})");
 
         if (_journal.Chemin != null)
         {
@@ -340,7 +550,14 @@ public sealed class MainViewModel : ViewModelBase
             catch { /* rien de plus à faire : le journal écran part avec le processus */ }
         }
 
-        Application.Current.Shutdown(echecHarnais || constats > 0 ? 1 : 0);
+        // Sortie dure après bilan (Phase 1) : Shutdown
+        // peut ne pas terminer le processus quand un
+        // scénario a laissé un thread STA foreground
+        // vivant (leçon Push A) — le bilan est écrit et
+        // le journal flushé ligne par ligne, la sortie
+        // dure garantit que le processus sort seul.
+        _journal.Flush();
+        Environment.Exit(echecHarnais || constats > 0 ? 1 : 0);
     }
 
     // ----- Filets globaux (appelés par App) -----
@@ -348,20 +565,38 @@ public sealed class MainViewModel : ViewModelBase
     /// <summary>Marque le scénario en cours Crash (filet Dispatcher de App).</summary>
     public void MarquerScenarioCourantCrash(Exception ex) => _runner.MarquerScenarioCourantCrash(ex);
 
+    /// <summary>Répétition d'exception Dispatcher coalescée (filet T2) : compte seul côté runner.</summary>
+    public void NotifierExceptionDispatcherRepetee() => _runner.NotifierExceptionDispatcherRepetee();
+
     /// <summary>Arrête le run après trop d'exceptions non gérées (filet Dispatcher de App).</summary>
     public void ArreterApresTropDeCrashs() => _runner.ArreterApresTropDeCrashs();
 
     // ----- Journal -----
 
+    // Round 5 : le journal ecran etait re-pose a CHAQUE ligne ; a
+    // ~273 Ko, chaque pompe des scenarios tardifs reformattait le
+    // paragraphe entier (facteur x1,36 mesure round 4). Rafraichissement
+    // borne a 2 s pendant le run + force a chaque fin de scenario
+    // (SurProgression) : le journal fichier reste, lui, temps reel.
+    private DateTime _dernierRafraichissementJournal = DateTime.MinValue;
+
+    private void RafraichirJournalEcran()
+    {
+        _dernierRafraichissementJournal = DateTime.UtcNow;
+        JournalTexte = _journal.TexteComplet;
+    }
+
     private void SurLigneJournal(string ligne)
     {
+        if (DateTime.UtcNow - _dernierRafraichissementJournal < TimeSpan.FromSeconds(2))
+            return;
         if (_dispatcher.CheckAccess())
         {
-            JournalTexte = _journal.TexteComplet;
+            RafraichirJournalEcran();
         }
         else if (!_dispatcher.HasShutdownStarted)
         {
-            _dispatcher.BeginInvoke(() => JournalTexte = _journal.TexteComplet);
+            _dispatcher.BeginInvoke(RafraichirJournalEcran);
         }
     }
 

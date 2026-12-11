@@ -7,16 +7,8 @@ namespace Vitrine;
 /// </summary>
 public partial class App : Application
 {
-    /// <summary>
-    /// Langues (v52) : on enregistre les deux tables et on applique
-    /// l'anglais (défaut) AVANT que MainWindow soit créée, pour que les
-    /// {DynamicResource clé} du XAML trouvent leurs textes au chargement.
-    /// </summary>
-    protected override void OnStartup(StartupEventArgs e)
-    {
-        LanguageManager.RegisterLanguage("English", LanguageStrings.English);
-        LanguageManager.RegisterLanguage("Français", LanguageStrings.Francais);
-        LanguageManager.ApplyLanguage("English");
-        base.OnStartup(e);
-    }
+    // v59 : la vitrine est française seulement (décision de Samuel) —
+    // les textes sont en dur dans le XAML et le code-behind, plus de
+    // table de langue à appliquer au démarrage. La Language fr-FR de
+    // la fenêtre est posée dans MainWindow.xaml.
 }

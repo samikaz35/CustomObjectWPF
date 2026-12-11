@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -27,19 +30,23 @@ namespace CustomObjectWPF.Model;
 /// TopRight = haut-droite. Le contrôle s'aligne tout seul
 /// (HorizontalAlignment / VerticalAlignment + Margin 16) selon
 /// Position : pas besoin de le positionner à la main.
-/// Quand Host est défini (nouveau v53, P24), c'est le coin de
+/// Quand Host est défini, c'est le coin de
 /// L'HÔTE qui est utilisé, comme si l'hôte était la fenêtre.
 /// </summary>
 public enum ToastPosition
 {
+    /// <summary>BottomLeft.</summary>
     BottomLeft,  // Bas-gauche (défaut)
+    /// <summary>BottomRight.</summary>
     BottomRight, // Bas-droite
+    /// <summary>TopLeft.</summary>
     TopLeft,     // Haut-gauche
+    /// <summary>TopRight.</summary>
     TopRight     // Haut-droite
 }
 
 /// <summary>
-/// Genre de message du toast (nouveau v56) : il pilote les
+/// Genre de message du toast : il pilote les
 /// couleurs PAR DÉFAUT (fond, texte, bordure) quand
 /// l'application n'a pas posé ses propres pinceaux.
 /// Info = neutre sombre (défaut), Success = vert (ça a marché),
@@ -49,9 +56,13 @@ public enum ToastPosition
 /// </summary>
 public enum ToastType
 {
+    /// <summary>Info.</summary>
     Info,    // Neutre sombre (défaut)
+    /// <summary>Success.</summary>
     Success, // Vert : confirmation, réussite
+    /// <summary>Warning.</summary>
     Warning, // Orange : avertissement
+    /// <summary>Error.</summary>
     Error    // Rouge : erreur, échec
 }
 
@@ -74,7 +85,7 @@ public enum ToastType
 ///
 /// Par défaut, le toast spawn sur les bords (le coin Position de son
 /// parent, marge 16 — BottomLeft par défaut). Pour le mettre comme
-/// « enfant » d'un conteneur (nouveau v53, P24) : Host pointe vers
+/// « enfant » d'un conteneur : Host pointe vers
 /// ce conteneur, et le toast spawn dans le coin Position DE L'HÔTE,
 /// comme si l'hôte était la fenêtre :
 ///   &lt;custom:ToastCustom Title="Bienvenue" Message="Salut !"
@@ -95,7 +106,7 @@ public enum ToastType
 /// focus. Pas de HoverBackground / PressedBackground : le clic ferme
 /// le toast, il n'y a pas d'état survol / pressé à colorer — c'est
 /// volontaire, pas un oubli.
-/// Type (nouveau v56) : le genre de message (Info / Success /
+/// Type : le genre de message (Info / Success /
 /// Warning / Error) colore le toast par défaut — un succès et
 /// une erreur se distinguent enfin au premier coup d'œil. Les
 /// pinceaux posés par l'application gagnent toujours :
@@ -105,13 +116,72 @@ public enum ToastType
 /// l'affiche par-dessus host, puis le retire tout seul) :
 ///   ToastCustom.Show(this, "Fichier enregistré.", ToastType.Success);
 ///   ToastCustom.Show(maCarte, "Attention", "Vérifie le champ Nom.", ToastType.Warning, 6);
-/// NOTE — Badge (v38) : BadgeText / BadgePosition /
+/// NOTE — Badge : BadgeText / BadgePosition /
 /// BadgeBackground / BadgeForeground posent une pastille dans un
 /// coin du toast (même contrat que le Néon, rendu factorisé dans
 /// BadgeHelper). BadgeText null = pas de pastille.
+/// Template en XAML (Model/ToastCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59 lot 5C) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous). La pastille Badge et le ScaleTransform de la
+/// barre de progression restent posés en code dans
+/// OnApplyTemplate (voir l'en-tête du fichier XAML) ; la logique
+/// hôte/empilement est inchangée.
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_GlowBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_TitleText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_MessageText", Type = typeof(TextBlock))]
+[TemplatePart(Name = "PART_CloseButton", Type = typeof(Button))]
+[TemplatePart(Name = "PART_ProgressTrack", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ProgressFill", Type = typeof(Border))]
 public class ToastCustom : Control
 {
+    // Le template vit en XAML (Model/ToastCustom.xaml, fusionné
+    // par Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // ToastCustom pour que WPF trouve le style par défaut dans
+    // le dictionnaire générique de la librairie.
+    static ToastCustom()
+    {
+        // Audit 2026-12-05 : pas d'arrêt de tabulation invisible
+        // (le X reste le seul tab-stop du toast).
+        FocusableProperty.OverrideMetadata(typeof(ToastCustom),
+            new FrameworkPropertyMetadata(false));
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ToastCustom),
+            new FrameworkPropertyMetadata(typeof(ToastCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ToastCustom));
+        // VIE-14 : adoption de la Margin consommateur par
+        // coercition. Une pose consommateur égale à la valeur
+        // effective (Margin = 0 pendant que le toast est fermé,
+        // marge effective déjà 0) ne déclenche aucun callback de
+        // changement : l'adoption par OnPropertyChanged ratait la
+        // pose et l'ouverture restaurait l'ancienne marge de coin.
+        // La coercition, elle, part à chaque pose de source
+        // (SetValue, Binding, style) ; les poses internes passent
+        // par SetCurrentValue, qui la contourne — aucune fausse
+        // adoption. Fermé, la coercition rend 0 (marge effective)
+        // après adoption de la valeur de base.
+        MarginProperty.OverrideMetadata(typeof(ToastCustom),
+            new FrameworkPropertyMetadata(
+                new Thickness(),
+                FrameworkPropertyMetadataOptions.AffectsMeasure
+                    | FrameworkPropertyMetadataOptions.AffectsArrange,
+                null,
+                CoerceMarginToast));
+    }
+
+    private static object CoerceMarginToast(DependencyObject d, object baseValue)
+    {
+        var toast = (ToastCustom)d;
+        if (!toast._poseMargeInterne && baseValue is Thickness marge)
+            toast._margeBase = marge;
+        return toast.IsOpen ? baseValue : new Thickness(0);
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -139,7 +209,44 @@ public class ToastCustom : Control
 
     private static void OnTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ToastCustom control) control.RefreshTextVisibility();
+        if (d is ToastCustom control)
+        {
+            control.RefreshTextVisibility();
+            control.LeverChangementsTexteUIA(e);
+        }
+    }
+
+    // Changements Name/Value pour les clients UIA :
+    // UpdateSubtree de base ne suit que
+    // Name/ItemStatus/IsOffscreen/IsEnabled — un Message changé
+    // seul (Title inchangé, toast déjà ouvert) ne levait aucun
+    // événement, et le lecteur d'écran restait muet malgré
+    // LiveSetting. LeverAnnonceLive (LiveRegionChanged) couvre
+    // l'annonce ; ces PropertyChanged couvrent les clients qui
+    // suivent la valeur. FromElement : aucun peer créé sans
+    // client.
+    private void LeverChangementsTexteUIA(DependencyPropertyChangedEventArgs e)
+    {
+        if (FrameworkElementAutomationPeer.FromElement(this) is not ToastCustomAutomationPeer peer)
+            return;
+        if (e.Property == MessageProperty)
+        {
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
+                ValuePatternIdentifiers.ValueProperty,
+                (string?)e.OldValue ?? string.Empty,
+                (string?)e.NewValue ?? string.Empty);
+        }
+        else if (e.Property == TitleProperty)
+        {
+            string nomPose = AutomationProperties.GetName(this);
+            if (string.IsNullOrEmpty(nomPose))
+            {
+                UiaHelper.LeverProprieteConnecteeUia(peer, 
+                    AutomationElementIdentifiers.NameProperty,
+                    (string?)e.OldValue ?? string.Empty,
+                    (string?)e.NewValue ?? string.Empty);
+            }
+        }
     }
 
     /// <summary>
@@ -148,11 +255,20 @@ public class ToastCustom : Control
     /// pour l'ouvrir. Le mettre à faux le ferme (et lève Closed).
     /// La visibilité est gérée par un trigger du template sur IsOpen
     /// (pas une valeur locale en code, pour ne pas bloquer un Style).
-    /// TwoWay par défaut (v56) : un Binding IsOpen="{Binding ...}"
+    /// TwoWay par défaut : un Binding IsOpen="{Binding...}"
     /// reçoit la fermeture (X, clic, fin de Duration) sans avoir
     /// à écrire Mode=TwoWay — la fermeture passe par
     /// SetCurrentValue, qui met à jour la source au lieu de
     /// détruire le Binding.
+    /// Fermé, le toast ne réserve aucune place : sa Margin
+    /// EFFECTIVE vaut 0 tant qu'il est fermé (lire Margin
+    /// après fermeture rend donc 0, pas la marge de coin) ;
+    /// la marge du consommateur (ou 16 par défaut) est
+    /// conservée et repose à l'ouverture, dans tous les
+    /// chemins (IsOpen direct, Show, réouverture après la
+    /// fin de Duration). Une Margin posée pendant que le
+    /// toast est fermé — y compris 0, ou par Binding — est
+    /// adoptée comme nouvelle marge de coin.
     /// </summary>
     public static readonly DependencyProperty IsOpenProperty =
         DependencyProperty.Register(
@@ -160,7 +276,8 @@ public class ToastCustom : Control
             typeof(bool),
             typeof(ToastCustom),
             new FrameworkPropertyMetadata(false,
-                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault
+                    | FrameworkPropertyMetadataOptions.AffectsMeasure,
                 OnIsOpenChanged));
 
     private static void OnIsOpenChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -213,6 +330,11 @@ public class ToastCustom : Control
     /// (HorizontalAlignment / VerticalAlignment + Margin 16, l'écart
     /// au bord de la fenêtre) — pour un autre écart, pose Margin
     /// APRÈS Position dans le XAML (le dernier attribut posé gagne).
+    /// La Margin posée devient la marge de coin : elle est
+    /// reposée à chaque ouverture (avec le décalage
+    /// d'empilement des Show du même coin, quand il y en a
+    /// un), et la Margin effective vaut 0 tant que le toast
+    /// est fermé (voir IsOpen).
     /// </summary>
     public static readonly DependencyProperty PositionProperty =
         DependencyProperty.Register(
@@ -233,7 +355,7 @@ public class ToastCustom : Control
     }
 
     /// <summary>
-    /// Le genre de message (nouveau v56) : Info (défaut, neutre
+    /// Le genre de message : Info (défaut, neutre
     /// sombre), Success (vert), Warning (orange), Error (rouge).
     /// Type pilote les couleurs PAR DÉFAUT — fond (Background),
     /// texte (Foreground, donc aussi titre, message, X et barre
@@ -283,7 +405,7 @@ public class ToastCustom : Control
             nameof(Host),
             typeof(FrameworkElement),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnHostChanged));
+            new PropertyMetadata(null, OnHostChanged, FreezableHelper.CoercerContenuPour(() => HostProperty)));
 
     private static void OnHostChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -311,7 +433,7 @@ public class ToastCustom : Control
             nameof(TitleForeground),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => TitleForegroundProperty)));
 
     /// <summary>
     /// Couleur du texte. Défaut : null = Foreground (noir par
@@ -322,7 +444,7 @@ public class ToastCustom : Control
             nameof(MessageForeground),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => MessageForegroundProperty)));
 
     /// <summary>
     /// Couleur de la barre qui se vide. Défaut : null = Foreground
@@ -335,7 +457,7 @@ public class ToastCustom : Control
             nameof(ProgressBarBrush),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => ProgressBarBrushProperty)));
 
     /// <summary>
     /// Hauteur de la barre qui se vide, en px. Défaut : 4.
@@ -345,7 +467,7 @@ public class ToastCustom : Control
             nameof(ProgressBarHeight),
             typeof(double),
             typeof(ToastCustom),
-            new PropertyMetadata(4.0));
+            new PropertyMetadata(4.0, null, CoerceProgressBarHeight));
 
     /// <summary>
     /// Fond de la piste de la barre qui se vide (le fond derrière
@@ -357,7 +479,16 @@ public class ToastCustom : Control
             nameof(ProgressTrackBrush),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnProgressTrackBrushChanged));
+            new PropertyMetadata(null, OnProgressTrackBrushChanged, FreezableHelper.CoercerPour(() => ProgressTrackBrushProperty)));
+
+    // Audit 2026-12-05 (T12) : hauteur de barre toujours finie
+    // >= 0 (NaN effondrait la piste en Auto, négatif échouait
+    // en silence dans le binding).
+    private static object CoerceProgressBarHeight(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return double.IsFinite(v) ? Math.Min(256, Math.Max(0, v)) : 4.0;
+    }
 
     private static void OnProgressTrackBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -373,7 +504,7 @@ public class ToastCustom : Control
             nameof(ProgressBarCornerRadius),
             typeof(CornerRadius),
             typeof(ToastCustom),
-            new PropertyMetadata(new CornerRadius(2)));
+            new PropertyMetadata(new CornerRadius(2), null, CoerceCornerRadius));
 
     /// <summary>
     /// Arrondit les coins du toast. Défaut : 8 (coins légèrement
@@ -384,8 +515,18 @@ public class ToastCustom : Control
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(ToastCustom),
-            new PropertyMetadata(new CornerRadius(8)));
+            new PropertyMetadata(new CornerRadius(8), null, CoerceCornerRadius));
+    // Coercition des coins (re-vérification cycle de
+    // vie/hostiles 2026-12-06, harmonisation RA5.8 avec les
+    // contrôles déjà coercés) : rayons NaN/infinis/négatifs
+    // assainis par BornesSecurite.CoinsSurs.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        return baseValue is CornerRadius coins ? BornesSecurite.CoinsSurs(coins) : baseValue;
+    }
 
+
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -393,6 +534,7 @@ public class ToastCustom : Control
             typeof(ToastCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -450,7 +592,7 @@ public class ToastCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille de badge. Défaut : null =
@@ -461,26 +603,39 @@ public class ToastCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ToastCustom),
-            new PropertyMetadata(null, OnBadgeChanged));
+            new PropertyMetadata(null, OnBadgeChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ToastCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgeChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgeChanged, CoerceBadgeBorderThickness));
+    // Coercition BadgeBorderThickness (fuzz équipe 4,
+    // 2026-12-06) : harmonisée avec les contrôles frères déjà
+    // coercés — le rendu bornait déjà (BadgeHelper), mais la
+    // valeur effective restait 1e308/NaN.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+        => baseValue is Thickness epaisseur ? BornesSecurite.EpaisseurBordureSure(epaisseur) : baseValue;
 
 
     private static void OnBadgeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is ToastCustom control) control.RefreshBadge();
+        if (d is ToastCustom control)
+        {
+            control.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(control, e.OldValue as string, e.NewValue as string);
+        }
     }
 
     #endregion
@@ -501,6 +656,7 @@ public class ToastCustom : Control
             typeof(RoutedEventHandler),
             typeof(ToastCustom));
 
+    /// <summary>Click.</summary>
     public event RoutedEventHandler Click
     {
         add => AddHandler(ClickEvent, value);
@@ -519,6 +675,7 @@ public class ToastCustom : Control
             typeof(RoutedEventHandler),
             typeof(ToastCustom));
 
+    /// <summary>Closed.</summary>
     public event RoutedEventHandler Closed
     {
         add => AddHandler(ClosedEvent, value);
@@ -527,7 +684,7 @@ public class ToastCustom : Control
 
     /// <summary>
     /// Se déclenche quand le toast apparaît (IsOpen passe à vrai :
-    /// code ou Binding), le pendant de Closed (nouveau v54).
+    /// code ou Binding), le pendant de Closed.
     /// En XAML : Opened="MonToast_Opened".
     /// </summary>
     public static readonly RoutedEvent OpenedEvent =
@@ -537,6 +694,7 @@ public class ToastCustom : Control
             typeof(RoutedEventHandler),
             typeof(ToastCustom));
 
+    /// <summary>Opened.</summary>
     public event RoutedEventHandler Opened
     {
         add => AddHandler(OpenedEvent, value);
@@ -547,138 +705,205 @@ public class ToastCustom : Control
 
     #region Propriétés
 
+    /// <summary>Le titre du toast (en gras, en haut).</summary>
+    [Category("Données")]
+    [Description("Le titre du toast (en gras, en haut).")]
     public string Title
     {
         get => (string)GetValue(TitleProperty);
         set => SetValue(TitleProperty, value);
     }
 
+    /// <summary>Le texte du toast (sous le titre, retour à la ligne automatique).</summary>
+    [Category("Données")]
+    [Description("Le texte du toast (sous le titre, retour à la ligne automatique).")]
     public string Message
     {
         get => (string)GetValue(MessageProperty);
         set => SetValue(MessageProperty, value);
     }
 
+    /// <summary>Vrai = le toast est affiché, faux = il est caché.</summary>
+    [Category("Données")]
+    [Description("Vrai = le toast est affiché, faux = il est caché.")]
     public bool IsOpen
     {
         get => (bool)GetValue(IsOpenProperty);
         set => SetValue(IsOpenProperty, value);
     }
 
+    /// <summary>Durée d'affichage en secondes (0 par défaut = reste affiché jusqu'au X, pas de disparition automatique).</summary>
+    [Category("Comportement")]
+    [Description("Durée d'affichage en secondes (0 par défaut = reste affiché jusqu'au X, pas de disparition automatique).")]
     public double Duration
     {
         get => (double)GetValue(DurationProperty);
         set => SetValue(DurationProperty, value);
     }
 
+    /// <summary>Affiche la barre qui se vide pendant Duration (vrai par défaut).</summary>
+    [Category("Comportement")]
+    [Description("Affiche la barre qui se vide pendant Duration (vrai par défaut).")]
     public bool ShowProgressBar
     {
         get => (bool)GetValue(ShowProgressBarProperty);
         set => SetValue(ShowProgressBarProperty, value);
     }
 
+    /// <summary>Le coin de la fenêtre où le toast se place.</summary>
+    [Category("Disposition")]
+    [Description("Le coin de la fenêtre où le toast se place.")]
     public ToastPosition Position
     {
         get => (ToastPosition)GetValue(PositionProperty);
         set => SetValue(PositionProperty, value);
     }
 
+    /// <summary>Le genre de message : Info (défaut, neutre sombre), Success (vert), Warning (orange), Error (rouge).</summary>
+    [Category("Comportement")]
+    [Description("Le genre de message (nouveau v56) : Info (défaut, neutre sombre), Success (vert), Warning (orange), Error (rouge).")]
     public ToastType Type
     {
         get => (ToastType)GetValue(TypeProperty);
         set => SetValue(TypeProperty, value);
     }
 
+    /// <summary>Le conteneur dont le toast devient « l'enfant » : quand Host est défini, le toast s'affiche dans le coin Position DE L'HÔTE (marge 16, comme dans une fenêtre), comme si l'hôte était la fenêtre — peu importe où le toast est déclaré dans le XAML.</summary>
+    [Category("Comportement")]
+    [Description("Le conteneur dont le toast devient « l'enfant » (nouveau v53, P24) : quand Host est défini, le toast s'affiche dans le coin Position DE L'HÔTE (marge 16, comme dans une fenêtre), comme si l'hôte était la fenêtre — peu importe où le toast est déclaré dans le XAML.")]
     public FrameworkElement? Host
     {
         get => (FrameworkElement?)GetValue(HostProperty);
         set => SetValue(HostProperty, value);
     }
 
+    /// <summary>Affiche le bouton X pour fermer le toast (vrai par défaut).</summary>
+    [Category("Comportement")]
+    [Description("Affiche le bouton X pour fermer le toast (vrai par défaut).")]
     public bool ShowCloseButton
     {
         get => (bool)GetValue(ShowCloseButtonProperty);
         set => SetValue(ShowCloseButtonProperty, value);
     }
 
+    /// <summary>Couleur du titre.</summary>
+    [Category("Apparence")]
+    [Description("Couleur du titre.")]
     public Brush? TitleForeground
     {
         get => (Brush?)GetValue(TitleForegroundProperty);
         set => SetValue(TitleForegroundProperty, value);
     }
 
+    /// <summary>Couleur du texte.</summary>
+    [Category("Apparence")]
+    [Description("Couleur du texte.")]
     public Brush? MessageForeground
     {
         get => (Brush?)GetValue(MessageForegroundProperty);
         set => SetValue(MessageForegroundProperty, value);
     }
 
+    /// <summary>Couleur de la barre qui se vide.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la barre qui se vide.")]
     public Brush? ProgressBarBrush
     {
         get => (Brush?)GetValue(ProgressBarBrushProperty);
         set => SetValue(ProgressBarBrushProperty, value);
     }
 
+    /// <summary>Hauteur de la barre qui se vide, en px.</summary>
+    [Category("Disposition")]
+    [Description("Hauteur de la barre qui se vide, en px.")]
     public double ProgressBarHeight
     {
         get => (double)GetValue(ProgressBarHeightProperty);
         set => SetValue(ProgressBarHeightProperty, value);
     }
 
+    /// <summary>Fond de la piste de la barre qui se vide (le fond derrière le remplissage).</summary>
+    [Category("Apparence")]
+    [Description("Fond de la piste de la barre qui se vide (le fond derrière le remplissage).")]
     public Brush? ProgressTrackBrush
     {
         get => (Brush?)GetValue(ProgressTrackBrushProperty);
         set => SetValue(ProgressTrackBrushProperty, value);
     }
 
+    /// <summary>Coins arrondis de la barre qui se vide (piste + remplissage).</summary>
+    [Category("Apparence")]
+    [Description("Coins arrondis de la barre qui se vide (piste + remplissage).")]
     public CornerRadius ProgressBarCornerRadius
     {
         get => (CornerRadius)GetValue(ProgressBarCornerRadiusProperty);
         set => SetValue(ProgressBarCornerRadiusProperty, value);
     }
 
+    /// <summary>Arrondit les coins du toast.</summary>
+    [Category("Apparence")]
+    [Description("Arrondit les coins du toast.")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    /// <summary>Rayon de flou du néon.</summary>
+    [Category("Néon")]
+    [Description("Rayon de flou du néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille de badge.</summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (v38, comme le Néon : même contrat sur tous les contrôles).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Coin où se place la pastille de badge.</summary>
+    [Category("Badge")]
+    [Description("Coin où se place la pastille de badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
         set => SetValue(BadgePositionProperty, value);
     }
 
+    /// <summary>Fond de la pastille de badge.</summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille de badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille de badge.</summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille de badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -688,6 +913,8 @@ public class ToastCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -697,6 +924,8 @@ public class ToastCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
@@ -707,42 +936,96 @@ public class ToastCustom : Control
 
     #region Constructeur
 
+    /// <summary>ToastCustom().</summary>
     public ToastCustom()
     {
-        Template = BuildTemplate();
-        // Couleurs par défaut : celles du Type (Info = neutre
-        // sombre, nouveau v56 — avant, fond blanc / texte noir
-        // RA5.7 pour tous les toasts, succès et erreurs
-        // indiscernables). RefreshTypeBrushes pose fond, texte et
-        // bordure tant que l'application n'a pas posé les siens
-        // (RA5.3 / RA5.4 : voir la région Type).
+        // Template : plus rien à poser ici — le style par défaut
+        // XAML (ToastCustom.xaml, via DefaultStyleKey) porte le
+        // template. Il ne pose aucun pinceau : RefreshTypeBrushes
+        // ci-dessous garde ses tests de source (Default) comme
+        // avant. Couleurs par défaut : celles du Type (Info = neutre
+        // sombre, nouveau v56 — avant, fond blanc / texte noir RA5.7
+        // pour tous les toasts, succès et erreurs indiscernables).
+        // RefreshTypeBrushes pose fond, texte et bordure tant que
+        // l'application n'a pas posé les siens (RA5.3 / RA5.4 : voir
+        // la région Type).
         RefreshTypeBrushes();
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
-        // Largeur raisonnable pour un toast : pas trop étroit, pas
-        // toute la fenêtre — SetCurrentValue, un Width en XAML reprend
-        // le dessus (RA5.3).
-        SetCurrentValue(MinWidthProperty, 240.0);
+        // Largeur raisonnable : MinWidth=240 en setter de style
+        // (XAML), retiré à la fermeture par le trigger IsOpen — un
+        // SetCurrentValue ici battait le trigger et un toast fermé
+        // réservait 240x64 dans un StackPanel.
         SetCurrentValue(MaxWidthProperty, 400.0);
         // Le minuteur est créé une fois ici, son Tick est branché une
         // fois pour toutes (pas de réabonnement à chaque ouverture).
         _timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(16) };
         _timer.Tick += Timer_Tick;
-        // Cycle de vie du suivi d'hôte (v58) : retiré de l'arbre,
-        // le toast arrête de suivre (translation rendue) ; ré-ajouté
-        // encore ouvert, le suivi repart. Sans ça, un toast retiré
-        // puis ré-ajouté gardait une translation calculée pour son
+        // Cycle de vie du suivi d'hôte : retiré de l'arbre, le toast
+        // arrête de suivre (translation rendue) ; ré-ajouté encore
+        // ouvert, le suivi repart. Sans ça, un toast retiré puis
+        // ré-ajouté gardait une translation calculée pour son
         // ancienne place jusqu'au prochain LayoutUpdated.
-        Loaded += (_, _) => { if (IsOpen) DemarrerSuiviHote(); };
-        Unloaded += (_, _) => ArreterSuiviHote();
+        Loaded += (_, _) =>
+        {
+            if (!IsOpen) return;
+            DemarrerSuiviHote();
+            ReprendreTimer(); // audit 2026-12-05 : reprise après pause au déchargement
+        };
+        // Audit 2026-12-05 (T1) : déchargé, le minuteur se met en
+        // pause — avant, il tickait à vie et le Dispatcher
+        // retenait le toast détaché jusqu'à expiration.
+        Unloaded += (_, _) => MettreTimerEnPause();
+        // Suivi d'hôte partagé : PopupFollowHelper (Common.cs, mode
+        // hôte) tient l'abonnement LayoutUpdated et l'arrêt au
+        // déchargement ; le repositionnement (translation vers le
+        // coin de l'hôte) reste ici.
+        _suiviHote = new PopupFollowHelper(this, MettreAJourPositionHote,
+            () => Host != null && !ReferenceEquals(Host, this) && !Host.IsDescendantOf(this), ArreterSuiviHote);
+        _suiviHote.Attacher();
         ApplyPosition();
         RefreshNeon(); // fallback sur le contrôle tant que le template n'est pas appliqué
     }
 
     #endregion
 
+    #region Accessibilité (peer UIA, round 5 — HORM-05)
+
+    /// <summary>
+    /// Peer UIA du toast (voir <see cref="ToastCustomAutomationPeer"/>).
+    /// Sans cet override, UIElement.OnCreateAutomationPeer rend
+    /// null (défaut WPF) et le toast est invisible pour les
+    /// lecteurs d'écran.
+    /// </summary>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ToastCustomAutomationPeer(this);
+
+    // Bouton X pour le peer (enfant UIA unique du toast).
+    internal Controls.Button? BoutonFermetureUIA => _closeButton;
+
+    // Nom UIA du bouton X : son contenu « ✕ » seul s'annonçait «
+    // ✕, bouton ». Nom localisé posé seulement si le template
+    // consommateur n'en a pas posé un (ou si le nom actuel est
+    // une de nos variantes : changement de Language).
+    private void NommerBoutonFermetureUIA()
+    {
+        if (_closeButton == null) return;
+        string nom = StringTable.Get("Toast_Close", "Close", null, Language.IetfLanguageTag);
+        string actuel = AutomationProperties.GetName(_closeButton);
+        if (string.IsNullOrEmpty(actuel) || EstNomFermetureConnu(actuel))
+            AutomationProperties.SetName(_closeButton, nom);
+    }
+
+    private static bool EstNomFermetureConnu(string nom)
+    {
+        foreach (string table in new[] { "fr", "en", "de", "es" })
+            if (StringTable.Resolve(table, "Toast_Close", "Close") == nom) return true;
+        return false;
+    }
+
+    #endregion
+
     #region Type (couleurs par défaut selon le genre de message, nouveau v56)
 
-    // Pinceaux par défaut de chaque Type (nouveau v56) : ils ne
+    // Pinceaux par défaut de chaque Type : ils ne
     // s'appliquent QUE si l'application n'a pas posé ses propres
     // pinceaux (Background / Foreground / BorderBrush). Un pinceau
     // posé par l'application (attribut XAML, code, Binding, Style)
@@ -834,8 +1117,10 @@ public class ToastCustom : Control
     // notre valeur (sinon notre SetValue de Foreground battrait
     // le Style, RA5.4) ; si l'application retire ensuite sa
     // valeur (ClearValue, Style retiré), Type reprend la main.
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (_applicationTypeEnCours) return;
 
@@ -845,6 +1130,14 @@ public class ToastCustom : Control
             SuivrePinceau(ForegroundProperty, () => _texteGereParType, v => _texteGereParType = v);
         else if (e.Property == BorderBrushProperty)
             SuivrePinceau(BorderBrushProperty, () => _bordureGereeParType, v => _bordureGereeParType = v);
+        else if (e.Property == LanguageProperty)
+            NommerBoutonFermetureUIA();
+        else if (e.Property == MarginProperty && !_poseMargeInterne)
+        {
+            // Adoption immédiate d'une Margin consommateur.
+            _margeBase = Margin;
+            if (!IsOpen && Margin != new Thickness(0)) ApplyPosition();
+        }
     }
 
     private void SuivrePinceau(DependencyProperty propriete, Func<bool> gereParType, Action<bool> poserGereParType)
@@ -897,13 +1190,16 @@ public class ToastCustom : Control
     /// s'il était déclaré avec Host="..." — voir la propriété
     /// Host) ; avec host = le Grid racine, c'est le coin de la
     /// fenêtre. Plusieurs Show de suite s'empilent dans le même
-    /// coin (nouveau v57) : chaque nouveau toast se décale de la
+    /// coin : chaque nouveau toast se décale de la
     /// hauteur cumulée des toasts déjà affichés dans ce coin
     /// (plus un écart de 8 px), et quand un toast se ferme, les
     /// suivants redescendent vers le coin. L'empilement ne
     /// concerne que les toasts créés par Show, regroupés par
     /// Panel hôte et par coin (Position) ; un ToastCustom déclaré
-    /// en XAML garde sa place, sans empilement.
+    /// en XAML garde sa place, sans empilement. Une pile compte au
+    /// plus 10 toasts simultanés : au-delà, les plus anciens
+    /// sont fermés (événement Closed levé) pour borner le coût
+    /// d'une rafale de Show.
     /// Si aucun Panel n'est trouvé au-dessus de host (host pas
     /// encore dans l'arbre visuel, ou null), Show ne fait RIEN —
     /// pas d'exception : un message de confirmation ne doit pas
@@ -926,7 +1222,11 @@ public class ToastCustom : Control
         if (host == null) return;
         if (!host.Dispatcher.CheckAccess())
         {
-            host.Dispatcher.Invoke(() => Show(host, title, message, type, duration));
+            // Audit 2026-12-05 (T9) : BeginInvoke (fire-and-forget,
+            // sémantique d'un toast) — Invoke synchrone pouvait
+            // deadlocker si le thread UI attendait ce travail.
+            if (!host.Dispatcher.HasShutdownStarted)
+                host.Dispatcher.BeginInvoke(() => Show(host, title, message, type, duration));
             return;
         }
 
@@ -940,6 +1240,12 @@ public class ToastCustom : Control
             Type = type,
             Duration = duration ?? 4.0
         };
+        // Audit 2026-12-05 (T3) : le retrait de l'arbre se fait
+        // dans le chemin de fermeture (OnIsOpenChangedInternal),
+        // pas seulement dans le handler Closed — sous
+        // SilentUpdate, Closed n'est pas levé et le toast fermé
+        // restait dans le panneau pour toujours.
+        toast._panneauShow = panneau;
         // host est le Panel lui-même : l'alignement normal suffit
         // (le toast est son enfant direct). Sinon, Host fait
         // spawn le toast dans le coin de host (P24).
@@ -947,9 +1253,9 @@ public class ToastCustom : Control
         Panel.SetZIndex(toast, int.MaxValue);
         panneau.Children.Add(toast);
 
-        // Empilement (v57) : le toast entre dans la file de son
-        // coin avant l'ouverture, pour que le premier layout le
-        // place déjà décalé au-dessus des toasts actifs.
+        // Empilement : le toast entre dans la file de son coin avant
+        // l'ouverture, pour que le premier layout le place déjà
+        // décalé au-dessus des toasts actifs.
         AjouterALaPile(toast, panneau);
 
         // Retrait de l'arbre visuel à la fermeture (durée écoulée,
@@ -979,18 +1285,29 @@ public class ToastCustom : Control
     // pour les non-Visual.
     private static Panel? TrouverPanneau(FrameworkElement host)
     {
+        // L'hôte EST le panneau (VIE-14, round 5) : le toast
+        // va dans ce panneau, pas dans un Grid ancêtre —
+        // Show(hostPanel) doit placer le toast dans le panneau
+        // nommé par l'appelant.
+        if (host is Panel panneauHote) return panneauHote;
+        // Audit 2026-12-05 (T10) : préférer le premier Grid
+        // ancêtre (vrai effet « par-dessus ») ; repli premier
+        // Panel (Canvas positionné par ApplyPosition, StackPanel
+        // en flux documenté).
+        Panel? premierPanel = null;
         DependencyObject? courant = host;
         while (courant != null)
         {
-            if (courant is Panel panneau) return panneau;
+            if (courant is Grid grille) return grille;
+            if (courant is Panel panneau) premierPanel ??= panneau;
             courant = courant is Visual
                 ? VisualTreeHelper.GetParent(courant)
                 : LogicalTreeHelper.GetParent(courant);
         }
-        return null;
+        return premierPanel;
     }
 
-    // --- Empilement des Show (nouveau v57) ---
+    // --- Empilement des Show ---
     // Files par (Panel hôte, coin) : les toasts de Show encore
     // ouverts, dans l'ordre d'arrivée. Le premier de la file est
     // contre le coin ; chaque suivant est décalé de la hauteur
@@ -1011,6 +1328,7 @@ public class ToastCustom : Control
     // MettreAJourPositionHote (placement par translation vers
     // l'hôte). Un toast déclaré en XAML n'est jamais dans une
     // file : son décalage reste 0.
+    private Panel? _panneauShow;
     private double _decalageEmpilement;
     private bool _dansPileShow;
     private Panel? _panneauPile;
@@ -1018,6 +1336,7 @@ public class ToastCustom : Control
 
     private static void AjouterALaPile(ToastCustom toast, Panel panneau)
     {
+        List<ToastCustom>? expulses = null;
         lock (VerrouPiles)
         {
             var cle = (panneau, toast.Position);
@@ -1030,9 +1349,32 @@ public class ToastCustom : Control
             toast._dansPileShow = true;
             toast._panneauPile = panneau;
             toast._coinPile = toast.Position;
+            // Plafond de pile (v59, Lot 2A) : au plus 10 toasts
+            // Show simultanés par (Panel, coin). Au-delà, les plus
+            // anciens sont fermés (voir ci-dessous, hors verrou) —
+            // avant, une app pilotée par les données qui appelait
+            // Show en boucle saturait l'interface (un minuteur à
+            // 16 ms et un ré-empilement O(n) par toast).
+            int aExpulser = BornesSecurite.NombreAExpulser(
+                file.Count, BornesSecurite.MaxToastsParPile);
+            for (int i = 0; i < aExpulser; i++)
+            {
+                (expulses ??= new List<ToastCustom>()).Add(file[0]);
+                file.RemoveAt(0);
+            }
         }
         toast.SizeChanged += toast.ToastPile_SizeChanged;
         toast.Unloaded += toast.ToastPile_Unloaded;
+        if (expulses != null)
+        {
+            // Fermeture hors verrou : IsOpen à faux lève Closed
+            // (fermeture normale, le handler de Show retire le
+            // toast de l'arbre) et sort le toast de la file via
+            // OnIsOpenChangedInternal — la sortie de file déjà
+            // faite ci-dessus y est idempotente.
+            foreach (ToastCustom vieux in expulses)
+                vieux.SetCurrentValue(IsOpenProperty, false);
+        }
         Reempiler(panneau, toast.Position);
     }
 
@@ -1064,9 +1406,8 @@ public class ToastCustom : Control
     {
         // Hauteur changée (premier layout, message qui se replie,
         // redimensionnement) : les décalages des suivants suivent.
-        // Un changement de largeur seul ne déplace aucun toast de
-        // la pile (v58 : avant, il relançait un ré-empilement
-        // complet pour rien, une source de repositionnements).
+        // Un changement de largeur seul ne déplace aucun toast de la
+        // pile.
         if (!e.HeightChanged) return;
         if (_panneauPile != null) Reempiler(_panneauPile, _coinPile);
     }
@@ -1106,16 +1447,19 @@ public class ToastCustom : Control
     private static double HauteurToast(ToastCustom toast)
     {
         if (toast.ActualHeight > 0) return toast.ActualHeight;
-        // Pas encore arrangé (premier empilement) : mesurer avec
-        // la largeur du panneau, pas l'infini (v58) — à largeur
-        // infinie, un message qui se replie sur plusieurs lignes
-        // donnait une hauteur d'une ligne, le cumul était trop
-        // petit, puis le premier vrai layout corrigeait d'un coup
-        // (saut visible). La largeur du panneau borne le repli
-        // comme le fera l'arrangement ; MaxWidth du toast borne
-        // encore par-dessus (le système de layout l'applique).
-        double largeur = toast._panneauPile != null && toast._panneauPile.ActualWidth > 0
-            ? toast._panneauPile.ActualWidth
+        // Pas encore arrangé (premier empilement) : mesurer avec la
+        // largeur du panneau, pas l'infini — à largeur infinie, un
+        // message qui se replie sur plusieurs lignes donnait une
+        // hauteur d'une ligne, le cumul était trop petit, puis le
+        // premier vrai layout corrigeait d'un coup (saut visible).
+        // La largeur du panneau borne le repli comme le fera
+        // l'arrangement ; MaxWidth du toast borne encore par-dessus
+        // (le système de layout l'applique). Audit 2026-12-05 (T13)
+        // : retirer les marges 16x2 — mesurer à pleine largeur
+        // sous-estimait la hauteur d'une frame (chevauchement
+        // transitoire).
+        double largeur = toast._panneauPile != null && toast._panneauPile.ActualWidth > 32
+            ? toast._panneauPile.ActualWidth - 32
             : double.PositiveInfinity;
         toast.Measure(new Size(largeur, double.PositiveInfinity));
         double h = toast.DesiredSize.Height;
@@ -1135,30 +1479,70 @@ public class ToastCustom : Control
     // À 50 ms + Width, c'était 20 images/s avec un layout à chaque
     // tick : saccadé à l'œil.
     private readonly DispatcherTimer _timer;
-    private DateTime _openedAt;
+    // Audit 2026-12-05 (T1/T5) : horloge monotone Stopwatch
+    // (un ajustement d'horloge système ne prolonge/tue plus le
+    // toast) + pause au déchargement (le Dispatcher ne retient
+    // plus un toast détaché qui ticke à vie).
+    private long _ouvertureTimestamp;
+    private double _ecouleAvantPause;
+    private bool _timerEnPause;
+
+    private double TempsEcouleSecondes =>
+        _ecouleAvantPause + (_timer.IsEnabled
+            ? (System.Diagnostics.Stopwatch.GetTimestamp() - _ouvertureTimestamp)
+                / (double)System.Diagnostics.Stopwatch.Frequency
+            : 0);
+
+    // Fermé = aucune place (VIE-14, round 5) : le contrat ne
+    // dépend plus du template (un template consommateur sans
+    // le trigger IsOpen réservait la taille du contenu).
+    // MeasureCore coerce ensuite par MinWidth/MinHeight et
+    // Width/Height explicites du consommateur, comme le
+    // natif : un MinWidth explicite continue de gouverner.
+    // Les marges, elles, sont neutralisées par ApplyPosition
+    // (marge effective 0 tant que fermé) : MeasureCore les
+    // ajoute après MeasureOverride, un (0,0) ici ne suffit
+    // pas — c'était le 32x32 du triage round 5.
+    /// <inheritdoc/>
+    protected override Size MeasureOverride(Size availableSize)
+        => IsOpen ? base.MeasureOverride(availableSize) : new Size(0, 0);
 
     private void OnIsOpenChangedInternal(bool oldValue, bool newValue)
     {
         if (newValue)
         {
+            // Restaure la marge de coin effective (0 tant que
+            // fermé, voir ApplyPosition — VIE-14).
+            ApplyPosition();
             StartTimer();
             UpdateProgressFill(1.0);
             // Ouvert avec un hôte : on commence à le suivre (P24).
             DemarrerSuiviHote();
-            // Empilement Show (v57) : le toast vient de s'ouvrir,
-            // sa hauteur compte maintenant pour les suivants.
+            // Empilement Show : le toast vient de s'ouvrir, sa hauteur
+            // compte maintenant pour les suivants.
             if (_dansPileShow && _panneauPile != null) Reempiler(_panneauPile, _coinPile);
         }
         else
         {
+            // Marge effective à 0 dès la fermeture : le toast
+            // fermé ne réserve plus ses marges (VIE-14).
+            ApplyPosition();
             StopTimer();
             // Fermé : on arrête de suivre l'hôte et on rend sa
             // transformation (le toast reprend sa place normale).
             ArreterSuiviHote();
-            // Empilement Show (v57) : sortie de file dès la
-            // fermeture (même sous SilentUpdate, où Closed n'est
-            // pas levé) — les suivants redescendent.
+            // Empilement Show : sortie de file dès la fermeture (même
+            // sous SilentUpdate, où Closed n'est pas levé) — les
+            // suivants redescendent.
             RetirerDeLaPile();
+            // Audit 2026-12-05 (T3) : retrait de l'arbre ici
+            // (non gardé par SilentUpdate) ; le handler Closed de
+            // Show reste un filet idempotent.
+            if (_panneauShow != null)
+            {
+                _panneauShow.Children.Remove(this);
+                _panneauShow = null;
+            }
         }
 
         RefreshProgressBar();
@@ -1175,6 +1559,10 @@ public class ToastCustom : Control
         {
             RaiseEvent(new RoutedEventArgs(OpenedEvent, this));
         }
+
+        // Audit 2026-12-05 (T11) : annonce live à l'ouverture
+        // (LiveSetting Polite ne sert à rien sans événement).
+        if (!oldValue && newValue) LeverAnnonceLive();
     }
 
     // Durée négative, NaN ou infinie : ramenée à 0 en valeur
@@ -1205,30 +1593,55 @@ public class ToastCustom : Control
             return;
         }
 
-        _openedAt = DateTime.Now;
+        _ecouleAvantPause = 0;
+        _timerEnPause = false;
+        _ouvertureTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        // Audit 2026-12-05 (T5) : 16 ms seulement si la barre de
+        // progression est visible ; sinon un tick d'expiration
+        // par seconde suffit.
+        _timer.Interval = ShowProgressBar
+            ? TimeSpan.FromMilliseconds(16)
+            : TimeSpan.FromSeconds(Math.Min(Duration, 1.0));
         _timer.Start();
     }
 
     private void StopTimer()
     {
         _timer.Stop();
+        _timerEnPause = false;
+        _ecouleAvantPause = 0;
+    }
+
+    // Pause au déchargement (T1) : l'écoulé est conservé, la
+    // reprise ne redémarre pas le compte à zéro.
+    private void MettreTimerEnPause()
+    {
+        if (!_timer.IsEnabled) return;
+        _ecouleAvantPause = TempsEcouleSecondes;
+        _timer.Stop();
+        _timerEnPause = true;
+    }
+
+    private void ReprendreTimer()
+    {
+        if (!_timerEnPause || !IsOpen || Duration <= 0) return;
+        _timerEnPause = false;
+        _ouvertureTimestamp = System.Diagnostics.Stopwatch.GetTimestamp();
+        _timer.Start();
     }
 
     private void Timer_Tick(object? sender, EventArgs e)
     {
-        // Temps restant = durée − temps écoulé depuis l'ouverture.
-        double remaining = Duration - (DateTime.Now - _openedAt).TotalSeconds;
+        double remaining = Duration - TempsEcouleSecondes;
         if (remaining <= 0)
         {
-            // Temps écoulé : le toast se ferme tout seul (IsOpen =
-            // false lève Closed via son propre callback).
-            // SetCurrentValue : la fermeture met à jour la source
-            // d'un Binding TwoWay sur IsOpen au lieu de le détruire.
             SetCurrentValue(IsOpenProperty, false);
             return;
         }
 
-        UpdateProgressFill(remaining / Duration);
+        // Audit 2026-12-05 (T5) : pas de travail de rendu quand
+        // le toast est invisible (ancêtre Collapsed).
+        if (IsVisible) UpdateProgressFill(remaining / Duration);
     }
 
     #endregion
@@ -1239,6 +1652,35 @@ public class ToastCustom : Control
     // de la fenêtre). Posé ici en code à chaque changement de
     // Position : pour un autre écart, mettre Margin APRÈS Position
     // dans le XAML (le dernier attribut posé gagne).
+    // Audit 2026-12-05 (T2) : la Margin/alignements posés par
+    // le consommateur sont respectés. On mémorise ce que le
+    // contrôle a posé ; si la valeur courante diffère, c'est un
+    // pose consommateur, adoptée comme base (le décalage
+    // d'empilement s'y ajoute du côté du coin). Avant :
+    // OnApplyTemplate réécrivait Margin=16 après le parsing
+    // XAML, le contournement documenté était cassé.
+    private Thickness _margePosee = new(16, 16, 16, 16);
+    private Thickness _margeBase = new(16, 16, 16, 16);
+    // Vrai pendant les poses de Margin d'ApplyPosition :
+    // le watcher ci-dessous ne doit pas les prendre pour
+    // des poses consommateur.
+    private bool _poseMargeInterne;
+
+    // Adoption immédiate d'une Margin consommateur : l'adoption
+    // par comparaison dans ApplyPosition ratait deux cas — une
+    // Margin de 0 posée pendant que le toast est fermé (égale à
+    // la marge effective posée par le contrôle, l'ouverture
+    // restaurait 16) et une Margin poussée par un Binding
+    // pendant la fermeture (la marge effective ne revenait à 0
+    // qu'à la prochaine transition). Toute pose externe est
+    // adoptée comme marge de coin dès qu'elle arrive ; fermé,
+    // ApplyPosition repose 0. (branche Margin dans
+    // OnPropertyChanged ci-dessus, région Type : un seul
+    // override par classe.)
+    private HorizontalAlignment _alignementHPose = HorizontalAlignment.Right;
+    private VerticalAlignment _alignementVPose = VerticalAlignment.Top;
+    private bool _positionPosee;
+
     private void ApplyPosition()
     {
         HorizontalAlignment alignementH;
@@ -1262,25 +1704,90 @@ public class ToastCustom : Control
                 alignementV = VerticalAlignment.Top;
                 break;
         }
-        // Empilement Show (v57) : sans hôte suivi, le décalage
-        // s'ajoute à la marge du côté du coin (le toast monte
-        // au-dessus des précédents en bas, descend sous eux en
-        // haut). Avec un hôte, c'est la translation de
-        // MettreAJourPositionHote qui porte le décalage (la
-        // marge serait compensée par le suivi, donc ignorée ici).
         double decalage = _dansPileShow && Host == null ? _decalageEmpilement : 0;
-        Thickness marge = Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
-            ? new Thickness(16, 16, 16, 16 + decalage)
-            : new Thickness(16, 16 + decalage, 16, 16);
 
-        // N'assigner que ce qui change (v58) : Reempiler appelle
-        // ApplyPosition à chaque recalcul de pile ; réassigner
-        // alignements et marge identiques relançait des passes
-        // de layout (et des SizeChanged en cascade) pour rien —
-        // une des sources du « glitch » de l'hôte empilé.
-        if (HorizontalAlignment != alignementH) HorizontalAlignment = alignementH;
-        if (VerticalAlignment != alignementV) VerticalAlignment = alignementV;
-        if (Margin != marge) Margin = marge;
+        // Adoption d'une Margin consommateur : la valeur courante
+        // n'est pas celle que le contrôle a posée.
+        if (_positionPosee && Margin != _margePosee)
+            _margeBase = Margin;
+
+        // MargeFinie (fuzz équipe 4) : _margeBase reste la marge
+        // consommateur brute adoptée, mais la marge COMPOSÉE
+        // posée est bornée — 1e308 des deux côtés débordait
+        // Measure à l'ouverture. Le décalage s'ajoute après le
+        // bornage (jamais 1e308 + décalage = +Infini).
+        Thickness marge = Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
+            ? new Thickness(BornesSecurite.MargeFinie(_margeBase.Left), BornesSecurite.MargeFinie(_margeBase.Top), BornesSecurite.MargeFinie(_margeBase.Right), BornesSecurite.MargeFinie(_margeBase.Bottom) + decalage)
+            : new Thickness(BornesSecurite.MargeFinie(_margeBase.Left), BornesSecurite.MargeFinie(_margeBase.Top) + decalage, BornesSecurite.MargeFinie(_margeBase.Right), BornesSecurite.MargeFinie(_margeBase.Bottom));
+
+        // Fermé = aucune place, marges comprises (VIE-14,
+        // triage round 5 : « Toast fermé réserve 32x32 »).
+        // MeasureOverride fermé rend (0,0), mais MeasureCore
+        // ajoute ensuite la Margin au DesiredSize : la marge
+        // de coin posée ici (16 par défaut) réservait 32x32
+        // dans un StackPanel alors que le contenu mesurait 0.
+        // La marge EFFECTIVE vaut donc 0 tant que le toast
+        // est fermé ; _margeBase (marge consommateur adoptée
+        // ou défaut 16) est conservée et repose à
+        // l'ouverture par le ApplyPosition de la transition.
+        // Un MinWidth/Width explicite du consommateur
+        // continue de gouverner via la coercition MeasureCore
+        // (parité native, voir MeasureOverride).
+        if (!IsOpen) marge = new Thickness(0);
+
+        // Alignements : ne réécrire que si le consommateur n'a
+        // pas posé les siens depuis notre dernière pose.
+        if (!_positionPosee || HorizontalAlignment == _alignementHPose)
+        {
+            if (HorizontalAlignment != alignementH)
+                SetCurrentValue(HorizontalAlignmentProperty, alignementH);
+            _alignementHPose = alignementH;
+        }
+        if (!_positionPosee || VerticalAlignment == _alignementVPose)
+        {
+            if (VerticalAlignment != alignementV)
+                SetCurrentValue(VerticalAlignmentProperty, alignementV);
+            _alignementVPose = alignementV;
+        }
+        if (Margin != marge)
+        {
+            // SetCurrentValue : un Binding consommateur sur
+            // Margin survit aux poses du contrôle (avant, le
+            // SetValue du setter CLR le détruisait à la
+            // première fermeture).
+            _poseMargeInterne = true;
+            try { SetCurrentValue(MarginProperty, marge); }
+            finally { _poseMargeInterne = false; }
+        }
+        _margePosee = marge;
+        _positionPosee = true;
+
+        // Audit 2026-12-05 (T10) : dans un Canvas, alignements et
+        // marges sont ignorés — positionner par les propriétés
+        // attachées du coin.
+        if (Parent is Canvas)
+        {
+            if (alignementH == HorizontalAlignment.Left)
+            {
+                Canvas.SetLeft(this, BornesSecurite.MargeFinie(_margeBase.Left));
+                Canvas.SetRight(this, double.NaN);
+            }
+            else
+            {
+                Canvas.SetRight(this, BornesSecurite.MargeFinie(_margeBase.Right));
+                Canvas.SetLeft(this, double.NaN);
+            }
+            if (alignementV == VerticalAlignment.Top)
+            {
+                Canvas.SetTop(this, BornesSecurite.MargeFinie(_margeBase.Top) + decalage);
+                Canvas.SetBottom(this, double.NaN);
+            }
+            else
+            {
+                Canvas.SetBottom(this, BornesSecurite.MargeFinie(_margeBase.Bottom) + decalage);
+                Canvas.SetTop(this, double.NaN);
+            }
+        }
     }
 
     #endregion
@@ -1294,10 +1801,12 @@ public class ToastCustom : Control
     // RenderTransform tant que le suivi est actif.
     private readonly TranslateTransform _hoteTransform = new();
 
-    // Le suivi est-il actif (toast ouvert ET hôte défini) ? Évite
-    // de brancher LayoutUpdated deux fois et de rendre une
+    // Suivi d'hôte partagé : PopupFollowHelper tient l'état
+    // actif et l'abonnement LayoutUpdated (avant : le booléen
+    // _suiviHoteActif + SuivreHote recopiés ici). Évite de
+    // brancher LayoutUpdated deux fois et de rendre une
     // transformation qu'on n'a pas posée.
-    private bool _suiviHoteActif;
+    private readonly PopupFollowHelper _suiviHote;
 
     // L'hôte a changé : si le toast est ouvert, on (re)démarre le
     // suivi vers le nouvel hôte ; sinon, rien ne se passe pour
@@ -1306,8 +1815,21 @@ public class ToastCustom : Control
     // arrête le suivi et le toast reprend sa place normale.
     private void OnHostChangedInternal()
     {
-        if (IsOpen && Host != null) DemarrerSuiviHote();
-        else ArreterSuiviHote();
+        // Audit 2026-12-05 (T6) : changement d'hôte à suivi actif
+        // -> repositionnement immédiat ; retour à Host=null ->
+        // placement normal + ré-empilement (avant : toast figé
+        // au coin de l'ancien hôte ou chevauchant la pile).
+        if (IsOpen && Host != null)
+        {
+            if (_suiviHote.SuiviActif) MettreAJourPositionHote();
+            else DemarrerSuiviHote();
+        }
+        else
+        {
+            ArreterSuiviHote();
+            ApplyPosition();
+            if (_dansPileShow && _panneauPile != null) Reempiler(_panneauPile, _coinPile);
+        }
     }
 
     // Démarre le suivi de l'hôte : la translation est posée sur le
@@ -1317,28 +1839,56 @@ public class ToastCustom : Control
     private void DemarrerSuiviHote()
     {
         if (Host == null || ReferenceEquals(Host, this)) return;
-        if (_suiviHoteActif) return;
-        _suiviHoteActif = true;
+        // Audit 2026-12-05 (T15) : un hôte descendant du toast
+        // rendrait le calcul auto-référent.
+        if (Host.IsDescendantOf(this)) return;
+        if (_suiviHote.SuiviActif) return;
+        // Audit 2026-12-05 (T7) : sauvegarder le RenderTransform
+        // du consommateur, restauré à l'arrêt du suivi.
+        _transformPrecedent = RenderTransform;
         RenderTransform = _hoteTransform;
-        LayoutUpdated += SuivreHote;
-        MettreAJourPositionHote();
+        // Audit 2026-12-05 (T8) : hôte retiré de l'arbre pendant
+        // l'affichage -> suivi arrêté, retour au coin du panneau.
+        Host.Unloaded -= Hote_Unloaded;
+        Host.Unloaded += Hote_Unloaded;
+        // Le helper abonne LayoutUpdated puis repositionne tout de
+        // suite (même ordre qu'avant : abonnement, puis premier
+        // calcul — SuiviActif est vrai quand le calcul roule).
+        _suiviHote.DemarrerSuivi();
     }
 
     // Arrête le suivi : on se désabonne et on rend la transformation
     // (le toast reprend sa place normale — sauf si quelqu'un d'autre
     // a posé son propre RenderTransform entre-temps, on ne touche
     // alors à rien).
-    private void ArreterSuiviHote()
+    private Transform? _transformPrecedent;
+
+    private void Hote_Unloaded(object sender, RoutedEventArgs e)
     {
-        if (!_suiviHoteActif) return;
-        _suiviHoteActif = false;
-        LayoutUpdated -= SuivreHote;
-        if (ReferenceEquals(RenderTransform, _hoteTransform)) RenderTransform = null;
+        ArreterSuiviHote();
+        ApplyPosition();
     }
 
-    private void SuivreHote(object? sender, EventArgs e)
+    private void ArreterSuiviHote()
     {
-        MettreAJourPositionHote();
+        _suiviHote.ArreterSuivi();
+        if (Host != null) Host.Unloaded -= Hote_Unloaded;
+        // Rendre la transformation seulement si c'est encore la
+        // nôtre (quelqu'un d'autre a pu poser la sienne entre-temps).
+        // Sans garde « actif » : si le suivi était déjà arrêté, la
+        // transformation a déjà été rendue, le test ReferenceEquals
+        // suffit (au Unloaded, le helper arrête le suivi avant
+        // d'appeler cette méthode).
+        if (ReferenceEquals(RenderTransform, _hoteTransform))
+            // L2A-05 : le défaut Identity restauré tel quel laissait un
+            // RenderTransform non null (« suivi orphelin ») ; rendre la
+            // translation = aucune translation : null quand le
+            // consommateur n'avait rien posé, sa valeur sinon.
+            RenderTransform = ReferenceEquals(_transformPrecedent, Transform.Identity)
+                ? null
+                : _transformPrecedent;
+        _transformPrecedent = null;
+        _cacheSuiviHote = null;
     }
 
     /// <summary>
@@ -1352,14 +1902,18 @@ public class ToastCustom : Control
     /// (PointToScreen exige une PresentationSource : on attrape
     /// l'exception au lieu de planter le chargement).
     /// </summary>
+    // Cache du dernier calcul de suivi (audit 2026-12-05, T13) :
+    // positions/tailles inchangées -> aucun recalcul.
+    private (Point Hote, Point Toast, double LargeurToast, double HauteurToast, double Decalage)? _cacheSuiviHote;
+
     private void MettreAJourPositionHote()
     {
-        if (Host == null || !IsOpen || !_suiviHoteActif) return;
-        if (ReferenceEquals(Host, this)) return;
+        if (Host == null || !IsOpen || !_suiviHote.SuiviActif) return;
+        if (ReferenceEquals(Host, this) || Host.IsDescendantOf(this)) return;
         try
         {
             PresentationSource? source = PresentationSource.FromVisual(this);
-            if (source?.CompositionTarget == null) return;
+            if (source?.RootVisual == null) return;
             if (PresentationSource.FromVisual(Host) == null) return;
             double largeurToast = ActualWidth > 0 ? ActualWidth : DesiredSize.Width;
             double hauteurToast = ActualHeight > 0 ? ActualHeight : DesiredSize.Height;
@@ -1379,33 +1933,51 @@ public class ToastCustom : Control
                 ToastPosition.BottomLeft or ToastPosition.BottomRight => hauteurHote - hauteurToast - marge,
                 _ => marge
             };
-            // Empilement Show (v57) : décalé vers l'intérieur de
-            // l'hôte de la hauteur cumulée des toasts précédents
-            // du même coin (0 pour un toast hors file).
             y += Position is ToastPosition.BottomLeft or ToastPosition.BottomRight
                 ? -_decalageEmpilement
                 : _decalageEmpilement;
 
-            Point coinHoteEcran = Host.PointToScreen(new Point(x, y));
-            Point coinToastEcran = PointToScreen(new Point(0, 0));
-            // Cause du « glitch » (v58, item 3) : PointToScreen
-            // inclut la RenderTransform courante du toast. L'ancien
-            // calcul posait donc T = Hôte - (Base + T) : à chaque
-            // recalcul (LayoutUpdated, ré-empilement Show v57),
-            // la translation basculait entre la bonne valeur et
-            // son inverse — le toast sautait entre le coin de
-            // l'hôte et sa place naturelle, et sa position finale
-            // dépendait du nombre de recalculs. On retire la
-            // translation courante (convertie en pixels d'écran)
-            // pour retrouver la position de BASE du toast, puis
-            // la translation visée est Hôte - Base : stable, le
-            // même calcul donne toujours le même résultat.
-            Vector translationEcran = source.CompositionTarget.TransformToDevice.Transform(
-                new Vector(_hoteTransform.X, _hoteTransform.Y));
-            Vector decalageEcran = coinHoteEcran - (coinToastEcran - translationEcran);
-            Vector decalage = source.CompositionTarget.TransformFromDevice.Transform(decalageEcran);
-            // Seuil : ne pas réassigner une translation déjà bonne
-            // (évite les re-rendus et les LayoutUpdated en cascade).
+            // Audit 2026-12-05 (T8) : calcul dans l'espace de la
+            // racine via TransformToAncestor (tient compte des
+            // transforms d'ancêtres Viewbox/rotation), puis
+            // conversion du delta racine -> local par la matrice
+            // inverse. Avant : PointToScreen + CompositionTarget
+            // seuls, faux sous ancêtre transformé.
+            Visual racine = source.RootVisual;
+            Point coinHoteRacine = Host.TransformToAncestor(racine).Transform(new Point(x, y));
+            Point coinToastRacine = TransformToAncestor(racine).Transform(new Point(0, 0));
+
+            var cle = (coinHoteRacine, coinToastRacine, largeurToast, hauteurToast, _decalageEmpilement);
+            if (_cacheSuiviHote.HasValue && _cacheSuiviHote.Value.Equals(cle)) return;
+            _cacheSuiviHote = cle;
+
+            // Retirer la translation courante (mappée en racine)
+            // pour retrouver la position de BASE (stabilité v58).
+            GeneralTransform versRacine = TransformToAncestor(racine);
+            // Transform ne prend que des Point : le vecteur
+            // mappé = différence des points mappés (partie
+            // linéaire de la transformation).
+            Vector translationRacine =
+                versRacine.Transform(new Point(_hoteTransform.X, _hoteTransform.Y))
+                - versRacine.Transform(new Point(0, 0));
+            Vector decalageRacine = coinHoteRacine - (coinToastRacine - translationRacine);
+
+            Vector decalage;
+            if (versRacine is MatrixTransform mt && mt.Matrix.HasInverse)
+            {
+                Matrix inverse = mt.Matrix;
+                inverse.Invert();
+                decalage = inverse.Transform(decalageRacine);
+            }
+            else
+            {
+                // Repli DPI seul (transform non inversible).
+                decalage = source.CompositionTarget != null
+                    ? source.CompositionTarget.TransformFromDevice.Transform(
+                        source.CompositionTarget.TransformToDevice.Transform(decalageRacine))
+                    : decalageRacine;
+            }
+            if (!double.IsFinite(decalage.X) || !double.IsFinite(decalage.Y)) return;
             if (Math.Abs(decalage.X - _hoteTransform.X) > 0.01
                 || Math.Abs(decalage.Y - _hoteTransform.Y) > 0.01)
             {
@@ -1424,16 +1996,17 @@ public class ToastCustom : Control
 
     #region Néon (lueur sur le fond, pas de texte à flouter)
 
-    // La lueur est appliquée sur le Border de fond ("glowBorder"),
-    // PAS sur le contrôle entier (RA8.1 / RA8.2 : un effet sur le
-    // contrôle entier désactive ClearType et floute le texte).
-    // CAUSE DU FLOU (v38) : en v37 le contenu (titre + texte + X
-    // + barre) était ENFANT de "glowBorder", donc le
-    // DropShadowEffect posé sur ce Border rasterisait tout le
-    // sous-arbre — le texte y passait aussi. Depuis v38,
-    // "glowBorder" est une couche VIDE, sœur du contenu (même
-    // pattern que ButtonCustom / CardCustom) : l'effet ne touche
-    // que le fond, le contenu au-dessus reste net.
+    // La lueur est appliquée sur le Border de fond
+    // (PART_GlowBorder), PAS sur le contrôle entier (RA8.1 /
+    // RA8.2 : un effet sur le contrôle entier désactive
+    // ClearType et floute le texte). CAUSE DU FLOU : en v37 le
+    // contenu (titre + texte + X + barre) était ENFANT de
+    // PART_GlowBorder, donc le DropShadowEffect posé sur ce
+    // Border rasterisait tout le sous-arbre — le texte y passait
+    // aussi. Depuis v38, PART_GlowBorder est une couche VIDE,
+    // sœur du contenu (même pattern que ButtonCustom /
+    // CardCustom) : l'effet ne touche que le fond, le contenu
+    // au-dessus reste net.
     private Grid? _rootGrid;
     private Controls.Border? _glowBorder;
     private Controls.TextBlock? _titleText;
@@ -1443,6 +2016,7 @@ public class ToastCustom : Control
     private Controls.Border? _progressFill;
     private Controls.Border? _badge; // pastille de badge (v38 — créée dans OnApplyTemplate, rendu par BadgeHelper)
 
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -1463,13 +2037,24 @@ public class ToastCustom : Control
             _progressTrack.SizeChanged -= ProgressTrack_SizeChanged;
         }
 
-        _rootGrid = Template.FindName("rootGrid", this) as Grid;
-        _glowBorder = Template.FindName("glowBorder", this) as Controls.Border;
-        _titleText = Template.FindName("titleText", this) as Controls.TextBlock;
-        _messageText = Template.FindName("messageText", this) as Controls.TextBlock;
-        _closeButton = Template.FindName("closeButton", this) as Controls.Button;
-        _progressTrack = Template.FindName("progressTrack", this) as Controls.Border;
-        _progressFill = Template.FindName("progressFill", this) as Controls.Border;
+        // Parties du template XAML : contrat PART_ déclaré par les
+        // [TemplatePart] de la classe.
+        _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
+        _glowBorder = GetTemplateChild("PART_GlowBorder") as Controls.Border;
+        _titleText = GetTemplateChild("PART_TitleText") as Controls.TextBlock;
+        _messageText = GetTemplateChild("PART_MessageText") as Controls.TextBlock;
+        _closeButton = GetTemplateChild("PART_CloseButton") as Controls.Button;
+        // Nom UIA du X : le contenu est le glyphe « ✕ », annoncé tel
+        // quel par les lecteurs d'écran. Nom localisé par la table
+        // de chaînes (même patron que TagBox), sauf si le template
+        // pose déjà un nom.
+        if (_closeButton != null && string.IsNullOrEmpty(AutomationProperties.GetName(_closeButton)))
+        {
+            AutomationProperties.SetName(_closeButton,
+                StringTable.Get("Toast_Close", "Close", null, Language.IetfLanguageTag));
+        }
+        _progressTrack = GetTemplateChild("PART_ProgressTrack") as Controls.Border;
+        _progressFill = GetTemplateChild("PART_ProgressFill") as Controls.Border;
 
         if (_rootGrid != null)
         {
@@ -1480,6 +2065,7 @@ public class ToastCustom : Control
         if (_closeButton != null)
         {
             _closeButton.Click += CloseButton_Click;
+            NommerBoutonFermetureUIA();
         }
         if (_progressTrack != null)
         {
@@ -1515,7 +2101,11 @@ public class ToastCustom : Control
         RefreshProgressBar();
         RefreshProgressTrackBrush();
         RefreshBadge();
-        if (IsOpen) StartTimer();
+        // Audit 2026-12-05 (T4) : ne pas redémarrer le compte à
+        // rebours à la réapplication de template (le premier
+        // démarrage est fait par OnIsOpenChangedInternal ; la
+        // fraction est restaurée depuis l'écoulé).
+        if (IsOpen && !_timer.IsEnabled && !_timerEnPause) StartTimer();
     }
 
     private void RefreshNeon()
@@ -1536,7 +2126,7 @@ public class ToastCustom : Control
 
     #region Badge (pastille dans un coin, comme le Néon)
 
-    // Pastille de badge (v38) : 4 DPs (BadgeText / BadgePosition /
+    // Pastille de badge : 4 DPs (BadgeText / BadgePosition /
     // BadgeBackground / BadgeForeground), rendu factorisé dans
     // BadgeHelper (Common.cs) — ce contrôle ne fait que créer la
     // pastille une fois (OnApplyTemplate) et la rafraîchir ici.
@@ -1555,19 +2145,77 @@ public class ToastCustom : Control
 
     #region Texte : masquer les lignes vides
 
-    // Titre ou texte vide : la ligne est masquée (sinon un TextBlock
-    // vide laisse quand même un blanc d'une ligne de haut).
+    // Titre ou texte vide : la ligne est masquée (sinon un
+    // TextBlock vide laisse quand même un blanc d'une ligne de
+    // haut). Audit 2026-12-05 (T11) : annonce live du peer
+    // (ouverture et changement de texte pendant l'affichage).
+    // Audit UIA 2026-12-05 : LiveRegionChanged seul ne suffit
+    // pas — (1) FromElement rend null tant que le peer n'a pas
+    // été créé (toast fraîchement ajouté : l'annonce partait
+    // dans le vide) ; (2) les clients relisent Name/Value, dont
+    // aucun changement n'était signalé ; (3) le canal moderne
+    // des annonces transitoires est l'événement Notification
+    // (RaiseNotificationEvent, sources WPF AutomationPeer). On
+    // lève donc : Notification (texte titre + message) quand un
+    // client l'écoute, sinon LiveRegionChanged (anciens
+    // clients), plus les PropertyChanged Name/Value avec
+    // anciennes valeurs réelles suivies ici.
+    private string _dernierNomUia = string.Empty;
+    private string _dernierMessageUia = string.Empty;
+
+    private void LeverAnnonceLive()
+    {
+        AutomationPeer? peer = FrameworkElementAutomationPeer.FromElement(this)
+            ?? UIElementAutomationPeer.CreatePeerForElement(this);
+        if (peer == null) return;
+
+        string nom = peer.GetName();
+        string message = Message ?? string.Empty;
+        if (nom != _dernierNomUia)
+        {
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
+                AutomationElementIdentifiers.NameProperty, _dernierNomUia, nom);
+            _dernierNomUia = nom;
+        }
+        if (message != _dernierMessageUia)
+        {
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
+                ValuePatternIdentifiers.ValueProperty, _dernierMessageUia, message);
+            _dernierMessageUia = message;
+        }
+
+        string texte = string.IsNullOrEmpty(nom) ? message
+            : string.IsNullOrEmpty(message) ? nom
+            : nom + ". " + message;
+        if (texte.Length == 0) return;
+        if (AutomationPeer.ListenerExists(AutomationEvents.Notification))
+        {
+            UiaHelper.LeverNotificationConnecteeUia(peer, 
+                AutomationNotificationKind.Other,
+                AutomationNotificationProcessing.ImportantMostRecent,
+                texte, "ToastCustom");
+        }
+        else if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
+        {
+            UiaHelper.LeverEvenementConnecteUia(peer, AutomationEvents.LiveRegionChanged);
+        }
+    }
+
     private void RefreshTextVisibility()
     {
         // Template pas encore appliqué (Title / Message posés en XAML
         // pendant le parsing, RA6.1 / RA6.4) : rien à masquer pour
         // l'instant, OnApplyTemplate s'en occupera.
-        if (_titleText == null || _messageText == null) return;
-
-        _titleText.Visibility = string.IsNullOrEmpty(Title)
-            ? Visibility.Collapsed : Visibility.Visible;
-        _messageText.Visibility = string.IsNullOrEmpty(Message)
-            ? Visibility.Collapsed : Visibility.Visible;
+        // Audit 2026-12-05 (T12) : gardes par partie — un
+        // template à un seul texte masque quand même sa ligne.
+        if (_titleText != null)
+            _titleText.Visibility = string.IsNullOrEmpty(Title)
+                ? Visibility.Collapsed : Visibility.Visible;
+        if (_messageText != null)
+            _messageText.Visibility = string.IsNullOrEmpty(Message)
+                ? Visibility.Collapsed : Visibility.Visible;
+        // Texte changé pendant l'affichage : ré-annoncer (T11).
+        if (IsOpen) LeverAnnonceLive();
     }
 
     #endregion
@@ -1587,9 +2235,9 @@ public class ToastCustom : Control
 
         // Fraction restante : 1 à l'ouverture, 0 à la fermeture.
         double fraction = 1.0;
-        if (_timer.IsEnabled && Duration > 0)
+        if ((_timer.IsEnabled || _timerEnPause) && Duration > 0)
         {
-            fraction = 1.0 - (DateTime.Now - _openedAt).TotalSeconds / Duration;
+            fraction = 1.0 - TempsEcouleSecondes / Duration;
         }
         UpdateProgressFill(fraction);
     }
@@ -1629,12 +2277,16 @@ public class ToastCustom : Control
     // une propriété du contrôle, c'est une couleur fixe — un
     // FirstNonNullBinding renverrait UnsetValue et laisserait la
     // piste transparente.
+    // Audit 2026-12-05 (T16) : pinceau de repli gelé partagé
+    // (avant : une allocation gelée par appel).
+    private static readonly Brush PinceauPisteDefaut =
+        PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5E5E5"));
+
     private void RefreshProgressTrackBrush()
     {
         if (_progressTrack == null) return;
 
-        _progressTrack.Background = ProgressTrackBrush
-            ?? PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5E5E5"));
+        _progressTrack.Background = ProgressTrackBrush ?? PinceauPisteDefaut;
     }
 
     private void ProgressTrack_SizeChanged(object sender, SizeChangedEventArgs e)
@@ -1644,252 +2296,6 @@ public class ToastCustom : Control
 
     #endregion
 
-    #region Template
-
-    // Premier pinceau non nul (RA5.1) : TitleForeground, sinon
-    // Foreground ; etc. Le convertisseur est sans état, une seule
-    // instance suffit.
-    private static readonly FirstNonNullBrushConverter FirstNonNullConverter = new();
-
-    private static WPF.Data.Binding TemplatedParentBinding(string propertyName)
-    {
-        return new WPF.Data.Binding(propertyName)
-        {
-            RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-        };
-    }
-
-    private static MultiBinding FirstNonNullBinding(params string[] propertyNames)
-    {
-        MultiBinding binding = new() { Converter = FirstNonNullConverter };
-        foreach (string name in propertyNames)
-        {
-            binding.Bindings.Add(TemplatedParentBinding(name));
-        }
-        return binding;
-    }
-
-    // Template minimal du X : un Border 24 x 24 (fond transparent)
-    // + le « ✕ » centré. Le survol et l'appui colorent le Border,
-    // donc la zone colorée = exactement le bouton (RA7.1 : la zone
-    // cliquable / de survol couvre le contrôle, ni plus ni moins).
-    private static Controls.ControlTemplate BuildCloseButtonTemplate()
-    {
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "closeBg";
-        border.SetValue(Controls.Border.BackgroundProperty, Media.Brushes.Transparent);
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(4));
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        presenter.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-        border.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(Controls.Button));
-        template.VisualTree = border;
-
-        // Survol : léger voile sombre (12 % noir) sur tout le bouton.
-        Trigger hoverTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        hoverTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "closeBg",
-            Value = PinceauHelper.Gele(Color.FromArgb(0x1F, 0, 0, 0))
-        });
-        template.Triggers.Add(hoverTrigger);
-
-        // Appui : voile un peu plus marqué (20 % noir).
-        Trigger pressedTrigger = new()
-        {
-            Property = Controls.Primitives.ButtonBase.IsPressedProperty,
-            Value = true
-        };
-        pressedTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "closeBg",
-            Value = PinceauHelper.Gele(Color.FromArgb(0x33, 0, 0, 0))
-        });
-        template.Triggers.Add(pressedTrigger);
-
-        return template;
-    }
-
-    private static Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine : fond Transparent (pas null) pour que toute
-        // sa surface reçoive les clics (RA7.1) — une grille sans fond
-        // ne capte pas la souris dans ses zones vides.
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
-
-        // Border de fond : porte le fond, les coins, la bordure et le
-        // néon. C'est une couche VIDE, sœur du contenu (RA8.1 —
-        // jamais d'effet sur le contrôle entier, sinon le texte
-        // floute, RA8.2) : en v37 le contenu était son enfant, donc
-        // l'effet rasterisait aussi le texte. Voir la région Néon.
-        FrameworkElementFactory glowBorder = new(typeof(Controls.Border));
-        glowBorder.Name = "glowBorder";
-        glowBorder.SetBinding(
-            Controls.Border.BackgroundProperty, TemplatedParentBinding(nameof(Background)));
-        glowBorder.SetBinding(
-            Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(CornerRadius)));
-        glowBorder.SetBinding(
-            Controls.Border.BorderBrushProperty, TemplatedParentBinding(nameof(BorderBrush)));
-        glowBorder.SetBinding(
-            Controls.Border.BorderThicknessProperty, TemplatedParentBinding(nameof(BorderThickness)));
-
-        // Contenu : marge de 12 px pour que le texte ne touche pas
-        // les bords, titre + texte + barre de progression.
-        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
-        panel.SetValue(FrameworkElement.MarginProperty, new Thickness(12));
-
-        // Rangée titre / texte + X : un DockPanel (le X à droite,
-        // le texte remplit le reste — pas de ColumnDefinitions à
-        // construire en code, un DockPanel suffit).
-        FrameworkElementFactory contentDock = new(typeof(Controls.DockPanel));
-        contentDock.SetValue(Controls.DockPanel.LastChildFillProperty, true);
-
-        // Bouton X : ferme le toast sans lever Click (voir
-        // RootGrid_MouseLeftButtonDown, qui ignore les clics venant
-        // du X). Fond transparent, pas de bordure : juste le « ✕ ».
-        // Zone de hover EXACTEMENT le bouton (v38) : taille fixe
-        // 24 x 24, Padding 0, et un template minimal maison — le
-        // template par défaut du Button ajoute son propre chrome
-        // (bordure + Padding), et l'ancien Padding (6, 0, 0, 0)
-        // décalait le « ✕ » de 6 px vers la droite : le survol
-        // paraissait décalé par rapport au glyphe.
-        FrameworkElementFactory closeButton = new(typeof(Controls.Button));
-        closeButton.Name = "closeButton";
-        closeButton.SetValue(Controls.Button.ContentProperty, "✕");
-        closeButton.SetValue(Controls.Button.BackgroundProperty, Media.Brushes.Transparent);
-        closeButton.SetValue(Controls.Button.BorderThicknessProperty, new Thickness(0));
-        closeButton.SetValue(Controls.Button.PaddingProperty, new Thickness(0));
-        closeButton.SetValue(FrameworkElement.WidthProperty, 24.0);
-        closeButton.SetValue(FrameworkElement.HeightProperty, 24.0);
-        closeButton.SetValue(Controls.Control.FontSizeProperty, 16.0);
-        closeButton.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Top);
-        closeButton.SetValue(FrameworkElement.CursorProperty, Cursors.Hand);
-        closeButton.SetValue(Controls.DockPanel.DockProperty, Controls.Dock.Right);
-        closeButton.SetValue(Controls.Button.TemplateProperty, BuildCloseButtonTemplate());
-        closeButton.SetBinding(
-            Controls.Control.ForegroundProperty, TemplatedParentBinding(nameof(Foreground)));
-        closeButton.SetBinding(
-            UIElement.VisibilityProperty,
-            new WPF.Data.Binding(nameof(ShowCloseButton))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent),
-                Converter = new BooleanToVisibilityConverter()
-            });
-
-        // Titre + texte : un StackPanel qui remplit le reste.
-        FrameworkElementFactory textPanel = new(typeof(Controls.StackPanel));
-
-        FrameworkElementFactory title = new(typeof(Controls.TextBlock));
-        title.Name = "titleText";
-        title.SetValue(Controls.TextBlock.FontWeightProperty, FontWeights.Bold);
-        title.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 0, 0, 2));
-        title.SetBinding(
-            Controls.TextBlock.TextProperty, TemplatedParentBinding(nameof(Title)));
-        title.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            FirstNonNullBinding(nameof(TitleForeground), nameof(Foreground)));
-
-        FrameworkElementFactory message = new(typeof(Controls.TextBlock));
-        message.Name = "messageText";
-        message.SetValue(Controls.TextBlock.TextWrappingProperty, TextWrapping.Wrap);
-        message.SetBinding(
-            Controls.TextBlock.TextProperty, TemplatedParentBinding(nameof(Message)));
-        message.SetBinding(
-            Controls.TextBlock.ForegroundProperty,
-            FirstNonNullBinding(nameof(MessageForeground), nameof(Foreground)));
-
-        textPanel.AppendChild(title);
-        textPanel.AppendChild(message);
-
-        contentDock.AppendChild(closeButton);
-        contentDock.AppendChild(textPanel);
-        panel.AppendChild(contentDock);
-
-        // Barre de progression : la piste (fond = ProgressTrackBrush,
-        // gris clair #FFE5E5E5 par défaut, posé en code par
-        // RefreshProgressTrackBrush) + le remplissage (animé par
-        // ScaleX à chaque tick du minuteur, voir UpdateProgressFill).
-        // En retrait du bord (dans le StackPanel à 12 px), donc pas
-        // de conflit avec les coins arrondis du Border.
-        FrameworkElementFactory progressTrack = new(typeof(Controls.Border));
-        progressTrack.Name = "progressTrack";
-        progressTrack.SetValue(FrameworkElement.MarginProperty, new Thickness(0, 8, 0, 0));
-        progressTrack.SetValue(Controls.Border.BackgroundProperty,
-            PinceauHelper.Gele((Color)ColorConverter.ConvertFromString("#FFE5E5E5")));
-        progressTrack.SetBinding(
-            Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(ProgressBarCornerRadius)));
-        progressTrack.SetBinding(
-            FrameworkElement.HeightProperty, TemplatedParentBinding(nameof(ProgressBarHeight)));
-
-        FrameworkElementFactory progressFill = new(typeof(Controls.Border));
-        progressFill.Name = "progressFill";
-        progressFill.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        progressFill.SetBinding(
-            Controls.Border.CornerRadiusProperty, TemplatedParentBinding(nameof(ProgressBarCornerRadius)));
-        progressFill.SetBinding(
-            FrameworkElement.HeightProperty, TemplatedParentBinding(nameof(ProgressBarHeight)));
-        progressFill.SetBinding(
-            Controls.Border.BackgroundProperty,
-            FirstNonNullBinding(nameof(ProgressBarBrush), nameof(Foreground)));
-
-        progressTrack.AppendChild(progressFill);
-        panel.AppendChild(progressTrack);
-
-        // Le fond (avec la lueur) DERRIÈRE, le contenu DEVANT : deux
-        // enfants de la grille, pas un parent et son enfant — sinon
-        // l'effet du fond floute le contenu (voir la région Néon).
-        grid.AppendChild(glowBorder);
-        grid.AppendChild(panel);
-
-        Controls.ControlTemplate template = new(typeof(ToastCustom));
-        template.VisualTree = grid;
-
-        // Fermé = caché (IsOpen faux -> la grille racine disparaît ;
-        // le contrôle ne prend plus de place). Géré par trigger, pas
-        // par une valeur locale en code (RA6.5 : une valeur locale
-        // bloquerait ce trigger).
-        Trigger closedTrigger = new()
-        {
-            Property = IsOpenProperty,
-            Value = false
-        };
-        closedTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.VisibilityProperty,
-            TargetName = "rootGrid",
-            Value = Visibility.Collapsed
-        });
-        template.Triggers.Add(closedTrigger);
-
-        // Désactivé : contrôle estompé (comme RatingCustom).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
-
-    #endregion
 
     #region Clic : sur le toast (ferme + Click) / sur le X (ferme seulement)
 
@@ -1901,11 +2307,16 @@ public class ToastCustom : Control
         // seulement. Le MouseLeftButtonDown du X remonte jusqu'ici
         // (bubble) avant le Click du bouton, donc on vérifie si le
         // clic vient du X en remontant l'arbre visuel.
+        // Audit 2026-12-05 (T14) : VisualTreeHelper.GetParent
+        // exige un Visual/Visual3D — un OriginalSource
+        // TextElement (événement synthétique, inline) lèverait.
         DependencyObject? source = e.OriginalSource as DependencyObject;
         while (source != null)
         {
             if (ReferenceEquals(source, _closeButton)) return;
-            source = VisualTreeHelper.GetParent(source);
+            source = source is Visual or System.Windows.Media.Media3D.Visual3D
+                ? VisualTreeHelper.GetParent(source)
+                : LogicalTreeHelper.GetParent(source);
         }
 
         // D'abord l'événement (les handlers peuvent encore lire
@@ -1925,4 +2336,162 @@ public class ToastCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer UIA de <see cref="ToastCustom"/> (round 5, HORM-05 :
+/// ToastCustom dérive de Control, aucun peer par défaut).
+/// Rôle StatusBar : AutomationControlType n'a pas de valeur
+/// Notification en WPF (vérifié dans les sources) ; StatusBar
+/// est le rôle des messages d'état transitoires. Nom =
+/// AutomationProperties.Name si l'application l'a posé, sinon
+/// Title ; valeur en lecture seule = Message. LiveSetting
+/// Polite par défaut (un toast est une notification : le
+/// lecteur d'écran l'annonce) sauf si l'application pose
+/// AutomationProperties.LiveSetting elle-même.
+/// </summary>
+public sealed class ToastCustomAutomationPeer : FrameworkElementAutomationPeer, IValueProvider
+{
+    /// <summary>Crée le peer UIA du toast.</summary>
+    public ToastCustomAutomationPeer(ToastCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as ToastCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
+
+    private ToastCustom Controle => (ToastCustom)Owner;
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.StatusBar;
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(ToastCustom);
+
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetNameCore de base passe par
+    // LabeledBy (GetName du peer étiquette, qui peut lever).
+    // Repli gardé : Title.
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try
+        {
+            string? nom = base.GetNameCore();
+            if (!string.IsNullOrEmpty(nom)) return nom;
+        }
+        catch
+        {
+            // Repli Title ci-dessous.
+        }
+        return Controle.Title ?? string.Empty;
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Controle) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    // Audit 2026-12-05 (T11) : fermé, le toast est hors écran
+    // pour UIA (avant : peer présent avec Name/Value, annonce
+    // fantôme possible).
+    protected override bool IsOffscreenCore() => !Controle.IsOpen;
+
+    // Fermé, le toast sort aussi de la vue Control (audit
+    // UIA, équipe B) : IsOffscreen seul le laissait
+    // découvrable au balayage des lecteurs d'écran avec son
+    // ancien Title/Message — la fermeture replie le
+    // PART_RootGrid du template, pas le contrôle, donc
+    // IsVisible restait vrai. La vue Raw le garde (clients
+    // de test), les vues Control/Content l'excluent, comme
+    // un élément Collapsed de base.
+    /// <inheritdoc/>
+    protected override bool IsControlElementCore() =>
+        Controle.IsOpen && base.IsControlElementCore();
+
+    /// <inheritdoc/>
+    protected override AutomationLiveSetting GetLiveSettingCore()
+    {
+        // Polite par défaut, mais un Off posé explicitement par
+        // l'application (attribut, style ou binding) est respecté :
+        // GetLiveSetting seul ne distingue pas « non posé » de
+        // « posé à Off » (défaut de la DP), la source de valeur si.
+        var source = DependencyPropertyHelper.GetValueSource(Owner, AutomationProperties.LiveSettingProperty);
+        if (source.BaseValueSource != BaseValueSource.Default)
+            return AutomationProperties.GetLiveSetting(Owner);
+        return AutomationLiveSetting.Polite;
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer>? GetChildrenCore()
+    {
+        // Le bouton X est le seul enfant interactif du toast : il
+        // doit rester atteignable au lecteur d'écran (Invoke ferme).
+        // Les textes titre/message sont déjà portés par Name/Value
+        // du peer — les exposer aussi en enfants les ferait
+        // annoncer deux fois.
+        var enfants = new List<AutomationPeer>();
+        if (Controle.BoutonFermetureUIA is { IsVisible: true } bouton)
+            UiaHelper.AjouterEnfantGarde(enfants, bouton);
+        return enfants;
+    }
+
+    /// <inheritdoc/>
+    public bool IsReadOnly => true;
+
+    /// <inheritdoc/>
+    public string Value => Controle.Message ?? string.Empty;
+
+    /// <inheritdoc/>
+    public void SetValue(string value) =>
+        throw new InvalidOperationException(
+            "ToastCustom is read-only.");
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface) =>
+        patternInterface == PatternInterface.Value ? this : base.GetPattern(patternInterface);
 }

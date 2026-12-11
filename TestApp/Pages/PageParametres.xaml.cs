@@ -16,6 +16,7 @@ namespace MesFilms.Pages;
 /// Chaque changement écrit dans DonneesService.Parametres puis
 /// sauvegarde tout de suite.
 /// </summary>
+[System.ComponentModel.ToolboxItem(false)]
 public partial class PageParametres : UserControl
 {
     // Vrai pendant qu'on recharge les contrôles depuis les paramètres
@@ -208,7 +209,10 @@ public partial class PageParametres : UserControl
             return;
         }
 
-        txtMotDePasse.Password = "";
+        // Clear() (v59) : vide le champ et son historique,
+        // comme PasswordBox.Clear() — le mot de passe n'est
+        // ni conservé ni journalisé.
+        txtMotDePasse.Clear();
         MainWindow.Instance?.AfficherToast(Langues.Get("msg_succes"), Langues.Get("msg_mdp_change"));
     }
 

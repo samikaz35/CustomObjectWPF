@@ -5,6 +5,9 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -29,12 +32,19 @@ namespace CustomObjectWPF.Model;
 /// </summary>
 public enum RatingShape
 {
+    /// <summary>Star.</summary>
     Star,      // Étoile (défaut)
+    /// <summary>Heart.</summary>
     Heart,     // Cœur
+    /// <summary>Circle.</summary>
     Circle,    // Rond
+    /// <summary>Diamond.</summary>
     Diamond,   // Losange
+    /// <summary>Chili.</summary>
     Chili,     // Piment
+    /// <summary>Flame.</summary>
     Flame,     // Flamme
+    /// <summary>Lightning.</summary>
     Lightning  // Éclair
 }
 
@@ -50,7 +60,7 @@ public enum RatingShape
 /// Le clavier (flèches, Début, Fin) est géré ici : la base Control
 /// ne touche pas aux flèches, donc pas de double déplacement (RA4.3).
 ///
-/// Couleur des icônes : IconColor (v58) teinte la partie remplie
+/// Couleur des icônes : IconColor teinte la partie remplie
 /// (FilledBrush, plus spécifique, prime si elle est posée) ;
 /// EmptyBrush colore les icônes vides. BorderBrush /
 /// BorderThickness (héritées de Control) dessinent le CONTOUR des
@@ -67,13 +77,41 @@ public enum RatingShape
 /// contrôle entier, RA8.1 / RA8.2).
 ///
 /// Utilisation de base (XAML) :
-///   <custom:RatingCustom Value="3" Maximum="5" />
-///   <custom:RatingCustom Value="3.5" Maximum="5" AllowHalfIcons="True" />
-///   <custom:RatingCustom Value="4" IsReadOnly="True" />
+///   &lt;custom:RatingCustom Value="3" Maximum="5" /&gt;
+///   &lt;custom:RatingCustom Value="3.5" Maximum="5" AllowHalfIcons="True" /&gt;
+///   &lt;custom:RatingCustom Value="4" IsReadOnly="True" /&gt;
 /// En code : maNote.Value = 4; double note = maNote.Value;
 /// </summary>
+/// <summary>
+/// Note par icônes (étoiles, cœurs...) : Value bornée et
+/// arrondie par coercition, demi-icônes, survol, clavier. Les
+/// icônes sont générées en code dans PART_StarsPanel
+/// (RebuildIcons : leur nombre dépend de Maximum) — patron
+/// panneau hôte, comme le RichTextBox du lot 1.
+/// Template en XAML (Model/RatingCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_...
+/// sont le contrat du template (voir [TemplatePart]
+/// ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_StarsPanel", Type = typeof(StackPanel))]
 public class RatingCustom : Control
 {
+
+    // Le template vit en XAML (Model/RatingCustom.xaml, fusionné
+    // par Themes/Generic.xaml). DefaultStyleKey pointe sur
+    // RatingCustom pour que WPF trouve le style par défaut dans
+    // le dictionnaire générique de la librairie.
+    static RatingCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(RatingCustom),
+            new FrameworkPropertyMetadata(typeof(RatingCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(RatingCustom));
+    }
     #region Dependency Properties
 
     /// <summary>
@@ -130,7 +168,24 @@ public class RatingCustom : Control
 
     private static void OnMaximumChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control) control.OnMaximumChangedInternal();
+        if (d is RatingCustom control)
+        {
+            // Accessibilité (UIA, audit 2026-12-05) : borne
+            // annoncée avant la re-coercition de Value
+            // (précédent RangeBase), et nom par défaut
+            // (« valeur / Maximum ») annoncé une fois avec
+            // l'ancien Maximum — la suspension évite le
+            // doublon avec l'événement Name du changement
+            // de valeur déclenché par la re-coercition.
+            double ancienneValeur = control.Value;
+            control.LeverEvenementBorneUia(
+                RangeValuePatternIdentifiers.MaximumProperty,
+                (double)(int)e.OldValue, (double)(int)e.NewValue);
+            control._suspensionNomUia = true;
+            try { control.OnMaximumChangedInternal(); }
+            finally { control._suspensionNomUia = false; }
+            control.LeverChangementNomMaximumUia(ancienneValeur, (int)e.OldValue, (int)e.NewValue);
+        }
     }
 
     /// <summary>
@@ -166,7 +221,13 @@ public class RatingCustom : Control
 
     private static void OnIsReadOnlyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control && control.IsReadOnly) control.ClearHover();
+        if (d is RatingCustom control)
+        {
+            if (control.IsReadOnly) control.ClearHover();
+            control.LeverEvenementLectureSeuleUia(
+                (bool)e.OldValue || !control.IsEnabled,
+                (bool)e.NewValue || !control.IsEnabled);
+        }
     }
 
     /// <summary>
@@ -229,7 +290,7 @@ public class RatingCustom : Control
             nameof(IconColor),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => IconColorProperty)));
 
     // Gardes géométriques (v58, W8, même patron que
     // SliderCustom.CoerceThumbSize) : une taille / un espacement
@@ -240,13 +301,13 @@ public class RatingCustom : Control
     private static object CoerceIconSize(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(1.0, v) : 24.0;
+        return double.IsFinite(v) ? Math.Clamp(v, 1.0, BornesSecurite.TailleLayoutMax) : 24.0;
     }
 
     private static object CoerceIconSpacing(DependencyObject d, object baseValue)
     {
         double v = (double)baseValue;
-        return double.IsFinite(v) ? Math.Max(0.0, v) : 4.0;
+        return BornesSecurite.TailleLayout(v, 4.0);
     }
 
     private static void OnLayoutChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -258,6 +319,11 @@ public class RatingCustom : Control
     {
         if (d is RatingCustom control)
         {
+            // Accessibilité (UIA, audit 2026-12-05) : le pas
+            // RangeValue (SmallChange) suit AllowHalfIcons —
+            // annoncer le nouveau pas.
+            if (e.Property == AllowHalfIconsProperty)
+                control.LeverEvenementPasUia((bool)e.OldValue ? 0.5 : 1.0, (bool)e.NewValue ? 0.5 : 1.0);
             // AllowHalfIcons a changé : le pas d'arrondi change, la
             // valeur effective se re-borne (ex. : 3,5 sans demi-icônes
             // devient 4 — l'affichage montrait déjà 4, la propriété
@@ -278,7 +344,7 @@ public class RatingCustom : Control
             nameof(FilledBrush),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => FilledBrushProperty)));
 
     /// <summary>
     /// Couleur des étoiles vides. Défaut : null = gris clair
@@ -289,7 +355,7 @@ public class RatingCustom : Control
             nameof(EmptyBrush),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => EmptyBrushProperty)));
 
     /// <summary>
     /// Couleur de la prévisualisation au survol. Défaut : null =
@@ -301,13 +367,14 @@ public class RatingCustom : Control
             nameof(HoverBrush),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBrushChanged));
+            new PropertyMetadata(null, OnBrushChanged, FreezableHelper.CoercerPour(() => HoverBrushProperty)));
 
     private static void OnBrushChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         if (d is RatingCustom control) control.RefreshIcons();
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -315,6 +382,7 @@ public class RatingCustom : Control
             typeof(RatingCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -336,7 +404,7 @@ public class RatingCustom : Control
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
     /// (défaut) = pas de pastille. Vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -354,7 +422,7 @@ public class RatingCustom : Control
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -364,21 +432,23 @@ public class RatingCustom : Control
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(RatingCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(RatingCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
 
     /// <summary>
@@ -399,8 +469,29 @@ public class RatingCustom : Control
 
     private static void OnBadgePropertyChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
-        if (d is RatingCustom control) control.RefreshBadge();
+        if (d is RatingCustom control)
+        {
+            control.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(control, e.OldValue as string, e.NewValue as string);
+        }
     }
+
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
 
     #endregion
 
@@ -419,6 +510,7 @@ public class RatingCustom : Control
             typeof(RoutedPropertyChangedEventHandler<double>),
             typeof(RatingCustom));
 
+    /// <summary>ValueChanged.</summary>
     public event RoutedPropertyChangedEventHandler<double> ValueChanged
     {
         add => AddHandler(ValueChangedEvent, value);
@@ -429,36 +521,54 @@ public class RatingCustom : Control
 
     #region Propriétés
 
+    /// <summary>La note actuelle (0 par défaut, entre 0 et Maximum, bindable dans les deux sens : on récupère la valeur ET on met la nôtre).</summary>
+    [Category("Données")]
+    [Description("La note actuelle (0 par défaut, entre 0 et Maximum, bindable dans les deux sens : on récupère la valeur ET on met la nôtre).")]
     public double Value
     {
         get => (double)GetValue(ValueProperty);
         set => SetValue(ValueProperty, value);
     }
 
+    /// <summary>Le nombre d'étoiles.</summary>
+    [Category("Données")]
+    [Description("Le nombre d'étoiles.")]
     public int Maximum
     {
         get => (int)GetValue(MaximumProperty);
         set => SetValue(MaximumProperty, value);
     }
 
+    /// <summary>Autorise les demi-icônes (faux par défaut).</summary>
+    [Category("Comportement")]
+    [Description("Autorise les demi-icônes (faux par défaut).")]
     public bool AllowHalfIcons
     {
         get => (bool)GetValue(AllowHalfIconsProperty);
         set => SetValue(AllowHalfIconsProperty, value);
     }
 
+    /// <summary>Affichage seul (faux par défaut).</summary>
+    [Category("Comportement")]
+    [Description("Affichage seul (faux par défaut).")]
     public bool IsReadOnly
     {
         get => (bool)GetValue(IsReadOnlyProperty);
         set => SetValue(IsReadOnlyProperty, value);
     }
 
+    /// <summary>La taille d'une icône, en px (largeur = hauteur).</summary>
+    [Category("Disposition")]
+    [Description("La taille d'une icône, en px (largeur = hauteur).")]
     public double IconSize
     {
         get => (double)GetValue(IconSizeProperty);
         set => SetValue(IconSizeProperty, value);
     }
 
+    /// <summary>L'espacement horizontal entre deux icônes, en px.</summary>
+    [Category("Disposition")]
+    [Description("L'espacement horizontal entre deux icônes, en px.")]
     public double IconSpacing
     {
         get => (double)GetValue(IconSpacingProperty);
@@ -470,6 +580,8 @@ public class RatingCustom : Control
     /// Circle (rond), Diamond (losange), Chili (piment),
     /// Flame (flamme), Lightning (éclair).
     /// </summary>
+    [Category("Comportement")]
+    [Description("Forme des icônes : Star (étoile, défaut), Heart (cœur), Circle (rond), Diamond (losange), Chili (piment), Flame (flamme), Lightning (éclair).")]
     public RatingShape IconShape
     {
         get => (RatingShape)GetValue(IconShapeProperty);
@@ -480,60 +592,87 @@ public class RatingCustom : Control
     /// Couleur des icônes (partie remplie). null (défaut) = or,
     /// sauf si FilledBrush est posée (elle prime). Voir la DP.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Couleur des icônes (partie remplie).")]
     public Brush? IconColor
     {
         get => (Brush?)GetValue(IconColorProperty);
         set => SetValue(IconColorProperty, value);
     }
 
+    /// <summary>Couleur des étoiles remplies.</summary>
+    [Category("Apparence")]
+    [Description("Couleur des étoiles remplies.")]
     public Brush? FilledBrush
     {
         get => (Brush?)GetValue(FilledBrushProperty);
         set => SetValue(FilledBrushProperty, value);
     }
 
+    /// <summary>Couleur des étoiles vides.</summary>
+    [Category("Apparence")]
+    [Description("Couleur des étoiles vides.")]
     public Brush? EmptyBrush
     {
         get => (Brush?)GetValue(EmptyBrushProperty);
         set => SetValue(EmptyBrushProperty, value);
     }
 
+    /// <summary>Couleur de la prévisualisation au survol.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la prévisualisation au survol.")]
     public Brush? HoverBrush
     {
         get => (Brush?)GetValue(HoverBrushProperty);
         set => SetValue(HoverBrushProperty, value);
     }
 
+    /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    /// <summary>Rayon de flou du néon.</summary>
+    [Category("Néon")]
+    [Description("Rayon de flou du néon.")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -543,6 +682,8 @@ public class RatingCustom : Control
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -552,12 +693,17 @@ public class RatingCustom : Control
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille badge.</summary>
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -568,9 +714,9 @@ public class RatingCustom : Control
 
     #region Constructeur
 
+    /// <summary>RatingCustom().</summary>
     public RatingCustom()
     {
-        Template = BuildTemplate();
         // Clavier : le contrôle doit pouvoir prendre le focus pour que
         // les flèches marchent après un clic (le clic donne aussi le
         // focus, voir le handler). Assignation directe : c'est un
@@ -617,15 +763,41 @@ public class RatingCustom : Control
     // survit à la coercition temporaire à 5).
     private static object CoerceValueCallback(DependencyObject d, object baseValue)
     {
-        return d is RatingCustom c ? c.ClampAndSnap((double)baseValue) : baseValue;
+        if (d is not RatingCustom c) return baseValue;
+        double coercee = c.ClampAndSnap((double)baseValue);
+        // Réécriture différée de la source TwoWay (audit round 5,
+        // même patron que ProgressBarCustom) : une pose bornée/
+        // snappée qui ne change pas la valeur effective ne lève
+        // aucun callback, la source garderait la valeur brute.
+        if (!coercee.Equals((double)baseValue)) c.PlanifierCorrectionValeur();
+        return coercee;
+    }
+
+    private bool _correctionValeurPlanifiee;
+
+    private void PlanifierCorrectionValeur()
+    {
+        if (_correctionValeurPlanifiee) return;
+        _correctionValeurPlanifiee = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.DataBind, () =>
+        {
+            _correctionValeurPlanifiee = false;
+            SetCurrentValue(ValueProperty, Value);
+        });
     }
 
     // Maximum < 1 : ramené à 1 en valeur effective (avant : réécrit
     // via SetValue, même destruction de Binding que Value).
+    // Plafond 100 : RebuildIcons crée une
+    // cellule + 2 Path + un clip par icône ; un Maximum venu de
+    // données (binding JSON, base) à 1 000 000 000 gelait l'UI.
+    // CHANGEMENT DE COMPORTEMENT : Maximum effectif borné à
+    // [1, 100] ; au-delà de 100 icônes, une note n'est plus lisible
+    // de toute façon (même plafond que Pagination, RA5.8).
     private static object CoerceMaximum(DependencyObject d, object baseValue)
     {
         int v = (int)baseValue;
-        return v < 1 ? 1 : v;
+        return Math.Clamp(v, 1, 100);
     }
 
     private void OnValueChangedInternal(double oldValue, double newValue)
@@ -633,7 +805,17 @@ public class RatingCustom : Control
         // La valeur reçue est déjà bornée et arrondie (coercition) :
         // oldValue / newValue sont les valeurs EFFECTIVES, donc
         // ValueChanged se lève une fois par changement effectif.
-        RefreshIcons();
+        // Rafraîchissement visuel coalescé : en rafale de bindings
+        // (10 000 poses), RefreshIcons reposait les découpes des
+        // icônes à chaque pose alors que seul l'état final de la
+        // trame compte — le travail visuel est différé à priorité
+        // Render, fusionné par drapeau (même patron que
+        // RefreshBarreOutils du RichTextBox). L'événement
+        // ValueChanged et les levées UIA restent synchrones ; les
+        // chemins structurels (RebuildIcons, pinceaux, template)
+        // gardent le rafraîchissement immédiat.
+        PlanifierRefreshIcons();
+        LeverEvenementsValeurUia(oldValue, newValue);
         if (!SilentUpdate.IsSilent && oldValue != newValue)
         {
             RaiseEvent(new RoutedPropertyChangedEventArgs<double>(
@@ -658,7 +840,7 @@ public class RatingCustom : Control
     // La lueur est appliquée sur la cellule de CHAQUE icône (la
     // couche interne de l'icône, qui contient ses deux Path : vide +
     // rempli), PAS sur le panneau entier ni sur le contrôle (RA8.1 /
-    // RA8.2, v54 : avant, l'effet était sur le panneau "starsPanel"
+    // RA8.2, v54 : avant, l'effet était sur le panneau "PART_StarsPanel"
     // au complet — la lueur suit maintenant chaque icône). Les Path
     // sont des formes, pas du texte : rien à flouter, pas de
     // ClearType à protéger. La lueur d'une cellule suit l'union de
@@ -667,6 +849,70 @@ public class RatingCustom : Control
     private Grid? _rootGrid;
     private StackPanel? _starsPanel;
 
+    // --- Accessibilité (UIA, v59 durcissement) ---
+    // Peer dédié : le contrôle dérive de Control, sans peer
+    // propre — sans cette surcharge, les lecteurs d'écran voient
+    // un élément muet. Voir RatingCustomAutomationPeer en fin
+    // de fichier.
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new RatingCustomAutomationPeer(this);
+
+    // Lève les événements de changement de propriété UIA de la
+    // valeur (RangeValue + Value texte). Gardé par
+    // ListenerExists : sans client UIA, aucun coût et aucun peer
+    // créé. Les événements UIA se lèvent même sous SilentUpdate
+    // (ils décrivent l'état, pas l'interaction). Suspension de
+    // l'événement Name pendant un changement de Maximum : le nom
+    // par défaut (« valeur / Maximum ») est alors annoncé une
+    // fois par OnMaximumChanged, avec l'ancien Maximum, au lieu
+    // d'un nom intermédiaire faux.
+    private bool _suspensionNomUia;
+
+    private void LeverEvenementsValeurUia(double oldValue, double newValue)
+    {
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+        {
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
+                ValuePatternIdentifiers.ValueProperty,
+                oldValue.ToString(CultureInfo.InvariantCulture),
+                newValue.ToString(CultureInfo.InvariantCulture));
+            if (!_suspensionNomUia)
+                peer.LeverChangementNomParDefautUia(oldValue, Maximum, newValue, Maximum);
+        }
+    }
+
+    private void LeverChangementNomMaximumUia(double ancienneValeur, int ancienMaximum, int nouveauMaximum)
+    {
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+            peer.LeverChangementNomParDefautUia(ancienneValeur, ancienMaximum, Value, nouveauMaximum);
+    }
+
+    private void LeverEvenementPasUia(double ancienPas, double nouveauPas)
+    {
+        if (ancienPas.Equals(nouveauPas)) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
+                RangeValuePatternIdentifiers.SmallChangeProperty, ancienPas, nouveauPas);
+    }
+
+    private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
+    {
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+            UiaHelper.LeverProprieteConnecteeUia(peer, propriete, oldValue, newValue);
+    }
+
+    private void LeverEvenementLectureSeuleUia(bool oldValue, bool newValue)
+    {
+        if (oldValue == newValue) return;
+        if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
+        {
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.IsReadOnlyProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, ValuePatternIdentifiers.IsReadOnlyProperty, oldValue, newValue);
+        }
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
@@ -681,8 +927,8 @@ public class RatingCustom : Control
             _rootGrid.MouseLeave -= RootGrid_MouseLeave;
         }
 
-        _rootGrid = Template.FindName("rootGrid", this) as Grid;
-        _starsPanel = Template.FindName("starsPanel", this) as StackPanel;
+        _rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
+        _starsPanel = GetTemplateChild("PART_StarsPanel") as StackPanel;
 
         if (_rootGrid != null)
         {
@@ -706,8 +952,10 @@ public class RatingCustom : Control
     // BorderBrush / BorderThickness sont héritées de Control (pas de
     // callback possible) : on passe par OnPropertyChanged pour
     // rafraîchir le contour des icônes quand elles changent.
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
         if (e.Property == BorderBrushProperty || e.Property == BorderThicknessProperty)
             RefreshIcons();
@@ -717,10 +965,10 @@ public class RatingCustom : Control
     {
         if (_starsPanel != null)
         {
-            // RA8.1 (v54) : un effet par icône, sur sa cellule — le
-            // panneau et la racine restent sans effet (pas de double
-            // lueur, RA8.2). Neon = faux : ApplyEffect met Effect à
-            // null sur chaque cellule, aucun effet, comme avant.
+            // RA8.1 : un effet par icône, sur sa cellule — le panneau et
+            // la racine restent sans effet (pas de double lueur, RA8.2).
+            // Neon = faux : ApplyEffect met Effect à null sur chaque
+            // cellule, aucun effet, comme avant.
             _starsPanel.Effect = null;
             Effect = null;
             foreach (Grid cell in _cells)
@@ -737,11 +985,12 @@ public class RatingCustom : Control
 
     #region Badge (pastille en surimpression)
 
-    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
-    // et ajoutée à la grille racine du template, au-dessus du reste
-    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
-    // ne fait que l'attacher et la rafraîchir.
+    // Pastille badge, créée une seule fois (voir AttachBadge) et
+    // ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué
+    // (RA6.4). Le rendu est factorisé dans BadgeHelper
+    // (Common.cs) : ici, on ne fait que l'attacher et la
+    // rafraîchir.
     private Controls.Border? _badge;
 
     // Attache la pastille (créée une seule fois) à la grille racine
@@ -776,46 +1025,10 @@ public class RatingCustom : Control
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine : fond Transparent (pas null) pour que toute
-        // sa surface reçoive les clics (RA7.1) — une grille sans fond
-        // ne capte pas la souris dans ses zones vides.
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(Controls.Grid.BackgroundProperty, Media.Brushes.Transparent);
-        grid.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        grid.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        // Panneau des étoiles : rempli en code (RebuildIcons), pas en
-        // XAML — le nombre d'étoiles dépend de Maximum, qui change.
-        FrameworkElementFactory starsPanel = new(typeof(Controls.StackPanel));
-        starsPanel.Name = "starsPanel";
-        starsPanel.SetValue(Controls.StackPanel.OrientationProperty, Orientation.Horizontal);
-        starsPanel.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        starsPanel.SetValue(FrameworkElement.VerticalAlignmentProperty, WPF.VerticalAlignment.Center);
-
-        grid.AppendChild(starsPanel);
-
-        Controls.ControlTemplate template = new(typeof(RatingCustom));
-        template.VisualTree = grid;
-
-        // Désactivé : contrôle estompé (comme RadioButtonCustom).
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/RatingCustom.xaml, v59) :
+    // grille PART_RootGrid (fond Transparent pour capter les clics
+    // partout, RA7.1) + panneau hôte PART_StarsPanel rempli en
+    // code (RebuildIcons), désactivé estompé (trigger IsEnabled).
 
     #endregion
 
@@ -830,6 +1043,18 @@ public class RatingCustom : Control
     // porte aussi l'effet néon de son icône (RA8.1, voir
     // RefreshNeon) : _cells les garde pour le réappliquer.
     private readonly List<Grid> _cells = new();
+    // Dernière fraction posée par icône (optimisation
+    // 2026-12-04, MAX-06/HORM-11) : à contexte égal, une icône
+    // dont la fraction ne change pas ne reçoit aucune pose —
+    // avant, chaque icône de la plage recevait 7 poses DP
+    // (Fill×2, Clip, Stroke×2, StrokeThickness×2) par cycle,
+    // soit ~230 poses/cycle à Maximum=100 pour ~34 fractions
+    // réellement changées.
+    private double[]? _fractionsIcones;
+
+    // Dernier contexte de RefreshIcons (optimisation incrémentale).
+    private (Brush Rempli, Brush Vide, Brush Survol, Brush? Contour, double Epaisseur, double Taille, bool Apercu, double Affiche, int Nombre)? _dernierContexteIcones;
+
     private readonly List<Path> _emptyPaths = new();
     private readonly List<Path> _filledPaths = new();
     private readonly List<RectangleGeometry> _filledClips = new();
@@ -850,19 +1075,38 @@ public class RatingCustom : Control
         return Media.Brushes.Gray; // ne doit pas arriver (chaque chaîne finit par un pinceau)
     }
 
-    // Précédence des couleurs (v58) : le spécifique prime sur le
+    // Précédence des couleurs : le spécifique prime sur le
     // général. Rempli : FilledBrush, sinon IconColor, sinon or.
     // Survol : HoverBrush, sinon FilledBrush, sinon IconColor,
-    // sinon or. Vide : EmptyBrush, sinon gris clair (IconColor ne
-    // teinte pas les vides — voir la DP IconColor).
-    private Brush EffectiveFilledBrush() =>
-        ResolveBrush(FilledBrush, IconColor, Media.Brushes.Gold);
+    // sinon or. Vide : EmptyBrush, sinon gris clair (IconColor
+    // ne teinte pas les vides — voir la DP IconColor). Cache :
+    // les trois résolutions passaient par le convertisseur
+    // (tableau params alloué + Convert) à chaque RefreshIcons,
+    // soit 3 appels par cycle de binding. Les pinceaux effectifs
+    // ne dépendent que des quatre entrées : on les recalcule
+    // seulement quand une entrée change de référence (les
+    // callbacks DP des pinceaux appellent RefreshIcons, qui
+    // repasse ici et voit la nouvelle entrée).
+    private (Brush? Filled, Brush? Icon, Brush? Empty, Brush? Hover,
+        Brush Rempli, Brush Vide, Brush Survol)? _pinceauxCache;
 
-    private Brush EffectiveEmptyBrush() =>
-        ResolveBrush(EmptyBrush, Media.Brushes.LightGray);
-
-    private Brush EffectiveHoverBrush() =>
-        ResolveBrush(HoverBrush, FilledBrush, IconColor, Media.Brushes.Gold);
+    private (Brush Rempli, Brush Vide, Brush Survol) PinceauxEffectifs()
+    {
+        if (_pinceauxCache is { } c
+            && ReferenceEquals(c.Filled, FilledBrush)
+            && ReferenceEquals(c.Icon, IconColor)
+            && ReferenceEquals(c.Empty, EmptyBrush)
+            && ReferenceEquals(c.Hover, HoverBrush))
+        {
+            return (c.Rempli, c.Vide, c.Survol);
+        }
+        Brush rempli = ResolveBrush(FilledBrush, IconColor, Media.Brushes.Gold);
+        Brush vide = ResolveBrush(EmptyBrush, Media.Brushes.LightGray);
+        Brush survol = ResolveBrush(HoverBrush, FilledBrush, IconColor, Media.Brushes.Gold);
+        _pinceauxCache = (FilledBrush, IconColor, EmptyBrush, HoverBrush,
+            rempli, vide, survol);
+        return (rempli, vide, survol);
+    }
 
     // Géométrie d'une étoile à 5 branches dans un carré size × size :
     // 10 sommets, angles tous les 36° en partant du haut (-90°),
@@ -917,13 +1161,11 @@ public class RatingCustom : Control
 
         if (shape == RatingShape.Flame)
         {
-            // Flamme : base large et arrondie, pointe en haut qui
-            // penche légèrement (Bézier), avec un TROU en bas : une
-            // petite flamme intérieure, creuse (v53, rapport v52 :
-            // sans trou, on dirait une feuille — le jaune d'une vraie
-            // flamme est vide). Le groupe utilise FillRule EvenOdd :
-            // la figure intérieure découpe un vide dans la figure
-            // extérieure, le fond transparaît au travers (remplie
+            // Flamme : base large et arrondie, pointe en haut qui penche
+            // légèrement (Bézier), avec un TROU en bas : une petite
+            // flamme intérieure, creuse. Le groupe utilise FillRule
+            // EvenOdd : la figure intérieure découpe un vide dans la
+            // figure extérieure, le fond transparaît au travers (remplie
             // comme vide, les deux Path partagent cette géométrie).
             StreamGeometry exterieur = new();
             using (StreamGeometryContext context = exterieur.Open())
@@ -1030,58 +1272,104 @@ public class RatingCustom : Control
         return geometry;
     }
 
+    // Dernière forme construite (reconstruction incrémentale).
+    private (RatingShape Forme, double Taille, double Espacement)? _derniereFormeIcones;
+
+    private void AjouterCellule(int i, int count, double size, double spacing, Geometry iconGeometry)
+    {
+        Grid cell = new()
+        {
+            Width = size,
+            Height = size,
+            // Espacement à droite, sauf après la dernière étoile.
+            Margin = new Thickness(0, 0, i < count - 1 ? spacing : 0, 0)
+        };
+
+        Path empty = new()
+        {
+            Data = iconGeometry,
+            Width = size,
+            Height = size,
+            Stretch = Stretch.None
+        };
+        Path filled = new()
+        {
+            Data = iconGeometry,
+            Width = size,
+            Height = size,
+            Stretch = Stretch.None
+        };
+        RectangleGeometry clip = new();
+        filled.Clip = clip;
+
+        cell.Children.Add(empty);
+        cell.Children.Add(filled);
+        _starsPanel!.Children.Add(cell);
+
+        _cells.Add(cell);
+        _emptyPaths.Add(empty);
+        _filledPaths.Add(filled);
+        _filledClips.Add(clip);
+    }
+
     // Reconstruit les icônes (nombre, taille, espacement, forme). Appelée au
     // OnApplyTemplate et quand Maximum / IconSize / IconSpacing / IconShape change.
     private void RebuildIcons()
     {
         if (_starsPanel == null) return;
 
-        _starsPanel.Children.Clear();
-        _cells.Clear();
-        _emptyPaths.Clear();
-        _filledPaths.Clear();
-        _filledClips.Clear();
-
         int count = Math.Max(0, Maximum);
         double size = Math.Max(1.0, IconSize);
         double spacing = Math.Max(0.0, IconSpacing);
+
+        // Reconstruction incrémentale (optimisation 2026-12-04,
+        // VAL-04) : si forme/taille/espacement sont inchangés,
+        // on ajoute ou retire seulement les cellules en trop au
+        // lieu de tout recréer (Maximum 1000 = 1000 cellules).
+        bool memeForme = _derniereFormeIcones is { } forme
+            && forme.Forme == IconShape && forme.Taille == size && forme.Espacement == spacing
+            && _cells.Count > 0;
+        if (memeForme)
+        {
+            _dernierContexteIcones = null;
+            _fractionsIcones = null;
+            Geometry geometrie = BuildShapeGeometry(IconShape, size);
+            while (_cells.Count > count)
+            {
+                int dernier = _cells.Count - 1;
+                _starsPanel.Children.RemoveAt(dernier);
+                _cells.RemoveAt(dernier);
+                _emptyPaths.RemoveAt(dernier);
+                _filledPaths.RemoveAt(dernier);
+                _filledClips.RemoveAt(dernier);
+            }
+            for (int i = _cells.Count; i < count; i++)
+                AjouterCellule(i, count, size, spacing, geometrie);
+            // L'espacement de l'ancienne dernière cellule peut
+            // devoir réapparaître (ou disparaître) selon le nouveau
+            // compte.
+            for (int i = 0; i < _cells.Count; i++)
+                _cells[i].Margin = new Thickness(0, 0, i < count - 1 ? spacing : 0, 0);
+            _derniereFormeIcones = (IconShape, size, spacing);
+            RefreshIcons();
+            RefreshNeon();
+            return;
+        }
+
+        _starsPanel.Children.Clear();
+        _cells.Clear();
+        _dernierContexteIcones = null;
+        _fractionsIcones = null;
+        _emptyPaths.Clear();
+        _filledPaths.Clear();
+        _filledClips.Clear();
+        _derniereFormeIcones = (IconShape, size, spacing);
+
         Geometry iconGeometry = BuildShapeGeometry(IconShape, size);
 
         for (int i = 0; i < count; i++)
         {
-            Grid cell = new()
-            {
-                Width = size,
-                Height = size,
-                // Espacement à droite, sauf après la dernière étoile.
-                Margin = new Thickness(0, 0, i < count - 1 ? spacing : 0, 0)
-            };
-
-            Path empty = new()
-            {
-                Data = iconGeometry,
-                Width = size,
-                Height = size,
-                Stretch = Stretch.None
-            };
-            Path filled = new()
-            {
-                Data = iconGeometry,
-                Width = size,
-                Height = size,
-                Stretch = Stretch.None
-            };
-            RectangleGeometry clip = new();
-            filled.Clip = clip;
-
-            cell.Children.Add(empty);
-            cell.Children.Add(filled);
-            _starsPanel.Children.Add(cell);
-
-            _cells.Add(cell);
-            _emptyPaths.Add(empty);
-            _filledPaths.Add(filled);
-            _filledClips.Add(clip);
+            AjouterCellule(i, count, size, spacing, iconGeometry);
         }
 
         RefreshIcons();
@@ -1091,9 +1379,25 @@ public class RatingCustom : Control
         RefreshNeon();
     }
 
-    // Recalcule les couleurs et les découpes selon la valeur affichée
-    // (Value, ou la prévisualisation au survol). Appelée à chaque
-    // changement de Value / couleurs / survol / template.
+    // Recalcule les couleurs et les découpes selon la valeur
+    // affichée (Value, ou la prévisualisation au survol).
+    // Appelée à chaque changement de Value / couleurs / survol /
+    // template. Coalescence du rafraîchissement visuel des
+    // icônes : un seul RefreshIcons par trame au plus sur les
+    // chemins valeur/survol.
+    private bool _refreshIconesPlanifie;
+
+    private void PlanifierRefreshIcons()
+    {
+        if (_refreshIconesPlanifie) return;
+        _refreshIconesPlanifie = true;
+        Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Render, () =>
+        {
+            _refreshIconesPlanifie = false;
+            RefreshIcons();
+        });
+    }
+
     private void RefreshIcons()
     {
         // Template pas encore appliqué (Value posée en XAML pendant le
@@ -1106,40 +1410,86 @@ public class RatingCustom : Control
             : Value;
         display = ClampAndSnap(display);
 
-        Brush filledBrush = EffectiveFilledBrush();
-        Brush emptyBrush = EffectiveEmptyBrush();
-        Brush hoverBrush = EffectiveHoverBrush();
+        (Brush filledBrush, Brush emptyBrush, Brush hoverBrush) = PinceauxEffectifs();
         double size = Math.Max(1.0, IconSize);
         bool preview = _isHovering && _hoverValue.HasValue;
         // Contour des icônes : BorderBrush / BorderThickness
-        // héritées de Control, comme le WPF standard (audit Bordure
-        // v58) : BorderBrush null (défaut) = pas de contour, et
-        // l'épaisseur est BorderThickness.Left TELLE QUELLE —
-        // 0 = pas de contour même si BorderBrush est posée, comme
-        // un Border WPF (avant v58, une épaisseur à 0 était
-        // remplacée par 1 en silence). Le contour d'un Path est
-        // uniforme : seul Left compte, les autres côtés sont
-        // ignorés (documenté dans le résumé de classe). Une
-        // épaisseur non finie ou négative vaut 0.
+        // héritées de Control, comme le WPF standard : BorderBrush
+        // null (défaut) = pas de contour, et l'épaisseur est
+        // BorderThickness.Left TELLE QUELLE — 0 = pas de contour
+        // même si BorderBrush est posée, comme un Border WPF (avant
+        // v58, une épaisseur à 0 était remplacée par 1 en silence).
+        // Le contour d'un Path est uniforme : seul Left compte, les
+        // autres côtés sont ignorés (documenté dans le résumé de
+        // classe). Une épaisseur non finie ou négative vaut 0.
         Brush? contour = BorderBrush;
         double epaisseurContour = contour == null
             || !double.IsFinite(BorderThickness.Left)
             ? 0
             : Math.Max(0, BorderThickness.Left);
 
-        for (int i = 0; i < _filledPaths.Count; i++)
+        // Rafraîchissement incrémental (optimisation 2026-12-04,
+        // PERF-09/MAX-06) : quand seuls la valeur affichée change
+        // (mêmes pinceaux, contour, taille, mode aperçu), seules
+        // les icônes entre l'ancienne et la nouvelle valeur
+        // changent de fraction — les autres gardent leurs
+        // propriétés (aucun set, aucune invalidation de rendu).
+        // Avec Maximum = 100 et 10 000 poses, l'ancien balayage
+        // complet coûtait ~6 M de poses de propriétés.
+        bool memeContexte = _dernierContexteIcones is { } ctx
+            && ReferenceEquals(ctx.Rempli, filledBrush)
+            && ReferenceEquals(ctx.Vide, emptyBrush)
+            && ReferenceEquals(ctx.Survol, hoverBrush)
+            && ReferenceEquals(ctx.Contour, contour)
+            && ctx.Epaisseur == epaisseurContour
+            && ctx.Taille == size
+            && ctx.Apercu == preview
+            && ctx.Nombre == _filledPaths.Count;
+        int debut = 0;
+        int fin = _filledPaths.Count - 1;
+        if (memeContexte)
+        {
+            double ancien = _dernierContexteIcones!.Value.Affiche;
+            debut = Math.Max(0, (int)Math.Floor(Math.Min(ancien, display)));
+            fin = Math.Min(_filledPaths.Count - 1, (int)Math.Ceiling(Math.Max(ancien, display)));
+        }
+        double ancienAffiche = memeContexte ? _dernierContexteIcones!.Value.Affiche : double.NaN;
+        _dernierContexteIcones = (filledBrush, emptyBrush, hoverBrush, contour, epaisseurContour, size, preview, display, _filledPaths.Count);
+
+        // Rien à redessiner : même contexte, même valeur affichée.
+        if (memeContexte && display == ancienAffiche) return;
+
+        if (_fractionsIcones == null || _fractionsIcones.Length != _filledPaths.Count)
+        {
+            _fractionsIcones = new double[_filledPaths.Count];
+            Array.Fill(_fractionsIcones, double.NaN);
+        }
+
+        for (int i = debut; i <= fin; i++)
         {
             // Fraction remplie de cette icône : 1 = pleine, 0,5 =
             // moitié, 0 = vide. (Value = 3,5 : icônes 0-2 pleines,
             // icône 3 à moitié, icône 4 vide.)
             double fraction = Math.Max(0, Math.Min(1, display - i));
-            _emptyPaths[i].Fill = emptyBrush;
-            _filledPaths[i].Fill = preview ? hoverBrush : filledBrush;
-            _filledClips[i].Rect = new Rect(0, 0, size * fraction, size);
-            _emptyPaths[i].Stroke = contour;
-            _emptyPaths[i].StrokeThickness = epaisseurContour;
-            _filledPaths[i].Stroke = contour;
-            _filledPaths[i].StrokeThickness = epaisseurContour;
+            if (memeContexte)
+            {
+                // Contexte égal : pinceaux et contour sont déjà
+                // posés ; seule la découpe suit la fraction, et
+                // seulement si elle change (1 pose au lieu de 7).
+                if (_fractionsIcones[i] == fraction) continue;
+                _filledClips[i].Rect = new Rect(0, 0, size * fraction, size);
+            }
+            else
+            {
+                _emptyPaths[i].Fill = emptyBrush;
+                _filledPaths[i].Fill = preview ? hoverBrush : filledBrush;
+                _filledClips[i].Rect = new Rect(0, 0, size * fraction, size);
+                _emptyPaths[i].Stroke = contour;
+                _emptyPaths[i].StrokeThickness = epaisseurContour;
+                _filledPaths[i].Stroke = contour;
+                _filledPaths[i].StrokeThickness = epaisseurContour;
+            }
+            _fractionsIcones[i] = fraction;
         }
     }
 
@@ -1160,12 +1510,21 @@ public class RatingCustom : Control
         double spacing = Math.Max(0.0, IconSpacing);
         double cell = size + spacing;
 
-        if (position.X <= 0) return 0;
+        // RTL : le StackPanel horizontal miroir les cellules (la
+        // première étoile est à droite) mais GetPosition rend un X
+        // physique depuis la gauche — sans conversion, cliquer
+        // l'étoile visuellement première donnait Maximum. On
+        // convertit en distance depuis le bord de départ.
+        double x = position.X;
+        if (FlowDirection == FlowDirection.RightToLeft && _starsPanel != null)
+            x = _starsPanel.ActualWidth - x;
 
-        int index = (int)Math.Floor(position.X / cell);
+        if (x <= 0) return 0;
+
+        int index = (int)Math.Floor(x / cell);
         if (index >= Maximum) return Maximum;
 
-        double localX = position.X - index * cell;
+        double localX = x - index * cell;
         if (localX >= size) return index + 1;
         if (AllowHalfIcons) return index + (localX < size / 2.0 ? 0.5 : 1.0);
         return index + 1.0;
@@ -1184,9 +1543,9 @@ public class RatingCustom : Control
         // souris avant : MouseMove n'a pas forcément eu lieu).
         double value = ValueFromPosition(e.GetPosition(_starsPanel));
         // SetCurrentValue : le clic met à jour la source d'un
-        // Binding TwoWay sans le détruire (v54, lot H).
+        // Binding TwoWay sans le détruire.
         if (value != Value) SetCurrentValue(ValueProperty, value);
-        else RefreshIcons();
+        else PlanifierRefreshIcons();
         e.Handled = true;
     }
 
@@ -1204,7 +1563,7 @@ public class RatingCustom : Control
         {
             _hoverValue = value;
             _isHovering = true;
-            RefreshIcons();
+            PlanifierRefreshIcons();
         }
     }
 
@@ -1219,7 +1578,7 @@ public class RatingCustom : Control
         {
             _isHovering = false;
             _hoverValue = null;
-            RefreshIcons();
+            PlanifierRefreshIcons();
         }
     }
 
@@ -1227,6 +1586,7 @@ public class RatingCustom : Control
 
     #region Clavier : flèches, Début, Fin (la base ne les gère pas, RA4.3)
 
+    /// <summary>OnKeyDown(KeyEventArgs).</summary>
     protected override void OnKeyDown(KeyEventArgs e)
     {
         if (IsReadOnly || !IsEnabled)
@@ -1236,11 +1596,18 @@ public class RatingCustom : Control
         }
 
         double step = AllowHalfIcons ? 0.5 : 1.0;
-        switch (e.Key)
+        // RTL : Left augmente, Right diminue (parité Slider natif).
+        Key touche = e.Key;
+        if (FlowDirection == FlowDirection.RightToLeft)
         {
-            // SetCurrentValue partout (v54, lot H) : le clavier met
-            // à jour la source d'un Binding TwoWay sans le détruire.
-            // Le bornage / arrondi est fait par la coercition.
+            if (touche == Key.Left) touche = Key.Right;
+            else if (touche == Key.Right) touche = Key.Left;
+        }
+        switch (touche)
+        {
+            // SetCurrentValue partout : le clavier met à jour la source
+            // d'un Binding TwoWay sans le détruire. Le bornage / arrondi
+            // est fait par la coercition.
             case Key.Right:
             case Key.Up:
                 SetCurrentValue(ValueProperty, Value + step);
@@ -1266,4 +1633,220 @@ public class RatingCustom : Control
     }
 
     #endregion
+}
+
+/// <summary>
+/// Peer UIA de <see cref="RatingCustom"/> (v59,
+/// durcissement) : RangeValue + Value (texte invariant).
+/// Type UIA : Slider (valeur réglable au clavier comme un
+/// curseur ; WPF n'a pas de type Rating). Plage : 0..
+/// Maximum (nombre d'icônes). SmallChange = pas
+/// d'arrondissement du contrôle (0,5 si AllowHalfIcons,
+/// sinon 1), LargeChange = 1 (une icône pleine).
+/// IsReadOnly = IsReadOnly du contrôle ou contrôle
+/// désactivé. SetValue passe par SetCurrentValue : la
+/// coercition borne et arrondit sans détruire un Binding
+/// TwoWay. Nom par défaut : « valeur / Maximum » en
+/// invariant (ex. « 3.5 / 5 ») ; un AutomationProperties.Name
+/// posé par l'app a toujours priorité.
+/// </summary>
+public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRangeValueProvider, IValueProvider
+{
+    private readonly RatingCustom _owner;
+
+    /// <summary>Crée le peer UIA du contrôle.</summary>
+    public RatingCustomAutomationPeer(RatingCustom owner) : base(owner)
+    {
+        _owner = owner;
+        _owner.IsEnabledChanged += OnOwnerIsEnabledChanged;
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    // (Balayage anomalies latentes 2026-12-05 : garde
+    // étendue aux peers que l'audit n'avait pas couverts.)
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as RatingCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
+
+    private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
+    {
+        // Ancienne valeur réelle : IsReadOnly dépend aussi du
+        // IsReadOnly propre du contrôle — l'ancien « !readOnly »
+        // fabriquait une transition fausse quand le contrôle était
+        // déjà en lecture seule (événement parasite, ancien faux).
+        // On recompose l'ancien état.
+        bool ancienReadOnly = _owner.IsReadOnly || !(bool)e.OldValue;
+        bool readOnly = IsReadOnly;
+        if (ancienReadOnly == readOnly) return;
+        UiaHelper.LeverProprieteConnecteeUia(this, RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetClassNameCore() => nameof(RatingCustom);
+
+    // Un peer ne doit jamais lever sur un objet consommateur
+    // hostile (TPL-05) : le GetHelpTextCore de base passe par
+    // le ToolTip FrameworkElement et son GetPlainText
+    // (Content.ToString d'un ContentControl). Repli gardé :
+    // la valeur posée par AutomationProperties, lue
+    // directement. (GetNameCore ci-dessus ne touche aucun
+    // objet consommateur : nom posé ou valeur numérique.)
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(_owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Slider;
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        // Chaîne de nom de la base : Name, puis étiquette LabeledBy
+        // gardée, puis repli « valeur / Maximum » documenté.
+        string name = AutomationProperties.GetName(_owner);
+        if (!string.IsNullOrEmpty(name)) return name;
+        string etiquette = NomEtiquette();
+        return string.IsNullOrEmpty(etiquette) ? TexteNom(_owner.Value, _owner.Maximum) : etiquette;
+    }
+
+    private string NomEtiquette()
+    {
+        try { return GetLabeledByCore()?.GetName() ?? string.Empty; }
+        catch { return string.Empty; }
+    }
+
+    private bool NomParDefautActif()
+        => string.IsNullOrEmpty(AutomationProperties.GetName(_owner))
+           && string.IsNullOrEmpty(NomEtiquette());
+
+    internal void LeverChangementNomParDefautUia(double ancienneValeur, int ancienMaximum, double nouvelleValeur, int nouveauMaximum)
+    {
+        if (!NomParDefautActif()) return;
+        string ancienNom = TexteNom(ancienneValeur, ancienMaximum);
+        string nouveauNom = TexteNom(nouvelleValeur, nouveauMaximum);
+        if (ancienNom == nouveauNom) return;
+        UiaHelper.LeverProprieteConnecteeUia(this, AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+    }
+
+    private static string TexteNom(double valeur, int maximum)
+        => TexteValeur(valeur) + " / " + maximum.ToString(CultureInfo.InvariantCulture);
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+        // Les étoiles sont décoratives (la valeur voyage par
+        // RangeValue) : sans cette surcharge, la marche visuelle de
+        // la base expose chaque cellule et chaque Path comme
+        // éléments Custom.
+        => new List<AutomationPeer>();
+
+    /// <inheritdoc/>
+    protected override System.Windows.Point GetClickablePointCore()
+        // Comme SliderAutomationPeer de base : pas de
+        // point cliquable — un clic au centre choisirait
+        // une étoile du milieu (effet de bord).
+        => new System.Windows.Point(double.NaN, double.NaN);
+
+    /// <inheritdoc/>
+    protected override bool HasKeyboardFocusCore() => _owner.IsKeyboardFocusWithin;
+
+    /// <inheritdoc/>
+    public override object? GetPattern(PatternInterface patternInterface)
+    {
+        if (patternInterface == PatternInterface.RangeValue || patternInterface == PatternInterface.Value)
+            return this;
+        return base.GetPattern(patternInterface);
+    }
+
+    // IRangeValueProvider
+    /// <summary>Borne minimale de la plage (RangeValue).</summary>
+    public double Minimum => 0.0;
+    /// <summary>Borne maximale de la plage (RangeValue).</summary>
+    public double Maximum => _owner.Maximum;
+    /// <summary>Valeur courante de la plage (RangeValue).</summary>
+    public double Value => _owner.Value;
+    /// <summary>Petit pas de la plage (RangeValue).</summary>
+    public double SmallChange => _owner.AllowHalfIcons ? 0.5 : 1.0;
+    /// <summary>Grand pas de la plage (RangeValue).</summary>
+    public double LargeChange => 1.0;
+    /// <summary>Vrai si la valeur ne peut pas être réglée par UIA (RangeValue / Value).</summary>
+    public bool IsReadOnly => _owner.IsReadOnly || !_owner.IsEnabled;
+
+    /// <summary>Règle la valeur par UIA (bornée par la coercition du contrôle).</summary>
+    public void SetValue(double value)
+    {
+        // Désactivé = ElementNotEnabledException (peers de base),
+        // lecture seule propre = InvalidOperationException, non fini
+        // = ArgumentException. Hors bornes fini : coercition +
+        // arrondi, choix documenté du contrôle.
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        if (_owner.IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
+        if (!double.IsFinite(value)) throw new ArgumentException("Invalid numeric value.", nameof(value));
+        _owner.SetCurrentValue(RatingCustom.ValueProperty, value);
+    }
+
+    // IValueProvider
+    string IValueProvider.Value => TexteValeur(_owner.Value);
+    bool IValueProvider.IsReadOnly => IsReadOnly;
+
+    void IValueProvider.SetValue(string value)
+    {
+        if (!_owner.IsEnabled) throw new ElementNotEnabledException();
+        if (_owner.IsReadOnly) throw new InvalidOperationException("RatingCustom is read-only.");
+        if (value == null) throw new ArgumentNullException(nameof(value));
+        if (value.Length > 256) throw new ArgumentException("Invalid numeric value.", nameof(value));
+        // Invariant d'abord (aller-retour du getter), culture
+        // courante en secours (« 3,5 » fr-CA), non finis refusés.
+        if ((!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out double parsed)
+             && !double.TryParse(value, NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.CurrentCulture, out parsed))
+            || !double.IsFinite(parsed))
+            throw new ArgumentException("Invalid numeric value.", nameof(value));
+        _owner.SetCurrentValue(RatingCustom.ValueProperty, parsed);
+    }
+
+    private static string TexteValeur(double value) => value.ToString(CultureInfo.InvariantCulture);
 }

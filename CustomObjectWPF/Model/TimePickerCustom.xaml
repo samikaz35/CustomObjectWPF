@@ -1,0 +1,473 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- TimePickerCustom — template par défaut.
+         Remplace l'ancien template construit en code
+         (FrameworkElementFactory), qui était RECONSTRUIT à
+         chaque changement de TimeFormat pour faire apparaître
+         ou disparaître les colonnes secondes / millisecondes.
+         Ici : un template unique, toutes les sections
+         présentes ; les sections secondes et millisecondes
+         sont Collapsed par défaut et rendues visibles par
+         DataTrigger sur TimeFormat (convertisseur
+         TimeFormatContains : "ss" -> secondes, "fff" ->
+         millisecondes, même détection Contains ordinale que
+         l'ancien code, repli culture inchangé). Changer de
+         format ne réapplique donc plus le template : le
+         champ, le focus et la Popup gardent leurs éléments.
+         Même structure sinon (grille racine à couches
+         superposées : bordure Néon + contenu [champ de frappe
+         | bouton horloge] + Popup du sélecteur), mêmes
+         liaisons, mêmes triggers dans le même ordre (focus
+         clavier, survol fond, survol bordure, sélecteur
+         ouvert, désactivé).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans TimePickerCustom.cs) :
+           PART_FieldGrid       : Grid racine (le badge y est
+                                  ajouté en code, en
+                                  surimpression ; opacité 0,5
+                                  quand désactivé, par trigger)
+           PART_GlowBorder      : Border fond/bordure (porte le
+                                  Néon ; fond/bordure de
+                                  survol et bordure de focus
+                                  par triggers)
+           PART_Watermark       : TextBlock du texte d'aide
+                                  (visibilité pilotée en code :
+                                  visible seulement champ vide ;
+                                  derrière le champ, ne capte
+                                  pas les clics)
+           PART_TimeTextBox     : TextBox de frappe (texte posé
+                                  en code par SyncText, jamais
+                                  lié ; plafond de frappe 64
+                                  caractères, Lot 2A ; flèches
+                                  haut/bas = pas de minutes,
+                                  en code)
+           PART_ClockButton     : Button horloge 28x28 (icône
+                                  dessinée en formes
+                                  ci-dessous, couleur
+                                  ClockIconColor sinon
+                                  Foreground)
+           PART_TimePopup       : Popup du sélecteur
+                                  (PlacementTarget posé en
+                                  code ; IsOpen lié TwoWay à
+                                  IsDropDownOpen ; largeur
+                                  naturelle, jamais liée au
+                                  champ)
+           PART_HourUpButton / PART_HourText / PART_HourDownButton :
+                                  colonne heures [▲ | nombre | ▼]
+           PART_MinuteUpButton / PART_MinuteText / PART_MinuteDownButton :
+                                  colonne minutes
+           PART_SecondSeparator / PART_SecondColumn
+           (PART_SecondUpButton / PART_SecondText / PART_SecondDownButton) :
+                                  section secondes, visible par
+                                  trigger quand TimeFormat
+                                  contient "ss"
+           PART_MillisecondSeparator / PART_MillisecondColumn
+           (PART_MillisecondUpButton / PART_MillisecondText /
+           PART_MillisecondDownButton) :
+                                  section millisecondes, visible
+                                  par trigger quand TimeFormat
+                                  contient "fff" ("ff" seul non
+                                  détecté, comme avant)
+
+         Écart assumé (documenté, précédent Pagination lot 2 /
+         ComboBox lot 4B) : le template des boutons (horloge +
+         flèches ▲ / ▼) reste construit EN CODE
+         (BuildIconButtonTemplate, posé dans OnApplyTemplate
+         avec garde sur la source de valeur) : ses bindings
+         visent ce TimePicker-ci (ButtonCornerRadius,
+         ClockButtonHoverBackground) et les flèches vivent
+         dans un Popup, dont la frontière bloque AncestorType.
+         Le texte du sélecteur (nombres, séparateurs, flèches)
+         prend PopupForeground, sinon Foreground, par
+         MultiBinding ci-dessous. -->
+
+    <!-- Fond de repli du sélecteur quand PopupBackground vaut
+         null : blanc. Équivalent XAML du TargetNullValue de
+         l'ancien code, via le convertisseur partagé (patron
+         FilePickerCustom, lot 3). -->
+    <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:TimeFormatContainsConverter x:Key="TimeFormatContains"/>
+
+    <SolidColorBrush x:Key="TimePickerPopupFallback" Color="White"/>
+
+    <Style TargetType="{x:Type local:TimePickerCustom}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:TimePickerCustom}">
+                    <!-- Fond Transparent sur la grille racine (correctif famine
+                             2026-12-08, journal 46) : la surface de hit-test ne doit
+                             jamais dépendre du Background de PART_GlowBorder. Le
+                             trigger IsMouseOver repose ce Background par MultiBinding
+                             (remplace le TemplateBinding, valeur transitoirement
+                             nulle pendant le transfert) : fond nul = trou de
+                             hit-test = IsMouseOver tombe = trigger se retire =
+                             fond restauré = oscillation hit-test à chaque passe
+                             (famine Background, gels VAL-12/FUZZ-01/UIA). Le fond
+                             Transparent garde le hit-test stable pendant le
+                             transfert ; le rendu ne change pas (Transparent). -->
+                    <Grid x:Name="PART_FieldGrid" Background="Transparent">
+                        <!-- Couche fond/bordure : c'est elle qui porte la lueur néon. -->
+                        <Border x:Name="PART_GlowBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <!-- Contenu : [champ de frappe | bouton horloge].
+                             Marge = le Padding du contrôle (rien ne touche
+                             les coins arrondis). -->
+                        <Grid Margin="{TemplateBinding Padding}">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+                            <!-- Texte d'aide : visible seulement quand le champ
+                                 est vide (code). Derrière le champ (ajouté
+                                 avant) pour que le texte tapé passe dessus ;
+                                 ne capte pas les clics. Toujours un peu
+                                 transparent (0,6), comme un placeholder. -->
+                            <TextBlock x:Name="PART_Watermark" Grid.Column="0"
+                                       VerticalAlignment="Center"
+                                       IsHitTestVisible="False" Visibility="Collapsed" Opacity="0.6"
+                                       Text="{TemplateBinding Watermark}"
+                                       Foreground="{TemplateBinding WatermarkColor}"
+                                       FontSize="{TemplateBinding FontSize}"/>
+                            <!-- Champ de frappe : texte posé en code (SyncText),
+                                 pas lié. Fond transparent, sans bordure :
+                                 c'est PART_GlowBorder qui fait le cadre.
+                                 Plafond de frappe 64 : borne la
+                                 frappe et le collage, pas les poses de
+                                 SyncText. -->
+                            <TextBox x:Name="PART_TimeTextBox" Grid.Column="0"
+                                     Background="Transparent" BorderThickness="0" Padding="0"
+                                     MaxLength="64" FocusVisualStyle="{x:Null}"
+                                     KeyboardNavigation.IsTabStop="False"
+                                     VerticalAlignment="Center" VerticalContentAlignment="Center"
+                                     Foreground="{TemplateBinding Foreground}"
+                                     FontSize="{TemplateBinding FontSize}"/>
+                            <!-- Bouton horloge : 28x28, icône dessinée en
+                                 formes (aucune image externe), à droite du
+                                 champ. Couleur de l'icône :
+                                 ClockIconColor, sinon Foreground. Son
+                                 template (coins, survol) est posé en code
+                                 (voir l'en-tête). -->
+                            <Button x:Name="PART_ClockButton" Grid.Column="1"
+                                    Width="28" Height="28" Focusable="False"
+                                    HorizontalAlignment="Right" VerticalAlignment="Center"
+                                    Margin="0,0,4,0">
+                                <Canvas Width="16" Height="16">
+                                    <!-- Le cadran (cercle 14x14, bordure fine, fond transparent). -->
+                                    <Ellipse Width="14" Height="14" Canvas.Left="1" Canvas.Top="1"
+                                             StrokeThickness="1.5" Fill="Transparent">
+                                        <Ellipse.Stroke>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ClockIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Ellipse.Stroke>
+                                    </Ellipse>
+                                    <!-- L'aiguille des heures (vers le haut). -->
+                                    <Rectangle Width="1.5" Height="5" Canvas.Left="7.25" Canvas.Top="3">
+                                        <Rectangle.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ClockIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                    <!-- L'aiguille des minutes (vers la droite, 3 h pile). -->
+                                    <Rectangle Width="5" Height="1.5" Canvas.Left="8" Canvas.Top="7.25">
+                                        <Rectangle.Fill>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="ClockIconColor" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </Rectangle.Fill>
+                                    </Rectangle>
+                                </Canvas>
+                            </Button>
+                        </Grid>
+                        <!-- Sélecteur d'heure : Popup StaysOpen vrai
+                             (triage run 0f2d321, parité ComboBox natif,
+                             même correctif que ColorPickerCustom) : la
+                             capture souris est tenue par le contrôle
+                             (SubTree), qui recapture si elle tombe à
+                             null pendant les pompes et ferme si elle
+                             part hors sous-arbre — avec StaysOpen faux,
+                             le Popup capturait le PopupRoot et fermait
+                             dès que la capture le quittait, sans
+                             recapture de secours. Cadre arrondi + une
+                             colonne par unité. IsOpen lié TwoWay à
+                             IsDropDownOpen, comme avant. Sa largeur
+                             n'est pas liée à celle du champ : le
+                             sélecteur garde sa largeur naturelle, les
+                             colonnes Auto des sections masquées
+                             retombent à 0. -->
+                        <Popup x:Name="PART_TimePopup" Placement="Bottom" VerticalOffset="2"
+                               StaysOpen="True" AllowsTransparency="True"
+                               IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <Border BorderBrush="#FFABADB3" BorderThickness="1"
+                                    CornerRadius="{TemplateBinding CornerRadius}">
+                                <Border.Background>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="PopupBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{StaticResource TimePickerPopupFallback}"/>
+                                    </MultiBinding>
+                                </Border.Background>
+                                <!-- Grille du sélecteur, marge intérieure 8.
+                                     Colonnes Auto : [heures | ":" | minutes]
+                                     + [":" | secondes] si "ss" + ["." |
+                                     millisecondes] si "fff" (triggers
+                                     ci-dessous). -->
+                                <Grid Margin="8">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+                                    <!-- Colonne heures : [▲ | nombre | ▼]. -->
+                                    <StackPanel Grid.Column="0" HorizontalAlignment="Center">
+                                        <Button x:Name="PART_HourUpButton" Content="▲"
+                                                Width="48" Height="22" FontSize="10">
+                                            <Button.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </Button.Foreground>
+                                        </Button>
+                                        <TextBlock x:Name="PART_HourText" Text="00" FontSize="20"
+                                                   HorizontalAlignment="Center" Margin="0,2,0,2">
+                                            <TextBlock.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Foreground>
+                                        </TextBlock>
+                                        <Button x:Name="PART_HourDownButton" Content="▼"
+                                                Width="48" Height="22" FontSize="10">
+                                            <Button.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </Button.Foreground>
+                                        </Button>
+                                    </StackPanel>
+                                    <!-- Séparateur heures / minutes. -->
+                                    <TextBlock Grid.Column="1" Text=":" FontSize="20"
+                                               VerticalAlignment="Center" Margin="4,0,4,0">
+                                        <TextBlock.Foreground>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </TextBlock.Foreground>
+                                    </TextBlock>
+                                    <!-- Colonne minutes. -->
+                                    <StackPanel Grid.Column="2" HorizontalAlignment="Center">
+                                        <Button x:Name="PART_MinuteUpButton" Content="▲"
+                                                Width="48" Height="22" FontSize="10">
+                                            <Button.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </Button.Foreground>
+                                        </Button>
+                                        <TextBlock x:Name="PART_MinuteText" Text="00" FontSize="20"
+                                                   HorizontalAlignment="Center" Margin="0,2,0,2">
+                                            <TextBlock.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Foreground>
+                                        </TextBlock>
+                                        <Button x:Name="PART_MinuteDownButton" Content="▼"
+                                                Width="48" Height="22" FontSize="10">
+                                            <Button.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </Button.Foreground>
+                                        </Button>
+                                    </StackPanel>
+                                    <!-- Section secondes : masquée sauf si
+                                         TimeFormat contient "ss" (trigger). -->
+                                    <TextBlock x:Name="PART_SecondSeparator" Grid.Column="3" Text=":" FontSize="20"
+                                               VerticalAlignment="Center" Margin="4,0,4,0"
+                                               Visibility="Collapsed">
+                                        <TextBlock.Foreground>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </TextBlock.Foreground>
+                                    </TextBlock>
+                                    <StackPanel x:Name="PART_SecondColumn" Grid.Column="4"
+                                                HorizontalAlignment="Center" Visibility="Collapsed">
+                                        <Button x:Name="PART_SecondUpButton" Content="▲"
+                                                Width="48" Height="22" FontSize="10">
+                                            <Button.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </Button.Foreground>
+                                        </Button>
+                                        <TextBlock x:Name="PART_SecondText" Text="00" FontSize="20"
+                                                   HorizontalAlignment="Center" Margin="0,2,0,2">
+                                            <TextBlock.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Foreground>
+                                        </TextBlock>
+                                        <Button x:Name="PART_SecondDownButton" Content="▼"
+                                                Width="48" Height="22" FontSize="10">
+                                            <Button.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </Button.Foreground>
+                                        </Button>
+                                    </StackPanel>
+                                    <!-- Section millisecondes : masquée sauf si
+                                         TimeFormat contient "fff" (trigger),
+                                         indépendante des secondes, comme avant. -->
+                                    <TextBlock x:Name="PART_MillisecondSeparator" Grid.Column="5" Text="." FontSize="20"
+                                               VerticalAlignment="Center" Margin="4,0,4,0"
+                                               Visibility="Collapsed">
+                                        <TextBlock.Foreground>
+                                            <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                            </MultiBinding>
+                                        </TextBlock.Foreground>
+                                    </TextBlock>
+                                    <StackPanel x:Name="PART_MillisecondColumn" Grid.Column="6"
+                                                HorizontalAlignment="Center" Visibility="Collapsed">
+                                        <Button x:Name="PART_MillisecondUpButton" Content="▲"
+                                                Width="48" Height="22" FontSize="10">
+                                            <Button.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </Button.Foreground>
+                                        </Button>
+                                        <TextBlock x:Name="PART_MillisecondText" Text="000" FontSize="20"
+                                                   HorizontalAlignment="Center" Margin="0,2,0,2">
+                                            <TextBlock.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </TextBlock.Foreground>
+                                        </TextBlock>
+                                        <Button x:Name="PART_MillisecondDownButton" Content="▼"
+                                                Width="48" Height="22" FontSize="10">
+                                            <Button.Foreground>
+                                                <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                                    <Binding Path="PopupForeground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                    <Binding Path="Foreground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                                </MultiBinding>
+                                            </Button.Foreground>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Survol du champ : fond HoverBackground, ou Background si non
+
+                             défini. -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="Background">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="HoverBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="Background" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Survol du champ : bordure HoverBorderBrush, ou
+                             BorderBrush si non définie. -->
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="HoverBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Sélecteur ouvert : on garde la bordure de focus tant
+                             qu'il est ouvert (le focus est dans la Popup,
+                             IsKeyboardFocusWithin ne le voit plus). -->
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Désactivé : champ estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                        <!-- Sections du sélecteur : visibles selon
+                             TimeFormat. RelativeSource Self (pas TemplatedParent) :
+                             le binding d'un DataTrigger de template est attaché au
+                             conteneur (le contrôle), TemplatedParent viserait un
+                             niveau trop haut et le trigger ne tirerait jamais
+                             (correctif 2026-12-04, TPL-12). -->
+                        <!-- (ancien commentaire) Sections du sélecteur : visibles selon
+                             TimeFormat, sans reconstruction du template.
+                             Détection Contains ordinale, comme l'ancien
+                             code ("ss" / "fff" ; "ff" seul non détecté). -->
+                        <DataTrigger Binding="{Binding TimeFormat, RelativeSource={RelativeSource Self}, Converter={StaticResource TimeFormatContains}, ConverterParameter=ss}" Value="True">
+                            <Setter TargetName="PART_SecondSeparator" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="PART_SecondColumn" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                        <DataTrigger Binding="{Binding TimeFormat, RelativeSource={RelativeSource Self}, Converter={StaticResource TimeFormatContains}, ConverterParameter=fff}" Value="True">
+                            <Setter TargetName="PART_MillisecondSeparator" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="PART_MillisecondColumn" Property="Visibility" Value="Visible"/>
+                        </DataTrigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

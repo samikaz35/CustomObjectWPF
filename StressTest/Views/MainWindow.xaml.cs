@@ -2,6 +2,7 @@ using System.ComponentModel;
 using System.Windows;
 using System.Windows.Controls;
 using System.Windows.Media;
+using System.Windows.Threading;
 using StressTest.Services;
 using StressTest.ViewModels;
 
@@ -29,13 +30,23 @@ public partial class MainWindow : Window
         ViewModel.DemandeDefilementScenario += s => listeScenarios.ScrollIntoView(s);
         ViewModel.PropertyChanged += SurProprieteChangee;
 
-        Loaded += async (_, _) => await ViewModel.LancerModeAutoSiDemandeAsync();
+        Loaded += async (_, _) =>
+        {
+            await ViewModel.LancerEtalonnageAsync();
+            await ViewModel.LancerModeAutoSiDemandeAsync();
+        };
     }
 
     private void SurProprieteChangee(object? sender, PropertyChangedEventArgs e)
     {
+        // Différé : ScrollToEnd peut forcer un layout synchrone ;
+        // le faire dans le handler PropertyChanged (qui peut
+        // partir pendant le traitement d'une exception
+        // Dispatcher, Dispatcher suspendu) nourrirait une boucle
+        // de layout (gel L5F-04). À Background, le défilement se
+        // fait après le passage de layout en cours.
         if (e.PropertyName == nameof(MainViewModel.JournalTexte))
-            DefilerJournal();
+            Dispatcher.BeginInvoke(DefilerJournal, DispatcherPriority.Background);
     }
 
     private void DefilerJournal()

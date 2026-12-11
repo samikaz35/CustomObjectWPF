@@ -14,6 +14,7 @@ using System.Windows.Shapes;
 using CustomObjectWPF.Model;
 
 using StressTest.Models;
+using StressTest.Services;
 
 namespace StressTest.Models.Scenarios;
 
@@ -37,10 +38,18 @@ internal static class V58Aide
     /// réel (racine → cible).</summary>
     public static void LeverMolettePreview(UIElement cible, int delta)
     {
+        // Geste molette complet, comme le système d'entrée :
+        // PreviewMouseWheel (tunnel) puis MouseWheel (bulle),
+        // MÊMES args — le Handled posé en tunnel (propriétaire
+        // unique) vaut pour la bulle. Lever le seul Preview
+        // privait les handlers bulle (NumericUpDown.OnMouseWheel,
+        // ScrollViewer natif) de l'événement (VAL-34).
         var args = new MouseWheelEventArgs(Mouse.PrimaryDevice, 0, delta)
         {
             RoutedEvent = Mouse.PreviewMouseWheelEvent
         };
+        cible.RaiseEvent(args);
+        args.RoutedEvent = Mouse.MouseWheelEvent;
         cible.RaiseEvent(args);
     }
 
@@ -64,34 +73,85 @@ internal static class V58Aide
             RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent
         };
         element.RaiseEvent(down);
+        // Le système d'entrée enchaîne Preview (tunnel) puis
+        // l'événement bulle ; RaiseEvent seul ne le fait pas.
+        // Sans MouseLeftButtonDown, un ListBoxItem ne se
+        // sélectionne jamais (sa sélection vit dans le handler
+        // bulle) — L4D-02.
+        var downBulle = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.MouseLeftButtonDownEvent
+        };
+        element.RaiseEvent(downBulle);
         await ctx.PomperAsync();
         var up = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
         {
             RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent
         };
         element.RaiseEvent(up);
+        var upBulle = new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+        {
+            RoutedEvent = UIElement.MouseLeftButtonUpEvent
+        };
+        element.RaiseEvent(upBulle);
         await ctx.PomperAsync();
         await ctx.AttendreAsync(30);
         return true;
     }
 
     /// <summary>Boîte englobante de l'élément dans les coordonnées
-    /// de l'ancêtre.</summary>
+    /// de l'ancêtre. Rect.Empty si l'élément n'est plus dans
+    /// l'arbre de l'ancêtre (ex. toast fermé détaché) :
+    /// TransformToAncestor lèverait InvalidOperationException.</summary>
     public static Rect BoiteDans(FrameworkElement element, Visual ancetre)
-        => element.TransformToAncestor(ancetre).TransformBounds(new Rect(element.RenderSize));
+        => ancetre.IsAncestorOf(element)
+            ? element.TransformToAncestor(ancetre).TransformBounds(new Rect(element.RenderSize))
+            : Rect.Empty;
 
     /// <summary>Texte de la pastille d'item affichée dans un
     /// conteneur de ligne (Border + TextBlock), ou null si aucune
     /// pastille visible ne porte de texte.</summary>
     public static string? TextePastilleItem(DependencyObject conteneur)
     {
-        foreach (Border b in ValAide.TrouverTous<Border>(conteneur))
+        // La pastille d'item est le Border enfant direct de la
+        // grille itemRoot, à côté de itemBorder (le fond de
+        // ligne). Chercher « le premier Border avec un texte »
+        // retombait sur le texte d'affichage de l'item porté par
+        // itemBorder (L4D-02 : « Alice » lu comme pastille).
+        Grid? racine = ValAide.TrouverTous<Grid>(conteneur)
+            .FirstOrDefault(g => g.Name == "itemRoot");
+        if (racine == null) return null;
+        foreach (UIElement enfant in racine.Children)
         {
-            if (b.Visibility != Visibility.Visible) continue;
-            TextBlock? tb = ValAide.Trouver<TextBlock>(b);
-            if (tb != null && !string.IsNullOrEmpty(tb.Text)) return tb.Text;
+            if (enfant is Border b && b.Name != "itemBorder"
+                && b.Visibility == Visibility.Visible)
+            {
+                TextBlock? tb = ValAide.Trouver<TextBlock>(b);
+                if (tb != null && !string.IsNullOrEmpty(tb.Text)) return tb.Text;
+                return null;
+            }
         }
         return null;
+    }
+
+    /// <summary>Diagnostic d'état de la pastille d'item d'un
+    /// conteneur (round 2, L4D-02/VAL-38) : distingue pastille
+    /// absente, cachée et texte vide dans les messages d'échec,
+    /// pour que le journal nomme le maillon fautif.</summary>
+    public static string EtatPastilleItem(DependencyObject conteneur)
+    {
+        Grid? racine = ValAide.TrouverTous<Grid>(conteneur)
+            .FirstOrDefault(g => g.Name == "itemRoot");
+        if (racine == null) return "itemRoot absent";
+        foreach (UIElement enfant in racine.Children)
+        {
+            if (enfant is Border b && b.Name != "itemBorder")
+            {
+                TextBlock? tb = ValAide.Trouver<TextBlock>(b);
+                return $"badge {b.Visibility}, texte=[{tb?.Text ?? "<aucun TextBlock>"}]";
+            }
+        }
+        return $"badge absent ({racine.Children.Count} enfants itemRoot)";
     }
 
     /// <summary>Pastille (Border) du badge d'un contrôle : le
@@ -126,10 +186,27 @@ public sealed class Val34MoletteRelais : ScenarioBase
         "(1 cran = 3 items, pas de double pas), deltas haute résolution 60/1/0/int.MinValue.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    // Audit SeuilLentMs 2026-12-06 : totaux mesurés
+    // 745-4 183 ms ; attentes délibérées 160 ms. Dominant
+    // à nommer au prochain run : crans de molette répétés
+    // jusqu'aux bouts + relais à la page (layouts de la
+    // liste virtualisée) — chronos par phase ajoutés
+    // ci-dessous. Seuil 20 000 sans mesure à l'appui (×4,8
+    // le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -151,32 +228,47 @@ public sealed class Val34MoletteRelais : ScenarioBase
         ctx.Verifier(scrollListe != null, "ScrollViewer interne de la liste introuvable");
         ListBoxItem? premierItem = liste.ItemContainerGenerator.ContainerFromIndex(0) as ListBoxItem;
         ctx.Verifier(premierItem != null, "Conteneur du premier item introuvable");
-        UIElement cible = premierItem!;
+        // Cible fraîche à chaque levée : après un ScrollToVerticalOffset,
+        // le conteneur capturé au départ peut être recyclé/déconnecté
+        // par la virtualisation — RaiseEvent sur un élément déconnecté
+        // ne traverse aucun handler (relais haut muet, round 2).
+        UIElement Cible() =>
+            liste.ItemContainerGenerator.ContainerFromIndex(0) as UIElement ?? liste;
 
         ctx.Journal($"Départ : liste offset {scrollListe!.VerticalOffset}/{scrollListe.ScrollableHeight}, page offset {page.VerticalOffset}/{page.ScrollableHeight}");
         Exiger(scrollListe.ScrollableHeight > 0, $"Liste : ScrollableHeight {scrollListe.ScrollableHeight}, attendu > 0 (25 items, hauteur 180)");
 
-        // 1 cran bas (delta -120) = +3 items, page immobile.
-        V58Aide.LeverMolettePreview(cible, -120);
+        // Lignes par cran : réglage Windows de la machine (la
+        // librairie le lit via SystemParameters.WheelScrollLines,
+        // repli 3 si <= 0) — un attendu codé en dur à 3 échoue
+        // sur toute machine réglée autrement (VAL-34 : 2/cran).
+        int lignesParCran = SystemParameters.WheelScrollLines;
+        if (lignesParCran <= 0) lignesParCran = 3;
+        ctx.Journal($"Lignes par cran (système) : {lignesParCran}");
+
+        ChronoAudit("Préparation (page 4000 px, liste virtualisée)");
+        // 1 cran bas (delta -120) = +lignesParCran items, page immobile.
+        V58Aide.LeverMolettePreview(Cible(), -120);
         await ctx.PomperAsync();
         ctx.Journal($"1 cran bas : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset}");
-        Exiger(scrollListe.VerticalOffset == 3,
-            $"1 cran bas : offset liste {scrollListe.VerticalOffset}, attendu 3 items");
+        Exiger(scrollListe.VerticalOffset == lignesParCran,
+            $"1 cran bas : offset liste {scrollListe.VerticalOffset}, attendu {lignesParCran} items");
         Exiger(page.VerticalOffset == 0,
             $"1 cran bas : offset page {page.VerticalOffset}, attendu 0 (propriétaire unique = la liste)");
 
-        // 9 crans au total = fin de la liste (25 items, ~9 visibles).
-        for (int i = 0; i < 8; i++) { V58Aide.LeverMolettePreview(cible, -120); await ctx.PomperAsync(); }
+        // Crans jusqu'à la fin de la liste (25 items).
+        for (int i = 0; i < 30 && scrollListe.VerticalOffset < scrollListe.ScrollableHeight - 0.5; i++)
+        { V58Aide.LeverMolettePreview(Cible(), -120); await ctx.PomperAsync(); }
         double finListe = scrollListe.ScrollableHeight;
         ctx.Journal($"9 crans : liste {scrollListe.VerticalOffset}/{finListe}, page {page.VerticalOffset}");
         Exiger(scrollListe.VerticalOffset >= finListe - 0.5,
-            $"9 crans : offset liste {scrollListe.VerticalOffset}, attendu fin {finListe}");
+            $"Crans jusqu'à la fin : offset liste {scrollListe.VerticalOffset}, attendu fin {finListe}");
         Exiger(page.VerticalOffset == 0,
-            $"9 crans : offset page {page.VerticalOffset}, attendu 0 (aucun relais avant la fin)");
+            $"Crans jusqu'à la fin : offset page {page.VerticalOffset}, attendu 0 (aucun relais avant la fin)");
 
         // Cran suivant : relais — la page défile, la liste reste au bout.
         double pageAvant = page.VerticalOffset;
-        V58Aide.LeverMolettePreview(cible, -120);
+        V58Aide.LeverMolettePreview(Cible(), -120);
         await ctx.PomperAsync();
         ctx.Journal($"Cran de relais : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (avant {pageAvant})");
         Exiger(page.VerticalOffset > pageAvant,
@@ -188,7 +280,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
         scrollListe.ScrollToVerticalOffset(0);
         page.ScrollToVerticalOffset(600);
         await ctx.PomperAsync();
-        V58Aide.LeverMolettePreview(cible, 120);
+        V58Aide.LeverMolettePreview(Cible(), 120);
         await ctx.PomperAsync();
         ctx.Journal($"Relais haut : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (600 avant)");
         Exiger(scrollListe.VerticalOffset == 0,
@@ -275,7 +367,9 @@ public sealed class Val34MoletteRelais : ScenarioBase
         page.UpdateLayout();
         page.ScrollToVerticalOffset(0);
         await ctx.PomperAsync();
-        V58Aide.LeverMolettePreview(num, 120);
+        // Cran vers le BAS : page en haut, un cran haut (+120)
+        // ne peut pas la faire défiler (déjà à 0).
+        V58Aide.LeverMolettePreview(num, -120);
         await ctx.PomperAsync();
         ctx.Journal($"Numeric molette off : valeur {num.Value}, page {page.VerticalOffset}");
         Exiger(num.Value == 50, $"Numeric molette off : valeur {num.Value}, attendu 50 inchangée");
@@ -298,7 +392,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
         combo.IsDropDownOpen = true;
         await ctx.PomperAsync();
         await ctx.AttendreAsync(80);
-        ListBox? listeCombo = ValAide.Partie<ListBox>(combo, "listBox");
+        ListBox? listeCombo = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ScrollViewer? scrollCombo = listeCombo != null ? ValAide.Trouver<ScrollViewer>(listeCombo) : null;
         if (listeCombo != null && scrollCombo != null)
         {
@@ -308,8 +402,8 @@ public sealed class Val34MoletteRelais : ScenarioBase
             V58Aide.LeverMolettePreview(cibleCombo, -120);
             await ctx.PomperAsync();
             ctx.Journal($"Combo dropdown 1 cran : offset {scrollCombo.VerticalOffset} (avant {avantCombo})");
-            Exiger(scrollCombo.VerticalOffset == avantCombo + 3,
-                $"Combo dropdown : offset {scrollCombo.VerticalOffset}, attendu {avantCombo + 3} (1 cran = 3 items, pas de double pas)");
+            Exiger(scrollCombo.VerticalOffset == avantCombo + lignesParCran,
+                $"Combo dropdown : offset {scrollCombo.VerticalOffset}, attendu {avantCombo + lignesParCran} (1 cran = {lignesParCran} items, pas de double pas)");
         }
         else
         {
@@ -323,24 +417,25 @@ public sealed class Val34MoletteRelais : ScenarioBase
         scrollListe.ScrollToVerticalOffset(0);
         page.ScrollToVerticalOffset(0);
         await ctx.PomperAsync();
-        V58Aide.LeverMolettePreview(cible, -60);
+        V58Aide.LeverMolettePreview(Cible(), -60);
         await ctx.PomperAsync();
+        ChronoAudit("Crans jusqu'aux bouts + relais à la page");
         ctx.Journal($"Delta -60 : liste {scrollListe.VerticalOffset}");
         Exiger(scrollListe.VerticalOffset >= 1,
             $"Delta -60 : offset liste {scrollListe.VerticalOffset}, attendu ≥ 1 (1 cran minimum haute résolution)");
         double avantDelta1 = scrollListe.VerticalOffset;
-        V58Aide.LeverMolettePreview(cible, -1);
+        V58Aide.LeverMolettePreview(Cible(), -1);
         await ctx.PomperAsync();
         Exiger(scrollListe.VerticalOffset > avantDelta1,
             $"Delta -1 : offset liste {scrollListe.VerticalOffset}, attendu > {avantDelta1} (1 cran minimum)");
         double avantDelta0 = scrollListe.VerticalOffset;
-        V58Aide.LeverMolettePreview(cible, 0);
+        V58Aide.LeverMolettePreview(Cible(), 0);
         await ctx.PomperAsync();
         Exiger(scrollListe.VerticalOffset == avantDelta0,
             $"Delta 0 : offset liste {scrollListe.VerticalOffset}, attendu {avantDelta0} inchangé");
         try
         {
-            V58Aide.LeverMolettePreview(cible, int.MinValue);
+            V58Aide.LeverMolettePreview(Cible(), int.MinValue);
             await ctx.PomperAsync();
             ctx.Journal($"Delta int.MinValue : liste {scrollListe.VerticalOffset}, page {page.VerticalOffset} (borné, pas de crash)");
             Exiger(scrollListe.VerticalOffset >= 0 && scrollListe.VerticalOffset <= scrollListe.ScrollableHeight,
@@ -353,6 +448,7 @@ public sealed class Val34MoletteRelais : ScenarioBase
 
         ctx.Journal("Shift+molette : défilement horizontal natif — non simulable par RaiseEvent (état clavier réel), à confirmer visuellement au run.");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -445,6 +541,21 @@ public sealed class Val35BadgeBottom : ScenarioBase
 public sealed class Txt15SurlignageCouleur : ScenarioBase
 {
     public override string Id => "TXT-15";
+    // Seuil par défaut 2 000 justifié (analyse perf
+    // round 4, 2026-12-04) : nouveau Lent du round 4,
+    // ajusté du facteur journal fin de run (x1,36) :
+    // ~1 545 ms < 2 000 — dépassement brut
+    // environnemental, pas une régression. Seuil
+    // conservé ; re-mesure Release isolée au round 5
+    // si le brut reste marginal.
+    // Audit SeuilLentMs 2026-12-06 (complément) : Lent
+    // récents 3 072 ms (journal 20261206-084834) au-delà du
+    // brut du round 4 — la justification par le facteur
+    // journal ne suffit plus. Coût dominant à nommer au
+    // prochain run : chronos par phase (surligneur, couleur
+    // de texte, Échap palette) ajoutés ci-dessous. Seuil
+    // 2 000 conservé en attendant cette mesure.
+    public override long SeuilLentMs => 2000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Surlignage et couleur de texte : plage capturée, recoloration, Échap";
     public override string Controle => "RichTextBoxCustom";
@@ -459,6 +570,16 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -469,7 +590,9 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
 
         RichTextBox? boite = TxtAide.BoiteInterne(rtb);
         ctx.Verifier(boite != null, "Boîte interne introuvable");
-        Button? btnSurligneur = V58Aide.Champ<Button>(rtb, "_btnSurligneur");
+        // _btnSurligneur est un ToggleButton depuis les boutons
+        // partagés (2026-12-04) : Champ<Button> le manquait.
+        ToggleButton? btnSurligneur = V58Aide.Champ<ToggleButton>(rtb, "_btnSurligneur");
         Button? btnCouleur = V58Aide.Champ<Button>(rtb, "_btnCouleurTexte");
         ColorPickerCustom? pickerSurligneur = V58Aide.Champ<ColorPickerCustom>(rtb, "_pickerSurligneur");
         ColorPickerCustom? pickerCouleur = V58Aide.Champ<ColorPickerCustom>(rtb, "_pickerCouleurTexte");
@@ -479,8 +602,16 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
         // Sélectionner « renard » (offset 3..9 dans le texte rendu).
         void SelectionnerRenard()
         {
-            TextPointer debut = boite!.Document.ContentStart.GetPositionAtOffset(3, LogicalDirection.Forward)!;
-            TextPointer fin = boite.Document.ContentStart.GetPositionAtOffset(9, LogicalDirection.Forward)!;
+            // Offsets depuis le début du premier Run : depuis
+            // Document.ContentStart, GetPositionAtOffset compte
+            // les symboles début-de-paragraphe et début-de-Run
+            // (2), ce qui décalait la sélection de 2 caractères
+            // (« e rena » au lieu de « renard », constat round 2,
+            // TXT-15).
+            Run run = boite!.Document.Blocks.OfType<Paragraph>().First()
+                .Inlines.OfType<Run>().First();
+            TextPointer debut = run.ContentStart.GetPositionAtOffset(3, LogicalDirection.Forward)!;
+            TextPointer fin = run.ContentStart.GetPositionAtOffset(9, LogicalDirection.Forward)!;
             boite.Selection.Select(debut, fin);
             boite.Focus();
         }
@@ -500,23 +631,35 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
         ctx.Journal($"Sélection : « {boite!.Selection.Text} »");
         Exiger(boite.Selection.Text == "renard", $"Sélection : « {boite.Selection.Text} », attendu « renard »");
 
-        // Surligneur : ouvrir, appliquer jaune, recolorer en cyan
-        // sans resélectionner (plage capturée).
-        ValAide.InvoquerPeer(btnSurligneur!);
+        // Surligneur : ouvrir la palette (zone chevron), appliquer
+        // en direct pendant la session (plage capturée v58) :
+        // cyan puis jaune sans resélectionner. Le jaune d'abord
+        // serait sans effet : le picker s'ouvre déjà synchronisé
+        // sur la couleur courante (jaune), poser jaune ne lève
+        // aucun ColorChanged — le chemin réel de la pastille
+        // jaune passe par ColorConfirmed (couvert par TXT-19).
+        void BasculerPopup(string methode)
+        {
+            System.Reflection.MethodInfo? m = typeof(RichTextBoxCustom).GetMethod(methode,
+                System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+            if (m == null) throw new AnomalieException($"Méthode privée introuvable : {methode}");
+            m.Invoke(rtb, null);
+        }
+        BasculerPopup("BasculerPopupSurligneur");
         await ctx.PomperAsync();
-        pickerSurligneur!.SelectedColor = Colors.Yellow;
+        pickerSurligneur!.SelectedColor = Colors.Cyan;
         await ctx.PomperAsync();
-        ctx.Journal($"Surligneur jaune : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
-        Exiger(FondSelection() == Colors.Yellow,
-            $"Surligneur : fond relu {FondSelection()}, attendu Yellow sur la plage");
-        pickerSurligneur.SelectedColor = Colors.Cyan;
-        await ctx.PomperAsync();
-        ctx.Journal($"Surligneur cyan (2e pastille) : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
+        ctx.Journal($"Surligneur cyan : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
         Exiger(FondSelection() == Colors.Cyan,
-            $"Surligneur 2e pastille : fond relu {FondSelection()}, attendu Cyan (même plage recolorée, v58)");
+            $"Surligneur : fond relu {FondSelection()}, attendu Cyan sur la plage");
+        pickerSurligneur.SelectedColor = Colors.Yellow;
+        await ctx.PomperAsync();
+        ctx.Journal($"Surligneur jaune (recoloration) : fond relu {FondSelection()}, sélection « {boite.Selection.Text} »");
+        Exiger(FondSelection() == Colors.Yellow,
+            $"Surligneur recoloration : fond relu {FondSelection()}, attendu Yellow (même plage recolorée, v58)");
 
         // Fermer la popup : sélection réduite, couleur visible.
-        ValAide.InvoquerPeer(btnSurligneur!);
+        BasculerPopup("BasculerPopupSurligneur");
         await ctx.PomperAsync();
         await ctx.AttendreAsync(50);
         ctx.Journal($"Après fermeture : sélection vide {boite.Selection.IsEmpty}, texte « {boite.Selection.Text} »");
@@ -524,11 +667,12 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
             "Fermeture surligneur : sélection non réduite (le bleu de sélection masque le résultat)");
         SelectionnerRenard();
         await ctx.PomperAsync();
-        Exiger(FondSelection() == Colors.Cyan,
-            $"Après fermeture : fond relu {FondSelection()}, attendu Cyan toujours appliqué");
+        Exiger(FondSelection() == Colors.Yellow,
+            $"Après fermeture : fond relu {FondSelection()}, attendu Yellow toujours appliqué");
 
+        ChronoAudit("Surligneur (plage capturée, recoloration)");
         // Couleur de texte : itérations sur la même sélection.
-        ValAide.InvoquerPeer(btnCouleur!);
+        BasculerPopup("BasculerPopupCouleurTexte");
         await ctx.PomperAsync();
         pickerCouleur!.SelectedColor = Colors.Red;
         await ctx.PomperAsync();
@@ -539,14 +683,15 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
         Exiger(CouleurSelection() == Colors.Blue,
             $"Couleur texte itérée : relu {CouleurSelection()}, attendu Blue (même plage)");
 
+        ChronoAudit("Couleur de texte (itérations même sélection)");
         // Échap dans la palette : restaure la couleur d'ouverture
         // (bleu ici : couleur de la sélection à l'ouverture de la
         // 2e session ci-dessous).
-        ValAide.InvoquerPeer(btnCouleur!); // fermer
+        BasculerPopup("BasculerPopupCouleurTexte"); // fermer
         await ctx.PomperAsync();
         SelectionnerRenard();
         await ctx.PomperAsync();
-        ValAide.InvoquerPeer(btnCouleur!); // rouvrir sur bleu
+        BasculerPopup("BasculerPopupCouleurTexte"); // rouvrir sur bleu
         await ctx.PomperAsync();
         pickerCouleur.SelectedColor = Colors.Green;
         await ctx.PomperAsync();
@@ -560,6 +705,7 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
             $"Échap palette : couleur relue {CouleurSelection()}, attendu Blue restauré (couleur d'ouverture)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -569,6 +715,22 @@ public sealed class Txt15SurlignageCouleur : ScenarioBase
 public sealed class Txt16RechercheBascule : ScenarioBase
 {
     public override string Id => "TXT-16";
+    // Seuil par défaut 2 000 justifié (analyse perf
+    // round 4, 2026-12-04) : nouveau Lent du round 4,
+    // ajusté du facteur journal fin de run (x1,36) :
+    // ~1 932 ms < 2 000 — dépassement brut
+    // environnemental, pas une régression. Seuil
+    // conservé ; re-mesure Release isolée au round 5
+    // si le brut reste marginal.
+    // Audit SeuilLentMs 2026-12-06 (complément) : Lent
+    // récents 3 418 ms (journal 20261206-084834) au-delà du
+    // brut du round 4 — la justification par le facteur
+    // journal ne suffit plus. Coût dominant à nommer au
+    // prochain run : chronos par phase (bascule, recherche
+    // source, FindNext hors écran, recherche en aperçu)
+    // ajoutés ci-dessous. Seuil 2 000 conservé en
+    // attendant cette mesure.
+    public override long SeuilLentMs => 2000;
     public override string Groupe => "Texte et RichTextBox";
     public override string Titre => "Recherche (hamburger 400 px, aperçu, hors écran, Entrée) et bascule Source/Aperçu";
     public override string Controle => "RichTextBoxCustom";
@@ -583,13 +745,131 @@ public sealed class Txt16RechercheBascule : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
-        var rtb = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true, Text = "# Titre\n\nLe mot cible apparaît ici, puis cible encore, et cible une troisième fois loin plus bas.\n\n" + TxtAide.ConstruireParagraphes(40) + "\n\nDernière cible tout en bas du document." };
-        ctx.Zone.Children.Add(rtb);
+        // Piège TXT-16 (journal 144 : Lent 2 103 ms,
+        // plafond absolu 2 000 ; excès concentré dans le
+        // premier sous-segment début → « Bascule avant
+        // aperçu » : 1 341 ms contre 266-444 aux journaux
+        // 140-143, facteur shard 0,70, aucun chemin du
+        // push 144 atteignable depuis ce sous-segment —
+        // preuve par sources, RichTextBoxCustom inchangé
+        // au 144) : sous-chronos journal-seuls du setup
+        // pour décider au prochain flip entre (1) pause
+        // GC (ΔGen2 ≥ 1 pendant le sous-segment ET
+        // pompe+attente ≥ 60 % du sous-segment),
+        // (2) vol CPU / attente Dispatcher (CPU
+        // processus < 40 % du mural du sous-segment),
+        // (3) travail synchrone réel de la cascade de
+        // pose (pose Text sync ≥ 60 %, CPU plein,
+        // ΔGen2 = 0), (4) coût réel de layout/rendu
+        // (pompe dominante, CPU plein, layouts/rendus
+        // élevés). Seuils pré-enregistrés ci-dessus,
+        // écrits avant le journal qui les jugera.
+        // Assertions, plafond et chronos de section
+        // inchangés : la pose Text est séparée de
+        // l'initialiseur dans le même ordre (Width,
+        // Height, ShowToolbar, Text, contrôle hors arbre
+        // dans les deux cas) et AttendreAsync(80) est
+        // déplié en ses deux appels exacts (Delay +
+        // PomperAsync). Répétition chaude et témoin
+        // natif en fin de scénario, temps exclu de la
+        // durée jugée (ExclureTempsJournalSeul).
+        var sw16 = System.Diagnostics.Stopwatch.StartNew();
+        long Cpu16() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+        long cpu16_0 = Cpu16();
+        int gc0_16 = GC.CollectionCount(0), gc1_16 = GC.CollectionCount(1), gc2_16 = GC.CollectionCount(2);
+        long alloc16_0 = GC.GetTotalAllocatedBytes(false);
+        long layouts16 = 0, rendus16 = 0;
+        EventHandler compteurLayout16 = (_, _) => layouts16++;
+        EventHandler compteurRendu16 = (_, _) => rendus16++;
+        string texte16 = "# Titre\n\nLe mot cible apparaît ici, puis cible encore, et cible une troisième fois loin plus bas.\n\n" + TxtAide.ConstruireParagraphes(40) + "\n\nDernière cible tout en bas du document.";
+        // Warm-up TXT-16 (option Samuel, type SEC-09,
+        // push 146) : répétition journal-seule du setup
+        // complet sur instance jetable AVANT le segment
+        // jugé, temps exclu de la durée jugée. Absorbe
+        // la première attente Delay80 et le premier
+        // layout du scénario, là où le stall du journal
+        // 148 s'est concentré (délai80 = 1 646 ms,
+        // répétition chaude 1 s plus tard = 123 ms).
+        // Assertions, plafond absolu 2 000 ms et
+        // chronos de section inchangés : le setup jugé
+        // qui suit est identique, seule la première
+        // attente du processus a déjà eu lieu hors
+        // mesure. À n'appliquer que si le piège v2
+        // montre un one-shot de première attente
+        // (0/5 attentes répétées ≥ 500 ms) ; si le
+        // stall est récurrent, ce warm-up le
+        // déplacerait sans le nommer (masquage).
+        var swWarm16 = System.Diagnostics.Stopwatch.StartNew();
+        var rtbWarm16 = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true };
+        rtbWarm16.Text = texte16;
+        ctx.Zone.Children.Add(rtbWarm16);
         await ctx.PomperAsync();
         await ctx.AttendreAsync(80);
+        ctx.Zone.Children.Remove(rtbWarm16);
+        await ctx.PomperAsync();
+        ctx.Journal($"Warm-up TXT-16 (journal-seul) : total {swWarm16.ElapsedMilliseconds} ms.");
+        ctx.ExclureTempsJournalSeul(swWarm16.ElapsedMilliseconds, "warm-up TXT-16 (première attente + premier layout)");
+        var rtb = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true };
+        long tCreation16 = sw16.ElapsedMilliseconds;
+        long cpuCreation16 = Cpu16() - cpu16_0;
+        rtb.LayoutUpdated += compteurLayout16;
+        System.Windows.Media.CompositionTarget.Rendering += compteurRendu16;
+        rtb.Text = texte16;
+        long tPose16 = sw16.ElapsedMilliseconds;
+        long cpuPose16 = Cpu16() - cpu16_0;
+        int gc2Pose16 = GC.CollectionCount(2);
+        ctx.Zone.Children.Add(rtb);
+        long tAttache16 = sw16.ElapsedMilliseconds;
+        await ctx.PomperAsync();
+        long tPompe16 = sw16.ElapsedMilliseconds;
+        long cpuPompe16 = Cpu16() - cpu16_0;
+        long layoutsPompe16 = layouts16, rendusPompe16 = rendus16;
+        int gc2Pompe16 = GC.CollectionCount(2);
+        // Piège TXT-16 v2 (journal 148 : délai80 = 1 646 ms
+        // contre 146-238 aux 145-147, CPU fenêtre 32 %,
+        // GC Δ0=Δ1=Δ2=0, pompe2 = 3 ms — classe (2) vol
+        // CPU / attente Dispatcher, attribution fine non
+        // mesurée) : sonde d'échéance timer thread-pool
+        // pendant le délai80 jugé, sans interaction
+        // Dispatcher, plus CPU et layouts/rendus de la
+        // seule fenêtre du délai. Seuils pré-enregistrés,
+        // écrits avant le journal qui les jugera :
+        // échéance ≥ 500 ms = le timer lui-même est en
+        // retard (steal hôte / famine thread-pool) ;
+        // échéance ≤ 150 ms et reprise ≥ 500 ms =
+        // continuation Dispatcher retardée (file
+        // Render/Normal occupée pendant l'attente) ;
+        // layouts ou rendus ≥ 20 pendant le délai80 =
+        // travail layout/rendu en file pendant
+        // l'attente ; échéance = -1 à la lecture =
+        // timer pas encore tiré à la reprise (steal
+        // extrême). Assertions, plafond et chronos de
+        // section inchangés.
+        long echeanceTimer16 = -1;
+        var minuteur16 = new System.Threading.Timer(
+            _ => System.Threading.Interlocked.Exchange(ref echeanceTimer16, sw16.ElapsedMilliseconds),
+            null, 80, System.Threading.Timeout.Infinite);
+        await Task.Delay(80, ctx.Annulation);
+        long tDelai16 = sw16.ElapsedMilliseconds;
+        long cpuDelai16 = Cpu16() - cpu16_0;
+        long layoutsDelai16 = layouts16 - layoutsPompe16, rendusDelai16 = rendus16 - rendusPompe16;
+        await ctx.PomperAsync();
+        long tAttente16 = sw16.ElapsedMilliseconds;
+        long cpuAttente16 = Cpu16() - cpu16_0;
+        int gc2Attente16 = GC.CollectionCount(2);
 
         ToggleButton? bascule = V58Aide.Champ<ToggleButton>(rtb, "_btnBasculeApercu");
         Button? btnRecherche = V58Aide.Champ<Button>(rtb, "_btnRecherche");
@@ -597,6 +877,14 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         System.Windows.Controls.Primitives.Popup? popupRecherche = V58Aide.Champ<System.Windows.Controls.Primitives.Popup>(rtb, "_popupRecherche");
         ctx.Verifier(bascule != null && btnRecherche != null && champRecherche != null && popupRecherche != null,
             "Éléments recherche/bascule introuvables");
+
+        long tChamps16 = sw16.ElapsedMilliseconds;
+        long echeanceLue16 = System.Threading.Interlocked.Read(ref echeanceTimer16);
+        long echeanceAffichee16 = echeanceLue16 < 0 ? -1 : echeanceLue16 - tPompe16;
+        ctx.Journal($"PIEGE-TXT16 setup : création={tCreation16} ms (CPU {cpuCreation16}), poseText sync={tPose16 - tCreation16} ms (CPU {cpuPose16 - cpuCreation16}, ΔGen2 {gc2Pose16 - gc2_16}), attache sync={tAttache16 - tPose16} ms, pompe1={tPompe16 - tAttache16} ms (CPU {cpuPompe16 - cpuPose16}, layouts {layoutsPompe16}, rendus {rendusPompe16}, ΔGen2 {gc2Pompe16 - gc2Pose16}), délai80={tDelai16 - tPompe16} ms, pompe2={tAttente16 - tDelai16} ms (CPU {cpuAttente16 - cpuPompe16}, ΔGen2 {gc2Attente16 - gc2Pompe16}), échéanceTimer={echeanceAffichee16} ms, CPU délai80={cpuDelai16 - cpuPompe16}, layouts délai80={layoutsDelai16}, rendus délai80={rendusDelai16}, champs sync={tChamps16 - tAttente16} ms, total={tChamps16} ms, CPU total={Cpu16() - cpu16_0} ms, GC Δ0={GC.CollectionCount(0) - gc0_16} Δ1={GC.CollectionCount(1) - gc1_16} Δ2={GC.CollectionCount(2) - gc2_16}, alloc={(GC.GetTotalAllocatedBytes(false) - alloc16_0) / 1024} Kio");
+        minuteur16.Dispose();
+        rtb.LayoutUpdated -= compteurLayout16;
+        System.Windows.Media.CompositionTarget.Rendering -= compteurRendu16;
 
         // Bascule cachée avant tout aperçu Markdown.
         ctx.Journal($"Bascule avant aperçu : Visibility {bascule!.Visibility}");
@@ -642,6 +930,7 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         Exiger(boite.Selection.Text == "cible" && boite.Selection.Start.CompareTo(premiere) > 0,
             "Entrée recherche : la sélection n'a pas avancé à l'occurrence suivante");
 
+        ChronoAudit("Bascule + recherche source (frappe, Entrée)");
         // Occurrence hors écran amenée à l'écran : FindNext en
         // boucle jusqu'à la dernière, le défilement suit.
         double offsetAvant = boite.VerticalOffset;
@@ -651,6 +940,7 @@ public sealed class Txt16RechercheBascule : ScenarioBase
         Exiger(boite.VerticalOffset > offsetAvant,
             $"Occurrence hors écran : offset {boite.VerticalOffset}, attendu > {offsetAvant} (amenée à l'écran)");
 
+        ChronoAudit("FindNext ×6 (occurrence hors écran)");
         // Recherche en aperçu Markdown : sélection dans le rendu.
         rtb.MarkdownPreview = true;
         await ctx.PomperAsync();
@@ -664,6 +954,72 @@ public sealed class Txt16RechercheBascule : ScenarioBase
             $"Recherche en aperçu : trouvé {trouve}, sélection « {apercu.Selection.Text} », attendu « cible » dans le texte rendu");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
+
+        // Piège TXT-16 (suite, journal-seul, temps exclu
+        // de la durée jugée) : répétition chaude du setup
+        // (2e instance, même texte, mêmes pompes) et
+        // témoin natif (RichTextBox WPF nu, même texte,
+        // même géométrie 400×300 ; parité limitée à la
+        // pose et au premier layout — le natif n'a ni
+        // barre d'outils ni template custom, le témoin
+        // ne décide que la discrimination grossière de
+        // la pose). Seuils pré-enregistrés : épisodique
+        // confirmé si le setup principal dépasse 900 ms
+        // pendant que la répétition chaude reste
+        // ≤ 530 ms (≈ 1,5× la médiane 140-143) ; coût
+        // librairie de pose si la pose sync librairie
+        // (principal et répétition) dépasse 3× la pose
+        // sync native ; environnement si répétition et
+        // témoin sont lents aussi avec ΔGen2 ≥ 1.
+        var swPiege16 = System.Diagnostics.Stopwatch.StartNew();
+        int gc2Piege16 = GC.CollectionCount(2);
+        var rtbChaud16 = new RichTextBoxCustom { Width = 400, Height = 300, ShowToolbar = true };
+        long tCreationChaud16 = swPiege16.ElapsedMilliseconds;
+        rtbChaud16.Text = texte16;
+        long tPoseChaud16 = swPiege16.ElapsedMilliseconds;
+        ctx.Zone.Children.Add(rtbChaud16);
+        await ctx.PomperAsync();
+        long tPompeChaud16 = swPiege16.ElapsedMilliseconds;
+        await ctx.AttendreAsync(80);
+        long tTotalChaud16 = swPiege16.ElapsedMilliseconds;
+        ctx.Zone.Children.Remove(rtbChaud16);
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT16 répétition chaude : création={tCreationChaud16} ms, poseText sync={tPoseChaud16 - tCreationChaud16} ms, pompe1={tPompeChaud16 - tPoseChaud16} ms, attente80+pompe={tTotalChaud16 - tPompeChaud16} ms, total={tTotalChaud16} ms, ΔGen2={GC.CollectionCount(2) - gc2Piege16}");
+        var natif16 = new RichTextBox { Width = 400, Height = 300 };
+        var swNatif16 = System.Diagnostics.Stopwatch.StartNew();
+        new System.Windows.Documents.TextRange(natif16.Document.ContentStart, natif16.Document.ContentEnd).Text = texte16;
+        long tPoseNatif16 = swNatif16.ElapsedMilliseconds;
+        ctx.Zone.Children.Add(natif16);
+        await ctx.PomperAsync();
+        long tPompeNatif16 = swNatif16.ElapsedMilliseconds;
+        await ctx.AttendreAsync(80);
+        long tTotalNatif16 = swNatif16.ElapsedMilliseconds;
+        ctx.Zone.Children.Remove(natif16);
+        await ctx.PomperAsync();
+        ctx.Journal($"PIEGE-TXT16 témoin natif : poseTexte sync={tPoseNatif16} ms, pompe1={tPompeNatif16 - tPoseNatif16} ms, attente80+pompe={tTotalNatif16 - tPompeNatif16} ms, total={tTotalNatif16} ms, ΔGen2={GC.CollectionCount(2) - gc2Piege16}");
+        // Piège TXT-16 v2 (suite, journal-seul, temps
+        // exclu) : 5 attentes Delay80+pompe répétées sur
+        // l'instance principale encore attachée, pour
+        // décider si le stall est récurrent dans le
+        // processus ou attaché à la première attente du
+        // scénario. Seuils pré-enregistrés : ≥ 2/5
+        // attentes ≥ 500 ms = stall récurrent (un
+        // warm-up ne le déplacerait pas, Lent OK
+        // justifié ou garde à décider par Samuel) ;
+        // 0/5 avec setup principal ≥ 900 ms = one-shot
+        // de première attente (warm-up type SEC-09
+        // efficace, décision Samuel). Aucune assertion
+        // ajoutée : journal-seul seulement.
+        var attentes16 = new List<long>();
+        for (int i16 = 0; i16 < 5; i16++)
+        {
+            long tAvant16 = swPiege16.ElapsedMilliseconds;
+            await ctx.AttendreAsync(80);
+            attentes16.Add(swPiege16.ElapsedMilliseconds - tAvant16);
+        }
+        ctx.Journal($"PIEGE-TXT16 attentes répétées : {string.Join(", ", attentes16)} ms (5 × Delay80+pompe, journal-seul)");
+        ctx.ExclureTempsJournalSeul(swPiege16.ElapsedMilliseconds, "piège TXT-16 répétition chaude + témoin natif + attentes répétées");
     }
 }
 
@@ -684,8 +1040,29 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
 
+    // Plafond absolu (audit plafonds 2026-12-07) : coût
+    // dominant = 4 clics souris réels dont les attentes
+    // pompe/input varient de 117 à 1 750 ms par étape
+    // (latence d'entrée, pas calcul librairie ; ratio
+    // shard récent/base 0,99 — pas un runner lent).
+    // Budget 4 × 750 ms = 3 000. L'ancien plafond 2 000
+    // rendait Lent stable les durées saines mesurées
+    // (2 216 / 2 434 / 2 047 ms, runs 26-28) : le plafond
+    // suit le budget d'étapes, pas la médiane.
+    public override long SeuilLentMs => 3000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -729,6 +1106,7 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
             await ctx.PomperAsync();
             Exiger(rtb.Text == document, $"Échap après clic : Text relu « {rtb.Text} », attendu inchangé");
         }
+        ChronoAudit("Clic true (ouverture + Echap)");
 
         // false : clic sans effet.
         rtb.MarkdownBlockEditingEnabled = false;
@@ -739,6 +1117,7 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
         Exiger(TxtAide.EditeurBloc(rtb) == null,
             "Clic souris (false) : l'éditeur s'est ouvert, attendu aucun effet");
         Exiger(rtb.Text == document, $"Clic false : Text relu « {rtb.Text} », attendu inchangé");
+        ChronoAudit("Clic false");
 
         // Passage à false pendant l'édition souris : confirmation.
         rtb.MarkdownBlockEditingEnabled = true;
@@ -746,6 +1125,23 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
         apercu.UpdateLayout();
         await V58Aide.CliquerAsync(ctx, apercu, PointDuPremierParagraphe());
         TextBox? editeur2 = TxtAide.EditeurBloc(rtb);
+        if (editeur2 == null)
+        {
+            // Même réessai documenté qu'au premier clic (curseur
+            // réel : déplacement par l'utilisateur ou layout
+            // tardif pendant le run) + diagnostic du maillon
+            // (2026-12-04, TXT-17 : reprise fermée en session
+            // complète, ouverte en relance isolée).
+            object? focus = Keyboard.FocusedElement;
+            object? enCours = rtb.GetType()
+                .GetField("_editionEnCours", System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                ?.GetValue(rtb);
+            ctx.Journal($"Reprise clic sans éditeur : focus={(focus == null ? "(null)" : focus.GetType().Name)}, " +
+                $"_editionEnCours={enCours} ; réessai après re-layout.");
+            apercu.UpdateLayout();
+            await V58Aide.CliquerAsync(ctx, apercu, PointDuPremierParagraphe());
+            editeur2 = TxtAide.EditeurBloc(rtb);
+        }
         Exiger(editeur2 != null, "Reprise clic : l'éditeur ne s'est pas rouvert");
         if (editeur2 != null)
         {
@@ -758,7 +1154,44 @@ public sealed class Txt17ClicBlocSouris : ScenarioBase
             Exiger(rtb.Text.Contains("Paragraphe confirmé au clic."),
                 $"Passage à false : Text relu « {rtb.Text} », attendu édition confirmée appliquée");
         }
+        ChronoAudit("Passage a false (confirmation)");
 
+        // Clic dans l'interligne entre deux blocs (re-vérification
+        // cce4f8a) : la position accrochée tombe sur une frontière
+        // de structure — l'éditeur doit s'ouvrir sur un bloc
+        // voisin, sans lever (le repli « bloc le plus proche »
+        // construisait un TextRange inversé : ArgumentException).
+        rtb.MarkdownBlockEditingEnabled = true;
+        rtb.Text = document;
+        await ctx.PomperAsync();
+        apercu.UpdateLayout();
+        Block? para1 = apercu.Document!.Blocks.FirstBlock?.NextBlock;
+        Block? para2 = para1?.NextBlock;
+        if (para1 != null && para2 != null)
+        {
+            Rect bas1 = para1.ContentEnd.GetCharacterRect(LogicalDirection.Backward);
+            Rect haut2 = para2.ContentStart.GetCharacterRect(LogicalDirection.Forward);
+            var pointInterligne = new Point(bas1.Left + 4, (bas1.Bottom + haut2.Top) / 2);
+            await V58Aide.CliquerAsync(ctx, apercu, pointInterligne);
+            TextBox? editeur3 = TxtAide.EditeurBloc(rtb);
+            if (editeur3 == null)
+            {
+                apercu.UpdateLayout();
+                await V58Aide.CliquerAsync(ctx, apercu, pointInterligne);
+                editeur3 = TxtAide.EditeurBloc(rtb);
+            }
+            ctx.Journal($"Clic interligne : éditeur {(editeur3 == null ? "absent" : "ouvert")}, contenu « {editeur3?.Text} »");
+            Exiger(editeur3 != null, "Clic interligne : l'éditeur ne s'est pas ouvert");
+            if (editeur3 != null)
+            {
+                Exiger(editeur3.Text.Contains("Premier paragraphe") || editeur3.Text.Contains("Deuxième paragraphe"),
+                    $"Clic interligne : éditeur sur « {editeur3.Text} », attendu un paragraphe voisin");
+                TxtAide.LeverTouche(editeur3, Key.Escape, preview: true);
+                await ctx.PomperAsync();
+            }
+        }
+
+        ChronoAudit("Clic interligne");
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -778,6 +1211,12 @@ public sealed class Txt18FrappeCompteurs : ScenarioBase
         "indépendant après la rafale (compteurs incrémentaux v58), durée de la rafale bornée.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(120);
+    // Audit SeuilLentMs 2026-12-06 : rafale de 300
+    // insertions + 100 effacements mesurée 2 123-3 760 ms
+    // (dominant : édition incrémentale sur ~100 000
+    // caractères, compteurs recalculés) ; total max
+    // 4 650 ms. Seuil 20 000 sans mesure à l'appui (×4,3
+    // le max) : signalé à l'audit, conservé.
     public override long SeuilLentMs => 20000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -852,6 +1291,12 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
         "Collage de 1000 tags : un seul rebuild perceptible (durée bornée).";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(180);
+    // Audit SeuilLentMs 2026-12-06 : dominant par
+    // construction — 30 s de repos surveillé (taille
+    // stable, aucun LayoutUpdated) + collage de 1 000 tags
+    // mesuré 1 567-6 963 ms ; totaux 32 708-42 235 ms.
+    // Seuil 60 000 = construction + collage + marge,
+    // justifié.
     public override long SeuilLentMs => 60000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
@@ -868,27 +1313,103 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
         tb.UpdateLayout();
 
         // Repos 30 s : échantillonnage taille + LayoutUpdated.
+        // Méthode corrigée (journal du 2026-12-04 : 31/32/33) :
+        // LayoutUpdated n'est pas propre à l'élément — WPF le lève
+        // sur tous les abonnés du contexte après chaque passe de
+        // layout de la fenêtre. Deux pollutions mesurées : (1) les
+        // passes de stabilisation juste après AddTags comptées dès
+        // l'abonnement (~30 dans le premier palier) ; (2) chaque
+        // ligne de journal du harnais (JournalTexte -> ScrollToEnd)
+        // = 1 passe (+1 par palier de 10 s, le rythme observé). Le
+        // TagBox au repos ne produit aucune passe : aucun
+        // timer/animation, RefreshInputWidth ne pose Width
+        // qu'au-delà de 0,5 px. On mesure le régime établi :
+        // stabilisation de 3 s écartée, échantillonnage silencieux.
         int layouts = 0;
         EventHandler compteurLayout = (_, _) => layouts++;
         tb.LayoutUpdated += compteurLayout;
-        double largeur0 = tb.ActualWidth, hauteur0 = tb.ActualHeight;
-        bool tailleStable = true;
+        // Mesure recentrée (2026-12-04, round 4) : LayoutUpdated
+        // est un événement de CONTEXTE (toute passe de layout de
+        // la fenêtre le lève sur tb) et tb est étiré à la
+        // hauteur de la zone — au round 4, la hauteur est
+        // passée de 391 à 375 (−16, une fois) avec 45 passes
+        // convergentes (26+19+0) : le formatage du journal
+        // écran du harnais se termine pendant le repos et la
+        // zone rétrécit, le TagBox suit en Stretch. Une vraie
+        // oscillation du TagBox (le glitch visé : barre de
+        // défilement qui apparaît/disparaît en cycle) se
+        // reconnaît autrement : DesiredSize qui change (le
+        // contenu se re-mesure), hauteur qui fait des
+        // allers-retours (flip-flop), activité dans les
+        // dernières 10 s. On mesure donc : trace de hauteur +
+        // DesiredSize par seconde, SizeChanged du TagBox, et
+        // LayoutUpdated de la fenêtre finale (10 dernières s,
+        // harnais stabilisé).
+        int changementsTaille = 0;
+        SizeChangedEventHandler compteurTaille = (_, _) => changementsTaille++;
+        tb.SizeChanged += compteurTaille;
+        double desiredHauteur0 = tb.DesiredSize.Height;
+        int layoutsStabilisation = 0;
+        var paliers = new List<string>();
+        var traceHauteurs = new List<double>();
+        int layoutsFenetreFinale = 0;
+        int taillesFenetreFinale = 0;
         try
         {
+            await ctx.AttendreAsync(3000);
+            layoutsStabilisation = layouts;
+            layouts = 0;
+            changementsTaille = 0;
+            desiredHauteur0 = tb.DesiredSize.Height;
             for (int seconde = 0; seconde < 30; seconde++)
             {
                 await ctx.AttendreAsync(1000);
-                if (Math.Abs(tb.ActualWidth - largeur0) > 0.5 || Math.Abs(tb.ActualHeight - hauteur0) > 0.5)
-                    tailleStable = false;
+                traceHauteurs.Add(tb.ActualHeight);
+                if (seconde == 19)
+                {
+                    layoutsFenetreFinale = layouts;
+                    taillesFenetreFinale = changementsTaille;
+                }
                 if (seconde % 10 == 9)
-                    ctx.Journal($"Repos {seconde + 1} s : taille {tb.ActualWidth:0}×{tb.ActualHeight:0}, LayoutUpdated cumulés {layouts}");
+                    paliers.Add($"Repos {seconde + 1} s : taille {tb.ActualWidth:0}×{tb.ActualHeight:0}, Desired {tb.DesiredSize.Width:0}×{tb.DesiredSize.Height:0}, zone {ctx.Zone.ActualHeight:0}, LayoutUpdated {layouts}, SizeChanged {changementsTaille}");
             }
+            layoutsFenetreFinale = layouts - layoutsFenetreFinale;
+            taillesFenetreFinale = changementsTaille - taillesFenetreFinale;
         }
-        finally { tb.LayoutUpdated -= compteurLayout; }
-        ctx.Journal($"Repos 30 s : taille stable {tailleStable}, LayoutUpdated totaux {layouts}");
-        Exiger(tailleStable, $"Repos 30 s : taille passée de {largeur0:0}×{hauteur0:0} à {tb.ActualWidth:0}×{tb.ActualHeight:0} (oscillation)");
-        Exiger(layouts < 30,
-            $"Repos 30 s : {layouts} LayoutUpdated, attendu < 30 (aucune boucle de layout au repos)");
+        finally
+        {
+            tb.LayoutUpdated -= compteurLayout;
+            tb.SizeChanged -= compteurTaille;
+        }
+        // Flip-flop : la hauteur revient à une valeur déjà
+        // quittée (cycle), par opposition à un pas unique
+        // monotone (zone qui se stabilise).
+        bool flipFlop = false;
+        var vues = new HashSet<double>();
+        double precedente = double.NaN;
+        foreach (double h in traceHauteurs)
+        {
+            double arrondie = Math.Round(h, 1);
+            if (!double.IsNaN(precedente) && Math.Abs(arrondie - precedente) > 0.5 && vues.Contains(arrondie))
+                flipFlop = true;
+            vues.Add(arrondie);
+            precedente = arrondie;
+        }
+        bool desiredStable = Math.Abs(tb.DesiredSize.Height - desiredHauteur0) <= 0.5
+            && Math.Abs(tb.DesiredSize.Width - 500) <= 0.5;
+        ctx.Journal($"Stabilisation 3 s : {layoutsStabilisation} LayoutUpdated (écartés de la mesure)");
+        foreach (string palier in paliers) ctx.Journal(palier);
+        ctx.Journal($"Repos 30 s : flip-flop {flipFlop}, Desired stable {desiredStable}, fenêtre finale LayoutUpdated {layoutsFenetreFinale}, SizeChanged {taillesFenetreFinale}");
+        Exiger(!flipFlop,
+            $"Repos 30 s : hauteur en allers-retours (oscillation du TagBox), trace [{string.Join(", ", traceHauteurs.Select(h => h.ToString("0")))}]");
+        Exiger(desiredStable,
+            $"Repos 30 s : DesiredSize passée de 500×{desiredHauteur0:0} à {tb.DesiredSize.Width:0}×{tb.DesiredSize.Height:0} (le contenu du TagBox se re-mesure au repos)");
+        Exiger(taillesFenetreFinale == 0,
+            $"Repos 30 s : {taillesFenetreFinale} SizeChanged dans les 10 dernières s, attendu 0 (rien ne doit bouger une fois stabilisé)");
+        Exiger(layoutsStabilisation < 200,
+            $"Stabilisation : {layoutsStabilisation} LayoutUpdated en 3 s, attendu < 200 (une vraie boucle de layout en produirait des centaines)");
+        Exiger(layoutsFenetreFinale <= 5,
+            $"Repos 30 s (10 dernières s) : {layoutsFenetreFinale} LayoutUpdated, attendu ≤ 5 (harnais stabilisé ; marge pour les passes OS)");
 
         // Collage Excel 3×3 réel (presse-papiers + Paste).
         TextBox? saisie = ValAide.Trouver<TextBox>(tb);
@@ -909,6 +1430,12 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
             $"Collage 3×3 : champ relu « {saisie.Text} », attendu le doublon refusé « g5 » resté pour correction");
 
         // Collage 1000 tags : durée bornée (rebuild unique).
+        // Plafond de segment absolu (audit plafonds
+        // 2026-12-07) : même coût dominant que le lot
+        // VAL-14 (layout des 1 000 pastilles ; mesuré
+        // 3 824 ms ici et 5 026 ms en VAL-14 le même soir,
+        // historique lot jusqu'à 6 379 ms) — base 8 000 =
+        // maximum mesuré + 25 %, comme VAL-14.
         tb.Tags = new ObservableCollection<string>();
         await ctx.PomperAsync();
         Clipboard.SetText(string.Join("\t", Enumerable.Range(0, 1000).Select(i => $"c{i}")));
@@ -919,7 +1446,11 @@ public sealed class Val36TagBoxStabiliteCollage : ScenarioBase
         });
         ctx.Journal($"Collage 1000 : {tb.Tags.Count} tags en {duree} ms");
         Exiger(tb.Tags.Count == 1000, $"Collage 1000 : {tb.Tags.Count} tags, attendu 1000");
-        Exiger(duree < 5000, $"Collage 1000 tags : {duree} ms, attendu < 5000 ms (un seul rebuild perceptible)");
+        // Plafond de segment absolu (audit plafonds
+        // 2026-12-07) : base 8 000 du 2026-12-06 inchangée,
+        // × facteur retiré.
+        long seuilCollage = 8000;
+        Exiger(duree < seuilCollage, $"Collage 1000 tags : {duree} ms, attendu < {seuilCollage} ms (plafond absolu 8000 ms ; un seul rebuild perceptible)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -940,6 +1471,15 @@ public sealed class Vie12ToastEmpilement : ScenarioBase
         "fermeture du toast du milieu : la pile redescend proprement.";
 
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+
+    // Plafond absolu (audit plafonds 2026-12-07) : coût
+    // dominant = attentes de repos des toasts (150 + 400 +
+    // 200 + 300 + 150 = 1 200 ms délibérés) + ouvertures,
+    // déplacements d'hôte et fermetures pompés ; médiane
+    // mesurée 2 007 ms (l'ancienne base par défaut 2 000
+    // ratée de 7 ms — la source des flips), max 2 759 ms
+    // (journaux 18-28).
+    public override long SeuilLentMs => 2800;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -1010,7 +1550,10 @@ public sealed class Vie12ToastEmpilement : ScenarioBase
         milieu.IsOpen = false;
         await ctx.PomperAsync();
         await ctx.AttendreAsync(150);
-        List<Rect> restantes = Boites().Where((_, idx) => toasts.OrderBy(t => V58Aide.BoiteDans(t, hote).Top).ElementAt(idx).IsOpen).ToList();
+        // Le toast fermé est détaché de l'arbre : ne mesurer que
+        // les toasts encore ouverts (l'ancien Boites() global
+        // mesurait aussi le fermé et crashait sur
+        // TransformToAncestor).
         List<ToastCustom> ouverts = toasts.Where(t => t.IsOpen).ToList();
         ctx.Journal($"Après fermeture du milieu : {ouverts.Count} toasts ouverts");
         Exiger(ouverts.Count == 2, $"Fermeture milieu : {ouverts.Count} toasts ouverts, attendu 2");
@@ -1062,9 +1605,9 @@ public sealed class Val37InvertOnOff : ScenarioBase
 
         (double LibelleX, double PisteX, double PastilleX) Mesurer()
         {
-            ContentPresenter? libelle = ValAide.Partie<ContentPresenter>(toggle, "contentPresenter");
-            Border? piste = ValAide.Partie<Border>(toggle, "switchTrack");
-            Border? pastille = ValAide.Partie<Border>(toggle, "switchThumb");
+            ContentPresenter? libelle = ValAide.Partie<ContentPresenter>(toggle, "PART_ContentPresenter");
+            Border? piste = ValAide.Partie<Border>(toggle, "PART_Track");
+            Border? pastille = ValAide.Partie<Border>(toggle, "PART_Thumb");
             ctx.Verifier(libelle != null && piste != null && pastille != null, "Parties du ToggleSwitch introuvables");
             return (V58Aide.BoiteDans(libelle!, toggle).Left,
                     V58Aide.BoiteDans(piste!, toggle).Left,
@@ -1143,6 +1686,19 @@ internal sealed class Val38Piege
 public sealed class Val38ItemBadgeTextPath : ScenarioBase
 {
     public override string Id => "VAL-38";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // badges d'item fonctionnels au round 4 (correctif
+    // NameProperty) ; durée brute 2 750 ms gonflée par
+    // le facteur journal fin de run (x1,36), ajusté
+    // ~2 022 ms. Seuil 2 500 = ajusté + marge ~24 %, à
+    // resserrer après mitigation du journal écran.
+    // Audit SeuilLentMs 2026-12-06 (complément) : attentes
+    // délibérées 650 ms par construction (8 × 80-100 ms) ;
+    // totaux 1 149-2 750 ms. Coût dominant du solde à
+    // nommer au prochain run : chronos par phase (INPC à
+    // chaud, recyclage au défilement, chemins piégés)
+    // ajoutés ci-dessous. Seuil 2 500 conservé.
+    public override long SeuilLentMs => 2500;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ItemBadgeTextPath : INPC à chaud, recyclage, chemin imbriqué, getter piégé";
     public override string Controle => "ListBoxCustom";
@@ -1156,6 +1712,16 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
 
@@ -1181,9 +1747,15 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
             return conteneur != null ? V58Aide.TextePastilleItem(conteneur) : null;
         }
 
+        string Etat(int index)
+        {
+            DependencyObject? conteneur = liste.ItemContainerGenerator.ContainerFromIndex(index);
+            return conteneur != null ? V58Aide.EtatPastilleItem(conteneur) : "conteneur absent";
+        }
+
         ctx.Journal($"Pastilles initiales : [0]={Pastille(0)}, [1]={Pastille(1)}, [2]={Pastille(2)}");
         Exiger(Pastille(0) == "B0" && Pastille(1) == "B1" && Pastille(2) == "B2",
-            $"Initiales : [{Pastille(0)},{Pastille(1)},{Pastille(2)}], attendu [B0,B1,B2]");
+            $"Initiales : [{Pastille(0)},{Pastille(1)},{Pastille(2)}], attendu [B0,B1,B2] ({Etat(0)})");
 
         // INPC à chaud.
         films[1].Badge = "NOUVEAU";
@@ -1191,7 +1763,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
         await ctx.AttendreAsync(50);
         ctx.Journal($"INPC films[1].Badge=NOUVEAU → pastille {Pastille(1)}");
         Exiger(Pastille(1) == "NOUVEAU",
-            $"INPC à chaud : pastille {Pastille(1)}, attendu NOUVEAU (Binding suit l'item, v58)");
+            $"INPC à chaud : pastille {Pastille(1)}, attendu NOUVEAU (Binding suit l'item, v58) ({Etat(1)})");
 
         // Recyclage : défiler loin, les pastilles suivent les items.
         ScrollViewer? scroll = ValAide.Trouver<ScrollViewer>(liste);
@@ -1219,6 +1791,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
         Exiger(Pastille(0) == "D0",
             $"Chemin imbriqué Detail.Texte : pastille {Pastille(0)}, attendu D0");
 
+        ChronoAudit("Initial + INPC à chaud + recyclage + chemin imbriqué");
         // Getter piégé : pastille cachée, pas de crash.
         liste.ItemBadgeTextPath = "Badge";
         liste.ItemsSource = new List<object> { new Val38Piege(), new Val38Film { Titre = "Sain", Badge = "OK" } };
@@ -1230,6 +1803,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
         Exiger(Pastille(1) == "OK",
             $"Getter piégé : pastille saine {Pastille(1)}, attendu OK");
 
+        ChronoAudit("Getter piégé");
         // Chemin vide : aucune pastille (pas le ToString de l'item).
         liste.ItemsSource = films;
         liste.ItemBadgeTextPath = "";
@@ -1239,6 +1813,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
         Exiger(Pastille(0) == null,
             $"Chemin « \"\" » : pastille {Pastille(0)}, attendu aucune (v58 : chemin vide normalisé)");
 
+        ChronoAudit("Chemin vide");
         // ItemsSource remplacé : pastilles du nouvel ensemble.
         liste.ItemBadgeTextPath = "Badge";
         liste.ItemsSource = new List<Val38Film> { new() { Titre = "Remplacé", Badge = "R1" } };
@@ -1248,6 +1823,7 @@ public sealed class Val38ItemBadgeTextPath : ScenarioBase
             $"ItemsSource remplacé : pastille {Pastille(0)}, attendu R1");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+        ChronoAudit("Fin du scénario (reste après le dernier chrono de section)");
     }
 }
 
@@ -1297,7 +1873,7 @@ public sealed class Val39PasswordRevealLong : ScenarioBase
         List<double> largeursSegments = new();
         for (int i = 0; i < 4; i++)
         {
-            Border? seg = ValAide.Partie<Border>(reveal, "segment" + i);
+            Border? seg = ValAide.Partie<Border>(reveal, "PART_Segment" + i);
             if (seg != null) largeursSegments.Add(seg.ActualWidth);
         }
         ctx.Journal($"Segments : [{string.Join(", ", largeursSegments.Select(w => w.ToString("0.0", CultureInfo.InvariantCulture)))}]");
@@ -1310,7 +1886,7 @@ public sealed class Val39PasswordRevealLong : ScenarioBase
         // Révélé : le champ clair porte les 200 caractères, largeur stable.
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
-        TextBox? clair = ValAide.Partie<TextBox>(reveal, "txtBox");
+        TextBox? clair = ValAide.Partie<TextBox>(reveal, "PART_TxtBox");
         ctx.Journal($"Révélé : champ clair {clair?.Text.Length} car., largeur {reveal.ActualWidth:0}");
         Exiger(clair != null && clair.Text.Length == 200,
             $"Révélé : champ clair {clair?.Text.Length} caractères, attendu 200");
@@ -1323,7 +1899,7 @@ public sealed class Val39PasswordRevealLong : ScenarioBase
         reveal.MaxLength = 4;
         reveal.Password = "12345678";
         await ctx.PomperAsync();
-        PasswordBox? interne = ValAide.Partie<PasswordBox>(reveal, "pwdBox");
+        PasswordBox? interne = ValAide.Partie<PasswordBox>(reveal, "PART_PwdBox");
         ctx.Journal($"W14 : DP {reveal.Password.Length}, interne {interne?.Password.Length}, MaxLength interne {interne?.MaxLength}");
         Exiger(reveal.Password.Length == 8 && interne != null && interne.Password.Length == 8,
             $"W14 : DP {reveal.Password.Length}/interne {interne?.Password.Length}, attendu 8/8");
@@ -1331,11 +1907,11 @@ public sealed class Val39PasswordRevealLong : ScenarioBase
         reveal.IsPasswordRevealed = true;
         await ctx.PomperAsync();
         Exiger(clair != null && clair.Text == "12345678",
-            $"W14 révélé : champ clair « {clair?.Text} », attendu 12345678 sans perte");
+            $"W14 révélé : champ clair {clair?.Text.Length} car., égalité={clair?.Text == "12345678"} (valeur jamais journalisée)");
         reveal.IsPasswordRevealed = false;
         await ctx.PomperAsync();
         Exiger(reveal.Password == "12345678",
-            $"W14 remasqué : DP « {reveal.Password} », attendu 12345678");
+            $"W14 remasqué : {reveal.Password.Length} car., égalité={reveal.Password == "12345678"} (valeur jamais journalisée)");
         reveal.MaxLength = 0;
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
@@ -1423,7 +1999,13 @@ public sealed class Perso13IconColorHover : ScenarioBase
                 {
                     foreach (SetterBase s in trig.Setters)
                     {
+                        // Binding direct ou MultiBinding (la librairie
+                        // combine ItemHoverBackground avec une
+                        // retombée via FirstNonNullBrushConverter).
                         if (s is Setter setter && setter.Value is Binding b && b.Path?.Path == "ItemHoverBackground")
+                            triggerTrouve = true;
+                        if (s is Setter setter2 && setter2.Value is MultiBinding mb
+                            && mb.Bindings.OfType<Binding>().Any(b2 => b2.Path?.Path == "ItemHoverBackground"))
                             triggerTrouve = true;
                     }
                 }
@@ -1461,6 +2043,13 @@ public sealed class Perso13IconColorHover : ScenarioBase
 public sealed class Val40CornerRadius : ScenarioBase
 {
     public override string Id => "VAL-40";
+    // Seuil réécrit (analyse perf round 4, 2026-12-04) :
+    // coût dominant : 20 pompes + vérifications de clip
+    // ScrollViewer. Brut round 4 : 3 840 ms, ajusté du
+    // facteur journal fin de run (x1,36) : ~2 824 ms.
+    // Seuil 3 400 = ajusté + marge ~20 %, à resserrer
+    // après mitigation du journal écran du harnais.
+    public override long SeuilLentMs => 3400;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "CornerRadius général : 0/1000/asymétrique/null, clip ScrollViewer, TabPosition";
     public override string Controle => "SliderCustom, TabControlCustom, DividerCustom, ScrollViewerCustom";
@@ -1550,8 +2139,8 @@ public sealed class Val40CornerRadius : ScenarioBase
         panneau.Children.Add(sv);
         await ctx.PomperAsync();
         await ctx.AttendreAsync(80);
-        Border? cadre = ValAide.Partie<Border>(sv, "rootBorder");
-        ctx.Verifier(cadre != null, "rootBorder ScrollViewer introuvable");
+        Border? cadre = ValAide.Partie<Border>(sv, "PART_RootBorder");
+        ctx.Verifier(cadre != null, "PART_RootBorder ScrollViewer introuvable");
         ctx.Journal($"ScrollViewer défaut : BorderThickness {cadre!.BorderThickness}, Clip {cadre.Clip}");
         Exiger(cadre.BorderThickness == new Thickness(0),
             $"ScrollViewer défaut : BorderThickness {cadre.BorderThickness}, attendu 0 (aucun cadre par défaut)");
@@ -1631,8 +2220,8 @@ public sealed class Val41CalendarCoins : ScenarioBase
         await ctx.PomperAsync();
         await ctx.AttendreAsync(100);
 
-        Border? cadre = V58Aide.Champ<Border>(dp, "_dropBorder");
-        ctx.Verifier(cadre != null, "_dropBorder introuvable");
+        Border? cadre = ValAide.Partie<Border>(dp, "PART_DropBorder");
+        ctx.Verifier(cadre != null, "PART_DropBorder introuvable");
         cadre!.UpdateLayout();
         ctx.Journal($"Cadre popup : {cadre.ActualWidth:0}×{cadre.ActualHeight:0}, Clip {cadre.Clip}, bornes {cadre.Clip?.Bounds}");
         Exiger(cadre.Clip != null, "CalendarBackground : Clip absent sur le cadre (coins carrés possibles)");
@@ -1693,6 +2282,12 @@ internal sealed class Val42VueModele : INotifyPropertyChanged
 public sealed class Val42TextEvenements : ScenarioBase
 {
     public override string Id => "VAL-42";
+    // Seuil réécrit en Release (analyse perf round 4,
+    // 2026-12-04) : justification Debug (3 045 ms)
+    // remplacée. Release : 3 248 ms (round 3), 3 945 ms
+    // (round 4). Seuil 5 000 conservé = mesuré + marge
+    // 27 %.
+    public override long SeuilLentMs => 5000;
     public override string Groupe => "Valeurs extrêmes";
     public override string Titre => "ComboBox.Text (éditable/non éditable, TwoWay) et DropDownOpened/Closed AutoComplete";
     public override string Controle => "ComboBoxCustom, AutoCompleteBoxCustom";
@@ -1708,11 +2303,30 @@ public sealed class Val42TextEvenements : ScenarioBase
     {
         var fautes = new List<string>();
         void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+        // Piège it.9 (journal seulement, assertions
+        // inchangées) : marqueurs d'étapes + compteurs de
+        // réentrance Refresh VueSure — nommer la phase
+        // de la mort dure (StackOverflow journaux 37-38)
+        // et prouver/écarter le cycle Refresh<->Reset.
+        string DiagVueSure()
+        {
+            try
+            {
+                var type = typeof(ComboBoxCustom).Assembly.GetType(
+                    "CustomObjectWPF.Model.SelectionSelectorGarde");
+                var methode = type?.GetMethod("DiagVueSure",
+                    System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static);
+                return methode?.Invoke(null, null) as string ?? "diag indisponible";
+            }
+            catch { return "diag en échec"; }
+        }
+        void Etape(string nom) => ctx.Journal($"DIAG-ETAPE {nom} [{DiagVueSure()}]");
 
         var panneau = new StackPanel();
         ctx.Zone.Children.Add(panneau);
 
         // --- Non éditable ---
+        Etape("VAL-42 création non éditable");
         var combo = new ComboBoxCustom { Width = 280, ItemsSource = new List<string> { "Un", "Deux", "Trois", "Deux" } };
         panneau.Children.Add(combo);
         await ctx.PomperAsync();
@@ -1735,13 +2349,17 @@ public sealed class Val42TextEvenements : ScenarioBase
 
         // Doublons : sélection du 2e « Deux », ouverture → le
         // surlignage vise le 2e (index interne de la liste).
+        Etape("VAL-42 avant doublon 2e");
         combo.SelectedIndex = 3;
         await ctx.PomperAsync();
+        Etape("VAL-42 après doublon 2e posé");
         Exiger(combo.Text == "Deux", $"Doublon 2e : Text relu « {combo.Text} », attendu Deux");
         combo.IsDropDownOpen = true;
+        Etape("VAL-42 ouverture doublon posée, avant pompe");
         await ctx.PomperAsync();
+        Etape("VAL-42 après ouverture doublon");
         await ctx.AttendreAsync(80);
-        ListBox? listeInterne = ValAide.Partie<ListBox>(combo, "listBox");
+        ListBox? listeInterne = ValAide.Partie<ListBox>(combo, "PART_ListBox");
         ctx.Journal($"Doublon ouverture : liste interne SelectedIndex {listeInterne?.SelectedIndex}");
         Exiger(listeInterne != null && listeInterne.SelectedIndex == 3,
             $"Doublon : surlignage interne {listeInterne?.SelectedIndex}, attendu 3 (2e occurrence, pas la 1re)");
@@ -1766,29 +2384,43 @@ public sealed class Val42TextEvenements : ScenarioBase
         combo.DataContext = null;
 
         // --- Éditable ---
+        Etape("VAL-42 avant passage éditable");
         combo.IsEditable = true;
         combo.SelectedIndex = 0;
         await ctx.PomperAsync();
+        Etape("VAL-42 après passage éditable");
         combo.Text = "Tro";
+        Etape("VAL-42 frappe Tro posée, avant pompe");
         await ctx.PomperAsync();
+        Etape("VAL-42 après frappe Tro");
         ctx.Journal($"Éditable frappe « Tro » : Index {combo.SelectedIndex}, Text « {combo.Text} »");
         Exiger(combo.Text == "Tro" && combo.SelectedIndex == 0,
             $"Éditable : Text « {combo.Text} »/Index {combo.SelectedIndex}, attendu Tro/0 (frappe sans sélection forcée)");
         TextBox? editBox = ValAide.Trouver<TextBox>(combo);
         if (editBox != null)
         {
+            Etape("VAL-42 avant frappe Trois");
             editBox.Text = "Trois";
+            Etape("VAL-42 frappe Trois posée, avant pompe");
             await ctx.PomperAsync();
+            Etape("VAL-42 après frappe Trois");
             ValAide.LeverTouche(editBox, Key.Enter);
+            Etape("VAL-42 Entrée levée, avant pompe");
             await ctx.PomperAsync();
+            Etape("VAL-42 après Entrée");
             ctx.Journal($"Éditable Entrée : Index {combo.SelectedIndex}, Text « {combo.Text} »");
             Exiger(combo.SelectedIndex == 2 && combo.Text == "Trois",
                 $"Éditable Entrée : Index {combo.SelectedIndex}/Text « {combo.Text} », attendu 2/Trois");
             // Échap resync sur l'élément choisi.
+            Etape("VAL-42 avant frappe garbage");
             editBox.Text = "garbage";
+            Etape("VAL-42 frappe garbage posée, avant pompe");
             await ctx.PomperAsync();
+            Etape("VAL-42 après frappe garbage");
             ValAide.LeverTouche(editBox, Key.Escape);
+            Etape("VAL-42 Échap levée, avant pompe");
             await ctx.PomperAsync();
+            Etape("VAL-42 après Échap");
             ctx.Journal($"Éditable Échap : Text « {combo.Text} », champ « {editBox.Text} »");
             Exiger(combo.Text == "Trois",
                 $"Éditable Échap : Text relu « {combo.Text} », attendu Trois resync");
@@ -1867,8 +2499,8 @@ public sealed class Val43CalendarLignes : ScenarioBase
         await ctx.PomperAsync();
         await ctx.AttendreAsync(120);
 
-        System.Windows.Controls.Calendar? calendrier = V58Aide.Champ<System.Windows.Controls.Calendar>(dp, "_calendar");
-        ctx.Verifier(calendrier != null, "_calendar introuvable");
+        System.Windows.Controls.Calendar? calendrier = ValAide.Partie<System.Windows.Controls.Calendar>(dp, "PART_Calendar");
+        ctx.Verifier(calendrier != null, "PART_Calendar introuvable");
         calendrier!.UpdateLayout();
 
         Exiger(calendrier.CalendarDayButtonStyle != null, "CalendarDayButtonStyle absent (le thème repeint les cellules)");

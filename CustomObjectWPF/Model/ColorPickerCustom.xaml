@@ -1,0 +1,514 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- ColorPickerCustom — template par défaut.
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure (grille racine
+         à couches superposées : bordure Néon + bouton du champ
+         [aperçu | code hex | flèche] avec aperçu vide en
+         surimpression + Popup [palette + bouton « Aucune
+         couleur » + curseurs R/V/B + champ Hex]), mêmes
+         liaisons, mêmes triggers dans le même ordre (focus
+         clavier, Popup ouverte, AllowEmpty, IsEmpty, désactivé).
+
+         Parties nommées (contrat du template, voir
+         [TemplatePart] dans ColorPickerCustom.cs) :
+           PART_FieldGrid       : Grid racine (le badge y est
+                                  ajouté en code, en
+                                  surimpression ; opacité 0,5
+                                  quand désactivé, par trigger)
+           PART_GlowBorder      : Border fond/bordure (porte le
+                                  Néon ; bordure de focus par
+                                  triggers)
+           PART_FieldButton     : Button du champ (transparent,
+                                  couvre tout le champ ; c'est
+                                  l'arrêt Tab du contrôle)
+           PART_FieldButtonBorder : Border du sous-template du
+                                  bouton (ressource ci-dessous ;
+                                  voile de survol par trigger)
+           PART_SwatchBorder    : Border de l'aperçu (fond =
+                                  SelectedColor via convertisseur)
+           PART_SwatchEmptyBorder : Border de l'aperçu vide
+                                  (damier barré, ressource
+                                  ci-dessous ; visible par
+                                  trigger IsEmpty, ne capte pas
+                                  les clics)
+           PART_HexText         : TextBlock du code hex (texte =
+                                  SelectedColor via convertisseur ;
+                                  masqué par trigger IsEmpty)
+           PART_EmptyText       : TextBlock « Aucune couleur » du
+                                  champ (texte posé en code selon
+                                  la langue ; visible par trigger
+                                  IsEmpty)
+           PART_Popup           : Popup de la palette
+                                  (PlacementTarget posé en code)
+           PART_PresetGrid      : UniformGrid 8 colonnes de la
+                                  palette (pastilles remplies en
+                                  code, RefreshPresets, plafond
+                                  512 ; les ressources
+                                  ColorPickerPresetCornerRadius /
+                                  ColorPickerPresetHoverBrush y
+                                  sont posées en code, voir le
+                                  sous-template des pastilles)
+           PART_ClearColorButton : Button « Aucune couleur »
+                                  (visible par trigger AllowEmpty)
+           PART_ClearColorText  : TextBlock du bouton « Aucune
+                                  couleur » (texte posé en code
+                                  selon la langue)
+           PART_LabelR / PART_SliderR / PART_ValueR : lettre,
+                                  curseur et valeur du canal rouge
+           PART_LabelV / PART_SliderV / PART_ValueV : canal vert
+           PART_LabelB / PART_SliderB / PART_ValueB : canal bleu
+                                  (lettres posées en code selon la
+                                  langue ; valeurs 0-255 posées en
+                                  code, RefreshFromColor)
+           PART_HexWatermark    : TextBlock du HexWatermark
+                                  (visibilité en code ; derrière
+                                  le champ Hex, ne capte pas les
+                                  clics)
+           PART_HexBox          : TextBox du code hex (MaxLength 9
+                                  = « #AARRGGBB »)
+           PART_CopyHexButton   : Button « Copier » (contenu posé
+                                  en code selon la langue)
+           PART_PresetBorder    : Border du sous-template d'une
+                                  pastille (ressource ci-dessous)
+
+         Textes localisés : les littéraux ci-dessous (« No
+         color », « Copy », lettres R/G/B) ne sont que l'état
+         d'avant OnApplyTemplate — RefreshLangueUi les repose en
+         code via StringTable (Common.cs), comme avant.
+
+         Largeur minimale du cadre du dropdown : liée à
+         PART_FieldGrid (ElementName, ActualWidth) — la grille
+         racine remplit le template, c'est la même valeur que le
+         ActualWidth du contrôle que liait l'ancien template
+         code, sans passer par un TemplateBinding sur une
+         propriété en lecture seule (patron ComboBoxCustom,
+         lot 4B ; G2 v53 : MinWidth, pas Width, la Popup
+         s'élargit à son contenu).
+
+         Coins du cadre du dropdown : MultiBinding sur
+         EffectiveCornerRadiusConverter (Common.cs) — premier
+         CornerRadius non nul (DropdownCornerRadius, sinon
+         CornerRadius du champ) ; remplace le convertisseur
+         privé imbriqué de l'ancien code, inaccessible au XAML
+         (patron SearchBoxCustom, lot 4C ; sémantique identique :
+         DropdownCornerRadius nul -> coins du champ). -->
+
+    <!-- Retombées du cadre du dropdown quand DropdownBackground
+         / DropdownBorderBrush valent null : blanc et gris
+         #FFABADB3 (les valeurs fixées dans l'ancien template). -->
+    <!-- Fond de l'aperçu vide (IsEmpty, v56) : damier blanc /
+         gris clair barré d'une diagonale rouge #FFE53935 (le
+         rouge des badges de la librairie). Dessiné ici en
+         géométrie (l'ancien pinceau construit en code,
+         BuildEmptySwatchBrush : même dessin 28×28, cases de
+         7 px, diagonale de (2,26) à (26,2) épaisseur 2,5). -->
+    <!-- Sous-template du bouton du champ : fond transparent,
+         léger voile noir au survol, contenu (aperçu + hex +
+         flèche) étiré. Converti de l'ancien
+         BuildFieldButtonTemplate() (aucun CornerRadius, comme
+         avant : le voile reste rectangulaire sous la bordure
+         arrondie du champ). -->
+    <!-- Valeurs par défaut des coins / de la bordure de survol
+         des pastilles (défauts des propriétés : 4 px, noir).
+         Le code pose les valeurs de l'instance sur
+         PART_PresetGrid (RefreshPresets) : la ressource la plus
+         proche gagne, donc l'instance prime sur ces défauts. -->
+    <CornerRadius x:Key="ColorPickerPresetCornerRadius">4</CornerRadius>
+    <SolidColorBrush x:Key="ColorPickerPresetHoverBrush" Color="Black"/>
+
+    <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:ColorToBrushConverter x:Key="ColorToBrush"/>
+
+    <local:ColorToHexConverter x:Key="ColorToHex"/>
+
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:EffectiveCornerRadiusConverter x:Key="EffectiveCornerRadius"/>
+
+    <SolidColorBrush x:Key="ColorPickerDropdownBackgroundFallback" Color="White"/>
+
+    <SolidColorBrush x:Key="ColorPickerDropdownBorderFallback" Color="#FFABADB3"/>
+
+    <DrawingBrush x:Key="ColorPickerEmptySwatchBrush" Stretch="Fill">
+        <DrawingBrush.Drawing>
+            <DrawingGroup>
+                <GeometryDrawing Brush="White">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,28,28"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,0,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="14,0,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="7,7,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="21,7,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="0,14,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="14,14,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="7,21,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing Brush="#FFD9D9D9">
+                    <GeometryDrawing.Geometry>
+                        <RectangleGeometry Rect="21,21,7,7"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+                <GeometryDrawing>
+                    <GeometryDrawing.Pen>
+                        <Pen Brush="#FFE53935" Thickness="2.5"/>
+                    </GeometryDrawing.Pen>
+                    <GeometryDrawing.Geometry>
+                        <LineGeometry StartPoint="2,26" EndPoint="26,2"/>
+                    </GeometryDrawing.Geometry>
+                </GeometryDrawing>
+            </DrawingGroup>
+        </DrawingBrush.Drawing>
+    </DrawingBrush>
+
+    <Style TargetType="{x:Type local:ColorPickerCustom}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:ColorPickerCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <ControlTemplate x:Key="ColorPickerFieldButtonTemplate" TargetType="Button">
+                            <Border x:Name="PART_FieldButtonBorder" Background="Transparent">
+                                <ContentPresenter Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <!-- Survol : léger voile noir (visible sur fond clair : le champ est blanc par défaut). -->
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="PART_FieldButtonBorder" Property="Background" Value="#1F000000"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+        <!-- Sous-template d'une pastille de la palette : une
+             bordure dont le fond est la couleur (Background du
+             Button), bordure et épaisseur du Button, coins et
+             bordure de survol du ColorPicker. Template PARTAGÉ par
+             toutes les pastilles ; résolu en code (recherche
+             arbre, puis style de thème — les clés string d'un
+             dictionnaire de thème sont invisibles à
+             TryFindResource, voir PresetButtonTemplate), avec
+             repli code identique si la ressource est absente
+             partout. Vit dans ControlTemplate.Resources pour
+             que la résolution par le style de thème la trouve
+             même avec un template consommateur (TPL-13).
+             Coins et survol passent par DynamicResource : les
+             pastilles vivent dans un Popup, dont la frontière
+             bloque AncestorType vers le ColorPicker (précédent
+             ComboBoxCustom, lot 4B) — la recherche de ressource,
+             elle, remonte l'arbre logique jusqu'à PART_PresetGrid,
+             où le code pose les valeurs de l'instance
+             (PresetSwatchCornerRadius, PresetSwatchHoverBorderBrush
+             ou noir). Converti de l'ancien
+             BuildPresetButtonTemplate(). -->
+        <ControlTemplate x:Key="ColorPickerPresetButtonTemplate" TargetType="Button">
+            <Border x:Name="PART_PresetBorder"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="{DynamicResource ColorPickerPresetCornerRadius}"/>
+            <ControlTemplate.Triggers>
+                <!-- Survol : la bordure prend la couleur de survol (noir par défaut). -->
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter TargetName="PART_PresetBorder" Property="BorderBrush"
+                            Value="{DynamicResource ColorPickerPresetHoverBrush}"/>
+                </Trigger>
+            </ControlTemplate.Triggers>
+        </ControlTemplate>
+                    </ControlTemplate.Resources>
+                    <Grid x:Name="PART_FieldGrid">
+                        <!-- Couche fond/bordure : c'est elle qui porte la lueur néon. -->
+                        <Border x:Name="PART_GlowBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <!-- Bouton du champ : transparent, il couvre tout le champ.
+                             Non focalisable : le contrôle est le
+                             seul arrêt Tab (Entrée/Espace/Bas/F4 ouvrent).
+                             Contenu : [aperçu | code hex | flèche], marge = Padding. -->
+                        <Button x:Name="PART_FieldButton" Background="Transparent" BorderThickness="0"
+                                Focusable="False"
+                                Template="{StaticResource ColorPickerFieldButtonTemplate}">
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <!-- L'aperçu : la couleur choisie, visible même Popup fermée.
+                                     Ses coins suivent le CornerRadius du champ. -->
+                                <Border x:Name="PART_SwatchBorder" Grid.Column="0"
+                                        Width="28" Height="28" VerticalAlignment="Center"
+                                        BorderThickness="1" SnapsToDevicePixels="True"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        CornerRadius="{TemplateBinding CornerRadius}"
+                                        Background="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ColorToBrush}}"/>
+                                <!-- Aperçu vide : damier barré par-dessus l'aperçu, montré par le
+
+                                     trigger IsEmpty ; ne capte pas les clics. -->
+                                <Border x:Name="PART_SwatchEmptyBorder" Grid.Column="0"
+                                        Width="28" Height="28" VerticalAlignment="Center"
+                                        BorderThickness="1" SnapsToDevicePixels="True"
+                                        Visibility="Collapsed" IsHitTestVisible="False"
+                                        Background="{StaticResource ColorPickerEmptySwatchBrush}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        CornerRadius="{TemplateBinding CornerRadius}"/>
+                                <!-- Le code hex de la couleur choisie, à côté de l'aperçu. -->
+                                <TextBlock x:Name="PART_HexText" Grid.Column="1" VerticalAlignment="Center"
+                                           Margin="8,0,0,0"
+                                           Foreground="{TemplateBinding Foreground}"
+                                           FontSize="{TemplateBinding FontSize}"
+                                           Text="{Binding SelectedColor, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource ColorToHex}}"/>
+                                <!-- « Aucune couleur » à la place du code hex (trigger IsEmpty ;
+                                     texte reposé en code selon la langue). -->
+                                <TextBlock x:Name="PART_EmptyText" Grid.Column="1" Text="No color"
+                                           VerticalAlignment="Center" Margin="8,0,0,0"
+                                           Visibility="Collapsed"
+                                           Foreground="{TemplateBinding Foreground}"
+                                           FontSize="{TemplateBinding FontSize}"/>
+                                <TextBlock Grid.Column="2" Text="▼" FontSize="10" VerticalAlignment="Center"
+                                           Margin="6,0,2,0" Foreground="{TemplateBinding Foreground}"/>
+                            </Grid>
+                        </Button>
+                        <!-- La palette : Popup StaysOpen vrai (triage run
+                             0f2d321, parité ComboBox natif) : la capture
+                             souris est tenue par le contrôle (SubTree),
+                             qui recapture si elle tombe à null pendant
+                             les pompes et ferme si elle part hors
+                             sous-arbre — avec StaysOpen faux, le Popup
+                             capturait le PopupRoot et fermait dès que la
+                             capture le quittait, sans recapture de
+                             secours (MAX-03 ronde 29, HORM-09 ronde 177).
+                             Cadre arrondi + contenu. IsOpen lié TwoWay à
+                             IsDropDownOpen, comme avant. Pas de Width fixe
+                             (G2 v53) : la largeur minimale est sur le
+                             cadre, la Popup s'élargit à son contenu. -->
+                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2"
+                               StaysOpen="True" AllowsTransparency="True"
+                               IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <Border MinWidth="{Binding ActualWidth, ElementName=PART_FieldGrid}"
+                                    BorderThickness="{TemplateBinding DropdownBorderThickness}">
+                                <Border.Background>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="DropdownBackground" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{StaticResource ColorPickerDropdownBackgroundFallback}"/>
+                                    </MultiBinding>
+                                </Border.Background>
+                                <Border.BorderBrush>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="DropdownBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Source="{StaticResource ColorPickerDropdownBorderFallback}"/>
+                                    </MultiBinding>
+                                </Border.BorderBrush>
+                                <Border.CornerRadius>
+                                    <MultiBinding Converter="{StaticResource EffectiveCornerRadius}">
+                                        <Binding Path="DropdownCornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="CornerRadius" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Border.CornerRadius>
+                                <!-- Bornes de la Popup : 512 pastilles (ou de
+                                     grandes pastilles) dépassaient l'écran sans
+                                     moyen d'atteindre le bas — le contenu défile,
+                                     borné à 800x600. Focusable faux : pas d'arrêt
+                                     Tab supplémentaire, le focus sur une pastille
+                                     la fait défiler en vue. -->
+                                <ScrollViewer MaxWidth="800" MaxHeight="600" Focusable="False"
+                                              VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Auto">
+                                <StackPanel Margin="10">
+                                    <!-- Palette prédéfinie : 8 pastilles par rangée,
+                                         remplies en code (RefreshPresets). -->
+                                    <UniformGrid x:Name="PART_PresetGrid" Columns="8" Margin="0,0,0,8"/>
+                                    <!-- Bouton « Aucune couleur » : visible seulement si AllowEmpty
+                                         (trigger ci-dessous). Contenu : un cercle barré en géométrie +
+                                         le texte. -->
+                                    <Button x:Name="PART_ClearColorButton" HorizontalAlignment="Left"
+                                            Margin="0,0,0,8" Padding="8,4,10,4"
+                                            Background="White" BorderBrush="#FFABADB3"
+                                            Visibility="Collapsed"
+                                            Foreground="{TemplateBinding Foreground}"
+                                            FontSize="{TemplateBinding FontSize}">
+                                        <StackPanel Orientation="Horizontal">
+                                            <Grid Width="20" Height="20" VerticalAlignment="Center"
+                                                  IsHitTestVisible="False">
+                                                <Ellipse Width="18" Height="18"
+                                                         HorizontalAlignment="Center" VerticalAlignment="Center"
+                                                         Fill="White" Stroke="#FF9E9E9E" StrokeThickness="1.5"/>
+                                                <Line X1="5" Y1="15" X2="15" Y2="5"
+                                                      Stroke="#FFE53935" StrokeThickness="2.5"
+                                                      StrokeStartLineCap="Round" StrokeEndLineCap="Round"/>
+                                            </Grid>
+                                            <TextBlock x:Name="PART_ClearColorText" Text="No color"
+                                                       VerticalAlignment="Center" Margin="7,0,0,0"
+                                                       IsHitTestVisible="False"/>
+                                        </StackPanel>
+                                    </Button>
+                                    <!-- Les trois curseurs R / V / B, chacun avec sa valeur
+                                         0-255 (valeurs posées en code, RefreshFromColor ;
+                                         lettres reposées en code selon la langue). -->
+                                    <Grid Margin="0,2,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="32"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="PART_LabelR" Grid.Column="0" Text="R"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{TemplateBinding Foreground}"/>
+                                        <Slider x:Name="PART_SliderR" Grid.Column="1" VerticalAlignment="Center"
+                                                Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Foreground="{TemplateBinding Foreground}"/>
+                                        <TextBlock x:Name="PART_ValueR" Grid.Column="2" Text="0"
+                                                   TextAlignment="Right" VerticalAlignment="Center"
+                                                   Margin="6,0,0,0"
+                                                   Foreground="{TemplateBinding Foreground}"/>
+                                    </Grid>
+                                    <Grid Margin="0,2,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="32"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="PART_LabelV" Grid.Column="0" Text="G"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{TemplateBinding Foreground}"/>
+                                        <Slider x:Name="PART_SliderV" Grid.Column="1" VerticalAlignment="Center"
+                                                Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Foreground="{TemplateBinding Foreground}"/>
+                                        <TextBlock x:Name="PART_ValueV" Grid.Column="2" Text="0"
+                                                   TextAlignment="Right" VerticalAlignment="Center"
+                                                   Margin="6,0,0,0"
+                                                   Foreground="{TemplateBinding Foreground}"/>
+                                    </Grid>
+                                    <Grid Margin="0,2,0,2">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="16"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="32"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="PART_LabelB" Grid.Column="0" Text="B"
+                                                   VerticalAlignment="Center"
+                                                   Foreground="{TemplateBinding Foreground}"/>
+                                        <Slider x:Name="PART_SliderB" Grid.Column="1" VerticalAlignment="Center"
+                                                Minimum="0" Maximum="255" TickFrequency="1" IsSnapToTickEnabled="True"
+                                                Foreground="{TemplateBinding Foreground}"/>
+                                        <TextBlock x:Name="PART_ValueB" Grid.Column="2" Text="0"
+                                                   TextAlignment="Right" VerticalAlignment="Center"
+                                                   Margin="6,0,0,0"
+                                                   Foreground="{TemplateBinding Foreground}"/>
+                                    </Grid>
+                                    <!-- Champ Hex : le TextBox par-dessus son watermark
+                                         (derrière le champ, ne capte pas les clics : on
+                                         clique « à travers » pour le focus). -->
+                                    <Grid Margin="0,8,0,0">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+                                        <TextBlock x:Name="PART_HexWatermark" VerticalAlignment="Center"
+                                                   HorizontalAlignment="Left" IsHitTestVisible="False"
+                                                   Visibility="Collapsed" Opacity="0.6" Margin="6,0,0,0"
+                                                   Text="{TemplateBinding HexWatermark}"
+                                                   Foreground="{TemplateBinding HexWatermarkColor}"
+                                                   FontSize="{TemplateBinding FontSize}"/>
+                                        <!-- 9 = « #AARRGGBB » au complet. -->
+                                        <TextBox x:Name="PART_HexBox" Background="Transparent"
+                                                 BorderBrush="#FFABADB3" BorderThickness="1"
+                                                 Padding="4,2,4,2" MaxLength="9" FontFamily="Consolas"
+                                                 Foreground="{TemplateBinding Foreground}"
+                                                 FontSize="{TemplateBinding FontSize}"/>
+                                        <!-- Bouton « Copier » : copie le code Hex dans le presse-papiers
+
+                                             (contenu reposé en code). -->
+                                        <Button x:Name="PART_CopyHexButton" Grid.Column="1" Content="Copy"
+                                                Margin="6,0,0,0" VerticalAlignment="Center"
+                                                Padding="8,2,8,2"
+                                                Foreground="{TemplateBinding Foreground}"
+                                                FontSize="{TemplateBinding FontSize}"/>
+                                    </Grid>
+                                </StackPanel>
+                                </ScrollViewer>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Popup ouverte : on garde la bordure de focus tant qu'elle
+                             est ouverte (le focus est dans la Popup,
+                             IsKeyboardFocusWithin ne le voit plus). -->
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- État vide autorisé : le bouton « Aucune couleur » apparaît. -->
+                        <Trigger Property="AllowEmpty" Value="True">
+                            <Setter TargetName="PART_ClearColorButton" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <!-- État vide actif : damier barré + « Aucune couleur » à la place
+
+                             du code hex. -->
+                        <Trigger Property="IsEmpty" Value="True">
+                            <Setter TargetName="PART_SwatchEmptyBorder" Property="Visibility" Value="Visible"/>
+                            <Setter TargetName="PART_HexText" Property="Visibility" Value="Collapsed"/>
+                            <Setter TargetName="PART_EmptyText" Property="Visibility" Value="Visible"/>
+                        </Trigger>
+                        <!-- Désactivé : champ estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

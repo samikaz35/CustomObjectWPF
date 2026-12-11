@@ -5,6 +5,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -23,27 +25,141 @@ namespace CustomObjectWPF.Model;
 // possible dans un groupe : les RadioButtonCustom qui partagent le
 // même GroupName (propriété héritée de RadioButton) se décochent
 // entre eux automatiquement, sans code.
+/// <summary>
+/// Bouton radio personnalisable (cercle, point intérieur,
+/// survol). Hérite de RadioButton : IsChecked, groupes,
+/// bindings TwoWay et clavier fonctionnent sans code
+/// supplémentaire.
+/// Template en XAML (Model/RadioButtonCustom.xaml, fusionné
+/// par Themes/Generic.xaml, v59) : les parties nommées
+/// PART_... sont le contrat du template (voir [TemplatePart]
+/// ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_RadioBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_OptionDot", Type = typeof(Ellipse))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 public class RadioButtonCustom : Controls.RadioButton
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new RadioButtonCustomAutomationPeer(this);
+
+    // Le template vit en XAML (Model/RadioButtonCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur RadioButtonCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static RadioButtonCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(RadioButtonCustom),
+            new FrameworkPropertyMetadata(typeof(RadioButtonCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(RadioButtonCustom));
+    }
+    // Navigation clavier dans le groupe (PERSO-10) : flèches
+    // Bas/Droite = choix suivant, Haut/Gauche = précédent, avec
+    // bouclage ; le focus suit et le choix se coche, comme le
+    // RadioButton WPF natif. Le natif passe par la navigation
+    // directionnelle du pipeline d'entrée réel ; un KeyDown
+    // levé par code (harnais, automation) ne la déclenche pas —
+    // le groupe ne bougeait donc pas sous le harnais. La
+    // navigation explicite ici couvre les deux chemins ; sous
+    // clavier réel, e.Handled empêche le double déplacement.
+    /// <inheritdoc/>
+    protected override void OnKeyDown(KeyEventArgs e)
+    {
+        base.OnKeyDown(e);
+        if (e.Handled) return;
+        // RTL : en droite-à-gauche, le voisin visuel de droite est
+        // le PRÉCÉDENT du groupe (l'ordre visuel est miroir) — Left
+        // avance, Right recule, comme la navigation directionnelle
+        // native.
+        bool rtl = FlowDirection == FlowDirection.RightToLeft;
+        int pas = e.Key switch
+        {
+            Key.Down => 1,
+            Key.Up => -1,
+            Key.Right => rtl ? -1 : 1,
+            Key.Left => rtl ? 1 : -1,
+            _ => 0,
+        };
+        if (pas == 0) return;
+        List<Controls.RadioButton> groupe = RadiosDuGroupe();
+        int index = groupe.IndexOf(this);
+        if (index < 0 || groupe.Count < 2) return;
+        int cible = ((index + pas) % groupe.Count + groupe.Count) % groupe.Count;
+        Controls.RadioButton suivant = groupe[cible];
+        suivant.Focus();
+        // SetCurrentValue : le wrapper CLR pose en SetValue et
+        // DÉTRUISAIT un Binding TwoWay sur IsChecked du radio
+        // suivant ; le natif pose en SetCurrentValueInternal
+        // (RadioButton.OnToggle, sources WPF).
+        suivant.SetCurrentValue(IsCheckedProperty, true);
+        e.Handled = true;
+    }
+
+    // Radios du même groupe, dans l'ordre de l'arbre visuel :
+    // même GroupName dans la même fenêtre (sans GroupName, même
+    // parent LOGIQUE direct — le natif groupe par parent
+    // logique, RadioButton.UpdateRadioButtonGroup, sources
+    // WPF ; le parent visuel différait pour des radios
+    // générés par un ItemsControl ou enveloppés différemment,
+    // audit exhaustif 2026-12-05). Seuls les radios visibles,
+    // actifs et focusables participent (la navigation
+    // directionnelle native saute les non-focusables : cocher
+    // un radio qui ne peut pas prendre le focus déplaçait la
+    // sélection sans déplacer le focus).
+    // Marche ITÉRATIVE (pile explicite) : la récursion sur
+    // l'arbre entier débordait la pile sur un arbre visuel
+    // très profond (StackOverflowException non rattrapable).
+    private List<Controls.RadioButton> RadiosDuGroupe()
+    {
+        var groupe = new List<Controls.RadioButton>();
+        DependencyObject? racine = this;
+        while (VisualTreeHelper.GetParent(racine) is DependencyObject parent) racine = parent;
+        DependencyObject? parentLogique = LogicalTreeHelper.GetParent(this);
+        var pile = new Stack<DependencyObject>();
+        pile.Push(racine);
+        while (pile.Count > 0)
+        {
+            DependencyObject noeud = pile.Pop();
+            if (noeud is Controls.RadioButton radio && radio.IsEnabled && radio.IsVisible && radio.Focusable)
+            {
+                bool memeGroupe = string.IsNullOrEmpty(GroupName)
+                    ? LogicalTreeHelper.GetParent(radio) == parentLogique && string.IsNullOrEmpty(radio.GroupName)
+                    : radio.GroupName == GroupName;
+                if (memeGroupe) groupe.Add(radio);
+            }
+            int enfants = VisualTreeHelper.GetChildrenCount(noeud);
+            for (int i = enfants - 1; i >= 0; i--) pile.Push(VisualTreeHelper.GetChild(noeud, i));
+        }
+        return groupe;
+    }
+
     #region Dependency Properties
 
+    /// <summary>Identifie la propriété de dépendance BorderHover.</summary>
     public static readonly DependencyProperty BorderHoverProperty =
         DependencyProperty.Register(
             nameof(BorderHover),
             typeof(Brush),
             typeof(RadioButtonCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
+                (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.CoercerPour(() => BorderHoverProperty)));
 
+    /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
         DependencyProperty.Register(
             nameof(CheckColor),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.CoercerPour(() => CheckColorProperty)));
 
     /// <summary>
-    /// Fond du cercle au survol (v53, rapport v52). Défaut : null =
+    /// Fond du cercle au survol. Défaut : null =
     /// le cercle garde son Background (retombée via
     /// FirstNonNullBrushConverter, RA5.1 — comme HoverBackground du
     /// ButtonCustom). Vérifié RA4.1 : ni RadioButton ni Control ne
@@ -55,7 +171,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(HoverBackground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null));
+            new PropertyMetadata(null, null, FreezableHelper.CoercerPour(() => HoverBackgroundProperty)));
 
     /// <summary>
     /// Diamètre (en px) du cercle. Le point intérieur garde sa taille
@@ -66,7 +182,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BoxSize),
             typeof(double),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(16.0, OnBoxSizeChanged));
+            new PropertyMetadata(16.0, OnBoxSizeChanged, CoerceBoxSize));
 
     /// <summary>
     /// Espacement horizontal (en px) entre le cercle et le libellé.
@@ -76,8 +192,29 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BoxSpacing),
             typeof(double),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(5.0));
+            new PropertyMetadata(5.0, null, CoerceBoxSpacing));
 
+    // Gardes géométriques (v59, sécurité §2.8, alignées sur
+    // CheckBoxCustom — RA5.8) : une taille ou un espacement non
+    // fini (NaN / ±Infini, ex. : binding depuis des données)
+    // retombe sur le défaut, un négatif sur 0 — avant, BoxSize
+    // NaN posait Width=NaN en code (absorbé en Auto par WPF) et
+    // BoxSpacing NaN faisait lever le convertisseur de marge.
+    // CHANGEMENT DE COMPORTEMENT : BoxSize/BoxSpacing négatifs
+    // ou non finis sont bornés.
+    private static object CoerceBoxSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return BornesSecurite.TailleLayout(v, 16.0);
+    }
+
+    private static object CoerceBoxSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return BornesSecurite.TailleLayout(v, 5.0);
+    }
+
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -85,6 +222,7 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(RadioButtonCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -92,6 +230,7 @@ public class RadioButtonCustom : Controls.RadioButton
             typeof(RadioButtonCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -102,7 +241,7 @@ public class RadioButtonCustom : Controls.RadioButton
                 OnNeonPropertyChanged));
 
     /// <summary>
-    /// Texte de la pastille badge (ex. : "3", "Nouveau"). null
+    /// Texte de la pastille badge (ex. « 3 »). : "3", "Nouveau"). null
     /// (défaut) = pas de pastille. Vide = simple point, sans texte.
     /// </summary>
     public static readonly DependencyProperty BadgeTextProperty =
@@ -120,7 +259,7 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
     /// <summary>
     /// Couleur du texte de la pastille badge. null (défaut) = blanc.
@@ -130,21 +269,23 @@ public class RadioButtonCustom : Controls.RadioButton
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(RadioButtonCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
 
     /// <summary>
@@ -162,12 +303,16 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #region Propriétés
 
+    /// <summary>BorderHover.</summary>
+    [Category("Comportement")]
     public Brush BorderHover
     {
         get => (Brush)GetValue(BorderHoverProperty);
         set => SetValue(BorderHoverProperty, value);
     }
 
+    /// <summary>CheckColor.</summary>
+    [Category("Apparence")]
     public Brush CheckColor
     {
         get => (Brush)GetValue(CheckColorProperty);
@@ -177,54 +322,77 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>
     /// Fond du cercle au survol. null (défaut) = garde Background.
     /// </summary>
+    [Category("Apparence")]
+    [Description("Fond du cercle au survol.")]
     public Brush? HoverBackground
     {
         get => (Brush?)GetValue(HoverBackgroundProperty);
         set => SetValue(HoverBackgroundProperty, value);
     }
 
+    /// <summary>Diamètre (en px) du cercle.</summary>
+    [Category("Disposition")]
+    [Description("Diamètre (en px) du cercle.")]
     public double BoxSize
     {
         get => (double)GetValue(BoxSizeProperty);
         set => SetValue(BoxSizeProperty, value);
     }
 
+    /// <summary>Espacement horizontal (en px) entre le cercle et le libellé.</summary>
+    [Category("Disposition")]
+    [Description("Espacement horizontal (en px) entre le cercle et le libellé.")]
     public double BoxSpacing
     {
         get => (double)GetValue(BoxSpacingProperty);
         set => SetValue(BoxSpacingProperty, value);
     }
 
+    /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
         set => SetValue(NeonColorProperty, value);
     }
 
+    /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
         set => SetValue(NeonRadiusProperty, value);
     }
 
+    /// <summary>Texte de la pastille badge (ex. « 3 »).</summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
         set => SetValue(BadgeTextProperty, value);
     }
 
+    /// <summary>Fond de la pastille badge.</summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille badge.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
         set => SetValue(BadgeBackgroundProperty, value);
     }
 
+    /// <summary>Couleur du texte de la pastille badge.</summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille badge.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -234,6 +402,8 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -243,12 +413,17 @@ public class RadioButtonCustom : Controls.RadioButton
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>Coin où se pose la pastille badge.</summary>
+    [Category("Badge")]
+    [Description("Coin où se pose la pastille badge.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -264,26 +439,25 @@ public class RadioButtonCustom : Controls.RadioButton
     // le lot G pour CheckBoxCustom / ToggleSwitchCustom).
     private readonly ThemeForegroundFallback _themeForeground;
 
+    /// <summary>RadioButtonCustom().</summary>
     public RadioButtonCustom()
     {
-        Template = BuildTemplate();
-        // V1 (v54, rapport v52 B6) : le libellé suit le thème (blanc
-        // en sombre, noir en clair) — même correctif que
-        // CheckBoxCustom (v53). Cause : le style implicite WPF du
-        // RadioButton pose Foreground = ControlTextBrush (noir) par
-        // un Setter, et un Setter de Style bat l'héritage — le
-        // libellé restait donc noir sur fond sombre, même avec le
-        // Foreground du thème sur la fenêtre. SetResourceReference
-        // pose une référence DynamicResource (niveau « valeur
-        // locale ») : elle bat le Setter du style implicite et suit
-        // ThemeManager.ApplyTheme. Compromis (RA5.4, dit franchement) :
-        // un attribut Foreground en XAML reprend toujours le dessus
-        // (posé après le constructeur), mais un Setter de Style ne
-        // le peut pas. Sans ThemeManager (projet externe sans
-        // ApplyTheme), la clé manque : la référence tomberait en
-        // UnsetValue et le Setter noir reprendrait — noir sur fond
-        // sombre, illisible. Depuis la v54 (lot H, mécanisme du
-        // lot G), ThemeForegroundFallback pose alors un Binding sur
+        // V1 : le libellé suit le thème (blanc en sombre, noir en
+        // clair) — même correctif que CheckBoxCustom. Cause : le
+        // style implicite WPF du RadioButton pose Foreground =
+        // ControlTextBrush (noir) par un Setter, et un Setter de
+        // Style bat l'héritage — le libellé restait donc noir sur
+        // fond sombre, même avec le Foreground du thème sur la
+        // fenêtre. SetResourceReference pose une référence
+        // DynamicResource (niveau « valeur locale ») : elle bat le
+        // Setter du style implicite et suit ThemeManager.ApplyTheme.
+        // Compromis (RA5.4, dit franchement) : un attribut
+        // Foreground en XAML reprend toujours le dessus (posé après
+        // le constructeur), mais un Setter de Style ne le peut pas.
+        // Sans ThemeManager (projet externe sans ApplyTheme), la clé
+        // manque : la référence tomberait en UnsetValue et le Setter
+        // noir reprendrait — noir sur fond sombre, illisible. Depuis
+        // la v54, ThemeForegroundFallback pose alors un Binding sur
         // le Foreground de l'ancêtre Control le plus proche (la
         // valeur héritée effective) : le libellé suit la fenêtre,
         // claire ou sombre, et la référence au thème revient toute
@@ -303,6 +477,13 @@ public class RadioButtonCustom : Controls.RadioButton
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon();
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     #endregion
 
@@ -321,8 +502,26 @@ public class RadioButtonCustom : Controls.RadioButton
         if (d is RadioButtonCustom radio)
         {
             radio.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(radio, e.OldValue as string, e.NewValue as string);
         }
     }
+
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
 
     private static void OnBoxSizeChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -340,29 +539,50 @@ public class RadioButtonCustom : Controls.RadioButton
         _dot.Height = taille;
     }
 
-    // Note : CheckColor et BorderHover n'ont pas besoin de reconstruire
-    // le template à chaque changement : ce sont des bindings dynamiques
-    // (voir BuildTemplate).
+    // Note : CheckColor et BorderHover sont des bindings dynamiques
+    // dans le template XAML (Model/RadioButtonCustom.xaml) : aucun
+    // callback n'a besoin de reconstruire quoi que ce soit.
 
     #endregion
 
     #region Néon (lueur sur le cercle, libellé net)
 
-    // La lueur est appliquée sur le cercle ("radioBorder"), pas sur le
+    // La lueur est appliquée sur le cercle ("PART_RadioBorder"), pas sur le
     // contrôle entier : le libellé à côté reste net et lisible.
-    private Border _glowCircle;
+    private Border? _glowCircle;
     private WPF.Shapes.Ellipse? _dot;
 
+
+    // Retrait préventif du sélecteur gardé avant
+    // l'arrivée d'un ContentTemplate consommateur
+    // ce
+    // callback part avant la propagation du
+    // TemplateBinding vers le présentateur — le
+    // template arrive sans sélecteur coexistant, zéro
+    // Error 25 (le descripteur de TexteAfficheGarde
+    // repose le gardé au retrait du template).
+    /// <inheritdoc/>
+    protected override void OnContentTemplateChanged(
+        DataTemplate oldContentTemplate, DataTemplate newContentTemplate)
+    {
+        if (newContentTemplate != null)
+            TexteAfficheGarde.RetirerGardeAvantTemplate(GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter);
+        base.OnContentTemplateChanged(oldContentTemplate, newContentTemplate);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
         // Le XAML a posé ses attributs : si un Foreground
         // d'utilisateur est là, le helper se retire ; sinon il pose
-        // la référence au thème ou la retombée ancêtre (lot G/H).
+        // la référence au thème ou la retombée ancêtre.
         _themeForeground.Refresh();
-        _glowCircle = Template.FindName("radioBorder", this) as Border;
-        _dot = Template.FindName("optionDot", this) as WPF.Shapes.Ellipse;
-        Grid? rootGrid = Template.FindName("rootGrid", this) as Grid;
+        _glowCircle = GetTemplateChild("PART_RadioBorder") as Border;
+        TexteAfficheGarde.PoserSelecteurContenuGarde(
+            GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter);
+        _dot = GetTemplateChild("PART_OptionDot") as WPF.Shapes.Ellipse;
+        Grid? rootGrid = GetTemplateChild("PART_RootGrid") as Grid;
         // La visibilité du point est gérée par le trigger IsChecked
         // (Opacité, comme CheckBoxCustom) : on ne la pose PAS ici en
         // code, sinon la valeur locale bloquerait le trigger et le
@@ -391,11 +611,12 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #region Badge (pastille à côté du libellé)
 
-    // Pastille badge (v38), créée une seule fois (voir AttachBadge)
-    // et ajoutée à la grille racine du template, au-dessus du reste
-    // (en Z). Null tant que le template n'est pas appliqué (RA6.4).
-    // Le rendu est factorisé dans BadgeHelper (Common.cs) : ici, on
-    // ne fait que l'attacher et la rafraîchir.
+    // Pastille badge, créée une seule fois (voir AttachBadge) et
+    // ajoutée à la grille racine du template, au-dessus du reste
+    // (en Z). Null tant que le template n'est pas appliqué
+    // (RA6.4). Le rendu est factorisé dans BadgeHelper
+    // (Common.cs) : ici, on ne fait que l'attacher et la
+    // rafraîchir.
     private Controls.Border? _badge;
 
     // Attache la pastille (créée une seule fois) à la grille racine
@@ -428,169 +649,107 @@ public class RadioButtonCustom : Controls.RadioButton
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        WPF.Data.RelativeSource templatedParent =
-            new(WPF.Data.RelativeSourceMode.TemplatedParent);
-
-        // Grille racine : 3 colonnes, le cercle (Auto) + le libellé
-        // (Auto) + la pastille badge (Auto). Le libellé est en Auto
-        // (pas Star) pour que la pastille colle au texte : en Star,
-        // la colonne prendrait tout l'espace restant et pousserait
-        // la pastille à l'autre bout du contrôle.
-        FrameworkElementFactory grid = new(typeof(Controls.Grid));
-        grid.Name = "rootGrid";
-        grid.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        FrameworkElementFactory colCircle = new(typeof(ColumnDefinition));
-        colCircle.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colContent = new(typeof(ColumnDefinition));
-        colContent.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        FrameworkElementFactory colBadge = new(typeof(ColumnDefinition));
-        colBadge.SetValue(ColumnDefinition.WidthProperty, GridLength.Auto);
-        grid.AppendChild(colCircle);
-        grid.AppendChild(colContent);
-        grid.AppendChild(colBadge);
-
-        // Cercle : toujours rond (CornerRadius 1000), taille pilotée
-        // par BoxSize (binding dynamique).
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "radioBorder";
-
-        border.SetBinding(
-            Controls.Border.WidthProperty,
-            new WPF.Data.Binding(nameof(BoxSize)) { RelativeSource = templatedParent });
-        border.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BoxSize)) { RelativeSource = templatedParent });
-
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background)) { RelativeSource = templatedParent });
-
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush)) { RelativeSource = templatedParent });
-
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness)) { RelativeSource = templatedParent });
-
-        border.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(1000));
-        border.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        // Point intérieur : couleur CheckColor (binding dynamique),
-        // taille = BoxSize / 2 (RefreshDotSize), caché tant que le bouton
-        // n'est pas coché (trigger IsChecked -> Opacité 1).
-        FrameworkElementFactory dot = new(typeof(WPF.Shapes.Ellipse));
-        dot.Name = "optionDot";
-        // Taille de départ (8 px pour BoxSize 16) : RefreshDotSize
-        // la recalcule (BoxSize / 2) au chargement et à chaque changement.
-        dot.SetValue(FrameworkElement.WidthProperty, 8.0);
-        dot.SetValue(FrameworkElement.HeightProperty, 8.0);
-        dot.SetBinding(
-            WPF.Shapes.Shape.FillProperty,
-            new WPF.Data.Binding(nameof(CheckColor)) { RelativeSource = templatedParent });
-        dot.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        dot.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        // Caché par défaut (Opacité 0, comme la coche de CheckBox) :
-        // le trigger IsChecked le rend visible (Opacité 1). Pas de
-        // Visibility ici : une valeur locale bloquerait le trigger.
-        dot.SetValue(UIElement.OpacityProperty, 0.0);
-
-        border.AppendChild(dot);
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.SetValue(Controls.Grid.ColumnProperty, 1);
-
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding(nameof(Content)) { RelativeSource = templatedParent });
-
-        // Espacement cercle/libellé piloté par BoxSpacing (via converter)
-        presenter.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(BoxSpacing))
-            {
-                RelativeSource = templatedParent,
-                Converter = new DoubleToLeftMarginConverter()
-            });
-
-        presenter.SetValue(
-            Controls.ContentPresenter.VerticalAlignmentProperty,
-            VerticalAlignment.Center);
-
-        grid.AppendChild(border);
-        grid.AppendChild(presenter);
-
-        Controls.ControlTemplate template = new(typeof(RadioButtonCustom));
-        template.VisualTree = grid;
-
-        // Coché : affiche le point intérieur.
-        Trigger checkedTrigger = new()
-        {
-            Property = ToggleButton.IsCheckedProperty,
-            Value = true
-        };
-        checkedTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            Value = 1.0,
-            TargetName = "optionDot"
-        });
-        template.Triggers.Add(checkedTrigger);
-
-        // Survol : bordure BorderHover (binding dynamique, pas de snapshot)
-        // + fond HoverBackground, ou Background si non défini
-        // (FirstNonNullBrushConverter : premier Brush non nul — même
-        // pattern que le survol du ButtonCustom).
-        Trigger mouseTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        mouseTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "radioBorder",
-            Value = new WPF.Data.Binding(nameof(BorderHover))
-            {
-                RelativeSource = templatedParent
-            }
-        });
-        MultiBinding hoverBinding = new() { Converter = new FirstNonNullBrushConverter() };
-        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(HoverBackground))
-        {
-            RelativeSource = templatedParent
-        });
-        hoverBinding.Bindings.Add(new WPF.Data.Binding(nameof(Background))
-        {
-            RelativeSource = templatedParent
-        });
-        mouseTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BackgroundProperty,
-            TargetName = "radioBorder",
-            Value = hoverBinding
-        });
-        template.Triggers.Add(mouseTrigger);
-
-        // Désactivé : contrôle estompé.
-        Trigger disabledTrigger = new()
-        {
-            Property = UIElement.IsEnabledProperty,
-            Value = false
-        };
-        disabledTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            TargetName = "rootGrid",
-            Value = 0.5
-        });
-        template.Triggers.Add(disabledTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/RadioButtonCustom.xaml, v59) :
+    // grille 3 colonnes (cercle, libellé, badge), cercle
+    // PART_RadioBorder + point PART_OptionDot (opacité pilotée par
+    // le trigger IsChecked, taille posée en code par
+    // RefreshDotSize), survol BorderHover + HoverBackground
+    // (FirstNonNullBrushConverter), désactivé estompé.
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="RadioButtonCustom"/> :
+/// même contrat que le peer de base (motifs Toggle et SelectionItem), nom et
+/// texte d'aide gardés — un peer ne doit jamais lever sur
+/// un objet consommateur hostile (TPL-05) : le GetNameCore
+/// de base passe par GetPlainText (Content.ToString() sans
+/// garde d'un ContentControl) et LabeledBy (GetName du peer
+/// étiquette), le GetHelpTextCore de base par le ToolTip
+/// FrameworkElement et son GetPlainText. Repli gardé : les
+/// valeurs posées par AutomationProperties, lues
+/// directement.
+/// </summary>
+public class RadioButtonCustomAutomationPeer : RadioButtonAutomationPeer
+{
+    /// <summary>Crée le peer pour le contrôle donné.</summary>
+    public RadioButtonCustomAutomationPeer(RadioButtonCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as RadioButtonCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // La marche visuelle de base
+        // (UIElementAutomationPeer.iterate) crée le peer de chaque
+        // enfant visuel sans garde : un enfant du contenu
+        // consommateur dont OnCreateAutomationPeer lève faisait
+        // échouer GetChildrenCore, donc UpdateSubtree à chaque
+        // layout. Repli gardé enfant par enfant. Pastille Badge
+        // strictement Raw-only (UIA-12, run 97c6278) : la marche de
+        // base la promeut en enfant direct (les Grid/Border du
+        // template n'ont aucun peer) — écartée des enfants,
+        // ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+    }
 }

@@ -1,30 +1,315 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de DataHelper.cs:247 le 2026-12-02 — adaptations : verbatim (visibilité public) ; SplitUnescaped/IndexOfUnescaped/UnescapeData sont extraits ci-dessous (v57).
-// Extrait de DataHelper.cs:279 le 2026-12-02 — adaptations : verbatim sauf visibilité (échappement v57, C7/C16).
-// Extrait de DataHelper.cs:304 le 2026-12-02 — adaptations : verbatim sauf visibilité (échappement v57).
-// Extrait de DataHelper.cs:325 le 2026-12-02 — adaptations : verbatim sauf visibilité (séquences reconnues \ \; \= \n \r \t \s \uXXXX).
-// Extrait de DataHelper.cs:347 le 2026-12-02 — adaptations : verbatim sauf visibilité.
-// Extrait de DataHelper.cs:355 le 2026-12-02 — adaptations : verbatim sauf visibilité (décodage v57 : un antislash non reconnu reste littéral, rétrocompatibilité).
-// Extrait de DataHelper.cs:395 le 2026-12-02 — adaptations : verbatim sauf visibilité (encodage v57 : séparateurs et retours échappés partout, espaces de bord en \s / \uXXXX).
-// Extrait de DataHelper.cs:431 le 2026-12-02 — adaptations : verbatim (visibilité public) ; EscapeData est extrait ci-dessus.
-// Extrait de DataHelper.cs:139 le 2026-12-02 — adaptations : corps de GetDataValue : la chaîne attachée (GetData(element)) devient le paramètre data ; le garde élément null est retiré (pas d'élément ici).
-// Extrait de DataHelper.cs:150 le 2026-12-02 — adaptations : corps de SetDataValue : SetData(element, ...) -> retour de la nouvelle chaîne ; nom vide -> retourne data inchangée (l'original ne touche à rien).
-// Extrait de DataHelper.cs:162 le 2026-12-02 — adaptations : corps de RemoveDataValue : SetData(element, ...) -> paramètre out nouveauData (inchangé quand le retour est faux, comme l'original).
-// Extrait de DataHelper.cs:180 le 2026-12-02 — adaptations : corps de HasDataValue : GetData(element) -> paramètre data.
-// Extrait de DataHelper.cs:107 le 2026-12-02 — adaptations : corps de OnDataChanged tronqué après le calcul de 'changees' : le déclenchement de l'événement DataChanged (qui suit dans l'original) est remplacé par le retour de la liste des clés changées (0 = pas d'événement, 1 = événement précis, >1 = événement global).
+// Extrait de DataHelper.cs:237 le 2026-12-08 — adaptations : borne de lecture v59 (1 000 000 caractères, les deux formats), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:243 le 2026-12-08 — adaptations : préfixe de routage JSON v59, verbatim sauf visibilité.
+// Extrait de DataHelper.cs:246 le 2026-12-08 — adaptations : version de format JSON v59, verbatim sauf visibilité.
+// Extrait de DataHelper.cs:253 le 2026-12-08 — adaptations : encodeur JSON v59 (UnicodeRanges.All), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:267 le 2026-12-08 — adaptations : cache de parse par instance de chaîne (SEC-37), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:581 le 2026-12-08 — adaptations : dispatch v59 : borne de longueur, routage JSON/ancien format, résultat mémoïsé par instance (SEC-37) ; verbatim sauf visibilité.
+// Extrait de DataHelper.cs:629 le 2026-12-08 — adaptations : routage JSON v59 (objet JSON Data détectable + garde legacy premier séparateur, SEC-37 run 23:47), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:680 le 2026-12-08 — adaptations : verbatim sauf visibilité (clés format/data, casse ignorée, SEC-37 re-vérification 2026-12-06).
+// Extrait de DataHelper.cs:684 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de DataHelper.cs:696 le 2026-12-08 — adaptations : verbatim sauf visibilité (décodage borné des clés JSON, échappements unicode compris, SEC-37 re-vérification 2026-12-06).
+// Extrait de DataHelper.cs:741 le 2026-12-08 — adaptations : verbatim sauf visibilité (lecture hexadécimale bornée des échappements unicode).
+// Extrait de DataHelper.cs:766 le 2026-12-08 — adaptations : verbatim sauf visibilité (saut borné 8 192 vers la 2e clé).
+// Extrait de DataHelper.cs:805 le 2026-12-08 — adaptations : verbatim sauf visibilité (espaces Unicode + BOM U+FEFF).
+// Extrait de DataHelper.cs:816 le 2026-12-08 — adaptations : échec propre v59 (vide + TraceWarning), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:827 le 2026-12-08 — adaptations : lecteur JSON strict v59 (System.Text.Json, MaxDepth 8), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:916 le 2026-12-08 — adaptations : ancien parseur v46-v58 renommé ParseDataLegacy en v59 : corps bit-à-bit identique à l'ancien ParseData ; SplitUnescaped/IndexOfUnescaped/UnescapeData sont extraits ci-dessous (v57).
+// Extrait de DataHelper.cs:948 le 2026-12-08 — adaptations : verbatim sauf visibilité (échappement v57, C7/C16).
+// Extrait de DataHelper.cs:973 le 2026-12-08 — adaptations : verbatim sauf visibilité (échappement v57).
+// Extrait de DataHelper.cs:994 le 2026-12-08 — adaptations : verbatim sauf visibilité (séquences reconnues \ \; \= \n \r \t \s \uXXXX).
+// Extrait de DataHelper.cs:1016 le 2026-12-08 — adaptations : verbatim sauf visibilité.
+// Extrait de DataHelper.cs:1024 le 2026-12-08 — adaptations : verbatim sauf visibilité (décodage v57 : un antislash non reconnu reste littéral, rétrocompatibilité).
+// Extrait de DataHelper.cs:1065 le 2026-12-08 — adaptations : écrivain JSON v59 (Utf8JsonWriter manuel), verbatim sauf visibilité.
+// Extrait de DataHelper.cs:316 le 2026-12-08 — adaptations : corps de GetDataValue : la chaîne attachée (GetData(element)) devient le paramètre data ; le garde élément null est retiré (pas d'élément ici).
+// Extrait de DataHelper.cs:338 le 2026-12-08 — adaptations : corps de SetDataValue : SetData(element, ...) -> retour de la nouvelle chaîne ; nom vide -> retourne data inchangée (l'original ne touche à rien).
+// Extrait de DataHelper.cs:362 le 2026-12-08 — adaptations : corps de RemoveDataValue : SetData(element, ...) -> paramètre out nouveauData (inchangé quand le retour est faux, comme l'original).
+// Extrait de DataHelper.cs:403 le 2026-12-08 — adaptations : corps de HasDataValue : GetData(element) -> paramètre data.
+// Extrait de DataHelper.cs:273 le 2026-12-08 — adaptations : corps de OnDataChanged tronqué après le calcul de 'changees' : le déclenchement de l'événement DataChanged (qui suit dans l'original) est remplacé par le retour de la liste des clés changées (0 = pas d'événement, 1 = événement précis, >1 = événement global).
 
 #nullable enable
 
 using System;
+using System.Buffers;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
+using System.Text.Encodings.Web;
+using System.Text.Json;
+using System.Text.Unicode;
 
 namespace StressConsole.Extractions;
 
 public static class DataHelperExtrait
 {
+    public const int LongueurMaxData = 1000000;
+    public const string PrefixeDetectionJson = "{\"format\":\"CustomObjectWPF.Data;v";
+    public const string FormatJsonV1 = "CustomObjectWPF.Data;v1";
+    public static readonly JavaScriptEncoder EncodeurJson = JavaScriptEncoder.Create(UnicodeRanges.All);
+    public static readonly ConditionalWeakTable<string, Dictionary<string, string>> CacheParse = new();
     public static Dictionary<string, string> ParseData(string? data)
+    {
+        if (data == null) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        return CacheParse.GetValue(data, static d =>
+        {
+            if (d.Length > LongueurMaxData)
+            {
+                Trace.TraceWarning("DataHelper : chaîne Data de {0} caractères rejetée (borne {1}) — dictionnaire vide.", d.Length, LongueurMaxData);
+                return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            }
+            if (string.IsNullOrWhiteSpace(d)) return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            return CommenceCommeObjetJsonData(d) ? ParseDataJson(d) : ParseDataLegacy(d);
+        });
+    }
+    public static bool CommenceCommeObjetJsonData(string data)
+    {
+        int i = DebutApresPrefixes(data);
+        if (i >= data.Length || data[i] != '{') return false;
+        i++;
+        SauterEspacesJson(data, ref i);
+        // Clés DÉCODÉES (re-vérification 2026-12-06, SEC-37) :
+        // la lecture littérale « "format" » laissait passer
+        // une clé échappée ({"\u0066ormat":...}) vers le
+        // parseur legacy, qui fabriquait des paires poubelle
+        // au lieu du rejet en bloc. Les deux premières clés
+        // sont décodées (échappements JSON, borné) : l'ancien
+        // écrivain double les antislashs, donc un \u0066
+        // simple ne peut pas venir de lui (décodé, il donne
+        // un antislash littéral, jamais « format »), et la
+        // garde legacy ci-dessous protège toujours les
+        // collisions de noms écrits à la main.
+        string? cle = LireCleJson(data, ref i);
+        if (cle == null) return false;
+        if (!EstCleDataJson(cle))
+        {
+            SauterEspacesJson(data, ref i);
+            if (i >= data.Length || data[i] != ':') return false;
+            i++;
+            if (!SauterValeurJson(data, ref i)) return false;
+            SauterEspacesJson(data, ref i);
+            if (i >= data.Length || data[i] != ',') return false;
+            i++;
+            SauterEspacesJson(data, ref i);
+            cle = LireCleJson(data, ref i);
+            if (cle == null || !EstCleDataJson(cle)) return false;
+        }
+        SauterEspacesJson(data, ref i);
+        if (i >= data.Length || data[i] != ':') return false;
+        // Garde legacy : premier séparateur non échappé.
+        // « = » d'abord = sortie legacy possible, on ne route
+        // pas ; « ; » d'abord ou aucun « = » = l'ancien
+        // écrivain ne peut pas avoir produit ce texte.
+        for (int j = 0; j < data.Length; j++)
+        {
+            if (data[j] == '\\' && TryEscapeLength(data, j, out int longueur))
+            {
+                j += longueur - 1;
+                continue;
+            }
+            if (data[j] == '=') return false;
+            if (data[j] == ';') return true;
+        }
+        return true;
+    }
+    public static bool EstCleDataJson(string cle)
+        => string.Equals(cle, "format", StringComparison.OrdinalIgnoreCase)
+            || string.Equals(cle, "data", StringComparison.OrdinalIgnoreCase);
+    public static void SauterEspacesJson(string data, ref int i)
+    {
+        while (i < data.Length && (data[i] == ' ' || data[i] == '\t' || data[i] == '\n' || data[i] == '\r')) i++;
+    }
+    public static string? LireCleJson(string data, ref int i)
+    {
+        if (i >= data.Length || data[i] != '"') return null;
+        i++;
+        int debut = i;
+        var sb = new System.Text.StringBuilder();
+        while (i < data.Length)
+        {
+            if (i - debut > 512 || sb.Length > 64) return null;
+            char c = data[i];
+            if (c == '"') { i++; return sb.ToString(); }
+            if (c < 0x20) return null;
+            if (c != '\\') { sb.Append(c); i++; continue; }
+            i++;
+            if (i >= data.Length) return null;
+            switch (data[i])
+            {
+                case '"': sb.Append('"'); i++; break;
+                case '\\': sb.Append('\\'); i++; break;
+                case '/': sb.Append('/'); i++; break;
+                case 'b': sb.Append('\b'); i++; break;
+                case 'f': sb.Append('\f'); i++; break;
+                case 'n': sb.Append('\n'); i++; break;
+                case 'r': sb.Append('\r'); i++; break;
+                case 't': sb.Append('\t'); i++; break;
+                case 'u':
+                    if (!LireHex4(data, i + 1, out int code)) return null;
+                    i += 5;
+                    if (code >= 0xD800 && code <= 0xDBFF
+                        && i + 1 < data.Length && data[i] == '\\' && data[i + 1] == 'u'
+                        && LireHex4(data, i + 2, out int bas)
+                        && bas >= 0xDC00 && bas <= 0xDFFF)
+                    {
+                        sb.Append((char)code);
+                        sb.Append((char)bas);
+                        i += 6;
+                    }
+                    else sb.Append((char)code);
+                    break;
+                default: return null;
+            }
+        }
+        return null;
+    }
+    public static bool LireHex4(string data, int debut, out int code)
+    {
+        code = 0;
+        if (debut + 4 > data.Length) return false;
+        for (int k = 0; k < 4; k++)
+        {
+            char c = data[debut + k];
+            int v = c switch
+            {
+                >= '0' and <= '9' => c - '0',
+                >= 'a' and <= 'f' => c - 'a' + 10,
+                >= 'A' and <= 'F' => c - 'A' + 10,
+                _ => -1
+            };
+            if (v < 0) return false;
+            code = (code << 4) | v;
+        }
+        return true;
+    }
+    public static bool SauterValeurJson(string data, ref int i)
+    {
+        SauterEspacesJson(data, ref i);
+        int debut = i;
+        int profondeur = 0;
+        while (i < data.Length)
+        {
+            if (i - debut > 8192) return false;
+            char c = data[i];
+            if (c == '"')
+            {
+                i++;
+                while (i < data.Length && data[i] != '"')
+                {
+                    if (data[i] == '\\') i++;
+                    i++;
+                }
+                if (i >= data.Length) return false;
+                i++;
+                if (profondeur == 0) return true;
+                continue;
+            }
+            if (c == '{' || c == '[') { profondeur++; i++; continue; }
+            if (c == '}' || c == ']')
+            {
+                if (profondeur == 0) return true;
+                profondeur--;
+                i++;
+                if (profondeur == 0) return true;
+                continue;
+            }
+            if (c == ',' && profondeur == 0) return true;
+            i++;
+        }
+        return profondeur == 0;
+    }
+    public static int DebutApresPrefixes(string data)
+    {
+        int i = 0;
+        while (i < data.Length && (char.IsWhiteSpace(data[i]) || data[i] == '\uFEFF')) i++;
+        return i;
+    }
+    public static Dictionary<string, string> EchecJson(string raison)
+    {
+        Trace.TraceWarning("DataHelper : Data JSON rejetée ({0}) — dictionnaire vide.", raison);
+        return new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+    }
+    public static Dictionary<string, string> ParseDataJson(string data)
+    {
+        if (DebutApresPrefixes(data) != 0) return EchecJson("préfixe avant le marqueur JSON");
+        // Acceptation stricte (SEC-37) : le routage reconnaît
+        // toute forme d'objet JSON Data pour REJETER proprement
+        // les variantes ; seul le marqueur compact exact de
+        // notre écrivain est accepté. Une variante (espace
+        // après le « : », casse, autre version, format
+        // non-chaîne ou manquant) échoue ici, jamais relue de
+        // travers.
+        if (!data.StartsWith(PrefixeDetectionJson + "1\"", StringComparison.Ordinal))
+            return EchecJson("marqueur JSON non compact ou version inconnue");
+        JsonDocument document;
+        try
+        {
+            document = JsonDocument.Parse(data, new JsonDocumentOptions
+            {
+                MaxDepth = 8,
+                AllowTrailingCommas = false,
+                CommentHandling = JsonCommentHandling.Disallow
+            });
+        }
+        catch (JsonException ex)
+        {
+            return EchecJson("JSON invalide (" + ex.Message + ")");
+        }
+        try
+        {
+            using (document)
+            {
+            JsonElement racine = document.RootElement;
+            if (racine.ValueKind != JsonValueKind.Object) return EchecJson("racine non objet");
+            string? format = null;
+            JsonElement donnees = default;
+            bool vuFormat = false;
+            bool vuData = false;
+            foreach (JsonProperty propriete in racine.EnumerateObject())
+            {
+                if (propriete.NameEquals("format"))
+                {
+                    if (vuFormat) return EchecJson("propriété format en double");
+                    vuFormat = true;
+                    if (propriete.Value.ValueKind != JsonValueKind.String) return EchecJson("format non chaîne");
+                    format = propriete.Value.GetString();
+                }
+                else if (propriete.NameEquals("data"))
+                {
+                    if (vuData) return EchecJson("propriété data en double");
+                    vuData = true;
+                    donnees = propriete.Value;
+                }
+                else return EchecJson("propriété racine inattendue");
+            }
+            if (!vuFormat || !vuData) return EchecJson("propriété format ou data manquante");
+            if (!string.Equals(format, FormatJsonV1, StringComparison.Ordinal)) return EchecJson("version de format inconnue");
+            if (donnees.ValueKind != JsonValueKind.Object) return EchecJson("data non objet");
+            Dictionary<string, string> paires = new(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> nomsVus = new(StringComparer.Ordinal);
+            foreach (JsonProperty propriete in donnees.EnumerateObject())
+            {
+                if (!nomsVus.Add(propriete.Name)) return EchecJson("clé en double");
+                if (propriete.Value.ValueKind != JsonValueKind.String) return EchecJson("valeur non chaîne");
+                string cle = propriete.Name.Trim();
+                if (cle.Length == 0) continue;
+                paires[cle] = propriete.Value.GetString() ?? string.Empty;
+            }
+            return paires;
+            }
+        }
+        catch (InvalidOperationException)
+        {
+            // GetString()/Name matérialisent les chaînes paresseusement :
+            // un échappement \uD800 sans surrogate bas fait lever
+            // InvalidOperationException à la lecture. Échec propre,
+            // comme tout JSON invalide (notre écrivain normalise les
+            // surrogates orphelins en U+FFFD : il n'en émet jamais).
+            return EchecJson("chaîne JSON illisible (surrogate orphelin)");
+        }
+    }
+    public static Dictionary<string, string> ParseDataLegacy(string? data)
     {
         Dictionary<string, string> paires = new(StringComparer.OrdinalIgnoreCase);
         if (string.IsNullOrWhiteSpace(data)) return paires;
@@ -145,6 +430,12 @@ public static class DataHelperExtrait
         }
         return sb.ToString();
     }
+    // Référence ancien écrivain (v57), copie FIGÉE : la librairie
+    // ne contient plus cet écrivain depuis v59 (SerializeData écrit
+    // du JSON) ; ces deux méthodes servent aux tests différentiels
+    // (générer des sorties de l'ancien écrivain et prouver qu'elles
+    // ne sont jamais détectées JSON). Corps verbatim v57, seul le
+    // nom SerializeDataLegacy distingue la référence.
     public static string EscapeData(string texte)
     {
         int debut = 0;
@@ -175,13 +466,33 @@ public static class DataHelperExtrait
         }
         return sb.ToString();
     }
-    public static string? SerializeData(Dictionary<string, string> paires)
+    public static string? SerializeDataLegacy(Dictionary<string, string> paires)
     {
         if (paires.Count == 0) return null;
         List<string> morceaux = new();
         foreach (KeyValuePair<string, string> paire in paires)
             morceaux.Add(EscapeData(paire.Key) + "=" + EscapeData(paire.Value));
         return string.Join(";", morceaux);
+    }
+    public static string? SerializeData(Dictionary<string, string> paires)
+    {
+        if (paires.Count == 0) return null;
+        ArrayBufferWriter<byte> tampon = new();
+        using (Utf8JsonWriter ecrivain = new(tampon, new JsonWriterOptions { Encoder = EncodeurJson }))
+        {
+            ecrivain.WriteStartObject();
+            ecrivain.WriteString("format", FormatJsonV1);
+            ecrivain.WriteStartObject("data");
+            foreach (KeyValuePair<string, string> paire in paires)
+                ecrivain.WriteString(paire.Key, paire.Value);
+            ecrivain.WriteEndObject();
+            ecrivain.WriteEndObject();
+            ecrivain.Flush();
+        }
+        string resultat = Encoding.UTF8.GetString(tampon.WrittenSpan);
+        if (resultat.Length > LongueurMaxData)
+            Trace.TraceWarning("DataHelper : Data JSON de {0} caractères écrite au-delà de la borne de lecture ({1}) — elle sera relue vide.", resultat.Length, LongueurMaxData);
+        return resultat;
     }
     public static string? GetDataValue(string? data, string name)
     {
@@ -191,7 +502,7 @@ public static class DataHelperExtrait
     public static string? SetDataValue(string? data, string name, string? value)
     {
                 if (string.IsNullOrWhiteSpace(name)) return data;
-        Dictionary<string, string> paires = ParseData(data);
+                Dictionary<string, string> paires = new(ParseData(data), StringComparer.OrdinalIgnoreCase);
         paires[name.Trim()] = value ?? string.Empty;
         return SerializeData(paires);
         }
@@ -199,7 +510,7 @@ public static class DataHelperExtrait
     {
         nouveauData = data;
         if (string.IsNullOrWhiteSpace(name)) return false;
-        Dictionary<string, string> paires = ParseData(data);
+                Dictionary<string, string> paires = new(ParseData(data), StringComparer.OrdinalIgnoreCase);
         if (!paires.Remove(name.Trim())) return false;
         nouveauData = SerializeData(paires);
         return true;

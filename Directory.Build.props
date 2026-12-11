@@ -1,0 +1,27 @@
+<Project>
+  <!--
+    Bascule de consommation de CustomObjectWPF (v59, demande de Samuel :
+    utiliser la librairie « comme une personne lambda », via le package).
+
+    UseCustomObjectPackage = false (défaut) : les projets consommateurs
+    (vitrine, MesFilms, StressTest) référencent le PROJET librairie
+    (ProjectReference) — boucle de développement, le code courant est
+    testé immédiatement, aucun pack requis.
+
+    UseCustomObjectPackage = true : les projets consommateurs
+    référencent le PACKAGE NuGet CustomObjectWPF 1.0.0-beta.1 depuis
+    la source locale ./nuget-local (voir nuget.config à la racine) —
+    exactement comme un consommateur externe qui installe le package.
+    Dépose CustomObjectWPF.1.0.0-beta.1.nupkg dans nuget-local/ avant
+    de builder dans ce mode (le binaire n'est pas commité : repo public).
+
+    MesFilms pose true par défaut dans son csproj (il simule l'app
+    externe) ; surchargeable en ligne de commande :
+      dotnet build -p:UseCustomObjectPackage=false
+    Vitrine et StressTest restent en mode projet par défaut : ils
+    doivent tester le code courant, pas le dernier pack.
+  -->
+  <PropertyGroup>
+    <UseCustomObjectPackage Condition="'$(UseCustomObjectPackage)' == ''">false</UseCustomObjectPackage>
+  </PropertyGroup>
+</Project>

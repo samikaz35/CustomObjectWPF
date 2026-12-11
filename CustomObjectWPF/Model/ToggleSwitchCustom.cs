@@ -5,6 +5,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -23,14 +25,40 @@ namespace CustomObjectWPF.Model;
 /// Interrupteur on/off style mobile.
 /// Hérite de CheckBox : IsChecked, Checked/Unchecked, bindings TwoWay
 /// et clavier (Espace) fonctionnent sans aucun code supplémentaire.
-/// InvertOnOff (v53, sémantique revue v58) retourne l'affichage
+/// InvertOnOff retourne l'affichage
 /// comme une rotation de 180 degrés sans changer IsChecked : le
 /// libellé passe à gauche de la piste et le côté ON de la pastille
 /// devient la gauche, sans texte à l'envers (les couleurs et les
 /// contenus restent liés à l'état réel).
+/// Template en XAML (Model/ToggleSwitchCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_... sont
+/// le contrat du template (voir [TemplatePart] ci-dessous).
 /// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_ContentPanel", Type = typeof(StackPanel))]
+[TemplatePart(Name = "PART_Track", Type = typeof(Border))]
+[TemplatePart(Name = "PART_Thumb", Type = typeof(Border))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 public class ToggleSwitchCustom : Controls.CheckBox
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new ToggleSwitchCustomAutomationPeer(this);
+    // Le template vit en XAML (Model/ToggleSwitchCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur ToggleSwitchCustom pour que WPF trouve le style par
+    // défaut dans le dictionnaire générique de la librairie.
+    static ToggleSwitchCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(ToggleSwitchCustom),
+            new FrameworkPropertyMetadata(typeof(ToggleSwitchCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(ToggleSwitchCustom));
+    }
+
     #region Dependency Properties
 
     /// <summary>
@@ -42,7 +70,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(Brush),
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged));
+                (Color)ColorConverter.ConvertFromString("#FF00D1FF")), OnVisualChanged, FreezableHelper.CoercerPour(() => OnBrushProperty)));
 
     /// <summary>
     /// Couleur de la piste quand l'interrupteur est OFF.
@@ -53,7 +81,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(Brush),
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged));
+                (Color)ColorConverter.ConvertFromString("#FF555555")), OnVisualChanged, FreezableHelper.CoercerPour(() => OffBrushProperty)));
 
     /// <summary>
     /// Couleur de la pastille mobile.
@@ -63,10 +91,10 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(ThumbBrush),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(Media.Brushes.White, OnVisualChanged));
+            new PropertyMetadata(Media.Brushes.White, OnVisualChanged, FreezableHelper.CoercerPour(() => ThumbBrushProperty)));
 
     /// <summary>
-    /// Image de la piste quand l'interrupteur est ON (ex. : ciel de
+    /// Image de la piste quand l'interrupteur est ON (ex. piste verte). : ciel de
     /// nuit). null (défaut) = la couleur OnBrush. Une image remplace
     /// la couleur pour cet état (découpée par la forme pilule).
     /// </summary>
@@ -75,8 +103,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnTrackImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.CoercerPour(() => OnTrackImageProperty)));
 
+    /// <summary>Image de la piste quand l'interrupteur est ON (ex. piste verte).</summary>
+    [Category("Comportement")]
+    [Description("Image de la piste quand l'interrupteur est ON (ex. piste verte).")]
     public Media.ImageSource? OnTrackImage
     {
         get => (Media.ImageSource?)GetValue(OnTrackImageProperty);
@@ -84,7 +115,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Image de la piste quand l'interrupteur est OFF (ex. : ciel de
+    /// Image de la piste quand l'interrupteur est OFF (ex. piste grise). : ciel de
     /// jour). null (défaut) = la couleur OffBrush.
     /// </summary>
     public static readonly DependencyProperty OffTrackImageProperty =
@@ -92,8 +123,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffTrackImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.CoercerPour(() => OffTrackImageProperty)));
 
+    /// <summary>Image de la piste quand l'interrupteur est OFF (ex. piste grise).</summary>
+    [Category("Comportement")]
+    [Description("Image de la piste quand l'interrupteur est OFF (ex. piste grise).")]
     public Media.ImageSource? OffTrackImage
     {
         get => (Media.ImageSource?)GetValue(OffTrackImageProperty);
@@ -101,7 +135,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Image de la pastille quand l'interrupteur est ON (ex. : lune).
+    /// Image de la pastille quand l'interrupteur est ON (ex. pastille blanche). : lune).
     /// null (défaut) = la couleur ThumbBrush. Une image remplace la
     /// couleur pour cet état (découpée en cercle par la pastille).
     /// </summary>
@@ -110,8 +144,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnThumbImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.CoercerPour(() => OnThumbImageProperty)));
 
+    /// <summary>Image de la pastille quand l'interrupteur est ON (ex. pastille blanche).</summary>
+    [Category("Comportement")]
+    [Description("Image de la pastille quand l'interrupteur est ON (ex. pastille blanche).")]
     public Media.ImageSource? OnThumbImage
     {
         get => (Media.ImageSource?)GetValue(OnThumbImageProperty);
@@ -119,7 +156,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Image de la pastille quand l'interrupteur est OFF (ex. : soleil).
+    /// Image de la pastille quand l'interrupteur est OFF (ex. pastille grise). : soleil).
     /// null (défaut) = la couleur ThumbBrush.
     /// </summary>
     public static readonly DependencyProperty OffThumbImageProperty =
@@ -127,8 +164,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffThumbImage),
             typeof(Media.ImageSource),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnVisualChanged));
+            new PropertyMetadata(null, OnVisualChanged, FreezableHelper.CoercerPour(() => OffThumbImageProperty)));
 
+    /// <summary>Image de la pastille quand l'interrupteur est OFF (ex. pastille grise).</summary>
+    [Category("Comportement")]
+    [Description("Image de la pastille quand l'interrupteur est OFF (ex. pastille grise).")]
     public Media.ImageSource? OffThumbImage
     {
         get => (Media.ImageSource?)GetValue(OffThumbImageProperty);
@@ -141,7 +181,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Texte affiché à droite de l'interrupteur quand il est ON (ex. :
+    /// Texte affiché à droite de l'interrupteur quand il est ON (ex. « Activé »). :
     /// "Oui", "Activé"). null (défaut) = pas de texte : c'est Content
     /// qui s'affiche (comportement actuel).
     /// </summary>
@@ -150,8 +190,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OnContent),
             typeof(object),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnContentChanged));
+            new PropertyMetadata(null, OnContentChanged, FreezableHelper.CoercerContenuPour(() => OnContentProperty)));
 
+    /// <summary>Texte affiché à droite de l'interrupteur quand il est ON (ex. « Activé »).</summary>
+    [Category("Comportement")]
+    [Description("Texte affiché à droite de l'interrupteur quand il est ON (ex. « Activé »).")]
     public object? OnContent
     {
         get => GetValue(OnContentProperty);
@@ -159,7 +202,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Texte affiché à droite de l'interrupteur quand il est OFF (ex. :
+    /// Texte affiché à droite de l'interrupteur quand il est OFF (ex. « Désactivé »). :
     /// "Non", "Désactivé"). null (défaut) = pas de texte : c'est Content
     /// qui s'affiche.
     /// </summary>
@@ -168,8 +211,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
             nameof(OffContent),
             typeof(object),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnContentChanged));
+            new PropertyMetadata(null, OnContentChanged, FreezableHelper.CoercerContenuPour(() => OffContentProperty)));
 
+    /// <summary>Texte affiché à droite de l'interrupteur quand il est OFF (ex. « Désactivé »).</summary>
+    [Category("Comportement")]
+    [Description("Texte affiché à droite de l'interrupteur quand il est OFF (ex. « Désactivé »).")]
     public object? OffContent
     {
         get => GetValue(OffContentProperty);
@@ -178,9 +224,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     /// <summary>
     /// Retourne l'affichage comme une rotation de 180 degrés, sans
-    /// changer IsChecked (v58). Faux par défaut (libellé à droite,
+    /// changer IsChecked. Faux par défaut (libellé à droite,
     /// pastille à droite quand c'est ON).
     /// </summary>
+    [Category("Comportement")]
+    [Description("Retourne l'affichage comme une rotation de 180 degrés, sans changer IsChecked (v58).")]
     public bool InvertOnOff
     {
         get => (bool)GetValue(InvertOnOffProperty);
@@ -210,7 +258,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// Checked/Unchecked n'est levé. Faux par défaut (affichage
     /// normal : piste à gauche, libellé à droite, pastille à
     /// droite quand c'est ON).
-    /// CHANGEMENT DE COMPORTEMENT (v58) : avant, InvertOnOff
+    /// CHANGEMENT DE COMPORTEMENT : avant, InvertOnOff
     /// échangeait les rôles (coché avait l'air éteint : piste
     /// OffBrush et OffContent). Depuis la v58, coché garde son
     /// air ON, montré de l'autre bord.
@@ -232,6 +280,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         }
     }
 
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -239,6 +288,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -246,6 +296,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -255,6 +306,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -262,6 +314,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -269,63 +322,80 @@ public class ToggleSwitchCustom : Controls.CheckBox
             typeof(ToggleSwitchCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(ToggleSwitchCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
 
     #endregion
 
     #region Propriétés
 
+    /// <summary>Couleur de la piste quand l'interrupteur est ON.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la piste quand l'interrupteur est ON.")]
     public Brush OnBrush
     {
         get => (Brush)GetValue(OnBrushProperty);
         set => SetValue(OnBrushProperty, value);
     }
 
+    /// <summary>Couleur de la piste quand l'interrupteur est OFF.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la piste quand l'interrupteur est OFF.")]
     public Brush OffBrush
     {
         get => (Brush)GetValue(OffBrushProperty);
         set => SetValue(OffBrushProperty, value);
     }
 
+    /// <summary>Couleur de la pastille mobile.</summary>
+    [Category("Apparence")]
+    [Description("Couleur de la pastille mobile.")]
     public Brush ThumbBrush
     {
         get => (Brush)GetValue(ThumbBrushProperty);
         set => SetValue(ThumbBrushProperty, value);
     }
 
+    /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -333,9 +403,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -345,6 +417,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -355,6 +429,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -364,6 +440,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -373,6 +451,8 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -382,12 +462,16 @@ public class ToggleSwitchCustom : Controls.CheckBox
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -402,20 +486,20 @@ public class ToggleSwitchCustom : Controls.CheckBox
     // (v54, lot G : ThemeForegroundFallback, Common.cs).
     private readonly ThemeForegroundFallback _themeForeground;
 
+    /// <summary>ToggleSwitchCustom().</summary>
     public ToggleSwitchCustom()
     {
-        Template = BuildTemplate();
         // Le libellé à côté de la piste suit le thème, comme
-        // CheckBoxCustom (v54, lot G). L'ancien commentaire disait
-        // « le contrôle hérite celui de son parent » : c'est faux
-        // pour un dérivé de CheckBox — le style implicite WPF du
-        // CheckBox pose Foreground = ControlTextBrush (noir) par un
-        // Setter, et un Setter de Style bat l'héritage (constat V1
-        // de la v53 sur CheckBoxCustom). Le libellé restait donc
-        // noir sur fond sombre, avec ou sans ThemeManager.
-        // ThemeForegroundFallback pose la référence DynamicResource
-        // au thème (elle bat le Setter) ou, sans thème, un Binding
-        // sur le Foreground de l'ancêtre Control le plus proche.
+        // CheckBoxCustom. L'ancien commentaire disait « le contrôle
+        // hérite celui de son parent » : c'est faux pour un dérivé
+        // de CheckBox — le style implicite WPF du CheckBox pose
+        // Foreground = ControlTextBrush (noir) par un Setter, et un
+        // Setter de Style bat l'héritage (constat V1 de la v53 sur
+        // CheckBoxCustom). Le libellé restait donc noir sur fond
+        // sombre, avec ou sans ThemeManager. ThemeForegroundFallback
+        // pose la référence DynamicResource au thème (elle bat le
+        // Setter) ou, sans thème, un Binding sur le Foreground de
+        // l'ancêtre Control le plus proche.
         _themeForeground = new ThemeForegroundFallback(this);
         RefreshNeon();
     }
@@ -437,29 +521,67 @@ public class ToggleSwitchCustom : Controls.CheckBox
         if (d is ToggleSwitchCustom toggle)
         {
             toggle.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(toggle, e.OldValue as string, e.NewValue as string);
         }
     }
+
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
 
     #endregion
 
     #region Néon (lueur sur la piste, libellé net)
 
-    // La lueur est appliquée sur la piste ("switchTrack"), pas sur le contrôle
+    // La lueur est appliquée sur la piste ("PART_Track"), pas sur le contrôle
     // entier : le libellé à côté reste net et lisible.
-    private Border _glowTrack;
-    private Border _thumb;
+    private Border? _glowTrack;
+    private Border? _thumb;
     private ContentPresenter? _contentPresenter;
     private Controls.StackPanel? _contentPanel;
 
+
+    // Retrait préventif du sélecteur gardé avant
+    // l'arrivée d'un ContentTemplate consommateur
+    // ce
+    // callback part avant la propagation du
+    // TemplateBinding vers le présentateur — le
+    // template arrive sans sélecteur coexistant, zéro
+    // Error 25 (le descripteur de TexteAfficheGarde
+    // repose le gardé au retrait du template).
+    /// <inheritdoc/>
+    protected override void OnContentTemplateChanged(
+        DataTemplate oldContentTemplate, DataTemplate newContentTemplate)
+    {
+        if (newContentTemplate != null)
+            TexteAfficheGarde.RetirerGardeAvantTemplate(_contentPresenter);
+        base.OnContentTemplateChanged(oldContentTemplate, newContentTemplate);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
-        _themeForeground.Refresh(); // thème ou retombée ancêtre (lot G)
-        _glowTrack = Template.FindName("switchTrack", this) as Border;
-        _thumb = Template.FindName("switchThumb", this) as Border;
-        _contentPresenter = Template.FindName("contentPresenter", this) as ContentPresenter;
+        _themeForeground.Refresh(); // thème ou retombée ancêtre
+        _glowTrack = GetTemplateChild("PART_Track") as Border;
+        _thumb = GetTemplateChild("PART_Thumb") as Border;
+        _contentPresenter = GetTemplateChild("PART_ContentPresenter") as ContentPresenter;
+        TexteAfficheGarde.PoserSelecteurContenuGarde(_contentPresenter);
         RefreshNeon();
-        _contentPanel = Template.FindName("contentPanel", this) as Controls.StackPanel;
+        _contentPanel = GetTemplateChild("PART_ContentPanel") as Controls.StackPanel;
         AttachBadge(_contentPanel);
         // État initial de l'inversion (RA6.2) : l'ordre piste /
         // libellé / badge est posé ici, pas seulement quand
@@ -469,17 +591,19 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshInvertLayout();
         RefreshContent();
 
-        // FIX (2026-11-05) : position initiale de la pastille.
-        // Au chargement, quand IsChecked vaut déjà True, aucune transition
-        // n'a lieu : on place donc la pastille ici, sans animation
-        // (c'est l'état initial, pas un mouvement) ; sinon, dans la
-        // Vitrine, les toggles avec IsChecked="True" affichent une piste
-        // cyan avec la pastille restée à gauche — incohérent, et ça ne
-        // se répare qu'au premier clic. Les clics suivants passent par
-        // l'animation en code de RefreshTrackAndThumb (v53 : plus de
-        // trigger de glisse, voir BuildTemplate).
-        if (_thumb != null)
-            _thumb.Margin = MargePastille(PastilleAGauche(EstOn(), InvertOnOff));
+        // FIX : position initiale de la pastille. Au chargement,
+        // quand IsChecked vaut déjà True, aucune transition n'a lieu
+        // : on place donc la pastille ici, sans animation (c'est
+        // l'état initial, pas un mouvement) ; sinon, dans la
+        // Vitrine, les toggles avec IsChecked="True" affichent une
+        // piste cyan avec la pastille restée à gauche — incohérent,
+        // et ça ne se répare qu'au premier clic. Les clics suivants
+        // passent par l'animation en code de RefreshTrackAndThumb.
+        // Nouvelle pastille (template réappliqué) : la cible suivie
+        // repart de zéro, sinon PoserPastille croirait la pastille
+        // déjà en place.
+        _margeCiblePastille = null;
+        PoserPastille(MargePastille(PastilleAGauche(EstOn(), InvertOnOff)), animer: false);
         RefreshTrackAndThumb();
     }
 
@@ -496,11 +620,11 @@ public class ToggleSwitchCustom : Controls.CheckBox
         }
     }
 
-    // État réel (v58) : ON = coché. IsChecked indéterminé (null,
-    // IsThreeState) compte comme OFF pour l'affichage, comme avant.
-    // InvertOnOff ne change pas cet état : il change seulement de
-    // quel bord il se montre (voir PastilleAGauche et
-    // RefreshInvertLayout).
+    // État réel : ON = coché. IsChecked indéterminé (null,
+    // IsThreeState) compte comme OFF pour l'affichage, comme
+    // avant. InvertOnOff ne change pas cet état : il change
+    // seulement de quel bord il se montre (voir PastilleAGauche
+    // et RefreshInvertLayout).
     private bool EstOn() => EstOnDepuis(IsChecked);
 
     internal static bool EstOnDepuis(bool? isChecked)
@@ -516,13 +640,13 @@ public class ToggleSwitchCustom : Controls.CheckBox
     }
 
     // Marge gauche de la pastille selon le bord visé, bordure de
-    // piste comprise (v58) : la piste fait 46 px de large au
-    // total, bordure incluse, donc sa zone de contenu vaut
-    // 46 - Left - Right. À gauche : 3 px d'air après la bordure.
-    // À droite : zone - pastille (20) - 3 px d'air, soit
-    // 23 - Left - Right (23 sans bordure, comme avant). Bornée
-    // à [0, 23] : une épaisseur extrême ne pousse jamais la
-    // pastille hors de la piste du côté opposé.
+    // piste comprise : la piste fait 46 px de large au total,
+    // bordure incluse, donc sa zone de contenu vaut 46 - Left -
+    // Right. À gauche : 3 px d'air après la bordure. À droite :
+    // zone - pastille (20) - 3 px d'air, soit 23 - Left - Right
+    // (23 sans bordure, comme avant). Bornée à [0, 23] : une
+    // épaisseur extrême ne pousse jamais la pastille hors de la
+    // piste du côté opposé.
     private Thickness MargePastille(bool aGauche)
     {
         return aGauche
@@ -538,25 +662,66 @@ public class ToggleSwitchCustom : Controls.CheckBox
         return double.IsFinite(bords) ? Math.Clamp(23 - bords, 0, 23) : 23;
     }
 
+    // Cible de la glisse en cours (ou dernière cible atteinte).
+    // Correctif VAL-37 (journal StressTest du 2026-12-04) : le
+    // code comparait _thumb.Margin à la cible pour décider de
+    // lancer la glisse — mais Margin relue pendant une animation
+    // vaut la valeur ANIMÉE, pas la cible. InvertOnOff=true puis
+    // IsChecked=false dans le même tick : la première pose lance
+    // la glisse vers la gauche (départ = marge droite), la
+    // seconde vise la droite, égale à la valeur animée de départ
+    // : rien ne relançait, et la glisse vers la gauche allait au
+    // bout (pastille à gauche alors que OFF inversé va à droite).
+    // On compare donc à la CIBLE suivie ici, jamais à la valeur
+    // animée : une cible différente relance toujours la glisse,
+    // qui repart de la position animée courante.
+    private Thickness? _margeCiblePastille;
+
+    private void PoserPastille(Thickness cible, bool animer)
+    {
+        if (_thumb == null) return;
+        if (_margeCiblePastille == cible) return;
+        _margeCiblePastille = cible;
+        if (animer && IsLoaded)
+        {
+            var glisse = new ThicknessAnimation
+            {
+                To = cible,
+                Duration = new Duration(TimeSpan.FromMilliseconds(150))
+            };
+            _thumb.BeginAnimation(FrameworkElement.MarginProperty, glisse);
+        }
+        else
+        {
+            // Pose directe : on retire d'abord l'animation, sinon
+            // sa valeur animée continuerait d'écraser la marge
+            // locale posée ici.
+            _thumb.BeginAnimation(FrameworkElement.MarginProperty, null);
+            _thumb.Margin = cible;
+        }
+    }
+
+    /// <summary>OnPropertyChanged(DependencyPropertyChangedEventArgs).</summary>
     protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
     {
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
         base.OnPropertyChanged(e);
 
         // Bordure de piste changée : la zone de contenu change,
         // la pastille se replace tout de suite, sans glisse (ce
         // n'est pas un changement d'état). Null-guarded (RA6.1) :
         // le template n'est peut-être pas encore appliqué.
-        if (e.Property == BorderThicknessProperty && _thumb != null)
-            _thumb.Margin = MargePastille(PastilleAGauche(EstOn(), InvertOnOff));
+        if (e.Property == BorderThicknessProperty)
+            PoserPastille(MargePastille(PastilleAGauche(EstOn(), InvertOnOff)), animer: false);
     }
 
-    // Ordre horizontal (v58, rotation 180 sans texte à l'envers) :
-    // normal = piste, libellé, badge ; inversé = badge, libellé,
-    // piste (le badge reste collé au libellé, du côté extérieur).
-    // Les marges d'écart suivent : libellé 8 px du côté de la
-    // piste, badge 6 px du côté du libellé. Appelé dans
-    // OnApplyTemplate (état initial, RA6.2) et quand InvertOnOff
-    // change. Ne réordonne que si l'ordre actuel diffère.
+    // Ordre horizontal : normal = piste, libellé, badge ;
+    // inversé = badge, libellé, piste (le badge reste collé au
+    // libellé, du côté extérieur). Les marges d'écart suivent :
+    // libellé 8 px du côté de la piste, badge 6 px du côté du
+    // libellé. Appelé dans OnApplyTemplate (état initial, RA6.2)
+    // et quand InvertOnOff change. Ne réordonne que si l'ordre
+    // actuel diffère.
     private void RefreshInvertLayout()
     {
         if (_contentPanel == null || _glowTrack == null || _contentPresenter == null) return;
@@ -597,18 +762,19 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshBadge();
     }
 
-    // Piste + pastille : l'image (si elle est définie pour cet état)
-    // remplace la couleur ; sinon c'est la couleur. L'ImageBrush est
-    // en UniformToFill (remplit, rogne ce qui dépasse) et le
-    // CornerRadius de la piste / pastille découpe l'image à la forme
-    // (pilule / cercle). Appelé au chargement, à chaque changement
-    // d'état et quand une couleur, une image ou InvertOnOff change.
-    // La glisse de la pastille est animée ici (150 ms, comme l'ancien
-    // trigger) : le trigger ne pouvait pas inverser son sens, alors
-    // que le code connaît l'état réel et le bord voulu (v53, bord
-    // revu en v58). Pas d'animation quand la pastille est déjà au
-    // bon endroit, ni avant le chargement (IsLoaded faux : pose
-    // directe, comme au départ).
+    // Piste + pastille : l'image (si elle est définie pour cet
+    // état) remplace la couleur ; sinon c'est la couleur.
+    // L'ImageBrush est en UniformToFill (remplit, rogne ce qui
+    // dépasse) et le CornerRadius de la piste / pastille découpe
+    // l'image à la forme (pilule / cercle). Appelé au
+    // chargement, à chaque changement d'état et quand une
+    // couleur, une image ou InvertOnOff change. La glisse de la
+    // pastille est animée ici (150 ms, comme l'ancien trigger) :
+    // le trigger ne pouvait pas inverser son sens, alors que le
+    // code connaît l'état réel et le bord voulu. Pas d'animation
+    // quand la pastille est déjà au bon endroit, ni avant le
+    // chargement (IsLoaded faux : pose directe, comme au
+    // départ).
     private void RefreshTrackAndThumb()
     {
         bool on = EstOn();
@@ -643,27 +809,15 @@ public class ToggleSwitchCustom : Controls.CheckBox
             }
             // Glisse vers le bord voulu (MargePastille tient compte
             // de la bordure de piste). Le bord ON est la droite en
-            // normal, la gauche en inversé.
-            Thickness cible = MargePastille(PastilleAGauche(on, InvertOnOff));
-            if (_thumb.Margin != cible)
-            {
-                if (!IsLoaded)
-                {
-                    _thumb.Margin = cible;
-                }
-                else
-                {
-                    var glisse = new ThicknessAnimation
-                    {
-                        To = cible,
-                        Duration = new Duration(TimeSpan.FromMilliseconds(150))
-                    };
-                    _thumb.BeginAnimation(FrameworkElement.MarginProperty, glisse);
-                }
-            }
+            // normal, la gauche en inversé. PoserPastille compare
+            // à la cible suivie, pas à la marge animée (VAL-37) ;
+            // avant le chargement, pose directe (état initial, pas
+            // un mouvement).
+            PoserPastille(MargePastille(PastilleAGauche(on, InvertOnOff)), animer: true);
         }
     }
 
+    /// <summary>OnChecked(RoutedEventArgs).</summary>
     protected override void OnChecked(RoutedEventArgs e)
     {
         base.OnChecked(e);
@@ -671,6 +825,7 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshContent();
     }
 
+    /// <summary>OnUnchecked(RoutedEventArgs).</summary>
     protected override void OnUnchecked(RoutedEventArgs e)
     {
         base.OnUnchecked(e);
@@ -678,18 +833,81 @@ public class ToggleSwitchCustom : Controls.CheckBox
         RefreshContent();
     }
 
+    /// <summary>OnIndeterminate(RoutedEventArgs).</summary>
+    protected override void OnIndeterminate(RoutedEventArgs e)
+    {
+        base.OnIndeterminate(e);
+        // Indéterminé (null) s'affiche comme OFF (EstOn) : sans ce
+        // rafraîchissement, passer de coché à null en trois états
+        // gardait la piste et la pastille en position ON.
+        RefreshTrackAndThumb();
+        RefreshContent();
+    }
+
+    // Bascule (clic, Espace, pair d'automatisation : les trois
+    // passent par OnToggle). Correctif VAL-23 (journal StressTest
+    // du 2026-12-04) : le OnToggle de base WPF envoie null vers
+    // false dans TOUS les cas (IsChecked.HasValue). En deux états,
+    // un IsChecked null posé par code basculait donc vers false —
+    // un clic « éteignait » un interrupteur déjà éteint. Contrat
+    // de la librairie : en deux états, null -> true ; en trois
+    // états, le cycle WPF établi est préservé tel quel
+    // (false -> true -> null -> false, donc null -> false).
+    // SetCurrentValue comme la base : un Binding TwoWay survit.
+    /// <summary>OnToggle().</summary>
+    protected override void OnToggle()
+    {
+        bool? suivant = IsChecked == true
+            ? IsThreeState ? (bool?)null : false
+            : IsChecked == false
+                ? true
+                : IsThreeState ? (bool?)false : true;
+        SetCurrentValue(IsCheckedProperty, suivant);
+    }
+
     // Libellé (à droite en normal, à gauche en inversé) :
     // OnContent quand c'est ON, OffContent quand c'est OFF, et
     // Content quand le texte de l'état est null. Le contenu suit
-    // l'état RÉEL dans les deux orientations (v58 : une rotation
-    // ne change pas ce que ON veut dire). Posé en code (pas de
-    // binding) pour pouvoir basculer selon l'état.
+    // l'état RÉEL dans les deux orientations. Posé en code (pas
+    // de binding) pour pouvoir basculer selon l'état.
     private void RefreshContent()
     {
         if (_contentPresenter == null) return;
         _contentPresenter.Content = EstOn()
             ? (OnContent ?? Content)
             : (OffContent ?? Content);
+    }
+
+    // Content changé par le consommateur (TPL-07, round 5) :
+    // le libellé est posé en code, donc sans ce relais le
+    // présentateur gardait l'ancien contenu (un Content=42
+    // après un objet laissait l'objet affiché, StringFormat
+    // jamais lu). OnContent/OffContent passent déjà par
+    // leur callback DP (OnContentChanged statique).
+    /// <summary>OnContentChanged(object, object).</summary>
+    protected override void OnContentChanged(object oldContent, object newContent)
+    {
+        base.OnContentChanged(oldContent, newContent);
+        RefreshContent();
+    }
+
+    // ContentStringFormat changé après l'expansion
+    // (TPL-07, round 5) : le ContentPresenter ne ré-expanse
+    // pas son contenu sur un changement de format seul
+    // (le format n'est lu qu'à l'expansion) — un format
+    // posé ou lié après l'affichage restait sans effet.
+    // Rebond du contenu du présentateur : null puis la
+    // même instance force une ré-expansion au prochain
+    // passage de mesure, avec le format courant.
+    /// <summary>OnContentStringFormatChanged(string, string).</summary>
+    protected override void OnContentStringFormatChanged(string oldStringFormat, string newStringFormat)
+    {
+        base.OnContentStringFormatChanged(oldStringFormat, newStringFormat);
+        if (_contentPresenter == null) return;
+        object? contenu = _contentPresenter.Content;
+        if (contenu == null) return;
+        _contentPresenter.Content = null;
+        _contentPresenter.Content = contenu;
     }
 
     #endregion
@@ -727,100 +945,108 @@ public class ToggleSwitchCustom : Controls.CheckBox
         if (_badge == null) return;
         BadgeHelper.UpdateBadge(_badge, BadgeText, BadgeBackground, BadgeForeground, BadgeBorderBrush, BadgeBorderThickness);
         BadgeHelper.PositionBadgeInline(_badge);
-        // Inversé (v58) : le badge est à gauche du libellé, son
-        // écart de 6 px va donc à droite (PositionBadgeInline le
-        // pose à gauche, pour l'ordre normal piste-libellé-badge).
+        // Inversé : le badge est à gauche du libellé, son écart de 6
+        // px va donc à droite (PositionBadgeInline le pose à gauche,
+        // pour l'ordre normal piste-libellé-badge).
         if (InvertOnOff)
             _badge.Margin = new Thickness(0, 0, 6, 0);
     }
 
     #endregion
 
-    #region Template
+}
 
-    private Controls.ControlTemplate BuildTemplate()
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="ToggleSwitchCustom"/> :
+/// même contrat que le peer de base (motif Toggle, comme le CheckBox de base), nom et
+/// texte d'aide gardés — un peer ne doit jamais lever sur
+/// un objet consommateur hostile (TPL-05) : le GetNameCore
+/// de base passe par GetPlainText (Content.ToString() sans
+/// garde d'un ContentControl) et LabeledBy (GetName du peer
+/// étiquette), le GetHelpTextCore de base par le ToolTip
+/// FrameworkElement et son GetPlainText. Repli gardé : les
+/// valeurs posées par AutomationProperties, lues
+/// directement.
+/// </summary>
+public class ToggleSwitchCustomAutomationPeer : CheckBoxAutomationPeer
+{
+    /// <summary>Crée le peer pour le contrôle donné.</summary>
+    public ToggleSwitchCustomAutomationPeer(ToggleSwitchCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
     {
-        // Grille racine (v38, badge) : la pastille doit se poser EN
-        // SURIMPRESSION sur un coin du controle — impossible dans le
-        // StackPanel horizontal (elle se rangerait apres le libelle).
-        // La grille ne change rien au layout : le panneau garde sa
-        // place, centre verticalement comme avant.
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "rootGrid";
-
-        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
-        panel.Name = "contentPanel";
-        panel.SetValue(Controls.StackPanel.OrientationProperty, Controls.Orientation.Horizontal);
-        panel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        // Piste (46x26, forme pilule)
-        FrameworkElementFactory track = new(typeof(Controls.Border));
-        track.Name = "switchTrack";
-        track.SetValue(Controls.Border.WidthProperty, 46.0);
-        track.SetValue(Controls.Border.HeightProperty, 26.0);
-        track.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(13));
-        // Bordure de piste (audit Bordure v58) : BorderBrush /
-        // BorderThickness héritées de Control encadrent la piste,
-        // comme la bordure de la case du CheckBox de WPF (la piste
-        // est la « case » de l'interrupteur). Le CheckBox de base
-        // fournit ses défauts de thème (bordure fine) : la piste
-        // montre donc un fin contour par défaut, comme la case
-        // native — avant, Border* n'avait aucun effet ici. La
-        // pastille, elle, n'a pas de bordure (comme le crochet du
-        // CheckBox). Sa position tient compte de l'épaisseur
-        // (voir MargePastille).
-        track.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        track.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        // Le fond de la piste est posé en code (RefreshTrackAndThumb) :
-        // couleur ou image selon l'état. Pas de binding ici, sinon il
-        // écraserait la mise à jour en code.
-
-        // Pastille mobile (20px, centrée verticalement, à gauche par défaut)
-        FrameworkElementFactory thumb = new(typeof(Controls.Border));
-        thumb.Name = "switchThumb";
-        thumb.SetValue(Controls.Border.WidthProperty, 20.0);
-        thumb.SetValue(Controls.Border.HeightProperty, 20.0);
-        thumb.SetValue(Controls.Border.CornerRadiusProperty, new CornerRadius(10));
-        // Le fond de la pastille est posé en code (RefreshTrackAndThumb),
-        // comme celui de la piste.
-        thumb.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Left);
-        thumb.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        thumb.SetValue(FrameworkElement.MarginProperty, new Thickness(3, 0, 0, 0));
-
-        track.AppendChild(thumb);
-
-        // Libellé optionnel à droite : le contenu est posé en code
-        // (RefreshContent : OnContent / OffContent / Content selon l'état).
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-        presenter.Name = "contentPresenter";
-        presenter.SetValue(FrameworkElement.MarginProperty, new Thickness(8, 0, 0, 0));
-        presenter.SetValue(Controls.ContentPresenter.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        panel.AppendChild(track);
-        panel.AppendChild(presenter);
-
-        rootGrid.AppendChild(panel);
-
-        Controls.ControlTemplate template = new(typeof(ToggleSwitchCustom));
-        template.VisualTree = rootGrid;
-
-        // Plus de trigger de glisse (v53) : la pastille glisse en code
-        // (RefreshTrackAndThumb, 150 ms), parce que le trigger suivait
-        // IsChecked et ne pouvait pas s'inverser avec InvertOnOff.
-        // Les couleurs / images restent posées en code, comme avant.
-
-        return template;
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as ToggleSwitchCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
     }
 
-    #endregion
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // La marche visuelle de base
+        // (UIElementAutomationPeer.iterate) crée le peer de chaque
+        // enfant visuel sans garde : un enfant du contenu
+        // consommateur dont OnCreateAutomationPeer lève faisait
+        // échouer GetChildrenCore, donc UpdateSubtree à chaque
+        // layout. Repli gardé enfant par enfant. Pastille Badge
+        // strictement Raw-only (UIA-12, run 97c6278) : la marche de
+        // base la promeut en enfant direct (les Grid/Border du
+        // template n'ont aucun peer) — écartée des enfants,
+        // ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+    }
 }

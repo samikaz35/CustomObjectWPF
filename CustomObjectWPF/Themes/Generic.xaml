@@ -1,0 +1,45 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
+
+    <!-- CustomObjectWPF — dictionnaire générique.
+         Fusionne le dictionnaire XAML de chaque contrôle converti en
+         template XAML (un fichier par contrôle, dans Model/).
+         C'est ce dictionnaire que WPF charge via ThemeInfo
+         (ResourceDictionaryLocation.SourceAssembly) pour trouver
+         les styles par défaut des contrôles. -->
+
+    <ResourceDictionary.MergedDictionaries>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/DividerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/CardCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ToggleSwitchCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/TextBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ButtonCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/SliderCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/RichTextBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/CheckBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/RadioButtonCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ProgressBarCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/CircularProgressBarCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ExpanderCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/RatingCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/PaginationCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/SegmentedControlCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/FilePickerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/PasswordBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/PasswordRevealCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/NumericUpDownCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/TagBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ComboBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ListBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/AutoCompleteBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/SearchBoxCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ColorPickerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/RangeSliderCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/TabControlCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ScrollViewerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/ToastCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/DatePickerCustom.xaml"/>
+        <ResourceDictionary Source="/CustomObjectWPF;component/Model/TimePickerCustom.xaml"/>
+    </ResourceDictionary.MergedDictionaries>
+
+</ResourceDictionary>

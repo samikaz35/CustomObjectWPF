@@ -1,17 +1,17 @@
-﻿<Window x:Class="CustomObject.Window1"
+<Window x:Class="CustomObject.Window1"
         xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
         xmlns:d="http://schemas.microsoft.com/expression/blend/2008"
         xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"
         xmlns:local="clr-namespace:CustomObject"
-                xmlns:custom="clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF"
 
         mc:Ignorable="d"
         Title="Window1" Height="450" Width="800">
     <Grid>
-        <custom:TimePickerCustom HorizontalAlignment="Left" Margin="231,159,0,0" VerticalAlignment="Top" Width="265"/>
-        <custom:PaginationCustom HorizontalAlignment="Left" Margin="189,241,0,0" VerticalAlignment="Top" Width="369"/>
-        <custom:CircularProgressBarCustom HorizontalAlignment="Left" Margin="111,71,0,0" VerticalAlignment="Top"/>
-        <custom:ColorPickerCustom HorizontalAlignment="Left" Margin="516,55,0,0" VerticalAlignment="Top"/>
+        <TimePickerCustom HorizontalAlignment="Left" Margin="231,159,0,0" VerticalAlignment="Top" Width="265"/>
+        <PaginationCustom HorizontalAlignment="Left" Margin="189,241,0,0" VerticalAlignment="Top" Width="369"/>
+        <CircularProgressBarCustom HorizontalAlignment="Left" Margin="111,71,0,0" VerticalAlignment="Top"/>
+        <ColorPickerCustom HorizontalAlignment="Left" Margin="516,55,0,0" VerticalAlignment="Top"/>
     </Grid>
 </Window>

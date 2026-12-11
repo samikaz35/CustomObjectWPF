@@ -1,0 +1,6 @@
+# Aucun scénario mis de côté.
+# HORM-11 réintégré (décision Samuel, 2026-12-09) : le GEL du run 12
+# (timeout échelonné 929 s vs 1 047 s écoulées) est fermé par le modèle
+# plafonds absolus — Gel = Timeout absolu dépassé ET fenêtre sans
+# progression 45 s × facteur borné [1,0 ; 1,5] ; HORM-11 progresse
+# tous les 1 000 cycles. Réintégré au shard 1 (74 scénarios).

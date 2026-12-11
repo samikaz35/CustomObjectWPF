@@ -20,6 +20,7 @@ namespace MesFilms.Pages;
 /// UiLanguage de la librairie (v55), posée dans Rafraichir() depuis
 /// la langue de l'app ; ses textes viennent des tables embarquées.
 /// </summary>
+[System.ComponentModel.ToolboxItem(false)]
 public partial class PageFicheFilm : UserControl
 {
     // Le film ouvert dans la liste (null = nouveau film pas encore
@@ -63,7 +64,7 @@ public partial class PageFicheFilm : UserControl
             .AddValueChanged(genre, (sender, e) => { if (!_chargement) MarquerModifie(); });
         realisateur.TextChanged += (sender, e) => { if (!_chargement) MarquerModifie(); };
         acteurs.TagsChanged += (sender, e) => MarquerModifie();
-        critique.TextChanged += (sender, e) => MarquerModifie();
+        critique.TextChanged += (sender, e) => { MarquerModifie(); RafraichirApercuPublic(); };
         vu.Checked += (sender, e) => { if (!_chargement) MarquerModifie(); };
         vu.Unchecked += (sender, e) => { if (!_chargement) MarquerModifie(); };
         dateSortie.SelectedDateChanged += (sender, e) => MarquerModifie();
@@ -108,6 +109,7 @@ public partial class PageFicheFilm : UserControl
         btnSupprimer.Visibility = _film == null ? Visibility.Collapsed : Visibility.Visible;
 
         Rafraichir();
+        RafraichirApercuPublic();
 
         // Fiche fraîchement chargée : aucune modification en attente.
         btnSauvegarder.BadgeText = null;
@@ -119,6 +121,17 @@ public partial class PageFicheFilm : UserControl
     /// (nouveau ou modifier), la taille de police de la critique, les
     /// suggestions de réalisateurs et l'étiquette de la note.
     /// </summary>
+    /// <summary>
+    /// Rend la critique avec le Markdown PUBLIC de la librairie
+    /// (MarkdownParser + MarkdownRenderer, v59) dans le
+    /// FlowDocumentScrollViewer de base : aucun RichTextBoxCustom
+    /// dans ce chemin, c'est la preuve d'usage externe de l'API.
+    /// </summary>
+    private void RafraichirApercuPublic()
+    {
+        apercuPublic.Document = MarkdownRenderer.Render(critique.Text);
+    }
+
     public void Rafraichir()
     {
         txtTitrePage.Text = Langues.Get(_film == null ? "fiche_nouveau" : "fiche_modifier");

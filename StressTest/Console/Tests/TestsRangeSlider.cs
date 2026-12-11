@@ -129,11 +129,15 @@ public static class TestsRangeSlider
         // passait tel quel et cassait LowerValue <= UpperValue.
         Cadre.VerifierEgal(100.0, RangeSliderExtrait.CoerceMinimum(double.PositiveInfinity, 100),
             "CoerceMinimum(+Infini, Maximum=100) -> 100 (v57, C6)");
-        Cadre.VerifierEgal(double.PositiveInfinity,
+        // VAL-02 (journal 2026-12-04) : bornes toujours finies —
+        // +infini des deux côtés retombe sur le défaut 100,
+        // -infini sur le défaut 0 (avant : gardés tels quels,
+        // LowerValue pouvait relire -∞).
+        Cadre.VerifierEgal(100.0,
             RangeSliderExtrait.CoerceMinimum(double.PositiveInfinity, double.PositiveInfinity),
-            "CoerceMinimum(+Infini, Maximum=+Infini) -> +Infini (pas au-dessus)");
-        Cadre.VerifierEgal(double.NegativeInfinity, RangeSliderExtrait.CoerceMinimum(double.NegativeInfinity, 100),
-            "CoerceMinimum(-Infini) : gardé tel quel (ne dépasse jamais Maximum)");
+            "CoerceMinimum(+Infini, Maximum=+Infini) -> 100 (bornes finies, VAL-02)");
+        Cadre.VerifierEgal(0.0, RangeSliderExtrait.CoerceMinimum(double.NegativeInfinity, 100),
+            "CoerceMinimum(-Infini) -> 0 (bornes finies, VAL-02)");
         Cadre.VerifierEgal(0.0, RangeSliderExtrait.EffectiveMinimum(double.NaN, double.NaN),
             "EffectiveMinimum(NaN, NaN) -> 0 (défauts 0/100)");
         Cadre.VerifierEgal(50.0, RangeSliderExtrait.EffectiveMinimum(80, 50),

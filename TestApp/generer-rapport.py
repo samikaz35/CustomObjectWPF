@@ -22,7 +22,7 @@ from __future__ import annotations
 import datetime
 from pathlib import Path
 
-VERSION_LIBRAIRIE = "v58"
+VERSION_LIBRAIRIE = "v59"
 
 REGLE_PERMANENTE = (
     "Règle permanente : chaque ajout futur à la librairie (propriété, événement, "
@@ -124,17 +124,19 @@ def _repeter_en_tete(ligne):
 
 
 def _couleur_ligne_mf(texte, section_titre):
-    # Surlignage (demande de Samuel, 2026-12-02) : orange = à
-    # revoir (constat v57), jaune = nouveau v58, bleu =
-    # potentiellement affecté (chemin modifié en v58).
+    # Surlignage (demande de Samuel, 2026-12-02 ; v59) : orange = à
+    # revoir (mot de passe, surligneur, aucune couleur — demandes et
+    # correctifs v59) ; jaune = nouveau (section v59 ; les nouveautés
+    # v58 jamais validées restent jaunes par accumulation) ; bleu =
+    # potentiellement affecté (template/xaml/popup/thème/molette/
+    # calendrier/empilement — chemins modifiés en v59).
     tx = texte.lower()
-    if "aucune couleur" in tx:
+    if any(m in tx for m in ("mot de passe", "surligneur", "aucune couleur")):
         return "FCE4D6"
-    if "v58" in section_titre:
+    if "v59" in section_titre or "v58" in section_titre:
         return "FFF2CC"
-    if any(m in tx for m in ("molette", "calendrier de la date", "s'empilent",
-                             "thème sombre", "theme sombre", "couleur d'accent",
-                             "empilement")):
+    if any(m in tx for m in ("template", "xaml", "popup", "thème", "molette",
+                             "calendrier", "empilement")):
         return "DDEBF7"
     return None
 
@@ -275,6 +277,43 @@ SECTIONS.append({
     ],
 })
 
+# --- v59 : section ajoutée (règle 11.8 : lignes des nouveautés) ---
+SECTIONS.append({
+    "titre": "9. Nouveautés v59",
+    "lignes": [
+        {"a_tester": "Lancer MesFilms et parcourir tous les écrans (connexion, Films, fiche, Statistiques, Paramètres)",
+         "attendu": "Tous les écrans s'affichent comme en v58 (templates XAML des 31 contrôles) : aucun contrôle manquant, aucun visuel cassé, défilement fluide."},
+        {"a_tester": "À la connexion, taper un mot de passe, révéler avec l'œil, remasquer, puis se connecter",
+         "attendu": "Révélation et masquage nets ; au masquage, aucun texte clair résiduel (champ interne vidé, annulation purgée) ; connexion normale (mot de passe aligné WPF v59)."},
+        {"a_tester": "Dans Paramètres, changer le mot de passe puis le vider (Clear)",
+         "attendu": "Le champ se vide complètement, aucun résidu ; le toast de succès s'affiche comme avant."},
+        {"a_tester": "Dans la critique d'un film (vue Source), sélectionner un passage et cliquer le bouton surligneur une fois, puis une deuxième fois",
+         "attendu": "Premier clic : fond jaune appliqué directement (bascule) ; deuxième clic : fond retiré. Aucune palette à ouvrir pour la couleur courante."},
+        {"a_tester": "Cliquer la zone chevron du bouton surligneur, choisir une autre couleur, puis cliquer à l'extérieur de la palette ; rouvrir et annuler avec Échap",
+         "attendu": "La palette s'ouvre depuis le chevron ; le clic extérieur la ferme ; Échap annule le choix (couleur d'ouverture restaurée) ; la pastille de la couleur déjà courante applique aussi."},
+        {"a_tester": "Ouvrir le ComboBox Genre des filtres et la liste des films, comparer l'ordre affiché à l'ordre des données",
+         "attendu": "L'ordre du dropdown et des listes suit l'ordre de la source (vue dédiée v59) ; filtrer dans un ComboBox ne modifie pas les autres listes."},
+        {"a_tester": "Basculer le thème sombre puis revenir au clair, ouvrir la couleur d'accent et confirmer « aucune couleur »",
+         "attendu": "La bascule de thème reste instantanée partout ; « aucune couleur » retire l'accent personnalisé et l'accent du thème de base revient."},
+        {"a_tester": "Faire défiler une critique longue (vue Source puis aperçu) et regarder la barre de défilement",
+         "attendu": "La barre suit l'accent du thème (pastille colorée), largeur 10, flèches haut/bas visibles et fonctionnelles — propriétés ScrollBar* du RichTextBox (nouveau v59)."},
+        {"a_tester": "Coller du texte formaté (RTF) dans la critique, puis coller un gros texte",
+         "attendu": "Le RTF colle avec sa mise en forme ; le gros texte colle sans gel (collage XAML bloqué par défaut, repli sûr — v59)."},
+        {"a_tester": "Audit 2026-12-05 : regarder l'en-tête « Filtres avancés » de la page Films, puis ouvrir et refermer les filtres",
+         "attendu": "L'en-tête « Filtres avancés » s'affiche dans le thème ; ouverture/fermeture normales, filtre « Vus seulement » toujours appliqué après fermeture."},
+        {"a_tester": "Audit 2026-12-05 : molette sur la critique d'une fiche au texte long, puis Shift+molette sur une zone plus large que la fenêtre (fenêtre réduite)",
+         "attendu": "La critique défile d'environ 3 lignes par cran (avant : presque rien) ; Shift+molette défile horizontalement là où une barre horizontale existe."},
+        {"a_tester": "Décision 17 (v59) : sur la page Films, Tab jusqu'au filtre Genre (liste fermée), puis molette bas et molette haut ; cliquer ensuite dans la page et rouler encore",
+         "attendu": "Focus dans le filtre : la molette change le genre (bas = suivant, haut = précédent, borné sans rebouclage) et la page ne défile pas ; focus ailleurs : la molette défile la page, le genre ne change pas (parité ComboBox WPF)."},
+        {"a_tester": "Audit 2026-12-05 : sauvegarder un film et observer le bouton Sauvegarder pendant la sauvegarde, puis les toasts",
+         "attendu": "Pendant la sauvegarde, le bouton est vraiment désactivé (estompé, non cliquable) avec son spinner ; les toasts fermés ne laissent aucun trou dans la mise en page."},
+        {"a_tester": "Audit 2026-12-05 : naviguer au clavier (Tab) dans la page Films et les Statistiques",
+         "attendu": "Tab ne s'arrête plus sur les cartes, barres de progression ni jauges (arrêts invisibles retirés) ; il parcourt les champs et boutons seulement."},
+        {"a_tester": "Audit 2026-12-05 : basculer le thème sombre et regarder les textes des boutons, cartes et filtres",
+         "attendu": "Tous les textes suivent le thème (plus de noir figé sur fond sombre) ; le chip genre sélectionné reste lisible (texte clair sur accent)."},
+    ],
+})
+
 # Couvertures v58 précisées (mêmes 31 contrôles, usages nouveaux).
 for _c in COUVERTURE:
     if _c["controle"] == "RatingCustom":
@@ -286,7 +325,7 @@ for _c in COUVERTURE:
     if _c["controle"] == "ListBoxCustom":
         _c["ou"] += " ; v58 : ItemHoverBackground du thème sur la navigation"
     if _c["controle"] == "ComboBoxCustom":
-        _c["ou"] += " ; v58 : Text éditable TwoWay du genre (tapé ou choisi)"
+        _c["ou"] += " ; v58 : Text éditable TwoWay du genre (tapé ou choisi) ; v59 : molette fermé + focusé change le genre du filtre (décision 17)"
     if _c["controle"] == "AutoCompleteBoxCustom":
         _c["ou"] += " ; v58 : DropDownClosed normalise le réalisateur"
     if _c["controle"] == "TagBoxCustom":
@@ -338,9 +377,12 @@ def construire(chemin_sortie):
     puce(doc, "décris ce que tu as vu (ce qui diffère de l'attendu). Les captures "
               "d'écran sont bienvenues : colle-les dans la section « Problèmes détaillés ».",
          "Notes : ")
-    puce(doc, "surlignage : jaune = nouveautés v58 (section 8) ; orange = à "
-              "revoir (constat v57) ; bleu = potentiellement affecté (molette, "
-              "calendrier, toasts, thèmes, accent — chemins modifiés en v58).",
+    puce(doc, "surlignage (accumulé depuis le dernier rapport rempli, v57) : "
+              "orange = à revoir (mot de passe, surligneur, aucune couleur — "
+              "demandes et correctifs v59) ; jaune = nouveautés (sections 8 "
+              "v58 et 9 v59, jamais validées) ; bleu = potentiellement "
+              "affecté (templates XAML, popups, thèmes, molette, calendrier, "
+              "empilement — chemins modifiés en v59).",
          "Surlignage : ")
     puce(doc, "à la fin, remplis le tableau récapitulatif (compte les OK et les Problèmes "
               "de chaque section).", "Récapitulatif : ")
@@ -356,9 +398,8 @@ def construire(chemin_sortie):
             lignes.append([str(numero), ligne["a_tester"], ligne["attendu"],
                            "☐ OK\n☐ Problème", ""])
         comptes.append((section["titre"], len(section["lignes"])))
-        # Surlignage (demande de Samuel, 2026-12-02) : jaune =
-        # nouveau v58, orange = à revoir, bleu = potentiellement
-        # affecté (chemin modifié en v58).
+        # Surlignage (demande de Samuel, 2026-12-02 ; v59) : orange
+        # prime sur jaune, jaune prime sur bleu (accumulation v57).
         tableau(doc, ["N°", "À tester", "Résultat attendu", "Verdict", "Notes"],
                 lignes, largeurs_cm=[0.9, 6.2, 6.2, 2.3, 2.8],
                 couleurs=[_couleur_ligne_mf(l["a_tester"], section["titre"])

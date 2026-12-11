@@ -1,0 +1,273 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- ComboBoxCustom — template par défaut.
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure (grille
+         racine à couches superposées : bordure Néon + bouton du
+         champ [texte | flèche] + watermark et champ de frappe
+         du mode éditable + Popup de la liste), mêmes liaisons,
+         mêmes triggers dans le même ordre (focus clavier, liste
+         ouverte, désactivé).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans ComboBoxCustom.cs) :
+           PART_FieldGrid       : Grid racine (le badge y est
+                                  ajouté en code, en
+                                  surimpression ; opacité 0,5
+                                  quand désactivé, par trigger)
+           PART_GlowBorder      : Border fond/bordure (porte le
+                                  Néon ; bordure de focus par
+                                  triggers)
+           PART_FieldButton     : Button du champ (transparent,
+                                  couvre tout le champ ; c'est
+                                  l'arrêt Tab du contrôle)
+           PART_FieldButtonBorder : Border du sous-template du
+                                  bouton (ressource ci-dessous ;
+                                  voile de survol par trigger)
+           PART_DisplayText     : TextBlock du texte affiché
+                                  (texte et couleur posés en
+                                  code : Placeholder ou texte de
+                                  l'élément choisi)
+           PART_EditWatermark   : TextBlock du Placeholder en
+                                  mode éditable (visibilité et
+                                  marge en code ; derrière le
+                                  champ de frappe, ne capte pas
+                                  les clics)
+           PART_EditBox         : TextBox de frappe du mode
+                                  éditable (caché hors mode
+                                  éditable ; marge en code :
+                                  Padding + 22 px pour la
+                                  flèche ; texte défilant sans
+                                  retour à la ligne, v58)
+           PART_Popup           : Popup de la liste déroulée
+                                  (PlacementTarget posé en code)
+           PART_ListBox         : ListBox de la liste déroulée
+
+         Deux écarts assumés par rapport à un template 100 %
+         déclaratif (documentés, précédents lots 1-3) :
+           1. PART_ListBox.ItemsSource est posé EN CODE dans
+              OnApplyTemplate : c'est la vue dédiée du contrôle
+              (ListCollectionView sur le cache stable), jamais
+              la source de l'hôte — sa vue par défaut partagée
+              ne doit pas porter le filtre du mode éditable
+              (corruption d'état hôte corrigée au lot 4B).
+              DisplayMemberPath et MaxHeight restent liés ici
+              comme avant ; SelectedItem n'est plus lié (le
+              surlignage descend en code, gardé — FUZZ-03).
+           2. Le template de PART_ListBox (scrollbar custom,
+              BuildDropDownListTemplate) et son
+              ItemContainerStyle (BuildDropDownItemStyle)
+              restent construits EN CODE : leurs bindings
+              visent ce ComboBox-ci en Source = this
+              (CornerRadius, couleurs de sélection, 12
+              propriétés ScrollBar*) parce que la liste vit
+              dans un Popup, dont la frontière bloque
+              AncestorType (précédent Pagination, lot 2).
+              Le template de liste code n'écrase pas celui
+              d'un template consommateur qui en pose un
+              (garde sur la source de valeur, OnApplyTemplate).
+              La virtualisation, elle, est déclarative
+              ci-dessous (IsVirtualizing + Recycling, valeurs
+              identiques à l'ancien code).
+
+         Largeur du Popup : liée à PART_FieldGrid
+         (ElementName, ActualWidth) — la grille racine remplit
+         le template, c'est la même valeur que le ActualWidth
+         du contrôle que liait l'ancien template code, sans
+         passer par un TemplateBinding sur une propriété en
+         lecture seule. -->
+
+    <!-- Sous-template du bouton du champ : fond transparent,
+         léger voile noir au survol, contenu (texte + flèche)
+         étiré. Les coins suivent le CornerRadius du ComboBox
+         par AncestorType (le TemplatedParent de ce template
+         est le Button, qui n'a pas de CornerRadius ; le bouton
+         n'est pas dans un Popup, l'ancêtre est traversable —
+         patron du bouton « Parcourir… » de FilePickerCustom).
+         Converti de l'ancien BuildFieldButtonTemplate(). -->
+    <!-- Pas de BasedOn : Control n'a pas de style implicite dans les thèmes WPF ; un BasedOn sur {x:Type Control} lève une XamlParseException au chargement (correctif 2026-12-04). -->
+    <local:FirstNonNullBrushConverter x:Key="FirstNonNullBrush"/>
+
+    <local:ComboBoxDisplayTextConverter x:Key="ComboBoxDisplayText"/>
+
+    <Style TargetType="{x:Type local:ComboBoxCustom}">
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:ComboBoxCustom}">
+                    <!-- Ressources locales au template : les StaticResource
+                         internes se résolvent ici, sans dépendre de la
+                         recherche différée entre dictionnaires fusionnés
+                         (échec designer XDG0066). -->
+                    <ControlTemplate.Resources>
+                        <ControlTemplate x:Key="ComboBoxFieldButtonTemplate" TargetType="Button">
+                            <Border x:Name="PART_FieldButtonBorder" Background="Transparent"
+                                    CornerRadius="{Binding CornerRadius, RelativeSource={RelativeSource AncestorType={x:Type local:ComboBoxCustom}}}">
+                                <local:PresentateurContenuGarde Content="{TemplateBinding Content}"
+                                                  HorizontalAlignment="Stretch" VerticalAlignment="Stretch"/>
+                            </Border>
+                            <ControlTemplate.Triggers>
+                                <!-- Survol : léger voile noir (visible sur fond clair : le champ est blanc par défaut). -->
+                                <Trigger Property="IsMouseOver" Value="True">
+                                    <Setter TargetName="PART_FieldButtonBorder" Property="Background" Value="#1F000000"/>
+                                </Trigger>
+                            </ControlTemplate.Triggers>
+                        </ControlTemplate>
+                        <!-- Template des items : texte résolu par la
+                             librairie (ComboBoxDisplayTextConverter),
+                             pas par le DisplayMemberPath de WPF —
+                             le moteur de binding de WPF énumère les
+                             items IDictionary sans protection et un
+                             dictionnaire hostile crashe l'ouverture
+                             (L2A-02). -->
+                        <DataTemplate x:Key="ComboBoxItemTextTemplate">
+                            <!-- AccessText (AK-01) : mnemonic de
+                                 l'item actif liste ouverte et
+                                 affichage sans souligné, comme le
+                                 présentateur natif RecognizesAccessKey. -->
+                            <AccessText>
+                                <AccessText.Text>
+                                    <MultiBinding Converter="{StaticResource ComboBoxDisplayText}">
+                                        <Binding />
+                                        <Binding Path="DisplayMemberPath" RelativeSource="{RelativeSource AncestorType={x:Type local:ComboBoxCustom}}"/>
+                                    </MultiBinding>
+                                </AccessText.Text>
+                            </AccessText>
+                        </DataTemplate>
+                    </ControlTemplate.Resources>
+                    <Grid x:Name="PART_FieldGrid">
+                        <!-- Couche fond/bordure : c'est elle qui porte la lueur néon. -->
+                        <Border x:Name="PART_GlowBorder"
+                                Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                CornerRadius="{TemplateBinding CornerRadius}"/>
+                        <!-- Bouton du champ : transparent, il couvre tout le champ.
+                             Non focalisable : le contrôle est le
+                             seul arrêt Tab, le focus y est transféré au
+                             champ éditable en mode éditable.
+                             Contenu : [texte choisi | flèche], marge = Padding. -->
+                        <Button x:Name="PART_FieldButton" Background="Transparent" BorderThickness="0"
+                                Focusable="False"
+                                Template="{StaticResource ComboBoxFieldButtonTemplate}">
+                            <Grid Margin="{TemplateBinding Padding}">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <!-- Texte affiché : posé en code (RefreshDisplayText).
+                                     TextBlock (VAL-07, journaux 69-71 : lire
+                                     TextBlock.Text sur un AccessText levait NRE) +
+                                     AccessText superposé invisible (AK-01) qui
+                                     porte le marqueur et enregistre le mnemonic,
+                                     comme la boîte de sélection native. -->
+                                <Grid Grid.Column="0">
+                                    <TextBlock x:Name="PART_DisplayText" VerticalAlignment="Center"
+                                               Foreground="{TemplateBinding Foreground}"/>
+                                    <AccessText x:Name="PART_DisplayAccess" VerticalAlignment="Center"
+                                                Opacity="0" IsHitTestVisible="False"
+                                                Foreground="{TemplateBinding Foreground}"/>
+                                </Grid>
+                                <TextBlock Grid.Column="1" Text="▼" FontSize="10" VerticalAlignment="Center"
+                                           Margin="6,0,2,0" Foreground="{TemplateBinding Foreground}"/>
+                            </Grid>
+                        </Button>
+                        <!-- Watermark du mode éditable : le Placeholder en gris,
+                             derrière le champ de frappe (ajouté avant lui pour que
+                             le texte tapé passe dessus) ; ne capte pas les clics.
+                             Visible seulement en mode éditable, champ vide (code). -->
+                        <TextBlock x:Name="PART_EditWatermark" VerticalAlignment="Center"
+                                   HorizontalAlignment="Stretch" IsHitTestVisible="False"
+                                   Visibility="Collapsed" Opacity="0.6"
+                                   Text="{TemplateBinding Placeholder}"
+                                   Foreground="{TemplateBinding PlaceholderColor}"/>
+                        <!-- Champ éditable : vrai TextBox posé par-dessus le bouton, dans la
+                             grille racine (pas dans le bouton) pour que le clic et le
+                             clavier aillent vraiment au TextBox. Caché par défaut ; la marge
+                             (Padding + 22 px à droite pour la flèche) est posée en code.
+                             Taille fixe : le texte défile horizontalement sans barre
+                             visible. -->
+                        <TextBox x:Name="PART_EditBox" Background="Transparent" BorderThickness="0" Padding="0"
+                                 TextWrapping="NoWrap" HorizontalScrollBarVisibility="Hidden"
+                                 KeyboardNavigation.IsTabStop="False"
+                                 FocusVisualStyle="{x:Null}" VerticalAlignment="Center"
+                                 HorizontalAlignment="Stretch" VerticalContentAlignment="Center"
+                                 Visibility="Collapsed"
+                                 Foreground="{TemplateBinding Foreground}"
+                                 FontSize="{TemplateBinding FontSize}"/>
+                        <!-- Liste déroulée : Popup StaysOpen vrai (parité ComboBox
+                             natif, sources WPF) : la capture souris est tenue par le
+                             ComboBox (SubTree), qui ferme sur LostMouseCapture hors
+                             sous-arbre et sur clic extérieur capturé — avec
+                             StaysOpen faux, le Popup capturait le PopupRoot et
+                             fermait dès que la capture le quittait, sans la
+                             recapture de secours du natif (UIA-07). IsOpen lié
+                             TwoWay à IsDropDownOpen, comme avant. -->
+                        <Popup x:Name="PART_Popup" Placement="Bottom" VerticalOffset="2"
+                               StaysOpen="True" AllowsTransparency="True"
+                               Width="{Binding ActualWidth, ElementName=PART_FieldGrid}"
+                               IsOpen="{Binding IsDropDownOpen, RelativeSource={RelativeSource TemplatedParent}, Mode=TwoWay}">
+                            <Border Background="White" BorderBrush="#FFABADB3" BorderThickness="1"
+                                    CornerRadius="{TemplateBinding CornerRadius}">
+                                <!-- ItemsSource, Template et ItemContainerStyle :
+                                     posés en code (vue dédiée + sous-templates,
+                                     voir l'en-tête). Aucun Binding SelectedItem :
+                                     la sélection vit dans le ComboBox (synchro
+                                     centrale) et le surlignage descend en code
+                                     (SyncListBoxHighlight, gardé — le Binding
+                                     OneWay faisait lever le Selector natif sur
+                                     item hostile, FUZZ-03 run 87032df) ; les
+                                     clics remontent par l'événement de la
+                                     ListBox. Virtualisation
+                                     explicite : posée ici, pas héritée du
+                                     style ListBox de l'hôte. -->
+                                <!-- ListeSuggestions :
+                                     ListBox dont le peer garde la lecture des items
+                                     hostiles (hachage/ToString qui lèvent), comme
+                                     AutoCompleteBox/SearchBox. -->
+                                <local:ListeSuggestions x:Name="PART_ListBox" Background="Transparent" BorderThickness="0"
+                                         Foreground="{TemplateBinding Foreground}"
+                                         ItemTemplate="{StaticResource ComboBoxItemTextTemplate}"
+                                         MaxHeight="{TemplateBinding MaxDropDownHeight}"
+                                         VirtualizingStackPanel.IsVirtualizing="True"
+                                         VirtualizingStackPanel.VirtualizationMode="Recycling"/>
+                            </Border>
+                        </Popup>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <!-- Focus clavier : bordure FocusedBorderBrush, ou BorderBrush si non définie. -->
+                        <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Liste déroulée : on garde la bordure de focus tant qu'elle est
+                             ouverte (le focus est dans la Popup, IsKeyboardFocusWithin
+                             ne le voit plus). -->
+                        <Trigger Property="IsDropDownOpen" Value="True">
+                            <Setter TargetName="PART_GlowBorder" Property="BorderBrush">
+                                <Setter.Value>
+                                    <MultiBinding Converter="{StaticResource FirstNonNullBrush}">
+                                        <Binding Path="FocusedBorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                        <Binding Path="BorderBrush" RelativeSource="{RelativeSource TemplatedParent}"/>
+                                    </MultiBinding>
+                                </Setter.Value>
+                            </Setter>
+                        </Trigger>
+                        <!-- Désactivé : champ estompé. -->
+                        <Trigger Property="IsEnabled" Value="False">
+                            <Setter TargetName="PART_FieldGrid" Property="Opacity" Value="0.5"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

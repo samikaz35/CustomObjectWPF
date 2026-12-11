@@ -5,6 +5,8 @@ using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Data;
@@ -19,31 +21,89 @@ using WPF = System.Windows;
 
 namespace CustomObjectWPF.Model;
 
+/// <summary>
+/// Case à cocher personnalisable (taille, espacement, crochet,
+/// survol). Hérite de CheckBox : IsChecked, Checked/Unchecked,
+/// bindings TwoWay et clavier (Espace) fonctionnent sans code
+/// supplémentaire.
+/// Template en XAML (Model/CheckBoxCustom.xaml, fusionné par
+/// Themes/Generic.xaml, v59) : les parties nommées PART_...
+/// sont le contrat du template (voir [TemplatePart] ci-dessous).
+/// </summary>
+[TemplatePart(Name = "PART_RootGrid", Type = typeof(Grid))]
+[TemplatePart(Name = "PART_ContentPanel", Type = typeof(StackPanel))]
+[TemplatePart(Name = "PART_CheckBoxBorder", Type = typeof(Border))]
+[TemplatePart(Name = "PART_OptionMark", Type = typeof(Path))]
+[TemplatePart(Name = "PART_IndeterminateMark", Type = typeof(System.Windows.Shapes.Rectangle))]
+[TemplatePart(Name = "PART_ContentPresenter", Type = typeof(PresentateurContenuGarde))]
 public class CheckBoxCustom : Controls.CheckBox
 {
+
+    /// <inheritdoc/>
+    protected override AutomationPeer OnCreateAutomationPeer() => new CheckBoxCustomAutomationPeer(this);
+
+    // Le template vit en XAML (Model/CheckBoxCustom.xaml,
+    // fusionné par Themes/Generic.xaml). DefaultStyleKey pointe
+    // sur CheckBoxCustom pour que WPF trouve le style par défaut
+    // dans le dictionnaire générique de la librairie.
+    static CheckBoxCustom()
+    {
+        DefaultStyleKeyProperty.OverrideMetadata(
+            typeof(CheckBoxCustom),
+            new FrameworkPropertyMetadata(typeof(CheckBoxCustom)));
+        // Transfert inter-thread des Freezables hérités (FUZZ-01) :
+        // Background/BorderBrush/Foreground/OpacityMask/Effect/
+        // RenderTransform/Clip coercés comme les DP librairie.
+        FreezableHelper.AppliquerCoercitionHeritees(typeof(CheckBoxCustom));
+    }
+    // Bascule (clic, Espace, pair d'automatisation : les trois
+    // passent par OnToggle). Correctif VAL-23 (journal StressTest
+    // du 2026-12-04), même contrat que ToggleSwitchCustom (RA5.8) :
+    // le OnToggle de base WPF envoie null vers false dans TOUS les
+    // cas. En deux états, un IsChecked null posé par code
+    // basculait donc vers false — un clic « décochait » une case
+    // déjà décochée. Contrat de la librairie : en deux états,
+    // null -> true ; en trois états, le cycle WPF établi est
+    // préservé tel quel (false -> true -> null -> false, donc
+    // null -> false). SetCurrentValue comme la base : un Binding
+    // TwoWay survit.
+    /// <summary>OnToggle().</summary>
+    protected override void OnToggle()
+    {
+        bool? suivant = IsChecked == true
+            ? IsThreeState ? (bool?)null : false
+            : IsChecked == false
+                ? true
+                : IsThreeState ? (bool?)false : true;
+        SetCurrentValue(IsCheckedProperty, suivant);
+    }
+
     #region Dependency Properties
 
+    /// <summary>Identifie la propriété de dépendance CornerRadius.</summary>
     public static readonly DependencyProperty CornerRadiusProperty =
         DependencyProperty.Register(
             nameof(CornerRadius),
             typeof(CornerRadius),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(new CornerRadius(0)));
+            new PropertyMetadata(new CornerRadius(0), null, CoerceCornerRadius));
 
+    /// <summary>Identifie la propriété de dépendance BorderHover.</summary>
     public static readonly DependencyProperty BorderHoverProperty =
         DependencyProperty.Register(
             nameof(BorderHover),
             typeof(Brush),
             typeof(CheckBoxCustom),
             new PropertyMetadata(PinceauHelper.Gele(
-                (Color)ColorConverter.ConvertFromString("#FF2997DE"))));
+                (Color)ColorConverter.ConvertFromString("#FF2997DE")), null, FreezableHelper.CoercerPour(() => BorderHoverProperty)));
 
+    /// <summary>Identifie la propriété de dépendance CheckColor.</summary>
     public static readonly DependencyProperty CheckColorProperty =
         DependencyProperty.Register(
             nameof(CheckColor),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(Media.Brushes.Black));
+            new PropertyMetadata(Media.Brushes.Black, null, FreezableHelper.CoercerPour(() => CheckColorProperty)));
 
     /// <summary>
     /// Taille (côté, en px) de la case. Le crochet s'adapte automatiquement.
@@ -53,7 +113,7 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BoxSize),
             typeof(double),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(14.0));
+            new PropertyMetadata(14.0, null, CoerceBoxSize));
 
     /// <summary>
     /// Espacement horizontal (en px) entre la case et le libellé.
@@ -63,8 +123,29 @@ public class CheckBoxCustom : Controls.CheckBox
             nameof(BoxSpacing),
             typeof(double),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(5.0));
+            new PropertyMetadata(5.0, null, CoerceBoxSpacing));
 
+    // Gardes géométriques : une taille ou un espacement non fini
+    // (NaN / ±Infini, ex. : binding depuis des données) retombe
+    // sur le défaut, un négatif sur 0 — avant, le binding de
+    // template échouait en silence et le
+    // DoubleToLeftMarginConverter levait sur Thickness(NaN).
+    // CHANGEMENT DE COMPORTEMENT : BoxSize/BoxSpacing négatifs
+    // ou non finis sont bornés au lieu d'être ignorés par le
+    // moteur de binding (même motif que CoerceBarHeight).
+    private static object CoerceBoxSize(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return BornesSecurite.TailleLayout(v, 14.0);
+    }
+
+    private static object CoerceBoxSpacing(DependencyObject d, object baseValue)
+    {
+        double v = (double)baseValue;
+        return BornesSecurite.TailleLayout(v, 5.0);
+    }
+
+    /// <summary>Identifie la propriété de dépendance Neon.</summary>
     public static readonly DependencyProperty NeonProperty =
         DependencyProperty.Register(
             nameof(Neon),
@@ -72,6 +153,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(false, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonRadius.</summary>
     public static readonly DependencyProperty NeonRadiusProperty =
         DependencyProperty.Register(
             nameof(NeonRadius),
@@ -79,6 +161,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(20.0, OnNeonPropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance NeonColor.</summary>
     public static readonly DependencyProperty NeonColorProperty =
         DependencyProperty.Register(
             nameof(NeonColor),
@@ -88,6 +171,7 @@ public class CheckBoxCustom : Controls.CheckBox
 
     // Badge (pastille sur un coin, comme le Neon) : les 6 DPs sont
     // declares ici, le rendu est factorise dans BadgeHelper (Common.cs).
+    /// <summary>Identifie la propriété de dépendance BadgeText.</summary>
     public static readonly DependencyProperty BadgeTextProperty =
         DependencyProperty.Register(
             nameof(BadgeText),
@@ -95,6 +179,7 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(null, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgePosition.</summary>
     public static readonly DependencyProperty BadgePositionProperty =
         DependencyProperty.Register(
             nameof(BadgePosition),
@@ -102,74 +187,94 @@ public class CheckBoxCustom : Controls.CheckBox
             typeof(CheckBoxCustom),
             new PropertyMetadata(BadgePosition.TopRight, OnBadgePropertyChanged));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBackground.</summary>
     public static readonly DependencyProperty BadgeBackgroundProperty =
         DependencyProperty.Register(
             nameof(BadgeBackground),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBackgroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeForeground.</summary>
     public static readonly DependencyProperty BadgeForegroundProperty =
         DependencyProperty.Register(
             nameof(BadgeForeground),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeForegroundProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderBrush.</summary>
     public static readonly DependencyProperty BadgeBorderBrushProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderBrush),
             typeof(Brush),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(null, OnBadgePropertyChanged));
+            new PropertyMetadata(null, OnBadgePropertyChanged, FreezableHelper.CoercerPour(() => BadgeBorderBrushProperty)));
 
+    /// <summary>Identifie la propriété de dépendance BadgeBorderThickness.</summary>
     public static readonly DependencyProperty BadgeBorderThicknessProperty =
         DependencyProperty.Register(
             nameof(BadgeBorderThickness),
             typeof(Thickness),
             typeof(CheckBoxCustom),
-            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged));
+            new PropertyMetadata(new Thickness(2), OnBadgePropertyChanged, CoerceBadgeBorderThickness));
 
     #endregion
 
     #region Propriétés
 
+    /// <summary>CornerRadius.</summary>
+    [Category("Apparence")]
     public CornerRadius CornerRadius
     {
         get => (CornerRadius)GetValue(CornerRadiusProperty);
         set => SetValue(CornerRadiusProperty, value);
     }
 
+    /// <summary>BorderHover.</summary>
+    [Category("Comportement")]
     public Brush BorderHover
     {
         get => (Brush)GetValue(BorderHoverProperty);
         set => SetValue(BorderHoverProperty, value);
     }
 
+    /// <summary>CheckColor.</summary>
+    [Category("Apparence")]
     public Brush CheckColor
     {
         get => (Brush)GetValue(CheckColorProperty);
         set => SetValue(CheckColorProperty, value);
     }
 
+    /// <summary>Taille (côté, en px) de la case.</summary>
+    [Category("Disposition")]
+    [Description("Taille (côté, en px) de la case.")]
     public double BoxSize
     {
         get => (double)GetValue(BoxSizeProperty);
         set => SetValue(BoxSizeProperty, value);
     }
 
+    /// <summary>Espacement horizontal (en px) entre la case et le libellé.</summary>
+    [Category("Disposition")]
+    [Description("Espacement horizontal (en px) entre la case et le libellé.")]
     public double BoxSpacing
     {
         get => (double)GetValue(BoxSpacingProperty);
         set => SetValue(BoxSpacingProperty, value);
     }
 
+    /// <summary>Neon.</summary>
+    [Category("Néon")]
     public bool Neon
     {
         get => (bool)GetValue(NeonProperty);
         set => SetValue(NeonProperty, value);
     }
 
+    /// <summary>NeonColor.</summary>
+    [Category("Néon")]
     public Media.Color NeonColor
     {
         get => (Media.Color)GetValue(NeonColorProperty);
@@ -177,9 +282,11 @@ public class CheckBoxCustom : Controls.CheckBox
     }
 
     /// <summary>
-    /// Texte de la pastille de badge (ex. : "3"). null par defaut
+    /// Texte de la pastille de badge (ex. « 3 »). : "3"). null par defaut
     /// (pas de pastille) ; chaine vide = pastille sans texte (point).
     /// </summary>
+    [Category("Badge")]
+    [Description("Texte de la pastille de badge (ex. « 3 »).")]
     public string? BadgeText
     {
         get => (string?)GetValue(BadgeTextProperty);
@@ -189,6 +296,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>
     /// Coin ou se pose la pastille. Defaut : TopRight.
     /// </summary>
+    [Category("Badge")]
+    [Description("Coin ou se pose la pastille.")]
     public BadgePosition BadgePosition
     {
         get => (BadgePosition)GetValue(BadgePositionProperty);
@@ -199,6 +308,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// Fond de la pastille. null par defaut = rouge vif #FFE53935
     /// (le look attendu d'un badge de notification).
     /// </summary>
+    [Category("Badge")]
+    [Description("Fond de la pastille.")]
     public Brush? BadgeBackground
     {
         get => (Brush?)GetValue(BadgeBackgroundProperty);
@@ -208,6 +319,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>
     /// Couleur du texte de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur du texte de la pastille.")]
     public Brush? BadgeForeground
     {
         get => (Brush?)GetValue(BadgeForegroundProperty);
@@ -217,6 +330,8 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>
     /// Couleur de la bordure de la pastille. null par defaut = blanc.
     /// </summary>
+    [Category("Badge")]
+    [Description("Couleur de la bordure de la pastille.")]
     public Brush? BadgeBorderBrush
     {
         get => (Brush?)GetValue(BadgeBorderBrushProperty);
@@ -226,12 +341,16 @@ public class CheckBoxCustom : Controls.CheckBox
     /// <summary>
     /// Épaisseur de la bordure de la pastille. Defaut : 2.
     /// </summary>
+    [Category("Badge")]
+    [Description("Épaisseur de la bordure de la pastille.")]
     public Thickness BadgeBorderThickness
     {
         get => (Thickness)GetValue(BadgeBorderThicknessProperty);
         set => SetValue(BadgeBorderThicknessProperty, value);
     }
 
+    /// <summary>NeonRadius.</summary>
+    [Category("Néon")]
     public double NeonRadius
     {
         get => (double)GetValue(NeonRadiusProperty);
@@ -246,42 +365,49 @@ public class CheckBoxCustom : Controls.CheckBox
     // (v54, lot G : ThemeForegroundFallback, Common.cs).
     private readonly ThemeForegroundFallback _themeForeground;
 
+    /// <summary>CheckBoxCustom().</summary>
     public CheckBoxCustom()
     {
-        Template = BuildTemplate();
-        // V1 (v53) : le libellé suit le thème (blanc en sombre, noir
-        // en clair). Cause trouvée : le style implicite WPF du CheckBox
-        // pose Foreground = ControlTextBrush (noir) par un Setter, et
-        // un Setter de Style bat l'héritage — le libellé restait donc
-        // noir sur fond sombre, même avec Foreground="ThemeForeground"
-        // sur la fenêtre. SetResourceReference pose une référence
-        // DynamicResource (niveau « valeur locale ») : elle bat le
-        // Setter du style implicite et suit ThemeManager.ApplyTheme.
-        // Compromis (RA5.4, dit franchement) : un attribut Foreground
-        // en XAML reprend toujours le dessus (posé après le
-        // constructeur), mais un Setter de Style ne le peut pas.
-        // Sans ThemeManager (projet externe sans ApplyTheme), la clé
-        // manque : la référence tomberait en UnsetValue et le Setter
-        // noir reprendrait — noir sur fond sombre, illisible. Depuis
-        // la v54 (lot G), ThemeForegroundFallback pose alors un
-        // Binding sur le Foreground de l'ancêtre Control le plus
-        // proche (la valeur héritée effective) : le libellé suit la
-        // fenêtre, claire ou sombre, et la référence au thème
-        // revient toute seule dès qu'ApplyTheme est appelé. (La v44
-        // avait retiré le SetValue noir en pensant que l'héritage
-        // suffirait : il ne suffit pas, voir ci-dessus.)
+        // V1 : le libellé suit le thème (blanc en sombre, noir en
+        // clair). Cause trouvée : le style implicite WPF du CheckBox
+        // pose Foreground = ControlTextBrush (noir) par un Setter,
+        // et un Setter de Style bat l'héritage — le libellé restait
+        // donc noir sur fond sombre, même avec
+        // Foreground="ThemeForeground" sur la fenêtre.
+        // SetResourceReference pose une référence DynamicResource
+        // (niveau « valeur locale ») : elle bat le Setter du style
+        // implicite et suit ThemeManager.ApplyTheme. Compromis
+        // (RA5.4, dit franchement) : un attribut Foreground en XAML
+        // reprend toujours le dessus (posé après le constructeur),
+        // mais un Setter de Style ne le peut pas. Sans ThemeManager
+        // (projet externe sans ApplyTheme), la clé manque : la
+        // référence tomberait en UnsetValue et le Setter noir
+        // reprendrait — noir sur fond sombre, illisible. Depuis la
+        // v54, ThemeForegroundFallback pose alors un Binding sur le
+        // Foreground de l'ancêtre Control le plus proche (la valeur
+        // héritée effective) : le libellé suit la fenêtre, claire ou
+        // sombre, et la référence au thème revient toute seule dès
+        // qu'ApplyTheme est appelé. (La v44 avait retiré le SetValue
+        // noir en pensant que l'héritage suffirait : il ne suffit
+        // pas, voir ci-dessus.)
         _themeForeground = new ThemeForegroundFallback(this);
-        // Bordure de la case par défaut (audit Bordure v58) : gris
-        // #FFABADB3, épaisseur 1 (RA5.7, harmonisation RA5.8 avec
-        // les autres contrôles). Avant, aucun défaut n'était posé :
-        // c'est le thème WPF du CheckBox qui fournissait la
-        // bordure de la case (gris plus foncé, même épaisseur).
-        // Posés en SetCurrentValue (RA5.3) : un Style ou un
-        // attribut XAML reprend le dessus.
+        // Bordure de la case par défaut : gris #FFABADB3, épaisseur
+        // 1 (RA5.7, harmonisation RA5.8 avec les autres contrôles).
+        // Avant, aucun défaut n'était posé : c'est le thème WPF du
+        // CheckBox qui fournissait la bordure de la case (gris plus
+        // foncé, même épaisseur). Posés en SetCurrentValue (RA5.3) :
+        // un Style ou un attribut XAML reprend le dessus.
         SetCurrentValue(BorderBrushProperty, PinceauHelper.Gele("#FFABADB3"));
         SetCurrentValue(BorderThicknessProperty, new Thickness(1));
         RefreshNeon();
     }
+    /// <summary>Transfert inter-thread des DP héritées (FUZZ-01 itération 7b).</summary>
+    protected override void OnPropertyChanged(DependencyPropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        FreezableHelper.TransfertHeriteSurChangement(this, e);
+    }
+
 
     #endregion
 
@@ -300,31 +426,86 @@ public class CheckBoxCustom : Controls.CheckBox
         if (d is CheckBoxCustom chk)
         {
             chk.RefreshBadge();
+            if (e.Property == BadgeTextProperty)
+                UiaHelper.LeverChangementStatutBadge(chk, e.OldValue as string, e.NewValue as string);
         }
     }
 
-    // Note : contrairement à l'ancienne version, CheckColor et BorderHover
-    // n'ont plus besoin de reconstruire le template à chaque changement :
-    // ce sont maintenant des bindings dynamiques (voir BuildTemplate).
+    // Garde géométrique (audit exhaustif 2026-12-05, même garde
+    // que ListBoxCustom, RA5.8) : Border.BorderThickness refuse
+    // les composantes négatives, NaN et infinies ; la valeur
+    // effective est bornée par côté (non fini -> 0, sinon
+    // [0, 10000]) au lieu de laisser un NaN relisible par l'app.
+    private static object CoerceBadgeBorderThickness(DependencyObject d, object baseValue)
+    {
+        Thickness t = (Thickness)baseValue;
+        return new Thickness(
+            CoteBordureSur(t.Left), CoteBordureSur(t.Top),
+            CoteBordureSur(t.Right), CoteBordureSur(t.Bottom));
+    }
+
+    private static double CoteBordureSur(double valeur)
+        => double.IsFinite(valeur) ? Math.Clamp(valeur, 0.0, 10000.0) : 0.0;
+
+    // Garde géométrique des rayons (audit exhaustif 2026-12-05,
+    // même garde que SliderCustom.CoerceCornerRadius, RA5.8) :
+    // chaque coin non fini ou négatif devient 0.
+    private static object CoerceCornerRadius(DependencyObject d, object baseValue)
+    {
+        if (baseValue is not CornerRadius r) return baseValue;
+        return new CornerRadius(
+            RayonSur(r.TopLeft), RayonSur(r.TopRight),
+            RayonSur(r.BottomRight), RayonSur(r.BottomLeft));
+    }
+
+    private static double RayonSur(double rayon)
+    {
+        return double.IsFinite(rayon) ? Math.Clamp(rayon, 0.0, BornesSecurite.TailleLayoutMax) : 0.0;
+    }
+
+    // Note : CheckColor et BorderHover sont des bindings dynamiques
+    // dans le template XAML (Model/CheckBoxCustom.xaml) : aucun
+    // callback n'a besoin de reconstruire quoi que ce soit.
 
     #endregion
 
     #region Néon (lueur sur la case, libellé net)
 
-    // La lueur est appliquée sur la case ("checkBoxBorder"), pas sur le contrôle
+    // La lueur est appliquée sur la case ("PART_CheckBoxBorder"), pas sur le contrôle
     // entier : le libellé à côté reste net et lisible.
-    private Border _glowBox;
+    private Border? _glowBox;
 
+
+    // Retrait préventif du sélecteur gardé avant
+    // l'arrivée d'un ContentTemplate consommateur
+    // ce
+    // callback part avant la propagation du
+    // TemplateBinding vers le présentateur — le
+    // template arrive sans sélecteur coexistant, zéro
+    // Error 25 (le descripteur de TexteAfficheGarde
+    // repose le gardé au retrait du template).
+    /// <inheritdoc/>
+    protected override void OnContentTemplateChanged(
+        DataTemplate oldContentTemplate, DataTemplate newContentTemplate)
+    {
+        if (newContentTemplate != null)
+            TexteAfficheGarde.RetirerGardeAvantTemplate(GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter);
+        base.OnContentTemplateChanged(oldContentTemplate, newContentTemplate);
+    }
+
+    /// <summary>OnApplyTemplate().</summary>
     public override void OnApplyTemplate()
     {
         base.OnApplyTemplate();
         // Le XAML a posé ses attributs : si un Foreground
         // d'utilisateur est là, le helper se retire ; sinon il pose
-        // la référence au thème ou la retombée ancêtre (lot G).
+        // la référence au thème ou la retombée ancêtre.
         _themeForeground.Refresh();
-        _glowBox = Template.FindName("checkBoxBorder", this) as Border;
+        _glowBox = GetTemplateChild("PART_CheckBoxBorder") as Border;
+        TexteAfficheGarde.PoserSelecteurContenuGarde(
+            GetTemplateChild("PART_ContentPresenter") as Controls.ContentPresenter);
         RefreshNeon();
-        AttachBadge(Template.FindName("contentPanel", this) as Controls.StackPanel);
+        AttachBadge(GetTemplateChild("PART_ContentPanel") as Controls.StackPanel);
     }
 
     private void RefreshNeon()
@@ -381,156 +562,106 @@ public class CheckBoxCustom : Controls.CheckBox
 
     #region Template
 
-    private Controls.ControlTemplate BuildTemplate()
-    {
-        // Grille racine (v38, badge) : la pastille doit se poser EN
-        // SURIMPRESSION sur un coin du controle — impossible dans le
-        // StackPanel horizontal (elle se rangerait apres le libelle).
-        // La grille ne change rien au layout : le panneau garde sa
-        // place, centre verticalement comme avant.
-        FrameworkElementFactory rootGrid = new(typeof(Controls.Grid));
-        rootGrid.Name = "rootGrid";
-
-        FrameworkElementFactory panel = new(typeof(Controls.StackPanel));
-        panel.Name = "contentPanel";
-
-        panel.SetValue(Controls.StackPanel.OrientationProperty, Controls.Orientation.Horizontal);
-        panel.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-
-        FrameworkElementFactory border = new(typeof(Controls.Border));
-        border.Name = "checkBoxBorder";
-
-        // Taille de la case pilotée par BoxSize (binding dynamique)
-        border.SetBinding(
-            Controls.Border.WidthProperty,
-            new WPF.Data.Binding(nameof(BoxSize))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-        border.SetBinding(
-            Controls.Border.HeightProperty,
-            new WPF.Data.Binding(nameof(BoxSize))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        border.SetBinding(
-            Controls.Border.BackgroundProperty,
-            new WPF.Data.Binding(nameof(Background))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        border.SetBinding(
-            Controls.Border.BorderBrushProperty,
-            new WPF.Data.Binding(nameof(BorderBrush))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        border.SetBinding(
-            Controls.Border.BorderThicknessProperty,
-            new WPF.Data.Binding(nameof(BorderThickness))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        border.SetBinding(
-            Controls.Border.CornerRadiusProperty,
-            new WPF.Data.Binding(nameof(CornerRadius))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        // Crochet : binding dynamique sur CheckColor (pas de snapshot),
-        // et pas de taille fixe -> il grandit avec BoxSize (Stretch Uniform).
-        FrameworkElementFactory path = new(typeof(WPF.Shapes.Path));
-        path.Name = "optionMark";
-
-        path.SetValue(
-            WPF.Shapes.Path.DataProperty,
-            Geometry.Parse(
-                "F1 M 9.97498,1.22334L 4.6983,9.09834L 4.52164,9.09834L 0,5.19331L 1.27664,3.52165L 4.255,6.08833L 8.33331,1.52588e-005L 9.97498,1.22334 Z"));
-
-        path.SetBinding(
-            WPF.Shapes.Shape.FillProperty,
-            new WPF.Data.Binding(nameof(CheckColor))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        path.SetValue(FrameworkElement.MarginProperty, new Thickness(2));
-        path.SetValue(WPF.Shapes.Shape.StretchProperty, Stretch.Uniform);
-        path.SetValue(FrameworkElement.HorizontalAlignmentProperty, WPF.HorizontalAlignment.Center);
-        path.SetValue(FrameworkElement.VerticalAlignmentProperty, VerticalAlignment.Center);
-        path.SetValue(UIElement.OpacityProperty, 0.0);
-
-        border.AppendChild(path);
-
-        FrameworkElementFactory presenter = new(typeof(Controls.ContentPresenter));
-
-        presenter.SetBinding(
-            Controls.ContentPresenter.ContentProperty,
-            new WPF.Data.Binding(nameof(Content))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            });
-
-        // Espacement case/libellé piloté par BoxSpacing (via converter)
-        presenter.SetBinding(
-            FrameworkElement.MarginProperty,
-            new WPF.Data.Binding(nameof(BoxSpacing))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent),
-                Converter = new DoubleToLeftMarginConverter()
-            });
-
-        presenter.SetValue(
-            Controls.ContentPresenter.VerticalAlignmentProperty,
-            VerticalAlignment.Center);
-
-        panel.AppendChild(border);
-        panel.AppendChild(presenter);
-
-        rootGrid.AppendChild(panel);
-
-        Controls.ControlTemplate template = new(typeof(CheckBoxCustom));
-        template.VisualTree = rootGrid;
-
-        // Coché : affiche le crochet.
-        // (Le fond reste celui de Background, déjà implémenté par défaut sur CheckBox.)
-        Trigger checkedTrigger = new()
-        {
-            Property = ToggleButton.IsCheckedProperty,
-            Value = true
-        };
-        checkedTrigger.Setters.Add(new Setter
-        {
-            Property = UIElement.OpacityProperty,
-            Value = 1.0,
-            TargetName = "optionMark"
-        });
-        template.Triggers.Add(checkedTrigger);
-
-        // Survol : bordure BorderHover (binding dynamique, pas de snapshot)
-        Trigger mouseTrigger = new()
-        {
-            Property = UIElement.IsMouseOverProperty,
-            Value = true
-        };
-        mouseTrigger.Setters.Add(new Setter
-        {
-            Property = Controls.Border.BorderBrushProperty,
-            TargetName = "checkBoxBorder",
-            Value = new WPF.Data.Binding(nameof(BorderHover))
-            {
-                RelativeSource = new WPF.Data.RelativeSource(WPF.Data.RelativeSourceMode.TemplatedParent)
-            }
-        });
-        template.Triggers.Add(mouseTrigger);
-
-        return template;
-    }
+    // Le template vit en XAML (Model/CheckBoxCustom.xaml, v59) :
+    // grille racine, panneau horizontal, case (PART_CheckBoxBorder)
+    // + crochet (PART_OptionMark, opacité pilotée par le trigger
+    // IsChecked), libellé (PART_ContentPresenter, marge BoxSpacing
+    // via DoubleToLeftMarginConverter), survol BorderHover.
 
     #endregion
+}
+
+/// <summary>
+/// Peer d'accessibilité (UIA) de <see cref="CheckBoxCustom"/> :
+/// même contrat que le peer de base (motif Toggle), nom et
+/// texte d'aide gardés — un peer ne doit jamais lever sur
+/// un objet consommateur hostile (TPL-05) : le GetNameCore
+/// de base passe par GetPlainText (Content.ToString() sans
+/// garde d'un ContentControl) et LabeledBy (GetName du peer
+/// étiquette), le GetHelpTextCore de base par le ToolTip
+/// FrameworkElement et son GetPlainText. Repli gardé : les
+/// valeurs posées par AutomationProperties, lues
+/// directement.
+/// </summary>
+public class CheckBoxCustomAutomationPeer : CheckBoxAutomationPeer
+{
+    /// <summary>Crée le peer pour le contrôle donné.</summary>
+    public CheckBoxCustomAutomationPeer(CheckBoxCustom owner) : base(owner) { }
+
+    // GetLabeledByCore de base crée le peer de l'élément
+    // étiquette (CreatePeerForElement) : un
+    // OnCreateAutomationPeer consommateur qui lève cassait
+    // la lecture directe de LabeledBy (balayage anomalies
+    // latentes 2026-12-05 — les replis NomEtiquette ne
+    // gardaient que le chemin du nom). Repli : aucune
+    // étiquette.
+    /// <inheritdoc/>
+    protected override AutomationPeer GetLabeledByCore()
+        => UiaHelper.EtiquetteGardee(Owner)!;
+
+    // Badge en ItemStatus :
+    // la pastille reste Raw-only, son texte est annoncé
+    // avec le contrôle — sémantique partagée
+    // UiaHelper.StatutBadge (texte affiché, point =
+    // « notification » localisé, null = aucun statut,
+    // ItemStatus posé par l'app prioritaire).
+    /// <inheritdoc/>
+    protected override string GetItemStatusCore()
+    {
+        string? pose = null;
+        string? texte = null;
+        try { pose = base.GetItemStatusCore(); }
+        catch { /* repli badge ci-dessous */ }
+        // Lecture DP gardée : un peer ne lève jamais
+        // (appel hors thread d'interface = repli, pas
+        // de renvoi synchrone pendant une lecture UIA).
+        try { texte = (Owner as CheckBoxCustom)?.BadgeText; }
+        catch { /* repli : aucun statut de badge */ }
+        return UiaHelper.StatutBadge(Owner, texte, pose);
+    }
+
+    /// <inheritdoc/>
+    protected override string GetNameCore()
+    {
+        try { return base.GetNameCore(); }
+        catch { return AutomationProperties.GetName(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override string GetHelpTextCore()
+    {
+        try { return base.GetHelpTextCore(); }
+        catch { return AutomationProperties.GetHelpText(Owner) ?? string.Empty; }
+    }
+
+    // GetAccessKeyCore de base passe par
+    // AccessKeyManager.GetAccessKeyCharacter, qui lève
+    // l'événement AccessKeyPressed sur l'élément : le
+    // handler du consommateur s'exécute pendant la lecture
+    // UIA — un handler qui lève
+    // cassait la lecture de la propriété AccessKey. Repli :
+    // la valeur AutomationProperties.AccessKey posée.
+    /// <inheritdoc/>
+    protected override string GetAccessKeyCore()
+    {
+        try { return base.GetAccessKeyCore(); }
+        catch { return AutomationProperties.GetAccessKey(Owner) ?? string.Empty; }
+    }
+
+    /// <inheritdoc/>
+    protected override List<AutomationPeer> GetChildrenCore()
+    {
+        // La marche visuelle de base
+        // (UIElementAutomationPeer.iterate) crée le peer de chaque
+        // enfant visuel sans garde : un enfant du contenu
+        // consommateur dont OnCreateAutomationPeer lève faisait
+        // échouer GetChildrenCore, donc UpdateSubtree à chaque
+        // layout. Repli gardé enfant par enfant. Pastille Badge
+        // strictement Raw-only (UIA-12, run 97c6278) : la marche de
+        // base la promeut en enfant direct (les Grid/Border du
+        // template n'ont aucun peer) — écartée des enfants,
+        // ItemStatus la porte.
+        try { return UiaHelper.SansPastillesBadge(base.GetChildrenCore()); }
+        catch { return UiaHelper.CollecterPeersVisuels(Owner); }
+    }
 }

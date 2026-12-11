@@ -12,6 +12,7 @@ namespace MesFilms.Pages;
 /// et répartition par genre. Tout se recalcule selon la période
 /// choisie (Semaine / Mois / Tout, sur DateSortie).
 /// </summary>
+[System.ComponentModel.ToolboxItem(false)]
 public partial class PageStatistiques : UserControl
 {
     // Vrai au départ seulement : le ValueChanged du Slider est un

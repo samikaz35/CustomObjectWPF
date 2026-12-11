@@ -30,7 +30,7 @@ public sealed class JournalService
     /// </summary>
     public string? ScenarioEnCours { get; set; }
 
-    /// <summary>Texte complet du journal (miroir écran, sans l'en-tête fichier).</summary>
+    /// <summary>Texte complet du journal (miroir écran ; commence par le marqueur de push, sans les lignes d'en-tête fichier).</summary>
     public string TexteComplet
     {
         get { lock (_verrou) return _texte.ToString(); }
@@ -50,6 +50,10 @@ public sealed class JournalService
     /// </summary>
     public string? Initialiser(string? cheminDemande)
     {
+        // Marqueur de push aussi dans le miroir écran : si aucun
+        // fichier incrémental ne peut être créé, l'écriture de
+        // repli (TexteComplet) commence quand même par le marqueur.
+        lock (_verrou) { if (_texte.Length == 0) _texte.AppendLine(MarqueurPush.Ligne); }
         var candidats = new List<string?>();
         if (!string.IsNullOrWhiteSpace(cheminDemande))
             candidats.Add(cheminDemande);
@@ -61,6 +65,11 @@ public sealed class JournalService
             string? chemin = EssayerOuvrir(candidat);
             if (chemin != null)
             {
+                // Marqueur de push en première ligne du fichier :
+                // le journal dit directement de quel push il vient
+                // (constante unique MarqueurPush.PushCourant,
+                // incrémentée à chaque push).
+                Ecrire(MarqueurPush.Ligne);
                 Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] Journal fichier : {chemin}");
                 Ecrire($"[{DateTime.Now:HH:mm:ss.fff}] Chaque ligne est écrite immédiatement : ce fichier survit aux plantages du harnais.");
                 return chemin;
@@ -105,6 +114,21 @@ public sealed class JournalService
     }
 
     /// <summary>
+    /// Flush explicite du fichier journal avant une sortie
+    /// dure (Environment.Exit, run CI 3) : AutoFlush écrit
+    /// déjà chaque ligne, ce flush rend la garantie
+    /// explicite au point de sortie. Ne lève jamais.
+    /// </summary>
+    public void Flush()
+    {
+        lock (_verrou)
+        {
+            try { _ecrivain?.Flush(); }
+            catch { /* Au mieux : AutoFlush a déjà écrit les lignes. */ }
+        }
+    }
+
+    /// <summary>
     /// Journalise un message : horodaté, écrit sur disque d'abord
     /// (flush immédiat), puis ajouté au miroir écran via
     /// LigneAjoutee. Même si l'affichage ou le processus meurt juste
@@ -125,5 +149,68 @@ public sealed class JournalService
     public void EffacerTexte()
     {
         lock (_verrou) _texte.Clear();
+    }
+
+    /// <summary>
+    /// Exception la plus interne d'une chaîne (la cause racine) :
+    /// suit InnerException jusqu'au bout, bornée à 20 niveaux
+    /// (une chaîne fabriquée en cycle ne boucle jamais). Pour une
+    /// AggregateException, suit aussi la première exception
+    /// interne quand InnerException est absent.
+    /// </summary>
+    public static Exception ExceptionLaPlusInterne(Exception exception)
+    {
+        Exception courante = exception;
+        for (int niveau = 0; niveau < 20; niveau++)
+        {
+            Exception? suivante = courante.InnerException
+                ?? (courante as AggregateException)?.InnerExceptions.FirstOrDefault();
+            if (suivante == null || ReferenceEquals(suivante, courante)) break;
+            courante = suivante;
+        }
+        return courante;
+    }
+
+    /// <summary>
+    /// Chaîne d'exceptions complète, niveau par niveau (type,
+    /// message, pile) : le journal du crash de démarrage du
+    /// 2026-12-06 ne montrait que l'exception externe
+    /// (XamlParseException « invocation du constructeur ») sans
+    /// la cause interne — indiagnosticable. Chaque niveau est
+    /// écrit, y compris les informations XamlParseException
+    /// (LineNumber/LinePosition/BaseUri quand présentes).
+    /// Ne lève jamais : un formatage qui casse rend le
+    /// ToString() de l'exception externe.
+    /// </summary>
+    public static string FormaterChaineException(Exception exception)
+    {
+        try
+        {
+            var texte = new StringBuilder();
+            Exception? courante = exception;
+            for (int niveau = 0; niveau < 20 && courante != null; niveau++)
+            {
+                texte.Append("— Niveau ").Append(niveau).Append(" : ")
+                    .Append(courante.GetType().FullName).Append(" — ")
+                    .Append(courante.Message).AppendLine();
+                if (courante is System.Windows.Markup.XamlParseException xaml)
+                {
+                    texte.Append("    XAML : ligne ").Append(xaml.LineNumber)
+                        .Append(", position ").Append(xaml.LinePosition)
+                        .Append(", base ").Append(xaml.BaseUri?.ToString() ?? "(aucune)")
+                        .AppendLine();
+                }
+                texte.AppendLine(courante.StackTrace ?? "    (pas de pile)");
+                Exception? suivante = courante.InnerException
+                    ?? (courante as AggregateException)?.InnerExceptions.FirstOrDefault();
+                if (suivante != null && ReferenceEquals(suivante, courante)) break;
+                courante = suivante;
+            }
+            return texte.ToString();
+        }
+        catch
+        {
+            return exception.ToString();
+        }
     }
 }

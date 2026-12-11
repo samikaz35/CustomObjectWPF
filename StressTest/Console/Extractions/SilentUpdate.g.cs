@@ -1,5 +1,5 @@
 // Fichier généré par extraire.py — ne pas modifier à la main.
-// Extrait de Common.cs:785 le 2026-12-02 — adaptations : verbatim, classe entière (v57 C20 : compteur objet capturé au Begin, Dispose idempotent par Interlocked qui ferme le compteur du thread créateur avant le Debug.Assert de thread) : aucun type WPF, testable tel quel.
+// Extrait de Common.cs:2933 le 2026-12-08 — adaptations : verbatim, classe entière (v57 C20 : compteur objet capturé au Begin, Dispose idempotent par Interlocked qui ferme le compteur du thread créateur avant le Debug.Assert de thread) : aucun type WPF, testable tel quel.
 
 #nullable enable
 

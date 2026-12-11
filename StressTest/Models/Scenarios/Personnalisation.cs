@@ -59,6 +59,25 @@ internal static class PersoAide
         return f is FrameworkElement fe ? $"{fe.GetType().Name} (Name=[{fe.Name}])" : f.GetType().Name;
     }
 
+    /// <summary>
+    /// Amène la fenêtre du harnais au premier plan avant les
+    /// assertions de focus clavier : fenêtre inactive,
+    /// Keyboard.Focus pose le focus logique mais
+    /// Keyboard.FocusedElement reste null (parité native).
+    /// Sans activation, un clic ailleurs pendant le run
+    /// fait échouer PERSO-01/08/09 sur un focus « null »
+    /// qui n'est pas un bug de la librairie (round 5 :
+    /// trois contrôles sans rapport échouent ensemble à
+    /// 17:53, le focus refonctionne après).
+    /// </summary>
+    public static async Task ActiverFenetreAsync(ContexteScenario ctx)
+    {
+        Window? fenetre = Window.GetWindow(ctx.Zone);
+        fenetre?.Activate();
+        await ctx.PomperAsync();
+        ctx.Journal($"Fenêtre du harnais active : {fenetre?.IsActive}");
+    }
+
     /// <summary>Vrai si l'élément est l'ancêtre visuel de l'autre (ou lui-même).</summary>
     public static bool EstAncetre(DependencyObject ancetre, DependencyObject? element)
     {
@@ -117,6 +136,7 @@ public sealed class Perso01PinceauxTransparents : ScenarioBase
         foreach (FrameworkElement c in tous) panneau.Children.Add(c);
         ctx.Zone.Children.Add(panneau);
         await ctx.PomperAsync();
+        await PersoAide.ActiverFenetreAsync(ctx);
 
         foreach (FrameworkElement c in tous)
         {
@@ -378,6 +398,8 @@ public sealed class Perso04StylesImplicites : ScenarioBase
 public sealed class Perso05Storyboards : ScenarioBase
 {
     public override string Id => "PERSO-05";
+    // Seuil recalibré (2026-12-04) : Storyboards joués en temps réel (durées d'animation incompressibles) ; mesuré 3 738 ms (journal 2026-12-04) ; seuil recalibré 2026-12-04.
+    public override long SeuilLentMs => 6000;
     public override string Groupe => "Personnalisation extrême";
     public override string Titre => "Storyboards : Value, Width, Opacity, CornerRadius, pinceau partagé";
     public override string Controle => "SliderCustom, ButtonCustom, TextBoxCustom";
@@ -483,7 +505,10 @@ public sealed class Perso06DroiteAGauche : ScenarioBase
         var panneau = new StackPanel { FlowDirection = FlowDirection.RightToLeft };
         var bouton = new ButtonCustom { Content = "زر", Width = 200 };
         var tb = new TextBoxCustom { Width = 200, Text = "نص" };
-        var slider = new SliderCustom { Width = 200, Value = 30 };
+        // Maximum explicite : le défaut WPF de Slider est 10 —
+        // Value=30 sans Maximum était coercée à 10 et le verdict
+        // « valeurs changées sous RTL » accusait le RTL à tort.
+        var slider = new SliderCustom { Width = 200, Minimum = 0, Maximum = 100, Value = 30 };
         var combo = new ComboBoxCustom { Width = 200, ItemsSource = new[] { "واحد", "اثنان" }, SelectedIndex = 1 };
         var rating = new RatingCustom { Value = 4 };
         var numerique = new NumericUpDownCustom { Width = 200, Value = 12.5 };
@@ -502,8 +527,9 @@ public sealed class Perso06DroiteAGauche : ScenarioBase
                 $"{c.GetType().Name} devrait hériter du RTL du panneau.");
             ctx.Verifier(c.IsVisible && c.ActualWidth > 0, $"{c.GetType().Name} doit rester rendu en RTL.");
         }
+        ctx.Journal($"Valeurs sous RTL : slider={slider.Value}, rating={rating.Value}, numerique={numerique.Value}.");
         ctx.Verifier(slider.Value == 30 && rating.Value == 4 && numerique.Value == 12.5,
-            "Les valeurs ne doivent pas changer sous RTL.");
+            $"Les valeurs ne doivent pas changer sous RTL (slider={slider.Value}, rating={rating.Value}, numerique={numerique.Value}).");
 
         panneau.FlowDirection = FlowDirection.LeftToRight;
         await ctx.PomperAsync();
@@ -526,8 +552,28 @@ public sealed class Perso07FenetreMinuscule : ScenarioBase
         "Les 31 contrôles dans une fenêtre 200×150 défilante, puis redimensionnée à 120×90 : " +
         "tous chargés, aucun crash de layout.";
 
+    // Audit SeuilLentMs 2026-12-06 (partie B) : seuil par défaut
+    // conservé et explicité. Lent au journal 20261206-084834 :
+    // 2 362 ms. Horodatages du journal : Show + premier layout
+    // des 31 contrôles ~2 590 ms (création de la fenêtre neuve,
+    // instanciation des 31 templates — coût one-time), puis
+    // redimensionnement 120×90 ~130 ms. Dominant = premier
+    // layout ; chronos ci-dessous pour le confirmer au
+    // prochain run. Aucun recalage sans cette mesure.
+    public override long SeuilLentMs => 2000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         FrameworkElement[] controles =
         {
@@ -584,6 +630,7 @@ public sealed class Perso07FenetreMinuscule : ScenarioBase
             ctx.Journal($"Fenêtre 200×150 : {charges}/{controles.Length} contrôles chargés, fenêtre {fenetre.ActualWidth:0}×{fenetre.ActualHeight:0}.");
             ctx.Verifier(charges == controles.Length,
                 $"Tous les contrôles doivent être chargés : {charges}/{controles.Length}.");
+            ChronoAudit("Show + layout 200x150 (31 controles)");
 
             fenetre.Width = 120;
             fenetre.Height = 90;
@@ -592,6 +639,7 @@ public sealed class Perso07FenetreMinuscule : ScenarioBase
             foreach (FrameworkElement c in controles)
                 ctx.Verifier(double.IsFinite(c.ActualWidth) && double.IsFinite(c.ActualHeight),
                     $"{c.GetType().Name} : dimensions incohérentes dans la fenêtre minuscule.");
+            ChronoAudit("Redimensionnement 120x90");
         }
         finally
         {
@@ -614,6 +662,16 @@ public sealed class Perso08NavigationTab : ScenarioBase
         "100 contrôles focusables alternés, traversée Tab programmatique (MoveFocus) de bout en bout : " +
         "ordre respecté, aucun contrôle ne piège le focus, la boucle se referme proprement.";
 
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 6 535 ms). Dominant : 100 pas × (MoveFocus + pompe
+    // layout/rendu + défilement BringIntoView du
+    // ScrollViewer) ≈ 65 ms/pas sur machine lente — le coût
+    // d'une traversée Tab réelle avec défilement, pas un
+    // quadratique de la librairie (la navigation WPF parcourt
+    // l'arbre en O(n) par pas, 100 pas = négligeable devant
+    // les passes de layout). Le chrono nomme la traversée.
+    public override long SeuilLentMs => 10000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var panneau = new StackPanel();
@@ -630,6 +688,7 @@ public sealed class Perso08NavigationTab : ScenarioBase
         var defilement = new ScrollViewerCustom { Content = panneau, Height = 300 };
         ctx.Zone.Children.Add(defilement);
         await ctx.PomperAsync();
+        await PersoAide.ActiverFenetreAsync(ctx);
 
         Keyboard.Focus(controles[0]);
         await ctx.PomperAsync();
@@ -639,6 +698,8 @@ public sealed class Perso08NavigationTab : ScenarioBase
         var visites = new List<UIElement>();
         var vus = new HashSet<UIElement>();
         bool boucleRefermee = false;
+        await ctx.ChronometrerAsync("Traversée Tab (100 contrôles)", async () =>
+        {
         for (int pas = 0; pas < 300; pas++)
         {
             UIElement? actuel = PersoAide.FocusActuel;
@@ -659,6 +720,7 @@ public sealed class Perso08NavigationTab : ScenarioBase
                 break;
             }
         }
+        });
 
         ctx.Journal($"Traversée : {visites.Count} contrôles distincts visités sur 100, boucle refermée sur le premier : {boucleRefermee}.");
         int dansOrdre = 0;
@@ -685,8 +747,28 @@ public sealed class Perso09FocusPopups : ScenarioBase
         "Popups ouverts : le focus entre proprement ; Échap (ou fermeture) rend le focus au contrôle d'origine ; " +
         "après confirmation d'un choix, le focus reste cohérent (Keyboard.FocusedElement vérifié).";
 
+    // Audit SeuilLentMs 2026-12-06 (partie B) : seuil par défaut
+    // conservé et explicité. Lent au journal 20261206-084834 :
+    // 2 203 ms. Horodatages : activation de la fenêtre du
+    // harnais ~1 070 ms (one-time), cycles ComboBox ~800 ms
+    // (3 ouvertures), DatePicker ~550 ms (premier Calendar),
+    // ColorPicker ~190 ms. Dominant = coûts one-time
+    // d'activation/premiers popups ; chronos par contrôle
+    // ci-dessous pour le confirmer au prochain run.
+    public override long SeuilLentMs => 2000;
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
+        // Audit SeuilLentMs 2026-12-06 (partie B) : chronos de section
+        // journalisés pour nommer le coût dominant au prochain run.
+        var chronoAudit = System.Diagnostics.Stopwatch.StartNew();
+        long dernierChronoAudit = 0;
+        void ChronoAudit(string nom)
+        {
+            long t = chronoAudit.ElapsedMilliseconds;
+            ctx.Journal($"⏱ {nom} : {t - dernierChronoAudit} ms");
+            dernierChronoAudit = t;
+        }
         var panneau = new StackPanel();
         var combo = new ComboBoxCustom { Width = 240, ItemsSource = new[] { "Un", "Deux", "Trois" }, SelectedIndex = 0 };
         var date = new DatePickerCustom { Width = 240, SelectedDate = new DateTime(2025, 3, 15) };
@@ -696,6 +778,7 @@ public sealed class Perso09FocusPopups : ScenarioBase
         panneau.Children.Add(couleur);
         ctx.Zone.Children.Add(panneau);
         await ctx.PomperAsync();
+        await PersoAide.ActiverFenetreAsync(ctx);
 
         // --- ComboBox ---
         combo.IsDropDownOpen = true;
@@ -724,6 +807,21 @@ public sealed class Perso09FocusPopups : ScenarioBase
         ctx.Verifier(PersoAide.FocusActuel != null && PersoAide.EstAncetre(combo, PersoAide.FocusActuel),
             $"Après confirmation, le focus devrait rester dans le ComboBox, obtenu {PersoAide.DecrireFocus()}.");
 
+        // Focus orphelin à la fermeture (round 5) : focus
+        // effacé pendant que la liste est ouverte, la
+        // fermeture doit quand même rendre le focus au
+        // contrôle.
+        combo.IsDropDownOpen = true;
+        await ctx.PomperAsync();
+        Keyboard.ClearFocus();
+        await ctx.PomperAsync();
+        combo.IsDropDownOpen = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(PersoAide.FocusActuel != null && PersoAide.EstAncetre(combo, PersoAide.FocusActuel),
+            $"Fermeture avec focus orphelin : le focus devrait revenir dans le ComboBox, obtenu {PersoAide.DecrireFocus()}.");
+
+        ChronoAudit("ComboBox (Echap, confirmation, focus orphelin)");
+
         // --- DatePicker ---
         date.IsDropDownOpen = true;
         await ctx.PomperAsync();
@@ -741,6 +839,8 @@ public sealed class Perso09FocusPopups : ScenarioBase
         ctx.Verifier(date.SelectedDate == new DateTime(2025, 3, 15),
             "Échap ne doit pas changer la date sélectionnée.");
 
+        ChronoAudit("DatePicker");
+
         // --- ColorPicker ---
         couleur.IsDropDownOpen = true;
         await ctx.PomperAsync();
@@ -755,6 +855,7 @@ public sealed class Perso09FocusPopups : ScenarioBase
         ctx.Verifier(!couleur.IsDropDownOpen, "Le ColorPicker doit se refermer.");
         ctx.Verifier(PersoAide.FocusActuel != null && PersoAide.EstAncetre(couleur, PersoAide.FocusActuel),
             $"Après fermeture du ColorPicker, le focus devrait revenir dans le contrôle, obtenu {PersoAide.DecrireFocus()}.");
+        ChronoAudit("ColorPicker");
     }
 }
 
@@ -1057,21 +1158,38 @@ public sealed class Perso12DataHelperPersonnalisation : ScenarioBase
     public override string Controle => "DataHelper";
     public override string Description =>
         "Data sur 200 éléments + FindByData (temps) ; handler DataChanged qui modifie Data (réentrance bornée) : " +
-        "aucun débordement de pile, état final cohérent, compteur d'imbrication exact.";
+        "aucun débordement de pile, état final cohérent, compteur d'imbrication exact. " +
+        "Appels DataHelper depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone, retours et effets prouvés.";
+
+    // Seuil recalibré (mandat lents 2026-12-05, run 507d5b1 :
+    // 4 920 ms). FindByData mesure 0 ms aux deux requêtes et
+    // la réentrance 1 ms (chronos du journal) : DataHelper
+    // est hors coût. Le solde = création + premier layout
+    // de 200 ButtonCustom (application des templates),
+    // nommé par le chrono ci-dessous. La mémoïsation du
+    // parse (SEC-37, 132a8a1) rend les lectures suivantes
+    // O(1) par élément. Plafond absolu (audit plafonds
+    // 2026-12-07, valeur inchangée) : durées mesurées
+    // 91-297 ms sur 14 runs (18-31) — le plafond reste
+    // un filet sur le premier layout des 200 boutons.
+    public override long SeuilLentMs => 7000;
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var panneau = new StackPanel();
         var elements = new List<ButtonCustom>();
-        for (int i = 0; i < 200; i++)
+        await ctx.ChronometrerAsync("Création + premier layout (200 boutons)", async () =>
         {
-            var b = new ButtonCustom { Content = $"Élément {i}" };
-            DataHelper.SetData(b, $"groupe=stress;index={i};pair={(i % 2 == 0 ? "oui" : "non")}");
-            panneau.Children.Add(b);
-            elements.Add(b);
-        }
-        ctx.Zone.Children.Add(panneau);
-        await ctx.PomperAsync();
+            for (int i = 0; i < 200; i++)
+            {
+                var b = new ButtonCustom { Content = $"Élément {i}" };
+                DataHelper.SetData(b, $"groupe=stress;index={i};pair={(i % 2 == 0 ? "oui" : "non")}");
+                panneau.Children.Add(b);
+                elements.Add(b);
+            }
+            ctx.Zone.Children.Add(panneau);
+            await ctx.PomperAsync();
+        });
 
         IReadOnlyList<DependencyObject> tous = Array.Empty<DependencyObject>();
         long msTous = ctx.Chronometrer("FindByData(groupe=stress) sur 200 éléments", () =>
@@ -1118,5 +1236,804 @@ public sealed class Perso12DataHelperPersonnalisation : ScenarioBase
             ctx.VerifierEgal(avant, evenements, "Aucun événement (donc aucune boucle) quand la valeur ne change pas");
         }
         finally { DataHelper.DataChanged -= handler; }
+
+        // Arrière-plan (TPL-10, 2026-12-06) : SetDataValue /
+        // GetDataValue / RemoveDataValue / FindByData hors
+        // thread UI — avant, le premier GetValue/SetValue
+        // levait InvalidOperationException (VerifyAccess).
+        // Le renvoi synchrone doit livrer l'effet (relu sur
+        // le thread UI après pompage) ET la valeur de retour
+        // du vrai travail (valeur lue, vrai/faux du retrait,
+        // compte de la recherche).
+        DependencyObject zoneArrierePlan = ctx.Zone;
+        await Task.Run(() => DataHelper.SetDataValue(cible, "arriere", "plan"));
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("plan", DataHelper.GetDataValue(cible, "arriere"),
+            "DataHelper arrière-plan : SetDataValue relu sur le thread UI");
+        string? reluArrierePlan = await Task.Run(() => DataHelper.GetDataValue(cible, "arriere"));
+        ctx.VerifierEgal("plan", reluArrierePlan, "DataHelper arrière-plan : GetDataValue rend la valeur");
+        bool retireArrierePlan = await Task.Run(() => DataHelper.RemoveDataValue(cible, "arriere"));
+        bool absentArrierePlan = await Task.Run(() => DataHelper.RemoveDataValue(cible, "arriere"));
+        ctx.Verifier(retireArrierePlan && !absentArrierePlan,
+            "DataHelper arrière-plan : RemoveDataValue rend vrai (présent) puis faux (absent)");
+        IReadOnlyList<DependencyObject> trouvesArrierePlan =
+            await Task.Run(() => DataHelper.FindByData(zoneArrierePlan, "groupe", "stress"));
+        ctx.VerifierEgal(200, trouvesArrierePlan.Count, "DataHelper arrière-plan : FindByData rend les 200 éléments");
+        ctx.Journal("DataHelper : arrière-plan (Set/Get/Remove/FindByData) sans crash, retours et effets prouvés");
+    }
+}
+
+// =====================================================================
+// THM-01 — Thèmes fournis (2026-12-04) : Light, Dark, Green et
+// Sunset sont inclus dans la bibliothèque, enregistrés d'office,
+// applicables par nom, non retirables ; CloneTheme donne une
+// copie indépendante.
+// =====================================================================
+public sealed class ThmThemesFournis : ScenarioBase
+{
+    public override string Id => "THM-01";
+    public override string Groupe => "Personnalisation";
+    public override string Titre => "Thèmes fournis : 4 thèmes inclus, applicables, non retirables";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "Light/Dark/Green/Sunset présents au registre sans RegisterTheme ; ApplyTheme par nom met à jour " +
+        "CurrentName, la ressource ThemeBackground et lève ThemeChanged ; UnregisterTheme refuse les " +
+        "thèmes fournis ; CloneTheme(\"Sunset\") modifié ne touche pas l'original. " +
+        "ApplyTheme/CloneTheme depuis un thread d'arrière-plan (TPL-10) : renvoi synchrone prouvé.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        string[] noms = { "Light", "Dark", "Green", "Sunset" };
+        foreach (string nom in noms)
+            ctx.Verifier(ThemeManager.Themes.ContainsKey(nom), $"Thème fourni absent du registre : {nom}");
+        int changements = 0;
+        void Compter(object? s, ThemeChangedEventArgs e) => changements++;
+        ThemeManager.ThemeChanged += Compter;
+        try
+        {
+            foreach (string nom in noms)
+            {
+                ctx.Verifier(ThemeManager.ApplyTheme(nom), $"ApplyTheme(\"{nom}\") a échoué");
+                await ctx.PomperAsync();
+                ctx.VerifierEgal(nom, ThemeManager.CurrentName, $"CurrentName après ApplyTheme(\"{nom}\")");
+                object? fond = Application.Current?.TryFindResource(ThemeManager.BackgroundKey);
+                Color attendue = (ThemeManager.Themes[nom].Background as SolidColorBrush)?.Color ?? Colors.Transparent;
+                Color obtenue = (fond as SolidColorBrush)?.Color ?? Colors.Transparent;
+                ctx.VerifierEgal(attendue, obtenue, $"ThemeBackground après ApplyTheme(\"{nom}\")");
+            }
+            ctx.Verifier(changements >= 4, $"ThemeChanged levé {changements} fois, attendu >= 4");
+            foreach (string nom in noms)
+                ctx.Verifier(!ThemeManager.UnregisterTheme(nom), $"UnregisterTheme(\"{nom}\") aurait dû refuser (thème fourni)");
+            // Instantané Themes (re-vérification 2026-12-06) :
+            // le dictionnaire vivant permettait le cast +
+            // mutation du registre (contournement de
+            // RegisterTheme, thème actif orphelin) et levait
+            // « collection modifiée » en énumération
+            // arrière-plan pendant un enregistrement. La
+            // copie rendue ne doit ni refléter les
+            // enregistrements ultérieurs ni les affecter.
+            var instantane = ThemeManager.Themes;
+            ThemeManager.RegisterTheme("InstantaneTest", ThemeManager.CloneTheme("Dark")!);
+            ctx.Verifier(!instantane.ContainsKey("InstantaneTest") && ThemeManager.Themes.ContainsKey("InstantaneTest"),
+                "Themes : l'instantané reflète un enregistrement ultérieur (dictionnaire vivant ?)");
+            if (instantane is Dictionary<string, Theme> mutable)
+            {
+                mutable.Remove("Light");
+                ctx.Verifier(ThemeManager.Themes.ContainsKey("Light"),
+                    "Themes : mutation de l'instantané a retiré Light du registre");
+            }
+            ThemeManager.UnregisterTheme("InstantaneTest");
+            Theme? copie = ThemeManager.CloneTheme("Sunset");
+            ctx.Verifier(copie != null, "CloneTheme(\"Sunset\") null");
+            if (copie != null)
+            {
+                copie.Accent = new SolidColorBrush(Colors.Magenta);
+                Color accentOriginal = (ThemeManager.Sunset.Accent as SolidColorBrush)?.Color ?? Colors.Transparent;
+                ctx.Verifier(accentOriginal != Colors.Magenta, "CloneTheme a muté le thème fourni Sunset");
+            }
+            // Arrière-plan (TPL-10, 2026-12-06) : ApplyTheme /
+            // CloneTheme hors thread UI — renvoi synchrone sur
+            // le Dispatcher de l'application, retour du vrai
+            // travail (vrai, CurrentName à jour, copie non
+            // nulle), ThemeChanged levé sur le thread UI.
+            ctx.Etape("THM-01 : ApplyTheme/CloneTheme arrière-plan");
+            bool appliqueArrierePlan = await Task.Run(() => ThemeManager.ApplyTheme("Green"));
+            await ctx.PomperAsync();
+            ctx.Verifier(appliqueArrierePlan, "ApplyTheme arrière-plan : retour faux");
+            ctx.VerifierEgal("Green", ThemeManager.CurrentName, "ApplyTheme arrière-plan : CurrentName");
+            Theme? copieArrierePlan = await Task.Run(() => ThemeManager.CloneTheme("Dark"));
+            ctx.Verifier(copieArrierePlan != null, "CloneTheme arrière-plan : copie nulle");
+            ctx.Journal("ThemeManager : arrière-plan (ApplyTheme/CloneTheme) sans crash, retours prouvés");
+            // Pinceau construit en arrière-plan
+            // (re-vérification 2026-12-06) : un Freezable non
+            // gelé créé hors thread UI et posé en ressource
+            // levait InvalidOperationException dans le
+            // travail renvoyé. Le transfert (copie gelée)
+            // doit appliquer la couleur sans crash.
+            ctx.Etape("THM-01 : thème construit en arrière-plan (pinceau étranger)");
+            await Task.Run(() =>
+            {
+                Theme themeFond = ThemeManager.CloneTheme("Dark")!;
+                themeFond.Accent = new SolidColorBrush(Colors.OrangeRed);
+                ThemeManager.RegisterTheme("FondTest", themeFond);
+                ThemeManager.ApplyTheme("FondTest");
+            });
+            await ctx.PomperAsync();
+            object? accentRessource = Application.Current?.TryFindResource(ThemeManager.AccentKey);
+            ctx.VerifierEgal(Colors.OrangeRed, (accentRessource as SolidColorBrush)?.Color ?? Colors.Transparent,
+                "ThemeManager : pinceau arrière-plan non transféré en ressource");
+            ctx.VerifierEgal("FondTest", ThemeManager.CurrentName, "ThemeManager : thème arrière-plan non actif");
+            ThemeManager.ApplyTheme("Dark");
+            ThemeManager.UnregisterTheme("FondTest");
+            ctx.Journal("ThemeManager : thème construit en arrière-plan appliqué sans crash (transfert Freezable).");
+        }
+        finally
+        {
+            ThemeManager.ThemeChanged -= Compter;
+            ThemeManager.ApplyTheme("Dark");
+        }
+    }
+}
+
+
+// =====================================================================
+// THM-02 — HORM-08 adverse (re-vérification 2026-12-06) : rafale de
+// bascules, casse canonique, réparation du slot après retrait
+// manuel, clé étrangère à clé Type, BeginInit consommateur,
+// ApplyTheme depuis SizeChanged, réentrance ThemeChanged, handler
+// fautif, StaticResource figée vs DynamicResource, mutation d'un
+// thème enregistré, clone actif retiré du registre.
+// =====================================================================
+public sealed class Thm02Horm08Adverse : ScenarioBase
+{
+    public override string Id => "THM-02";
+    public override string Groupe => "Personnalisation";
+    public override string Titre => "HORM-08 adverse : rafale, slot, réentrance, handlers fautifs";
+    public override string Controle => "ThemeManager";
+    public override string Description =>
+        "100 bascules alternées (slot unique, compte de fusionnés stable, sonde DynamicResource suit) ; " +
+        "casse canonique et refus propres (inconnu/null) ; retrait manuel du dictionnaire de thème puis " +
+        "réparation à la bascule suivante ; clé étrangère à clé Type recopiée ; ApplyTheme pendant un " +
+        "BeginInit consommateur (pas de throw, vague à son EndInit) ; ApplyTheme depuis SizeChanged ; " +
+        "réentrance ThemeChanged (même thème = no-op, autre thème = file, ordre observé) ; handler qui " +
+        "lève (les autres reçoivent, état cohérent) ; lecture unique type StaticResource figée contre " +
+        "sonde DynamicResource ; mutation d'un thème enregistré sans effet avant réapplication ; clone " +
+        "actif non éjecté par UnregisterTheme. Seuil Lent 30 s : les coûts dominants sont les pompes " +
+        "après chaque phase (invalidations de ressources sur la zone du harnais), pas les bascules " +
+        "elles-mêmes (remplacement en bloc O(1) vague) ; un dépassement franc signalerait des vagues " +
+        "multiples ou une boucle de réentrance non bornée.";
+
+    // Audit 2026-12-06 : le seuil (30 s, justifié dans la
+    // description par les pompes) égalait le Timeout par
+    // défaut (30 s) — le verdict Lent était inatteignable,
+    // tout dépassement devenait un Gel. Timeout porté à
+    // 90 s (seuil + marge de pompes).
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
+    public override long SeuilLentMs => 30000;
+
+    // Clé Type marqueur : type non-FrameworkElement, jamais
+    // sondé par la résolution de style implicite.
+    private sealed class CleTypeMarqueurThm02 { }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var ressources = Application.Current.Resources;
+        var sonde = new Border { Width = 4, Height = 4 };
+        sonde.SetResourceReference(Border.BackgroundProperty, ThemeManager.AccentKey);
+        ctx.Zone.Children.Add(sonde);
+        var handlers = new List<EventHandler<ThemeChangedEventArgs>>();
+        void Abonner(EventHandler<ThemeChangedEventArgs> h)
+        {
+            handlers.Add(h);
+            ThemeManager.ThemeChanged += h;
+        }
+        Color AccentSonde() => (sonde.Background as SolidColorBrush)?.Color ?? Colors.Transparent;
+        Color AccentTheme(string nom) => ((SolidColorBrush)ThemeManager.Themes[nom].Accent).Color;
+        try
+        {
+            // ---- Rafale 100 + casse canonique + refus ----
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            int fusionnesAvant = ressources.MergedDictionaries.Count;
+            int evenements = 0;
+            Abonner((_, _) => evenements++);
+            for (int i = 0; i < 100; i++)
+                ThemeManager.ApplyTheme(i % 2 == 0 ? "Light" : "Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(100, evenements, "rafale 100 : ThemeChanged par bascule");
+            ctx.VerifierEgal(fusionnesAvant, ressources.MergedDictionaries.Count,
+                "rafale 100 : nombre de dictionnaires fusionnés stable (slot unique, aucune fuite)");
+            ctx.VerifierEgal("Dark", ThemeManager.CurrentName, "rafale 100 : thème final");
+            ctx.VerifierEgal(AccentTheme("Dark"), AccentSonde(), "rafale 100 : sonde DynamicResource suit");
+            ctx.Verifier(ThemeManager.ApplyTheme("dArK"), "ApplyTheme insensible à la casse");
+            ctx.VerifierEgal("Dark", ThemeManager.CurrentName, "CurrentName canonique (casse du registre)");
+            ctx.Verifier(!ThemeManager.ApplyTheme("Thm02Inexistant"), "thème inconnu : faux");
+            ctx.Verifier(!ThemeManager.ApplyTheme((string)null!), "nom null : faux sans exception");
+            ctx.VerifierEgal("Dark", ThemeManager.CurrentName, "refus propres : thème inchangé");
+            ctx.Journal("THM-02 : rafale 100, casse canonique, refus propres OK.");
+
+            // ---- Réparation du slot après retrait manuel ----
+            ResourceDictionary? dictTheme = ressources.MergedDictionaries
+                .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+            ctx.Verifier(dictTheme != null, "dictionnaire de thème introuvable avant retrait manuel");
+            ressources.MergedDictionaries.Remove(dictTheme!);
+            ctx.Verifier(Application.Current.TryFindResource(ThemeManager.BackgroundKey) == null,
+                "après retrait manuel : ThemeBackground ne se résout plus (slot cassé par le consommateur)");
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(fusionnesAvant, ressources.MergedDictionaries.Count,
+                "réparation du slot : dictionnaire reposé (compte restauré)");
+            ctx.Verifier(Application.Current.TryFindResource(ThemeManager.BackgroundKey) is Brush,
+                "réparation du slot : ThemeBackground se résout de nouveau");
+            ctx.VerifierEgal(AccentTheme("Dark"), AccentSonde(), "réparation du slot : sonde suit");
+            ctx.Journal("THM-02 : slot réparé après retrait manuel.");
+
+            // ---- Clé étrangère à clé Type dans le dictionnaire de thème ----
+            dictTheme = ressources.MergedDictionaries
+                .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+            // Valeur Brush sous clé Type marqueur (run
+            // 87032df : l'ancienne clé typeof(Border) avec un
+            // Brush empoisonnait la résolution de style
+            // implicite — FrameworkElement.UpdateStyleProperty
+            // caste la valeur sous clé Type d'élément en
+            // Style, InvalidCastException au prochain
+            // InvalidateResourceReferences, natif compris.
+            // Un type marqueur non-FrameworkElement prouve la
+            // recopie tout-type-de-clé sans empoisonner le
+            // harnais).
+            dictTheme![typeof(CleTypeMarqueurThm02)] = Brushes.Magenta;
+            ThemeManager.ApplyTheme("Light");
+            ctx.Verifier(ReferenceEquals(Brushes.Magenta, Application.Current.TryFindResource(typeof(CleTypeMarqueurThm02))),
+                "clé étrangère à clé Type perdue à la bascule (recopie tout type de clé)");
+            ThemeManager.ApplyTheme("Dark");
+            // Nettoyage : la clé marqueur ne doit pas
+            // survivre au scénario dans le dictionnaire de
+            // thème recopié.
+            dictTheme = ressources.MergedDictionaries
+                .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+            dictTheme?.Remove(typeof(CleTypeMarqueurThm02));
+            ctx.Journal("THM-02 : clé étrangère Type recopiée.");
+
+            // ---- BeginInit consommateur en cours ----
+            ressources.BeginInit();
+            try
+            {
+                ThemeManager.ApplyTheme("Green");
+                var fondPendant = Application.Current.TryFindResource(ThemeManager.BackgroundKey) as SolidColorBrush;
+                ctx.Verifier(fondPendant != null && fondPendant.Color == ((SolidColorBrush)ThemeManager.Green.Background).Color,
+                    "BeginInit consommateur : la valeur est posée pendant la transaction");
+            }
+            finally
+            {
+                ressources.EndInit();
+            }
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(AccentTheme("Green"), AccentSonde(),
+                "BeginInit consommateur : la vague part à son EndInit, sonde à jour");
+            ctx.Journal("THM-02 : ApplyTheme pendant BeginInit consommateur sans throw.");
+
+            // ---- ApplyTheme depuis SizeChanged ----
+            var temoinLayout = new Border { Width = 10, Height = 10 };
+            bool basculeFaite = false;
+            SizeChangedEventHandler surTaille = null!;
+            surTaille = (_, _) =>
+            {
+                if (basculeFaite) return;
+                basculeFaite = true;
+                temoinLayout.SizeChanged -= surTaille;
+                ThemeManager.ApplyTheme("Sunset");
+            };
+            temoinLayout.SizeChanged += surTaille;
+            ctx.Zone.Children.Add(temoinLayout);
+            await ctx.PomperAsync();
+            temoinLayout.Width = 40;
+            await ctx.PomperAsync();
+            ctx.Verifier(basculeFaite, "SizeChanged : le handler n'a pas tourné");
+            ctx.VerifierEgal("Sunset", ThemeManager.CurrentName, "ApplyTheme depuis SizeChanged appliqué");
+            ctx.VerifierEgal(AccentTheme("Sunset"), AccentSonde(), "SizeChanged : sonde suit, layout stable");
+            ctx.Zone.Children.Remove(temoinLayout);
+            ctx.Journal("THM-02 : ApplyTheme depuis SizeChanged sans crash ni boucle.");
+
+            // ---- Réentrance ThemeChanged ----
+            int evenementsReentrants = 0;
+            Abonner((_, e) =>
+            {
+                evenementsReentrants++;
+                ThemeManager.ApplyTheme(e.Name ?? "Dark");
+            });
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(1, evenementsReentrants,
+                "réentrance même thème : un seul événement (no-op, pas de récursion)");
+            var journalOrdre = new List<string>();
+            bool rebascule = false;
+            Abonner((_, e) =>
+            {
+                if (!rebascule && e.Name == "Dark")
+                {
+                    rebascule = true;
+                    ThemeManager.ApplyTheme("Green");
+                }
+            });
+            Abonner((_, e) => journalOrdre.Add($"{e.Name}:Current={ThemeManager.CurrentName}"));
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal("Green", ThemeManager.CurrentName, "réentrance autre thème : Green finit appliqué");
+            ctx.VerifierEgal("Dark:Current=Dark", journalOrdre[0],
+                "réentrance : l'observateur voit Dark avant l'application de Green (file)");
+            ctx.VerifierEgal("Green:Current=Green", journalOrdre[1],
+                "réentrance : Green annoncé après Dark");
+            ctx.Journal("THM-02 : réentrance en file, ordre prouvé.");
+
+            // ---- Handler qui lève ----
+            foreach (var h in handlers) ThemeManager.ThemeChanged -= h;
+            handlers.Clear();
+            int secondRecu = 0;
+            Abonner((_, _) => throw new InvalidOperationException("handler fautif THM-02"));
+            Abonner((_, _) => secondRecu++);
+            bool leve = false;
+            try { ThemeManager.ApplyTheme("Light"); }
+            catch (InvalidOperationException) { leve = true; }
+            await ctx.PomperAsync();
+            ctx.Verifier(leve, "handler fautif : l'exception remonte à l'appelant");
+            ctx.VerifierEgal(1, secondRecu, "handler fautif : le second handler reçoit quand même");
+            ctx.VerifierEgal("Light", ThemeManager.CurrentName, "handler fautif : état cohérent");
+            ctx.VerifierEgal(AccentTheme("Light"), AccentSonde(), "handler fautif : ressources installées");
+            foreach (var h in handlers) ThemeManager.ThemeChanged -= h;
+            handlers.Clear();
+            ctx.Journal("THM-02 : handler fautif isolé, état cohérent.");
+
+            // ---- Lecture unique (StaticResource) figée vs DynamicResource ----
+            var figee = new Border { Width = 4, Height = 4 };
+            figee.Background = (Brush)Application.Current.FindResource(ThemeManager.AccentKey);
+            ctx.Zone.Children.Add(figee);
+            ThemeManager.ApplyTheme("Dark");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(AccentTheme("Light"), (figee.Background as SolidColorBrush)?.Color ?? Colors.Transparent,
+                "lecture unique type StaticResource : valeur figée à la résolution");
+            ctx.VerifierEgal(AccentTheme("Dark"), AccentSonde(), "DynamicResource : suit la bascule");
+            ctx.Zone.Children.Remove(figee);
+            ctx.Journal("THM-02 : StaticResource figée, DynamicResource suit (contrat documenté).");
+
+            // ---- Mutation d'un thème enregistré + clone actif ----
+            Theme tMut = ThemeManager.CloneTheme("Dark")!;
+            tMut.Accent = Brushes.Magenta;
+            ThemeManager.RegisterTheme("Thm02Mut", tMut);
+            ThemeManager.ApplyTheme("Thm02Mut");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Colors.Magenta, AccentSonde(), "thème muté : accent Magenta appliqué");
+            tMut.Accent = Brushes.Orange;
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Colors.Magenta, AccentSonde(),
+                "muter le thème enregistré en place ne met pas les ressources à jour avant réapplication");
+            ThemeManager.ApplyTheme("Thm02Mut");
+            await ctx.PomperAsync();
+            ctx.VerifierEgal(Colors.Orange, AccentSonde(), "réapplication : la mutation prend effet");
+            Theme cloneActif = ThemeManager.CloneTheme("Thm02Mut")!;
+            ThemeManager.ApplyTheme(cloneActif);
+            await ctx.PomperAsync();
+            ctx.Verifier(ThemeManager.UnregisterTheme("Thm02Mut"), "retrait du nom enregistré");
+            ctx.Verifier(ReferenceEquals(cloneActif, ThemeManager.Current),
+                "clone actif non éjecté par le retrait du nom (instance différente du registre)");
+            ctx.VerifierEgal(Colors.Orange, AccentSonde(), "clone actif : ressources toujours en place");
+            ctx.Journal("THM-02 : mutation + clone actif OK.");
+        }
+        finally
+        {
+            foreach (var h in handlers) ThemeManager.ThemeChanged -= h;
+            ctx.Zone.Children.Remove(sonde);
+            ResourceDictionary? dictFinal = ressources.MergedDictionaries
+                .FirstOrDefault(d => d.Contains(ThemeManager.BackgroundKey) && d.Contains(ThemeManager.WarningKey));
+            dictFinal?.Remove(typeof(Border));
+            ThemeManager.UnregisterTheme("Thm02Mut");
+            ThemeManager.ApplyTheme("Dark");
+        }
+    }
+}
+
+
+// =====================================================================
+// PERSO-14 — Button : transform consommateur, chip sélectionné,
+// IsLoading désactive (audit exhaustif 2026-12-05, équipe 3 :
+// B1/B2/B4/B7/X3). Le transform posé par le consommateur sur le
+// contrôle survit au survol et au clic (l'échelle 0.97 vit sur
+// PART_RootGrid) ; SelectedForeground blanc s'applique au
+// présentateur sur fond sombre ; IsLoading rend IsEnabled faux
+// et Invoke UIA lève ElementNotEnabled.
+// =====================================================================
+public sealed class Perso14ButtonTransformChipLoading : ScenarioBase
+{
+    public override string Id => "PERSO-14";
+    public override string Groupe => "Personnalisation extrême";
+    public override string Titre => "Button : transform consommateur, chip sombre, IsLoading désactive";
+    public override string Controle => "ButtonCustom";
+    public override string Description =>
+        "ScaleTransform 1.2 consommateur inchangé après Down/Up/MouseLeave simulés (échelle 0.97 sur PART_RootGrid pendant le clic) ; " +
+        "chip IsSelected fond noir + SelectedForeground blanc : le présentateur rend blanc ; IsLoading -> IsEnabled faux, " +
+        "Invoke UIA lève ElementNotEnabled, retour à vrai après chargement ; coercitions IconWidth/IconSpacing/CornerRadius.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+
+        // --- Transform consommateur (B1) ---
+        var bouton = new ButtonCustom { Content = "Transform", Width = 220 };
+        var transformConsommateur = new ScaleTransform(1.2, 1.2);
+        bouton.RenderTransform = transformConsommateur;
+        panneau.Children.Add(bouton);
+
+        // --- Chip sélectionné sur fond sombre (B2) ---
+        var chip = new ButtonCustom
+        {
+            Content = "Chip sombre",
+            Width = 220,
+            Background = Brushes.Black,
+            SelectedBackground = Brushes.Black,
+            SelectedForeground = Brushes.White,
+            IsSelected = true
+        };
+        panneau.Children.Add(chip);
+
+        // --- Chargement (B4) ---
+        var charge = new ButtonCustom { Content = "Chargement", Width = 220 };
+        panneau.Children.Add(charge);
+
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        var racine = bouton.Template?.FindName("PART_RootGrid", bouton) as Grid;
+        ctx.Verifier(racine != null, "Button : PART_RootGrid introuvable");
+
+        bouton.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonDownEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(bouton.IsPressedHeld, "Button : IsPressedHeld devrait être vrai après PreviewMouseLeftButtonDown");
+        ctx.Verifier(ReferenceEquals(transformConsommateur, bouton.RenderTransform),
+            "Button : le RenderTransform consommateur a été remplacé pendant le clic (B1)");
+        var echelle = racine!.RenderTransform as ScaleTransform;
+        ctx.Journal($"Pendant le clic : PART_RootGrid.RenderTransform = {(echelle == null ? racine.RenderTransform?.GetType().Name ?? "null" : $"Scale {echelle.ScaleX:0.00}")}.");
+        ctx.Verifier(echelle != null && Math.Abs(echelle.ScaleX - 0.97) < 1e-9,
+            "Button : l'échelle 0.97 devrait vivre sur PART_RootGrid pendant le clic (B1)");
+
+        bouton.RaiseEvent(new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left)
+            { RoutedEvent = UIElement.PreviewMouseLeftButtonUpEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(!bouton.IsPressedHeld, "Button : IsPressedHeld devrait retomber après PreviewMouseLeftButtonUp");
+        ctx.Verifier(ReferenceEquals(transformConsommateur, bouton.RenderTransform),
+            "Button : le RenderTransform consommateur a été détruit au relâché (B1)");
+        // Le défaut WPF de RenderTransform est Transform.Identity
+        // (pas null) : ResetPressed restaure le transform d'avant
+        // le clic, donc Identity ici — l'échelle 0.97 doit avoir
+        // disparu, pas le transform être null.
+        ctx.Verifier(racine.RenderTransform == null || racine.RenderTransform == Transform.Identity,
+            "Button : l'échelle du clic devrait être retirée de PART_RootGrid au relâché (B1)");
+
+        bouton.RaiseEvent(new MouseEventArgs(Mouse.PrimaryDevice, 0)
+            { RoutedEvent = UIElement.MouseLeaveEvent });
+        await ctx.PomperAsync();
+        ctx.Verifier(ReferenceEquals(transformConsommateur, bouton.RenderTransform),
+            "Button : le RenderTransform consommateur a été détruit au MouseLeave (B1)");
+
+        // --- Chip : texte blanc effectif sur fond noir (B2) ---
+        var presentateur = chip.Template?.FindName("PART_ContentPresenter", chip) as ContentPresenter;
+        ctx.Verifier(presentateur != null, "Button chip : PART_ContentPresenter introuvable");
+        object? fgEffectif = presentateur!.GetValue(System.Windows.Documents.TextElement.ForegroundProperty);
+        ctx.Journal($"Chip sélectionné : Foreground effectif du présentateur = [{fgEffectif}].");
+        ctx.VerifierEgal<object?>(Brushes.White, fgEffectif,
+            "Button chip : SelectedForeground blanc appliqué au présentateur (B2)");
+        chip.IsSelected = false;
+        chip.Foreground = Brushes.Red;
+        await ctx.PomperAsync();
+        object? fgApres = presentateur.GetValue(System.Windows.Documents.TextElement.ForegroundProperty);
+        ctx.Journal($"Chip désélectionné, Foreground=Red : Foreground effectif du présentateur = [{fgApres}].");
+        ctx.VerifierEgal<object?>(Brushes.Red, fgApres,
+            "Button chip : après désélection, le présentateur hérite de nouveau le Foreground du bouton (B2)");
+
+        // --- IsLoading désactive (B4) ---
+        ctx.Verifier(charge.IsEnabled, "Button : IsEnabled devrait être vrai avant chargement");
+        charge.IsLoading = true;
+        await ctx.PomperAsync();
+        ctx.Journal($"IsLoading=true : IsEnabled={charge.IsEnabled}.");
+        ctx.Verifier(!charge.IsEnabled, "Button : IsLoading devrait rendre IsEnabled faux (B4)");
+        System.Windows.Automation.Peers.AutomationPeer peer = UiaAide.PeerDe(charge);
+        var invocation = UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
+            peer, System.Windows.Automation.Peers.PatternInterface.Invoke, "ButtonCustom");
+        UiaAide.ExigerLeve<System.Windows.Automation.ElementNotEnabledException>(
+            () => invocation.Invoke(), "Button IsLoading : Invoke UIA");
+        charge.IsLoading = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(charge.IsEnabled, "Button : IsEnabled devrait revenir à vrai après chargement (B4)");
+
+        // Un IsEnabled=false consommateur survit au cycle de chargement.
+        charge.IsEnabled = false;
+        charge.IsLoading = true;
+        await ctx.PomperAsync();
+        charge.IsLoading = false;
+        await ctx.PomperAsync();
+        ctx.Verifier(!charge.IsEnabled,
+            "Button : un IsEnabled=false posé par le consommateur ne doit pas être forcé à vrai par IsLoading (B4)");
+        charge.IsEnabled = true;
+
+        // --- Coercitions (B7/X3) ---
+        bouton.IconWidth = -5;
+        ctx.VerifierEgal(0.0, bouton.IconWidth, "Button : IconWidth négatif coercé à 0 (B7)");
+        bouton.IconWidth = double.NaN;
+        ctx.VerifierEgal(20.0, bouton.IconWidth, "Button : IconWidth NaN coercé au défaut 20 (B7)");
+        bouton.IconSpacing = double.PositiveInfinity;
+        ctx.VerifierEgal(16.0, bouton.IconSpacing, "Button : IconSpacing infini coercé au défaut 16 (B7)");
+        bouton.CornerRadius = new CornerRadius(double.NaN, -3, 8, 8);
+        ctx.VerifierEgal(0.0, bouton.CornerRadius.TopLeft, "Button : CornerRadius NaN coercé à 0 (X3)");
+        ctx.VerifierEgal(0.0, bouton.CornerRadius.TopRight, "Button : CornerRadius négatif coercé à 0 (X3)");
+        ctx.VerifierEgal(8.0, bouton.CornerRadius.BottomRight, "Button : CornerRadius valide conservé (X3)");
+    }
+}
+
+// =====================================================================
+// PERSO-15 — Expander : Header interactif, Expand UIA et Binding,
+// template sans flèche, réapplication avec badge (audit exhaustif
+// 2026-12-05, équipe 3 : E1/E2/E3/E5/E6). Un bouton imbriqué dans
+// le Header ne bascule pas l'expandeur ; Expand/Collapse UIA
+// préservent un Binding TwoWay ; un template sans PART_ArrowText
+// fonctionne ; réappliquer le template avec un badge visible ne
+// plante pas.
+// =====================================================================
+public sealed class Perso15ExpanderHeaderUiaTemplate : ScenarioBase
+{
+    public override string Id => "PERSO-15";
+    public override string Groupe => "Personnalisation extrême";
+    public override string Titre => "Expander : Header interactif, UIA+Binding, template sans flèche, badge réappliqué";
+    public override string Controle => "ExpanderCustom";
+    public override string Description =>
+        "Bouton imbriqué dans Header : son clic ne bascule pas l'expandeur, le clic de l'en-tête oui ; Expand/Collapse UIA " +
+        "mettent à jour la source d'un Binding TwoWay sans le détruire ; template sans PART_ArrowText : bascule OK ; " +
+        "swap de Template x2 avec BadgeText visible : aucun crash, badge toujours attaché.";
+
+    private sealed class TemoinExpansion : System.ComponentModel.INotifyPropertyChanged
+    {
+        private bool _ouvert;
+        public bool Ouvert
+        {
+            get => _ouvert;
+            set
+            {
+                if (_ouvert == value) return;
+                _ouvert = value;
+                PropertyChanged?.Invoke(this, new System.ComponentModel.PropertyChangedEventArgs(nameof(Ouvert)));
+            }
+        }
+        public event System.ComponentModel.PropertyChangedEventHandler? PropertyChanged;
+    }
+
+    private static ControlTemplate TemplateMinimal(bool avecFleche)
+    {
+        string fleche = avecFleche
+            ? "<TextBlock x:Name=\"PART_ArrowText\" Grid.Column=\"1\" Text=\"▸\"/>"
+            : "";
+        string xaml =
+            "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+            "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
+            "xmlns:local=\"clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF\" TargetType=\"{x:Type local:ExpanderCustom}\">" +
+            "<Grid x:Name=\"PART_RootGrid\">" +
+            "<Grid.RowDefinitions><RowDefinition Height=\"Auto\"/><RowDefinition Height=\"Auto\"/></Grid.RowDefinitions>" +
+            "<Border x:Name=\"PART_GlowBorder\" Grid.RowSpan=\"2\" Background=\"{TemplateBinding Background}\"/>" +
+            "<Border x:Name=\"PART_HeaderBand\" Grid.Row=\"0\">" +
+            "<Button x:Name=\"PART_HeaderButton\"><Grid><Grid.ColumnDefinitions>" +
+            "<ColumnDefinition Width=\"*\"/><ColumnDefinition Width=\"Auto\"/></Grid.ColumnDefinitions>" +
+            "<ContentPresenter x:Name=\"PART_HeaderPresenter\" Grid.Column=\"0\" Content=\"{TemplateBinding Header}\"/>" +
+            fleche +
+            "</Grid></Button></Border>" +
+            "<Border x:Name=\"PART_ContentHost\" Grid.Row=\"1\">" +
+            "<ContentPresenter x:Name=\"PART_ContentPresenter\" Visibility=\"Collapsed\" Content=\"{TemplateBinding Content}\"/>" +
+            "</Border></Grid></ControlTemplate>";
+        return (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
+    }
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+
+        // --- Header interactif (E2) ---
+        int clicsInternes = 0;
+        var boutonInterne = new Controls.Button { Content = "Interne" };
+        boutonInterne.Click += (_, _) => clicsInternes++;
+        var expandeur = new ExpanderCustom
+        {
+            Header = boutonInterne,
+            Content = new TextBlock { Text = "Contenu déplié" },
+            Width = 320
+        };
+        panneau.Children.Add(expandeur);
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+        ctx.Verifier(!expandeur.IsExpanded, "Expander : replié au départ");
+
+        System.Windows.Automation.Peers.AutomationPeer peerInterne = UiaAide.PeerDe(boutonInterne);
+        UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
+            peerInterne, System.Windows.Automation.Peers.PatternInterface.Invoke, "Bouton imbriqué").Invoke();
+        await ctx.PomperAsync();
+        ctx.Journal($"Clic du bouton imbriqué : clics internes={clicsInternes}, IsExpanded={expandeur.IsExpanded}.");
+        ctx.VerifierEgal(1, clicsInternes, "Expander : le bouton imbriqué a reçu son clic");
+        ctx.Verifier(!expandeur.IsExpanded,
+            "Expander : le clic d'un bouton imbriqué dans Header ne doit pas basculer l'expandeur (E2)");
+
+        var boutonEntete = expandeur.Template?.FindName("PART_HeaderButton", expandeur) as Controls.Button;
+        ctx.Verifier(boutonEntete != null, "Expander : PART_HeaderButton introuvable");
+        UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
+            UiaAide.PeerDe(boutonEntete!), System.Windows.Automation.Peers.PatternInterface.Invoke, "Bouton d'en-tête").Invoke();
+        await ctx.PomperAsync();
+        ctx.Verifier(expandeur.IsExpanded, "Expander : le clic de l'en-tête lui-même doit basculer (E2)");
+        UiaAide.MotifClient<System.Windows.Automation.Provider.IInvokeProvider>(
+            UiaAide.PeerDe(boutonEntete!), System.Windows.Automation.Peers.PatternInterface.Invoke, "Bouton d'en-tête").Invoke();
+        await ctx.PomperAsync();
+        ctx.Verifier(!expandeur.IsExpanded, "Expander : second clic d'en-tête = repli (E2)");
+
+        // --- Expand UIA + Binding TwoWay (E5) ---
+        var temoin = new TemoinExpansion();
+        expandeur.SetBinding(ExpanderCustom.IsExpandedProperty,
+            new System.Windows.Data.Binding(nameof(TemoinExpansion.Ouvert))
+            {
+                Source = temoin,
+                Mode = System.Windows.Data.BindingMode.TwoWay
+            });
+        await ctx.PomperAsync();
+        var expansion = UiaAide.MotifClient<System.Windows.Automation.Provider.IExpandCollapseProvider>(
+            UiaAide.PeerDe(expandeur), System.Windows.Automation.Peers.PatternInterface.ExpandCollapse, "ExpanderCustom");
+        expansion.Expand();
+        await ctx.PomperAsync();
+        ctx.Journal($"Après Expand UIA : IsExpanded={expandeur.IsExpanded}, témoin={temoin.Ouvert}.");
+        ctx.Verifier(expandeur.IsExpanded && temoin.Ouvert,
+            "Expander : Expand UIA doit mettre à jour la source du Binding TwoWay (E5)");
+        ctx.Verifier(System.Windows.Data.BindingOperations.GetBindingExpression(
+                expandeur, ExpanderCustom.IsExpandedProperty) != null,
+            "Expander : le Binding TwoWay doit survivre à Expand UIA (E5)");
+        expansion.Collapse();
+        await ctx.PomperAsync();
+        ctx.Verifier(!expandeur.IsExpanded && !temoin.Ouvert,
+            "Expander : Collapse UIA doit mettre à jour la source du Binding TwoWay (E5)");
+
+        // --- HeaderTemplate (E3) ---
+        expandeur.Header = "Titre formaté";
+        expandeur.HeaderStringFormat = "« {0} »";
+        await ctx.PomperAsync();
+        var presentateurEntete = expandeur.Template?.FindName("PART_HeaderPresenter", expandeur) as ContentPresenter;
+        ctx.Verifier(presentateurEntete != null, "Expander : PART_HeaderPresenter introuvable");
+        ctx.VerifierEgal("« {0} »", presentateurEntete!.ContentStringFormat,
+            "Expander : HeaderStringFormat transmis au présentateur d'en-tête (E3)");
+        ctx.Verifier(presentateurEntete.RecognizesAccessKey,
+            "Expander : PART_HeaderPresenter doit reconnaître les mnémoniques (E4)");
+
+        // --- Template sans PART_ArrowText (E6) ---
+        ControlTemplate? templateOrigine = expandeur.Template;
+        expandeur.Template = TemplateMinimal(avecFleche: false);
+        await ctx.PomperAsync();
+        expandeur.IsExpanded = true;
+        await ctx.PomperAsync();
+        var presentateurContenu = expandeur.Template?.FindName("PART_ContentPresenter", expandeur) as ContentPresenter;
+        ctx.Verifier(presentateurContenu != null, "Expander sans flèche : PART_ContentPresenter introuvable");
+        ctx.VerifierEgal(Visibility.Visible, presentateurContenu!.Visibility,
+            "Expander : un template sans PART_ArrowText doit quand même déplier le contenu (E6)");
+        expandeur.IsExpanded = false;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Collapsed, presentateurContenu.Visibility,
+            "Expander : un template sans PART_ArrowText doit quand même replier le contenu (E6)");
+
+        // --- Réapplication avec badge visible (E1) ---
+        expandeur.BadgeText = "3";
+        await ctx.PomperAsync();
+        for (int i = 0; i < 2; i++)
+        {
+            expandeur.Template = TemplateMinimal(avecFleche: true);
+            await ctx.PomperAsync();
+            var racine = expandeur.Template?.FindName("PART_RootGrid", expandeur) as Grid;
+            ctx.Verifier(racine != null, $"Expander badge (swap {i}) : PART_RootGrid introuvable");
+            ctx.Journal($"Swap template {i} : PART_RootGrid a {racine!.Children.Count} enfants (badge inclus).");
+            expandeur.Template = templateOrigine;
+            await ctx.PomperAsync();
+        }
+        expandeur.IsExpanded = true;
+        await ctx.PomperAsync();
+        ctx.Verifier(expandeur.IsExpanded, "Expander : toujours fonctionnel après réapplications avec badge (E1)");
+        ctx.Journal("Réapplications de template avec badge visible : aucun crash (E1).");
+    }
+}
+
+// =====================================================================
+// PERSO-16 — Divider opacité, Card bandeau/Padding, Divider sans
+// PART_Line2 (audit exhaustif 2026-12-05, équipe 3 : C2/C4/D1/D2).
+// Le séparateur par défaut rend à pleine opacité (Separator force
+// IsEnabled=false, l'ancien trigger le rendait à 50 %) ; une carte
+// sans titre n'a pas de bandeau ; Padding décale le contenu ; un
+// template Divider sans PART_Line2 rend quand même le trait.
+// =====================================================================
+public sealed class Perso16DividerCard : ScenarioBase
+{
+    public override string Id => "PERSO-16";
+    public override string Groupe => "Personnalisation extrême";
+    public override string Titre => "Divider pleine opacité, Card sans bandeau, Padding honoré, trait sans Line2";
+    public override string Controle => "DividerCustom, CardCustom";
+    public override string Description =>
+        "Divider par défaut : IsEnabled faux (Separator) mais Opacity 1 sur la racine ; Card Title vide : PART_HeaderBand " +
+        "Collapsed (hauteur 0), Title posé : Visible ; Card Padding 40 décale le contenu de 40+Bordure ; template Divider " +
+        "sans PART_Line2 : le trait principal est coordonné et visible, même avec Text+TextLineGap.";
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var panneau = new StackPanel();
+
+        var separateur = new DividerCustom { Width = 300 };
+        panneau.Children.Add(separateur);
+
+        var contenuCarte = new TextBlock { Text = "Contenu de la carte" };
+        var carte = new CardCustom { Width = 320, Content = contenuCarte };
+        panneau.Children.Add(carte);
+
+        ctx.Zone.Children.Add(panneau);
+        await ctx.PomperAsync();
+
+        // --- Divider pleine opacité (D1) ---
+        var racineSep = separateur.Template?.FindName("PART_RootGrid", separateur) as Grid;
+        ctx.Verifier(racineSep != null, "Divider : PART_RootGrid introuvable");
+        ctx.Journal($"Divider : IsEnabled={separateur.IsEnabled}, Opacity racine={racineSep!.Opacity:0.00}.");
+        ctx.Verifier(!separateur.IsEnabled, "Divider : Separator force IsEnabled=false (prémisse D1)");
+        ctx.VerifierEgal(1.0, racineSep.Opacity,
+            "Divider : l'opacité par défaut doit être 1 malgré IsEnabled=false (D1)");
+
+        // --- Card sans titre = sans bandeau (C4) ---
+        var bandeau = carte.Template?.FindName("PART_HeaderBand", carte) as Border;
+        ctx.Verifier(bandeau != null, "Card : PART_HeaderBand introuvable");
+        ctx.Journal($"Card sans titre : bandeau Visibility={bandeau!.Visibility}, hauteur={bandeau.ActualHeight:0}.");
+        ctx.VerifierEgal(Visibility.Collapsed, bandeau.Visibility,
+            "Card : Title vide doit replier le bandeau entier (C4)");
+        ctx.VerifierEgal(0.0, bandeau.ActualHeight, "Card : bandeau replié = hauteur 0 (C4)");
+        carte.Title = "Titre";
+        await ctx.PomperAsync();
+        ctx.VerifierEgal(Visibility.Visible, bandeau.Visibility,
+            "Card : Title posé doit montrer le bandeau (C4)");
+        ctx.Verifier(bandeau.ActualHeight > 0, "Card : bandeau visible = hauteur > 0 (C4)");
+        carte.Title = null!;
+        await ctx.PomperAsync();
+        ctx.VerifierEgal("", carte.Title, "Card : Title null coercé en chaîne vide (C4)");
+        ctx.VerifierEgal(Visibility.Collapsed, bandeau.Visibility,
+            "Card : Title null (coercé vide) replie le bandeau (C4)");
+
+        // --- Card Padding honoré (C2) ---
+        Point MesurerContenu()
+        {
+            return contenuCarte.TranslatePoint(new Point(0, 0), carte);
+        }
+        carte.Padding = new Thickness(12);
+        await ctx.PomperAsync();
+        Point decalage12 = MesurerContenu();
+        carte.Padding = new Thickness(40);
+        await ctx.PomperAsync();
+        Point decalage40 = MesurerContenu();
+        ctx.Journal($"Card : décalage contenu Padding=12 -> ({decalage12.X:0.0},{decalage12.Y:0.0}) ; Padding=40 -> ({decalage40.X:0.0},{decalage40.Y:0.0}) ; BorderThickness={carte.BorderThickness.Left:0}.");
+        double attendu40 = 40 + carte.BorderThickness.Left;
+        ctx.Verifier(Math.Abs(decalage40.X - attendu40) < 1.5,
+            $"Card : Padding=40 doit décaler le contenu à {attendu40:0} px (obtenu {decalage40.X:0.0}) (C2)");
+        ctx.Verifier(decalage40.X > decalage12.X + 20,
+            "Card : augmenter Padding doit augmenter le décalage du contenu (C2)");
+
+        // --- Divider sans PART_Line2 (D2) ---
+        string xaml =
+            "<ControlTemplate xmlns=\"http://schemas.microsoft.com/winfx/2006/xaml/presentation\" " +
+            "xmlns:x=\"http://schemas.microsoft.com/winfx/2006/xaml\" " +
+            "xmlns:local=\"clr-namespace:CustomObjectWPF.Model;assembly=CustomObjectWPF\" TargetType=\"{x:Type local:DividerCustom}\">" +
+            "<Grid x:Name=\"PART_RootGrid\">" +
+            "<Line x:Name=\"PART_Line\" X1=\"0\" Y1=\"0\" X2=\"0\" Y2=\"0\" Stretch=\"None\"/>" +
+            "<Border x:Name=\"PART_TextBorder\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\">" +
+            "<TextBlock x:Name=\"PART_Text\" HorizontalAlignment=\"Center\" VerticalAlignment=\"Center\"/>" +
+            "</Border></Grid></ControlTemplate>";
+        separateur.Template = (ControlTemplate)System.Windows.Markup.XamlReader.Parse(xaml);
+        separateur.Text = "ou";
+        separateur.TextLineGap = 8;
+        await ctx.PomperAsync();
+        var trait = separateur.Template?.FindName("PART_Line", separateur) as System.Windows.Shapes.Line;
+        ctx.Verifier(trait != null, "Divider sans Line2 : PART_Line introuvable");
+        ctx.Journal($"Divider sans PART_Line2 : trait X1={trait!.X1:0} X2={trait.X2:0} Y={trait.Y1:0}, Stroke={(trait.Stroke == null ? "null" : "posé")}.");
+        ctx.Verifier(trait.X2 > 0, "Divider : sans PART_Line2, le trait principal doit être coordonné (D2)");
+        ctx.Verifier(trait.Stroke != null, "Divider : sans PART_Line2, le trait doit avoir sa couleur (D2)");
+        ctx.VerifierEgal(Visibility.Visible, trait.Visibility,
+            "Divider : sans PART_Line2, le trait principal reste visible même avec Text+TextLineGap (D2)");
     }
 }

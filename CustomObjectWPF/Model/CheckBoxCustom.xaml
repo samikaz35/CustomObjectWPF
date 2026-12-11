@@ -1,0 +1,90 @@
+<ResourceDictionary xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+                    xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+                    xmlns:local="clr-namespace:CustomObjectWPF.Model">
+
+    <!-- CheckBoxCustom — template par défaut.
+         Remplace l'ancien BuildTemplate() en code
+         (FrameworkElementFactory) : même structure, mêmes valeurs,
+         mêmes triggers (IsChecked -> crochet visible, survol ->
+         BorderHover).
+
+         Parties nommées (contrat du template, voir [TemplatePart]
+         dans CheckBoxCustom.cs) :
+           PART_RootGrid         : Grid racine
+           PART_ContentPanel     : StackPanel horizontal (case,
+                                   libellé, badge)
+           PART_CheckBoxBorder   : Border, la case (porte le Néon)
+           PART_OptionMark       : Path, le crochet (opacité par
+                                   trigger IsChecked)
+           PART_IndeterminateMark : Rectangle, le carré plein de
+                                   l'état indéterminé (IsChecked
+                                   null, opacité par trigger)
+           PART_ContentPresenter : libellé (marge BoxSpacing via
+                                   DoubleToLeftMarginConverter)
+
+         Le ContentPresenter transmet Content, ContentTemplate,
+         ContentTemplateSelector et ContentStringFormat (contrat
+         ContentControl standard ; harmonisation v59 lot 2, même
+         correctif que Card). -->
+
+    <local:DoubleToLeftMarginConverter x:Key="DoubleToLeftMargin"/>
+
+    <Style TargetType="{x:Type local:CheckBoxCustom}" BasedOn="{StaticResource {x:Type CheckBox}}">
+        <!-- Pas de MinWidth/MinHeight de style : ils
+             écrasaient un Width/Height explicite du consommateur
+             (ListBox Height=80 rendu 100). La taille au dépôt vient
+             des initializers design-time (Width/Height explicites). -->
+        <Setter Property="Content" Value="CheckBox"/>
+        <Setter Property="Template">
+            <Setter.Value>
+                <ControlTemplate TargetType="{x:Type local:CheckBoxCustom}">
+                    <Grid x:Name="PART_RootGrid">
+                        <StackPanel x:Name="PART_ContentPanel" Orientation="Horizontal" VerticalAlignment="Center">
+                            <Border x:Name="PART_CheckBoxBorder"
+                                    Width="{TemplateBinding BoxSize}" Height="{TemplateBinding BoxSize}"
+                                    Background="{TemplateBinding Background}"
+                                    BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{TemplateBinding CornerRadius}">
+                                <Grid>
+                                    <Path x:Name="PART_OptionMark"
+                                          Data="F1 M 9.97498,1.22334L 4.6983,9.09834L 4.52164,9.09834L 0,5.19331L 1.27664,3.52165L 4.255,6.08833L 8.33331,1.52588e-005L 9.97498,1.22334 Z"
+                                          Fill="{TemplateBinding CheckColor}"
+                                          Margin="2" Stretch="Uniform"
+                                          HorizontalAlignment="Center" VerticalAlignment="Center" Opacity="0"/>
+                                    <!-- Indéterminé : carré plein comme le CheckBox natif, même couleur
+
+                                         CheckColor que le crochet. -->
+                                    <Rectangle x:Name="PART_IndeterminateMark"
+                                               Fill="{TemplateBinding CheckColor}"
+                                               Margin="3" Opacity="0"/>
+                                </Grid>
+                            </Border>
+                            <local:PresentateurContenuGarde x:Name="PART_ContentPresenter"
+                                              RecognizesAccessKey="True"
+                                              Content="{TemplateBinding Content}"
+                                              ContentTemplate="{TemplateBinding ContentTemplate}"
+                                              ContentTemplateSelector="{TemplateBinding ContentTemplateSelector}"
+                                              ContentStringFormat="{TemplateBinding ContentStringFormat}"
+                                              Margin="{Binding BoxSpacing, RelativeSource={RelativeSource TemplatedParent}, Converter={StaticResource DoubleToLeftMargin}}"
+                                              VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Grid>
+                    <ControlTemplate.Triggers>
+                        <Trigger Property="IsChecked" Value="True">
+                            <Setter TargetName="PART_OptionMark" Property="Opacity" Value="1"/>
+                        </Trigger>
+                        <Trigger Property="IsChecked" Value="{x:Null}">
+                            <Setter TargetName="PART_IndeterminateMark" Property="Opacity" Value="1"/>
+                        </Trigger>
+                        <Trigger Property="IsMouseOver" Value="True">
+                            <Setter TargetName="PART_CheckBoxBorder" Property="BorderBrush"
+                                    Value="{Binding BorderHover, RelativeSource={RelativeSource AncestorType={x:Type local:CheckBoxCustom}}}"/>
+                        </Trigger>
+                    </ControlTemplate.Triggers>
+                </ControlTemplate>
+            </Setter.Value>
+        </Setter>
+    </Style>
+
+</ResourceDictionary>

@@ -18,7 +18,7 @@ public sealed class ExempleSliderNan : ScenarioBase
     public override string Titre => "Exemple : Slider Value = NaN";
     public override string Controle => "SliderCustom";
     public override string Description =>
-        "Pose Value = NaN, +Infini, -Infini : la valeur doit rester dans [Minimum, Maximum] et aucun crash.";
+        "Pose Value = NaN, +Infini, -Infini : NaN est rejeté proprement par RangeBase (parité Slider de base), ±Infini coercé ; la valeur reste dans [Minimum, Maximum].";
 
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
@@ -28,7 +28,18 @@ public sealed class ExempleSliderNan : ScenarioBase
 
         foreach (double v in new[] { double.NaN, double.PositiveInfinity, double.NegativeInfinity })
         {
-            slider.Value = v;
+            // Parité WPF de base : RangeBase rejette NaN pour Value
+            // (ArgumentException du ValidateValueCallback, comme le
+            // Slider de Microsoft). Un refus propre est le
+            // comportement sûr attendu ; ±Infini est coercé aux bornes.
+            try
+            {
+                slider.Value = v;
+            }
+            catch (ArgumentException ex)
+            {
+                ctx.Journal($"Value posé à {v} → rejeté par RangeBase ({ex.GetType().Name}), valeur inchangée");
+            }
             await ctx.PomperAsync();
             ctx.Journal($"Value posé à {v} → relu {slider.Value}");
             ctx.Verifier(!double.IsNaN(slider.Value), $"Value est restée NaN après pose de {v}");
@@ -72,6 +83,20 @@ public sealed class ExempleDataMalforme : ScenarioBase
 public sealed class ExempleCreationControles : ScenarioBase
 {
     public override string Id => "PERF-00";
+    // Seuil justifié (phase Lents, 2026-12-05) : coût dominant
+    // mesuré = « Layout + rendu » (5 524 ms sur 6 148 ms au run
+    // 507d5b1 ; création 14 ms) — instanciation des templates
+    // BAML + mesure du texte de 200 contrôles, machinerie WPF
+    // inhérente (~5 ms/contrôle machine saine : 971 ms au
+    // round 5 complet). Le run 507d5b1 a démarré sous forte
+    // charge machine (témoins PERF-10 : cycles 23,2→17,0→
+    // 13,0 s décroissants), d'où les 27,6 ms/contrôle mesurés.
+    // Seuil 3 000 = budget 15 ms/contrôle en layout : une
+    // régression structurelle par contrôle (×3 du coût sain)
+    // le dépasserait ; la charge machine transitoire du run
+    // 507d5b1 (×5,7) reste signalée Lent, à relire avec les
+    // témoins du run.
+    public override long SeuilLentMs => 3000;
     public override string Groupe => "Performance";
     public override string Titre => "Exemple : création de 200 contrôles";
     public override string Controle => "ButtonCustom, TextBoxCustom";

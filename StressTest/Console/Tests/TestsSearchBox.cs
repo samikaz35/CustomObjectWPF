@@ -1,3 +1,4 @@
+using System.Collections.ObjectModel;
 using StressConsole.Extractions;
 
 namespace StressConsole.Tests;
@@ -97,5 +98,64 @@ public static class TestsSearchBox
             Cadre.Verifier(search == auto && auto == combo,
                 $"Chemin « {chemin} » : SearchBox=[{search}] AutoComplete=[{auto}] ComboBox=[{combo}] (attendu identiques)");
         }
+    }
+    // ==================================================================
+    // SuggestionFilterHelper partagé (v59, Lot 4C) côté SearchBox :
+    // même mécanisme qu'AutoComplete (RA5.8), GetSuggestionText
+    // comme calcul du texte affiché.
+    // ==================================================================
+
+    public static void Test_SearchBox_HelperPartageIncremental()
+    {
+        var films = new List<object?>
+        {
+            new Film { Titre = "Dune", Genre = new Genre { Nom = "Science-fiction" } },
+            new Film { Titre = "Rocky", Genre = new Genre { Nom = "Drame" } },
+            new Film { Titre = "Rambo", Genre = new Genre { Nom = "Action" } },
+        };
+        var filtreur = new SuggestionFilterHelper();
+        filtreur.DefinirSource(films);
+        Func<object?, string> texte = item => SearchBoxExtrait.GetSuggestionText(item, "Genre.Nom");
+
+        // Séquence de frappe : chaque pas égale la référence en
+        // balayage complet via MatchesSuggestionFilter.
+        foreach (string filtre in new[] { "s", "sc", "sci", "sc", "d", "dr", "", "a" })
+        {
+            var obtenu = filtreur.Filtrer(filtre, AutoCompleteFilterMode.Contains, 0, texte);
+            var attendu = films
+                .Where(x => SearchBoxExtrait.MatchesSuggestionFilter(x!, filtre, AutoCompleteFilterMode.Contains, "Genre.Nom"))
+                .ToList();
+            Cadre.VerifierEgal(string.Join("|", attendu.Select(x => ((Film)x!).Titre)),
+                string.Join("|", obtenu.Select(x => ((Film)x).Titre)),
+                $"SearchBox incrémental filtre=[{filtre}] : même résultat que le balayage complet");
+        }
+
+        // Changement de DisplayMemberPath simulé : InvaliderTextes
+        // puis nouveau calcul (ici le titre au lieu du genre).
+        filtreur.InvaliderTextes();
+        var parTitre = filtreur.Filtrer("rock", AutoCompleteFilterMode.Contains, 0,
+            item => SearchBoxExtrait.GetSuggestionText(item, "Titre"));
+        Cadre.VerifierEgal(1, parTitre.Count,
+            "Après InvaliderTextes : le filtrage suit le nouveau chemin (Titre)");
+    }
+
+    public static void Test_SearchBox_HelperPlafondEtObservable()
+    {
+        var items = new ObservableCollection<object?>(
+            Enumerable.Range(0, 5000).Select(i => (object?)$"Item{i}"));
+        var filtreur = new SuggestionFilterHelper();
+        filtreur.DefinirSource(items);
+        // Abonnement INCC lié à l'arbre (2026-12-05) : sans
+        // Activer (Loaded de l'hôte), aucun abonnement — le test
+        // simule un contrôle chargé.
+        filtreur.Activer();
+        Func<object?, string> texte = item => SearchBoxExtrait.GetSuggestionText(item, null);
+        Cadre.VerifierEgal(1000,
+            filtreur.Filtrer("", AutoCompleteFilterMode.Contains, 0, texte).Count,
+            "SearchBox : source 5000, filtre vide, MaxSuggestions=0 -> plafond effectif 1000");
+        items.Add("Zèbre unique");
+        var zebre = filtreur.Filtrer("zèbre", AutoCompleteFilterMode.Contains, 0, texte);
+        Cadre.VerifierEgal(1, zebre.Count,
+            "SearchBox : ajout observable vu sans repose de la source");
     }
 }

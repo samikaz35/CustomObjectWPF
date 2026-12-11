@@ -24,7 +24,18 @@ public static class TestsPassword
         Cadre.VerifierEgal(PasswordStrength.Good, F("aA1!aaaaaaa"), "11 caractères 4 types -> Good (pas encore Strong)");
         Cadre.VerifierEgal(PasswordStrength.Strong, F("aA1!aaaaaaaa"), "12 caractères 4 types -> Strong (frontière exacte)");
         Cadre.VerifierEgal(PasswordStrength.Good, F("aA1aaaaaaaaa"), "12 caractères 3 types -> Good");
-        Cadre.VerifierEgal(PasswordStrength.Fair, F("a1aaaaaaaaaa"), "12 caractères 2 types -> Fair");
+        Cadre.VerifierEgal(PasswordStrength.Good, F("a1aaaaaaaaaa"), "12 caractères 2 types -> Good (round 2 VAL-22 : la longueur compense la variété)");
+        Cadre.VerifierEgal(PasswordStrength.Fair, F("a1aaaaaaaaa"), "11 caractères 2 types -> Fair (frontière exacte du Bon à 12)");
+        // Accents (v57 C21, prouvés round 2 VAL-22) : É compte
+        // majuscule (\p{Lu}) et é minuscule (\p{Ll}), pas
+        // « spécial ». Cas discriminant : 10 caractères Lu+Nd+
+        // spécial = 3 types -> Good ; si É tombait en spécial
+        // (anciennes classes ASCII), il ne resterait que 2 types
+        // à 10 caractères -> Fair.
+        Cadre.VerifierEgal(PasswordStrength.Good, F("ÉÉÉÉÉÉÉÉ1!"), "10 caractères É(maj)+chiffre+spécial -> Good (É = majuscule, pas spécial)");
+        Cadre.VerifierEgal(PasswordStrength.Good, F("ÉÉÉÉÉÉÉÉÉÉÉ1"), "12 caractères É(maj)+chiffre -> Good (VAL-22)");
+        Cadre.VerifierEgal(PasswordStrength.Good, F("motdepasseé1"), "12 caractères minuscules+é+chiffre -> Good (VAL-22)");
+        Cadre.VerifierEgal(PasswordStrength.Good, F("ÉÉÉÉÉÉÉÉé1"), "10 caractères É(maj)+é(min)+chiffre -> Good (é = minuscule)");
         Cadre.VerifierEgal(PasswordStrength.Weak, F("aaaaaaaaaaaa"), "12 caractères 1 type -> Weak");
     }
 
@@ -38,7 +49,7 @@ public static class TestsPassword
                 .Select(_ => alphabet[rnd.Next(alphabet.Length)]));
             char ajout = alphabet[rnd.Next(alphabet.Length)];
             Cadre.Verifier(F(s + ajout) >= F(s),
-                $"Monotonie : F(\"{s}\")={F(s)} mais F(\"{s + ajout}\")={F(s + ajout)} (ajouter un caractère ne doit pas affaiblir)");
+                $"Monotonie (itération {i}, longueur {s.Length}) : F={F(s)} puis F={F(s + ajout)} après ajout (valeur jamais journalisée)");
         }
     }
 
@@ -46,17 +57,16 @@ public static class TestsPassword
     {
         string mdp = "ÉÉÉÉÉÉÉÉÉé1!";
         Cadre.VerifierEgal(PasswordStrength.Strong, F(mdp),
-            $"\"{mdp}\" (12 caractères : majuscules É, minuscule é, chiffre, spécial !) : " +
-            $"attendu Strong (4 types), obtenu {F(mdp)} — les regex [a-z]/[A-Z] sont ASCII, " +
-            "É et é comptent comme « spéciaux », jamais comme lettres");
+            $"12 caractères accentués (majuscules É, minuscule é, chiffre, spécial) : " +
+            $"attendu Strong (4 types), obtenu {F(mdp)} — les classes Unicode comptent É/é comme lettres (valeur jamais journalisée)");
     }
 
     public static void Test_Force_EmojiComptentDouble()
     {
         string mdp = "aA1!🔒🔒🔒🔒";
         Cadre.VerifierEgal(PasswordStrength.Fair, F(mdp),
-            $"\"{mdp}\" (8 caractères visibles, 4 types) : attendu Fair, obtenu {F(mdp)} " +
-            $"— la longueur est comptée en unités UTF-16 (Length={mdp.Length}), chaque emoji compte pour 2");
+            $"8 caractères visibles, 4 types : attendu Fair, obtenu {F(mdp)} " +
+            $"— longueur comptée en scalaires Unicode (v57), pas en unités UTF-16 (Length={mdp.Length})");
     }
 
     public static void Test_Force_EmojiSeuls()
