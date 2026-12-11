@@ -974,7 +974,13 @@ public sealed class StySynchroTroisVues : ScenarioBase
         // 6) Pose Document construit par code.
         ctx.Etape("pose Document");
         var doc = new FlowDocument();
-        var pTitre = new Paragraph { FontSize = 20 };
+        // Signature titre du renderer (gras + échelle des
+        // titres, StyledTextFlowDocument.DetecterTitre) :
+        // un paragraphe à 20 pt sans gras est un grand
+        // texte, pas un titre (correction sincère push 234,
+        // journal 268 : la construction d'origine posait la
+        // taille seule, hors contrat de titre).
+        var pTitre = new Paragraph { FontSize = 20, FontWeight = FontWeights.Bold };
         pTitre.Inlines.Add(new Run("Titre"));
         doc.Blocks.Add(pTitre);
         var pCorps = new Paragraph();

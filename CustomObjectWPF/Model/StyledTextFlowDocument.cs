@@ -430,6 +430,106 @@ internal static class StyledTextFlowDocument
         return modele;
     }
 
+    /// <summary>
+    /// Égalité structurelle de deux modèles (push 234,
+    /// STY-08) : les sérialisations StyledText et MarkdownText
+    /// sont perteuses (dégradation code→texte échappé en
+    /// cellule, tableau D2, styles non exprimables), donc
+    /// deux documents différents peuvent partager la même
+    /// chaîne canonique. Le court-circuit « même contenu :
+    /// aucun remplacement » des poses chaîne ne peut pas
+    /// conclure sur la seule chaîne : il exige aussi des
+    /// modèles égaux, comparés ici bloc par bloc (type,
+    /// titre, alignement, texte et style de chaque run —
+    /// Style.Equals inclut Code, la face qui distinguait
+    /// les deux documents du journal 268).
+    /// </summary>
+    internal static bool ModelesEgaux(StyledDocument? a, StyledDocument? b)
+    {
+        if (a == null || b == null) return a == b;
+        return BlocsEgaux(a.Blocs, b.Blocs);
+    }
+
+    private static bool BlocsEgaux(List<StyledBlock> a, List<StyledBlock> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+            if (!BlocEgal(a[i], b[i])) return false;
+        return true;
+    }
+
+    private static bool BlocEgal(StyledBlock a, StyledBlock b)
+    {
+        switch (a)
+        {
+            case StyledParagraphe pa:
+                return b is StyledParagraphe pb
+                    && pa.NiveauTitre == pb.NiveauTitre
+                    && pa.Alignement == pb.Alignement
+                    && InlinesEgales(pa.Inlines, pb.Inlines);
+            case StyledCitation ca:
+                return b is StyledCitation cb && BlocsEgaux(ca.Blocs, cb.Blocs);
+            case StyledListe la:
+            {
+                if (b is not StyledListe lb || la.Ordonnee != lb.Ordonnee
+                    || la.Items.Count != lb.Items.Count) return false;
+                for (int i = 0; i < la.Items.Count; i++)
+                {
+                    StyledItem ia = la.Items[i], ib = lb.Items[i];
+                    if (!InlinesEgales(ia.Inlines, ib.Inlines)
+                        || ia.SousListes.Count != ib.SousListes.Count) return false;
+                    for (int j = 0; j < ia.SousListes.Count; j++)
+                        if (!BlocEgal(ia.SousListes[j], ib.SousListes[j])) return false;
+                }
+                return true;
+            }
+            case StyledCodeBlock ka:
+                return b is StyledCodeBlock kb
+                    && string.Equals(ka.Texte, kb.Texte, StringComparison.Ordinal);
+            case StyledRegle:
+                return b is StyledRegle;
+            case StyledTableau ta:
+            {
+                if (b is not StyledTableau tb) return false;
+                if (ta.Alignements.Count != tb.Alignements.Count) return false;
+                for (int i = 0; i < ta.Alignements.Count; i++)
+                    if (ta.Alignements[i] != tb.Alignements[i]) return false;
+                if (!CellulesEgales(ta.Entete, tb.Entete)) return false;
+                if (ta.Rangees.Count != tb.Rangees.Count) return false;
+                for (int i = 0; i < ta.Rangees.Count; i++)
+                    if (!CellulesEgales(ta.Rangees[i], tb.Rangees[i])) return false;
+                return true;
+            }
+            default:
+                return a.GetType() == b.GetType();
+        }
+    }
+
+    private static bool CellulesEgales(
+        List<List<StyledInline>> a, List<List<StyledInline>> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+            if (!InlinesEgales(a[i], b[i])) return false;
+        return true;
+    }
+
+    private static bool InlinesEgales(List<StyledInline> a, List<StyledInline> b)
+    {
+        if (a.Count != b.Count) return false;
+        for (int i = 0; i < a.Count; i++)
+        {
+            if (a[i] is StyledRun ra)
+            {
+                if (b[i] is not StyledRun rb) return false;
+                if (!string.Equals(ra.Texte, rb.Texte, StringComparison.Ordinal)
+                    || !ra.Style.Equals(rb.Style)) return false;
+            }
+            else if (b[i] is StyledRun) return false;
+        }
+        return true;
+    }
+
     private static void LireBlocs(
         BlockCollection blocs, List<StyledBlock> sortie, int profondeur, EtatLecture etat)
     {

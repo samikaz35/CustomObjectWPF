@@ -2381,8 +2381,22 @@ public class RichTextBoxCustom : Control
         string tronquee = TronquerStyledText(valeur, MaxPasteTextChars);
         StyledDocument modele = StyledTextParser.Parse(tronquee);
         string canoniqueModele = StyledTextSerializer.Serialize(modele);
+        var nouveauDoc = new FlowDocument();
+        foreach (Block bloc in StyledTextFlowDocument.ConstruireBlocs(modele))
+            nouveauDoc.Blocks.Add(bloc);
+        if (nouveauDoc.Blocks.Count == 0)
+            nouveauDoc.Blocks.Add(new Paragraph());
+        // Même canonique ET même modèle (push 234, jumeau
+        // STY-08) : la sérialisation StyledText dégrade les
+        // tableaux en texte seul (D2), donc un document
+        // tableau et sa dégradation partagent la même
+        // chaîne ; le court-circuit exige aussi des modèles
+        // égaux, relus des deux côtés par LireModele.
         if (string.Equals(LireStyledTextCanonique(), canoniqueModele,
-                StringComparison.Ordinal))
+                StringComparison.Ordinal)
+            && StyledTextFlowDocument.ModelesEgaux(
+                StyledTextFlowDocument.LireModele(_innerBox.Document),
+                StyledTextFlowDocument.LireModele(nouveauDoc)))
         {
             if (_editionEnCours)
             {
@@ -2393,11 +2407,6 @@ public class RichTextBoxCustom : Control
             if (MarkdownPreview) RendreApercu();
             return;
         }
-        var nouveauDoc = new FlowDocument();
-        foreach (Block bloc in StyledTextFlowDocument.ConstruireBlocs(modele))
-            nouveauDoc.Blocks.Add(bloc);
-        if (nouveauDoc.Blocks.Count == 0)
-            nouveauDoc.Blocks.Add(new Paragraph());
         string nouveauTexte = LireTexteDocument(nouveauDoc);
         string ancienTexte = LireTexteInner();
         bool texteChange = ancienTexte != nouveauTexte;
@@ -2631,24 +2640,38 @@ public class RichTextBoxCustom : Control
             return;
         }
         FlowDocument nouveauDoc;
+        StyledDocument modeleNouveau;
         string canoniqueModele;
         try
         {
             nouveauDoc = MarkdownRenderer.Render(MarkdownParser.Parse(tronquee));
-            canoniqueModele = MarkdownSerializer.Serialize(
-                StyledTextFlowDocument.LireModele(nouveauDoc));
+            modeleNouveau = StyledTextFlowDocument.LireModele(nouveauDoc);
+            canoniqueModele = MarkdownSerializer.Serialize(modeleNouveau);
         }
         catch (Exception)
         {
             // Le parseur et le rendu ne lèvent pas sur une
             // entrée string ; repli défensif : document vide.
             nouveauDoc = new FlowDocument();
+            modeleNouveau = new StyledDocument();
             canoniqueModele = string.Empty;
         }
         if (nouveauDoc.Blocks.Count == 0)
             nouveauDoc.Blocks.Add(new Paragraph());
+        // Même canonique ET même modèle (push 234, STY-08) :
+        // la sérialisation Markdown est perteuse (code de
+        // cellule dégradé en texte échappé, styles non
+        // exprimables), donc une chaîne égale ne prouve pas
+        // un document égal — au journal 268, la repose de la
+        // forme dégradée laissait le Run code de la première
+        // pose dans le document. Le court-circuit exige les
+        // deux égalités ; modèles relus des deux côtés par
+        // LireModele (normalisation symétrique).
         if (string.Equals(LireMarkdownTextCanonique(), canoniqueModele,
-                StringComparison.Ordinal))
+                StringComparison.Ordinal)
+            && StyledTextFlowDocument.ModelesEgaux(
+                StyledTextFlowDocument.LireModele(_innerBox.Document),
+                modeleNouveau))
         {
             if (_editionEnCours)
             {
@@ -5986,8 +6009,45 @@ public class RichTextBoxCustom : Control
     {
         if (doc == null) return false;
         if (doc.Blocks.Count > 200) return true;
+        // Bloc unique géant (push 234, STY-15) : un tableau
+        // de 20 000 cellules ne compte qu'un bloc et peut
+        // rester sous les 50 000 caractères (cellules d'un
+        // caractère), mais sa masse de formatage est celle
+        // de 20 000 paragraphes. Même seuil que les blocs
+        // (> 200), compté récursivement avec sortie dès le
+        // seuil : cellules, items de liste et sections
+        // compris.
+        int paragraphes = 0;
+        if (CompterParagraphesBlocs(doc.Blocks, ref paragraphes)) return true;
         long caracteres = 0;
         return CompterCaracteresBlocs(doc.Blocks, ref caracteres);
+    }
+
+    private static bool CompterParagraphesBlocs(BlockCollection blocs, ref int paragraphes)
+    {
+        foreach (Block bloc in blocs)
+        {
+            switch (bloc)
+            {
+                case Paragraph:
+                    if (++paragraphes > 200) return true;
+                    break;
+                case List liste:
+                    foreach (ListItem item in liste.ListItems)
+                        if (CompterParagraphesBlocs(item.Blocks, ref paragraphes)) return true;
+                    break;
+                case Table tableau:
+                    foreach (TableRowGroup groupe in tableau.RowGroups)
+                        foreach (TableRow ligne in groupe.Rows)
+                            foreach (TableCell cellule in ligne.Cells)
+                                if (CompterParagraphesBlocs(cellule.Blocks, ref paragraphes)) return true;
+                    break;
+                case Section section:
+                    if (CompterParagraphesBlocs(section.Blocks, ref paragraphes)) return true;
+                    break;
+            }
+        }
+        return false;
     }
 
     // Estimation bornée de la hauteur formatée, pour le
@@ -6332,12 +6392,65 @@ public class RichTextBoxCustom : Control
                 case Section section:
                     if (!EstimerHauteurMinBlocs(section.Blocks, ref hauteurMin, largeur)) return false;
                     break;
+                case Table tableau:
+                    if (!EstimerHauteurMinTableau(tableau, ref hauteurMin)) return false;
+                    break;
                 default:
                     return false;
             }
             if (!double.IsFinite(hauteurMin)) return false;
         }
         hauteurMin += margeBasPrecedente;
+        return double.IsFinite(hauteurMin);
+    }
+
+    // Borne inférieure de hauteur d'un tableau (push 234,
+    // STY-15) : sans elle, DebordementProuve rendait
+    // « estimation-non-fiable » sur tout document à
+    // tableau, la barre restait au transitoire restauré
+    // avant la passe froide, et un tableau géant payait
+    // le double formatage Auto à chaque rendu frais.
+    // Borne par rangée : le maximum, sur ses cellules, de
+    // (borne des blocs de la cellule + padding vertical
+    // de la cellule) — la hauteur réelle d'une rangée
+    // vaut au moins celle de chacune de ses cellules.
+    // Les paragraphes de cellule sont bornés à largeur
+    // infinie (une ligne par paragraphe, plus les sauts
+    // explicites) : aucune hypothèse sur les largeurs de
+    // colonne (étoile, fixe ou auto), la borne ne peut
+    // que sous-estimer. Bordures et CellSpacing ignorés
+    // (ils n'ajoutent que de la hauteur réelle). Padding
+    // négatif ou non fini, bloc imprévisible dans une
+    // cellule : non fiable, aucune preuve. Parcours
+    // borné : au-delà du plafond de cellules, la borne
+    // partielle accumulée reste une borne inférieure
+    // valide. Une preuve trop optimiste résiduelle est
+    // corrigée par l'auto-correction de surLayout, comme
+    // pour les paragraphes.
+    private static bool EstimerHauteurMinTableau(Table tableau, ref double hauteurMin)
+    {
+        const int PlafondCellules = 200_000;
+        int cellulesVues = 0;
+        foreach (TableRowGroup groupe in tableau.RowGroups)
+        {
+            foreach (TableRow ligne in groupe.Rows)
+            {
+                double borneRangee = 0;
+                foreach (TableCell cellule in ligne.Cells)
+                {
+                    if (++cellulesVues > PlafondCellules) return double.IsFinite(hauteurMin);
+                    Thickness pad = cellule.Padding;
+                    if (!double.IsFinite(pad.Top) || !double.IsFinite(pad.Bottom)
+                        || pad.Top < 0 || pad.Bottom < 0) return false;
+                    double borneCellule = 0;
+                    if (!EstimerHauteurMinBlocs(cellule.Blocks, ref borneCellule, 1e12))
+                        return false;
+                    borneRangee = Math.Max(borneRangee, borneCellule + pad.Top + pad.Bottom);
+                }
+                hauteurMin += borneRangee;
+                if (!double.IsFinite(hauteurMin)) return false;
+            }
+        }
         return double.IsFinite(hauteurMin);
     }
 
@@ -6654,9 +6767,15 @@ public class RichTextBoxCustom : Control
                 blocModele.SourceLength,
                 source.Substring(blocModele.SourceStart, blocModele.SourceLength)));
         }
-        // Gros rendu : barre Visible transitoire avant la
-        // première mesure (voir PreparerBarrePourGrosDocument).
-        if (modele.Blocks.Count > 200)
+        // Gros rendu : barre préparée avant la première
+        // mesure (voir PreparerBarrePourGrosDocument). Le
+        // critère porte sur le document rendu (push 234,
+        // STY-15) : un tableau géant ne compte qu'un bloc
+        // modèle, le compte de blocs manquait sa masse de
+        // formatage et l'aperçu payait le double formatage
+        // Auto (pleine largeur, puis largeur finale quand
+        // la barre apparaît).
+        if (DocumentEstGros(rendu))
             PreparerBarrePourGrosDocument(_previewBox, rendu);
         DebutRemplacementPilote(_previewBox);
         try
@@ -13652,7 +13771,36 @@ public class RichTextBoxCustom : Control
     private Media.Color CouleurSelection(DependencyProperty propriete, Media.Color defaut)
     {
         if (_innerBox == null) return defaut;
-        if (_innerBox.Selection.GetPropertyValue(propriete) is SolidColorBrush pinceau)
+        TextSelection selection = _innerBox.Selection;
+        // Curseur réduit en fin de plage colorée (push 234,
+        // STY-06) : après la fermeture de la palette, la
+        // sélection est réduite au curseur à la frontière
+        // entre le texte coloré et le suivant ; lu à cette
+        // frontière, GetPropertyValue rend la couleur du
+        // caractère suivant (noir hérité), et le
+        // rafraîchissement différé écrasait la barre posée
+        // en synchrone par AppliquerCouleurTexte. Si le
+        // caractère précédant le curseur porte la dernière
+        // couleur choisie, c'est elle la couleur courante
+        // (celle qu'un clic sur le bouton appliquerait).
+        // Sélection vide seulement : une mise en forme de
+        // frappe explicite reste lue sur la sélection
+        // elle-même quand le caractère précédent ne porte
+        // pas la dernière couleur.
+        if (selection.IsEmpty)
+        {
+            TextPointer debut = selection.Start;
+            TextPointer? avant = debut.GetNextInsertionPosition(
+                LogicalDirection.Backward);
+            if (avant != null && avant.CompareTo(debut) < 0
+                && new TextRange(avant, debut).GetPropertyValue(propriete)
+                    is SolidColorBrush precedent
+                && precedent.Color == defaut)
+            {
+                return defaut;
+            }
+        }
+        if (selection.GetPropertyValue(propriete) is SolidColorBrush pinceau)
         {
             return pinceau.Color;
         }
@@ -14455,7 +14603,15 @@ public class RichTextBoxCustom : Control
     private void ReduireSelectionPourVoirResultat()
     {
         if (_innerBox == null) return;
-        TextPointer fin = _innerBox.Selection.End;
+        // Affinité arrière (push 234, STY-06) : le curseur
+        // reste à la fin de la plage colorée, rattaché au
+        // texte qui précède — la frappe continue dans la
+        // couleur appliquée et les lectures de style au
+        // curseur voient la plage colorée, pas le caractère
+        // suivant.
+        TextPointer fin = _innerBox.Selection.End
+            .GetInsertionPosition(LogicalDirection.Backward)
+            ?? _innerBox.Selection.End;
         _innerBox.Selection.Select(fin, fin);
     }
 

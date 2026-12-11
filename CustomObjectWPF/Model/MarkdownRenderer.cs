@@ -259,6 +259,13 @@ public static class MarkdownRenderer
     // l'édition par bloc révèle la source Markdown entière du
     // tableau (dégradation documentée : on édite la source,
     // jamais une cellule à la fois, aucune corruption).
+    // Épaisseurs de cellule partagées (push 234, levier
+    // build STY-15) : mêmes valeurs qu'avant, construites
+    // une fois au lieu de 20 000 fois par tableau géant.
+    private static readonly Thickness MargeZero = new(0);
+    private static readonly Thickness PaddingCellule = new(6, 3, 6, 3);
+    private static readonly Thickness BordureCellule = new(0, 0, 1, 1);
+
     private static Table CreerTableau(TableBlock bloc, OptionsEffectives options)
     {
         var tableau = new Table
@@ -277,12 +284,32 @@ public static class MarkdownRenderer
                 Width = new GridLength(1, GridUnitType.Star)
             });
         }
+        // Alignements résolus une fois par colonne (push
+        // 234) : le rendu les re-résolvait par cellule
+        // (test de nullité, borne et switch × 20 000) pour
+        // un résultat identique par colonne. La structure
+        // produite est inchangée : TextAlignment reste posé
+        // en valeur locale sur chaque paragraphe.
+        IReadOnlyList<AlignementColonne>? alignements = bloc.Alignments;
+        int colonnesRangee = alignements?.Count ?? colonnes;
+        var alignementsResolus = new TextAlignment[colonnesRangee];
+        for (int c = 0; c < colonnesRangee; c++)
+        {
+            alignementsResolus[c] = (alignements != null && c < alignements.Count
+                ? alignements[c]
+                : AlignementColonne.Aucun) switch
+            {
+                AlignementColonne.Centre => TextAlignment.Center,
+                AlignementColonne.Droite => TextAlignment.Right,
+                _ => TextAlignment.Left
+            };
+        }
         var groupe = new TableRowGroup();
         tableau.RowGroups.Add(groupe);
         int cellulesRendues = 0;
         if (entete != null)
         {
-            groupe.Rows.Add(CreerRangee(entete, bloc, options, enteteVrai: true));
+            groupe.Rows.Add(CreerRangee(entete, alignementsResolus, options, enteteVrai: true));
             cellulesRendues += colonnes;
         }
         IReadOnlyList<IReadOnlyList<IReadOnlyList<MarkdownInline>>>? rangees = bloc.Rows;
@@ -292,7 +319,7 @@ public static class MarkdownRenderer
             {
                 if (rangee is null) continue;
                 if (cellulesRendues + colonnes > CellulesMaxRendu) break;
-                groupe.Rows.Add(CreerRangee(rangee, bloc, options, enteteVrai: false));
+                groupe.Rows.Add(CreerRangee(rangee, alignementsResolus, options, enteteVrai: false));
                 cellulesRendues += colonnes;
             }
         }
@@ -301,41 +328,53 @@ public static class MarkdownRenderer
 
     private static TableRow CreerRangee(
         IReadOnlyList<IReadOnlyList<MarkdownInline>> cellules,
-        TableBlock bloc,
+        TextAlignment[] alignementsResolus,
         OptionsEffectives options,
         bool enteteVrai)
     {
         var rangee = new TableRow();
-        IReadOnlyList<AlignementColonne>? alignements = bloc.Alignments;
         // Bornée aux colonnes du tableau : une rangée d'un
         // modèle construit autrement, plus longue que les
         // colonnes, est tronquée ; plus courte, complétée de
         // cellules vides (le parseur garantit déjà la
         // cohérence, ceci est la défense du rendu).
-        int colonnes = alignements?.Count ?? cellules.Count;
+        int colonnes = alignementsResolus.Length;
+        int nbCellules = cellules.Count;
         for (int c = 0; c < colonnes; c++)
         {
-            var para = new Paragraph { Margin = new Thickness(0) };
+            var para = new Paragraph { Margin = MargeZero };
             if (enteteVrai) para.FontWeight = FontWeights.Bold;
-            AlignementColonne alignement =
-                alignements != null && c < alignements.Count ? alignements[c] : AlignementColonne.Aucun;
-            para.TextAlignment = alignement switch
-            {
-                AlignementColonne.Centre => TextAlignment.Center,
-                AlignementColonne.Droite => TextAlignment.Right,
-                _ => TextAlignment.Left
-            };
-            if (c < cellules.Count) AjouterInlines(para.Inlines, cellules[c], options, 0);
+            para.TextAlignment = alignementsResolus[c];
+            if (c < nbCellules) AjouterInlinesCellule(para.Inlines, cellules[c], options);
             var cellule = new TableCell(para)
             {
-                Padding = new Thickness(6, 3, 6, 3),
-                BorderThickness = new Thickness(0, 0, 1, 1),
+                Padding = PaddingCellule,
+                BorderThickness = BordureCellule,
                 BorderBrush = options.Regle
             };
             if (enteteVrai) cellule.Background = options.FondBlocCode;
             rangee.Cells.Add(cellule);
         }
         return rangee;
+    }
+
+    // Chemin rapide cellule (push 234, levier build
+    // STY-15) : la cellule typique porte un seul inline
+    // texte — le Run est créé directement, sans
+    // l'énumérateur d'interface ni l'appel CreerInline
+    // par cellule. Tout autre contenu passe par le
+    // chemin général, structure produite identique.
+    private static void AjouterInlinesCellule(
+        InlineCollection inlines,
+        IReadOnlyList<MarkdownInline>? modeles,
+        OptionsEffectives options)
+    {
+        if (modeles is { Count: 1 } && modeles[0] is TextInline texte)
+        {
+            inlines.Add(new Run(texte.Text ?? string.Empty));
+            return;
+        }
+        AjouterInlines(inlines, modeles, options, 0);
     }
 
     // Profondeur maximale d'imbrication gras/italique rendue en
@@ -354,6 +393,20 @@ public static class MarkdownRenderer
         int profondeur)
     {
         if (modeles is null) return;
+        // Boucle indexée sur la liste concrète du parseur
+        // (push 234) : le foreach sur IReadOnlyList boxe un
+        // énumérateur par liste traversée — 20 000 cellules
+        // sur un tableau géant.
+        if (modeles is List<MarkdownInline> liste)
+        {
+            for (int i = 0; i < liste.Count; i++)
+            {
+                MarkdownInline modele = liste[i];
+                if (modele is null) continue;
+                inlines.Add(CreerInline(modele, options, profondeur));
+            }
+            return;
+        }
         foreach (MarkdownInline modele in modeles)
         {
             if (modele is null) continue;

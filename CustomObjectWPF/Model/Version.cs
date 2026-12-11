@@ -714,6 +714,25 @@
 //        restitué dans le span) ; piège discriminant
 //        STY-15 v3 journal-seul (structure égale, seuils
 //        pré-enregistrés, plafond 4 000 inchangé).
+//        Lot correctif journal 268 (push 234) : STY-06
+//        barre couleur après réduction de sélection
+//        (couleur courante lue au caractère précédent,
+//        affinité arrière) et construction titre du
+//        scénario alignée sur la signature du renderer
+//        (correction sincère) ; STY-08 court-circuit des
+//        poses chaîne durci par égalité de modèles (la
+//        dégradation code→texte de cellule ne laisse plus
+//        le code survivre à la repose, jumeau StyledText
+//        D2 inclus) ; STY-15 leviers du piège v3 —
+//        préparation de barre engagée pour les gros
+//        documents d'un bloc (aperçu : critère sur le
+//        document rendu, paragraphes récursifs), preuve
+//        de débordement par borne inférieure de hauteur
+//        des tableaux (barre stable, un seul formatage),
+//        rendu tableau sans travail redondant par cellule
+//        (alignements résolus par colonne, chemin rapide
+//        cellule texte, boucle indexée) ; piège v3 et
+//        plafond 4 000 inchangés.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
