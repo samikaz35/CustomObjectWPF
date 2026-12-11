@@ -197,11 +197,33 @@ public static class MarkdownRenderer
     }
 
     private static List CreerListe(ListBlock bloc, OptionsEffectives options)
+        => CreerListeNiveau(bloc, options, 0);
+
+    // Liste imbriquée (étape 5) : Elements porte la
+    // structure ; un ListItem contient son paragraphe puis
+    // ses sous-listes, comme ConstruireListe du modèle
+    // StyledText — LireModele relit les niveaux. Repli plat
+    // sur Items quand Elements est absent (modèle construit
+    // autrement). Profondeur bornée comme les inlines.
+    private static List CreerListeNiveau(ListBlock bloc, OptionsEffectives options, int profondeur)
     {
         var liste = new List
         {
             MarkerStyle = bloc.Ordered ? TextMarkerStyle.Decimal : TextMarkerStyle.Disc
         };
+        if (bloc.Elements != null && profondeur < ProfondeurMax)
+        {
+            foreach (ElementListe element in bloc.Elements)
+            {
+                var para = new Paragraph();
+                AjouterInlines(para.Inlines, element.Inlines, options, 0);
+                var item = new ListItem(para);
+                foreach (ListBlock sous in element.SousListes)
+                    item.Blocks.Add(CreerListeNiveau(sous, options, profondeur + 1));
+                liste.ListItems.Add(item);
+            }
+            return liste;
+        }
         IReadOnlyList<IReadOnlyList<MarkdownInline>>? elements = bloc.Items;
         if (elements is null) return liste;
         foreach (IReadOnlyList<MarkdownInline> element in elements)
@@ -363,6 +385,14 @@ public static class MarkdownRenderer
                 return span;
             }
 
+            case StrikeInline barre:
+            {
+                if (profondeur >= ProfondeurMax) return Aplatir(barre, options);
+                var span = new Span { TextDecorations = TextDecorations.Strikethrough };
+                AjouterInlines(span.Inlines, barre.Inlines, options, profondeur + 1);
+                return span;
+            }
+
             case LinkInline lien:
                 return CreerLien(lien, options);
 
@@ -412,6 +442,9 @@ public static class MarkdownRenderer
                     break;
                 case ItalicInline italique:
                     Empiler(pile, italique.Inlines);
+                    break;
+                case StrikeInline barre:
+                    Empiler(pile, barre.Inlines);
                     break;
             }
         }

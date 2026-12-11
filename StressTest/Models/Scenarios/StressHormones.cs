@@ -687,6 +687,41 @@ public sealed class HormParcoursUia : ScenarioBase
         ctx.Verifier(peerToast.GetPattern(PatternInterface.Value) is IValueProvider valeurToast
             && valeurToast.IsReadOnly && valeurToast.Value == "Message toast",
             "Toast : Value UIA != Message en lecture seule");
+        // Piège discriminant HORM-05 (lot correctif 263,
+        // journaux 262+263 : X absent deux fois) — journal
+        // seul, aucune assertion touchée. Trois questions :
+        // le X existe-t-il dans l'arbre visuel à cet instant
+        // (template appliqué, RootGrid visible), le peer le
+        // sert-il (enfants UIA), et une deuxième pompe le
+        // fait-il apparaître (course template/layout) ?
+        {
+            Button? boutonX = null;
+            Visibility visRacine = Visibility.Visible;
+            var fileVisuelle = new Queue<DependencyObject>();
+            fileVisuelle.Enqueue(toast);
+            while (fileVisuelle.Count > 0)
+            {
+                DependencyObject courant = fileVisuelle.Dequeue();
+                if (courant is Button b && b.Name == "PART_CloseButton") boutonX = b;
+                if (courant is Grid g && g.Name == "PART_RootGrid") visRacine = g.Visibility;
+                if (courant is Visual || courant is System.Windows.Media.Media3D.Visual3D)
+                {
+                    int n = VisualTreeHelper.GetChildrenCount(courant);
+                    for (int i = 0; i < n; i++) fileVisuelle.Enqueue(VisualTreeHelper.GetChild(courant, i));
+                }
+            }
+            List<AutomationPeer>? enfants1 = peerToast.GetChildren();
+            string descEnfants = enfants1 == null ? "null"
+                : string.Join(",", enfants1.Select(e => $"{e.GetAutomationControlType()}:{e.GetName()}"));
+            ctx.Journal($"PIEGE-HORM05 toast IsOpen={toast.IsOpen} IsLoaded={toast.IsLoaded} " +
+                $"Visibility={toast.Visibility} taille={toast.ActualWidth}x{toast.ActualHeight} " +
+                $"RootGrid={visRacine} XVisuel={(boutonX == null ? "absent" : $"present vis={boutonX.Visibility} IsVisible={boutonX.IsVisible}")} " +
+                $"enfantsUIA1=[{descEnfants}]");
+            await ctx.PomperAsync();
+            List<AutomationPeer>? enfants2 = peerToast.GetChildren();
+            ctx.Journal($"PIEGE-HORM05 apres2ePompe enfantsUIA2={(enfants2 == null ? "null" : enfants2.Count.ToString())} " +
+                $"XInvoke={(enfants2?.Any(e => e.GetPattern(PatternInterface.Invoke) is IInvokeProvider) == true)}");
+        }
         List<AutomationPeer>? enfantsToast = peerToast.GetChildren();
         AutomationPeer? peerX = enfantsToast?.FirstOrDefault(e => e.GetPattern(PatternInterface.Invoke) is IInvokeProvider);
         ctx.Verifier(peerX != null, "Toast : bouton X absent des enfants UIA");

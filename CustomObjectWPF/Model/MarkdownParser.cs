@@ -760,6 +760,7 @@ public static class MarkdownParser
         var pile = new List<ListeEnConstruction>();
         ListeEnConstruction? racine = null;
         bool premier = true;
+        int niveauBase = -1;
         foreach (ElementBrut brut in segment.ElementsListe!)
         {
             if (premier) budget.Consommer();
@@ -769,7 +770,16 @@ public static class MarkdownParser
                 continue;
             }
             premier = false;
-            int niveau = brut.Niveau;
+            // Niveau relatif au premier élément (lot correctif
+            // TXT-03, journal 263) : une liste entièrement
+            // indentée sans parent («   - a » x100) a des
+            // éléments frères, pas un premier élément suivi
+            // de 99 enfants — le niveau absolu accrochait
+            // tous les suivants sous le premier et le rendu
+            // plat ne montrait que lui.
+            if (niveauBase < 0) niveauBase = brut.Niveau;
+            int niveau = brut.Niveau - niveauBase;
+            if (niveau < 0) niveau = 0;
             if (niveau > pile.Count) niveau = pile.Count;
             while (pile.Count > niveau + 1) pile.RemoveAt(pile.Count - 1);
             if (pile.Count == niveau + 1 && pile[niveau].Numerotee != brut.Numerotee)

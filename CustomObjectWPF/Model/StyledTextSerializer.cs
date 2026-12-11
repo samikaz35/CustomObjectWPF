@@ -66,6 +66,24 @@ internal static class StyledTextSerializer
                     EcrireListe(sb, liste);
                     return sb.ToString();
                 }
+            case StyledTableau tableau:
+                // Dégradation D2 (lot correctif STY-15,
+                // journal 263) : StyledText n'a aucune balise
+                // tableau — le tableau lu depuis un document
+                // se dégrade en texte seul : cellules d'une
+                // rangée jointes par un espace, rangées par
+                // un saut de ligne, styles des cellules
+                // conservés. Rangées vides omises (une ligne
+                // vide relirait un nouveau bloc). Sans ce cas,
+                // le tableau disparaissait de la lecture
+                // StyledText (chaîne vide au 263).
+                {
+                    var sb = new StringBuilder();
+                    EcrireRangeeTableau(sb, tableau.Entete);
+                    foreach (List<List<StyledInline>> rangee in tableau.Rangees)
+                        EcrireRangeeTableau(sb, rangee);
+                    return sb.ToString();
+                }
             case StyledParagraphe p:
                 {
                     var sb = new StringBuilder();
@@ -82,6 +100,24 @@ internal static class StyledTextSerializer
             default:
                 return string.Empty;
         }
+    }
+
+    private static void EcrireRangeeTableau(
+        StringBuilder sb, List<List<StyledInline>> cellules)
+    {
+        var ligne = new StringBuilder();
+        foreach (List<StyledInline> cellule in cellules)
+        {
+            var texteCellule = new StringBuilder();
+            EcrireInlines(texteCellule, cellule);
+            string texte = texteCellule.ToString().Trim();
+            if (texte.Length == 0) continue;
+            if (ligne.Length > 0) ligne.Append(' ');
+            ligne.Append(texte);
+        }
+        if (ligne.Length == 0) return;
+        if (sb.Length > 0) sb.Append('\n');
+        sb.Append(ligne);
     }
 
     private static void EcrireListe(StringBuilder sb, StyledListe liste)

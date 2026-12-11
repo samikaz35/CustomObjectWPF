@@ -3187,8 +3187,25 @@ public class RichTextBoxCustom : Control
             return false;
 
         int debutChars = CharsAvantSymboles(changement.Offset);
-        TextPointer? debut = PointerPourSymboles(doc, changement.Offset);
+        TextPointer? debut = PointerPourSymboles(doc, changement);
         if (debut == null) return false;
+        // Vérification d'offset du pointeur de début (lot
+        // correctif TXT-07, journal 263) : l'ancre du splice
+        // précédent est un TextPointer vivant — une insertion
+        // exactement à sa position le déplace selon sa
+        // gravité, et les fenêtres de contrôle ne rattrapent
+        // pas un début décalé quand le texte est homogène
+        // (500 « x » : toute fenêtre de 64 « x » concorde).
+        // Le segment relu partait alors un symbole trop loin
+        // (le bord de fin de paragraphe relu comme segment
+        // ajouté) et le cache gagnait un retour de ligne
+        // fantôme (500 Redo : longueur 502). GetOffsetToPosition
+        // est en O(log n) (arbre splay du TextContainer) :
+        // tout début qui ne tombe pas exactement sur
+        // l'offset du changement fait échouer le splice
+        // (repli lecture complète, toujours correct).
+        if (doc.ContentStart.GetOffsetToPosition(debut) != changement.Offset)
+            return false;
         TextPointer? fin = debut.GetPositionAtOffset(
             changement.AddedLength, LogicalDirection.Forward);
         if (fin == null) return false;
@@ -3204,6 +3221,13 @@ public class RichTextBoxCustom : Control
         if (!MarcherSegmentAjoute(debut, changement.AddedLength,
                 out List<(int Symbole, int Delta)> bordsAjoutes))
             return false;
+        // Cohérence segment relu / bords marches : la longueur
+        // du segment relu doit égaler symboles ajoutés +
+        // deltas de ses bords (même marche, deux lectures —
+        // un désaccord nomme un début faux).
+        int ajoutesAttendus = changement.AddedLength;
+        foreach ((int _, int deltaBord) in bordsAjoutes) ajoutesAttendus += deltaBord;
+        if (ajoute.Length != ajoutesAttendus) return false;
 
         int supprimes = changement.RemovedLength
             + SommeDeltasBords(changement.Offset,
@@ -3253,7 +3277,15 @@ public class RichTextBoxCustom : Control
                     : texteDoc;
         MettreAJourCarteBords(changement, bordsAjoutes);
         _texteCache = texte;
-        _ancreSplice = fin;
+        // Ancre à gravité arrière (lot correctif TXT-07,
+        // journal 263) : une insertion exactement à la
+        // position de l'ancre (frappe/Redo séquentiels en fin
+        // de document) ne la déplace pas — le prochain début
+        // calculé depuis l'ancre tombe avant le texte inséré,
+        // là où le changement le déclare. À gravité avant,
+        // l'ancre glissait après le texte inséré et le
+        // splice relisait le bord suivant comme segment.
+        _ancreSplice = fin.GetPositionAtOffset(0, LogicalDirection.Backward) ?? fin;
         _ancreSpliceSymboles = changement.Offset + changement.AddedLength;
         _ancreSpliceDoc = doc;
         // Offsets rendus en espace cache : les compteurs
@@ -3414,13 +3446,25 @@ public class RichTextBoxCustom : Control
 
     // Pointeur d'un offset symboles : depuis l'ancre du dernier
     // splice quand elle est dans le même document (frappe
-    // séquentielle quasi O(1)), sinon depuis ContentStart. Un
-    // pointeur faux est rattrapé par les fenêtres de contrôle.
-    private TextPointer? PointerPourSymboles(FlowDocument doc, int symboles)
+    // séquentielle quasi O(1)), sinon depuis ContentStart.
+    // L'offset de l'ancre est ajusté du changement courant :
+    // un changement strictement avant l'ancre la décale de
+    // (ajoutés - supprimés) ; un changement exactement à
+    // l'ancre ne la décale pas (gravité arrière). Le début
+    // obtenu est de toute façon vérifié par offset exact
+    // dans EssayerSpliceTexte (lot correctif TXT-07,
+    // journal 263) : les fenêtres de contrôle seules ne
+    // rattrapent pas un début décalé sur texte homogène.
+    private TextPointer? PointerPourSymboles(FlowDocument doc, TextChange changement)
     {
+        int symboles = changement.Offset;
         if (_ancreSplice != null && ReferenceEquals(_ancreSpliceDoc, doc))
         {
-            int delta = symboles - _ancreSpliceSymboles;
+            int ancreApres = _ancreSpliceSymboles
+                + (changement.Offset < _ancreSpliceSymboles
+                    ? changement.AddedLength - changement.RemovedLength
+                    : 0);
+            int delta = symboles - ancreApres;
             TextPointer? p = _ancreSplice.GetPositionAtOffset(
                 delta, delta >= 0 ? LogicalDirection.Forward : LogicalDirection.Backward);
             if (p != null) return p;

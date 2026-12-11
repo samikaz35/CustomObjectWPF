@@ -657,6 +657,19 @@
 //        fuzz re-prouvé 165 084 cas, 0 échec. Le sérialiseur
 //        Markdown arrive avec ces correctifs ; la DP
 //        MarkdownText se branche à l'étape 5 sur ce code.
+//        Lot correctif 263 (push 229) : dégradation D2 du
+//        sérialiseur StyledText (cas tableau : cellules en
+//        texte seul, STY-15) ; splice du cache Text —
+//        ancre à gravité arrière, offset du début vérifié
+//        exactement, cohérence segment/bords (TXT-07 :
+//        longueur fantôme après 500 Redo) ; parseur
+//        Markdown : niveau de liste relatif au premier
+//        élément (TXT-03 : liste indentée sans parent) ;
+//        rendu Markdown : listes imbriquées et barré
+//        consommés (texte perdu à l'aperçu sinon) ;
+//        piège discriminant HORM-05 journal-seul (X Toast
+//        UIA absent aux 262+263, discrimination au journal
+//        suivant).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
