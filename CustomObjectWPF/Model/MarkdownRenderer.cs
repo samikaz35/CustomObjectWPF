@@ -32,7 +32,8 @@ namespace CustomObjectWPF.Model;
 /// <remarks>
 /// <para>
 /// Correspondance bloc à bloc : chaque <see cref="MarkdownBlock"/>
-/// du modèle produit exactement un <see cref="Block"/> WPF, dans
+/// du modèle produit exactement un <see cref="Block"/> WPF (un
+/// tableau GFM produit un <see cref="Table"/>), dans
 /// le même ordre, sans ajout ni retrait. Un appelant peut donc
 /// relier le i-ème bloc rendu au i-ème bloc du modèle (et, par
 /// <see cref="MarkdownBlock.SourceStart"/> et
@@ -125,6 +126,7 @@ public static class MarkdownRenderer
             RuleBlock => CreerRegle(options),
             CodeBlock code => CreerBlocCode(code, options),
             ListBlock liste => CreerListe(liste, options),
+            TableBlock tableau => CreerTableau(tableau, options),
             // Bloc inconnu ou nul : paragraphe vide plutôt qu'un
             // plantage, pour garder exactement un Block par bloc
             // du modèle (correspondance bloc↔source).
@@ -209,6 +211,103 @@ public static class MarkdownRenderer
             liste.ListItems.Add(new ListItem(para));
         }
         return liste;
+    }
+
+    // Plafond de cellules rendues par tableau : le parseur
+    // borne déjà ses tableaux (20 000 cellules), ceci couvre un
+    // modèle construit autrement (réflexion, futur code) — le
+    // layout d'un Table WPF croît avec le nombre de cellules,
+    // un tableau sans borne gèlerait la mesure. Au-delà, les
+    // rangées excédentaires sont omises (l'en-tête toujours
+    // rendu).
+    private const int CellulesMaxRendu = 20_000;
+
+    // Tableau GFM en vrai Table WPF (D2) : colonnes de largeur
+    // égale (étoile), en-tête gras sur le fond des blocs de
+    // code, alignement par colonne porté par le paragraphe de
+    // chaque cellule, grille sobre dans le pinceau des règles.
+    // Un seul Block WPF pour le bloc tableau : la
+    // correspondance bloc↔source de l'aperçu tient, et
+    // l'édition par bloc révèle la source Markdown entière du
+    // tableau (dégradation documentée : on édite la source,
+    // jamais une cellule à la fois, aucune corruption).
+    private static Table CreerTableau(TableBlock bloc, OptionsEffectives options)
+    {
+        var tableau = new Table
+        {
+            CellSpacing = 0,
+            BorderThickness = new Thickness(1, 1, 0, 0),
+            BorderBrush = options.Regle,
+            Margin = new Thickness(0, 0, 0, options.EspacementParagraphe)
+        };
+        IReadOnlyList<IReadOnlyList<MarkdownInline>>? entete = bloc.Header;
+        int colonnes = entete?.Count ?? 0;
+        for (int c = 0; c < colonnes; c++)
+        {
+            tableau.Columns.Add(new TableColumn
+            {
+                Width = new GridLength(1, GridUnitType.Star)
+            });
+        }
+        var groupe = new TableRowGroup();
+        tableau.RowGroups.Add(groupe);
+        int cellulesRendues = 0;
+        if (entete != null)
+        {
+            groupe.Rows.Add(CreerRangee(entete, bloc, options, enteteVrai: true));
+            cellulesRendues += colonnes;
+        }
+        IReadOnlyList<IReadOnlyList<IReadOnlyList<MarkdownInline>>>? rangees = bloc.Rows;
+        if (rangees != null)
+        {
+            foreach (IReadOnlyList<IReadOnlyList<MarkdownInline>> rangee in rangees)
+            {
+                if (rangee is null) continue;
+                if (cellulesRendues + colonnes > CellulesMaxRendu) break;
+                groupe.Rows.Add(CreerRangee(rangee, bloc, options, enteteVrai: false));
+                cellulesRendues += colonnes;
+            }
+        }
+        return tableau;
+    }
+
+    private static TableRow CreerRangee(
+        IReadOnlyList<IReadOnlyList<MarkdownInline>> cellules,
+        TableBlock bloc,
+        OptionsEffectives options,
+        bool enteteVrai)
+    {
+        var rangee = new TableRow();
+        IReadOnlyList<AlignementColonne>? alignements = bloc.Alignments;
+        // Bornée aux colonnes du tableau : une rangée d'un
+        // modèle construit autrement, plus longue que les
+        // colonnes, est tronquée ; plus courte, complétée de
+        // cellules vides (le parseur garantit déjà la
+        // cohérence, ceci est la défense du rendu).
+        int colonnes = alignements?.Count ?? cellules.Count;
+        for (int c = 0; c < colonnes; c++)
+        {
+            var para = new Paragraph { Margin = new Thickness(0) };
+            if (enteteVrai) para.FontWeight = FontWeights.Bold;
+            AlignementColonne alignement =
+                alignements != null && c < alignements.Count ? alignements[c] : AlignementColonne.Aucun;
+            para.TextAlignment = alignement switch
+            {
+                AlignementColonne.Centre => TextAlignment.Center,
+                AlignementColonne.Droite => TextAlignment.Right,
+                _ => TextAlignment.Left
+            };
+            if (c < cellules.Count) AjouterInlines(para.Inlines, cellules[c], options, 0);
+            var cellule = new TableCell(para)
+            {
+                Padding = new Thickness(6, 3, 6, 3),
+                BorderThickness = new Thickness(0, 0, 1, 1),
+                BorderBrush = options.Regle
+            };
+            if (enteteVrai) cellule.Background = options.FondBlocCode;
+            rangee.Cells.Add(cellule);
+        }
+        return rangee;
     }
 
     // Profondeur maximale d'imbrication gras/italique rendue en

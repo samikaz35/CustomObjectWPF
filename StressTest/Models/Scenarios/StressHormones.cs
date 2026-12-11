@@ -2202,9 +2202,18 @@ public sealed class Horm100000Bindings : ScenarioBase
             source.Texte = $"v{i}";
             // Pompe + progression tous les 1 000 cycles : la fenêtre
             // reste vivante et le titre montre l'avancement (un bloc
-            // de 10 000 sans pompe ressemblait à un gel).
+            // de 10 000 sans pompe ressemblait à un gel). La ligne
+            // de progression part aussi au journal AVANT la pompe
+            // (run 257 : sur hôte contendu, un bloc de 10 000 cycles
+            // a pris 305 s ; la seule ligne journalisée aux 10 000
+            // cycles laissait la fenêtre gel de 57,8 s conclure un
+            // faux GEL et le shard a perdu 6 verdicts en fusion).
+            // Journal-seul : aucune assertion, aucun plafond,
+            // aucun timeout ni fenêtre gel touchés — un vrai gel
+            // ne produit toujours aucune ligne.
             if (i % 1000 == 999)
             {
+                ctx.Journal($"Cycle {i + 1} : progression ({chrono.ElapsedMilliseconds} ms écoulées)");
                 await ctx.PomperAsync();
                 ctx.Progression($"cycle {i + 1}/100000");
             }

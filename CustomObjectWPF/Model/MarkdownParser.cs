@@ -12,7 +12,8 @@
 // Sous-ensemble Markdown (le même que l'aperçu RichTextBox,
 // style Obsidian) : titres #/##/###, gras **x**, italique
 // *x*, code `x` et blocs ``` ```, listes - / 1., citations
-// >, liens [texte](url), règles ---. La segmentation des
+// >, liens [texte](url), règles ---, tableaux GFM
+// (| en-tête | + ligne de séparation |---|). La segmentation des
 // blocs et le scanner inline reproduisent exactement
 // l'ancien Segmenter / AjouterInline (même ordre de
 // classification, mêmes Trim, mêmes bornes source C25,
@@ -272,6 +273,64 @@ public sealed class ListBlock : MarkdownBlock
     public IReadOnlyList<IReadOnlyList<MarkdownInline>> Items { get; }
 }
 
+// Alignement d'une colonne de tableau GFM, lu dans la ligne
+// de séparation : :--- (gauche), :---: (centre), ---: (droite),
+// --- (aucun, rendu à gauche). Interne : le modèle tableau
+// reste interne à la librairie (voir TableBlock), l'API
+// publique du parseur ne change pas à l'étape 4 v60.
+internal enum AlignementColonne
+{
+    Aucun,
+    Gauche,
+    Centre,
+    Droite
+}
+
+// Tableau GFM : ligne d'en-tête, ligne de séparation
+// (|---|---|, alignements :---, :---:, ---:) et rangées de
+// corps. Chaque cellule porte ses inlines Markdown (gras,
+// liens, code...), analysées comme un paragraphe ; un pipe
+// littéral dans une cellule s'écrit \| dans la source. Type
+// interne : un consommateur public de MarkdownParser voit un
+// MarkdownBlock de plus, rendu par MarkdownRenderer en vrai
+// Table WPF ; il ne peut pas le décomposer par l'API publique
+// (choix v60 étape 4 : API publique inchangée, le tableau se
+// consomme par le rendu et, à l'étape 5, par la sérialisation
+// Markdown interne). Un en-tête dont le nombre de cellules
+// diffère de la séparation, ou une rangée de corps à nombre
+// de cellules incohérent, n'est pas un tableau : ses lignes
+// retombent en paragraphe littéral (spec v60 : mal formé =
+// texte littéral ; aucune complétion ni troncature
+// silencieuse des cellules).
+internal sealed class TableBlock : MarkdownBlock
+{
+    internal TableBlock(
+        int sourceStart,
+        int sourceLength,
+        IReadOnlyList<IReadOnlyList<MarkdownInline>> header,
+        IReadOnlyList<IReadOnlyList<IReadOnlyList<MarkdownInline>>> rows,
+        IReadOnlyList<AlignementColonne> alignments)
+        : base(sourceStart, sourceLength)
+    {
+        Header = header ?? new List<IReadOnlyList<MarkdownInline>>().AsReadOnly();
+        Rows = rows ?? new List<IReadOnlyList<IReadOnlyList<MarkdownInline>>>().AsReadOnly();
+        Alignments = alignments ?? new List<AlignementColonne>().AsReadOnly();
+    }
+
+    // Cellules de l'en-tête, une liste d'inlines par colonne
+    // (jamais vide : un tableau a au moins une colonne ; une
+    // cellule vide donne une liste d'inlines vide).
+    internal IReadOnlyList<IReadOnlyList<MarkdownInline>> Header { get; }
+
+    // Rangées de corps : pour chaque rangée, une liste
+    // d'inlines par colonne (même nombre de colonnes que
+    // l'en-tête, complété/tronqué à l'analyse).
+    internal IReadOnlyList<IReadOnlyList<IReadOnlyList<MarkdownInline>>> Rows { get; }
+
+    // Alignement par colonne (même longueur que Header).
+    internal IReadOnlyList<AlignementColonne> Alignments { get; }
+}
+
 /// <summary>
 /// Un élément inline (texte, code, gras, italique, lien)
 /// dans un bloc de texte. Les <see cref="TextInline"/>
@@ -428,8 +487,30 @@ public static class MarkdownParser
     /// par un espace, chaque ligne élaguée).
     /// </para>
     /// <para>
+    /// Tableau GFM : une ligne d'en-tête contenant au moins
+    /// un « | », immédiatement suivie d'une ligne de
+    /// séparation (|---|---|, alignements :---, :---:, ---:)
+    /// du même nombre de cellules, ouvre un tableau ; les
+    /// lignes suivantes contenant un séparateur « | » sont
+    /// les rangées de corps, jusqu'à une ligne blanche, sans
+    /// séparateur, ou commençant un autre bloc. Une rangée à
+    /// nombre de cellules incohérent annule le tableau
+    /// entier : ses lignes retombent en paragraphe littéral.
+    /// Le contenu des cellules est
+    /// analysé en inlines comme un paragraphe ; un pipe
+    /// littéral s'écrit \| dans la source. Un en-tête sans
+    /// séparation valide reste un paragraphe littéral, et un
+    /// tableau ne naît ni dans une citation ni dans un
+    /// élément de liste (ces classifications gagnent). Bornes :
+    /// au plus 64 colonnes et 20 000 cellules par tableau
+    /// (au-delà, les rangées excédentaires sont abandonnées et
+    /// Truncated vaut vrai), en plus du budget MaxInlines
+    /// (chaque cellule et chaque inline y consomment).
+    /// </para>
+    /// <para>
     /// Inlines reconnus dans les paragraphes, titres,
-    /// citations et éléments de liste : code `...` littéral,
+    /// citations, éléments de liste et cellules de tableau :
+    /// code `...` littéral,
     /// gras **...**, italique *...* (contenus re-parsés) et
     /// liens [texte](url) de schéma http, https ou mailto
     /// seulement. La fermeture cherchée est toujours la
@@ -550,6 +631,46 @@ public static class MarkdownParser
                     elements.Add(AnalyserInline(element, 0, profondeurMax, budget));
                 }
                 return new ListBlock(segment.Debut, segment.Longueur, segment.ListeNumerotee, elements.AsReadOnly());
+            case GenreBloc.Tableau:
+                if (segment.TableauTronque) budget.Coupe = true;
+                // En-tête toujours produite (un tableau a son
+                // en-tête) : AnalyserInline dégrade en texte brut
+                // si le budget est déjà épuisé. Chaque cellule
+                // consomme le budget (un Paragraph + une
+                // TableCell au rendu, comme un élément de liste
+                // consomme un ListItem) ; les rangées de corps
+                // sont abandonnées quand le budget est épuisé.
+                List<IReadOnlyList<MarkdownInline>> entete =
+                    new List<IReadOnlyList<MarkdownInline>>(segment.CellulesEntete!.Count);
+                foreach (string cellule in segment.CellulesEntete!)
+                {
+                    budget.Consommer();
+                    entete.Add(AnalyserInline(cellule, 0, profondeurMax, budget));
+                }
+                List<IReadOnlyList<IReadOnlyList<MarkdownInline>>> rangees =
+                    new List<IReadOnlyList<IReadOnlyList<MarkdownInline>>>(segment.RangeesTableau!.Count);
+                foreach (List<string> rangeeBrute in segment.RangeesTableau!)
+                {
+                    if (!budget.EssayerConsommer())
+                    {
+                        budget.Coupe = true;
+                        break;
+                    }
+                    List<IReadOnlyList<MarkdownInline>> rangee =
+                        new List<IReadOnlyList<MarkdownInline>>(rangeeBrute.Count);
+                    foreach (string cellule in rangeeBrute)
+                    {
+                        budget.Consommer();
+                        rangee.Add(AnalyserInline(cellule, 0, profondeurMax, budget));
+                    }
+                    rangees.Add(rangee.AsReadOnly());
+                }
+                return new TableBlock(
+                    segment.Debut,
+                    segment.Longueur,
+                    entete.AsReadOnly(),
+                    rangees.AsReadOnly(),
+                    segment.AlignementsTableau!.AsReadOnly());
             default:
                 return new ParagraphBlock(
                     segment.Debut,
@@ -624,7 +745,8 @@ public static class MarkdownParser
         Citation,
         Regle,
         BlocCode,
-        Liste
+        Liste,
+        Tableau
     }
 
     private sealed class Segment
@@ -640,6 +762,16 @@ public static class MarkdownParser
         // n'en ont pas — une liste par segment coûtait une
         // allocation par bloc (MAX-04, 2026-12-05).
         public List<string>? Lignes;
+        // Tableau seulement : cellules brutes de l'en-tête
+        // (\| déjà restitué en |), rangées de corps brutes
+        // (vérifiées au même nombre de colonnes) et
+        // alignements par colonne.
+        public List<string>? CellulesEntete;
+        public List<List<string>>? RangeesTableau;
+        public List<AlignementColonne>? AlignementsTableau;
+        // Vrai si le plafond de cellules du tableau a abandonné
+        // des rangées (Truncated au modèle).
+        public bool TableauTronque;
     }
 
     private static List<Segment> Segmenter(string markdown)
@@ -879,6 +1011,88 @@ public static class MarkdownParser
                 continue;
             }
 
+            // Tableau GFM : la ligne courante est un en-tête si
+            // la ligne suivante est une séparation valide du
+            // même nombre de cellules. Placé après toutes les
+            // classifications de bloc (clôture, règle, titre,
+            // citation, listes) : un « > | a | » reste une
+            // citation et un « - a | b » un élément de liste —
+            // le tableau ne naît qu'en texte libre, et il
+            // interrompt le paragraphe courant (l'en-tête n'en
+            // fait pas partie). Les rangées sont d'abord
+            // recueillies et vérifiées : une rangée à nombre de
+            // cellules incohérent annule le tableau entier
+            // (spec v60 : mal formé = paragraphe littéral) —
+            // l'en-tête retombe alors dans le paragraphe
+            // ci-dessous, et ses lignes suivantes aussi.
+            if (index + 1 < debuts.Count
+                && EssayerOuvrirTableau(markdown, debuts, fins, index, coupe,
+                    out List<string>? cellulesEntete, out List<AlignementColonne>? alignements))
+            {
+                int colonnes = cellulesEntete!.Count;
+                var rangees = new List<List<string>>();
+                bool tronque = false;
+                bool coherent = true;
+                int cellulesStockees = colonnes;
+                int derniereLigne = index + 1;
+                int j = index + 2;
+                for (; j < debuts.Count; j++)
+                {
+                    ReadOnlySpan<char> rangeeCoupee =
+                        markdown.AsSpan(debuts[j], fins[j] - debuts[j]).TrimEnd();
+                    // Fin du tableau : ligne blanche, ligne sans
+                    // séparateur | (un paragraphe qui recommence)
+                    // ou ligne commençant un autre bloc (clôture,
+                    // règle, titre, citation, liste — les
+                    // classifications gagnent, comme pour
+                    // l'en-tête).
+                    if (rangeeCoupee.IsWhiteSpace() || CommenceAutreBloc(rangeeCoupee)) break;
+                    List<string> cellules = DecouperCellules(rangeeCoupee, out bool aSeparateur);
+                    if (!aSeparateur) break;
+                    // Rangée incohérente : pas un tableau du
+                    // tout (spec v60 : mal formé = texte
+                    // littéral, jamais de complétion ni de
+                    // troncature silencieuse des cellules).
+                    if (cellules.Count != colonnes)
+                    {
+                        coherent = false;
+                        break;
+                    }
+                    derniereLigne = j;
+                    if (cellulesStockees + colonnes > CellulesMaxTableau)
+                    {
+                        // Rangée consommée (elle fait partie du
+                        // bloc source) mais non stockée : le
+                        // tableau géant dégrade proprement au
+                        // lieu de produire un nombre d'objets
+                        // WPF sans borne au rendu.
+                        tronque = true;
+                        continue;
+                    }
+                    rangees.Add(cellules);
+                    cellulesStockees += colonnes;
+                }
+                if (coherent)
+                {
+                    ViderParagraphe();
+                    FermerListe();
+                    segments.Add(new Segment
+                    {
+                        Genre = GenreBloc.Tableau,
+                        Debut = debuts[index],
+                        Longueur = fins[derniereLigne] - debuts[index],
+                        CellulesEntete = cellulesEntete,
+                        AlignementsTableau = alignements,
+                        RangeesTableau = rangees,
+                        TableauTronque = tronque
+                    });
+                    index = j - 1;
+                    continue;
+                }
+                // Incohérent : chute dans le paragraphe
+                // ci-dessous (texte littéral).
+            }
+
             // Ligne de texte : suite du paragraphe courant
             // (les lignes consécutives se collent avec un
             // espace, comme en Markdown).
@@ -923,6 +1137,217 @@ public static class MarkdownParser
             if (texte[k] != caractere) return false;
         }
         return true;
+    }
+
+    // === TABLEAUX GFM ===
+
+    // Bornes propres aux tableaux, en plus des budgets
+    // généraux (MaxInputLength, MaxBlocks, MaxInlines) : un
+    // tableau est le bloc le plus lourd au rendu (une TableCell
+    // + un Paragraph par cellule, layout WPF en O(cellules)).
+    // 64 colonnes couvre tout tableau réel ; 20 000 cellules
+    // bornent le layout très en dessous du budget MaxInlines
+    // par défaut (100 000), qui reste la borne du nombre
+    // d'inlines produits.
+    private const int ColonnesMaxTableau = 64;
+    private const int CellulesMaxTableau = 20_000;
+
+    // Borne de la découpe d'une ligne en cellules : au-delà,
+    // le compte est déjà incohérent avec tout en-tête
+    // admissible (64) et la découpe s'arrête — une ligne de
+    // 500 000 pipes ne matérialise pas 500 000 chaînes.
+    private const int CellulesDecoupeMax = 512;
+
+    // Vrai si la ligne commence un autre bloc (clôture de
+    // code, règle, titre, citation, liste) : un tableau se
+    // termine avant elle. Même classification que la boucle
+    // de segmentation, dans le même ordre ; la ligne blanche
+    // est testée par l'appelant.
+    private static bool CommenceAutreBloc(ReadOnlySpan<char> coupe)
+    {
+        if (coupe.TrimStart().StartsWith("```")) return true;
+        ReadOnlySpan<char> sansEspaces = coupe.Trim();
+        if ((sansEspaces.Length >= 3 && TousEgaux(sansEspaces, '-'))
+            || (sansEspaces.Length >= 3 && TousEgaux(sansEspaces, '*'))
+            || (sansEspaces.Length >= 3 && TousEgaux(sansEspaces, '_'))) return true;
+        int niveau = 0;
+        int i = 0;
+        while (i < coupe.Length && coupe[i] == '#') { niveau++; i++; }
+        if (niveau >= 1 && niveau <= 3 && i < coupe.Length && coupe[i] == ' ') return true;
+        if (coupe.StartsWith("> ") || (coupe.Length == 1 && coupe[0] == '>')) return true;
+        if (coupe.StartsWith("- ") || coupe.StartsWith("* ")) return true;
+        int point = coupe.IndexOf(". ");
+        return point > 0 && EstNombreAscii(coupe.Slice(0, point));
+    }
+
+    // Vrai si la ligne index est un en-tête de tableau GFM :
+    // la ligne suivante est une séparation valide (|---|,
+    // :---, ---:, :---:) du même nombre de cellules, et
+    // l'en-tête ou la séparation contient au moins un « | »
+    // (sans pipe, « texte » suivi de « --- » reste le
+    // paragraphe + règle d'avant les tableaux : aucun
+    // comportement existant ne change). Rend les cellules
+    // brutes de l'en-tête (\| restitué en |) et les
+    // alignements par colonne.
+    private static bool EssayerOuvrirTableau(
+        string markdown,
+        List<int> debuts,
+        List<int> fins,
+        int index,
+        ReadOnlySpan<char> ligneEntete,
+        out List<string>? cellulesEntete,
+        out List<AlignementColonne>? alignements)
+    {
+        cellulesEntete = null;
+        alignements = null;
+        ReadOnlySpan<char> ligneSeparation =
+            markdown.AsSpan(debuts[index + 1], fins[index + 1] - debuts[index + 1]).TrimEnd();
+        if (!EssayerLireSeparation(ligneSeparation, out alignements)) return false;
+        if (ligneEntete.IndexOf('|') < 0 && ligneSeparation.IndexOf('|') < 0) return false;
+        List<string> cellules = DecouperCellules(ligneEntete, out _);
+        if (cellules.Count == 0 || cellules.Count > ColonnesMaxTableau) return false;
+        if (cellules.Count != alignements!.Count) return false;
+        cellulesEntete = cellules;
+        return true;
+    }
+
+    // Lit une ligne de séparation GFM : cellules séparées par
+    // « | », chacune « :? -+ :? » (espaces de bord ignorés),
+    // pipes de bord optionnels. Au moins un tiret par cellule
+    // et au moins une cellule ; tout autre caractère refuse la
+    // ligne entière (elle reste alors ce qu'elle était : une
+    // règle si c'est « --- » seul, sinon du texte).
+    private static bool EssayerLireSeparation(
+        ReadOnlySpan<char> ligne,
+        out List<AlignementColonne>? alignements)
+    {
+        alignements = null;
+        ReadOnlySpan<char> texte = ligne.Trim();
+        if (texte.Length == 0) return false;
+        var lus = new List<AlignementColonne>();
+        int debut = 0;
+        while (true)
+        {
+            int pipe = texte.Slice(debut).IndexOf('|');
+            ReadOnlySpan<char> cellule = pipe < 0
+                ? texte.Slice(debut)
+                : texte.Slice(debut, pipe);
+            cellule = cellule.Trim();
+            if (cellule.Length == 0)
+            {
+                // Cellule vide : seulement le pipe de bord
+                // (début ou fin de ligne). Un « || » au milieu
+                // refuse la ligne.
+                if (debut != 0 && pipe >= 0) return false;
+                if (debut == 0 && pipe < 0) return false;
+            }
+            else
+            {
+                bool gauche = cellule[0] == ':';
+                bool droite = cellule[^1] == ':';
+                int a = gauche ? 1 : 0;
+                int b = droite ? cellule.Length - 1 : cellule.Length;
+                if (b - a < 1) return false;
+                for (int k = a; k < b; k++)
+                {
+                    if (cellule[k] != '-') return false;
+                }
+                lus.Add(gauche && droite ? AlignementColonne.Centre
+                    : droite ? AlignementColonne.Droite
+                    : gauche ? AlignementColonne.Gauche
+                    : AlignementColonne.Aucun);
+                if (lus.Count > ColonnesMaxTableau) return false;
+            }
+            if (pipe < 0) break;
+            debut += pipe + 1;
+            if (debut > texte.Length) break;
+        }
+        if (lus.Count == 0) return false;
+        alignements = lus;
+        return true;
+    }
+
+    // Découpe une ligne de tableau en cellules brutes : le
+    // séparateur est « | » non échappé hors code inline ;
+    // « \| » devient un pipe littéral dans la cellule,
+    // « \\ » reste deux barres obliques (le pipe qui suit
+    // sépare alors, comme en GFM), et un « | » entre accents
+    // graves ne sépare pas (contenu littéral ; accent sans
+    // fermeture : littéral, les « | » séparent). Les pipes de
+    // bord optionnels ne produisent pas de cellule vide.
+    // Chaque cellule est élaguée (Trim) : les espaces de
+    // présentation autour des pipes ne font pas partie du
+    // contenu. aSeparateur dit si au moins un séparateur a
+    // été consommé (une ligne ne contenant que des « \| »
+    // n'est pas une rangée).
+    private static List<string> DecouperCellules(ReadOnlySpan<char> ligne, out bool aSeparateur)
+    {
+        aSeparateur = false;
+        var cellules = new List<string>();
+        var courant = new StringBuilder();
+        bool premierCaractere = true;
+        bool dernierEtaitPipe = false;
+        for (int k = 0; k < ligne.Length; k++)
+        {
+            char c = ligne[k];
+            if (c == '\\' && k + 1 < ligne.Length && ligne[k + 1] == '|')
+            {
+                courant.Append('|');
+                k++;
+                premierCaractere = false;
+                dernierEtaitPipe = false;
+                continue;
+            }
+            if (c == '\\' && k + 1 < ligne.Length && ligne[k + 1] == '\\')
+            {
+                courant.Append("\\\\");
+                k++;
+                premierCaractere = false;
+                dernierEtaitPipe = false;
+                continue;
+            }
+            if (c == '`')
+            {
+                int fermeture = ligne.Slice(k + 1).IndexOf('`');
+                if (fermeture >= 0)
+                {
+                    courant.Append(ligne.Slice(k, fermeture + 2));
+                    k += fermeture + 1;
+                    premierCaractere = false;
+                    dernierEtaitPipe = false;
+                    continue;
+                }
+                courant.Append(c);
+                premierCaractere = false;
+                dernierEtaitPipe = false;
+                continue;
+            }
+            if (c == '|')
+            {
+                aSeparateur = true;
+                if (!premierCaractere)
+                {
+                    cellules.Add(courant.ToString().Trim());
+                    courant.Length = 0;
+                    // Compte déjà incohérent avec tout en-tête
+                    // admissible : arrêter la découpe (le
+                    // compte rejette la ligne partout où il
+                    // est lu).
+                    if (cellules.Count > CellulesDecoupeMax) return cellules;
+                }
+                premierCaractere = false;
+                dernierEtaitPipe = true;
+                continue;
+            }
+            if (!char.IsWhiteSpace(c)) premierCaractere = false;
+            dernierEtaitPipe = false;
+            courant.Append(c);
+        }
+        if (!dernierEtaitPipe || cellules.Count == 0)
+        {
+            cellules.Add(courant.ToString().Trim());
+        }
+        return cellules;
     }
 
     // === SCANNER INLINE (réplique de l'ancien AjouterInline) ===

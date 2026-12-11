@@ -624,6 +624,14 @@
 //        forme canonique, cache, conversion document <->
 //        modèle interne StyledTextFlowDocument) ; API
 //        publique +1 propriété (StyledText).
+//        Étape 4 (push 226) : tableaux Markdown GFM affichés
+//        pour vrai (D2) — parseur étendu (en-tête +
+//        séparation |---| avec alignements, \| échappé,
+//        bornes 64 colonnes / 20 000 cellules, mal formé =
+//        paragraphe littéral), rendu en vrai
+//        Table WPF ; bloc tableau interne, API publique
+//        inchangée ; StyledText dégrade un tableau en texte
+//        seul (D2, inchangé).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
