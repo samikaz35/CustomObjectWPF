@@ -1815,6 +1815,13 @@ public class RichTextBoxCustom : Control
                 // Unloaded), l'engagement reste permis : les
                 // dimensions sont connues et la re-mesure du
                 // rechargement est sauvée comme avant.
+                // Garde stable A1 : ré-attacher les abonnements
+                // détachés au Unloaded (voir DetacherGardesA1).
+                // La ré-attachment re-joue la discrimination en
+                // Background : une intervention consommateur
+                // pendant le déchargement est rattrapée par les
+                // mêmes discriminants que surLayout.
+                ReattacherGardesA1();
                 bool premierChargement = !_dejaCharge;
                 _dejaCharge = true;
                 if (_innerBox != null && DocumentEstGros(_innerBox.Document))
@@ -1848,6 +1855,15 @@ public class RichTextBoxCustom : Control
         // l'arbre.
         Unloaded += (_, _) =>
         {
+            // Garde stable A1 : détacher ses abonnements
+            // (descripteur + LayoutUpdated) — le handler du
+            // descripteur est tenu par la table du descripteur
+            // et capture la boîte : sans détachement, fermer
+            // une fenêtre à gros document en mode stable
+            // racine le contrôle. État visuel inchangé (barre
+            // Visible + liaison sentinelle intacts) ; la garde
+            // se ré-attache au Loaded suivant.
+            DetacherGardesA1();
             FermerPopupsCouleur();
             if (_popupRecherche != null) _popupRecherche.IsOpen = false;
             FermerPopupDebordement();
@@ -4463,6 +4479,34 @@ public class RichTextBoxCustom : Control
     // (voir le commentaire du mécanisme ci-dessus).
     private readonly List<Action> _restaurationsBarreEnAttente = new();
 
+    // Garde stable A1, abonnements détachables : chaque
+    // PreparerBarrePourGrosDocument en mode stable inscrit
+    // son couple détacher/ré-attacher (abonnements seulement :
+    // descripteur AddValueChanged + LayoutUpdated). Au
+    // Unloaded, DetacherGardesA1 retire les abonnements —
+    // le handler du descripteur, tenu par la table du
+    // descripteur, capture la boîte et le contrôle : c'est
+    // lui qui racinait un RichTextBoxCustom à gros document
+    // après fermeture de fenêtre (fuite latente, rapport
+    // VIE-04 2026-12-10 §3.6). LayoutUpdated est tenu
+    // faiblement par le LayoutManager ; il est détaché par
+    // symétrie. La désinscription (RestaurerBarre /
+    // detacherStable) retire le couple des listes : une
+    // garde terminée ne se ré-attache jamais. Listes
+    // d'instance : cycle collectable avec le contrôle.
+    private readonly List<Action> _detachGardesA1 = new();
+    private readonly List<Action> _reattachGardesA1 = new();
+
+    private void DetacherGardesA1()
+    {
+        foreach (Action detacher in _detachGardesA1.ToArray()) detacher();
+    }
+
+    private void ReattacherGardesA1()
+    {
+        foreach (Action reattacher in _reattachGardesA1.ToArray()) reattacher();
+    }
+
     private void EntrerFenetrePose() => _fenetrePoseProfondeur++;
 
     private void SortirFenetrePose()
@@ -4696,11 +4740,19 @@ public class RichTextBoxCustom : Control
         finally { poseParNous = false; }
 
         EventHandler? surLayout = null;
+        // Garde stable A1 : détachement des abonnements au
+        // Unloaded (assignés après l'abonnement, plus bas ;
+        // RestaurerBarre et detacherStable les invoquent en
+        // plus de leurs retraits existants, idempotents).
+        Action? detacherAbonnementsGarde = null;
+        Action? desinscrireGarde = null;
         void RestaurerBarre()
         {
             PiegeMax04EtatPose += $" [restaurerAppele fenetre={_fenetrePoseProfondeur}]";
             if (restaurationFaite) return;
             restaurationFaite = true;
+            detacherAbonnementsGarde?.Invoke();
+            desinscrireGarde?.Invoke();
             if (surLayout != null) boite.LayoutUpdated -= surLayout;
             descripteurBarre?.RemoveValueChanged(boite, surChangementBarre);
             // Le consommateur a touché la propriété pendant la
@@ -4804,6 +4856,8 @@ public class RichTextBoxCustom : Control
         // déjà retiré la liaison (discriminant inchangé).
         detacherStable = () =>
         {
+            detacherAbonnementsGarde?.Invoke();
+            desinscrireGarde?.Invoke();
             if (surLayout != null) boite.LayoutUpdated -= surLayout;
             descripteurBarre?.RemoveValueChanged(boite, surChangementBarre);
             if (liaisonSentinelle != null)
@@ -4874,6 +4928,50 @@ public class RichTextBoxCustom : Control
             }
         };
         boite.LayoutUpdated += surLayout;
+        if (stableEngage)
+        {
+            // Garde stable A1 : inscrire le couple
+            // détacher/ré-attacher des abonnements. Le
+            // détachement (Unloaded) ne touche ni la barre
+            // Visible ni la liaison sentinelle : aucun
+            // comportement visible ne change. La
+            // ré-attachment (Loaded) re-abonne puis re-joue
+            // la discrimination de surLayout en Background —
+            // une intervention consommateur pendant le
+            // déchargement (effectif changé ou sentinelle
+            // remplacée) est rattrapée par les mêmes
+            // discriminants, et une étendue devenue tenante
+            // restaure Auto au premier layout, comme sans
+            // déchargement (LayoutUpdated ne tire pas hors
+            // arbre : la correction attendait déjà le
+            // rechargement). Idempotent par gardeAttachee :
+            // aucun double AddValueChanged possible.
+            bool gardeAttachee = true;
+            Action detacher = () =>
+            {
+                if (!gardeAttachee) return;
+                gardeAttachee = false;
+                if (surLayout != null) boite.LayoutUpdated -= surLayout;
+                descripteurBarre?.RemoveValueChanged(boite, surChangementBarre);
+            };
+            Action reattacher = () =>
+            {
+                if (gardeAttachee) return;
+                gardeAttachee = true;
+                descripteurBarre?.AddValueChanged(boite, surChangementBarre);
+                if (surLayout != null) boite.LayoutUpdated += surLayout;
+                Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                    () => surLayout?.Invoke(boite, EventArgs.Empty));
+            };
+            detacherAbonnementsGarde = detacher;
+            desinscrireGarde = () =>
+            {
+                _detachGardesA1.Remove(detacher);
+                _reattachGardesA1.Remove(reattacher);
+            };
+            _detachGardesA1.Add(detacher);
+            _reattachGardesA1.Add(reattacher);
+        }
         if (!stableEngage)
         {
             _restaurationsBarreEnAttente.Add(RestaurerBarre);
