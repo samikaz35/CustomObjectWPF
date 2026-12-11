@@ -2446,24 +2446,36 @@ public class RichTextBoxCustom : Control
         string tronquee = TronquerStyledText(valeur, MaxPasteTextChars);
         StyledDocument modele = StyledTextParser.Parse(tronquee);
         string canoniqueModele = StyledTextSerializer.Serialize(modele);
-        var nouveauDoc = new FlowDocument();
-        foreach (Block bloc in StyledTextFlowDocument.ConstruireBlocs(modele))
-            nouveauDoc.Blocks.Add(bloc);
-        if (nouveauDoc.Blocks.Count == 0)
-            nouveauDoc.Blocks.Add(new Paragraph());
         // Même canonique ET même modèle (push 234, jumeau
         // STY-08) : la sérialisation StyledText dégrade les
         // tableaux en texte seul (D2), donc un document
         // tableau et sa dégradation partagent la même
         // chaîne ; le court-circuit exige aussi des modèles
-        // égaux, relus des deux côtés par LireModele et
-        // normalisés symétriquement (push 235, STY-10 :
-        // ModelesEgauxNormalises).
+        // égaux, normalisés symétriquement (push 235,
+        // STY-10 : ModelesEgauxNormalises).
+        // Porte chaîne canonique (push 236, STY-11) : la
+        // sérialisation est une fonction pure et
+        // déterministe du modèle (même modèle => même
+        // chaîne), donc des chaînes différentes prouvent
+        // des modèles différents — aucune construction ni
+        // lecture détachée n'est payée dans ce cas (le
+        // document de remplacement n'est construit
+        // qu'après la porte). Chaînes égales : la
+        // comparaison de modèles décide, en comparant le
+        // modèle vivant relu au modèle parsé — l'ancien
+        // code comparait à LireModele(Construire(modele)),
+        // c'est-à-dire à la normalisation du modèle parsé,
+        // puis normalisait encore des deux côtés ; sous la
+        // porte chaîne, les deux formes concluent pareil
+        // (la normalisation ne change que des champs que
+        // la sérialisation émet, et elle préserve la
+        // dégradation tableau/code de STY-08 des deux
+        // côtés).
         if (string.Equals(LireStyledTextCanonique(), canoniqueModele,
                 StringComparison.Ordinal)
             && StyledTextFlowDocument.ModelesEgauxNormalises(
                 StyledTextFlowDocument.LireModele(_innerBox.Document),
-                StyledTextFlowDocument.LireModele(nouveauDoc)))
+                modele))
         {
             if (_editionEnCours)
             {
@@ -2474,6 +2486,14 @@ public class RichTextBoxCustom : Control
             if (MarkdownPreview) RendreApercu();
             return;
         }
+        // Porte franchie (contenu différent) : le document
+        // de remplacement est construit maintenant, une
+        // seule fois (push 236, STY-11).
+        var nouveauDoc = new FlowDocument();
+        foreach (Block bloc in StyledTextFlowDocument.ConstruireBlocs(modele))
+            nouveauDoc.Blocks.Add(bloc);
+        if (nouveauDoc.Blocks.Count == 0)
+            nouveauDoc.Blocks.Add(new Paragraph());
         string nouveauTexte = LireTexteDocument(nouveauDoc);
         string ancienTexte = LireTexteInner();
         bool texteChange = ancienTexte != nouveauTexte;

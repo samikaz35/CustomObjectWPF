@@ -162,7 +162,14 @@ internal static class StyledTextFlowDocument
             CellSpacing = 0,
             BorderThickness = new Thickness(1, 1, 0, 0),
             BorderBrush = BordureCitation,
-            Margin = new Thickness(0, 0, 0, 8)
+            Margin = new Thickness(0, 0, 0, 8),
+            // Épinglage d'héritage (push 236, levier build
+            // STY-15) : même convention que
+            // MarkdownRenderer — Left posé une fois sur le
+            // Table, les paragraphes de cellule Gauche ne
+            // portent plus de local ; la lecture lit la
+            // valeur effective.
+            TextAlignment = TextAlignment.Left
         };
         int colonnes = tableau.Entete.Count;
         for (int c = 0; c < colonnes; c++)
@@ -182,11 +189,16 @@ internal static class StyledTextFlowDocument
         int colonnes = tableau.Entete.Count;
         for (int c = 0; c < colonnes; c++)
         {
-            var para = new Paragraph { Margin = new Thickness(0) };
+            // Push 236 (levier build STY-15) : Margin = 0
+            // est le défaut de Paragraph et Left arrive
+            // par l'épinglage du Table — aucun local posé
+            // pour ces valeurs effectives identiques.
+            var para = new Paragraph();
             if (entete) para.FontWeight = FontWeights.Bold;
             StyledAlignement alignement =
                 c < tableau.Alignements.Count ? tableau.Alignements[c] : StyledAlignement.Gauche;
-            para.TextAlignment = VersAlignement(alignement);
+            if (alignement != StyledAlignement.Gauche)
+                para.TextAlignment = VersAlignement(alignement);
             if (c < cellules.Count) AjouterInlines(para.Inlines, cellules[c]);
             var cellule = new TableCell(para)
             {
@@ -473,6 +485,21 @@ internal static class StyledTextFlowDocument
     /// </summary>
     internal static bool ModelesEgauxNormalises(StyledDocument? a, StyledDocument? b)
     {
+        // Chemin direct d'abord (push 236, STY-11) :
+        // NormaliserModele est une fonction déterministe du
+        // modèle (même construction, même lecture) — des
+        // modèles directement égaux donnent des modèles
+        // normalisés égaux, donc le verdict est identique
+        // sans payer les deux constructions détachées.
+        // C'est le cas des reposes canoniques (géant et
+        // budget de STY-11 : la normalisation des deux
+        // modèles de 120 000 inlines coûtait ~5 s et
+        // ~260 Mio au journal 270). Modèles directs
+        // différents : la normalisation décide, comme au
+        // push 235 (asymétrie de lecture STY-10,
+        // dégradation STY-08 préservée par la
+        // normalisation).
+        if (ModelesEgaux(a, b)) return true;
         try
         {
             return ModelesEgaux(NormaliserModele(a), NormaliserModele(b));

@@ -262,7 +262,6 @@ public static class MarkdownRenderer
     // Épaisseurs de cellule partagées (push 234, levier
     // build STY-15) : mêmes valeurs qu'avant, construites
     // une fois au lieu de 20 000 fois par tableau géant.
-    private static readonly Thickness MargeZero = new(0);
     private static readonly Thickness PaddingCellule = new(6, 3, 6, 3);
     private static readonly Thickness BordureCellule = new(0, 0, 1, 1);
 
@@ -273,7 +272,16 @@ public static class MarkdownRenderer
             CellSpacing = 0,
             BorderThickness = new Thickness(1, 1, 0, 0),
             BorderBrush = options.Regle,
-            Margin = new Thickness(0, 0, 0, options.EspacementParagraphe)
+            Margin = new Thickness(0, 0, 0, options.EspacementParagraphe),
+            // Épinglage d'héritage (push 236, levier build
+            // STY-15) : TextAlignment hérite — posé une fois
+            // sur le Table, il donne Left à toutes les
+            // cellules sans local par paragraphe (les
+            // alignements Centre/Droite gardent leur local,
+            // qui gagne sur l'hérité). La lecture
+            // (LireAlignementCellule) lit la valeur
+            // effective : inchangée.
+            TextAlignment = TextAlignment.Left
         };
         IReadOnlyList<IReadOnlyList<MarkdownInline>>? entete = bloc.Header;
         int colonnes = entete?.Count ?? 0;
@@ -287,9 +295,11 @@ public static class MarkdownRenderer
         // Alignements résolus une fois par colonne (push
         // 234) : le rendu les re-résolvait par cellule
         // (test de nullité, borne et switch × 20 000) pour
-        // un résultat identique par colonne. La structure
-        // produite est inchangée : TextAlignment reste posé
-        // en valeur locale sur chaque paragraphe.
+        // un résultat identique par colonne. Push 236
+        // (levier build STY-15) : Left n'est plus posé en
+        // local par paragraphe — l'épinglage sur le Table
+        // ci-dessus le fournit par héritage, et la lecture
+        // lit la valeur effective.
         IReadOnlyList<AlignementColonne>? alignements = bloc.Alignments;
         int colonnesRangee = alignements?.Count ?? colonnes;
         var alignementsResolus = new TextAlignment[colonnesRangee];
@@ -342,9 +352,18 @@ public static class MarkdownRenderer
         int nbCellules = cellules.Count;
         for (int c = 0; c < colonnes; c++)
         {
-            var para = new Paragraph { Margin = MargeZero };
+            // Push 236 (levier build STY-15) : Margin = 0
+            // est le défaut de Paragraph (non hérité) et
+            // Left arrive par l'épinglage du Table — les
+            // poser en locaux coûtait 40 000 entrées de
+            // propriété par tableau géant pour des valeurs
+            // effectives identiques. Padding, bordures et
+            // fond d'en-tête restent posés : ce ne sont pas
+            // des défauts (grille D2).
+            var para = new Paragraph();
             if (enteteVrai) para.FontWeight = FontWeights.Bold;
-            para.TextAlignment = alignementsResolus[c];
+            if (alignementsResolus[c] != TextAlignment.Left)
+                para.TextAlignment = alignementsResolus[c];
             if (c < nbCellules) AjouterInlinesCellule(para.Inlines, cellules[c], options);
             var cellule = new TableCell(para)
             {

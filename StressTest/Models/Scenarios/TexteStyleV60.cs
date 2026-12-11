@@ -357,6 +357,187 @@ internal static class StyAide
         string? fond = Hex(element.GetValue(TextElement.BackgroundProperty) as Brush);
         return $"police={police} taille={taille} gras={gras} ital={ital} couleur={couleur} fond={fond}";
     }
+
+    // ---- Piège STY-10 v2 (push 236) : dump du modèle
+    // interne champ par champ. Le dump documentaire du
+    // push 235 (locaux/eff d'une liste fermée de
+    // propriétés) montrait des documents identiques alors
+    // que ModelesEgauxNormalises concluait différent :
+    // le champ divergent est hors de cette couverture.
+    // Ici : le modèle lu par la librairie elle-même
+    // (LireModele, NormaliserModele par réflexion —
+    // journal-seul, aucun effet sur le document) est
+    // dumpé champ par champ, et les locaux complets de
+    // chaque élément (GetLocalValueEnumerator) sont
+    // énumérés sans liste fermée.
+
+    private static System.Reflection.MethodInfo? MethodeInterne(string nom)
+        => typeof(RichTextBoxCustom).Assembly
+            .GetType("CustomObjectWPF.Model.StyledTextFlowDocument")
+            ?.GetMethod(nom,
+                System.Reflection.BindingFlags.NonPublic
+                | System.Reflection.BindingFlags.Public
+                | System.Reflection.BindingFlags.Static);
+
+    public static object? LireModeleInterne(FlowDocument? doc)
+        => MethodeInterne("LireModele")?.Invoke(null, new object?[] { doc });
+
+    public static object? NormaliserModeleInterne(object? modele)
+        => MethodeInterne("NormaliserModele")?.Invoke(null, new object?[] { modele });
+
+    public static bool? ModelesEgauxInterne(object? a, object? b, bool normalises)
+        => MethodeInterne(normalises ? "ModelesEgauxNormalises" : "ModelesEgaux")
+            ?.Invoke(null, new object?[] { a, b }) is bool verdict ? verdict : null;
+
+    public static string DumpModele(object? modele)
+    {
+        var sb = new StringBuilder();
+        DumpObjetModele(modele, sb, 0);
+        return sb.ToString();
+    }
+
+    private static void DumpObjetModele(object? valeur, StringBuilder sb, int profondeur)
+    {
+        string retrait = new string(' ', profondeur * 2);
+        if (valeur == null) { sb.Append(retrait).Append("(null)\n"); return; }
+        Type type = valeur.GetType();
+        if (valeur is string texte) { sb.Append(retrait).Append('<').Append(texte).Append(">\n"); return; }
+        if (type.IsPrimitive || type.IsEnum || valeur is double or float or decimal)
+        {
+            sb.Append(retrait).Append(valeur).Append('\n');
+            return;
+        }
+        if (profondeur >= 8) { sb.Append(retrait).Append(type.Name).Append(" (profondeur)\n"); return; }
+        if (valeur is System.Collections.IEnumerable enumerable)
+        {
+            sb.Append(retrait).Append(type.Name).Append(" [\n");
+            foreach (object? element in enumerable)
+                DumpObjetModele(element, sb, profondeur + 1);
+            sb.Append(retrait).Append("]\n");
+            return;
+        }
+        sb.Append(retrait).Append(type.Name).Append('\n');
+        foreach (System.Reflection.FieldInfo champ in type.GetFields(
+            System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic))
+        {
+            sb.Append(retrait).Append(" .").Append(champ.Name).Append(" = ");
+            object? valeurChamp;
+            try { valeurChamp = champ.GetValue(valeur); }
+            catch (Exception ex) { sb.Append("(illisible ").Append(ex.GetType().Name).Append(")\n"); continue; }
+            if (valeurChamp == null || valeurChamp is string
+                || valeurChamp.GetType().IsPrimitive || valeurChamp.GetType().IsEnum
+                || valeurChamp is double or float or decimal)
+            {
+                sb.Append(valeurChamp is string s ? "<" + s + ">" : valeurChamp?.ToString() ?? "(null)").Append('\n');
+            }
+            else
+            {
+                sb.Append('\n');
+                DumpObjetModele(valeurChamp, sb, profondeur + 1);
+            }
+        }
+        foreach (System.Reflection.PropertyInfo propriete in type.GetProperties(
+            System.Reflection.BindingFlags.Instance
+            | System.Reflection.BindingFlags.Public
+            | System.Reflection.BindingFlags.NonPublic))
+        {
+            if (propriete.GetIndexParameters().Length > 0) continue;
+            sb.Append(retrait).Append(" .").Append(propriete.Name).Append(" = ");
+            object? valeurPropriete;
+            try { valeurPropriete = propriete.GetValue(valeur); }
+            catch (Exception ex) { sb.Append("(illisible ").Append(ex.GetType().Name).Append(")\n"); continue; }
+            if (valeurPropriete == null || valeurPropriete is string
+                || valeurPropriete.GetType().IsPrimitive || valeurPropriete.GetType().IsEnum
+                || valeurPropriete is double or float or decimal)
+            {
+                sb.Append(valeurPropriete is string s ? "<" + s + ">" : valeurPropriete?.ToString() ?? "(null)").Append('\n');
+            }
+            else
+            {
+                sb.Append('\n');
+                DumpObjetModele(valeurPropriete, sb, profondeur + 1);
+            }
+        }
+    }
+
+    // Locaux complets : énumération GetLocalValueEnumerator
+    // de chaque élément du document, sans liste fermée —
+    // la face que le dump du push 235 ne couvrait pas
+    // (BaselineAlignment, décorations effectives, locaux
+    // hors liste).
+    public static string DumpLocauxComplets(FlowDocument? doc)
+    {
+        var sb = new StringBuilder();
+        if (doc == null) return "(document null)";
+        foreach (Block bloc in doc.Blocks) DumpLocauxBloc(bloc, sb, 0);
+        return sb.ToString();
+    }
+
+    private static string LocauxEnumeres(DependencyObject element)
+    {
+        var parties = new List<string>();
+        LocalValueEnumerator enumerateur = element.GetLocalValueEnumerator();
+        while (enumerateur.MoveNext())
+        {
+            LocalValueEntry entree = enumerateur.Current;
+            object? valeur = entree.Value;
+            parties.Add(entree.Property.Name + "="
+                + (valeur is Brush pinceau ? Hex(pinceau) : valeur?.ToString() ?? "(null)"));
+        }
+        return string.Join(" ", parties);
+    }
+
+    private static void DumpLocauxBloc(Block bloc, StringBuilder sb, int profondeur)
+    {
+        string retrait = new string(' ', profondeur * 2);
+        sb.Append(retrait).Append(bloc.GetType().Name)
+          .Append(" locaux[").Append(LocauxEnumeres(bloc)).Append("]\n");
+        switch (bloc)
+        {
+            case Paragraph p:
+                DumpLocauxInlines(p.Inlines, sb, profondeur + 1);
+                break;
+            case Section s:
+                foreach (Block enfant in s.Blocks) DumpLocauxBloc(enfant, sb, profondeur + 1);
+                break;
+            case List liste:
+                foreach (ListItem item in liste.ListItems)
+                {
+                    sb.Append(retrait).Append(" ListItem locaux[")
+                      .Append(LocauxEnumeres(item)).Append("]\n");
+                    foreach (Block enfant in item.Blocks) DumpLocauxBloc(enfant, sb, profondeur + 1);
+                }
+                break;
+            case Table table:
+                foreach (TableRowGroup groupe in table.RowGroups)
+                    foreach (TableRow rangee in groupe.Rows)
+                        foreach (TableCell cellule in rangee.Cells)
+                        {
+                            sb.Append(retrait).Append(" TableCell locaux[")
+                              .Append(LocauxEnumeres(cellule)).Append("]\n");
+                            foreach (Block enfant in cellule.Blocks)
+                                DumpLocauxBloc(enfant, sb, profondeur + 2);
+                        }
+                break;
+        }
+    }
+
+    private static void DumpLocauxInlines(InlineCollection inlines, StringBuilder sb, int profondeur)
+    {
+        string retrait = new string(' ', profondeur * 2);
+        foreach (Inline inline in inlines)
+        {
+            sb.Append(retrait).Append(inline.GetType().Name);
+            if (inline is Run run) sb.Append(" <").Append(run.Text).Append('>');
+            sb.Append(" locaux[").Append(LocauxEnumeres(inline)).Append("] eff[")
+              .Append(Effectifs(inline)).Append("] baseline=")
+              .Append(inline.GetValue(Inline.BaselineAlignmentProperty))
+              .Append(" decorEff=").Append(inline.GetValue(Inline.TextDecorationsProperty)).Append('\n');
+            if (inline is Span span) DumpLocauxInlines(span.Inlines, sb, profondeur + 1);
+        }
+    }
 }
 
 // =====================================================================
@@ -2030,6 +2211,7 @@ public sealed class StyUndo : ScenarioBase
         try
         {
             ctx.Journal("PIEGE-STY10 seuils pré-enregistrés : Undo témoin A ramène **A** -> correctif prouvé ; ramène *B* -> fantôme, champ divergent = écart dump A-après-Redo vs B-direct ; journal-seul, temps exclu");
+            ctx.Journal("PIEGE-STY10-V2 seuils pré-enregistrés (push 236) : champ divergent = premier champ différent entre MODELE-A-NORM et MODELE-NOUVEAU-NORM ; modèles normalisés identiques mais verdict Normalises=False -> repli exception ou comparaison hors modèle ; directs différents mais normalisés égaux -> normalisation saine, fantôme hors comparaison (chaînes ou unité) ; journal-seul, temps exclu");
             RichTextBoxCustom temoinA10 = await StyAide.NouveauAsync(ctx);
             temoinsSty10.Add(temoinA10);
             RichTextBox? interneA10 = TxtAide.BoiteInterne(temoinA10);
@@ -2042,11 +2224,25 @@ public sealed class StyUndo : ScenarioBase
             temoinA10.Redo();
             await ctx.PomperAsync();
             ctx.Journal($"PIEGE-STY10-A après Redo : dp=<{temoinA10.GetValue(RichTextBoxCustom.MarkdownTextProperty)}> canUndo={interneA10?.CanUndo} canRedo={interneA10?.CanRedo}\n{StyAide.DumpDocument(temoinA10.Document)}");
+            object? modeleA10 = StyAide.LireModeleInterne(temoinA10.Document);
+            ctx.Journal($"PIEGE-STY10-V2-MODELE-A direct (après Redo) : styled=<{temoinA10.StyledText}> markdown=<{temoinA10.MarkdownText}>\n{StyAide.DumpModele(modeleA10)}");
+            ctx.Journal($"PIEGE-STY10-V2-MODELE-A-NORM :\n{StyAide.DumpModele(StyAide.NormaliserModeleInterne(modeleA10))}");
+            ctx.Journal($"PIEGE-STY10-V2-LOCAUX-A complets :\n{StyAide.DumpLocauxComplets(temoinA10.Document)}");
             RichTextBoxCustom temoinB10 = await StyAide.NouveauAsync(ctx);
             temoinsSty10.Add(temoinB10);
             temoinB10.MarkdownText = "*B*";
             await ctx.PomperAsync();
             ctx.Journal($"PIEGE-STY10-B direct :\n{StyAide.DumpDocument(temoinB10.Document)}");
+            object? modeleB10 = StyAide.LireModeleInterne(temoinB10.Document);
+            ctx.Journal($"PIEGE-STY10-V2-MODELE-B direct :\n{StyAide.DumpModele(modeleB10)}");
+            ctx.Journal($"PIEGE-STY10-V2-MODELE-B-NORM :\n{StyAide.DumpModele(StyAide.NormaliserModeleInterne(modeleB10))}");
+            ctx.Journal($"PIEGE-STY10-V2-LOCAUX-B complets :\n{StyAide.DumpLocauxComplets(temoinB10.Document)}");
+            FlowDocument nouveauDoc10 = MarkdownRenderer.Render(MarkdownParser.Parse("*B*\n\n\n"));
+            object? modeleNouveau10 = StyAide.LireModeleInterne(nouveauDoc10);
+            ctx.Journal($"PIEGE-STY10-V2-MODELE-NOUVEAU direct (détaché, repose équivalente) :\n{StyAide.DumpModele(modeleNouveau10)}");
+            ctx.Journal($"PIEGE-STY10-V2-MODELE-NOUVEAU-NORM :\n{StyAide.DumpModele(StyAide.NormaliserModeleInterne(modeleNouveau10))}");
+            ctx.Journal($"PIEGE-STY10-V2-LOCAUX-NOUVEAU complets :\n{StyAide.DumpLocauxComplets(nouveauDoc10)}");
+            ctx.Journal($"PIEGE-STY10-V2-VERDICTS : Egaux(A,Nouveau)={StyAide.ModelesEgauxInterne(modeleA10, modeleNouveau10, normalises: false)} EgauxNormalises(A,Nouveau)={StyAide.ModelesEgauxInterne(modeleA10, modeleNouveau10, normalises: true)} Egaux(A,B)={StyAide.ModelesEgauxInterne(modeleA10, modeleB10, normalises: false)} EgauxNormalises(A,B)={StyAide.ModelesEgauxInterne(modeleA10, modeleB10, normalises: true)}");
             temoinA10.MarkdownText = "*B*\n\n\n";
             await ctx.PomperAsync();
             ctx.Journal($"PIEGE-STY10-A après repose équivalente : canUndo={interneA10?.CanUndo}\n{StyAide.DumpDocument(temoinA10.Document)}");
@@ -2172,6 +2368,55 @@ public sealed class StyPlafondsGeant : ScenarioBase
         rtb.StyledText = canoniqueBudget;
         await ctx.PomperAsync();
         Exiger(rtb.StyledText == canoniqueBudget, "budget : aller-retour instable après dégradation");
+
+        // Piège journal-seul push 236 (STY-11) : mesure le
+        // coût de comparaison des poses géant et budget sur
+        // un témoin séparé — pose initiale (chaînes
+        // différentes : la porte chaîne canonique saute
+        // les constructions normalisées) contre repose
+        // canonique (chaînes égales : le chemin direct de
+        // ModelesEgauxNormalises doit conclure sans les
+        // deux constructions détachées). Seuils
+        // pré-enregistrés : repose budget témoin < 1 500 ms
+        // -> porte + chemin direct prouvés ; >= 1 500 ms
+        // -> la normalisation détachée reste dominante
+        // (modèles directs différents). Au journal 270, la
+        // repose budget du scénario jugé coûtait ~5,3 s
+        // (normalisation des deux modèles de 120 000
+        // inlines). Journal-seul, temps exclu, verdict
+        // inchangé (témoin séparé du document jugé).
+        var chronoPiegeSty11 = System.Diagnostics.Stopwatch.StartNew();
+        var temoinsSty11 = new List<RichTextBoxCustom>();
+        try
+        {
+            ctx.Journal("PIEGE-STY11 seuils pré-enregistrés : repose budget témoin < 1500 ms -> porte chaîne + chemin direct prouvés ; >= 1500 ms -> normalisation détachée encore dominante ; journal-seul, temps exclu");
+            RichTextBoxCustom temoin11 = await StyAide.NouveauAsync(ctx);
+            temoinsSty11.Add(temoin11);
+            long poseGeant11 = ctx.Chronometrer("piège pose géant", () => temoin11.StyledText = geant.ToString());
+            await ctx.PomperAsync();
+            string canoniqueGeant11 = temoin11.StyledText;
+            long reposeGeant11 = ctx.Chronometrer("piège repose géant", () => temoin11.StyledText = canoniqueGeant11);
+            await ctx.PomperAsync();
+            long poseBudget11 = ctx.Chronometrer("piège pose budget", () => temoin11.StyledText = budget.ToString());
+            await ctx.PomperAsync();
+            string canoniqueBudget11 = temoin11.StyledText;
+            long memoireAvant11 = GC.GetTotalMemory(false);
+            long reposeBudget11 = ctx.Chronometrer("piège repose budget", () => temoin11.StyledText = canoniqueBudget11);
+            await ctx.PomperAsync();
+            long memoireApres11 = GC.GetTotalMemory(false);
+            ctx.Journal($"PIEGE-STY11 géant : pose {poseGeant11} ms, repose canonique {reposeGeant11} ms ; budget : pose {poseBudget11} ms, repose canonique {reposeBudget11} ms, mémoire Δ repose {(memoireApres11 - memoireAvant11) / 1024} Kio");
+            ctx.Journal($"PIEGE-STY11-LECTURE {(reposeBudget11 < 1500 ? "porte chaîne + chemin direct prouvés (repose budget < 1500 ms)" : "normalisation détachée encore dominante (repose budget >= 1500 ms) — modèles directs différents, champ à nommer")}");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-STY11 échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+        }
+        finally
+        {
+            foreach (RichTextBoxCustom temoin in temoinsSty11) ctx.Zone.Children.Remove(temoin);
+        }
+        ctx.ExclureTempsJournalSeul(chronoPiegeSty11.ElapsedMilliseconds, "piège STY-11 coût de comparaison géant/budget (push 236)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

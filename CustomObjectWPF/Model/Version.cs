@@ -751,6 +751,45 @@
 //        contrôle + témoin natif, seuils pré-enregistrés),
 //        plafonds et assertions inchangés ; STY-15 sans
 //        changement (décision Lent OK en attente).
+//        Lot correctif journal 270 (push 236) : STY-11
+//        Lent nouveau (13 561, plafond 12 500) — la
+//        normalisation du 235 payait deux constructions
+//        détachées de 120 000 inlines à chaque repose
+//        canonique : porte chaîne canonique explicite
+//        (chaînes différentes => modèles différents, la
+//        sérialisation est une fonction pure du modèle),
+//        chemin direct dans ModelesEgauxNormalises
+//        (modèles directs égaux => normalisés égaux,
+//        même fonction déterministe), document de
+//        remplacement StyledText construit après la
+//        porte seulement, modèle parsé comparé sans
+//        relecture du document construit ; piège
+//        journal-seul STY-11 (coût de comparaison géant
+//        et budget, seuils pré-enregistrés). STY-15
+//        levier build (jugée 3 987/4 000) : les locaux
+//        égaux aux défauts ne sont plus posés par
+//        cellule de tableau (Margin = 0, défaut non
+//        hérité ; TextAlignment Left épinglé une fois
+//        sur le Table, l'héritage le donne aux cellules
+//        et la lecture lit la valeur effective) —
+//        Padding, bordures et fond d'en-tête gardés (ce
+//        ne sont pas des défauts, grille D2). STY-10
+//        Anomalie persistante : le champ divergent
+//        n'est pas nommable par lecture du code seul
+//        (dumps 235 identiques, candidat restant :
+//        Souligne/Position, invisibles au dump 235 et à
+//        la sérialisation Markdown) — piège élargi
+//        journal-seul (modèles directs et normalisés
+//        champ par champ par réflexion, locaux complets
+//        GetLocalValueEnumerator, verdicts de
+//        comparaison), aucun correctif librairie pour
+//        ce sous-item avant le nommage au journal 271 ;
+//        aller-retour canonique rejeté avec preuve
+//        (les deux vues perdent la distinction STY-08 :
+//        StyledText dégrade le tableau D2, Markdown
+//        dégrade le code accent+pipe en cellule).
+//        Plafonds, assertions et dénominateur 321
+//        inchangés ; PERF-09 et HORM-18 sans changement.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
