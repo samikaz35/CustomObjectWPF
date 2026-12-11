@@ -4863,6 +4863,87 @@ public sealed class TxtLangueCorrecteur : ScenarioBase
         string grosTexte = TxtAide.ConstruireTexte(1_000_000);
         rtb.Text = grosTexte;
         await ctx.PomperAsync();
+        // Warm-up TXT-09 (push 223, décision Samuel
+        // 2026-12-11 00:38 EST) : activation one-shot
+        // du Speller WPF par culture prouvée aux
+        // journaux 162/163/228/229 (T2a de-DE appel 1
+        // 5187 ms, appel 2 0 ms ; es-ES 6581/0 ; 229 :
+        // 5818/0 et 6593/0 ; segment jugé 228 attente
+        // 9751 contre 1657 au 229, même document 1 Mo :
+        // le froid tombe dans le segment jugé quand le
+        // processus n'a pas encore activé la culture).
+        // Le coût d'activation est payé ici, avant le
+        // segment jugé et avant l'attache des compteurs
+        // du piège, sur instances natives jetables
+        // bornées à 10 Ko (interdiction du 163 : aucun
+        // appel synchrone GetNextSpellingErrorPosition
+        // sur document > 10 Ko), pour les cultures du
+        // chemin jugé : langue interne de la boîte
+        // jugée + de-DE + es-ES (cultures cyclées par
+        // la rafale UiLanguage, one-shot prouvé par
+        // T2a ; les dictionnaires du Speller sont
+        // process-wide par culture, prouvé par T2b au
+        // 164). Patron warm-up TXT-06/TXT-16 (push
+        // 153) : temps journal-seul exclu de la jugée,
+        // plafond 12 500 et garde G1 12 000 inchangés,
+        // assertions du segment jugé inchangées,
+        // aucun code librairie touché. Lecture au
+        // journal 231 : ligne WARMUP-TXT09 avec
+        // appel1/appel2 par culture (appel1 >> appel2
+        // = activation payée ici ; appel1 ≈ 0 = déjà
+        // chaude, warm-up sans coût), attente du
+        // segment jugé retombée au niveau chaud.
+        // Garde budget : cultures restantes sautées si
+        // le warm-up dépasse 25 s (Timeout scénario
+        // 90 s ; le T2a du piège, devenu chaud,
+        // récupère l'essentiel du temps). Le warm-up
+        // ne peut pas crasher le scénario : exception
+        // par culture journalisée, culture suivante.
+        {
+            var chronoWarmup223 = System.Diagnostics.Stopwatch.StartNew();
+            string langueBoite223 = TxtAide.BoiteInterne(rtb)?.Language.IetfLanguageTag ?? "fr-FR";
+            var cultures223 = new List<string>();
+            foreach (string c223 in new[] { langueBoite223, "de-DE", "es-ES" })
+                if (!cultures223.Contains(c223)) cultures223.Add(c223);
+            string texteWarmup223 = grosTexte.Substring(0, 10000);
+            var lectures223 = new List<string>();
+            foreach (string culture223 in cultures223)
+            {
+                if (chronoWarmup223.ElapsedMilliseconds > 25000)
+                {
+                    lectures223.Add($"{culture223} sautée (budget 25 s)");
+                    continue;
+                }
+                RichTextBox? natif223 = null;
+                try
+                {
+                    natif223 = new RichTextBox { Width = 600, Height = 300, Language = System.Windows.Markup.XmlLanguage.GetLanguage(culture223) };
+                    ctx.Zone.Children.Add(natif223);
+                    await ctx.PomperAsync();
+                    new TextRange(natif223.Document.ContentStart, natif223.Document.ContentEnd).Text = texteWarmup223;
+                    SpellCheck.SetIsEnabled(natif223, true);
+                    var swAppel1_223 = System.Diagnostics.Stopwatch.StartNew();
+                    natif223.GetNextSpellingErrorPosition(natif223.Document.ContentStart, LogicalDirection.Forward);
+                    long appel1_223 = swAppel1_223.ElapsedMilliseconds;
+                    var swAppel2_223 = System.Diagnostics.Stopwatch.StartNew();
+                    natif223.GetNextSpellingErrorPosition(natif223.Document.ContentStart, LogicalDirection.Forward);
+                    long appel2_223 = swAppel2_223.ElapsedMilliseconds;
+                    lectures223.Add($"{culture223} appel1={appel1_223} appel2={appel2_223}");
+                }
+                catch (Exception ex223)
+                {
+                    lectures223.Add($"{culture223} exception {ex223.GetType().Name}");
+                }
+                finally
+                {
+                    if (natif223 != null) ctx.Zone.Children.Remove(natif223);
+                }
+                await ctx.PomperAsync();
+            }
+            chronoWarmup223.Stop();
+            ctx.Journal($"WARMUP-TXT09 activation Speller avant segment jugé (journal-seul) : {chronoWarmup223.ElapsedMilliseconds} ms ; {string.Join(" ; ", lectures223)}");
+            ctx.ExclureTempsJournalSeul(chronoWarmup223.ElapsedMilliseconds, "warm-up TXT-09 activation one-shot du Speller par culture (journaux 162/163/228/229, décision Samuel 2026-12-11)");
+        }
         // Piège TXT-09 (journal 88 : Lent 13 426 ms ; segment
         // SpellCheck 6 836 ms dont 1 000 ms d'attente, soit
         // ~5 836 ms nets contre 310-969 ms nets aux journaux
