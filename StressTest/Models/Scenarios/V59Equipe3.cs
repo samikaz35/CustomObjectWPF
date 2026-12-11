@@ -888,6 +888,20 @@ public sealed class Dpi01SuiviPopup : ScenarioBase
         var contenu = (FrameworkElement)popup!.Child!;
         Point avantPopup = contenu.PointToScreen(new Point(0, 0));
         Point avantChamp = combo.PointToScreen(new Point(0, 0));
+        // DIAG-DPI01 avant/apres (journal-seulement, push
+        // 221) : géométrie avant/après journalisée pour
+        // rendre le verdict lisible sans reconstruction
+        // (journal 226 : avant 0,34 ; résidu de bord 17
+        // au pas 0, reel épinglé à 744). Seuils de
+        // lecture pré-enregistrés : bord prouvé +
+        // attendu atteignable -> aide « bord correction
+        // directe » puis convergence, ecartApres =
+        // ecartAvant à 2 px près ; attente=1 répété sans
+        // ligne bord = détection de bord manquée ;
+        // convergence sans ligne bord = chemin itératif
+        // suffisant dans cette géométrie. Assertions
+        // inchangées.
+        ctx.Journal($"DIAG-DPI01 avant : champ=({avantChamp.X:0.##},{avantChamp.Y:0.##}) popup=({avantPopup.X:0.##},{avantPopup.Y:0.##}) ecart=({avantPopup.X - avantChamp.X:0.##},{avantPopup.Y - avantChamp.Y:0.##}) largeurPopup={contenu.ActualWidth:0.##} zoneTravailDroite={SystemParameters.WorkArea.Right:0.##}");
 
         Canvas.SetLeft(combo, 170);
         Canvas.SetTop(combo, 100);
@@ -916,6 +930,7 @@ public sealed class Dpi01SuiviPopup : ScenarioBase
         await ctx.AttendreAsync(200);
         Point apresPopup = contenu.PointToScreen(new Point(0, 0));
         Point apresChamp = combo.PointToScreen(new Point(0, 0));
+        ctx.Journal($"DIAG-DPI01 apres : champ=({apresChamp.X:0.##},{apresChamp.Y:0.##}) popup=({apresPopup.X:0.##},{apresPopup.Y:0.##}) ecart=({apresPopup.X - apresChamp.X:0.##},{apresPopup.Y - apresChamp.Y:0.##}) offsetH={popup!.HorizontalOffset:0.##} offsetV={popup!.VerticalOffset:0.##}");
 
         double ecartAvantX = avantPopup.X - avantChamp.X;
         double ecartApresX = apresPopup.X - apresChamp.X;

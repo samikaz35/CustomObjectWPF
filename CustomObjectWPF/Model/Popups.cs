@@ -93,6 +93,21 @@ internal sealed class PopupFollowHelper
     // L2A-05 : +30/+20 pour +60/+40).
     private Vector _ecartPopup;
     private bool _ecartCapture;
+    // Décalages du Popup au moment de la capture de l'écart
+    // (DPI-01, journal 226) : le placement natif est linéaire
+    // en HorizontalOffset/VerticalOffset à base constante
+    // (reel non contraint = propriétaire + écart capturé +
+    // (offset - offset capturé) converti en px), donc l'offset
+    // qui donne reel = attendu est exactement l'offset
+    // capturé. Au bord de la zone de travail, la correction
+    // itérative par l'erreur ne déplace pas le réel tant que
+    // l'offset reste au-delà du seuil de contrainte (journal
+    // 226 : erreur figée à -17, offsets 150/133/116, reel
+    // épinglé à 744 = bord droit - largeur) : le retour
+    // direct à l'offset capturé converge en une écriture,
+    // revérifiée par la chaîne comme toute correction.
+    private double _offsetCaptureX = double.NaN;
+    private double _offsetCaptureY = double.NaN;
     // Anti-dérive (gel L5F-04, angle popup) : dernière
     // correction posée (attendu/réel). Un Popup coincé par le
     // nudge d'écran ne bouge pas malgré la correction :
@@ -229,6 +244,8 @@ internal sealed class PopupFollowHelper
         _dernierePosition = _owner.PointToScreen(new Point(0, 0));
         _derniereTaille = new Size(_owner.ActualWidth, _owner.ActualHeight);
         _ecartCapture = false;
+        _offsetCaptureX = double.NaN;
+        _offsetCaptureY = double.NaN;
         _correctionPosee = false;
         _chaineRestante = 0;
         _correctionEnAttente = false;
@@ -245,6 +262,8 @@ internal sealed class PopupFollowHelper
             _ecartPopup = EcartEnDip(
                 contenu.PointToScreen(new Point(0, 0)) - _dernierePosition,
                 sourcePopup);
+            _offsetCaptureX = popup.HorizontalOffset;
+            _offsetCaptureY = popup.VerticalOffset;
             _ecartCapture = true;
         }
         if (!_suiviActif)
@@ -467,6 +486,75 @@ internal sealed class PopupFollowHelper
                         // l'échéance. L'oscillation d'1 px
                         // (gel L5F-04) a une norme <= 2 et
                         // reste en attente/gel comme avant.
+                        // Bord de zone de travail prouvé
+                        // (DPI-01, journal 226) : reel épinglé
+                        // au bord (reel + taille = bord de la
+                        // zone de travail), erreur dirigée
+                        // contre la contrainte, attendu
+                        // atteignable dans la zone. La
+                        // complétion native ne déplacera pas
+                        // reel tant que l'offset reste
+                        // au-delà du seuil de contrainte :
+                        // attendre 3 minuteurs par pas
+                        // d'erreur (150 -> 133 -> 116 -> ...
+                        // par -17) épuise la fenêtre avant
+                        // convergence (journal 226 : résidu
+                        // 17 px après 200 ms ; journaux à
+                        // résidu 43/69 convergés par hasard
+                        // de compte d'escalades). Retour
+                        // direct à l'offset capturé (voir
+                        // _offsetCaptureX) : une écriture,
+                        // puis la chaîne revérifie comme
+                        // toute correction — si la base
+                        // native a changé (flip), reel bouge
+                        // et la correction itérative reprend.
+                        // Attendu hors zone (inatteignable) :
+                        // aucun retour direct, l'attente
+                        // bornée reste le comportement (état
+                        // terminal de bord, parité native).
+                        if (double.IsFinite(_offsetCaptureX)
+                            && double.IsFinite(_offsetCaptureY)
+                            && (Math.Abs(popup.HorizontalOffset - _offsetCaptureX) > 1e-9
+                                || Math.Abs(popup.VerticalOffset - _offsetCaptureY) > 1e-9)
+                            && normeErreur > 2)
+                        {
+                            Matrix versAppareilBord = source.CompositionTarget?.TransformToDevice ?? Matrix.Identity;
+                            double echelleBordX = versAppareilBord.M11;
+                            double echelleBordY = versAppareilBord.M22;
+                            if (!double.IsFinite(echelleBordX) || echelleBordX <= 0) echelleBordX = 1;
+                            if (!double.IsFinite(echelleBordY) || echelleBordY <= 0) echelleBordY = 1;
+                            Rect zoneTravail = SystemParameters.WorkArea;
+                            double zoneGauchePx = zoneTravail.Left * echelleBordX;
+                            double zoneDroitePx = zoneTravail.Right * echelleBordX;
+                            double zoneHautPx = zoneTravail.Top * echelleBordY;
+                            double zoneBasPx = zoneTravail.Bottom * echelleBordY;
+                            double largeurPx = contenu.ActualWidth * echelleBordX;
+                            double hauteurPx = contenu.ActualHeight * echelleBordY;
+                            bool bordX = (reel.X + largeurPx >= zoneDroitePx - 1 && erreur.X < -2)
+                                || (reel.X <= zoneGauchePx + 1 && erreur.X > 2);
+                            bool bordY = (reel.Y + hauteurPx >= zoneBasPx - 1 && erreur.Y < -2)
+                                || (reel.Y <= zoneHautPx + 1 && erreur.Y > 2);
+                            bool atteignableX = attendu.X >= zoneGauchePx - 0.5
+                                && attendu.X + largeurPx <= zoneDroitePx + 0.5;
+                            bool atteignableY = attendu.Y >= zoneHautPx - 0.5
+                                && attendu.Y + hauteurPx <= zoneBasPx + 0.5;
+                            if ((bordX && atteignableX) || (bordY && atteignableY))
+                            {
+                                if (!ActionAutorisee(positionProprietaire,
+                                        new Size(_owner.ActualWidth, _owner.ActualHeight)))
+                                    return true;
+                                popup.HorizontalOffset = _offsetCaptureX;
+                                popup.VerticalOffset = _offsetCaptureY;
+                                _dernierAttendu = attendu;
+                                _dernierReel = reel;
+                                _derniereErreurNorme = normeErreur;
+                                _correctionPosee = true;
+                                _attentesSansMouvement = 0;
+                                DiagDernierEtat =
+                                    $"bord correction directe offset=({popup.HorizontalOffset:0.##},{popup.VerticalOffset:0.##}) reel=({reel.X:0.##},{reel.Y:0.##}) attendu=({attendu.X:0.##},{attendu.Y:0.##}) actions={_actionsFenetre} gele={_suiviGele} chaine={_chaineRestante}";
+                                return false;
+                            }
+                        }
                         _attentesSansMouvement++;
                         DiagDernierEtat =
                             $"attente={_attentesSansMouvement} actions={_actionsFenetre} gele={_suiviGele} chaine={_chaineRestante} erreur=({erreur.X:0.##},{erreur.Y:0.##}) offset=({popup.HorizontalOffset:0.##},{popup.VerticalOffset:0.##})";
@@ -662,6 +750,8 @@ internal sealed class PopupFollowHelper
                                 contenu3.PointToScreen(new Point(0, 0))
                                 - _owner.PointToScreen(new Point(0, 0)),
                                 source3);
+                            _offsetCaptureX = p3.HorizontalOffset;
+                            _offsetCaptureY = p3.VerticalOffset;
                             _ecartCapture = true;
                         }
                         bool termine3 = CorrigerPosition(p3, _owner.PointToScreen(new Point(0, 0)), out bool attente3);
