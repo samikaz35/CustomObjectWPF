@@ -165,7 +165,12 @@ internal static class MarkdownSerializer
                     break;
                 case StyledCodeBlock code:
                     foreach (string ligne in (code.Texte ?? string.Empty).Split('\n'))
-                        lignes.Add(EchapperTexte(ligne.TrimEnd()));
+                        // Espaces de tête élagués aussi (push 237,
+                        // fuzz CROISE étendu) : la relecture d'une
+                        // ligne citée élague ses blancs de tête, une
+                        // tabulation émise ne survivrait pas à
+                        // l'aller-retour.
+                        lignes.Add(EchapperTexte(ligne.Trim()));
                     break;
                 case StyledTableau tableau:
                     foreach (string ligne in LignesTableauDegrade(tableau))
@@ -184,16 +189,32 @@ internal static class MarkdownSerializer
     // ses espaces de tête, une indentation émise ne
     // survivrait pas à l'aller-retour (fuzz v60,
     // vérification exhaustive 2026-12-11).
-    private static void CollecterLignesListe(StyledListe liste, int niveau, List<string> lignes)
+    private static void CollecterLignesListe(StyledListe liste, int niveau, List<string> lignes, int decalage = 0)
     {
         for (int i = 0; i < liste.Items.Count; i++)
         {
             StyledItem item = liste.Items[i];
-            string marqueur = liste.Ordonnee ? $"{i + 1}. " : "- ";
             string texte = RendreInlines(item.Inlines, cellule: false).TrimEnd();
+            // Élément vide : marqueur nu sans espace final
+            // (push 237, fuzz CROISE étendu) — l'espace
+            // après le marqueur serait élagué à la relecture.
+            string marqueur = texte.Length == 0
+                ? (liste.Ordonnee ? $"{decalage + i + 1}." : "-")
+                : (liste.Ordonnee ? $"{decalage + i + 1}. " : "- ");
             lignes.Add(marqueur + texte);
+            // Sous-listes ordonnées adjacentes : la suite de
+            // numérotation continue d'une sous-liste à
+            // l'autre (push 237, fuzz CROISE seed 7) — émises
+            // sans ligne vide entre elles, la relecture les
+            // fusionne en une seule liste ; renuméroter
+            // chaque sous-liste à 1 rendait la forme
+            // instable (1., 1. relu 1., 2.).
+            int decalageSous = 0;
             foreach (StyledListe sous in item.SousListes)
-                CollecterLignesListe(sous, niveau + 1, lignes);
+            {
+                CollecterLignesListe(sous, niveau + 1, lignes, sous.Ordonnee ? decalageSous : 0);
+                decalageSous = sous.Ordonnee ? decalageSous + sous.Items.Count : 0;
+            }
         }
     }
 
@@ -226,7 +247,7 @@ internal static class MarkdownSerializer
         return sb.ToString().Trim();
     }
 
-    private static void EcrireListe(StringBuilder sb, StyledListe liste, int niveau)
+    private static void EcrireListe(StringBuilder sb, StyledListe liste, int niveau, int decalage = 0)
     {
         for (int i = 0; i < liste.Items.Count; i++)
         {
@@ -238,15 +259,25 @@ internal static class MarkdownSerializer
             {
                 // Élément vide : marqueur nu, relu comme élément
                 // vide par le parseur.
-                sb.Append(liste.Ordonnee ? $"{i + 1}." : "-");
+                sb.Append(liste.Ordonnee ? $"{decalage + i + 1}." : "-");
             }
             else
             {
-                sb.Append(liste.Ordonnee ? $"{i + 1}. " : "- ");
+                sb.Append(liste.Ordonnee ? $"{decalage + i + 1}. " : "- ");
                 sb.Append(texte);
             }
+            // Sous-listes ordonnées adjacentes : numérotation
+            // continue (push 237, fuzz CROISE seed 7 cas
+            // 200433) — sans ligne vide entre elles, la
+            // relecture Markdown les fusionne en une seule
+            // liste renumérotée en suite réelle ; émettre
+            // 1., 1. rendait la forme canonique instable.
+            int decalageSous = 0;
             foreach (StyledListe sous in item.SousListes)
-                EcrireListe(sb, sous, niveau + 1);
+            {
+                EcrireListe(sb, sous, niveau + 1, sous.Ordonnee ? decalageSous : 0);
+                decalageSous = sous.Ordonnee ? decalageSous + sous.Items.Count : 0;
+            }
         }
     }
 

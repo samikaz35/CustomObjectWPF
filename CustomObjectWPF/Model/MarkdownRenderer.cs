@@ -88,7 +88,20 @@ public static class MarkdownRenderer
         ArgumentNullException.ThrowIfNull(document);
 
         var effectives = new OptionsEffectives(options ?? new MarkdownOptions());
-        var doc = new FlowDocument();
+        var doc = new FlowDocument
+        {
+            // Épinglage d'héritage (STY-10, push 237) :
+            // TextAlignment hérite et son défaut WPF sur un
+            // document détaché est Justify ; posé une fois sur
+            // le FlowDocument, il donne Left (le défaut Gauche
+            // du modèle) à tous les paragraphes sans local,
+            // hébergé ou non — la lecture du modèle lit la
+            // valeur effective, elle ne dépend plus du
+            // contexte d'hébergement. Les alignements
+            // Centre/Droite des cellules gardent leur local,
+            // qui gagne sur l'hérité.
+            TextAlignment = TextAlignment.Left
+        };
 
         IReadOnlyList<MarkdownBlock>? blocs = document.Blocks;
         if (blocs is null) return doc;
@@ -314,8 +327,17 @@ public static class MarkdownRenderer
                 _ => TextAlignment.Left
             };
         }
+        // Le groupe est construit détaché et ajouté au
+        // tableau en dernier (push 237, levier build
+        // STY-15) : ajouter chaque rangée à un groupe
+        // déjà parenté au Table paie la notification
+        // Table par rangée (2 000 fois sur un tableau
+        // géant) ; le témoin structure égale du piège
+        // STY-15 v3, qui ajoute le groupe en dernier,
+        // construit la même structure en 767 ms contre
+        // 1 300 ms pour le rendu (journal 271). Structure
+        // produite identique : mêmes locaux, même grille.
         var groupe = new TableRowGroup();
-        tableau.RowGroups.Add(groupe);
         int cellulesRendues = 0;
         if (entete != null)
         {
@@ -333,6 +355,7 @@ public static class MarkdownRenderer
                 cellulesRendues += colonnes;
             }
         }
+        tableau.RowGroups.Add(groupe);
         return tableau;
     }
 
@@ -343,6 +366,11 @@ public static class MarkdownRenderer
         bool enteteVrai)
     {
         var rangee = new TableRow();
+        // Pinceaux résolus une fois par rangée (push 237) :
+        // la boucle cellule ne relit plus les propriétés
+        // d'options à chaque cellule.
+        Brush pinceauRegle = options.Regle;
+        Brush fondEntete = options.FondBlocCode;
         // Bornée aux colonnes du tableau : une rangée d'un
         // modèle construit autrement, plus longue que les
         // colonnes, est tronquée ; plus courte, complétée de
@@ -360,40 +388,34 @@ public static class MarkdownRenderer
             // effectives identiques. Padding, bordures et
             // fond d'en-tête restent posés : ce ne sont pas
             // des défauts (grille D2).
-            var para = new Paragraph();
+            Paragraph para;
+            IReadOnlyList<MarkdownInline>? modeles = c < nbCellules ? cellules[c] : null;
+            if (modeles is { Count: 1 } && modeles[0] is TextInline texteSeul)
+            {
+                // Cellule typique à un seul inline texte : le
+                // Paragraph naît avec son Run, sans l'accès
+                // para.Inlines ni un appel d'aide par cellule
+                // (chemin rapide du push 234, resserré au 237).
+                para = new Paragraph(new Run(texteSeul.Text ?? string.Empty));
+            }
+            else
+            {
+                para = new Paragraph();
+                if (modeles != null) AjouterInlines(para.Inlines, modeles, options, 0);
+            }
             if (enteteVrai) para.FontWeight = FontWeights.Bold;
             if (alignementsResolus[c] != TextAlignment.Left)
                 para.TextAlignment = alignementsResolus[c];
-            if (c < nbCellules) AjouterInlinesCellule(para.Inlines, cellules[c], options);
             var cellule = new TableCell(para)
             {
                 Padding = PaddingCellule,
                 BorderThickness = BordureCellule,
-                BorderBrush = options.Regle
+                BorderBrush = pinceauRegle
             };
-            if (enteteVrai) cellule.Background = options.FondBlocCode;
+            if (enteteVrai) cellule.Background = fondEntete;
             rangee.Cells.Add(cellule);
         }
         return rangee;
-    }
-
-    // Chemin rapide cellule (push 234, levier build
-    // STY-15) : la cellule typique porte un seul inline
-    // texte — le Run est créé directement, sans
-    // l'énumérateur d'interface ni l'appel CreerInline
-    // par cellule. Tout autre contenu passe par le
-    // chemin général, structure produite identique.
-    private static void AjouterInlinesCellule(
-        InlineCollection inlines,
-        IReadOnlyList<MarkdownInline>? modeles,
-        OptionsEffectives options)
-    {
-        if (modeles is { Count: 1 } && modeles[0] is TextInline texte)
-        {
-            inlines.Add(new Run(texte.Text ?? string.Empty));
-            return;
-        }
-        AjouterInlines(inlines, modeles, options, 0);
     }
 
     // Profondeur maximale d'imbrication gras/italique rendue en

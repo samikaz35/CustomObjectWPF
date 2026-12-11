@@ -790,6 +790,35 @@
 //        dégrade le code accent+pipe en cellule).
 //        Plafonds, assertions et dénominateur 321
 //        inchangés ; PERF-09 et HORM-18 sans changement.
+//        Lot correctif journal 271 (push 237) : STY-10
+//        Anomalie fermée par le mécanisme nommé au piège
+//        v2 (Alignement Gauche vivant contre Justifie
+//        détaché) — le FlowDocument de
+//        MarkdownRenderer.Render épingle TextAlignment =
+//        Left (défaut Gauche du modèle) : la lecture du
+//        modèle ne dépend plus du contexte d'hébergement
+//        (défaut WPF Justify du document détaché contre
+//        Left hébergé), aucun masque de comparaison,
+//        Justifie explicite intact. STY-15 levier build
+//        (jugée 4 186/4 000) : le groupe de rangées des
+//        tableaux est construit détaché et ajouté au
+//        Table en dernier (ordre du témoin structure
+//        égale à 767 ms contre rendu 1 300 ms au journal
+//        271), pinceaux résolus par rangée, Paragraph
+//        naissant avec son Run sur le chemin rapide —
+//        structure produite identique. STY-06 Lent
+//        nouveau (3 211/3 000, barre police/couleur) :
+//        piège discriminant journal-seul (phases, chaud,
+//        témoins natifs, seuils pré-enregistrés), aucun
+//        levier aveugle. Fuzz élargi (800 064 cas) : trois
+//        instabilités canoniques préexistantes corrigées
+//        — numérotation continue des sous-listes
+//        ordonnées adjacentes (MarkdownSerializer),
+//        séparation saut+blancs+saut (StyledTextParser),
+//        blancs de bord des lignes citées dégradées.
+//        PERF-09 sans changement (C4 décision Samuel).
+//        Plafonds, assertions et dénominateur 321
+//        inchangés.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;

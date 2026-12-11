@@ -509,8 +509,7 @@ internal static class StyledTextParser
                     // une séparation, l'aller-retour changerait
                     // le texte (fuzz v60, verification
                     // exhaustive 2026-12-11).
-                    if (p.Inlines.Count > 0
-                        && ReferenceEquals(p.Inlines[p.Inlines.Count - 1], StyledInline.SautDeLigne))
+                    if (SautPrecedentMalgreBlancs(p.Inlines))
                     {
                         _pos++;
                         break;
@@ -681,6 +680,25 @@ internal static class StyledTextParser
                 return;
             }
             inlines.Add(new StyledRun(texte, style.Clone()));
+        }
+
+        // Le dernier contenu significatif est-il un saut,
+        // suivi seulement de runs d'espaces/tabulations ?
+        // Une ligne d'espaces entre deux sauts est une ligne
+        // vide rendue : la forme canonique émettrait
+        // \n + espaces + \n, relu comme séparation par
+        // l'anticipation ci-dessus (push 237, fuzz étendu
+        // seed 1 cas 530 : le run d'espaces défaisait la
+        // garde des deux sauts consécutifs).
+        private static bool SautPrecedentMalgreBlancs(List<StyledInline> inlines)
+        {
+            for (int i = inlines.Count - 1; i >= 0; i--)
+            {
+                if (inlines[i] is StyledRun run && run.Texte.Trim(' ', '\t').Length == 0)
+                    continue;
+                return ReferenceEquals(inlines[i], StyledInline.SautDeLigne);
+            }
+            return false;
         }
 
         private void AjouterSaut(List<StyledInline> inlines)

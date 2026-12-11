@@ -174,11 +174,16 @@ internal static class StyledTextFlowDocument
         int colonnes = tableau.Entete.Count;
         for (int c = 0; c < colonnes; c++)
             wpf.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+        // Groupe construit détaché, ajouté en dernier
+        // (push 237, même levier build STY-15 que
+        // MarkdownRenderer) : structure identique, une
+        // seule notification Table au lieu d'une par
+        // rangée.
         var groupe = new TableRowGroup();
-        wpf.RowGroups.Add(groupe);
         groupe.Rows.Add(ConstruireRangee(tableau.Entete, tableau, entete: true));
         foreach (List<List<StyledInline>> rangee in tableau.Rangees)
             groupe.Rows.Add(ConstruireRangee(rangee, tableau, entete: false));
+        wpf.RowGroups.Add(groupe);
         return wpf;
     }
 
