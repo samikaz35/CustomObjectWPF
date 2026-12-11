@@ -270,9 +270,20 @@ internal static class StyledTextParser
                             continue;
                     }
                 }
+                int posAvant = _pos;
                 StyledParagraphe? p = LireParagraphe(baliseFin, profondeur);
                 if (p != null) blocs.Add(p);
-                else if (!Fin) _pos++; // sécurité anti-boucle (ne devrait pas arriver)
+                else if (!Fin && _pos == posAvant) _pos++;
+                // Sécurité anti-boucle seulement si la lecture
+                // n'a pas progressé (push 238, STY-21) : un
+                // paragraphe vide fait de balises ([h1][/h1],
+                // [align=center][/align], [bold][/bold]) suivi
+                // d'exactement une ligne vide rend null après
+                // avoir consommé la séparation — avancer quand
+                // même mangeait le premier caractère du
+                // paragraphe suivant (« [h1][/h1]\n\nCorps »
+                // relu « orps »). La lecture ayant progressé,
+                // la boucle ne peut pas tourner à vide.
             }
         }
 

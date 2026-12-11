@@ -4,6 +4,7 @@ using System.Reflection;
 using System.Collections.ObjectModel;
 using System.ComponentModel;
 using System.Globalization;
+using System.Text.Json;
 using System.IO;
 using System.Linq;
 using System.Windows;
@@ -679,7 +680,8 @@ separateur.CornerRadius = new CornerRadius(14); // pastille de texte (v58) ; nul
                       ToolbarDropDownForeground=""Black"" ToolbarDropDownBorderBrush=""#FFABADB3""
                       ScrollBarThumbBrush=""#FFC8C8C8"" ScrollBarTrackBrush=""#FFF0F0F0"" ScrollBarHoverBrush=""#FFA8A8A8"" ScrollBarPressedBrush=""#FF808080""
                       ScrollBarWidth=""12"" ScrollBarCornerRadius=""6"" ScrollBarOpacity=""1"" ShowArrowButtons=""False""
-                      ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8"" WheelScrollEnabled=""True"" PasteRefused=""MonTexte_PasteRefused"" />";
+                      ScrollBarTrackCornerRadius=""6"" ScrollBarArrowBackground=""Transparent"" ScrollBarArrowHoverBackground=""#FFA8A8A8"" ScrollBarArrowForeground=""#FFC8C8C8"" WheelScrollEnabled=""True"" PasteRefused=""MonTexte_PasteRefused""
+                      StyledText=""[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]"" />";
                     codeCS_RichTextBoxCustom.Text = @"var monTexte = new RichTextBoxCustom();
 monTexte.Text = ""Hello world"";
 monTexte.MaxPasteTextChars = 100000; // plafond du texte collé (défaut 10 000 000, jamais relevable)
@@ -693,6 +695,10 @@ monTexte.ShowStatusBar = true; // status bar with the counts, like Word
 monTexte.UiLanguage = ""fr-FR""; // tooltips, status bar and spell checker in French
 monTexte.ToolbarDropDownBackground = Brushes.White; // font/size lists
 int mots = monTexte.WordCount; // read-only
+monTexte.StyledText = ""[bold]Vu[/bold] le [color=#FF0000]10 décembre[/color]""; // vue stylée : tous les styles de la barre (v60)
+string sauvegarde = monTexte.StyledText; // à stocker telle quelle (JSON, base de données) ; reposer la chaîne restaure les styles
+monTexte.MarkdownText = ""# Ma note""; // vue Markdown standard du même document (v60) : police/couleur/taille/souligné n'y survivent pas (pertes documentées)
+string markdown = monTexte.MarkdownText; // forme canonique : titres en #, listes renumérotées, tableaux réémis avec alignements
 monTexte.TextChanged += (s, e) => CompterMots(monTexte.WordCount);
 monTexte.PasteRefused += (s, e) => AvertirCollageRefuse(e); // collage refusé en entier par un plafond (v59)
 // Text est TwoWay par défaut (v56) : Text=""{Binding Critique}"" remonte la frappe sans Mode explicite
@@ -3644,6 +3650,38 @@ monTexte.Selection?.ApplyPropertyValue(TextElement.FontWeightProperty, FontWeigh
             using (SilentUpdate.Begin())
             {
                 richSilencieux.Text = "Texte posé en silence.";
+            }
+        }
+
+
+        // ===== StyledText / MarkdownText (v60) : sauvegarde JSON =====
+
+        private void BtnJsonSerialiser_Click(object sender, RoutedEventArgs e)
+        {
+            if (styJsonDemo == null || txtJsonDemo == null) return;
+            // La note formatée part en JSON telle quelle : la chaîne
+            // StyledText garde gras, couleurs et échappements.
+            txtJsonDemo.Text = JsonSerializer.Serialize(new { note = styJsonDemo.StyledText });
+            if (txtJsonResultat != null)
+                txtJsonResultat.Text = "Sérialisé : la chaîne StyledText est dans le champ JSON. Modifie-la si tu veux, puis recharge.";
+        }
+
+        private void BtnJsonRecharger_Click(object sender, RoutedEventArgs e)
+        {
+            if (styJsonDemo == null || txtJsonDemo == null) return;
+            try
+            {
+                using JsonDocument doc = JsonDocument.Parse(txtJsonDemo.Text);
+                string note = doc.RootElement.GetProperty("note").GetString() ?? string.Empty;
+                styJsonDemo.StyledText = note;
+                if (txtJsonResultat != null)
+                    txtJsonResultat.Text = "Rechargé : la note est reposée dans StyledText, styles compris.";
+            }
+            catch (Exception ex)
+            {
+                // JSON illisible : on le dit, on ne plante pas la vitrine.
+                if (txtJsonResultat != null)
+                    txtJsonResultat.Text = "JSON illisible (" + ex.GetType().Name + ") : rien n'a été rechargé. Sérialise d'abord, ou corrige le champ.";
             }
         }
 

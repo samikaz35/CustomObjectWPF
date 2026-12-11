@@ -2118,6 +2118,50 @@ public sealed class PerfBindings10000 : ScenarioBase
         // v4, lecture automatique C1..C5 en fin de scénario.
         // Poses jugées, pompes, assertions, plafonds (segment
         // 8 000, total 21 000) et ordre des segments inchangés.
+        // Piège v5 (push 238, journal-seul, harnais seul) : au
+        // journal 272, PERF-09 Lent 4e consécutif (jugée
+        // 76 182, garde seg1 34 295 > 8 000), lecture règle A
+        // révisée : signature NON, seul C4 manquant — C1/C2/C3
+        // OUI (stalls seg1 blocs 3/8/11/13/18 sync 3 211 à
+        // 9 653 ms, cpuThread 0-156 ms, pauses GC 1,3-18,8 ms
+        // dGcIdx=1, chutes de heap aux seuils d'allocation,
+        // seg3 0 stall), C5 OUI (sondes 0,002-0,015 ms/pose),
+        // mais les témoins valeur avant/après seg1 n'ont pas
+        // stallé (sync 1-2 ms). Fait qui fonde la v5 : les
+        // blocs témoin valeur allouent ~208 Kio/bloc contre
+        // ~2 130 Kio/bloc en seg1 — le témoin ne traverse pas
+        // le seuil du cycle d'allocation pendant sa fenêtre,
+        // alors que le témoin texte de fin de scénario
+        // (allocKo 2 442 Kio/bloc, comparable à seg1) a stallé
+        // 32 341 ms cpuThread 78 ms dGcIdx=1 au même journal,
+        // hors fenêtre C4. Les blocs sonde/témoin ne
+        // journalisaient pas heapKo (seuls les segments le
+        // faisaient) : la chute de heap, moitié de la
+        // signature C1, était illisible sur témoin. La v5
+        // ajoute heapKo à chaque ligne de bloc sonde/témoin
+        // (même lecture GC.GetTotalMemory(false) que
+        // PompeBlocPiege, aux bornes de bloc, aucune
+        // allocation dans la boucle de poses), retient
+        // AllocKo/HeapKo dans les stockages témoin (et
+        // AllocKo dans les stockages seg1/seg3, déjà calculé
+        // par PompeBlocPiege, pour le rapport d'allocation
+        // témoin/librairie), capture le heap d'entrée de
+        // chaque témoin entrelacé (chute du bloc 0 lisible),
+        // et détaille le texte C4 de la lecture automatique :
+        // par bloc témoin allocKo, heapKo, dGcIdx et chute de
+        // heap lue comme C1 (dGcIdx >= 1 + chute vs bloc
+        // témoin précédent, heap d'entrée pour le bloc 0),
+        // plus l'allocation moyenne par bloc témoin vs seg1.
+        // Critères C1..C5, plafonds (segment 8 000, total
+        // 21 000), poses, pompes et assertions inchangés : la
+        // v5 ne change ni le critère C4 (stall témoin
+        // bloc > 1 000 ms cpuThread < 25 % dans la fenêtre
+        // avant/après seg1) ni aucun seuil — elle rend la
+        // lecture C1 applicable aux blocs témoin pour que la
+        // décision d'amender C4 (témoin à allocation
+        // comparable), qui appartient à Samuel, se prenne sur
+        // la trajectoire de heap du témoin et pas seulement
+        // sur son absence de stall.
         var swScenarioPiege = Stopwatch.StartNew();
         long layoutsPiege = 0, rendusPiege = 0;
         panneau.LayoutUpdated += (_, _) => layoutsPiege++;
@@ -2142,10 +2186,15 @@ public sealed class PerfBindings10000 : ScenarioBase
         // règle A révisée en fin de scénario : métriques de bloc
         // déjà journalisées par PompeBlocPiege et les sondes,
         // conservées en mémoire du scénario seulement.
-        var seg1BlocsPiege = new List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long HeapKo)>();
-        var seg3BlocsPiege = new List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long HeapKo)>();
-        var temoinAvantBlocsPiege = new List<(long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx)>();
-        var temoinApresBlocsPiege = new List<(long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx)>();
+        var seg1BlocsPiege = new List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long HeapKo, long AllocKo)>();
+        var seg3BlocsPiege = new List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long HeapKo, long AllocKo)>();
+        // Stockages témoin v5 : AllocKo/HeapKo retenus par bloc
+        // (lecture C1 applicable aux blocs témoin) et heap
+        // d'entrée du témoin (chute du bloc 0 lisible ; -1 =
+        // témoin sauté ou heap d'entrée non capturé).
+        var temoinAvantBlocsPiege = new List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo)>();
+        var temoinApresBlocsPiege = new List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo)>();
+        long temoinAvantHeap0Piege = -1, temoinApresHeap0Piege = -1;
         var sondesMsParPosePiege = new Dictionary<string, (double TotalMsParPose, double MinBlocMsParPose)>();
 
         void ResetBlocPiege(int evenements)
@@ -2182,8 +2231,8 @@ public sealed class PerfBindings10000 : ScenarioBase
             await ctx.PomperAsync();
             swPompe.Stop();
             ctx.Journal($"PIEGE-PERF09 {segment} bloc {bloc} : sync={syncMs} ms, pompe={swPompe.ElapsedMilliseconds} ms, dGC0={GC.CollectionCount(0) - gc0Piege}, dGC1={GC.CollectionCount(1) - gc1Piege}, dGC2={GC.CollectionCount(2) - gc2Piege}, layouts={layoutsPiege - lay0Piege}, rendus={rendusPiege - ren0Piege}, evenements={evenements - ev0Piege}, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxPoseIdxPiege}, allocKo={allocKo}, heapKo={heapKo}, pauseGcMs={pauseGcMs:0.0}, pauseGcMaxMs={pauseGcMaxMs:0.0}, dGcIdx={dGcIdx}");
-            if (segment == "seg1") seg1BlocsPiege.Add((bloc, syncMs, cpuThreadMs, pauseGcMs, dGcIdx, heapKo));
-            else if (segment == "seg3") seg3BlocsPiege.Add((bloc, syncMs, cpuThreadMs, pauseGcMs, dGcIdx, heapKo));
+            if (segment == "seg1") seg1BlocsPiege.Add((bloc, syncMs, cpuThreadMs, pauseGcMs, dGcIdx, heapKo, allocKo));
+            else if (segment == "seg3") seg3BlocsPiege.Add((bloc, syncMs, cpuThreadMs, pauseGcMs, dGcIdx, heapKo, allocKo));
             ResetBlocPiege(evenements);
         }
 
@@ -2192,8 +2241,13 @@ public sealed class PerfBindings10000 : ScenarioBase
         // mêmes métriques que les blocs des segments, pour
         // appliquer R1-R7 et C1..C5 à l'identique partout. Le
         // tuple retourné alimente la lecture automatique v4 ;
-        // les appels historiques ignorent le retour.
-        (double SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx) JournalBlocSondePiege(string nom, int bloc, long syncTicksBloc, long cpuThread0, long cpuProc0, long alloc0, long gcIdx0, long maxTicks, int maxIdx)
+        // les appels historiques ignorent le retour. V5 (push
+        // 238) : heapKo ajouté à la ligne et au tuple retourné
+        // (même lecture GC.GetTotalMemory(false) que
+        // PompeBlocPiege, après allocKo, aux bornes de bloc) —
+        // la chute de heap devient lisible sur les blocs
+        // sonde/témoin comme sur les segments.
+        (double SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo) JournalBlocSondePiege(string nom, int bloc, long syncTicksBloc, long cpuThread0, long cpuProc0, long alloc0, long gcIdx0, long maxTicks, int maxIdx)
         {
             double syncMsBloc = syncTicksBloc * 1000.0 / Stopwatch.Frequency;
             var (pauseGcMs, pauseGcMaxMs, dGcIdx) = LireDeltaPausesGcPiege(gcIdx0);
@@ -2201,8 +2255,9 @@ public sealed class PerfBindings10000 : ScenarioBase
             long cpuProcMs = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0;
             double maxPoseMs = maxTicks * 1000.0 / Stopwatch.Frequency;
             long allocKo = (GC.GetTotalAllocatedBytes(false) - alloc0) / 1024;
-            ctx.Journal($"PIEGE-PERF09 sonde {nom} bloc {bloc} : sync={syncMsBloc:0} ms, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxIdx}, allocKo={allocKo}, pauseGcMs={pauseGcMs:0.0}, pauseGcMaxMs={pauseGcMaxMs:0.0}, dGcIdx={dGcIdx}");
-            return (syncMsBloc, cpuThreadMs, pauseGcMs, dGcIdx);
+            long heapKo = GC.GetTotalMemory(false) / 1024;
+            ctx.Journal($"PIEGE-PERF09 sonde {nom} bloc {bloc} : sync={syncMsBloc:0} ms, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxIdx}, allocKo={allocKo}, heapKo={heapKo}, pauseGcMs={pauseGcMs:0.0}, pauseGcMaxMs={pauseGcMaxMs:0.0}, dGcIdx={dGcIdx}");
+            return (syncMsBloc, cpuThreadMs, pauseGcMs, dGcIdx, allocKo, heapKo);
         }
 
         // Témoin natif valeur entrelacé v4 (journal-seul) : Slider
@@ -2214,7 +2269,7 @@ public sealed class PerfBindings10000 : ScenarioBase
         // témoin est exclu de la durée jugée (mécanisme
         // ExclureTempsJournalSeul existant) ; il ne traverse
         // aucun ChronometrerAsync, donc aucune garde de segment.
-        async Task TemoinNatifValeurPiege(string nom, List<(long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx)> stockage)
+        async Task<long> TemoinNatifValeurPiege(string nom, List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo)> stockage)
         {
             var swTemoin = Stopwatch.StartNew();
             var sourceTemoin = new SourceLieeStress();
@@ -2233,6 +2288,13 @@ public sealed class PerfBindings10000 : ScenarioBase
             long cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
             long alloc0 = GC.GetTotalAllocatedBytes(false);
             long gcIdx0 = LireIndexGcPiege();
+            // Heap d'entrée du témoin (v5) : capturé à l'entrée
+            // de la boucle de poses, après les pompes de pose
+            // initiale — la chute de heap du bloc 0 se lit
+            // contre lui, comme les blocs suivants contre le
+            // bloc témoin précédent (lecture C1 sur témoin).
+            long heap0Temoin = GC.GetTotalMemory(false) / 1024;
+            ctx.Journal($"PIEGE-PERF09 sonde {nom} : heapEntree={heap0Temoin} Ko (v5, chute du bloc 0 lue contre ce heap)");
             for (int i = 0; i < 1000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
@@ -2244,7 +2306,7 @@ public sealed class PerfBindings10000 : ScenarioBase
                 if (i % 500 == 499)
                 {
                     var metriques = JournalBlocSondePiege(nom, i / 500, syncTicksBloc, cpuThread0, cpuProc0, alloc0, gcIdx0, maxTicksBloc, maxIdxBloc);
-                    stockage.Add(((long)metriques.SyncMs, metriques.CpuThreadMs, metriques.PauseGcMs, metriques.DGcIdx));
+                    stockage.Add((i / 500, (long)metriques.SyncMs, metriques.CpuThreadMs, metriques.PauseGcMs, metriques.DGcIdx, metriques.AllocKo, metriques.HeapKo));
                     await ctx.PomperAsync();
                     syncTicksBloc = 0; maxTicksBloc = 0; maxIdxBloc = -1;
                     cpuThread0 = LireCpuThreadMs();
@@ -2259,14 +2321,15 @@ public sealed class PerfBindings10000 : ScenarioBase
             await ctx.PomperAsync();
             swTemoin.Stop();
             ctx.ExclureTempsJournalSeul(swTemoin.ElapsedMilliseconds, $"PIEGE-PERF09 {nom}");
+            return heap0Temoin;
         }
 
         // Seuils règle A révisée pré-enregistrés (push 235),
         // journalisés AVANT toute mesure v4 : la lecture
         // automatique de fin de scénario applique exactement
         // ces critères, aucun seuil n'est ajusté après mesure.
-        ctx.Journal("PIEGE-PERF09 seuils pre-enregistres regle A revisee (push 235) : stall=bloc sync>1000 ms ; C1 stalls seg1 aux seuils du cycle d'allocation (reference indices 8/13/18 : dGcIdx>=1 et chute heapKo au bloc stalle) et seg3 0 stall ; C2 cpuThreadMs<25% du wall a chaque stall seg1 ; C3 pauseGcMs<25% du wall avec dGcIdx<=1 (pauses GC quelques ms refutees) ; C4 temoin natif valeur stalle (bloc>1000 ms, cpuThread<25%) dans la fenetre avant/apres seg1 ; C5 sondes librairie : au moins un bloc propre <=0.022 ms/pose par sonde (slider-seul, rating-seul, numeric-seul, texte-seul) ; signature complete=OUI si stall seg1 present et C1..C5 vrais, sinon NON avec critere manquant nomme");
-        await TemoinNatifValeurPiege("temoin-natif-valeur-avant", temoinAvantBlocsPiege);
+        ctx.Journal("PIEGE-PERF09 seuils pre-enregistres regle A revisee (push 235) : stall=bloc sync>1000 ms ; C1 stalls seg1 aux seuils du cycle d'allocation (reference indices 8/13/18 : dGcIdx>=1 et chute heapKo au bloc stalle) et seg3 0 stall ; C2 cpuThreadMs<25% du wall a chaque stall seg1 ; C3 pauseGcMs<25% du wall avec dGcIdx<=1 (pauses GC quelques ms refutees) ; C4 temoin natif valeur stalle (bloc>1000 ms, cpuThread<25%) dans la fenetre avant/apres seg1 ; v5 (push 238) : heapKo journalise sur chaque bloc sonde/temoin et AllocKo/HeapKo retenus dans les stockages temoin, texte C4 detaille par bloc temoin (allocKo, heapKo, chute heap + dGcIdx lus comme C1 : dGcIdx>=1 et chute vs bloc temoin precedent, heap d'entree pour le bloc 0) et allocKo moyen par bloc temoin vs seg1 — lecture seulement, critere C4 inchange, decision d'amender C4 a Samuel ; C5 sondes librairie : au moins un bloc propre <=0.022 ms/pose par sonde (slider-seul, rating-seul, numeric-seul, texte-seul) ; signature complete=OUI si stall seg1 present et C1..C5 vrais, sinon NON avec critere manquant nomme");
+        temoinAvantHeap0Piege = await TemoinNatifValeurPiege("temoin-natif-valeur-avant", temoinAvantBlocsPiege);
         // État restauré avant la mesure jugée : bases de bloc
         // réarmées après le témoin (layouts/rendus/GC du témoin
         // hors des deltas de seg1 bloc 0).
@@ -2296,7 +2359,7 @@ public sealed class PerfBindings10000 : ScenarioBase
         }
         else
         {
-            await TemoinNatifValeurPiege("temoin-natif-valeur-apres", temoinApresBlocsPiege);
+            temoinApresHeap0Piege = await TemoinNatifValeurPiege("temoin-natif-valeur-apres", temoinApresBlocsPiege);
         }
 
         double attendu = 9999 % 101;
@@ -2535,10 +2598,58 @@ public sealed class PerfBindings10000 : ScenarioBase
             });
             bool c2 = stallsSeg1.Count > 0 && stallsSeg1.TrueForAll(b => b.CpuThreadMs >= 0 && b.CpuThreadMs * 4 < b.SyncMs);
             bool c3 = stallsSeg1.Count > 0 && stallsSeg1.TrueForAll(b => b.PauseGcMs >= 0 && b.DGcIdx <= 1 && b.PauseGcMs * 4 < b.SyncMs);
-            bool temoinStalle(List<(long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx)> blocs) =>
+            bool temoinStalle(List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo)> blocs) =>
                 blocs.Exists(b => b.SyncMs > 1000 && b.CpuThreadMs >= 0 && b.CpuThreadMs * 4 < b.SyncMs);
-            long temoinMax(List<(long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx)> blocs) =>
+            long temoinMax(List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo)> blocs) =>
                 blocs.Count == 0 ? -1 : blocs.Max(b => b.SyncMs);
+            // Lecture C1 applicable aux blocs témoin (v5,
+            // journal-seul) : un bloc témoin est « au seuil
+            // d'allocation » si dGcIdx >= 1 et heapKo en chute
+            // vs le bloc témoin précédent (heap d'entrée du
+            // témoin pour le bloc 0 ; heap d'entrée inconnu
+            // (-1) = chute du bloc 0 non lisible, jamais
+            // supposée). Le critère C4 ne change pas : cette
+            // lecture dit seulement si un stall témoin porte
+            // la signature C1 des stalls seg1, et, sans stall,
+            // si la trajectoire de heap du témoin a seulement
+            // approché le seuil du cycle d'allocation.
+            bool AuSeuilAllocationTemoin(List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo)> blocs, int idx, long heapEntree)
+            {
+                var b = blocs[idx];
+                long heapAvant = idx > 0 ? blocs[idx - 1].HeapKo : heapEntree;
+                return b.DGcIdx >= 1 && heapAvant >= 0 && b.HeapKo < heapAvant;
+            }
+            string DetailTemoin(List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo)> blocs, long heapEntree)
+            {
+                if (blocs.Count == 0) return "saute";
+                var morceaux = new List<string>();
+                for (int i = 0; i < blocs.Count; i++)
+                {
+                    var b = blocs[i];
+                    morceaux.Add($"bloc{b.Bloc} sync={b.SyncMs} allocKo={b.AllocKo} heapKo={b.HeapKo} dGcIdx={b.DGcIdx} seuilAllocation={OuiNon(AuSeuilAllocationTemoin(blocs, i, heapEntree))}");
+                }
+                return $"heapEntree={heapEntree} Ko, " + string.Join(", ", morceaux);
+            }
+            string LectureC1Temoin(List<(int Bloc, long SyncMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, long AllocKo, long HeapKo)> blocs, long heapEntree)
+            {
+                if (blocs.Count == 0) return "temoin saute, lecture C1 temoin impossible";
+                for (int i = 0; i < blocs.Count; i++)
+                {
+                    var b = blocs[i];
+                    if (b.SyncMs > 1000 && b.CpuThreadMs >= 0 && b.CpuThreadMs * 4 < b.SyncMs)
+                        return AuSeuilAllocationTemoin(blocs, i, heapEntree)
+                            ? $"stall temoin bloc{b.Bloc} au seuil d'allocation (lecture C1 temoin : dGcIdx>=1 + chute heap, signature hote comme seg1)"
+                            : $"stall temoin bloc{b.Bloc} hors seuil d'allocation (lecture C1 temoin : chute heap/dGcIdx absents, stall temoin de nature differente des stalls seg1)";
+                }
+                bool seuilApproche = false;
+                for (int i = 0; i < blocs.Count; i++) seuilApproche |= AuSeuilAllocationTemoin(blocs, i, heapEntree);
+                return seuilApproche
+                    ? "aucun stall temoin, mais un bloc temoin au seuil d'allocation (dGcIdx>=1 + chute heap sans stall : le temoin a traverse le seuil sans attente hote)"
+                    : "aucun stall temoin et aucun bloc temoin au seuil d'allocation (le temoin n'a pas traverse le seuil du cycle d'allocation dans sa fenetre)";
+            }
+            long allocMoyenSeg1 = seg1BlocsPiege.Count == 0 ? -1 : seg1BlocsPiege.Sum(b => b.AllocKo) / seg1BlocsPiege.Count;
+            long allocMoyenTemoinAvant = temoinAvantBlocsPiege.Count == 0 ? -1 : temoinAvantBlocsPiege.Sum(b => b.AllocKo) / temoinAvantBlocsPiege.Count;
+            long allocMoyenTemoinApres = temoinApresBlocsPiege.Count == 0 ? -1 : temoinApresBlocsPiege.Sum(b => b.AllocKo) / temoinApresBlocsPiege.Count;
             bool c4 = temoinStalle(temoinAvantBlocsPiege) || temoinStalle(temoinApresBlocsPiege);
             string[] sondesC5 = { "slider-seul", "rating-seul", "numeric-seul", "texte-seul" };
             bool c5 = Array.TrueForAll(sondesC5, n => sondesMsParPosePiege.TryGetValue(n, out var v) && v.MinBlocMsParPose <= 0.022);
@@ -2555,7 +2666,7 @@ public sealed class PerfBindings10000 : ScenarioBase
             string c2Txt = stallsSeg1.Count == 0 ? "-" : string.Join(", ", stallsSeg1.ConvertAll(b => $"bloc{b.Bloc} cpuThread={b.CpuThreadMs}/{b.SyncMs}"));
             string c3Txt = stallsSeg1.Count == 0 ? "-" : string.Join(", ", stallsSeg1.ConvertAll(b => $"bloc{b.Bloc} pauseGc={b.PauseGcMs:0.0} ms dGcIdx={b.DGcIdx}"));
             string c5Txt = string.Join(", ", Array.ConvertAll(sondesC5, n => sondesMsParPosePiege.TryGetValue(n, out var v) ? $"{n} total={v.TotalMsParPose:0.000} minBloc={v.MinBlocMsParPose:0.000}" : $"{n} sautee"));
-            ctx.Journal($"PIEGE-PERF09 lecture regle A revisee : signature complete={OuiNon(signature)} ({raison}) ; stalls seg1=[{stallsTxt}] seg3={stallsSeg3} ; C1={OuiNon(c1)} ; C2={OuiNon(c2)} ({c2Txt}) ; C3={OuiNon(c3)} ({c3Txt}) ; C4={OuiNon(c4)} (temoin avant max={temoinMax(temoinAvantBlocsPiege)} ms, apres max={temoinMax(temoinApresBlocsPiege)} ms, stall temoin avant={OuiNon(temoinStalle(temoinAvantBlocsPiege))} apres={OuiNon(temoinStalle(temoinApresBlocsPiege))}) ; C5={OuiNon(c5)} ({c5Txt} ms/pose)");
+            ctx.Journal($"PIEGE-PERF09 lecture regle A revisee : signature complete={OuiNon(signature)} ({raison}) ; stalls seg1=[{stallsTxt}] seg3={stallsSeg3} ; C1={OuiNon(c1)} ; C2={OuiNon(c2)} ({c2Txt}) ; C3={OuiNon(c3)} ({c3Txt}) ; C4={OuiNon(c4)} (temoin avant max={temoinMax(temoinAvantBlocsPiege)} ms, apres max={temoinMax(temoinApresBlocsPiege)} ms, stall temoin avant={OuiNon(temoinStalle(temoinAvantBlocsPiege))} apres={OuiNon(temoinStalle(temoinApresBlocsPiege))} ; v5 detail temoin avant : {DetailTemoin(temoinAvantBlocsPiege, temoinAvantHeap0Piege)} ; detail temoin apres : {DetailTemoin(temoinApresBlocsPiege, temoinApresHeap0Piege)} ; allocKo moyen par bloc : seg1={allocMoyenSeg1} Ko, temoin avant={allocMoyenTemoinAvant} Ko, temoin apres={allocMoyenTemoinApres} Ko ; lecture C1 temoin avant : {LectureC1Temoin(temoinAvantBlocsPiege, temoinAvantHeap0Piege)} ; lecture C1 temoin apres : {LectureC1Temoin(temoinApresBlocsPiege, temoinApresHeap0Piege)} ; critere C4 inchange) ; C5={OuiNon(c5)} ({c5Txt} ms/pose)");
         }
         ctx.Journal($"PIEGE-PERF09 fin : scenario={swScenarioPiege.ElapsedMilliseconds} ms, GC0={GC.CollectionCount(0)}, GC1={GC.CollectionCount(1)}, GC2={GC.CollectionCount(2)}");
     }

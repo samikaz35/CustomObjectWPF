@@ -1096,6 +1096,79 @@ public sealed class StySynchroTroisVues : ScenarioBase
     // scénarios de synchro STY-14/STY-16).
     public override long SeuilLentMs => 3000;
 
+    // Piège STY-06 v2 (push 238) : lecture du temps CPU du
+    // thread courant (kernel+user) via kernel32, réplique
+    // du patron PIEGE-PERF09 / StyTableaux (même fichier,
+    // helpers privés à leur classe) : opposé au temps mural
+    // d'une phase, cpuThread distingue « le thread
+    // travaillait » (≥ 75 % du wall) de « le thread
+    // attendait » (< 25 % du wall). -1 si illisible, jamais
+    // d'exception vers le Dispatcher.
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetThreadTimes(IntPtr thread, out long creation, out long exit, out long kernel, out long user);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    private static long LireCpuThreadMsSty06()
+    {
+        return GetThreadTimes(GetCurrentThread(), out _, out _, out long kernel, out long user)
+            ? (kernel + user) / 10000
+            : -1;
+    }
+
+    // Pauses GC (réplique PERF-09 v3) : GC.GetGCMemoryInfo
+    // ne décrit que le dernier GC terminé ; Index inchangé
+    // = aucune pause dans la phase (0), Index +1 = mesure
+    // complète, Index > +1 = somme = borne inférieure,
+    // dGcIdx nomme le nombre de GC de la phase. Échec
+    // journalisé en -1.
+    private static long LireIndexGcSty06()
+    {
+        try { return GC.GetGCMemoryInfo().Index; }
+        catch { return -1; }
+    }
+
+    private static (double SommeMs, double MaxMs, long DGcIdx) LireDeltaPausesGcSty06(long indexAvant)
+    {
+        try
+        {
+            var info = GC.GetGCMemoryInfo();
+            if (indexAvant < 0 || info.Index < indexAvant) return (-1, -1, -1);
+            long dGcIdx = info.Index - indexAvant;
+            if (dGcIdx == 0) return (0, 0, 0);
+            double sommeMs = 0, maxMs = 0;
+            foreach (var pause in info.PauseDurations)
+            {
+                double ms = pause.TotalMilliseconds;
+                if (ms > 0) { sommeMs += ms; if (ms > maxMs) maxMs = ms; }
+            }
+            return (sommeMs, maxMs, dGcIdx);
+        }
+        catch { return (-1, -1, -1); }
+    }
+
+    // Mesure d'une phase du piège STY-06 v2 : wall,
+    // cpuThread (GetThreadTimes), cpuProc, pauses GC,
+    // allocKo, heapKo en fin de phase, collectes GC.
+    // Mesuree=false : phase sautée par le budget 12 s du
+    // piège, la lecture la nomme partielle.
+    private sealed class MesureSty06
+    {
+        public long Wall;
+        public long CpuThread = -1;
+        public long CpuProc;
+        public double PauseGc = -1;
+        public double PauseGcMax = -1;
+        public long DGcIdx = -1;
+        public long AllocKo;
+        public long HeapKo;
+        public long Gc0;
+        public long Gc1;
+        public long Gc2;
+        public bool Mesuree;
+    }
+
     private sealed class SourceLiee : INotifyPropertyChanged
     {
         private string? _valeur;
@@ -1402,172 +1475,580 @@ public sealed class StySynchroTroisVues : ScenarioBase
         Exiger(sourceStyled.Valeur == "# Source éditée\n\npara **gras**",
             $"bascule hors aperçu : source StyledText liée <{sourceStyled.Valeur}>");
 
-        // Piège journal-seul push 237 (STY-06) : au journal
-        // 271, barre police 1 231 ms et barre couleur 960 ms
-        // (39/59 au 270) sans maillon librairie nommé. Le
-        // piège rejoue les deux gestes sur un témoin séparé,
-        // phases séparées (énumération des polices système,
-        // application combo, ouverture popup, clic pastille,
-        // fermetures, pompes), cpu processus et GC par
-        // phase, deuxième passage chaud des deux gestes, et
-        // témoins natifs (énumération seule = coût natif des
-        // polices ; popup natif simple). Seuils
-        // pré-enregistrés : chaud < 20 % du froid par geste
-        // -> one-shot premier accès (candidat warm-up
-        // harnais type TXT-09/SEC-23, décision Samuel) ;
-        // phase application >= 50 % du geste froid ET chaud
-        // >= 50 % du froid -> levier librairie sur la phase
-        // nommée ; cpu < 25 % du wall sur les phases
-        // dominantes -> attente hôte ; énumération >= 50 %
-        // du geste police froid -> coût natif des polices.
-        // Journal-seul, temps exclu, aucune assertion,
-        // verdict inchangé.
+        // Piège journal-seul STY-06 v2 (push 238) : au journal
+        // 272, STY-06 OK jugée 691 ms (épisode 271 barre
+        // police 1 231 / couleur 960 non reproduit, 1er
+        // journal concordant) et le piège v1 (push 237) lit
+        // froid/chaud quasi nuls (police 51/8, couleur
+        // 169/101, énumération 0 ms, popup natif 18/36) :
+        // aucun mécanisme nommé, épisode non reproduit dans
+        // la fenêtre du piège. Faits qui fondent la v2 :
+        // l'énumération des polices se fait à l'application
+        // du template (avant l'étape jugée barre police) et
+        // le one-shot DirectWrite par famille est réfuté
+        // (énumération v1 à 0 ms, polices déjà réalisées par
+        // le contrôle jugé) ; le candidat one-shot restant
+        // est la première réalisation popup/palette du
+        // ColorPicker par instance : CreerPopupsBarre crée
+        // _popupCouleurTexte et son picker une seule fois par
+        // instance (conservés entre réapplications du
+        // template), mais la Popup conteneur et la palette
+        // interne du picker (PART_Popup, ouverte en différé
+        // Input par OuvrirPalettePicker à chaque ouverture)
+        // ne se réalisent (fenêtre popup, template, layout
+        // de la grille de pastilles) qu'à la première
+        // ouverture de chaque instance. Le v1 mesurait
+        // ouvrir+clic+fermer en bloc sur une seule instance
+        // témoin, sans séparer réalisation du conteneur et
+        // réalisation de la palette, sans cpuThread (cpu
+        // processus seul), et sans mesurer les reposes
+        // VerifierVues qui dominent le coût jugé des étapes
+        // barre (chaque VerifierVues repose StyledText et
+        // MarkdownText relus dans deux contrôles croisés).
+        // La v2 discrimine le candidat par instance :
+        // deux instances fraîches, chacune mesurée en
+        // création (template + énumération des polices à
+        // l'application), gestes police froid/chaud (instance
+        // 1, seuils v1 conservés), cycles popup couleur
+        // 1er/2e séparés en ouvrir conteneur / réalisation
+        // palette (layout forcé popup + picker) / clic /
+        // fermer, reposes VerifierVues mesurées par phase
+        // (pose+remontée sources liées, lectures CLR) en
+        // froid/chaud sur l'instance 2 (repose croisée), un
+        // ColorPickerCustom autonome (réalisation palette
+        // pure, hors conteneur RichTextBox), et les témoins
+        // natifs RichTextBox (application police/couleur sur
+        // sélection), ComboBox (items polices, application,
+        // dropdown 1er/2e) et Popup (ouvrir/fermer ×2).
+        // Chaque phase : wall, cpuThread (GetThreadTimes),
+        // cpuProc, pauses GC, allocKo, heapKo, GC 0/1/2.
+        // Discriminant cpuThread pré-enregistré : phase
+        // dominante (≥ 50 % du geste froid) avec cpuThread
+        // ≥ 75 % du wall = thread qui travaille (levier
+        // librairie si chaud ≥ 50 % du froid) ; cpuThread
+        // < 25 % du wall = thread qui attend (hôte, ou
+        // waiter GC si pauseGc ≥ 75 % du wall). One-shot par
+        // instance : 1er cycle popup de l'instance 2 ≥ 50 %
+        // du 1er cycle de l'instance 1 ET 2e cycle < 20 %
+        // du 1er sur chaque instance = réalisation par
+        // instance nommée (le contrôle jugé a déjà réalisé
+        // sa popup à l'étape barre couleur : un one-shot
+        // processus serait déjà consommé, donc un 1er cycle
+        // frais encore coûteux sur les deux instances signe
+        // le par-instance) ; 1er cycle instance 2 < 20 % du
+        // 1er cycle instance 1 = one-shot processus.
+        // Palette nommée : phase palette du 1er cycle
+        // ≥ 50 % du 1er cycle ET palette du 2e cycle < 20 %
+        // de la palette du 1er. Reposes : chaud < 20 % du
+        // froid = one-shot repose ; pose+remontée ≥ 50 % du
+        // froid ET chaud ≥ 50 % du froid = levier librairie
+        // repose. Seuils v1 conservés pour police/couleur/
+        // énumération. Budget piège 12 s : chaque groupe de
+        // phases est sauté et journalisé si le budget est
+        // dépassé (Timeout scénario 30 s par défaut ; une
+        // phase unique en stall hôte peut dépasser le budget
+        // entre deux contrôles, même exposition que la v1,
+        // atténuée par les gardes de groupe). Journal-seul,
+        // temps exclu, aucune assertion, verdict inchangé.
         var chronoPiegeSty06 = System.Diagnostics.Stopwatch.StartNew();
-        RichTextBoxCustom? temoinSty06 = null;
+        const long budgetPiegeSty06Ms = 12000;
+        var aRetirerSty06 = new List<FrameworkElement>();
+        RichTextBoxCustom? inst1Sty06 = null, inst2Sty06 = null;
+        ColorPickerCustom? pickerSeulSty06 = null;
+        System.Windows.Controls.Primitives.Popup? popupNatifSty06 = null;
         try
         {
-            ctx.Journal("PIEGE-STY06 seuils pré-enregistrés (push 237) : chaud<20%froid par geste -> one-shot premier accès ; application>=50%froid et chaud>=50%froid -> levier librairie phase nommée ; cpu<25%wall phases dominantes -> attente hôte ; énumération>=50%police froid -> coût natif polices ; journal-seul, temps exclu");
+            ctx.Journal("PIEGE-STY06 seuils pré-enregistrés v2 (push 238) : seuils v1 conservés (chaud<20%froid par geste -> one-shot premier accès ; application>=50%froid et chaud>=50%froid -> levier librairie phase nommée ; énumération>=50%police froid -> coût natif polices) ; discriminant cpuThread : phase dominante (>=50% du geste froid) cpuThread>=75%wall -> thread qui travaille, cpuThread<25%wall -> thread qui attend (waiter GC si pauseGc>=75%wall) ; réalisation par instance : cycle popup 1 instance2>=50% cycle1 instance1 et cycle2<20% cycle1 sur chaque instance -> première réalisation popup/palette par instance nommée ; cycle1 instance2<20% cycle1 instance1 -> one-shot processus ; palette nommée : palette cycle1>=50% cycle1 et palette cycle2<20% palette cycle1 ; reposes VerifierVues : chaud<20%froid -> one-shot repose, pose+remontée>=50%froid et chaud>=50%froid -> levier librairie repose ; budget piège 12000 ms (groupe sauté et journalisé au-delà) ; journal-seul, temps exclu");
             long CpuProcMs() => (long)System.Diagnostics.Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
-            async Task<(long Wall, long Cpu, long Gc0, long Gc1, long Gc2)> PhaseSty06(Func<Task> action)
+            bool BudgetOkSty06(string groupe)
             {
-                long cpu0 = CpuProcMs();
+                if (chronoPiegeSty06.ElapsedMilliseconds <= budgetPiegeSty06Ms) return true;
+                ctx.Journal($"PIEGE-STY06 {groupe} : sauté (budget {budgetPiegeSty06Ms} ms dépassé, piège à {chronoPiegeSty06.ElapsedMilliseconds} ms) — lecture partielle");
+                return false;
+            }
+            async Task<MesureSty06> PhaseSty06(Func<Task> action)
+            {
+                if (chronoPiegeSty06.ElapsedMilliseconds > budgetPiegeSty06Ms) return new MesureSty06();
+                long cpuThread0 = LireCpuThreadMsSty06();
+                long cpuProc0 = CpuProcMs();
+                long alloc0 = GC.GetTotalAllocatedBytes(false);
+                long gcIdx0 = LireIndexGcSty06();
                 int g0 = GC.CollectionCount(0), g1 = GC.CollectionCount(1), g2 = GC.CollectionCount(2);
                 var sw = System.Diagnostics.Stopwatch.StartNew();
                 await action();
                 sw.Stop();
-                return (sw.ElapsedMilliseconds, CpuProcMs() - cpu0,
-                    GC.CollectionCount(0) - g0, GC.CollectionCount(1) - g1, GC.CollectionCount(2) - g2);
-            }
-            string FmtSty06((long Wall, long Cpu, long Gc0, long Gc1, long Gc2) m) =>
-                $"wall={m.Wall} cpu={m.Cpu} gc={m.Gc0}/{m.Gc1}/{m.Gc2}";
-
-            temoinSty06 = new RichTextBoxCustom { Width = 900, Height = 300, ShowToolbar = true };
-            ctx.Zone.Children.Add(temoinSty06);
-            await ctx.PomperAsync();
-            temoinSty06.Text = "alpha beta gamma delta";
-            await ctx.PomperAsync();
-            ComboBox? comboT = Lot5FAide.Partie<ComboBox>(temoinSty06, "PART_ComboPolice");
-            var popupT = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(temoinSty06, "_popupCouleurTexte");
-            void SelectionnerT()
-            {
-                temoinSty06!.SearchText = string.Empty;
-                temoinSty06.SearchText = "beta";
-                temoinSty06.FindNext();
-            }
-
-            // Témoin natif énumération (coût système des
-            // polices, hors librairie) : première énumération
-            // du piège puis seconde immédiate.
-            FontFamily? arialT = null;
-            var enum1 = await PhaseSty06(() =>
-            {
-                int nb = 0;
-                foreach (FontFamily f in Fonts.SystemFontFamilies)
+                var (pauseGc, pauseGcMax, dGcIdx) = LireDeltaPausesGcSty06(gcIdx0);
+                long cpuThread1 = LireCpuThreadMsSty06();
+                return new MesureSty06
                 {
-                    nb++;
-                    if (f.Source == "Arial") arialT = f;
+                    Wall = sw.ElapsedMilliseconds,
+                    CpuThread = cpuThread0 >= 0 && cpuThread1 >= cpuThread0 ? cpuThread1 - cpuThread0 : -1,
+                    CpuProc = CpuProcMs() - cpuProc0,
+                    PauseGc = pauseGc,
+                    PauseGcMax = pauseGcMax,
+                    DGcIdx = dGcIdx,
+                    AllocKo = (GC.GetTotalAllocatedBytes(false) - alloc0) / 1024,
+                    HeapKo = GC.GetTotalMemory(false) / 1024,
+                    Gc0 = GC.CollectionCount(0) - g0,
+                    Gc1 = GC.CollectionCount(1) - g1,
+                    Gc2 = GC.CollectionCount(2) - g2,
+                    Mesuree = true
+                };
+            }
+            string FmtSty06(MesureSty06 m) => m.Mesuree
+                ? $"wall={m.Wall} cpuThread={m.CpuThread} cpuProc={m.CpuProc} pauseGc={m.PauseGc:0.0} pauseGcMax={m.PauseGcMax:0.0} dGcIdx={m.DGcIdx} allocKo={m.AllocKo} heapKo={m.HeapKo} gc={m.Gc0}/{m.Gc1}/{m.Gc2}"
+                : "sautée(budget)";
+            string QualifierCpuSty06(MesureSty06 m)
+            {
+                if (!m.Mesuree) return "non mesurée (budget)";
+                if (m.Wall <= 0) return "wall nul, discriminant cpuThread sans objet";
+                if (m.PauseGc >= 0 && m.PauseGc * 4 >= m.Wall * 3) return "waiter GC (pauseGc>=75% wall)";
+                if (m.CpuThread < 0) return "cpuThread en échec, discriminant indisponible";
+                if (m.CpuThread * 4 >= m.Wall * 3) return "thread qui travaille (cpuThread>=75% wall)";
+                if (m.CpuThread * 4 < m.Wall) return "thread qui attend (cpuThread<25% wall)";
+                return "mixte (cpuThread 25-75% wall)";
+            }
+            void SelectionnerSurSty06(RichTextBoxCustom r)
+            {
+                r.SearchText = string.Empty;
+                r.SearchText = "beta";
+                r.FindNext();
+            }
+            async Task<(MesureSty06 Ouvrir, MesureSty06 Palette, MesureSty06 Clic, MesureSty06 Fermer)> CyclePopupSty06(
+                RichTextBoxCustom r, System.Windows.Controls.Primitives.Popup? popup, ColorPickerCustom? picker, Color couleur)
+            {
+                SelectionnerSurSty06(r);
+                await ctx.PomperAsync();
+                var ouvrir = await PhaseSty06(async () =>
+                {
+                    if (popup?.IsOpen != true) Invoquer(r, "BasculerPopupCouleurTexte");
+                    await ctx.PomperAsync();
+                });
+                // Réalisation palette séparée : la palette
+                // interne du picker s'ouvre en différé Input
+                // (OuvrirPalettePicker) ; le layout forcé du
+                // contenu popup + picker paie la réalisation
+                // (template PART_Popup, grille de pastilles)
+                // si elle n'a pas encore eu lieu.
+                var palette = await PhaseSty06(async () =>
+                {
+                    (popup?.Child as FrameworkElement)?.UpdateLayout();
+                    picker?.UpdateLayout();
+                    await ctx.PomperAsync();
+                });
+                var clic = await PhaseSty06(async () =>
+                {
+                    if (picker != null) CliquerPastille(picker, couleur);
+                    await ctx.PomperAsync();
+                });
+                var fermer = await PhaseSty06(async () =>
+                {
+                    if (popup?.IsOpen == true) Invoquer(r, "BasculerPopupCouleurTexte");
+                    await ctx.PomperAsync();
+                });
+                return (ouvrir, palette, clic, fermer);
+            }
+            long TotalCycleSty06((MesureSty06 Ouvrir, MesureSty06 Palette, MesureSty06 Clic, MesureSty06 Fermer) c) =>
+                c.Ouvrir.Mesuree && c.Palette.Mesuree && c.Clic.Mesuree && c.Fermer.Mesuree
+                    ? c.Ouvrir.Wall + c.Palette.Wall + c.Clic.Wall + c.Fermer.Wall
+                    : -1;
+            void JournalCycleSty06(string nom, (MesureSty06 Ouvrir, MesureSty06 Palette, MesureSty06 Clic, MesureSty06 Fermer) c, ColorPickerCustom? picker) =>
+                ctx.Journal($"PIEGE-STY06-{nom} ouvrir {FmtSty06(c.Ouvrir)} ; palette {FmtSty06(c.Palette)} (picker IsDropDownOpen={picker?.IsDropDownOpen}) ; clic {FmtSty06(c.Clic)} ; fermer {FmtSty06(c.Fermer)} ; total={TotalCycleSty06(c)}");
+
+            // Témoin natif énumération (v1 conservé) : coût
+            // système des polices hors librairie, 1re/2e fois.
+            FontFamily? arialT = null;
+            var enum1 = new MesureSty06();
+            var enum2 = new MesureSty06();
+            if (BudgetOkSty06("ENUM"))
+            {
+                enum1 = await PhaseSty06(() =>
+                {
+                    int nb = 0;
+                    foreach (FontFamily f in Fonts.SystemFontFamilies)
+                    {
+                        nb++;
+                        if (f.Source == "Arial") arialT = f;
+                    }
+                    ctx.Journal($"PIEGE-STY06 enum polices n={nb}");
+                    return Task.CompletedTask;
+                });
+                enum2 = await PhaseSty06(() =>
+                {
+                    int nb = 0;
+                    foreach (FontFamily f in Fonts.SystemFontFamilies) nb++;
+                    return Task.CompletedTask;
+                });
+                ctx.Journal($"PIEGE-STY06-ENUM 1re {FmtSty06(enum1)} ; 2e {FmtSty06(enum2)}");
+            }
+
+            // Instance 1 fraîche : création (template +
+            // énumération des polices à l'application du
+            // template), pose texte, gestes police v1,
+            // cycles popup 1er/2e.
+            var inst1Creation = new MesureSty06();
+            var inst1PoseTexte = new MesureSty06();
+            var policeFroid = new MesureSty06();
+            var policeFroidLayout = new MesureSty06();
+            var policeChaud = new MesureSty06();
+            var policeChaudLayout = new MesureSty06();
+            (MesureSty06 Ouvrir, MesureSty06 Palette, MesureSty06 Clic, MesureSty06 Fermer) cycle1Inst1 = (new MesureSty06(), new MesureSty06(), new MesureSty06(), new MesureSty06());
+            (MesureSty06 Ouvrir, MesureSty06 Palette, MesureSty06 Clic, MesureSty06 Fermer) cycle2Inst1 = (new MesureSty06(), new MesureSty06(), new MesureSty06(), new MesureSty06());
+            if (BudgetOkSty06("INST1"))
+            {
+                inst1Creation = await PhaseSty06(async () =>
+                {
+                    inst1Sty06 = new RichTextBoxCustom { Width = 900, Height = 300, ShowToolbar = true };
+                    aRetirerSty06.Add(inst1Sty06);
+                    ctx.Zone.Children.Add(inst1Sty06);
+                    await ctx.PomperAsync();
+                    inst1Sty06.UpdateLayout();
+                });
+                ctx.Journal($"PIEGE-STY06-INST1-CREATION {FmtSty06(inst1Creation)} (template + énumération des polices à l'application)");
+                if (inst1Sty06 != null)
+                {
+                    inst1PoseTexte = await PhaseSty06(async () =>
+                    {
+                        inst1Sty06.Text = "alpha beta gamma delta";
+                        await ctx.PomperAsync();
+                    });
+                    ctx.Journal($"PIEGE-STY06-INST1-POSE-TEXTE {FmtSty06(inst1PoseTexte)}");
+                    ComboBox? combo1 = Lot5FAide.Partie<ComboBox>(inst1Sty06, "PART_ComboPolice");
+                    var popup1 = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(inst1Sty06, "_popupCouleurTexte");
+                    ColorPickerCustom? picker1 = TxtAide.Champ<ColorPickerCustom>(inst1Sty06, "_pickerCouleurTexte");
+
+                    // Geste police froid/chaud (v1, instance 1).
+                    SelectionnerSurSty06(inst1Sty06);
+                    await ctx.PomperAsync();
+                    policeFroid = await PhaseSty06(async () =>
+                    {
+                        if (combo1 != null && arialT != null) combo1.SelectedItem = arialT;
+                        await ctx.PomperAsync();
+                    });
+                    policeFroidLayout = await PhaseSty06(() => { inst1Sty06!.UpdateLayout(); return Task.CompletedTask; });
+                    ctx.Journal($"PIEGE-STY06-POLICE-FROID application {FmtSty06(policeFroid)} ; layout {FmtSty06(policeFroidLayout)}");
+                    FontFamily? autreT = Fonts.SystemFontFamilies.FirstOrDefault(f => f.Source == "Georgia")
+                        ?? Fonts.SystemFontFamilies.FirstOrDefault(f => f.Source == "Verdana");
+                    SelectionnerSurSty06(inst1Sty06);
+                    await ctx.PomperAsync();
+                    policeChaud = await PhaseSty06(async () =>
+                    {
+                        if (combo1 != null && autreT != null) combo1.SelectedItem = autreT;
+                        await ctx.PomperAsync();
+                    });
+                    policeChaudLayout = await PhaseSty06(() => { inst1Sty06!.UpdateLayout(); return Task.CompletedTask; });
+                    ctx.Journal($"PIEGE-STY06-POLICE-CHAUD application {FmtSty06(policeChaud)} ; layout {FmtSty06(policeChaudLayout)}");
+
+                    // Cycles popup couleur instance 1 : 1er
+                    // cycle = première réalisation popup/
+                    // palette de cette instance, 2e = chaud.
+                    if (BudgetOkSty06("INST1-POPUP"))
+                    {
+                        cycle1Inst1 = await CyclePopupSty06(inst1Sty06, popup1, picker1, Colors.Red);
+                        JournalCycleSty06("INST1-POPUP1", cycle1Inst1, picker1);
+                        cycle2Inst1 = await CyclePopupSty06(inst1Sty06, popup1, picker1, Colors.Blue);
+                        JournalCycleSty06("INST1-POPUP2", cycle2Inst1, picker1);
+                    }
                 }
-                ctx.Journal($"PIEGE-STY06 enum polices n={nb}");
-                return Task.CompletedTask;
-            });
-            var enum2 = await PhaseSty06(() =>
-            {
-                int nb = 0;
-                foreach (FontFamily f in Fonts.SystemFontFamilies) nb++;
-                return Task.CompletedTask;
-            });
-            ctx.Journal($"PIEGE-STY06-ENUM 1re {FmtSty06(enum1)} ; 2e {FmtSty06(enum2)}");
+            }
 
-            // Geste police froid : application combo sur
-            // sélection + pompe, puis layout forcé.
-            SelectionnerT();
-            await ctx.PomperAsync();
-            var policeFroid = await PhaseSty06(async () =>
+            // Instance 2 fraîche : création, reposes
+            // VerifierVues croisées mesurées par phase
+            // (pose+remontée sources liées, lectures CLR),
+            // puis cycles popup 1er/2e (discriminant
+            // par-instance vs processus).
+            var inst2Creation = new MesureSty06();
+            var reposeStyledFroidPose = new MesureSty06();
+            var reposeStyledFroidLectures = new MesureSty06();
+            var reposeStyledChaudPose = new MesureSty06();
+            var reposeStyledChaudLectures = new MesureSty06();
+            var reposeMdFroidPose = new MesureSty06();
+            var reposeMdFroidLectures = new MesureSty06();
+            var reposeMdChaudPose = new MesureSty06();
+            var reposeMdChaudLectures = new MesureSty06();
+            (MesureSty06 Ouvrir, MesureSty06 Palette, MesureSty06 Clic, MesureSty06 Fermer) cycle1Inst2 = (new MesureSty06(), new MesureSty06(), new MesureSty06(), new MesureSty06());
+            (MesureSty06 Ouvrir, MesureSty06 Palette, MesureSty06 Clic, MesureSty06 Fermer) cycle2Inst2 = (new MesureSty06(), new MesureSty06(), new MesureSty06(), new MesureSty06());
+            if (BudgetOkSty06("INST2"))
             {
-                if (comboT != null && arialT != null) comboT.SelectedItem = arialT;
-                await ctx.PomperAsync();
-            });
-            var policeFroidLayout = await PhaseSty06(() => { temoinSty06!.UpdateLayout(); return Task.CompletedTask; });
-            ctx.Journal($"PIEGE-STY06-POLICE-FROID application {FmtSty06(policeFroid)} ; layout {FmtSty06(policeFroidLayout)}");
+                inst2Creation = await PhaseSty06(async () =>
+                {
+                    inst2Sty06 = new RichTextBoxCustom { Width = 900, Height = 300, ShowToolbar = true };
+                    aRetirerSty06.Add(inst2Sty06);
+                    ctx.Zone.Children.Add(inst2Sty06);
+                    await ctx.PomperAsync();
+                    inst2Sty06.UpdateLayout();
+                });
+                ctx.Journal($"PIEGE-STY06-INST2-CREATION {FmtSty06(inst2Creation)} (template + énumération des polices à l'application)");
+                if (inst2Sty06 != null)
+                {
+                    // Sources liées TwoWay comme VerifierVues
+                    // jugé : la repose mesure pose + pompe +
+                    // remontée des vues aux sources, puis les
+                    // lectures CLR des trois vues.
+                    var sourceStyledT = new SourceLiee { Valeur = inst2Sty06.StyledText };
+                    var sourceMdT = new SourceLiee { Valeur = inst2Sty06.MarkdownText };
+                    inst2Sty06.SetBinding(RichTextBoxCustom.StyledTextProperty,
+                        new Binding(nameof(SourceLiee.Valeur)) { Source = sourceStyledT, Mode = BindingMode.TwoWay });
+                    inst2Sty06.SetBinding(RichTextBoxCustom.MarkdownTextProperty,
+                        new Binding(nameof(SourceLiee.Valeur)) { Source = sourceMdT, Mode = BindingMode.TwoWay });
+                    await ctx.PomperAsync();
+                    async Task<(MesureSty06 Pose, MesureSty06 Lectures)> ReposeSty06(bool styled, string valeur)
+                    {
+                        var pose = await PhaseSty06(async () =>
+                        {
+                            if (styled) inst2Sty06!.StyledText = valeur;
+                            else inst2Sty06!.MarkdownText = valeur;
+                            await ctx.PomperAsync();
+                            _ = sourceStyledT.Valeur;
+                            _ = sourceMdT.Valeur;
+                        });
+                        var lectures = await PhaseSty06(() =>
+                        {
+                            _ = inst2Sty06!.Text;
+                            _ = inst2Sty06.StyledText;
+                            _ = inst2Sty06.MarkdownText;
+                            return Task.CompletedTask;
+                        });
+                        return (pose, lectures);
+                    }
+                    if (BudgetOkSty06("INST2-REPOSES"))
+                    {
+                        (reposeStyledFroidPose, reposeStyledFroidLectures) = await ReposeSty06(true,
+                            "alpha [font=Arial][color=#FF0000][bold]beta[/bold][/color][/font] gamma delta");
+                        ctx.Journal($"PIEGE-STY06-REPOSE-STYLED-FROID pose+remontee {FmtSty06(reposeStyledFroidPose)} ; lectures {FmtSty06(reposeStyledFroidLectures)}");
+                        (reposeStyledChaudPose, reposeStyledChaudLectures) = await ReposeSty06(true,
+                            "alpha [font=Arial][color=#0000FF][bold]beta[/bold][/color][/font] gamma delta");
+                        ctx.Journal($"PIEGE-STY06-REPOSE-STYLED-CHAUD pose+remontee {FmtSty06(reposeStyledChaudPose)} ; lectures {FmtSty06(reposeStyledChaudLectures)}");
+                        (reposeMdFroidPose, reposeMdFroidLectures) = await ReposeSty06(false,
+                            "alpha **beta** gamma delta");
+                        ctx.Journal($"PIEGE-STY06-REPOSE-MD-FROID pose+remontee {FmtSty06(reposeMdFroidPose)} ; lectures {FmtSty06(reposeMdFroidLectures)}");
+                        (reposeMdChaudPose, reposeMdChaudLectures) = await ReposeSty06(false,
+                            "alpha *beta* gamma delta");
+                        ctx.Journal($"PIEGE-STY06-REPOSE-MD-CHAUD pose+remontee {FmtSty06(reposeMdChaudPose)} ; lectures {FmtSty06(reposeMdChaudLectures)}");
+                    }
+                    // Cycles popup instance 2 : le texte de
+                    // repose ne contient plus « beta » seul
+                    // après les reposes Markdown (beta y est
+                    // toujours présent) ; reposer un texte
+                    // simple hors phase avant les cycles.
+                    if (BudgetOkSty06("INST2-POPUP"))
+                    {
+                        inst2Sty06.Text = "alpha beta gamma delta";
+                        await ctx.PomperAsync();
+                        var popup2 = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(inst2Sty06, "_popupCouleurTexte");
+                        ColorPickerCustom? picker2 = TxtAide.Champ<ColorPickerCustom>(inst2Sty06, "_pickerCouleurTexte");
+                        cycle1Inst2 = await CyclePopupSty06(inst2Sty06, popup2, picker2, Colors.Red);
+                        JournalCycleSty06("INST2-POPUP1", cycle1Inst2, picker2);
+                        cycle2Inst2 = await CyclePopupSty06(inst2Sty06, popup2, picker2, Colors.Blue);
+                        JournalCycleSty06("INST2-POPUP2", cycle2Inst2, picker2);
+                    }
+                }
+            }
 
-            // Geste police chaud : autre police système.
-            FontFamily? autreT = Fonts.SystemFontFamilies.FirstOrDefault(f => f.Source == "Georgia")
-                ?? Fonts.SystemFontFamilies.FirstOrDefault(f => f.Source == "Verdana");
-            SelectionnerT();
-            await ctx.PomperAsync();
-            var policeChaud = await PhaseSty06(async () =>
+            // ColorPickerCustom autonome : réalisation
+            // palette pure (PART_Popup du picker), hors
+            // conteneur popup RichTextBox.
+            var pickerCreation = new MesureSty06();
+            var pickerPalette1 = new MesureSty06();
+            var pickerPalette2 = new MesureSty06();
+            if (BudgetOkSty06("PICKER"))
             {
-                if (comboT != null && autreT != null) comboT.SelectedItem = autreT;
-                await ctx.PomperAsync();
-            });
-            var policeChaudLayout = await PhaseSty06(() => { temoinSty06!.UpdateLayout(); return Task.CompletedTask; });
-            ctx.Journal($"PIEGE-STY06-POLICE-CHAUD application {FmtSty06(policeChaud)} ; layout {FmtSty06(policeChaudLayout)}");
+                pickerCreation = await PhaseSty06(async () =>
+                {
+                    pickerSeulSty06 = new ColorPickerCustom { Width = 260 };
+                    aRetirerSty06.Add(pickerSeulSty06);
+                    ctx.Zone.Children.Add(pickerSeulSty06);
+                    await ctx.PomperAsync();
+                    pickerSeulSty06.UpdateLayout();
+                });
+                ctx.Journal($"PIEGE-STY06-PICKER-CREATION {FmtSty06(pickerCreation)}");
+                if (pickerSeulSty06 != null)
+                {
+                    pickerPalette1 = await PhaseSty06(async () =>
+                    {
+                        pickerSeulSty06.IsDropDownOpen = true;
+                        await ctx.PomperAsync();
+                        pickerSeulSty06.UpdateLayout();
+                    });
+                    ctx.Journal($"PIEGE-STY06-PICKER-PALETTE1 {FmtSty06(pickerPalette1)} (IsDropDownOpen={pickerSeulSty06.IsDropDownOpen})");
+                    await PhaseSty06(async () =>
+                    {
+                        pickerSeulSty06.IsDropDownOpen = false;
+                        await ctx.PomperAsync();
+                    });
+                    pickerPalette2 = await PhaseSty06(async () =>
+                    {
+                        pickerSeulSty06.IsDropDownOpen = true;
+                        await ctx.PomperAsync();
+                        pickerSeulSty06.UpdateLayout();
+                    });
+                    ctx.Journal($"PIEGE-STY06-PICKER-PALETTE2 {FmtSty06(pickerPalette2)} (IsDropDownOpen={pickerSeulSty06.IsDropDownOpen})");
+                    pickerSeulSty06.IsDropDownOpen = false;
+                    await ctx.PomperAsync();
+                }
+            }
 
-            // Geste couleur froid : ouverture popup, clic
-            // pastille, fermeture.
-            SelectionnerT();
-            await ctx.PomperAsync();
-            var couleurOuvrir = await PhaseSty06(async () =>
+            // Témoins natifs RichTextBox / ComboBox / Popup.
+            var natifRtbCreation = new MesureSty06();
+            var natifRtbPolice = new MesureSty06();
+            var natifRtbCouleur = new MesureSty06();
+            var natifComboCreation = new MesureSty06();
+            var natifComboApplication = new MesureSty06();
+            var natifComboDropdown1 = new MesureSty06();
+            var natifComboDropdown2 = new MesureSty06();
+            var natifPopupOuvrir1 = new MesureSty06();
+            var natifPopupFermer1 = new MesureSty06();
+            var natifPopupOuvrir2 = new MesureSty06();
+            var natifPopupFermer2 = new MesureSty06();
+            if (BudgetOkSty06("NATIFS"))
             {
-                if (popupT?.IsOpen != true) Invoquer(temoinSty06!, "BasculerPopupCouleurTexte");
-                await ctx.PomperAsync();
-                temoinSty06!.UpdateLayout();
-            });
-            ColorPickerCustom? pickerT = TxtAide.Champ<ColorPickerCustom>(temoinSty06, "_pickerCouleurTexte");
-            var couleurClic = await PhaseSty06(async () =>
-            {
-                if (pickerT != null) CliquerPastille(pickerT, Colors.Red);
-                await ctx.PomperAsync();
-            });
-            var couleurFermer = await PhaseSty06(async () =>
-            {
-                if (popupT?.IsOpen == true) Invoquer(temoinSty06!, "BasculerPopupCouleurTexte");
-                await ctx.PomperAsync();
-            });
-            ctx.Journal($"PIEGE-STY06-COULEUR-FROID ouvrir {FmtSty06(couleurOuvrir)} ; clic {FmtSty06(couleurClic)} ; fermer {FmtSty06(couleurFermer)}");
+                RichTextBox? rtbNatif = null;
+                natifRtbCreation = await PhaseSty06(async () =>
+                {
+                    rtbNatif = new RichTextBox { Width = 900, Height = 300 };
+                    aRetirerSty06.Add(rtbNatif);
+                    ctx.Zone.Children.Add(rtbNatif);
+                    var docN = new FlowDocument();
+                    var pN = new Paragraph();
+                    pN.Inlines.Add(new Run("alpha beta gamma delta"));
+                    docN.Blocks.Add(pN);
+                    rtbNatif.Document = docN;
+                    await ctx.PomperAsync();
+                    rtbNatif.UpdateLayout();
+                });
+                ctx.Journal($"PIEGE-STY06-NATIF-RTB-CREATION {FmtSty06(natifRtbCreation)}");
+                if (rtbNatif != null)
+                {
+                    TextRange SelectionBetaNative()
+                    {
+                        var tout = new TextRange(rtbNatif.Document.ContentStart, rtbNatif.Document.ContentEnd);
+                        int idx = tout.Text.IndexOf("beta", StringComparison.Ordinal);
+                        if (idx < 0) return tout;
+                        var debut = rtbNatif.Document.ContentStart.GetPositionAtOffset(idx + 1);
+                        var fin = debut?.GetPositionAtOffset(4);
+                        return debut != null && fin != null ? new TextRange(debut, fin) : tout;
+                    }
+                    natifRtbPolice = await PhaseSty06(async () =>
+                    {
+                        if (arialT != null) SelectionBetaNative().ApplyPropertyValue(TextElement.FontFamilyProperty, arialT);
+                        await ctx.PomperAsync();
+                        rtbNatif.UpdateLayout();
+                    });
+                    ctx.Journal($"PIEGE-STY06-NATIF-RTB-POLICE {FmtSty06(natifRtbPolice)} (application FontFamily sur sélection)");
+                    natifRtbCouleur = await PhaseSty06(async () =>
+                    {
+                        SelectionBetaNative().ApplyPropertyValue(TextElement.ForegroundProperty, Brushes.Red);
+                        await ctx.PomperAsync();
+                        rtbNatif.UpdateLayout();
+                    });
+                    ctx.Journal($"PIEGE-STY06-NATIF-RTB-COULEUR {FmtSty06(natifRtbCouleur)} (application Foreground sur sélection)");
+                }
+                ComboBox? comboNatif = null;
+                natifComboCreation = await PhaseSty06(async () =>
+                {
+                    comboNatif = new ComboBox { Width = 260, ItemsSource = Fonts.SystemFontFamilies.ToList() };
+                    aRetirerSty06.Add(comboNatif);
+                    ctx.Zone.Children.Add(comboNatif);
+                    await ctx.PomperAsync();
+                    comboNatif.UpdateLayout();
+                });
+                ctx.Journal($"PIEGE-STY06-NATIF-COMBO-CREATION {FmtSty06(natifComboCreation)} (ItemsSource polices système)");
+                if (comboNatif != null)
+                {
+                    natifComboApplication = await PhaseSty06(async () =>
+                    {
+                        if (arialT != null) comboNatif.SelectedItem = arialT;
+                        await ctx.PomperAsync();
+                    });
+                    ctx.Journal($"PIEGE-STY06-NATIF-COMBO-APPLICATION {FmtSty06(natifComboApplication)}");
+                    natifComboDropdown1 = await PhaseSty06(async () =>
+                    {
+                        comboNatif.IsDropDownOpen = true;
+                        await ctx.PomperAsync();
+                        comboNatif.UpdateLayout();
+                    });
+                    ctx.Journal($"PIEGE-STY06-NATIF-COMBO-DROPDOWN1 {FmtSty06(natifComboDropdown1)} (IsDropDownOpen={comboNatif.IsDropDownOpen})");
+                    await PhaseSty06(async () =>
+                    {
+                        comboNatif.IsDropDownOpen = false;
+                        await ctx.PomperAsync();
+                    });
+                    natifComboDropdown2 = await PhaseSty06(async () =>
+                    {
+                        comboNatif.IsDropDownOpen = true;
+                        await ctx.PomperAsync();
+                        comboNatif.UpdateLayout();
+                    });
+                    ctx.Journal($"PIEGE-STY06-NATIF-COMBO-DROPDOWN2 {FmtSty06(natifComboDropdown2)} (IsDropDownOpen={comboNatif.IsDropDownOpen})");
+                    comboNatif.IsDropDownOpen = false;
+                    await ctx.PomperAsync();
+                }
+                popupNatifSty06 = new System.Windows.Controls.Primitives.Popup
+                {
+                    PlacementTarget = (FrameworkElement?)inst1Sty06 ?? rtb,
+                    Child = new Border { Width = 120, Height = 80, Background = Brushes.White }
+                };
+                natifPopupOuvrir1 = await PhaseSty06(async () => { popupNatifSty06.IsOpen = true; await ctx.PomperAsync(); });
+                natifPopupFermer1 = await PhaseSty06(async () => { popupNatifSty06.IsOpen = false; await ctx.PomperAsync(); });
+                natifPopupOuvrir2 = await PhaseSty06(async () => { popupNatifSty06.IsOpen = true; await ctx.PomperAsync(); });
+                natifPopupFermer2 = await PhaseSty06(async () => { popupNatifSty06.IsOpen = false; await ctx.PomperAsync(); });
+                ctx.Journal($"PIEGE-STY06-NATIF-POPUP ouvrir1 {FmtSty06(natifPopupOuvrir1)} ; fermer1 {FmtSty06(natifPopupFermer1)} ; ouvrir2 {FmtSty06(natifPopupOuvrir2)} ; fermer2 {FmtSty06(natifPopupFermer2)}");
+            }
 
-            // Geste couleur chaud : réouverture + autre couleur.
-            SelectionnerT();
-            await ctx.PomperAsync();
-            var couleurOuvrir2 = await PhaseSty06(async () =>
-            {
-                if (popupT?.IsOpen != true) Invoquer(temoinSty06!, "BasculerPopupCouleurTexte");
-                await ctx.PomperAsync();
-                temoinSty06!.UpdateLayout();
-            });
-            var couleurClic2 = await PhaseSty06(async () =>
-            {
-                if (pickerT != null) CliquerPastille(pickerT, Colors.Blue);
-                await ctx.PomperAsync();
-            });
-            var couleurFermer2 = await PhaseSty06(async () =>
-            {
-                if (popupT?.IsOpen == true) Invoquer(temoinSty06!, "BasculerPopupCouleurTexte");
-                await ctx.PomperAsync();
-            });
-            ctx.Journal($"PIEGE-STY06-COULEUR-CHAUD ouvrir {FmtSty06(couleurOuvrir2)} ; clic {FmtSty06(couleurClic2)} ; fermer {FmtSty06(couleurFermer2)}");
-
-            // Témoin natif popup simple : ouverture/fermeture
-            // d'un Popup WPF sans contenu librairie.
-            var popupNatif = new System.Windows.Controls.Primitives.Popup
-            {
-                PlacementTarget = temoinSty06,
-                Child = new Border { Width = 120, Height = 80, Background = Brushes.White }
-            };
-            var natifOuvrir = await PhaseSty06(async () => { popupNatif.IsOpen = true; await ctx.PomperAsync(); });
-            var natifFermer = await PhaseSty06(async () => { popupNatif.IsOpen = false; await ctx.PomperAsync(); });
-            ctx.Journal($"PIEGE-STY06-NATIF popup ouvrir {FmtSty06(natifOuvrir)} ; fermer {FmtSty06(natifFermer)}");
-
-            long policeFroidTotal = policeFroid.Wall + policeFroidLayout.Wall;
-            long policeChaudTotal = policeChaud.Wall + policeChaudLayout.Wall;
-            long couleurFroidTotal = couleurOuvrir.Wall + couleurClic.Wall + couleurFermer.Wall;
-            long couleurChaudTotal = couleurOuvrir2.Wall + couleurClic2.Wall + couleurFermer2.Wall;
-            bool policeOneShot = policeFroidTotal > 0 && policeChaudTotal < policeFroidTotal / 5;
-            bool couleurOneShot = couleurFroidTotal > 0 && couleurChaudTotal < couleurFroidTotal / 5;
+            // Lecture v2 : seuils v1 + discriminant cpuThread
+            // + réalisation par instance + reposes + natifs.
+            // Aucun ajustement après mesure.
+            long policeFroidTotal = policeFroid.Mesuree && policeFroidLayout.Mesuree ? policeFroid.Wall + policeFroidLayout.Wall : -1;
+            long policeChaudTotal = policeChaud.Mesuree && policeChaudLayout.Mesuree ? policeChaud.Wall + policeChaudLayout.Wall : -1;
+            long couleurFroidTotal = TotalCycleSty06(cycle1Inst1);
+            long couleurChaudTotal = TotalCycleSty06(cycle2Inst1);
+            bool policeOneShot = policeFroidTotal > 0 && policeChaudTotal >= 0 && policeChaudTotal * 5 < policeFroidTotal;
+            bool couleurOneShot = couleurFroidTotal > 0 && couleurChaudTotal >= 0 && couleurChaudTotal * 5 < couleurFroidTotal;
             bool policeLevier = policeFroidTotal > 0 && policeFroid.Wall * 2 >= policeFroidTotal && policeChaudTotal * 2 >= policeFroidTotal;
-            bool couleurLevier = couleurFroidTotal > 0 && couleurClic.Wall * 2 >= couleurFroidTotal && couleurChaudTotal * 2 >= couleurFroidTotal;
-            bool enumDominante = policeFroidTotal + enum1.Wall > 0 && enum1.Wall * 2 >= policeFroidTotal + enum1.Wall;
-            ctx.Journal($"PIEGE-STY06-LECTURE police froid={policeFroidTotal} chaud={policeChaudTotal} oneShot={policeOneShot} levierApplication={policeLevier} ; couleur froid={couleurFroidTotal} chaud={couleurChaudTotal} oneShot={couleurOneShot} levierClic={couleurLevier} ; enumDominante={enumDominante} ; seuils : chaud<20%froid -> one-shot ; application>=50%froid et chaud>=50%froid -> levier librairie ; enum>=50% -> coût natif polices");
+            bool couleurLevier = couleurFroidTotal > 0 && cycle1Inst1.Clic.Wall * 2 >= couleurFroidTotal && couleurChaudTotal * 2 >= couleurFroidTotal;
+            bool enumDominante = enum1.Mesuree && policeFroidTotal > 0 && enum1.Wall * 2 >= policeFroidTotal + enum1.Wall;
+            long cycle1Inst2Total = TotalCycleSty06(cycle1Inst2);
+            long cycle2Inst2Total = TotalCycleSty06(cycle2Inst2);
+            bool realisationParInstance = couleurFroidTotal > 0 && couleurChaudTotal >= 0 && cycle1Inst2Total > 0 && cycle2Inst2Total >= 0
+                && couleurChaudTotal * 5 < couleurFroidTotal
+                && cycle1Inst2Total * 2 >= couleurFroidTotal
+                && cycle2Inst2Total * 5 < cycle1Inst2Total;
+            bool oneShotProcessus = couleurFroidTotal > 0 && couleurChaudTotal >= 0 && cycle1Inst2Total >= 0
+                && couleurChaudTotal * 5 < couleurFroidTotal
+                && cycle1Inst2Total * 5 < couleurFroidTotal;
+            bool paletteNommee = couleurFroidTotal > 0 && cycle1Inst1.Palette.Mesuree && cycle2Inst1.Palette.Mesuree
+                && cycle1Inst1.Palette.Wall * 2 >= couleurFroidTotal
+                && cycle2Inst1.Palette.Wall * 5 < cycle1Inst1.Palette.Wall;
+            bool palettePickerNommee = pickerPalette1.Mesuree && pickerPalette2.Mesuree && pickerPalette1.Wall > 0
+                && pickerPalette2.Wall * 5 < pickerPalette1.Wall;
+            long reposeStyledFroidTotal = reposeStyledFroidPose.Mesuree && reposeStyledFroidLectures.Mesuree
+                ? reposeStyledFroidPose.Wall + reposeStyledFroidLectures.Wall : -1;
+            long reposeStyledChaudTotal = reposeStyledChaudPose.Mesuree && reposeStyledChaudLectures.Mesuree
+                ? reposeStyledChaudPose.Wall + reposeStyledChaudLectures.Wall : -1;
+            long reposeMdFroidTotal = reposeMdFroidPose.Mesuree && reposeMdFroidLectures.Mesuree
+                ? reposeMdFroidPose.Wall + reposeMdFroidLectures.Wall : -1;
+            long reposeMdChaudTotal = reposeMdChaudPose.Mesuree && reposeMdChaudLectures.Mesuree
+                ? reposeMdChaudPose.Wall + reposeMdChaudLectures.Wall : -1;
+            bool reposeStyledOneShot = reposeStyledFroidTotal > 0 && reposeStyledChaudTotal >= 0 && reposeStyledChaudTotal * 5 < reposeStyledFroidTotal;
+            bool reposeMdOneShot = reposeMdFroidTotal > 0 && reposeMdChaudTotal >= 0 && reposeMdChaudTotal * 5 < reposeMdFroidTotal;
+            bool reposeStyledLevier = reposeStyledFroidTotal > 0 && reposeStyledFroidPose.Wall * 2 >= reposeStyledFroidTotal && reposeStyledChaudTotal * 2 >= reposeStyledFroidTotal;
+            bool reposeMdLevier = reposeMdFroidTotal > 0 && reposeMdFroidPose.Wall * 2 >= reposeMdFroidTotal && reposeMdChaudTotal * 2 >= reposeMdFroidTotal;
+            bool lecturePartielleSty06 = couleurFroidTotal < 0 || couleurChaudTotal < 0 || cycle1Inst2Total < 0 || cycle2Inst2Total < 0
+                || reposeStyledFroidTotal < 0 || reposeMdFroidTotal < 0 || !pickerPalette1.Mesuree || !natifPopupOuvrir1.Mesuree;
+            string lecturePopup = (lecturePartielleSty06 ? "PARTIELLE (budget 12 s, totaux -1 = phases sautées) : " : "") + (realisationParInstance
+                ? $"REALISATION PAR INSTANCE NOMMEE : cycle1 inst1={couleurFroidTotal} ms, cycle2 inst1={couleurChaudTotal} ms (<20 %), cycle1 inst2={cycle1Inst2Total} ms (>=50 % cycle1 inst1), cycle2 inst2={cycle2Inst2Total} ms (<20 %) -> premiere realisation popup/palette payee par chaque instance (candidat warm-up/realisation differee, decision Samuel)"
+                : oneShotProcessus
+                    ? $"ONE-SHOT PROCESSUS : cycle1 inst2={cycle1Inst2Total} ms < 20 % cycle1 inst1={couleurFroidTotal} ms -> cout premier acces processus (JIT/cache template), pas par instance"
+                    : $"realisation par instance non signee : cycle1 inst1={couleurFroidTotal} ms, cycle2 inst1={couleurChaudTotal} ms, cycle1 inst2={cycle1Inst2Total} ms, cycle2 inst2={cycle2Inst2Total} ms (seuils : cycle2<20% cycle1 sur chaque instance et cycle1 inst2>=50% cycle1 inst1)");
+            string lecturePalette = paletteNommee
+                ? $"PALETTE NOMMEE (inst1) : palette cycle1={cycle1Inst1.Palette.Wall} ms >= 50 % cycle1, palette cycle2={cycle2Inst1.Palette.Wall} ms < 20 % -> realisation palette du picker au 1er cycle"
+                : palettePickerNommee
+                    ? $"palette picker autonome one-shot : palette1={pickerPalette1.Wall} ms, palette2={pickerPalette2.Wall} ms (<20 %) mais palette inst1 non dominante dans son cycle (palette cycle1={cycle1Inst1.Palette.Wall} ms / cycle1={couleurFroidTotal} ms)"
+                    : $"palette non signee : palette inst1 cycle1={cycle1Inst1.Palette.Wall} ms cycle2={cycle2Inst1.Palette.Wall} ms, picker autonome palette1={pickerPalette1.Wall} ms palette2={pickerPalette2.Wall} ms";
+            ctx.Journal($"PIEGE-STY06-LECTURE police froid={policeFroidTotal} chaud={policeChaudTotal} oneShot={policeOneShot} levierApplication={policeLevier} cpuApplicationFroid={QualifierCpuSty06(policeFroid)} ; couleur froid={couleurFroidTotal} chaud={couleurChaudTotal} oneShot={couleurOneShot} levierClic={couleurLevier} cpuOuvrirFroid={QualifierCpuSty06(cycle1Inst1.Ouvrir)} cpuPaletteFroid={QualifierCpuSty06(cycle1Inst1.Palette)} cpuClicFroid={QualifierCpuSty06(cycle1Inst1.Clic)} ; enumDominante={enumDominante} ; seuils v1 : chaud<20%froid -> one-shot ; application>=50%froid et chaud>=50%froid -> levier librairie ; enum>=50% -> coût natif polices");
+            ctx.Journal($"PIEGE-STY06-LECTURE-POPUP {lecturePopup} ; {lecturePalette} ; creations : inst1={inst1Creation.Wall} ms ({QualifierCpuSty06(inst1Creation)}), inst2={inst2Creation.Wall} ms ({QualifierCpuSty06(inst2Creation)})");
+            ctx.Journal($"PIEGE-STY06-LECTURE-REPOSES styled froid={reposeStyledFroidTotal} chaud={reposeStyledChaudTotal} oneShot={reposeStyledOneShot} levierPose={reposeStyledLevier} cpuPoseFroid={QualifierCpuSty06(reposeStyledFroidPose)} cpuLecturesFroid={QualifierCpuSty06(reposeStyledFroidLectures)} ; md froid={reposeMdFroidTotal} chaud={reposeMdChaudTotal} oneShot={reposeMdOneShot} levierPose={reposeMdLevier} cpuPoseFroid={QualifierCpuSty06(reposeMdFroidPose)} cpuLecturesFroid={QualifierCpuSty06(reposeMdFroidLectures)} ; seuils : chaud<20%froid -> one-shot repose ; pose+remontee>=50%froid et chaud>=50%froid -> levier librairie repose");
+            ctx.Journal($"PIEGE-STY06-LECTURE-NATIFS rtbNatif police={natifRtbPolice.Wall} ms ({QualifierCpuSty06(natifRtbPolice)}) couleur={natifRtbCouleur.Wall} ms ; comboNatif application={natifComboApplication.Wall} ms dropdown1={natifComboDropdown1.Wall} ms dropdown2={natifComboDropdown2.Wall} ms ; popupNatif ouvrir1={natifPopupOuvrir1.Wall} ms ouvrir2={natifPopupOuvrir2.Wall} ms ; picker autonome palette1={pickerPalette1.Wall} ms palette2={pickerPalette2.Wall} ms ; piege total={chronoPiegeSty06.ElapsedMilliseconds} ms (budget {budgetPiegeSty06Ms} ms)");
         }
         catch (OperationCanceledException) { throw; }
         catch (Exception ex)
@@ -1576,9 +2057,25 @@ public sealed class StySynchroTroisVues : ScenarioBase
         }
         finally
         {
-            if (temoinSty06 != null) ctx.Zone.Children.Remove(temoinSty06);
+            try
+            {
+                if (popupNatifSty06 != null) popupNatifSty06.IsOpen = false;
+                if (pickerSeulSty06 != null) pickerSeulSty06.IsDropDownOpen = false;
+                foreach (RichTextBoxCustom? inst in new[] { inst1Sty06, inst2Sty06 })
+                {
+                    if (inst == null) continue;
+                    var popupInst = TxtAide.Champ<System.Windows.Controls.Primitives.Popup>(inst, "_popupCouleurTexte");
+                    if (popupInst?.IsOpen == true) Invoquer(inst, "BasculerPopupCouleurTexte");
+                }
+                foreach (FrameworkElement el in aRetirerSty06) ctx.Zone.Children.Remove(el);
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-STY06 nettoyage du piège interrompu (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+            }
         }
-        ctx.ExclureTempsJournalSeul(chronoPiegeSty06.ElapsedMilliseconds, "piège STY-06 discriminant barre police/couleur (push 237)");
+        ctx.ExclureTempsJournalSeul(chronoPiegeSty06.ElapsedMilliseconds, "piège STY-06 v2 discriminant réalisation popup/palette par instance + reposes + cpuThread (push 238)");
 
         ctx.Zone.Children.Remove(reposeStyled);
         ctx.Zone.Children.Remove(reposeMd);

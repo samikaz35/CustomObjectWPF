@@ -2964,6 +2964,58 @@ public sealed class HormTempeteEvenements : ScenarioBase
         // sur le coût isolé entier du contrôle, pas sur son
         // excès propre.
         //
+        // Entrelacé v2 (push 238, journal-seul) : au journal
+        // 272, HORM-18 Lent récurrent (jugée 80 286 ms,
+        // plafond 60 000), lecture v1 EPISODE NON REPRODUIT
+        // en séries isolées (total piège 4 225 ms ≤ 1,5×
+        // historique, excès jugé 70 924 ms) avec, dans le
+        // piège même, un stall hôte sur Numeric isolé (sync
+        // 3 787 ms, cpuThread 16 ms, pauseGc 2,4 ms,
+        // dGcIdx=1) et aucun levier prouvé. La limite nommée
+        // de la v1 devient le discriminant v2 : les séries
+        // isolées ne reproduisent ni l'entrelacement jugé
+        // (8 contrôles invalidés ensemble, pompe tous les
+        // 2 000 poses jugées contre 250 poses en série
+        // isolée) ni la phase d'allocation commune. La v2
+        // rejoue l'entrelacement exact de la partie jugée
+        // (mêmes 8 contrôles, même ordre par itération,
+        // mêmes alternances/valeurs, 1 250 itérations, pompe
+        // tous les 250 itérations = 2 000 poses, cadence
+        // jugée), chronométré par bloc de 250 itérations :
+        // wall, sync (poses), pompe, cpuThread du bloc
+        // (GetThreadTimes aux bornes du bloc), cpuThread de
+        // la pompe du bloc, cpuProc, pauses GC
+        // (GetGCMemoryInfo, borne inférieure si dGcIdx > 1),
+        // allocKo, heapKo en fin de bloc et chute de heap
+        // vs bloc précédent (heap d'entrée pour le bloc 0),
+        // pose la plus lente (contrôle + indice), et, par
+        // contrôle et par bloc, sync et cpuThread accumulés
+        // pose par pose (bracket GetThreadTimes autour de
+        // chaque pose : le compteur thread avance par ticks
+        // ~15,6 ms, l'attribution par pose d'un tick est
+        // approchée, mais la somme par contrôle sur 1 250
+        // poses borne l'erreur à quelques ticks — lecture
+        // croisée avec le cpuThread exact des séries isolées
+        // v1 quand un levier est nommé). Un témoin natif
+        // entrelacé comparable suit si le budget le permet :
+        // les 4 équivalents natifs exacts (Slider, TextBox,
+        // CheckBox, ComboBox WPF, mêmes alternances, blocs
+        // de 250 itérations) — Rating, NumericUpDown,
+        // Pagination et SegmentedControl n'ont pas
+        // d'équivalent natif direct, limite nommée au
+        // journal ; le témoin se lit sur la signature de
+        // bloc (stall aux chutes de heap, cpuThread < 25 %),
+        // pas sur le total (4 contrôles contre 8). Seuils v2
+        // pré-enregistrés journalisés avant la phase
+        // entrelacée (ligne PIEGE-HORM18-ENTRELACE seuils) ;
+        // la lecture v1 et ses seuils sont inchangés.
+        // Bornes v2 : démarrage entrelacé ≤ 150 s (la phase
+        // peut reproduire l'épisode jugé entier), abandon à
+        // la frontière de bloc > 210 s, démarrage témoin
+        // natif entrelacé ≤ 180 s, abandon > 210 s — sous le
+        // Timeout scénario 240 s, lecture partielle nommée
+        // si abandon. État restauré par le finally existant.
+        //
         // Le piège ne peut pas faire échouer le scénario :
         // aucune assertion, exceptions absorbées et
         // journalisées par série (l'annulation du runner
@@ -3170,6 +3222,323 @@ public sealed class HormTempeteEvenements : ScenarioBase
                     }
                 }
                 ctx.Journal($"PIEGE-HORM18 LECTURE : {lecture} ; juge={dureeJugeMs} ms, historique={historiqueMs} ms, exces juge={excesJuge} ms, total piege 8 controles={totalPiege} ms, exces piege={excesPiege} ms, cpuThread total={cpuTotalTexte}, pauses GC totales={pauseTotalTexte}, temoin natif : {pariteTexte}");
+
+                // ---------------------------------------------------------
+                // Entrelacé v2 (push 238) : réplique fidèle de
+                // l'entrelacement jugé, chronométrée par bloc.
+                // Seuils pré-enregistrés journalisés AVANT la
+                // phase ; lecture PIEGE-HORM18-ENTRELACE
+                // LECTURE en fin de phase. Aucune assertion,
+                // compteurs jugés déjà fermés (deltas journalisés
+                // à titre de preuve que les poses ont levé
+                // leurs événements).
+                // ---------------------------------------------------------
+                // Panneau restauré à la composition jugée (8
+                // contrôles) avant la réplique entrelacée : le
+                // témoin natif v1 sort du panneau (le finally
+                // le retire aussi, retrait idempotent).
+                if (sliderNatif != null) panneau.Children.Remove(sliderNatif);
+                ctx.Journal("PIEGE-HORM18-ENTRELACE seuils pre-enregistres (push 238) : replique de l'entrelacement juge (8 controles, meme ordre par iteration Slider/Rating/Numeric/Texte/CheckBox/ComboBox/Pagination/Segmented, memes alternances, 1250 iterations, pompe tous les 250 iterations = 2000 poses) ; bloc = 250 iterations + sa pompe ; bloc en stall si wall >= historique/5 + 1000 ms (2860 ms) ; EPISODE HOTE NOMME si au moins un bloc en stall aux chutes de heap (dGcIdx>=1 et heapKo < bloc precedent) avec cpuThread bloc < 25 % du wall et aucun controle CPU dominant ; LEVIER LIBRAIRIE si un controle cumule cpuThread >= 75 % de son sync total entrelace et sync >= 50 % de l'exces entrelace (total entrelace - historique 9300 ms), croise avec son cpuThread de serie isolee v1 ; WAITER GC si un bloc en stall a pauseGcMs >= 75 % de son wall ; INTERACTION si la pompe cumulee >= 50 % de l'exces entrelace avec cpuPompe >= 75 % du wall pompe (travail layout/rendu partage des 8 controles) ; NON REPRODUIT si total entrelace <= 1,5x historique avec exces juge > 0 ; temoin natif entrelace (4 equivalents natifs Slider/TextBox/CheckBox/ComboBox, limite : Rating/Numeric/Pagination/Segmented sans equivalent natif direct) : stall natif si un bloc natif >= 2x la mediane des blocs natifs avec cpuThread < 25 % et chute de heap dGcIdx>=1 ; bornes : demarrage entrelace <= 150 s, abandon a la frontiere de bloc > 210 s, demarrage temoin natif <= 180 s, abandon > 210 s (Timeout scenario 240 s) ; journal-seul, aucune assertion, temps exclu");
+
+                string[] nomsEntrelace = { "Slider", "Rating", "Numeric", "Texte", "CheckBox", "ComboBox", "Pagination", "Segmented" };
+                void PoserEntrelace(int c, int i)
+                {
+                    switch (c)
+                    {
+                        case 0: slider.Value = (i % 2 == 0) ? 25 : 75; break;
+                        case 1: rating.Value = (i % 2 == 0) ? 2 : 4; break;
+                        case 2: numeric.Value = (i % 2 == 0) ? 100 : 200; break;
+                        case 3: texte.Text = (i % 2 == 0) ? "pair" : "impair"; break;
+                        case 4: coche.IsChecked = i % 2 == 0; break;
+                        case 5: combo.SelectedIndex = i % 4; break;
+                        case 6: pagination.CurrentPage = (i % 20) + 1; break;
+                        default: segmente.SelectedIndex = i % 3; break;
+                    }
+                }
+
+                var blocsEntrelace = new List<(int Bloc, long WallMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, bool ChuteHeap, long AllocKo, double PompeMs, long CpuPompeMs)>();
+                long[] syncControleTotal = new long[8];
+                long[] cpuControleTotal = new long[8];
+                bool cpuControleEchec = false;
+                long totalEntrelace = -1;
+                bool entrelaceComplet = false;
+                long pompeTotalEntrelace = 0, cpuPompeTotalEntrelace = 0, cpuTotalEntrelace = -1;
+                if (chrono.ElapsedMilliseconds > 150000)
+                {
+                    ctx.Journal($"PIEGE-HORM18-ENTRELACE : phase sautee (scenario a {chrono.ElapsedMilliseconds} ms, borne de demarrage 150000 ms sous Timeout 240 s) — lecture entrelacee impossible ce run");
+                }
+                else
+                {
+                    try
+                    {
+                        // Réinitialisation hors chrono sur les
+                        // états initiaux jugés (mêmes poses
+                        // initiales que la partie jugée).
+                        slider.Value = 0; rating.Value = 0; numeric.Value = 0; texte.Text = "";
+                        coche.IsChecked = false; combo.SelectedIndex = 0; pagination.CurrentPage = 1; segmente.SelectedIndex = 0;
+                        await ctx.PomperAsync();
+                        var ev0Entrelace = compteurs.ToDictionary(kv => kv.Key, kv => kv.Value.Valeur);
+                        long heapPrecedentEntrelace = GC.GetTotalMemory(false) / 1024;
+                        ctx.Journal($"PIEGE-HORM18-ENTRELACE debut : heapEntree={heapPrecedentEntrelace} Ko (chute du bloc 0 lue contre ce heap), scenario a {chrono.ElapsedMilliseconds} ms");
+                        var swEntrelace = Stopwatch.StartNew();
+                        bool abandonEntrelace = false;
+                        for (int b = 0; b < 5 && !abandonEntrelace; b++)
+                        {
+                            ctx.Annulation.ThrowIfCancellationRequested();
+                            if (chrono.ElapsedMilliseconds > 210000)
+                            {
+                                ctx.Journal($"PIEGE-HORM18-ENTRELACE : phase abandonnee avant le bloc {b} (scenario a {chrono.ElapsedMilliseconds} ms, borne d'abandon 210000 ms) — lecture partielle");
+                                abandonEntrelace = true;
+                                break;
+                            }
+                            long cpu0Bloc = LireCpuThreadMsHorm18();
+                            long cpuProc0Bloc = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                            long alloc0Bloc = GC.GetTotalAllocatedBytes(false);
+                            long gcIdx0Bloc = LireIndexGcHorm18();
+                            long[] syncBloc = new long[8];
+                            long[] cpuBloc = new long[8];
+                            long maxTicksBloc = 0;
+                            int maxControleBloc = -1, maxIdxBloc = -1;
+                            var swBloc = Stopwatch.StartNew();
+                            for (int k = 0; k < 250; k++)
+                            {
+                                int i = b * 250 + k;
+                                for (int c = 0; c < 8; c++)
+                                {
+                                    long cpuAvantPose = LireCpuThreadMsHorm18();
+                                    long t0Pose = Stopwatch.GetTimestamp();
+                                    PoserEntrelace(c, i);
+                                    long dtPose = Stopwatch.GetTimestamp() - t0Pose;
+                                    long cpuApresPose = LireCpuThreadMsHorm18();
+                                    syncBloc[c] += dtPose;
+                                    if (cpuAvantPose >= 0 && cpuApresPose >= cpuAvantPose) cpuBloc[c] += cpuApresPose - cpuAvantPose;
+                                    else cpuControleEchec = true;
+                                    if (dtPose > maxTicksBloc) { maxTicksBloc = dtPose; maxControleBloc = c; maxIdxBloc = i; }
+                                }
+                            }
+                            long cpuPompe0 = LireCpuThreadMsHorm18();
+                            long p0Bloc = Stopwatch.GetTimestamp();
+                            await ctx.PomperAsync();
+                            long pompeTicksBloc = Stopwatch.GetTimestamp() - p0Bloc;
+                            long cpuPompe1 = LireCpuThreadMsHorm18();
+                            swBloc.Stop();
+                            // Pauses GC lues en premier (leçon
+                            // PERF-09 v3), puis CPU, alloc, heap.
+                            var (pauseGcMs, pauseGcMaxMs, dGcIdx) = LireDeltaPausesGcHorm18(gcIdx0Bloc);
+                            long cpuThreadBloc = LireCpuThreadMsHorm18() - cpu0Bloc;
+                            long cpuProcBloc = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0Bloc;
+                            long allocKoBloc = (GC.GetTotalAllocatedBytes(false) - alloc0Bloc) / 1024;
+                            long heapKoBloc = GC.GetTotalMemory(false) / 1024;
+                            bool chuteHeap = heapKoBloc < heapPrecedentEntrelace;
+                            long wallBloc = swBloc.ElapsedMilliseconds;
+                            double syncMsBloc = syncBloc.Sum() * 1000.0 / Stopwatch.Frequency;
+                            double pompeMsBloc = pompeTicksBloc * 1000.0 / Stopwatch.Frequency;
+                            long cpuPompeBloc = cpuPompe0 >= 0 && cpuPompe1 >= cpuPompe0 ? cpuPompe1 - cpuPompe0 : -1;
+                            double cpuPctBloc = cpuThreadBloc >= 0 && wallBloc > 0 ? cpuThreadBloc * 100.0 / wallBloc : -1;
+                            double maxPoseMsBloc = maxTicksBloc * 1000.0 / Stopwatch.Frequency;
+                            ctx.Journal($"PIEGE-HORM18-ENTRELACE bloc {b} : wall={wallBloc} ms, sync={syncMsBloc:0} ms, pompe={pompeMsBloc:0} ms, cpuThreadMs={cpuThreadBloc}, cpuThreadPct={cpuPctBloc:0.0}, cpuPompeMs={cpuPompeBloc}, cpuProcMs={cpuProcBloc}, pauseGcMs={pauseGcMs:0.0}, pauseGcMaxMs={pauseGcMaxMs:0.0}, dGcIdx={dGcIdx}, allocKo={allocKoBloc}, heapKo={heapKoBloc}, chuteHeap={chuteHeap}, maxPoseMs={maxPoseMsBloc:0.0}, maxPoseControle={(maxControleBloc >= 0 ? nomsEntrelace[maxControleBloc] : "-")}, maxPoseIdx={maxIdxBloc}");
+                            var morceauxControles = new List<string>();
+                            for (int c = 0; c < 8; c++)
+                            {
+                                double syncC = syncBloc[c] * 1000.0 / Stopwatch.Frequency;
+                                morceauxControles.Add($"{nomsEntrelace[c]} sync={syncC:0} cpu={cpuBloc[c]}");
+                                syncControleTotal[c] += syncBloc[c];
+                                cpuControleTotal[c] += cpuBloc[c];
+                            }
+                            ctx.Journal($"PIEGE-HORM18-ENTRELACE bloc {b} controles (sync ms / cpuThread ms par pose bracketee) : {string.Join(" ; ", morceauxControles)}");
+                            blocsEntrelace.Add((b, wallBloc, cpuThreadBloc, pauseGcMs, dGcIdx, chuteHeap, allocKoBloc, pompeMsBloc, cpuPompeBloc));
+                            pompeTotalEntrelace += (long)pompeMsBloc;
+                            if (cpuPompeBloc >= 0) cpuPompeTotalEntrelace += cpuPompeBloc;
+                            heapPrecedentEntrelace = heapKoBloc;
+                        }
+                        swEntrelace.Stop();
+                        totalEntrelace = swEntrelace.ElapsedMilliseconds;
+                        entrelaceComplet = blocsEntrelace.Count == 5;
+                        cpuTotalEntrelace = blocsEntrelace.All(x => x.CpuThreadMs >= 0) ? blocsEntrelace.Sum(x => x.CpuThreadMs) : -1;
+                        var evTxtEntrelace = string.Join(", ", nomsEntrelace.Select(n => $"{n} +{compteurs[n].Valeur - ev0Entrelace[n]}"));
+                        ctx.Journal($"PIEGE-HORM18-ENTRELACE total : wall={totalEntrelace} ms, blocs={blocsEntrelace.Count}/5, pompeTotale={pompeTotalEntrelace} ms, cpuPompeTotal={cpuPompeTotalEntrelace} ms, cpuThreadTotal={cpuTotalEntrelace} ms, cpuParControleEchecPartiel={cpuControleEchec}, evenements : {evTxtEntrelace}");
+                        for (int c = 0; c < 8; c++)
+                        {
+                            double syncC = syncControleTotal[c] * 1000.0 / Stopwatch.Frequency;
+                            double cpuPctC = syncC > 0 ? cpuControleTotal[c] * 100.0 / syncC : -1;
+                            ctx.Journal($"PIEGE-HORM18-ENTRELACE controle {nomsEntrelace[c]} : syncTotal={syncC:0} ms, cpuThreadTotal={cpuControleTotal[c]} ms, cpuThreadPctSync={cpuPctC:0.0}");
+                        }
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        ctx.Journal($"PIEGE-HORM18-ENTRELACE interrompu par l'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scenario inchange");
+                    }
+                }
+
+                // Témoin natif entrelacé (4 équivalents natifs
+                // exacts) : même cadence de blocs, lecture sur
+                // la signature de bloc, pas sur le total.
+                var blocsNatifEntrelace = new List<(int Bloc, long WallMs, long CpuThreadMs, double PauseGcMs, long DGcIdx, bool ChuteHeap)>();
+                long totalNatifEntrelace = -1;
+                if (chrono.ElapsedMilliseconds > 180000)
+                {
+                    ctx.Journal($"PIEGE-HORM18-ENTRELACE temoin natif : saute (scenario a {chrono.ElapsedMilliseconds} ms, borne de demarrage 180000 ms)");
+                }
+                else
+                {
+                    var sliderN = new Controls.Slider { Minimum = 0, Maximum = 100, Width = 300 };
+                    var texteN = new Controls.TextBox { Width = 300 };
+                    var cocheN = new Controls.CheckBox { Content = "Tempête" };
+                    var comboN = new Controls.ComboBox { Width = 260, ItemsSource = new[] { "A", "B", "C", "D" } };
+                    try
+                    {
+                        panneau.Children.Add(sliderN);
+                        panneau.Children.Add(texteN);
+                        panneau.Children.Add(cocheN);
+                        panneau.Children.Add(comboN);
+                        await ctx.PomperAsync();
+                        sliderN.Value = 0; texteN.Text = ""; cocheN.IsChecked = false; comboN.SelectedIndex = 0;
+                        await ctx.PomperAsync();
+                        long heapPrecedentNatif = GC.GetTotalMemory(false) / 1024;
+                        ctx.Journal($"PIEGE-HORM18-ENTRELACE temoin natif debut : 4 controles natifs (Slider/TextBox/CheckBox/ComboBox), heapEntree={heapPrecedentNatif} Ko");
+                        var swNatif = Stopwatch.StartNew();
+                        for (int b = 0; b < 5; b++)
+                        {
+                            ctx.Annulation.ThrowIfCancellationRequested();
+                            if (chrono.ElapsedMilliseconds > 210000)
+                            {
+                                ctx.Journal($"PIEGE-HORM18-ENTRELACE temoin natif : abandonne avant le bloc {b} (scenario a {chrono.ElapsedMilliseconds} ms, borne d'abandon 210000 ms) — lecture partielle");
+                                break;
+                            }
+                            long cpu0N = LireCpuThreadMsHorm18();
+                            long alloc0N = GC.GetTotalAllocatedBytes(false);
+                            long gcIdx0N = LireIndexGcHorm18();
+                            var swBlocN = Stopwatch.StartNew();
+                            for (int k = 0; k < 250; k++)
+                            {
+                                int i = b * 250 + k;
+                                sliderN.Value = (i % 2 == 0) ? 25 : 75;
+                                texteN.Text = (i % 2 == 0) ? "pair" : "impair";
+                                cocheN.IsChecked = i % 2 == 0;
+                                comboN.SelectedIndex = i % 4;
+                            }
+                            long p0N = Stopwatch.GetTimestamp();
+                            await ctx.PomperAsync();
+                            double pompeMsN = (Stopwatch.GetTimestamp() - p0N) * 1000.0 / Stopwatch.Frequency;
+                            swBlocN.Stop();
+                            var (pauseGcMsN, pauseGcMaxMsN, dGcIdxN) = LireDeltaPausesGcHorm18(gcIdx0N);
+                            long cpuThreadN = LireCpuThreadMsHorm18() - cpu0N;
+                            long allocKoN = (GC.GetTotalAllocatedBytes(false) - alloc0N) / 1024;
+                            long heapKoN = GC.GetTotalMemory(false) / 1024;
+                            bool chuteN = heapKoN < heapPrecedentNatif;
+                            long wallN = swBlocN.ElapsedMilliseconds;
+                            double cpuPctN = cpuThreadN >= 0 && wallN > 0 ? cpuThreadN * 100.0 / wallN : -1;
+                            ctx.Journal($"PIEGE-HORM18-ENTRELACE temoin natif bloc {b} : wall={wallN} ms, pompe={pompeMsN:0} ms, cpuThreadMs={cpuThreadN}, cpuThreadPct={cpuPctN:0.0}, pauseGcMs={pauseGcMsN:0.0}, pauseGcMaxMs={pauseGcMaxMsN:0.0}, dGcIdx={dGcIdxN}, allocKo={allocKoN}, heapKo={heapKoN}, chuteHeap={chuteN}");
+                            blocsNatifEntrelace.Add((b, wallN, cpuThreadN, pauseGcMsN, dGcIdxN, chuteN));
+                            heapPrecedentNatif = heapKoN;
+                        }
+                        swNatif.Stop();
+                        totalNatifEntrelace = swNatif.ElapsedMilliseconds;
+                        ctx.Journal($"PIEGE-HORM18-ENTRELACE temoin natif total : wall={totalNatifEntrelace} ms, blocs={blocsNatifEntrelace.Count}/5 (4 controles, total non comparable au total librairie 8 controles : lecture sur signature de bloc)");
+                    }
+                    catch (OperationCanceledException) { throw; }
+                    catch (Exception ex)
+                    {
+                        ctx.Journal($"PIEGE-HORM18-ENTRELACE temoin natif interrompu par l'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scenario inchange");
+                    }
+                    finally
+                    {
+                        panneau.Children.Remove(sliderN);
+                        panneau.Children.Remove(texteN);
+                        panneau.Children.Remove(cocheN);
+                        panneau.Children.Remove(comboN);
+                    }
+                }
+
+                // Lecture entrelacée : applique les seuils v2
+                // pré-enregistrés, sans ajustement après mesure.
+                {
+                    long excesEntrelace = totalEntrelace >= 0 ? totalEntrelace - historiqueMs : -1;
+                    long seuilStallBloc = historiqueMs / 5 + 1000;
+                    var stallsEntrelace = blocsEntrelace.FindAll(x => x.WallMs >= seuilStallBloc);
+                    var stallsHoteEntrelace = stallsEntrelace.FindAll(x => x.CpuThreadMs >= 0 && x.CpuThreadMs * 4 < x.WallMs && x.DGcIdx >= 1 && x.ChuteHeap);
+                    var stallsGcEntrelace = stallsEntrelace.FindAll(x => x.PauseGcMs >= 0 && x.PauseGcMs * 4 >= x.WallMs * 3);
+                    int levierEntrelace = -1;
+                    if (excesEntrelace > 0)
+                    {
+                        for (int c = 0; c < 8; c++)
+                        {
+                            double syncC = syncControleTotal[c] * 1000.0 / Stopwatch.Frequency;
+                            if (syncC * 2 >= excesEntrelace && cpuControleTotal[c] * 4 >= syncC * 3) { levierEntrelace = c; break; }
+                        }
+                    }
+                    bool interactionPompe = excesEntrelace > 0 && pompeTotalEntrelace * 2 >= excesEntrelace && cpuPompeTotalEntrelace * 4 >= pompeTotalEntrelace * 3;
+                    double cpuPctTotalEntrelace = cpuTotalEntrelace >= 0 && totalEntrelace > 0 ? cpuTotalEntrelace * 100.0 / totalEntrelace : -1;
+                    string lectureEntrelace;
+                    if (totalEntrelace < 0 || blocsEntrelace.Count == 0)
+                    {
+                        lectureEntrelace = "PARTIELLE : phase entrelacee sautee ou interrompue (borne 150 s / abandon 210 s), aucune attribution entrelacee tranchee";
+                    }
+                    else if (!entrelaceComplet)
+                    {
+                        lectureEntrelace = $"PARTIELLE : {blocsEntrelace.Count}/5 blocs mesures (abandon 210 s) : relire les lignes par bloc mesurees, aucune attribution tranchee";
+                    }
+                    else if (excesEntrelace <= 0)
+                    {
+                        lectureEntrelace = $"ENTRELACE SANS EXCES : total entrelace {totalEntrelace} ms <= historique {historiqueMs} ms, episode juge non reproduit ce run (ni en series isolees ni en entrelacement) -> transitoire pendant la partie jugee";
+                    }
+                    else if (levierEntrelace >= 0)
+                    {
+                        double syncLevier = syncControleTotal[levierEntrelace] * 1000.0 / Stopwatch.Frequency;
+                        double partExcesLevier = syncLevier * 100.0 / excesEntrelace;
+                        double cpuPctLevier = syncLevier > 0 ? cpuControleTotal[levierEntrelace] * 100.0 / syncLevier : -1;
+                        var v1Levier = resultats.Find(r => r.Nom == nomsEntrelace[levierEntrelace]);
+                        string croisementV1 = v1Levier.Nom == null
+                            ? "serie isolee v1 absente pour ce controle"
+                            : $"croisement serie isolee v1 : wall={v1Levier.WallMs} ms, cpuThread={v1Levier.CpuThreadMs} ms";
+                        lectureEntrelace = $"LEVIER LIBRAIRIE {nomsEntrelace[levierEntrelace]} : sync entrelace={syncLevier:0} ms = {partExcesLevier:0.0} % de l'exces entrelace (>= 50 %), cpuThread={cpuPctLevier:0.0} % de son sync (>= 75 %, thread qui travaille) ; {croisementV1}";
+                    }
+                    else if (stallsGcEntrelace.Count > 0)
+                    {
+                        lectureEntrelace = $"WAITER GC ENTRELACE : bloc(s) {string.Join(",", stallsGcEntrelace.ConvertAll(x => x.Bloc))} en stall avec pauseGc >= 75 % du wall -> l'attente entrelacee est la pause GC";
+                    }
+                    else if (stallsHoteEntrelace.Count > 0)
+                    {
+                        lectureEntrelace = $"EPISODE HOTE NOMME (entrelace) : bloc(s) {string.Join(",", stallsHoteEntrelace.ConvertAll(x => x.Bloc))} en stall aux chutes de heap (dGcIdx>=1, chute heap) avec cpuThread < 25 % du wall, aucun controle CPU dominant -> thread prive de CPU pendant l'entrelacement meme, aucun maillon librairie";
+                    }
+                    else if (interactionPompe)
+                    {
+                        lectureEntrelace = $"INTERACTION ENTRELACEE : pompe cumulee {pompeTotalEntrelace} ms >= 50 % de l'exces entrelace avec cpuPompe {cpuPompeTotalEntrelace} ms >= 75 % du wall pompe -> travail layout/rendu partage des 8 controles invalides ensemble, levier librairie d'interaction (invalidations croisees), pas de controle unique";
+                    }
+                    else if (totalEntrelace * 2 <= historiqueMs * 3)
+                    {
+                        lectureEntrelace = $"EPISODE NON REPRODUIT en entrelacement : total entrelace {totalEntrelace} ms <= 1,5x historique alors que l'exces juge = {excesJuge} ms -> transitoire pendant la partie jugee, l'entrelacement fidele ne reproduit pas l'episode";
+                    }
+                    else if (cpuPctTotalEntrelace >= 0 && cpuPctTotalEntrelace < 25)
+                    {
+                        lectureEntrelace = $"ATTENTE HOTE DISTRIBUEE (entrelace) : total entrelace >= 1,5x historique, cpuThread total {cpuPctTotalEntrelace:0.0} % du wall (< 25 %), aucun bloc en stall aux chutes de heap nomme -> attente hote distribuee, aucun maillon librairie prouve";
+                    }
+                    else if (cpuPctTotalEntrelace >= 75)
+                    {
+                        lectureEntrelace = $"TRAVAIL CPU DISTRIBUE (entrelace) : cpuThread total {cpuPctTotalEntrelace:0.0} % du wall (>= 75 %), aucun controle >= 50 % de l'exces entrelace -> cout CPU reparti en entrelacement, pas de levier unique";
+                    }
+                    else
+                    {
+                        lectureEntrelace = $"LECTURE MIXTE (entrelace) : aucun seuil v2 tranche (cpuThread total {(cpuPctTotalEntrelace < 0 ? "en echec" : cpuPctTotalEntrelace.ToString("0.0") + " %")}, blocs en stall={stallsEntrelace.Count}) -> relire les lignes par bloc";
+                    }
+                    string lectureNatif;
+                    if (blocsNatifEntrelace.Count == 0)
+                    {
+                        lectureNatif = "temoin natif entrelace non mesure (borne 180 s ou interruption)";
+                    }
+                    else
+                    {
+                        var wallsNatif = blocsNatifEntrelace.ConvertAll(x => x.WallMs);
+                        wallsNatif.Sort();
+                        long medianeNatif = wallsNatif[wallsNatif.Count / 2];
+                        var stallsNatif = blocsNatifEntrelace.FindAll(x => x.WallMs >= medianeNatif * 2 && x.CpuThreadMs >= 0 && x.CpuThreadMs * 4 < x.WallMs && x.DGcIdx >= 1 && x.ChuteHeap);
+                        lectureNatif = stallsNatif.Count > 0
+                            ? $"temoin natif entrelace : stall(s) natif(s) bloc(s) {string.Join(",", stallsNatif.ConvertAll(x => x.Bloc))} >= 2x mediane ({medianeNatif} ms) aux chutes de heap cpuThread < 25 % -> signature hote reproduite sur natif entrelace"
+                            : $"temoin natif entrelace : aucun stall natif aux chutes de heap (mediane {medianeNatif} ms, total {totalNatifEntrelace} ms) -> signature hote non reproduite sur natif dans sa fenetre";
+                    }
+                    ctx.Journal($"PIEGE-HORM18-ENTRELACE LECTURE : {lectureEntrelace} ; juge={dureeJugeMs} ms, historique={historiqueMs} ms, exces juge={excesJuge} ms, total entrelace={totalEntrelace} ms, exces entrelace={excesEntrelace} ms, blocs en stall={stallsEntrelace.Count} (seuil bloc {seuilStallBloc} ms), stalls hote={stallsHoteEntrelace.Count}, cpuThread total entrelace={(cpuPctTotalEntrelace < 0 ? "en echec" : cpuPctTotalEntrelace.ToString("0.0") + " %")}, pompe={pompeTotalEntrelace} ms cpuPompe={cpuPompeTotalEntrelace} ms ; {lectureNatif} ; lecture v1 series isolees inchangee ci-dessus");
+                }
             }
             catch (OperationCanceledException) { throw; }
             catch (Exception ex)

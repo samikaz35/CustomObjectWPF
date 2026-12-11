@@ -819,6 +819,17 @@
 //        PERF-09 sans changement (C4 décision Samuel).
 //        Plafonds, assertions et dénominateur 321
 //        inchangés.
+//        Étape 7 v60 (push 238) : scénarios STY-18..26
+//        (vérification exhaustive, dénominateur 321 → 330)
+//        et correctif librairie trouvé par leur préparation
+//        — un paragraphe vide fait de balises ([h1][/h1],
+//        [align=center][/align], [bold][/bold]) suivi
+//        d'exactement une ligne vide faisait manger le
+//        premier caractère du paragraphe suivant par la
+//        sécurité anti-boucle de LireBlocs (StyledTextParser) :
+//        l'avance d'un caractère ne se fait plus que si la
+//        lecture n'a pas progressé. Aucun changement d'API
+//        publique, aucun plafond ni assertion existant touché.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
