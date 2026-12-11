@@ -1443,8 +1443,7 @@ public class TimePickerCustom : Control
     // contrôle qu'aucun client n'a encore visité.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
+        UiaHelper.LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(this), 
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
 
@@ -1452,8 +1451,7 @@ public class TimePickerCustom : Control
     // ouvert/fermé pour les clients d'accessibilité.
     private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
+        UiaHelper.LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(this), 
             ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
             etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
@@ -2746,11 +2744,10 @@ public class TimePickerCustomAutomationPeer : FrameworkElementAutomationPeer, IE
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     private TimePickerCustom Controle => (TimePickerCustom)Owner;

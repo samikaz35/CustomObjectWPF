@@ -850,10 +850,9 @@ public class ProgressBarCustom : Control
 
     private void LeverEvenementValeurUia(double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is ProgressBarCustomAutomationPeer peer)
         {
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
             if (!_suspensionNomUia)
             {
                 (double lo, double hi) = BornesEffectivesUIA();
@@ -864,16 +863,14 @@ public class ProgressBarCustom : Control
 
     private void LeverChangementNomBornesUia(double ancienneValeur, double ancienLo, double ancienHi, double nouveauLo, double nouveauHi)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is ProgressBarCustomAutomationPeer peer)
             peer.LeverChangementNomParDefautUia(ancienneValeur, ancienLo, ancienHi, Value, nouveauLo, nouveauHi);
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is ProgressBarCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, propriete, oldValue, newValue);
     }
 
     /// <summary>OnApplyTemplate().</summary>
@@ -1381,7 +1378,7 @@ public class ProgressBarCustomAutomationPeer : FrameworkElementAutomationPeer, I
         string ancienNom = ProgressBarCustom.TextePourcentageUIA(ancienneValeur, ancienLo, ancienHi);
         string nouveauNom = ProgressBarCustom.TextePourcentageUIA(nouvelleValeur, nouveauLo, nouveauHi);
         if (ancienNom == nouveauNom) return;
-        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+        UiaHelper.LeverProprieteConnecteeUia(this, AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
     }
 
     /// <inheritdoc/>

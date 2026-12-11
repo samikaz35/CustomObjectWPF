@@ -1811,9 +1811,14 @@ public class TagBoxCustom : Control
         // pouvaient pas comparer) ; l'événement part après la
         // synchronisation, une seule fois, et seulement si le
         // joint a réellement changé (un Move ne change rien).
-        // Jointure seulement si un client UIA écoute (VAL-14).
+        // Jointure seulement si un peer existe (un client a
+        // navigué jusqu'ici ; VAL-14 : aucun coût sans
+        // client). Plus de condition ListenerExists : une
+        // porte fermée à la capture perdait l'événement
+        // entier — le helper diffère la levée, la capture
+        // doit donc avoir lieu (divergence UIA 2026-12-10).
         string? ancienJointUia = _suspensionsUia == 0
-            && AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)
+            && FrameworkElementAutomationPeer.FromElement(this) != null
             ? JoindreTagsUIA(_contenuPrecedent) : null;
         // Miroir de présence, mis à jour AVANT de lever les
         // événements : un handler TagAdded qui appelle TryAddTag en
@@ -2433,8 +2438,7 @@ public class TagBoxCustom : Control
     {
         if (_suspensionsUia > 0) return;
         if (Equals(ancienneValeur, nouvelleValeur)) return;
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
+        UiaHelper.LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(this), 
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
 
@@ -3959,11 +3963,10 @@ public class TagBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IValue
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     private TagBoxCustom Controle => (TagBoxCustom)Owner;

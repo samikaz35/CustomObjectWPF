@@ -5526,8 +5526,7 @@ public class ComboBoxCustom : Control
     // RangeBaseAutomationPeer).
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
+        UiaHelper.LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(this), 
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
 
@@ -5535,8 +5534,7 @@ public class ComboBoxCustom : Control
     // ouvert/fermé pour les clients d'accessibilité.
     private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
+        UiaHelper.LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(this), 
             ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
             etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);
@@ -8035,11 +8033,10 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     private ComboBoxCustom Controle => (ComboBoxCustom)Owner;
@@ -8404,6 +8401,11 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             if (_peersHorsPlage.TryGetValue(index, out ComboBoxItemCustomAutomationPeer? peerHorsPlage))
                 return peerHorsPlage;
             peerHorsPlage = new ComboBoxItemCustomAutomationPeer(Controle, this, null, index, 0);
+            // Connexion à la création (L4B-04, parité native
+            // ItemsControlAutomationPeer : TrySetParentInfo dès
+            // la création) : ProviderFromPeer immédiat O(1),
+            // ValidateConnected ne marche plus l'arbre.
+            UiaHelper.ConnecterPeer(peerHorsPlage, this);
             _peersHorsPlage[index] = peerHorsPlage;
             return peerHorsPlage;
         }
@@ -8417,6 +8419,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
                 return peerNul;
             }
             peerNul = new ComboBoxItemCustomAutomationPeer(Controle, this, null, index, occurrence);
+            UiaHelper.ConnecterPeer(peerNul, this);
             _peersItemsNuls[occurrence] = peerNul;
             return peerNul;
         }
@@ -8428,6 +8431,17 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             return peer;
         }
         var nouveau = new ComboBoxItemCustomAutomationPeer(Controle, this, item, index, occurrence);
+        // Connexion à la création (L4B-04, parité native) :
+        // TrySetParentInfo pose _parent/_hwnd tout de suite
+        // quand le parent est connecté ; ProviderFromPeer
+        // rend alors le fournisseur en O(1) au lieu de
+        // déclencher la marche des racines de
+        // ValidateConnected (re-matérialisation des n peers
+        // par pose de sélection sous auditeurs). Hors arbre,
+        // TrySetParentInfo rend faux sans effet : la garde
+        // détachement ci-dessous reste seule maîtresse de
+        // l'inscription épheméron.
+        UiaHelper.ConnecterPeer(nouveau, this);
         // Garde détachement : hors arbre, le peer est rendu sans
         // inscription — une marche UpdateSubtree postée avant le
         // détachement (InvalidatePeer Background, sources WPF)
@@ -8474,7 +8488,6 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
 
     internal void LeverChangementSelectionUIA(int ancienIndex, int nouvelIndex)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         try
         {
             IRawElementProviderSimple[] anciens = ancienIndex >= 0
@@ -8483,7 +8496,7 @@ public class ComboBoxCustomAutomationPeer : FrameworkElementAutomationPeer, IExp
             IRawElementProviderSimple[] nouveaux = nouvelIndex >= 0
                 ? FournisseurItemUIA(nouvelIndex)
                 : Array.Empty<IRawElementProviderSimple>();
-            RaisePropertyChangedEvent(SelectionPatternIdentifiers.SelectionProperty, anciens, nouveaux);
+            UiaHelper.LeverProprieteConnecteeUia(this, SelectionPatternIdentifiers.SelectionProperty, anciens, nouveaux);
             if (ancienIndex >= 0 && ancienIndex != nouvelIndex)
                 PeerItemUIA(ancienIndex).LeverIsSelectedUIA(false);
             if (nouvelIndex >= 0 && ancienIndex != nouvelIndex)
@@ -8825,7 +8838,7 @@ public class ComboBoxItemCustomAutomationPeer : AutomationPeer, ISelectionItemPr
     internal int IndexUIA => Index;
 
     internal void LeverIsSelectedUIA(bool selectionne)
-        => RaisePropertyChangedEvent(
+        => UiaHelper.LeverProprieteConnecteeUia(this, 
             SelectionItemPatternIdentifiers.IsSelectedProperty, !selectionne, selectionne);
 
     /// <inheritdoc/>

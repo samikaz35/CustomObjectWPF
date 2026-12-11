@@ -298,9 +298,8 @@ public class AutoCompleteBoxCustom : Controls.TextBox
 
     private void NotifierEtatExpandCollapse(bool ancien, bool nouveau)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         AutomationPeer? peer = UIElementAutomationPeer.FromElement(this);
-        peer?.RaisePropertyChangedEvent(
+        UiaHelper.LeverProprieteConnecteeUia(peer, 
             ExpandCollapsePattern.ExpandCollapseStateProperty,
             ancien ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             nouveau ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);

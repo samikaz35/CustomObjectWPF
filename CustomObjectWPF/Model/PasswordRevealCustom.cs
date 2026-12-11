@@ -2064,8 +2064,7 @@ public class PasswordRevealCustom : Control
         if (FrameworkElementAutomationPeer.FromElement(this) is AutomationPeer peer)
         {
             peer.InvalidatePeer();
-            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 TogglePatternIdentifiers.ToggleStateProperty,
                 ancienneValeur ? ToggleState.On : ToggleState.Off,
                 nouvelleValeur ? ToggleState.On : ToggleState.Off);
@@ -2410,8 +2409,7 @@ public class PasswordRevealCustom : Control
     // écoute. FromElement.
     private void LeverChangementValeurUIA(object? ancienneValeur, object? nouvelleValeur)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
+        UiaHelper.LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(this), 
             ValuePatternIdentifiers.ValueProperty, ancienneValeur, nouvelleValeur);
     }
 
@@ -2729,11 +2727,10 @@ public class PasswordRevealCustomAutomationPeer : FrameworkElementAutomationPeer
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     // Les peers des champs internes délèguent leurs

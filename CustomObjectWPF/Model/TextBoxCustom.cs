@@ -1514,11 +1514,10 @@ public class TextBoxCustom : Controls.TextBox
         // champ est invalide) a changé. WPF n'expose pas
         // IsDataValidForForm aux peers (sources vérifiées) :
         // le HelpText est le canal.
-        if ((ancienValid != valid || ancienMessage != message)
-            && AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged))
+        if (ancienValid != valid || ancienMessage != message)
         {
             AutomationPeer? peer = UIElementAutomationPeer.FromElement(this);
-            peer?.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 AutomationElementIdentifiers.HelpTextProperty, ancienMessage, message);
         }
     }

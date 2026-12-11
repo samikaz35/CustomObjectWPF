@@ -3385,14 +3385,13 @@ internal static class UiaHelper
     {
         try
         {
-            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
             string? pose = null;
             try { pose = AutomationProperties.GetItemStatus(hote); }
             catch { /* pose illisible : le badge décide */ }
             string ancien = StatutBadge(hote, ancienTexte, pose, uiLanguage);
             string nouveau = StatutBadge(hote, nouveauTexte, pose, uiLanguage);
             if (string.Equals(ancien, nouveau, StringComparison.Ordinal)) return;
-            FrameworkElementAutomationPeer.FromElement(hote)?.RaisePropertyChangedEvent(
+            LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(hote),
                 AutomationElementIdentifiers.ItemStatusProperty, ancien, nouveau);
         }
         catch
@@ -3428,20 +3427,476 @@ internal static class UiaHelper
     {
         try
         {
-            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
             string? pose = null;
             try { pose = AutomationProperties.GetItemStatus(hote); }
             catch { /* pose illisible : le badge décide */ }
             string ancien = StatutBadge(hote, texteBadge, pose, ancienneUiLanguage, ancienneEtiquette);
             string nouveau = StatutBadge(hote, texteBadge, pose, nouvelleUiLanguage, nouvelleEtiquette);
             if (string.Equals(ancien, nouveau, StringComparison.Ordinal)) return;
-            FrameworkElementAutomationPeer.FromElement(hote)?.RaisePropertyChangedEvent(
+            LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(hote),
                 AutomationElementIdentifiers.ItemStatusProperty, ancien, nouveau);
         }
         catch
         {
             // Notification au mieux : l'état reste lisible par
             // GetItemStatusCore à la prochaine lecture.
+        }
+    }
+
+    /// <summary>
+    /// Levée connectée (divergence UIA événements
+    /// 2026-12-10) : RaisePropertyChangedEvent traverse
+    /// des portes silencieuses — EventMap (ListenerExists),
+    /// ProviderFromPeer/ValidateConnected (_parent/_hwnd),
+    /// appariement du cœur natif. Chaque site testait
+    /// ListenerExists une seule fois à la mutation : une
+    /// porte fermée à cet instant perdait l'événement pour
+    /// toujours (Value n'a aucun sondage de secours ;
+    /// Name/ItemStatus n'étaient rattrapés que si
+    /// UpdateSubtree tournait, ce qu'aucun chemin fautif
+    /// ne déclenchait). Passage unique de toutes les
+    /// levées PropertyChanged de la librairie :
+    /// 1) porte ouverte et peer connecté (connexion
+    /// assurée avant la levée, même établissement que
+    /// FournisseurConnecte) : une seule levée ;
+    /// 2) propriété sondée (Name/ItemStatus) : InvalidatePeer
+    /// après la levée — UpdateSubtree relit contre son
+    /// cache et relève si la levée manuelle a été perdue
+    /// (doublon possible, déjà la forme Badge livrée) ;
+    /// 3) porte fermée (aucune levée n'a eu lieu) : une
+    /// unique re-levée différée Background, coalescée par
+    /// (peer, propriété) — ancien d'origine gardé, nouveau
+    /// le plus récent ; net nul (ancien == nouveau) :
+    /// aucune re-levée. Les assertions « exactement 1 »
+    /// tiennent : la re-levée ne part que si la première
+    /// levée n'a pas eu lieu. Peer absent (aucun client
+    /// n'a navigué jusqu'ici) : rien — le premier client
+    /// lira l'état courant. Jamais de levée vers le
+    /// consommateur.
+    /// Porte 3 (appariement cœur natif, piège PIEGE-PORTES
+    /// au journal local 2026-12-10 : portes managées
+    /// ouvertes, livraison perdue après le dernier appel
+    /// managé) : les sources WPF 8.0.33 prouvent qu'aucun
+    /// mécanisme fournisseur ne garantit l'appariement —
+    /// l'invalidation structurelle ne lève rien à arbre
+    /// inchangé et le différé Background ne garantit pas
+    /// la re-marche client. Adjuvants probabilistes,
+    /// sondées seulement : signal structurel parent gardé
+    /// et coalescé (RechaufferAppariementUia), re-levée
+    /// manuelle explicite en plus du sondage
+    /// (PlanifierReleveeManuelleUia), identité de proxy
+    /// stabilisée (FournisseursStabilisesUia). Pour Value
+    /// sous « exactement 1 », la tentative la mieux
+    /// connectée est livrée ; une perte d'appariement
+    /// natif reste hors de portée fournisseur, nommée.
+    /// </summary>
+    internal static void LeverProprieteConnecteeUia(
+        AutomationPeer? peer, AutomationProperty propriete, object? ancien, object? nouveau)
+    {
+        if (peer == null) return;
+        try
+        {
+            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)
+                || !AssurerConnexionUia(peer))
+            {
+                PlanifierReleveeUia(peer, propriete, ancien, nouveau);
+                return;
+            }
+            // Adjuvant porte 3 (sondées seulement, sources
+            // WPF 8.0.33) : inviter le client à re-marcher
+            // avant la levée, puis re-levée manuelle
+            // explicite différée en plus du sondage — les
+            // assertions Name/ItemStatus sont en >= 1.
+            RechaufferAppariementUia(peer, propriete);
+            peer.RaisePropertyChangedEvent(propriete, ancien, nouveau);
+            InvaliderSiSondeeUia(peer, propriete);
+            PlanifierReleveeManuelleUia(peer, propriete, ancien, nouveau);
+        }
+        catch
+        {
+            // Notification au mieux : l'état reste lisible
+            // par les lectures Core à la prochaine demande.
+        }
+    }
+
+    /// <summary>
+    /// Même passage pour les événements (ElementSelected,
+    /// LiveRegionChanged...) : connexion assurée, levée
+    /// unique, re-levée différée si la porte était fermée.
+    /// differerSiPorteFermee=false (TextPattern, UIA-08 :
+    /// TextChanged exactement 1, coalescence Background
+    /// déjà en place côté RichTextBox) : connexion tentée
+    /// puis levée directe — le repli ValidateConnected du
+    /// cadre peut encore connecter, aucun report ne
+    /// déplace l'événement dans une autre fenêtre de
+    /// comptage.
+    /// </summary>
+    internal static void LeverEvenementConnecteUia(
+        AutomationPeer? peer, AutomationEvents evenement, bool differerSiPorteFermee = true)
+    {
+        if (peer == null) return;
+        try
+        {
+            if (AutomationPeer.ListenerExists(evenement) && AssurerConnexionUia(peer))
+            {
+                peer.RaiseAutomationEvent(evenement);
+                return;
+            }
+            if (differerSiPorteFermee)
+                PlanifierReleveeEvenementUia(peer, evenement);
+            else
+                peer.RaiseAutomationEvent(evenement);
+        }
+        catch
+        {
+            // Notification au mieux.
+        }
+    }
+
+    /// <summary>
+    /// Même passage pour les notifications (Toast) :
+    /// connexion assurée, levée unique, re-levée différée
+    /// coalescée par peer si la porte était fermée.
+    /// </summary>
+    internal static void LeverNotificationConnecteeUia(
+        AutomationPeer? peer, AutomationNotificationKind genre,
+        AutomationNotificationProcessing traitement, string texte, string activite)
+    {
+        if (peer == null) return;
+        try
+        {
+            if (!AutomationPeer.ListenerExists(AutomationEvents.Notification)
+                || !AssurerConnexionUia(peer))
+            {
+                PlanifierReleveeNotificationUia(peer, genre, traitement, texte, activite);
+                return;
+            }
+            peer.RaiseNotificationEvent(genre, traitement, texte, activite);
+        }
+        catch
+        {
+            // Notification au mieux.
+        }
+    }
+
+    // InvalidatePeer seulement pour les propriétés que le
+    // sondage UpdateSubtree relit (ItemStatus/Name, sources
+    // WPF) : invalider sur Value/RangeValue/IsReadOnly
+    // n'ajouterait qu'un sondage IsEnabled/IsOffscreen sans
+    // rattrapage de la propriété levée.
+    private static void InvaliderSiSondeeUia(AutomationPeer peer, AutomationProperty propriete)
+    {
+        if (propriete != AutomationElementIdentifiers.NameProperty
+            && propriete != AutomationElementIdentifiers.ItemStatusProperty) return;
+        try { peer.InvalidatePeer(); }
+        catch { /* Sondage au mieux. */ }
+    }
+
+    private static readonly System.Reflection.MethodInfo? MethodeProviderFromPeerUia =
+        typeof(AutomationPeer).GetMethod("ProviderFromPeer",
+            System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance);
+
+    // Test exact de la porte 2 : ProviderFromPeer rend le
+    // fournisseur si ValidateConnected passe (son repli
+    // marche des racines peut connecter au passage — c'est
+    // le chemin du cadre, pas un contournement).
+    // Identité de proxy stabilisée (adjuvant porte 3,
+    // sources WPF : ElementProxy en cache faible côté
+    // cadre) : le peer tient une référence forte à son
+    // fournisseur dès la première obtention — identité
+    // prouvablement stable, effet livraison à prouver au
+    // journal. Éphéméron : aucune racine ajoutée au-delà
+    // de la vie du peer.
+    private static readonly ConditionalWeakTable<AutomationPeer, object> FournisseursStabilisesUia = new();
+
+    private static bool FournisseurPresentUia(AutomationPeer peer)
+    {
+        try
+        {
+            object? fournisseur = MethodeProviderFromPeerUia?.Invoke(peer, new object[] { peer });
+            if (fournisseur == null) return false;
+            if (!FournisseursStabilisesUia.TryGetValue(peer, out _))
+            {
+                try { FournisseursStabilisesUia.Add(peer, fournisseur); }
+                catch { /* Déjà stabilisé par un autre chemin. */ }
+            }
+            return true;
+        }
+        catch { return false; }
+    }
+
+    // Connexion d'un peer avant levée. Peer d'élément :
+    // chaîne visuelle de l'ancêtre racine vers l'élément —
+    // peers créés par niveau (CreatePeerForElement, le
+    // client existe : ListenerExists vient d'être vrai),
+    // HWND racine posé par réflexion gardée (même
+    // établissement que ConnecterChaineRacine : sans
+    // WM_GETOBJECT, le _hwnd racine n'existe nulle part),
+    // GetChildren de haut en bas (EnsureChildren pose
+    // _parent/_hwnd par niveau). Peer d'item/virtuel :
+    // parent par GetParent, même escalade que
+    // FournisseurConnecte. Chaque étape gardée ; faux =
+    // hors arbre ou racine sans HWND (contrôle détaché) :
+    // l'appelant diffère, jamais d'exception.
+    private static bool AssurerConnexionUia(AutomationPeer peer)
+    {
+        try
+        {
+            if (FournisseurPresentUia(peer)) return true;
+            if (peer is FrameworkElementAutomationPeer peerElement
+                && peerElement.Owner is UIElement element)
+            {
+                var chaine = new List<UIElement>();
+                DependencyObject? courant = element;
+                while (courant is UIElement ui && chaine.Count < 64)
+                {
+                    chaine.Add(ui);
+                    courant = VisualTreeHelper.GetParent(ui);
+                }
+                var peers = new List<AutomationPeer>();
+                for (int i = chaine.Count - 1; i >= 0; i--)
+                {
+                    AutomationPeer? niveau = UIElementAutomationPeer.CreatePeerForElement(chaine[i]);
+                    if (niveau != null) peers.Add(niveau);
+                }
+                if (peers.Count > 0
+                    && peers[0] is FrameworkElementAutomationPeer peerRacine
+                    && peerRacine.Owner is Visual visuelRacine)
+                {
+                    System.Windows.Interop.HwndSource? source =
+                        PresentationSource.FromVisual(visuelRacine)
+                            as System.Windows.Interop.HwndSource;
+                    if (source != null && source.Handle != IntPtr.Zero)
+                    {
+                        try { ProprieteHwndPeer?.SetValue(peers[0], source.Handle); }
+                        catch { /* HWND au mieux : la marche des racines reste. */ }
+                    }
+                }
+                foreach (AutomationPeer niveau in peers)
+                {
+                    try { niveau.GetChildren(); }
+                    catch { /* Niveau au mieux. */ }
+                }
+                return FournisseurPresentUia(peer);
+            }
+            AutomationPeer? parent = null;
+            try { parent = peer.GetParent(); }
+            catch { /* Parent au mieux. */ }
+            if (parent != null)
+            {
+                ConnecterChaineRacine(parent);
+                ConnecterPeer(peer, parent);
+            }
+            return FournisseurPresentUia(peer);
+        }
+        catch { return false; }
+    }
+
+    // Re-levées différées : une entrée par peer
+    // (ConditionalWeakTable — un peer collecté emporte son
+    // entrée, aucune racine ajoutée), coalescées par
+    // propriété (ancien d'origine, nouveau le plus
+    // récent), un seul tick Background par peer.
+    private sealed class ReleveesEnAttenteUia
+    {
+        internal readonly Dictionary<AutomationProperty, (object? Ancien, object? Nouveau)> Proprietes = new();
+        internal readonly Dictionary<AutomationProperty, (object? Ancien, object? Nouveau)> ReleveesManuelles = new();
+        internal readonly HashSet<AutomationEvents> Evenements = new();
+        internal (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? Notification;
+        internal bool Planifie;
+    }
+
+    private static readonly ConditionalWeakTable<AutomationPeer, ReleveesEnAttenteUia> ReleveesUia = new();
+
+    private static void PlanifierReleveeUia(
+        AutomationPeer peer, AutomationProperty propriete, object? ancien, object? nouveau)
+    {
+        ReleveesEnAttenteUia attente = ReleveesUia.GetOrCreateValue(peer);
+        lock (attente)
+        {
+            if (attente.Proprietes.TryGetValue(propriete, out (object? Ancien, object? Nouveau) existante))
+                attente.Proprietes[propriete] = (existante.Ancien, nouveau);
+            else
+                attente.Proprietes[propriete] = (ancien, nouveau);
+            PlanifierTickReleveeUia(peer, attente);
+        }
+    }
+
+    // Re-levée manuelle explicite (propriétés sondées
+    // seulement) : ancien/nouveau portés, jamais consommée
+    // par le cache d'UpdateSubtree — une tentative de plus
+    // par la porte 3, les assertions Name/ItemStatus
+    // étant en >= 1. Net nul abandonné au tick.
+    private static void PlanifierReleveeManuelleUia(
+        AutomationPeer peer, AutomationProperty propriete, object? ancien, object? nouveau)
+    {
+        if (propriete != AutomationElementIdentifiers.NameProperty
+            && propriete != AutomationElementIdentifiers.ItemStatusProperty) return;
+        ReleveesEnAttenteUia attente = ReleveesUia.GetOrCreateValue(peer);
+        lock (attente)
+        {
+            if (attente.ReleveesManuelles.TryGetValue(propriete, out (object? Ancien, object? Nouveau) existante))
+                attente.ReleveesManuelles[propriete] = (existante.Ancien, nouveau);
+            else
+                attente.ReleveesManuelles[propriete] = (ancien, nouveau);
+            PlanifierTickReleveeUia(peer, attente);
+        }
+    }
+
+    // Réchauffement d'appariement (adjuvant porte 3,
+    // probabiliste — aucune API fournisseur ne garantit
+    // l'appariement, sources WPF 8.0.33) : signal
+    // structurel direct au parent, gardé par
+    // ListenerExists(StructureChanged), coalescé par
+    // parent et par tick. Sondées seulement : jamais sur
+    // les chemins chauds Value/Selection (famille
+    // 50 000). Invite le client à re-marcher le
+    // sous-arbre, donc à créer les proxies avant les
+    // tentatives suivantes.
+    private static readonly ConditionalWeakTable<AutomationPeer, object> RechauffesUia = new();
+
+    private static void RechaufferAppariementUia(AutomationPeer peer, AutomationProperty propriete)
+    {
+        if (propriete != AutomationElementIdentifiers.NameProperty
+            && propriete != AutomationElementIdentifiers.ItemStatusProperty) return;
+        try
+        {
+            if (!AutomationPeer.ListenerExists(AutomationEvents.StructureChanged)) return;
+            AutomationPeer? parent = null;
+            try { parent = peer.GetParent(); }
+            catch { /* Parent au mieux. */ }
+            if (parent == null) return;
+            if (RechauffesUia.TryGetValue(parent, out _)) return;
+            RechauffesUia.Add(parent, new object());
+            try
+            {
+                parent.Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                    new Action(() => RechauffesUia.Remove(parent)));
+            }
+            catch { RechauffesUia.Remove(parent); }
+            if (MethodeProviderFromPeerUia?.Invoke(parent, new object[] { parent })
+                is System.Windows.Automation.Provider.IRawElementProviderSimple fournisseur)
+            {
+                // GetRuntimeId est interne au cadre : réflexion
+                // gardée, comme ProviderFromPeer.
+                int[]? runtimeId = typeof(AutomationPeer)
+                    .GetMethod("GetRuntimeId",
+                        System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance)
+                    ?.Invoke(parent, null) as int[];
+                System.Windows.Automation.Provider.AutomationInteropProvider.RaiseStructureChangedEvent(
+                    fournisseur,
+                    new System.Windows.Automation.StructureChangedEventArgs(
+                        System.Windows.Automation.StructureChangeType.ChildrenInvalidated,
+                        runtimeId ?? Array.Empty<int>()));
+            }
+        }
+        catch
+        {
+            // Réchauffement au mieux : la levée suit quand même.
+        }
+    }
+
+    private static void PlanifierReleveeEvenementUia(AutomationPeer peer, AutomationEvents evenement)
+    {
+        ReleveesEnAttenteUia attente = ReleveesUia.GetOrCreateValue(peer);
+        lock (attente)
+        {
+            attente.Evenements.Add(evenement);
+            PlanifierTickReleveeUia(peer, attente);
+        }
+    }
+
+    private static void PlanifierReleveeNotificationUia(
+        AutomationPeer peer, AutomationNotificationKind genre,
+        AutomationNotificationProcessing traitement, string texte, string activite)
+    {
+        ReleveesEnAttenteUia attente = ReleveesUia.GetOrCreateValue(peer);
+        lock (attente)
+        {
+            attente.Notification = (genre, traitement, texte, activite);
+            PlanifierTickReleveeUia(peer, attente);
+        }
+    }
+
+    private static void PlanifierTickReleveeUia(AutomationPeer peer, ReleveesEnAttenteUia attente)
+    {
+        if (attente.Planifie) return;
+        attente.Planifie = true;
+        try
+        {
+            peer.Dispatcher.BeginInvoke(DispatcherPriority.Background,
+                new Action(() => ReleverUia(peer)));
+        }
+        catch { attente.Planifie = false; /* Dispatcher en arrêt : re-levée abandonnée. */ }
+    }
+
+    // Tick de re-levée : une seule tentative par entrée.
+    // Porte toujours fermée ou connexion toujours
+    // impossible : abandon — le client qui s'abonnera plus
+    // tard lira l'état courant à sa première lecture.
+    private static void ReleverUia(AutomationPeer peer)
+    {
+        if (!ReleveesUia.TryGetValue(peer, out ReleveesEnAttenteUia? attente) || attente == null) return;
+        List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>> proprietes;
+        List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>> releveesManuelles;
+        List<AutomationEvents> evenements;
+        (AutomationNotificationKind Genre, AutomationNotificationProcessing Traitement, string Texte, string Activite)? notification;
+        lock (attente)
+        {
+            proprietes = new List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>>(attente.Proprietes);
+            attente.Proprietes.Clear();
+            releveesManuelles = new List<KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)>>(attente.ReleveesManuelles);
+            attente.ReleveesManuelles.Clear();
+            evenements = new List<AutomationEvents>(attente.Evenements);
+            attente.Evenements.Clear();
+            notification = attente.Notification;
+            attente.Notification = null;
+            attente.Planifie = false;
+        }
+        try
+        {
+            bool connecte = false;
+            bool connexionTentee = false;
+            bool Connecte()
+            {
+                if (!connexionTentee) { connecte = AssurerConnexionUia(peer); connexionTentee = true; }
+                return connecte;
+            }
+            foreach (KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)> entree in proprietes)
+            {
+                if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
+                if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
+                if (!Connecte()) continue;
+                RechaufferAppariementUia(peer, entree.Key);
+                peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
+                InvaliderSiSondeeUia(peer, entree.Key);
+            }
+            foreach (KeyValuePair<AutomationProperty, (object? Ancien, object? Nouveau)> entree in releveesManuelles)
+            {
+                if (Equals(entree.Value.Ancien, entree.Value.Nouveau)) continue;
+                if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) continue;
+                if (!Connecte()) continue;
+                RechaufferAppariementUia(peer, entree.Key);
+                peer.RaisePropertyChangedEvent(entree.Key, entree.Value.Ancien, entree.Value.Nouveau);
+            }
+            foreach (AutomationEvents evenement in evenements)
+            {
+                if (!AutomationPeer.ListenerExists(evenement)) continue;
+                if (!Connecte()) continue;
+                peer.RaiseAutomationEvent(evenement);
+            }
+            if (notification != null
+                && AutomationPeer.ListenerExists(AutomationEvents.Notification)
+                && Connecte())
+            {
+                peer.RaiseNotificationEvent(notification.Value.Genre,
+                    notification.Value.Traitement, notification.Value.Texte, notification.Value.Activite);
+            }
+        }
+        catch
+        {
+            // Re-levée au mieux : aucune exception vers le
+            // Dispatcher pour une notification.
         }
     }
 
@@ -3967,10 +4422,16 @@ internal static class UiaHelper
         Func<AutomationPeer, IRawElementProviderSimple> fournisseur,
         Action? reinitialiserEnfants = null)
     {
-        IRawElementProviderSimple? resultat = FournisseurGarde(peer, fournisseur);
-        if (resultat != null) return resultat;
+        // Connecter AVANT de garder (L4B-04) : le premier
+        // FournisseurGarde sur un peer non connecté
+        // déclenchait la marche des racines de
+        // ValidateConnected (GetChildrenCore re-matérialise
+        // les n peers d'items) à chaque pose de sélection
+        // sous auditeurs. TrySetParentInfo réussit dès que
+        // le parent est connecté ; l'escalade ci-dessous ne
+        // sert plus que si la connexion directe échoue.
         ConnecterPeer(peer, parent);
-        resultat = FournisseurGarde(peer, fournisseur);
+        IRawElementProviderSimple? resultat = FournisseurGarde(peer, fournisseur);
         if (resultat != null) return resultat;
         // Parent pas encore connecté (HWND absent) : son
         // propre fournisseur force la marche des racines,

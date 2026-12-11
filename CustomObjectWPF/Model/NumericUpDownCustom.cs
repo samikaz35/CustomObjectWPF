@@ -1195,11 +1195,10 @@ public class NumericUpDownCustom : Control
     // SilentUpdate (ils décrivent l'état, pas l'interaction).
     private void LeverEvenementsValeurUia(double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is NumericUpDownCustomAutomationPeer peer)
         {
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 ValuePatternIdentifiers.ValueProperty,
                 oldValue.ToString(CultureInfo.InvariantCulture),
                 newValue.ToString(CultureInfo.InvariantCulture));
@@ -1216,21 +1215,19 @@ public class NumericUpDownCustom : Control
     private void LeverEvenementsPasUia(double ancienPas, double nouveauPas)
     {
         if (ancienPas.Equals(nouveauPas)) return;
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is NumericUpDownCustomAutomationPeer peer)
         {
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 RangeValuePatternIdentifiers.SmallChangeProperty, ancienPas, nouveauPas);
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 RangeValuePatternIdentifiers.LargeChangeProperty, ancienPas * 10, nouveauPas * 10);
         }
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is NumericUpDownCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, propriete, oldValue, newValue);
     }
 
     /// <summary>OnApplyTemplate().</summary>
@@ -1591,7 +1588,6 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         // Ancienne valeur réelle : la déduire de la nouvelle
         // (!readOnly) suppose que IsReadOnly ne dépend que de
         // IsEnabled — vrai ici, mais le même patron fabriquait un
@@ -1600,8 +1596,8 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
         bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
-        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     /// <inheritdoc/>
@@ -1661,7 +1657,7 @@ public class NumericUpDownCustomAutomationPeer : FrameworkElementAutomationPeer,
         string ancienNom = TexteValeur(oldValue);
         string nouveauNom = TexteValeur(newValue);
         if (ancienNom == nouveauNom) return;
-        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+        UiaHelper.LeverProprieteConnecteeUia(this, AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
     }
 
     // Focus composite :

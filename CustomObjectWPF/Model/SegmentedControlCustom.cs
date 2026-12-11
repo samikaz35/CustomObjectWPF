@@ -1589,6 +1589,15 @@ public class SegmentedControlCustom : Control
         return UIElementAutomationPeer.CreatePeerForElement(_segmentBorders[index]);
     }
 
+    // Peer de segment déjà créé (FromElement), sans
+    // création : repli des levées quand aucun auditeur
+    // n'est encore enregistré (divergence UIA 2026-12-10).
+    internal AutomationPeer? PeerSegmentExistantUia(int index)
+    {
+        if (index < 0 || index >= _segmentBorders.Count) return null;
+        return FrameworkElementAutomationPeer.FromElement(_segmentBorders[index]);
+    }
+
     // Le segment visuel est-il encore celui de l'index ?
     // RebuildSegments recrée les SegmentBorder à chaque
     // reconstruction : un peer gardé par un client UIA pointe
@@ -1614,31 +1623,40 @@ public class SegmentedControlCustom : Control
     {
         bool propriete = AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged);
         bool elementChoisi = AutomationPeer.ListenerExists(AutomationEvents.SelectionItemPatternOnElementSelected);
-        if (!propriete && !elementChoisi) return;
-        AutomationPeer? ancien = PeerSegmentUia(oldIndex);
-        AutomationPeer? nouveau = PeerSegmentUia(newIndex);
-        if (propriete)
+        // Peers existants seulement sans auditeur : créer
+        // les peers de segment pour une notification sans
+        // client coûterait pour rien ; mais un peer existant
+        // (client navigué, enregistrement en retard) doit
+        // recevoir la re-levée différée du helper.
+        AutomationPeer? ancien = PeerSegmentExistantUia(oldIndex);
+        AutomationPeer? nouveau = PeerSegmentExistantUia(newIndex);
+        if (!propriete && !elementChoisi && ancien == null && nouveau == null
+            && FrameworkElementAutomationPeer.FromElement(this) == null) return;
+        if (propriete || elementChoisi)
+        {
+            ancien ??= PeerSegmentUia(oldIndex);
+            nouveau ??= PeerSegmentUia(newIndex);
+        }
         {
             if (FrameworkElementAutomationPeer.FromElement(this) is SegmentedControlCustomAutomationPeer peer)
             {
                 // Tableaux jamais [null] (UIA-06) : fournisseur
                 // connecté, repli tableau vide.
-                peer.RaisePropertyChangedEvent(
+                UiaHelper.LeverProprieteConnecteeUia(peer, 
                     SelectionPatternIdentifiers.SelectionProperty,
                     ancien != null && peer.FournisseurDe(ancien) is { } ancienFournisseur
                         ? new IRawElementProviderSimple[] { ancienFournisseur } : Array.Empty<IRawElementProviderSimple>(),
                     nouveau != null && peer.FournisseurDe(nouveau) is { } nouveauFournisseur
                         ? new IRawElementProviderSimple[] { nouveauFournisseur } : Array.Empty<IRawElementProviderSimple>());
             }
-            ancien?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
-            nouveau?.RaisePropertyChangedEvent(SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
+            UiaHelper.LeverProprieteConnecteeUia(ancien, SelectionItemPatternIdentifiers.IsSelectedProperty, true, false);
+            UiaHelper.LeverProprieteConnecteeUia(nouveau, SelectionItemPatternIdentifiers.IsSelectedProperty, false, true);
         }
         // SelectionItemPatternOnElementSelected : l'événement que
         // RaiseSelectionEvents de base lève pour le nouvel élément
         // sélectionné — les lecteurs d'écran s'en servent pour
         // annoncer le changement sans relire IsSelected partout.
-        if (elementChoisi)
-            nouveau?.RaiseAutomationEvent(AutomationEvents.SelectionItemPatternOnElementSelected);
+        UiaHelper.LeverEvenementConnecteUia(nouveau, AutomationEvents.SelectionItemPatternOnElementSelected);
     }
 
     // Signale aux clients UIA que l'arbre des segments a été

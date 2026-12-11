@@ -826,8 +826,7 @@ public class ExpanderCustom : ContentControl
     // jamais interroger cet Expander.
     private void LeverChangementExpansionUIA(bool etaitOuvert, bool estOuvert)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
-        FrameworkElementAutomationPeer.FromElement(this)?.RaisePropertyChangedEvent(
+        UiaHelper.LeverProprieteConnecteeUia(FrameworkElementAutomationPeer.FromElement(this), 
             ExpandCollapsePatternIdentifiers.ExpandCollapseStateProperty,
             etaitOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed,
             estOuvert ? ExpandCollapseState.Expanded : ExpandCollapseState.Collapsed);

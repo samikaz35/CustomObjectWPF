@@ -925,11 +925,10 @@ public class PaginationCustom : Control
 
     private void LeverEvenementsPageUia(int oldValue, int newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is PaginationCustomAutomationPeer peer)
         {
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, (double)oldValue, (double)newValue);
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.ValueProperty, (double)oldValue, (double)newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 ValuePatternIdentifiers.ValueProperty,
                 oldValue.ToString(CultureInfo.InvariantCulture),
                 newValue.ToString(CultureInfo.InvariantCulture));
@@ -940,7 +939,6 @@ public class PaginationCustom : Control
 
     private void LeverChangementNomTotalUia(int anciennePage, int ancienTotal, int nouveauTotal)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is PaginationCustomAutomationPeer peer)
             peer.LeverChangementNomParDefautUia(anciennePage, ancienTotal, CurrentPage, nouveauTotal);
     }
@@ -948,17 +946,15 @@ public class PaginationCustom : Control
     private void LeverEvenementPasUia(double ancienPas, double nouveauPas)
     {
         if (ancienPas.Equals(nouveauPas)) return;
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is PaginationCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 RangeValuePatternIdentifiers.LargeChangeProperty, ancienPas, nouveauPas);
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is PaginationCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, propriete, oldValue, newValue);
     }
 
     /// <summary>OnApplyTemplate().</summary>
@@ -1717,12 +1713,11 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
-        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     /// <inheritdoc/>
@@ -1772,7 +1767,7 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
         string ancienNom = TexteNom(anciennePage, ancienTotal);
         string nouveauNom = TexteNom(nouvellePage, nouveauTotal);
         if (ancienNom == nouveauNom) return;
-        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+        UiaHelper.LeverProprieteConnecteeUia(this, AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
     }
 
     private string TexteNom(int page, int total) => _owner.TextePageSurUIA(page, total);
@@ -1785,7 +1780,7 @@ public class PaginationCustomAutomationPeer : FrameworkElementAutomationPeer, IR
             _owner.CurrentPage, _owner.TotalPages);
         string nouveauNom = TexteNom(_owner.CurrentPage, _owner.TotalPages);
         if (ancienNom == nouveauNom) return;
-        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+        UiaHelper.LeverProprieteConnecteeUia(this, AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
     }
 
     /// <inheritdoc/>

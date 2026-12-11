@@ -1823,7 +1823,6 @@ public class ListBoxCustom : Controls.ListBox
     {
         try
         {
-            if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
             if (TrouverConteneurBadgeItem(badge) is not ListBoxItem conteneur) return;
             object? item = ItemContainerGenerator.ItemFromContainer(conteneur);
             if (item == null || ReferenceEquals(item, DependencyProperty.UnsetValue)) return;
@@ -2746,7 +2745,7 @@ public class ListBoxCustomAutomationPeer : ListBoxAutomationPeer
     {
         try
         {
-            PeerParReference(item)?.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(PeerParReference(item), 
                 AutomationElementIdentifiers.ItemStatusProperty, ancien, nouveau);
         }
         catch

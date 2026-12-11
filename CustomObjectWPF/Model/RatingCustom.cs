@@ -870,11 +870,10 @@ public class RatingCustom : Control
 
     private void LeverEvenementsValeurUia(double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
         {
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 ValuePatternIdentifiers.ValueProperty,
                 oldValue.ToString(CultureInfo.InvariantCulture),
                 newValue.ToString(CultureInfo.InvariantCulture));
@@ -885,7 +884,6 @@ public class RatingCustom : Control
 
     private void LeverChangementNomMaximumUia(double ancienneValeur, int ancienMaximum, int nouveauMaximum)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
             peer.LeverChangementNomParDefautUia(ancienneValeur, ancienMaximum, Value, nouveauMaximum);
     }
@@ -893,27 +891,24 @@ public class RatingCustom : Control
     private void LeverEvenementPasUia(double ancienPas, double nouveauPas)
     {
         if (ancienPas.Equals(nouveauPas)) return;
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 RangeValuePatternIdentifiers.SmallChangeProperty, ancienPas, nouveauPas);
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, propriete, oldValue, newValue);
     }
 
     private void LeverEvenementLectureSeuleUia(bool oldValue, bool newValue)
     {
         if (oldValue == newValue) return;
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RatingCustomAutomationPeer peer)
         {
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, oldValue, newValue);
-            peer.RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.IsReadOnlyProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, ValuePatternIdentifiers.IsReadOnlyProperty, oldValue, newValue);
         }
     }
 
@@ -1716,7 +1711,6 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         // Ancienne valeur réelle : IsReadOnly dépend aussi du
         // IsReadOnly propre du contrôle — l'ancien « !readOnly »
         // fabriquait une transition fausse quand le contrôle était
@@ -1725,8 +1719,8 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
         bool ancienReadOnly = _owner.IsReadOnly || !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
-        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     /// <inheritdoc/>
@@ -1776,7 +1770,7 @@ public class RatingCustomAutomationPeer : FrameworkElementAutomationPeer, IRange
         string ancienNom = TexteNom(ancienneValeur, ancienMaximum);
         string nouveauNom = TexteNom(nouvelleValeur, nouveauMaximum);
         if (ancienNom == nouveauNom) return;
-        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+        UiaHelper.LeverProprieteConnecteeUia(this, AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
     }
 
     private static string TexteNom(double valeur, int maximum)

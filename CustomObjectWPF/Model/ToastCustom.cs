@@ -231,7 +231,7 @@ public class ToastCustom : Control
             return;
         if (e.Property == MessageProperty)
         {
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 ValuePatternIdentifiers.ValueProperty,
                 (string?)e.OldValue ?? string.Empty,
                 (string?)e.NewValue ?? string.Empty);
@@ -241,7 +241,7 @@ public class ToastCustom : Control
             string nomPose = AutomationProperties.GetName(this);
             if (string.IsNullOrEmpty(nomPose))
             {
-                peer.RaisePropertyChangedEvent(
+                UiaHelper.LeverProprieteConnecteeUia(peer, 
                     AutomationElementIdentifiers.NameProperty,
                     (string?)e.OldValue ?? string.Empty,
                     (string?)e.NewValue ?? string.Empty);
@@ -2173,13 +2173,13 @@ public class ToastCustom : Control
         string message = Message ?? string.Empty;
         if (nom != _dernierNomUia)
         {
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 AutomationElementIdentifiers.NameProperty, _dernierNomUia, nom);
             _dernierNomUia = nom;
         }
         if (message != _dernierMessageUia)
         {
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 ValuePatternIdentifiers.ValueProperty, _dernierMessageUia, message);
             _dernierMessageUia = message;
         }
@@ -2190,14 +2190,14 @@ public class ToastCustom : Control
         if (texte.Length == 0) return;
         if (AutomationPeer.ListenerExists(AutomationEvents.Notification))
         {
-            peer.RaiseNotificationEvent(
+            UiaHelper.LeverNotificationConnecteeUia(peer, 
                 AutomationNotificationKind.Other,
                 AutomationNotificationProcessing.ImportantMostRecent,
                 texte, "ToastCustom");
         }
         else if (AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged))
         {
-            peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
+            UiaHelper.LeverEvenementConnecteUia(peer, AutomationEvents.LiveRegionChanged);
         }
     }
 

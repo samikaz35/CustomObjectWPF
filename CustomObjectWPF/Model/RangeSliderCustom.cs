@@ -1453,11 +1453,10 @@ public class RangeSliderCustom : Control
     private void LeverEvenementsBasseUia(double oldValue, double newValue)
     {
         if (SuspensionEvenementsValeurUia) return;
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
         {
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 ValuePatternIdentifiers.ValueProperty,
                 TextePlageUia(oldValue, UpperValue),
                 TextePlageUia(newValue, UpperValue));
@@ -1468,14 +1467,13 @@ public class RangeSliderCustom : Control
     private void LeverEvenementTexteUia(double oldUpperValue, double newUpperValue)
     {
         if (SuspensionEvenementsValeurUia) return;
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
         {
             // Le Maximum RangeValue est UpperValue : sa borne bouge avec
             // la haute.
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 RangeValuePatternIdentifiers.MaximumProperty, oldUpperValue, newUpperValue);
-            peer.RaisePropertyChangedEvent(
+            UiaHelper.LeverProprieteConnecteeUia(peer, 
                 ValuePatternIdentifiers.ValueProperty,
                 TextePlageUia(LowerValue, oldUpperValue),
                 TextePlageUia(LowerValue, newUpperValue));
@@ -1488,19 +1486,18 @@ public class RangeSliderCustom : Control
     // paire.
     internal void LeverEvenementsPlageUia(double ancienneBasse, double ancienneHaute)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
         {
             if (!ancienneHaute.Equals(UpperValue))
-                peer.RaisePropertyChangedEvent(
+                UiaHelper.LeverProprieteConnecteeUia(peer, 
                     RangeValuePatternIdentifiers.MaximumProperty, ancienneHaute, UpperValue);
             if (!ancienneBasse.Equals(LowerValue))
-                peer.RaisePropertyChangedEvent(
+                UiaHelper.LeverProprieteConnecteeUia(peer, 
                     RangeValuePatternIdentifiers.ValueProperty, ancienneBasse, LowerValue);
             string ancienTexte = TextePlageUia(ancienneBasse, ancienneHaute);
             string nouveauTexte = TextePlageUia(LowerValue, UpperValue);
             if (ancienTexte != nouveauTexte)
-                peer.RaisePropertyChangedEvent(
+                UiaHelper.LeverProprieteConnecteeUia(peer, 
                     ValuePatternIdentifiers.ValueProperty, ancienTexte, nouveauTexte);
             peer.LeverChangementNomParDefautUia(ancienneBasse, ancienneHaute, LowerValue, UpperValue);
         }
@@ -1509,16 +1506,14 @@ public class RangeSliderCustom : Control
     private void LeverEvenementPasUia(AutomationProperty propriete, double ancienPas, double nouveauPas)
     {
         if (ancienPas.Equals(nouveauPas)) return;
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(propriete, ancienPas, nouveauPas);
+            UiaHelper.LeverProprieteConnecteeUia(peer, propriete, ancienPas, nouveauPas);
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is RangeSliderCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, propriete, oldValue, newValue);
     }
 
     private static string TextePlageUia(double bas, double haut) =>
@@ -2223,12 +2218,11 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
 
     private void OnOwnerIsEnabledChanged(object sender, DependencyPropertyChangedEventArgs e)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         bool ancienReadOnly = !(bool)e.OldValue;
         bool readOnly = IsReadOnly;
         if (ancienReadOnly == readOnly) return;
-        RaisePropertyChangedEvent(RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
-        RaisePropertyChangedEvent(ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, RangeValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
+        UiaHelper.LeverProprieteConnecteeUia(this, ValuePatternIdentifiers.IsReadOnlyProperty, ancienReadOnly, readOnly);
     }
 
     /// <inheritdoc/>
@@ -2278,7 +2272,7 @@ public class RangeSliderCustomAutomationPeer : FrameworkElementAutomationPeer, I
         string ancienNom = TextePlage(ancienneBasse, ancienneHaute);
         string nouveauNom = TextePlage(nouvelleBasse, nouvelleHaute);
         if (ancienNom == nouveauNom) return;
-        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+        UiaHelper.LeverProprieteConnecteeUia(this, AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
     }
 
     /// <inheritdoc/>

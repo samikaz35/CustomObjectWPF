@@ -4048,7 +4048,7 @@ public class RichTextBoxCustom : Control
             {
                 if (texte) _uiaTextePlanifie = false; else _uiaSelectionPlanifiee = false;
                 if (AutomationPeer.ListenerExists(evenement))
-                    peer.RaiseAutomationEvent(evenement);
+                    UiaHelper.LeverEvenementConnecteUia(peer, evenement, differerSiPorteFermee: false);
             }));
     }
 
@@ -4244,10 +4244,10 @@ public class RichTextBoxCustom : Control
                 // (elle part après le re-rendu de l'aperçu).
                 if (!_uiaTextePlanifie
                     && AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextChanged))
-                    peerUia.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextChanged);
+                    UiaHelper.LeverEvenementConnecteUia(peerUia, AutomationEvents.TextPatternOnTextChanged, differerSiPorteFermee: false);
                 if (!_uiaSelectionPlanifiee
                     && AutomationPeer.ListenerExists(AutomationEvents.TextPatternOnTextSelectionChanged))
-                    peerUia.RaiseAutomationEvent(AutomationEvents.TextPatternOnTextSelectionChanged);
+                    UiaHelper.LeverEvenementConnecteUia(peerUia, AutomationEvents.TextPatternOnTextSelectionChanged, differerSiPorteFermee: false);
             }
         }
         catch

@@ -854,10 +854,9 @@ public class CircularProgressBarCustom : Control
 
     private void LeverEvenementValeurUia(double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is CircularProgressBarCustomAutomationPeer peer)
         {
-            peer.RaisePropertyChangedEvent(RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, RangeValuePatternIdentifiers.ValueProperty, oldValue, newValue);
             if (!_suspensionNomUia)
             {
                 (double lo, double hi) = BornesEffectivesUIA();
@@ -868,16 +867,14 @@ public class CircularProgressBarCustom : Control
 
     private void LeverChangementNomBornesUia(double ancienneValeur, double ancienLo, double ancienHi, double nouveauLo, double nouveauHi)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is CircularProgressBarCustomAutomationPeer peer)
             peer.LeverChangementNomParDefautUia(ancienneValeur, ancienLo, ancienHi, Value, nouveauLo, nouveauHi);
     }
 
     private void LeverEvenementBorneUia(AutomationProperty propriete, double oldValue, double newValue)
     {
-        if (!AutomationPeer.ListenerExists(AutomationEvents.PropertyChanged)) return;
         if (FrameworkElementAutomationPeer.FromElement(this) is CircularProgressBarCustomAutomationPeer peer)
-            peer.RaisePropertyChangedEvent(propriete, oldValue, newValue);
+            UiaHelper.LeverProprieteConnecteeUia(peer, propriete, oldValue, newValue);
     }
 
     /// <summary>OnApplyTemplate().</summary>
@@ -1437,7 +1434,7 @@ public class CircularProgressBarCustomAutomationPeer : FrameworkElementAutomatio
         string ancienNom = CircularProgressBarCustom.TextePourcentageUIA(ancienneValeur, ancienLo, ancienHi);
         string nouveauNom = CircularProgressBarCustom.TextePourcentageUIA(nouvelleValeur, nouveauLo, nouveauHi);
         if (ancienNom == nouveauNom) return;
-        RaisePropertyChangedEvent(AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
+        UiaHelper.LeverProprieteConnecteeUia(this, AutomationElementIdentifiers.NameProperty, ancienNom, nouveauNom);
     }
 
     /// <inheritdoc/>
