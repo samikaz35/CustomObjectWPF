@@ -670,6 +670,17 @@
 //        piège discriminant HORM-05 journal-seul (X Toast
 //        UIA absent aux 262+263, discrimination au journal
 //        suivant).
+//        Correctif HORM-05 (push 230, journal 264 : cache
+//        d'enfants du peer Toast calculé toast fermé, X
+//        présent et visible dans l'arbre visuel mais absent
+//        des enfants UIA après la 2e pompe) :
+//        réinitialisation gardée du cache d'enfants
+//        (ResetChildrenCache, peer jamais créé sans client)
+//        aux transitions IsOpen, à OnApplyTemplate, au
+//        rechargement et au changement de ShowCloseButton,
+//        différée d'un tick Background coalescé (le recalcul
+//        lit IsVisible du X ; le StructureChanged est levé
+//        par le recalcul lui-même, sources WPF).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;

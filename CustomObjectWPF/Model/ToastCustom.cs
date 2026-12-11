@@ -967,6 +967,10 @@ public class ToastCustom : Control
         // ancienne place jusqu'au prochain LayoutUpdated.
         Loaded += (_, _) =>
         {
+            // Ré-ajouté à l'arbre : le cache d'enfants UIA a
+            // pu être calculé hors arbre (X non visible) —
+            // recalcul différé, comme à l'ouverture.
+            PlanifierReinitialisationEnfantsUia();
             if (!IsOpen) return;
             DemarrerSuiviHote();
             ReprendreTimer(); // audit 2026-12-05 : reprise après pause au déchargement
@@ -974,7 +978,11 @@ public class ToastCustom : Control
         // Audit 2026-12-05 (T1) : déchargé, le minuteur se met en
         // pause — avant, il tickait à vie et le Dispatcher
         // retenait le toast détaché jusqu'à expiration.
-        Unloaded += (_, _) => MettreTimerEnPause();
+        Unloaded += (_, _) =>
+        {
+            AnnulerReinitialisationEnfantsUia();
+            MettreTimerEnPause();
+        };
         // Suivi d'hôte partagé : PopupFollowHelper (Common.cs, mode
         // hôte) tient l'abonnement LayoutUpdated et l'arrêt au
         // déchargement ; le repositionnement (translation vers le
@@ -996,7 +1004,86 @@ public class ToastCustom : Control
     /// null (défaut WPF) et le toast est invisible pour les
     /// lecteurs d'écran.
     /// </summary>
-    protected override AutomationPeer OnCreateAutomationPeer() => new ToastCustomAutomationPeer(this);
+    protected override AutomationPeer OnCreateAutomationPeer()
+    {
+        _peerUiaCree = true;
+        return new ToastCustomAutomationPeer(this);
+    }
+
+    private bool _peerUiaCree;
+
+    // Cache d'enfants UIA (HORM-05, journaux 262-264) :
+    // AutomationPeer.GetChildren sert le cache calculé au
+    // premier appel (_childrenValid, sources WPF) ; le
+    // parcours complet le calcule toast fermé, où
+    // GetChildrenCore rend une liste vide (X non visible),
+    // et rien ne le réinitialisait à l'ouverture : le X,
+    // présent et visible dans l'arbre visuel, restait
+    // absent des enfants UIA. Réinitialisation gardée
+    // (peer jamais créé ici — précédent HelpersInternes /
+    // ListBoxCustom) aux transitions IsOpen, à
+    // OnApplyTemplate (nouveau _closeButton), au
+    // rechargement et au changement de ShowCloseButton.
+    // Différée d'un tick Background coalescé :
+    // ResetChildrenCache recalcule immédiatement
+    // (UpdateChildrenInternal, sources WPF) en lisant
+    // IsVisible du X — le trigger IsOpen et le layout
+    // doivent avoir rendu le X visible avant le recalcul,
+    // sinon le cache vide est recalculé tel quel. Le
+    // recalcul lève lui-même le StructureChanged
+    // (ChildAdded/ChildRemoved, ChildrenInvalidated au
+    // delà du seuil) quand un écouteur existe.
+    private bool _reinitialisationEnfantsPlanifiee;
+    private System.Windows.Threading.DispatcherOperation? _operationReinitialisationEnfants;
+
+    private void PlanifierReinitialisationEnfantsUia()
+    {
+        if (!_peerUiaCree || _reinitialisationEnfantsPlanifiee) return;
+        try
+        {
+            System.Windows.Threading.Dispatcher? dispatcher = Dispatcher;
+            if (dispatcher == null || dispatcher.HasShutdownStarted || dispatcher.HasShutdownFinished)
+            {
+                ReinitialiserEnfantsUia();
+                return;
+            }
+            _reinitialisationEnfantsPlanifiee = true;
+            // Capture faible : la file du Dispatcher ne
+            // racine pas le toast retiré jusqu'au tick
+            // (précédent ComboBoxCustom, élagage différé).
+            var faible = new WeakReference<ToastCustom>(this);
+            _operationReinitialisationEnfants = dispatcher.BeginInvoke(
+                System.Windows.Threading.DispatcherPriority.Background, new Action(() =>
+            {
+                if (faible.TryGetTarget(out ToastCustom? toast))
+                {
+                    toast._reinitialisationEnfantsPlanifiee = false;
+                    toast._operationReinitialisationEnfants = null;
+                    toast.ReinitialiserEnfantsUia();
+                }
+            }));
+        }
+        catch
+        {
+            _reinitialisationEnfantsPlanifiee = false;
+            _operationReinitialisationEnfants = null;
+            ReinitialiserEnfantsUia();
+        }
+    }
+
+    private void ReinitialiserEnfantsUia()
+    {
+        if (!_peerUiaCree) return;
+        try { FrameworkElementAutomationPeer.FromElement(this)?.ResetChildrenCache(); }
+        catch { /* Cache au mieux : GetChildren recalcule. */ }
+    }
+
+    private void AnnulerReinitialisationEnfantsUia()
+    {
+        _operationReinitialisationEnfants?.Abort();
+        _operationReinitialisationEnfants = null;
+        _reinitialisationEnfantsPlanifiee = false;
+    }
 
     // Bouton X pour le peer (enfant UIA unique du toast).
     internal Controls.Button? BoutonFermetureUIA => _closeButton;
@@ -1132,6 +1219,11 @@ public class ToastCustom : Control
             SuivrePinceau(BorderBrushProperty, () => _bordureGereeParType, v => _bordureGereeParType = v);
         else if (e.Property == LanguageProperty)
             NommerBoutonFermetureUIA();
+        else if (e.Property == ShowCloseButtonProperty)
+            // La visibilité du X gouverne sa présence dans
+            // les enfants UIA (GetChildrenCore) : même
+            // réinitialisation qu'aux transitions IsOpen.
+            PlanifierReinitialisationEnfantsUia();
         else if (e.Property == MarginProperty && !_poseMargeInterne)
         {
             // Adoption immédiate d'une Margin consommateur.
@@ -1563,6 +1655,13 @@ public class ToastCustom : Control
         // Audit 2026-12-05 (T11) : annonce live à l'ouverture
         // (LiveSetting Polite ne sert à rien sans événement).
         if (!oldValue && newValue) LeverAnnonceLive();
+
+        // Cache d'enfants UIA : l'ouverture rend le X visible,
+        // la fermeture le masque — dans les deux sens, le
+        // cache calculé dans l'autre état est périmé
+        // (HORM-05). Recalcul différé (voir
+        // PlanifierReinitialisationEnfantsUia).
+        PlanifierReinitialisationEnfantsUia();
     }
 
     // Durée négative, NaN ou infinie : ramenée à 0 en valeur
@@ -2106,6 +2205,12 @@ public class ToastCustom : Control
         // démarrage est fait par OnIsOpenChangedInternal ; la
         // fraction est restaurée depuis l'écoulé).
         if (IsOpen && !_timer.IsEnabled && !_timerEnPause) StartTimer();
+        // Cache d'enfants UIA : le nouveau _closeButton doit
+        // rejoindre les enfants au prochain GetChildren —
+        // sans réinitialisation, un cache calculé avant
+        // l'application du template (ou sur l'ancien arbre)
+        // reste servi tel quel (HORM-05).
+        PlanifierReinitialisationEnfantsUia();
     }
 
     private void RefreshNeon()
