@@ -59,7 +59,10 @@ public sealed class ScenarioRunner
         "SEC-38", "SEC-39", "SEC-40", "THM-02", "TPL-05", "TPL-08", "TPL-09",
         "UIA-10", "UIA-11", "UIA-13", "UIA-15", "UIA-20", "VAL-08", "VAL-13", "VAL-21",
         "VAL-25", "VAL-37", "VAL-55", "VAL-56", "VAL-57", "VAL-58", "VAL-60",
-        "VAL-61", "VAL-62", "VAL-63", "VIE-15", "VIE-16"
+        "VAL-61", "VAL-62", "VAL-63", "VIE-15", "VIE-16",
+        // v60 STY partie 1 (push 227) : entrées hostiles StyledText/
+        // tableaux — filet Dispatcher 0 exigé (spec v60 §7).
+        "STY-04", "STY-05", "STY-11", "STY-15"
     };
 
     public ScenarioRunner(JournalService journal)

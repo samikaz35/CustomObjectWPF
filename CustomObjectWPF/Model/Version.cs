@@ -632,6 +632,10 @@
 //        Table WPF ; bloc tableau interne, API publique
 //        inchangée ; StyledText dégrade un tableau en texte
 //        seul (D2, inchangé).
+//        Étape 8 partie 1 (push 227) : scénarios StressTest
+//        STY-01…05, 07, 09…12, 14, 15, 17 (surface des
+//        étapes 1-4 ; dénominateur 304 -> 317) ; aucun code
+//        librairie touché.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
