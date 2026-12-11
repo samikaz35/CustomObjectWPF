@@ -144,6 +144,22 @@ internal sealed class StyledCodeBlock : StyledBlock
 /// <summary>Ligne horizontale ([hr]).</summary>
 internal sealed class StyledRegle : StyledBlock { }
 
+/// <summary>
+/// Tableau lu depuis un document (v60 étape 5) : en-tête,
+/// rangées et alignements par colonne, cellules en inlines
+/// stylés. Le parseur StyledText n'en produit jamais (aucune
+/// balise tableau, D2) : seul LireModele en crée, pour que
+/// MarkdownText ré-émette un tableau GFM. StyledText le
+/// dégrade en texte seul (cellules séparées par des espaces,
+/// rangées par des sauts de ligne).
+/// </summary>
+internal sealed class StyledTableau : StyledBlock
+{
+    internal List<List<StyledInline>> Entete = new();
+    internal List<List<List<StyledInline>>> Rangees = new();
+    internal List<StyledAlignement> Alignements = new();
+}
+
 /// <summary>Document StyledText : blocs dans l'ordre.</summary>
 internal sealed class StyledDocument
 {
@@ -221,6 +237,7 @@ internal static class StyledTextParser
             while (true)
             {
                 SauterLignesVides();
+                SauterBlancsAvantBaliseDeBloc(baliseFin);
                 if (Fin) return;
                 if (baliseFin != null && EssayerBalise(out Balise? fin)
                     && fin!.Fermeture && fin.Nom == baliseFin)
@@ -257,6 +274,29 @@ internal static class StyledTextParser
                 if (p != null) blocs.Add(p);
                 else if (!Fin) _pos++; // sécurité anti-boucle (ne devrait pas arriver)
             }
+        }
+
+        // Un blanc simple (un seul \n, espaces) devant une
+        // balise de bloc ou la fermeture attendue est un
+        // séparateur, pas le début d'un paragraphe : la forme
+        // canonique émet [quote]\n[hr]\n[/quote], et sans
+        // cette règle le [hr] partait dans un paragraphe comme
+        // texte littéral (fuzz v60, vérification exhaustive
+        // 2026-12-11). Devant tout autre contenu, le blanc
+        // reste au paragraphe (saut de ligne de tête, élagué
+        // ensuite par ElaguerInlines).
+        private void SauterBlancsAvantBaliseDeBloc(string? baliseFin)
+        {
+            int j = _pos;
+            while (j < _s.Length && (_s[j] == ' ' || _s[j] == '\t' || _s[j] == '\n')) j++;
+            if (j == _pos || j >= _s.Length || _s[j] != '[') return;
+            int sauvegarde = _pos;
+            _pos = j;
+            bool bloc = EssayerBalise(out Balise? b)
+                && (b!.Fermeture
+                    ? baliseFin != null && b.Nom == baliseFin
+                    : b.Nom is "codeblock" or "quote" or "list" or "hr");
+            _pos = bloc ? j : sauvegarde;
         }
 
         private void SauterLignesVides()
@@ -460,6 +500,21 @@ internal static class StyledTextParser
                         break;
                     }
                     ViderTexte();
+                    // Deux sauts consécutifs (une ligne ne
+                    // contenant que des balises entre les deux
+                    // \n) = ligne vide rendue : séparation de
+                    // paragraphes (spec §2.3). Sans cette règle,
+                    // le modèle porterait deux sauts que la
+                    // forme canonique émet en \n\n — relu comme
+                    // une séparation, l'aller-retour changerait
+                    // le texte (fuzz v60, verification
+                    // exhaustive 2026-12-11).
+                    if (p.Inlines.Count > 0
+                        && ReferenceEquals(p.Inlines[p.Inlines.Count - 1], StyledInline.SautDeLigne))
+                    {
+                        _pos++;
+                        break;
+                    }
                     AjouterSaut(p.Inlines);
                     contenu = true;
                     _pos++;
@@ -520,6 +575,7 @@ internal static class StyledTextParser
             }
             ViderTexte();
             ElaguerInlines(p.Inlines);
+            ElaguerEspacesDeBord(p.Inlines);
             if (!contenu && p.Inlines.Count == 0) return null;
             // Un paragraphe fait uniquement de sauts/blancs ne
             // produit rien (les séparations sont déjà consommées).
@@ -642,6 +698,40 @@ internal static class StyledTextParser
                 inlines.RemoveAt(inlines.Count - 1);
         }
 
+        // Espaces de bord d'un paragraphe : invisibles et
+        // irreprésentables en forme canonique — un espace de
+        // tête après une séparation de blocs est consommé par
+        // SauterLignesVides à la relecture, une ligne finale
+        // faite d'espaces devient une ligne vide. Les bords
+        // sont élagués (espaces et tabulations du premier et
+        // du dernier run, runs vidés et sauts exposés retirés)
+        // pour que serialize(parse(serialize(m))) == serialize(m)
+        // (fuzz v60, vérification exhaustive 2026-12-11).
+        private static void ElaguerEspacesDeBord(List<StyledInline> inlines)
+        {
+            while (inlines.Count > 0 && inlines[0] is StyledRun premier)
+            {
+                string elague = premier.Texte.TrimStart(' ', '\t');
+                if (elague.Length == premier.Texte.Length) break;
+                if (elague.Length == 0) { inlines.RemoveAt(0); ElaguerInlines(inlines); continue; }
+                inlines[0] = new StyledRun(elague, premier.Style);
+                break;
+            }
+            while (inlines.Count > 0 && inlines[inlines.Count - 1] is StyledRun dernier)
+            {
+                string elague = dernier.Texte.TrimEnd(' ', '\t');
+                if (elague.Length == dernier.Texte.Length) break;
+                if (elague.Length == 0)
+                {
+                    inlines.RemoveAt(inlines.Count - 1);
+                    ElaguerInlines(inlines);
+                    continue;
+                }
+                inlines[inlines.Count - 1] = new StyledRun(elague, dernier.Style);
+                break;
+            }
+        }
+
         private static bool EstTitre(string nom) =>
             nom.Length == 2 && nom[0] == 'h' && nom[1] >= '1' && nom[1] <= '6';
 
@@ -685,13 +775,28 @@ internal static class StyledTextParser
             return true;
         }
 
+        // Même contrat que le parseur Markdown
+        // (EssayerUriAutorisee) : schéma http/https/mailto,
+        // URI absolue valide, hôte non vide pour http/https.
+        // Un [link=http://] accepté ici mais refusé par
+        // MarkdownText casserait la conversion croisee
+        // (fuzz v60, vérification exhaustive 2026-12-11).
         private static bool LienPermis(string? valeur)
         {
             if (string.IsNullOrWhiteSpace(valeur)) return false;
             string v = valeur.Trim();
-            return v.StartsWith("http://", StringComparison.OrdinalIgnoreCase)
-                || v.StartsWith("https://", StringComparison.OrdinalIgnoreCase)
-                || v.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+            if (v.Length > 8192) return false;
+            foreach (char c in v)
+            {
+                if (c < 0x20 || c == 0x7F || c == ' ') return false;
+            }
+            bool mailto = v.StartsWith("mailto:", StringComparison.OrdinalIgnoreCase);
+            if (!mailto
+                && !v.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+                && !v.StartsWith("https:", StringComparison.OrdinalIgnoreCase)) return false;
+            if (!Uri.TryCreate(v, UriKind.Absolute, out Uri? uri) || uri == null) return false;
+            if (uri.Scheme is not ("http" or "https" or "mailto")) return false;
+            return mailto ? v.Length > "mailto:".Length : uri.Host.Length > 0;
         }
 
         // Reconnaît une balise à _pos sans la consommer.

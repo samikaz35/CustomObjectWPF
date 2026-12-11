@@ -3000,13 +3000,122 @@ public class RichTextBoxCustom : Control
 
     // Texte brut d'un document (meme lecture que LireTexteInner,
     // pour un document pas encore pose dans le champ interne).
+    // Forme brute (lot correctif STY-07, journal 262) : deux
+    // paragraphes sont joints par une ligne vide (\r\n\r\n),
+    // comme le texte pose par Text (« a\r\n\r\nb ») — TextRange
+    // ne met qu'un \r\n par fin de paragraphe, donc le meme
+    // texte brut donne par Text, StyledText ou Document
+    // rendait deux Text differents (28 vs 26 caracteres) et
+    // des compteurs differents selon le chemin de pose. La
+    // marche ci-dessous produit la forme brute : fin de
+    // paragraphe = \r\n\r\n, LineBreak = \r\n, autres bords
+    // triviaux = 0 ; le bord final est retire comme avant.
+    // Element non trivial (liste, tableau, embarque...) :
+    // repli sur la lecture TextRange historique, inchangee
+    // pour ces documents. Les compteurs suivent Text
+    // (RefreshCounts), donc la meme source partout.
     private static string LireTexteDocument(FlowDocument? doc)
     {
         if (doc == null) return string.Empty;
+        string? brut = LireTexteBrut(doc);
+        if (brut != null) return brut;
         string t = new TextRange(doc.ContentStart, doc.ContentEnd).Text;
         if (t.EndsWith("\r\n", StringComparison.Ordinal)) return t[..^2];
         if (t.EndsWith("\n", StringComparison.Ordinal)) return t[..^1];
         return t;
+    }
+
+    // Marche des symboles produisant la forme brute de
+    // LireTexteDocument ; null si un element non trivial est
+    // rencontre (l'appelant replie sur TextRange) ou si le
+    // plafond de pas est depasse.
+    private static string? LireTexteBrut(FlowDocument doc)
+    {
+        var sb = new StringBuilder();
+        TextPointer pointeur = doc.ContentStart;
+        const int PlafondPas = 4_000_000;
+        for (int pas = 0; pas < PlafondPas; pas++)
+        {
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None)
+            {
+                string t = sb.ToString();
+                if (t.EndsWith("\r\n\r\n", StringComparison.Ordinal)) return t[..^4];
+                if (t.EndsWith("\r\n", StringComparison.Ordinal)) return t[..^2];
+                return t;
+            }
+            if (contexte == TextPointerContext.Text)
+            {
+                string run = pointeur.GetTextInRun(LogicalDirection.Forward);
+                if (run.Length == 0) return null;
+                sb.Append(run);
+            }
+            else
+            {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward))
+                    return null;
+                int bord = CharsContexteAvant(pointeur, contexte);
+                if (bord == 4) sb.Append("\r\n\r\n");
+                else if (bord == 2) sb.Append("\r\n");
+            }
+            TextPointer? suivant =
+                pointeur.GetNextContextPosition(LogicalDirection.Forward);
+            if (suivant == null) return null;
+            pointeur = suivant;
+        }
+        return null;
+    }
+
+    // Texte brut entre deux pointeurs (fenetres de controle et
+    // segment ajoute du splice) : meme production que
+    // LireTexteBrut, bornee a [debut, fin). Null si la marche
+    // sort des bornes ou rencontre un element non trivial.
+    private static string? LireTexteBrutEntre(TextPointer debut, TextPointer fin)
+    {
+        var sb = new StringBuilder();
+        TextPointer pointeur = debut;
+        const int PlafondPas = 1_000_000;
+        for (int pas = 0; pas < PlafondPas; pas++)
+        {
+            if (pointeur.CompareTo(fin) >= 0) return sb.ToString();
+            TextPointerContext contexte =
+                pointeur.GetPointerContext(LogicalDirection.Forward);
+            if (contexte == TextPointerContext.None) return null;
+            if (contexte == TextPointerContext.Text)
+            {
+                string run = pointeur.GetTextInRun(LogicalDirection.Forward);
+                if (run.Length == 0) return null;
+                TextPointer? suivantRun =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivantRun == null) return null;
+                if (suivantRun.CompareTo(fin) <= 0)
+                {
+                    sb.Append(run);
+                    pointeur = suivantRun;
+                }
+                else
+                {
+                    int symboles = pointeur.GetOffsetToPosition(fin);
+                    if (symboles < 0 || symboles > run.Length) return null;
+                    sb.Append(run.AsSpan(0, symboles));
+                    return sb.ToString();
+                }
+            }
+            else
+            {
+                if (ContexteNonTrivial(pointeur, contexte, LogicalDirection.Forward))
+                    return null;
+                TextPointer? suivant =
+                    pointeur.GetNextContextPosition(LogicalDirection.Forward);
+                if (suivant == null || suivant.CompareTo(fin) > 0) return null;
+                int bord = CharsContexteAvant(pointeur, contexte);
+                if (bord == 4) sb.Append("\r\n\r\n");
+                else if (bord == 2) sb.Append("\r\n");
+                pointeur = suivant;
+            }
+        }
+        return null;
     }
 
     // Splice vérifié du cache de texte : après un changement
@@ -3019,7 +3128,8 @@ public class RichTextBoxCustom : Control
     // vérifié borne les offsets. Le splice est interdit dès que
     // le document contient un élément dont GetTextInternal
     // produit des caractères hors du modèle
-    // Paragraph-end/LineBreak = 2 (marqueurs de liste, \t de
+    // Paragraph-end = 4 / LineBreak = 2 en forme brute
+    // (marqueurs de liste, \t de
     // cellule, éléments embarqués, BlockUIContainer,
     // AnchoredBlock, AccessText) : la carte tombe alors et la
     // lecture complète prend le relais. Deux fenêtres de
@@ -3058,9 +3168,18 @@ public class RichTextBoxCustom : Control
         // carte incohérents : repli lecture complète, comme avant.
         int caracteresDoc = CharsAvantSymboles(_totalSymbolesCache);
         int suffixeRetire = caracteresDoc - ancien.Length;
-        if (suffixeRetire < 0 || suffixeRetire > 2) return false;
-        string ancienDoc = suffixeRetire == 0 ? ancien
-            : ancien + (suffixeRetire == 2 ? "\r\n" : "\n");
+        // Forme brute (STY-07) : la fin de paragraphe finale
+        // vaut 4 caractères (\r\n\r\n) en espace document.
+        if (suffixeRetire < 0 || suffixeRetire > 4) return false;
+        string ancienDoc = suffixeRetire switch
+        {
+            0 => ancien,
+            4 => ancien + "\r\n\r\n",
+            2 => ancien + "\r\n",
+            1 => ancien + "\n",
+            _ => string.Empty,
+        };
+        if (ancienDoc.Length == 0 && ancien.Length > 0) return false;
         if (changement.Offset < 0 || changement.Offset > _totalSymbolesCache
             || changement.RemovedLength < 0
             || changement.Offset + changement.RemovedLength > _totalSymbolesCache
@@ -3073,7 +3192,12 @@ public class RichTextBoxCustom : Control
         TextPointer? fin = debut.GetPositionAtOffset(
             changement.AddedLength, LogicalDirection.Forward);
         if (fin == null) return false;
-        string ajoute = new TextRange(debut, fin).Text;
+        // Segment ajouté relu en forme brute (STY-07) : un
+        // TextRange rendrait un seul \r\n par fin de
+        // paragraphe, incohérent avec le cache.
+        string? ajouteBrut = LireTexteBrutEntre(debut, fin);
+        if (ajouteBrut == null) return false;
+        string ajoute = ajouteBrut;
 
         // Bords du segment ajouté : marche bornée au segment ;
         // tout élément non trivial fait échouer le splice.
@@ -3095,7 +3219,8 @@ public class RichTextBoxCustom : Control
         {
             TextPointer? debutFenetre = ReculerChars(debut, kAvant, out int recule);
             if (debutFenetre == null || recule != kAvant) return false;
-            string fenetre = new TextRange(debutFenetre, debut).Text;
+            string? fenetre = LireTexteBrutEntre(debutFenetre, debut);
+            if (fenetre == null) return false;
             if (!ancienDoc.AsSpan(debutChars - kAvant, kAvant).SequenceEqual(fenetre))
                 return false;
         }
@@ -3106,8 +3231,8 @@ public class RichTextBoxCustom : Control
         if (finFenetre == null) return false;
         if (avance > 0)
         {
-            string fenetre = new TextRange(fin, finFenetre).Text;
-            if (fenetre.Length != avance) return false;
+            string? fenetre = LireTexteBrutEntre(fin, finFenetre);
+            if (fenetre == null || fenetre.Length != avance) return false;
             if (debutChars + supprimes + avance > ancienDoc.Length) return false;
             if (!ancienDoc.AsSpan(debutChars + supprimes, avance).SequenceEqual(fenetre))
                 return false;
@@ -3119,11 +3244,13 @@ public class RichTextBoxCustom : Control
         if (texteDoc.Length != totalChars) return false;
         // Retour à l'espace cache : même retrait du retour
         // final que LireTexteDocument.
-        texte = texteDoc.EndsWith("\r\n", StringComparison.Ordinal)
-            ? texteDoc[..^2]
-            : texteDoc.EndsWith("\n", StringComparison.Ordinal)
-                ? texteDoc[..^1]
-                : texteDoc;
+        texte = texteDoc.EndsWith("\r\n\r\n", StringComparison.Ordinal)
+            ? texteDoc[..^4]
+            : texteDoc.EndsWith("\r\n", StringComparison.Ordinal)
+                ? texteDoc[..^2]
+                : texteDoc.EndsWith("\n", StringComparison.Ordinal)
+                    ? texteDoc[..^1]
+                    : texteDoc;
         MettreAJourCarteBords(changement, bordsAjoutes);
         _texteCache = texte;
         _ancreSplice = fin;
@@ -3163,7 +3290,8 @@ public class RichTextBoxCustom : Control
     }
 
     // Élément dont GetTextInternal produit des caractères hors
-    // du modèle Paragraph-end/LineBreak = 2, autres bords = 0 :
+    // du modèle Paragraph-end = 4 / LineBreak = 2 (forme
+    // brute), autres bords = 0 :
     // marqueurs de liste (longueur variable), \t de fin de
     // cellule mono-paragraphe, espace d'élément embarqué,
     // \r\n de BlockUIContainer et d'AnchoredBlock, marqueur
@@ -3401,13 +3529,16 @@ public class RichTextBoxCustom : Control
         return totalSymboles + decalage;
     }
 
-    // Caractères d'un contexte non-texte en marche avant :
-    // fin de paragraphe et LineBreak valent 2 (\r\n dans
-    // TextRange.Text), tout autre bord trivial vaut 0.
+    // Caractères d'un contexte non-texte en marche avant, en
+    // forme brute (lot correctif STY-07, journal 262) : fin
+    // de paragraphe vaut 4 (\r\n\r\n, ligne vide entre
+    // paragraphes), LineBreak vaut 2 (\r\n), tout autre bord
+    // trivial vaut 0. La carte des bords, le splice et
+    // LireTexteDocument comptent tous dans cette forme.
     private static int CharsContexteAvant(TextPointer pointeur, TextPointerContext contexte)
     {
         if (contexte == TextPointerContext.ElementEnd
-            && pointeur.Parent is Paragraph) return 2;
+            && pointeur.Parent is Paragraph) return 4;
         if (contexte == TextPointerContext.ElementStart
             && pointeur.GetAdjacentElement(LogicalDirection.Forward) is LineBreak) return 2;
         return 0;
@@ -3424,8 +3555,10 @@ public class RichTextBoxCustom : Control
     // les 2 caractères que ces symboles produisent.
     private static int CharsContexteArriere(TextPointer pointeur, TextPointerContext contexte)
     {
+        // Miroir de la marche avant en forme brute : fin de
+        // paragraphe franchie en arrière = 4 caractères.
         if (contexte == TextPointerContext.ElementEnd
-            && pointeur.GetAdjacentElement(LogicalDirection.Backward) is Paragraph) return 2;
+            && pointeur.GetAdjacentElement(LogicalDirection.Backward) is Paragraph) return 4;
         if (contexte == TextPointerContext.ElementStart
             && pointeur.GetAdjacentElement(LogicalDirection.Backward) is LineBreak) return 2;
         return 0;

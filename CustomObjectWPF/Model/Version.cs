@@ -636,6 +636,27 @@
 //        STY-01…05, 07, 09…12, 14, 15, 17 (surface des
 //        étapes 1-4 ; dénominateur 304 -> 317) ; aucun code
 //        librairie touché.
+//        Lot correctif STY (push 228, journal 262) :
+//        sérialiseur StyledText par diff de pile (STY-17,
+//        forme canonique stable) ; lien relu en chaîne
+//        d'origine validée, sans « / » ajouté (STY-01) ;
+//        vue Text en forme brute — paragraphes joints par
+//        ligne vide, compteurs sur la même source que Text
+//        quel que soit le chemin de pose (STY-07) ; harnais :
+//        parcours des liens descend dans les Table (STY-15),
+//        témoin natif STY-09 (parité frappe). HORM-05 :
+//        discrimination au journal 263, aucun correctif.
+//        Correctifs fuzz de la vérification exhaustive
+//        repliés dans ce push (9 mécanismes B1-B9 : sauts
+//        consécutifs, [hr] en citation, ! collé à un lien,
+//        accents graves de frontière, lien http:// sans
+//        hôte, fusion des liens par valeur rendue, emphase
+//        sur code, fermeture d'emphase bornée, citation
+//        dégradée stable) — parseur StyledText, parseur et
+//        sérialiseur Markdown, conversion modèle/document ;
+//        fuzz re-prouvé 165 084 cas, 0 échec. Le sérialiseur
+//        Markdown arrive avec ces correctifs ; la DP
+//        MarkdownText se branche à l'étape 5 sur ce code.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;

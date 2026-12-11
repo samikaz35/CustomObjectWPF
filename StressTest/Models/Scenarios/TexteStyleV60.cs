@@ -859,12 +859,62 @@ public sealed class StyBinding : ScenarioBase
         ctx.Etape("frappe vers source");
         RichTextBox? interne = TxtAide.BoiteInterne(rtb);
         Exiger(interne != null, "boîte interne introuvable");
+
+        // Discriminant parité native (lot correctif STY-09,
+        // journal 262) : InsererFin pose le curseur à
+        // ContentEnd puis Selection.Text — l'insertion hérite
+        // des attributs de frappe du TextEditor natif, lus au
+        // curseur (le run gras qui précède). Au 262, le texte
+        // ajouté est ressorti gras (« gras ajouté » dans le
+        // [bold]) alors que l'attente initiale supposait un
+        // ajout non gras. Témoin : le MÊME document (clone
+        // XamlPackage du document librairie) dans un
+        // RichTextBox natif, même séquence InsererFin. Si le
+        // natif hérite aussi le gras, c'est la parité native
+        // WPF et la forme canonique attendue est la forme
+        // grasse ; si le natif diffère, la divergence est un
+        // bug librairie et l'assertion de parité ci-dessous
+        // échoue en le nommant.
+        bool grasNatif = false;
+        var natif = new RichTextBox { Width = 600, Height = 300 };
+        ctx.Zone.Children.Add(natif);
+        await ctx.PomperAsync();
+        using (var flux = new System.IO.MemoryStream())
+        {
+            new TextRange(rtb.Document!.ContentStart, rtb.Document!.ContentEnd)
+                .Save(flux, DataFormats.XamlPackage);
+            flux.Position = 0;
+            new TextRange(natif.Document.ContentStart, natif.Document.ContentEnd)
+                .Load(flux, DataFormats.XamlPackage);
+        }
+        TxtAide.InsererFin(natif, " ajouté");
+        await ctx.PomperAsync();
+        grasNatif = StyAide.RunContenant(StyAide.Runs(natif.Document), "ajouté")?.Gras ?? false;
+        ctx.Journal($"PIEGE-STY09-NATIF grasHerite={grasNatif} " +
+            $"(témoin RichTextBox natif, même document, même InsererFin)");
+        ctx.Zone.Children.Remove(natif);
+        await ctx.PomperAsync();
+
         int avant = source.Notifications;
         TxtAide.InsererFin(interne!, " ajouté");
         await ctx.PomperAsync();
-        ctx.Journal($"frappe : source <{source.Styled}>, notifications {source.Notifications - avant}");
-        Exiger(source.Styled == "départ [bold]gras[/bold] ajouté",
-            $"frappe : source <{source.Styled}>, attendu forme canonique à jour");
+        bool grasLibrairie =
+            StyAide.RunContenant(StyAide.Runs(rtb.Document), "ajouté")?.Gras ?? false;
+        ctx.Journal($"frappe : source <{source.Styled}>, notifications {source.Notifications - avant}, " +
+            $"grasLibrairie={grasLibrairie}");
+        Exiger(grasLibrairie == grasNatif,
+            $"frappe : héritage gras librairie={grasLibrairie} vs natif={grasNatif} — " +
+            "divergence librairie (le témoin natif tranche, corriger dans la librairie)");
+        // Parité native documentée : la forme canonique
+        // attendue suit le témoin (gras hérité des deux côtés
+        // au 262). L'intention du scénario — la source reçoit
+        // la forme canonique à jour, Binding vivant — est
+        // inchangée et toujours assertée en chaîne exacte.
+        string attenduFrappe = grasNatif
+            ? "départ [bold]gras ajouté[/bold]"
+            : "départ [bold]gras[/bold] ajouté";
+        Exiger(source.Styled == attenduFrappe,
+            $"frappe : source <{source.Styled}>, attendu forme canonique à jour <{attenduFrappe}>");
         Exiger(source.Notifications - avant <= 3,
             $"frappe : {source.Notifications - avant} notifications, attendu ≤ 3 (boucle ?)");
         int stable = source.Notifications;

@@ -16,8 +16,9 @@
 // défauts ne produisent rien (spec §4).
 //
 // Dégradations documentées (jamais d'exception, le texte
-// survit toujours) : tableau -> texte seul (cellules séparées
-// par des espaces, rangées par des sauts de ligne, D2) ;
+// survit toujours) : tableau -> StyledTableau (en-tête,
+// rangées, alignements ; StyledText le dégrade en texte
+// seul, MarkdownText ré-émet un tableau GFM, D2) ;
 // InlineUIContainer / BlockUIContainer / AnchoredBlock ->
 // leur texte ; pinceau non solide -> couleur perdue ; police,
 // taille, gras, italique et décorations portés par le
@@ -142,9 +143,61 @@ internal static class StyledTextFlowDocument
                     Background = FondRegle,
                     Margin = new Thickness(0, 8, 0, 8)
                 });
+            case StyledTableau tableau:
+                return ConstruireTableau(tableau);
             default:
                 return null;
         }
+    }
+
+    // Tableau du modèle -> vrai Table WPF, mêmes conventions
+    // que MarkdownRenderer (colonnes étoile égales, en-tête
+    // gras sur fond de code, alignement par colonne). Le
+    // parseur StyledText ne produit jamais de tableau (D2) :
+    // ce chemin sert les modèles lus depuis un document.
+    private static Table ConstruireTableau(StyledTableau tableau)
+    {
+        var wpf = new Table
+        {
+            CellSpacing = 0,
+            BorderThickness = new Thickness(1, 1, 0, 0),
+            BorderBrush = BordureCitation,
+            Margin = new Thickness(0, 0, 0, 8)
+        };
+        int colonnes = tableau.Entete.Count;
+        for (int c = 0; c < colonnes; c++)
+            wpf.Columns.Add(new TableColumn { Width = new GridLength(1, GridUnitType.Star) });
+        var groupe = new TableRowGroup();
+        wpf.RowGroups.Add(groupe);
+        groupe.Rows.Add(ConstruireRangee(tableau.Entete, tableau, entete: true));
+        foreach (List<List<StyledInline>> rangee in tableau.Rangees)
+            groupe.Rows.Add(ConstruireRangee(rangee, tableau, entete: false));
+        return wpf;
+    }
+
+    private static TableRow ConstruireRangee(
+        List<List<StyledInline>> cellules, StyledTableau tableau, bool entete)
+    {
+        var rangee = new TableRow();
+        int colonnes = tableau.Entete.Count;
+        for (int c = 0; c < colonnes; c++)
+        {
+            var para = new Paragraph { Margin = new Thickness(0) };
+            if (entete) para.FontWeight = FontWeights.Bold;
+            StyledAlignement alignement =
+                c < tableau.Alignements.Count ? tableau.Alignements[c] : StyledAlignement.Gauche;
+            para.TextAlignment = VersAlignement(alignement);
+            if (c < cellules.Count) AjouterInlines(para.Inlines, cellules[c]);
+            var cellule = new TableCell(para)
+            {
+                Padding = new Thickness(6, 3, 6, 3),
+                BorderThickness = new Thickness(0, 0, 1, 1),
+                BorderBrush = BordureCitation
+            };
+            if (entete) cellule.Background = FondBlocCode;
+            rangee.Cells.Add(cellule);
+        }
+        return rangee;
     }
 
     private static Paragraph ConstruireParagraphe(StyledParagraphe p)
@@ -397,9 +450,9 @@ internal static class StyledTextFlowDocument
                 {
                     case Paragraph p:
                     {
-                        StyledBlock? lu = LireParagraphe(p, etat, out bool signatureCitation);
-                        if (lu == null) { citationSignature = null; break; }
-                        if (signatureCitation && lu is StyledParagraphe interne)
+                        List<StyledBlock> lus = LireParagraphe(p, etat, out bool signatureCitation);
+                        if (lus.Count == 0) { citationSignature = null; break; }
+                        if (signatureCitation && lus.TrueForAll(b => b is StyledParagraphe))
                         {
                             // Paragraphes de citation consécutifs
                             // (rendu Markdown) : une seule citation.
@@ -408,11 +461,12 @@ internal static class StyledTextFlowDocument
                                 citationSignature = new StyledCitation();
                                 sortie.Add(citationSignature);
                             }
-                            citationSignature.Blocs.Add(interne);
+                            foreach (StyledBlock interne in lus)
+                                citationSignature.Blocs.Add(interne);
                         }
                         else
                         {
-                            sortie.Add(lu);
+                            foreach (StyledBlock lu in lus) sortie.Add(lu);
                             citationSignature = null;
                         }
                         break;
@@ -438,8 +492,8 @@ internal static class StyledTextFlowDocument
                     }
                     case Table table:
                     {
-                        StyledParagraphe degrade = LireTableDegradee(table, etat);
-                        if (degrade.Inlines.Count > 0) sortie.Add(degrade);
+                        StyledTableau? lu = LireTableau(table, etat);
+                        if (lu != null) sortie.Add(lu);
                         citationSignature = null;
                         break;
                     }
@@ -485,7 +539,10 @@ internal static class StyledTextFlowDocument
         }
     }
 
-    private static StyledBlock? LireParagraphe(
+    // Rend 0..n blocs : un paragraphe du document peut se
+    // découper en plusieurs paragraphes du modèle (sauts
+    // consécutifs, voir plus bas).
+    private static List<StyledBlock> LireParagraphe(
         Paragraph p, EtatLecture etat, out bool signatureCitation)
     {
         signatureCitation = EstSignatureCitation(p);
@@ -493,7 +550,7 @@ internal static class StyledTextFlowDocument
         if (EstBlocCode(p, defauts))
         {
             string texte = LireTexteCode(p);
-            return new StyledCodeBlock { Texte = texte };
+            return new List<StyledBlock> { new StyledCodeBlock { Texte = texte } };
         }
         var paragraphe = new StyledParagraphe
         {
@@ -502,7 +559,7 @@ internal static class StyledTextFlowDocument
         };
         LireInlines(p.Inlines, defauts, lien: null, profondeur: 0, etat, paragraphe.Inlines);
         ElaguerSauts(paragraphe.Inlines);
-        if (paragraphe.Inlines.Count == 0) return null;
+        if (paragraphe.Inlines.Count == 0) return new List<StyledBlock>();
         bool queDuBlanc = true;
         foreach (StyledInline inline in paragraphe.Inlines)
         {
@@ -512,7 +569,96 @@ internal static class StyledTextFlowDocument
                 break;
             }
         }
-        return queDuBlanc ? null : paragraphe;
+        if (queDuBlanc) return new List<StyledBlock>();
+        // Sauts consécutifs (double Shift+Entrée, \n\n dans
+        // un Run) : le modèle ne les porte pas — la forme
+        // canonique les émettrait en \n\n, relu comme une
+        // séparation de paragraphes, et le document relu
+        // changerait de structure. Decoupage en paragraphes
+        // de mêmes propriétés, comme le parseur StyledText
+        // (fuzz v60, vérification exhaustive 2026-12-11).
+        var morceaux = new List<StyledBlock>();
+        foreach (StyledParagraphe morceau in DecouperSautsConsecutifs(paragraphe))
+            morceaux.Add(morceau);
+        return morceaux;
+    }
+
+    // Découpe un paragraphe du modèle à chaque suite de
+    // sauts consécutifs (>= 2) : chaque morceau garde le
+    // niveau de titre et l'alignement, les sauts de tête et
+    // de queue de chaque morceau sont élagués, un morceau
+    // sans texte visible est abandonné.
+    private static List<StyledParagraphe> DecouperSautsConsecutifs(StyledParagraphe source)
+    {
+        var morceaux = new List<StyledParagraphe>();
+        var courant = new List<StyledInline>();
+        void Fermer()
+        {
+            ElaguerSauts(courant);
+            ElaguerEspacesDeBord(courant);
+            bool visible = false;
+            foreach (StyledInline inline in courant)
+            {
+                if (inline is StyledRun r && r.Texte.Trim().Length > 0) { visible = true; break; }
+            }
+            if (visible)
+            {
+                morceaux.Add(new StyledParagraphe
+                {
+                    NiveauTitre = source.NiveauTitre,
+                    Alignement = source.Alignement,
+                    Inlines = new List<StyledInline>(courant)
+                });
+            }
+            courant.Clear();
+        }
+        int sauts = 0;
+        foreach (StyledInline inline in source.Inlines)
+        {
+            if (ReferenceEquals(inline, StyledInline.SautDeLigne))
+            {
+                sauts++;
+                if (sauts >= 2) { Fermer(); sauts = 0; continue; }
+                courant.Add(inline);
+                continue;
+            }
+            sauts = 0;
+            courant.Add(inline);
+        }
+        Fermer();
+        return morceaux;
+    }
+
+    // Miroir de l'élagage du parseur StyledText : les
+    // espaces de bord d'un paragraphe sont irreprésentables
+    // en forme canonique (consommés par la séparation de
+    // blocs à la relecture) — le modèle lu du document les
+    // élague aussi, sinon document -> chaîne -> document
+    // changerait le texte (fuzz v60, vérification
+    // exhaustive 2026-12-11).
+    private static void ElaguerEspacesDeBord(List<StyledInline> inlines)
+    {
+        while (inlines.Count > 0 && inlines[0] is StyledRun premier)
+        {
+            string elague = premier.Texte.TrimStart(' ', '\t');
+            if (elague.Length == premier.Texte.Length) break;
+            if (elague.Length == 0) { inlines.RemoveAt(0); ElaguerSauts(inlines); continue; }
+            inlines[0] = new StyledRun(elague, premier.Style);
+            break;
+        }
+        while (inlines.Count > 0 && inlines[inlines.Count - 1] is StyledRun dernier)
+        {
+            string elague = dernier.Texte.TrimEnd(' ', '\t');
+            if (elague.Length == dernier.Texte.Length) break;
+            if (elague.Length == 0)
+            {
+                inlines.RemoveAt(inlines.Count - 1);
+                ElaguerSauts(inlines);
+                continue;
+            }
+            inlines[inlines.Count - 1] = new StyledRun(elague, dernier.Style);
+            break;
+        }
     }
 
     private static StyledListe LireListe(List liste, int profondeur, EtatLecture etat)
@@ -572,33 +718,103 @@ internal static class StyledTextFlowDocument
         return modele;
     }
 
-    // Tableau -> texte seul (D2) : cellules jointes par des
-    // espaces, rangées par des sauts de ligne.
-    private static StyledParagraphe LireTableDegradee(Table table, EtatLecture etat)
+    // Tableau -> StyledTableau : première rangée = en-tête,
+    // alignements lus sur ses paragraphes, cellules lues en
+    // inlines stylés (gras/liens/code survivent pour
+    // MarkdownText ; StyledText dégrade en texte seul, D2).
+    // Rangées ramenées au nombre de colonnes de l'en-tête
+    // (complétées/tronquées) ; cellules bornées à 20 000
+    // comme le rendu. Un tableau sans rangée ne produit rien.
+    private const int CellulesMaxLecture = 20_000;
+
+    private static StyledTableau? LireTableau(Table table, EtatLecture etat)
     {
-        var paragraphe = new StyledParagraphe();
-        bool premiereRangee = true;
+        var modele = new StyledTableau();
+        int cellulesLues = 0;
+        bool premiere = true;
         foreach (TableRowGroup groupe in table.RowGroups)
         {
             foreach (TableRow rangee in groupe.Rows)
             {
-                var cellules = new List<string>();
+                var cellules = new List<List<StyledInline>>();
                 foreach (TableCell cellule in rangee.Cells)
                 {
-                    string texte = TexteDegrade(cellule).Replace('\n', ' ').Trim();
-                    cellules.Add(texte);
+                    cellules.Add(LireCellule(cellule, etat));
+                    cellulesLues++;
                 }
-                string ligne = string.Join(" ", cellules).Trim();
-                if (ligne.Length == 0) continue;
-                if (!premiereRangee)
-                    paragraphe.Inlines.Add(StyledInline.SautDeLigne);
-                paragraphe.Inlines.Add(new StyledRun(ligne, new StyledStyle()));
-                premiereRangee = false;
-                if (etat.BudgetEpuise) break;
+                if (premiere)
+                {
+                    if (cellules.Count == 0) return null;
+                    modele.Entete = cellules;
+                    foreach (TableCell cellule in rangee.Cells)
+                        modele.Alignements.Add(LireAlignementCellule(cellule));
+                    premiere = false;
+                }
+                else
+                {
+                    while (cellules.Count < modele.Entete.Count)
+                        cellules.Add(new List<StyledInline>());
+                    if (cellules.Count > modele.Entete.Count)
+                        cellules.RemoveRange(modele.Entete.Count,
+                            cellules.Count - modele.Entete.Count);
+                    modele.Rangees.Add(cellules);
+                }
+                if (cellulesLues >= CellulesMaxLecture || etat.BudgetEpuise) break;
             }
-            if (etat.BudgetEpuise) break;
+            if (cellulesLues >= CellulesMaxLecture || etat.BudgetEpuise) break;
         }
-        return paragraphe;
+        return premiere ? null : modele;
+    }
+
+    private static StyledAlignement LireAlignementCellule(TableCell cellule)
+    {
+        foreach (Block bloc in cellule.Blocks)
+        {
+            if (bloc is Paragraph p) return DepuisAlignement(p.TextAlignment);
+        }
+        return StyledAlignement.Gauche;
+    }
+
+    // Inlines d'une cellule : paragraphes lus avec leurs
+    // défauts (l'en-tête gras devient le défaut, aucun gras
+    // émis), paragraphes multiples joints par un saut de
+    // ligne, blocs exotiques dégradés en texte.
+    private static List<StyledInline> LireCellule(TableCell cellule, EtatLecture etat)
+    {
+        var inlines = new List<StyledInline>();
+        bool premier = true;
+        foreach (Block bloc in cellule.Blocks)
+        {
+            try
+            {
+                if (bloc is Paragraph p)
+                {
+                    DefautsParagraphe defauts = LireDefauts(p);
+                    var lus = new List<StyledInline>();
+                    LireInlines(p.Inlines, defauts, lien: null, 0, etat, lus);
+                    ElaguerSauts(lus);
+                    if (lus.Count == 0) continue;
+                    if (!premier) inlines.Add(StyledInline.SautDeLigne);
+                    inlines.AddRange(lus);
+                    premier = false;
+                }
+                else
+                {
+                    string texte = TexteDegrade(bloc).Trim();
+                    if (texte.Length == 0) continue;
+                    if (!premier) inlines.Add(StyledInline.SautDeLigne);
+                    AjouterTexteAvecSauts(inlines, texte, new StyledStyle());
+                    premier = false;
+                }
+            }
+            catch (Exception)
+            {
+                // Bloc de cellule illisible : abandonné, la
+                // cellule survit.
+            }
+        }
+        ElaguerSauts(inlines);
+        return inlines;
     }
 
     private static void LireInlines(
@@ -746,7 +962,7 @@ internal static class StyledTextFlowDocument
             && !(lien != null && string.Equals(couleur, HexLien, StringComparison.Ordinal)))
             style.Couleur = couleur;
 
-        LireDecorations(run, out bool souligne, out bool barre);
+        LireDecorationsRun(run, out bool souligne, out bool barre);
         if (lien != null)
         {
             // Le souligné du thème sur un lien est le défaut :
@@ -871,6 +1087,35 @@ internal static class StyledTextFlowDocument
         }
     }
 
+    // Décorations d'un run : union des décorations locales du
+    // run et de ses Span ancêtres (le barré Markdown vit sur
+    // un Span) ; sans aucune locale, la valeur effective
+    // (thème, héritage) tranche, comme avant.
+    private static void LireDecorationsRun(Run run, out bool souligne, out bool barre)
+    {
+        souligne = false;
+        barre = false;
+        bool localeVue = false;
+        DependencyObject? courant = run;
+        while (courant is Inline element)
+        {
+            if (element.ReadLocalValue(Inline.TextDecorationsProperty)
+                    is TextDecorationCollection locales)
+            {
+                localeVue = true;
+                foreach (TextDecoration decoration in locales)
+                {
+                    if (decoration.Location == TextDecorationLocation.Underline)
+                        souligne = true;
+                    else if (decoration.Location == TextDecorationLocation.Strikethrough)
+                        barre = true;
+                }
+            }
+            courant = element.Parent;
+        }
+        if (!localeVue) LireDecorations(run, out souligne, out barre);
+    }
+
     // Souligné posé localement (run ou Span ancêtre) : le
     // souligné hérité du style de thème d'un Hyperlink n'en
     // est pas un.
@@ -911,7 +1156,14 @@ internal static class StyledTextFlowDocument
     private static string? LienAutorise(Uri? uri)
     {
         if (uri == null || !uri.IsAbsoluteUri || !EstSchemaAutorise(uri)) return null;
-        return uri.AbsoluteUri;
+        // Chaîne d'origine validée, sans normalisation (lot
+        // correctif STY-01, journal 262) : AbsoluteUri ajoute
+        // un « / » final aux liens sans chemin
+        // (https://exemple.com → https://exemple.com/), ce qui
+        // cassait la forme canonique posée. La validation du
+        // schéma (http/https/mailto) reste inchangée : un
+        // schéma refusé rend toujours null (STY-05).
+        return uri.OriginalString;
     }
 
     private static StyledAlignement DepuisAlignement(TextAlignment alignement) => alignement switch

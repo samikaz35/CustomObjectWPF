@@ -235,6 +235,15 @@ internal static class TxtAide
                     foreach (ListItem item in l.ListItems) ParcourirBlocs(item.Blocks, liens);
                     break;
                 case Section s: ParcourirBlocs(s.Blocks, liens); break;
+                // Tableaux (lot correctif STY-15, journal 262) :
+                // descendre rangées → cellules → blocs, sinon
+                // l'aide est aveugle aux liens en cellule.
+                case Table t:
+                    foreach (TableRowGroup groupe in t.RowGroups)
+                        foreach (TableRow rangee in groupe.Rows)
+                            foreach (TableCell cellule in rangee.Cells)
+                                ParcourirBlocs(cellule.Blocks, liens);
+                    break;
             }
         }
     }

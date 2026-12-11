@@ -102,64 +102,78 @@ internal static class StyledTextSerializer
         // Fusion des runs adjacents de même style (canonique) :
         // le parseur fusionne déjà, mais un modèle construit par
         // le FlowDocument peut arriver non fusionné.
-        StyledStyle? styleOuvert = null;
+        // Transitions par diff de pile (lot correctif STY-17,
+        // journal 262) : seul le suffixe de style qui change est
+        // fermé puis rouvert — le préfixe commun (ex. font+size
+        // partagés quand seule la couleur s'ajoute) reste ouvert.
+        // Fermer/rouvrir tout le style à chaque transition
+        // produisait une forme non canonique dont la relecture
+        // ne redonnait pas la même chaîne (aller-retour instable).
+        var pileOuverte = new List<(string Cle, string Ouvrir, string Fermer)>();
         foreach (StyledInline inline in inlines)
         {
             if (inline is StyledRun run)
             {
                 if (run.Texte.Length == 0) continue;
-                if (styleOuvert == null || !styleOuvert.Equals(run.Style))
-                {
-                    if (styleOuvert != null) FermerStyle(sb, styleOuvert);
-                    OuvrirStyle(sb, run.Style);
-                    styleOuvert = run.Style;
-                }
+                List<(string Cle, string Ouvrir, string Fermer)> pileCible =
+                    PileStyle(run.Style);
+                int commun = 0;
+                while (commun < pileOuverte.Count && commun < pileCible.Count
+                    && pileOuverte[commun].Cle == pileCible[commun].Cle)
+                    commun++;
+                for (int i = pileOuverte.Count - 1; i >= commun; i--)
+                    sb.Append(pileOuverte[i].Fermer);
+                for (int i = commun; i < pileCible.Count; i++)
+                    sb.Append(pileCible[i].Ouvrir);
+                pileOuverte = pileCible;
                 Echapper(sb, run.Texte);
             }
             else
             {
                 // Saut de ligne : émis hors balises pour que la
                 // relecture le restitue comme LineBreak.
-                if (styleOuvert != null) { FermerStyle(sb, styleOuvert); styleOuvert = null; }
+                for (int i = pileOuverte.Count - 1; i >= 0; i--)
+                    sb.Append(pileOuverte[i].Fermer);
+                pileOuverte.Clear();
                 sb.Append('\n');
             }
         }
-        if (styleOuvert != null) FermerStyle(sb, styleOuvert);
+        for (int i = pileOuverte.Count - 1; i >= 0; i--)
+            sb.Append(pileOuverte[i].Fermer);
     }
 
-    // Ordre fixe des balises, extérieur → intérieur (spec §4) :
-    // link, font, size, color, highlight, bold, italic,
-    // underline, strikethrough, sup/sub, code.
-    private static void OuvrirStyle(StringBuilder sb, StyledStyle s)
+    // Pile des balises d'un style, extérieur → intérieur
+    // (ordre fixe spec §4) : link, font, size, color,
+    // highlight, bold, italic, underline, strikethrough,
+    // sup/sub, code. La clé porte la valeur : deux entrées de
+    // même clé sont la même balise ouverte (préfixe commun du
+    // diff) ; sup et sub occupent le même rang avec des clés
+    // différentes, donc un passage sup → sub ferme et rouvre
+    // à partir de ce rang.
+    private static List<(string Cle, string Ouvrir, string Fermer)> PileStyle(StyledStyle s)
     {
-        if (s.Lien != null) sb.Append("[link=").Append(s.Lien).Append(']');
-        if (s.Police != null) sb.Append("[font=").Append(s.Police).Append(']');
-        if (s.Taille.HasValue) sb.Append("[size=").Append(FormaterTaille(s.Taille.Value)).Append(']');
-        if (s.Couleur != null) sb.Append("[color=").Append(s.Couleur).Append(']');
-        if (s.Surlignage != null) sb.Append("[highlight=").Append(s.Surlignage).Append(']');
-        if (s.Gras) sb.Append("[bold]");
-        if (s.Italique) sb.Append("[italic]");
-        if (s.Souligne) sb.Append("[underline]");
-        if (s.Barre) sb.Append("[strikethrough]");
-        if (s.Position == StyledPosition.Exposant) sb.Append("[sup]");
-        else if (s.Position == StyledPosition.Indice) sb.Append("[sub]");
-        if (s.Code) sb.Append("[code]");
-    }
-
-    private static void FermerStyle(StringBuilder sb, StyledStyle s)
-    {
-        if (s.Code) sb.Append("[/code]");
-        if (s.Position == StyledPosition.Exposant) sb.Append("[/sup]");
-        else if (s.Position == StyledPosition.Indice) sb.Append("[/sub]");
-        if (s.Barre) sb.Append("[/strikethrough]");
-        if (s.Souligne) sb.Append("[/underline]");
-        if (s.Italique) sb.Append("[/italic]");
-        if (s.Gras) sb.Append("[/bold]");
-        if (s.Surlignage != null) sb.Append("[/highlight]");
-        if (s.Couleur != null) sb.Append("[/color]");
-        if (s.Taille.HasValue) sb.Append("[/size]");
-        if (s.Police != null) sb.Append("[/font]");
-        if (s.Lien != null) sb.Append("[/link]");
+        var pile = new List<(string Cle, string Ouvrir, string Fermer)>();
+        if (s.Lien != null)
+            pile.Add(("link=" + s.Lien, "[link=" + s.Lien + "]", "[/link]"));
+        if (s.Police != null)
+            pile.Add(("font=" + s.Police, "[font=" + s.Police + "]", "[/font]"));
+        if (s.Taille.HasValue)
+        {
+            string taille = FormaterTaille(s.Taille.Value);
+            pile.Add(("size=" + taille, "[size=" + taille + "]", "[/size]"));
+        }
+        if (s.Couleur != null)
+            pile.Add(("color=" + s.Couleur, "[color=" + s.Couleur + "]", "[/color]"));
+        if (s.Surlignage != null)
+            pile.Add(("highlight=" + s.Surlignage, "[highlight=" + s.Surlignage + "]", "[/highlight]"));
+        if (s.Gras) pile.Add(("bold", "[bold]", "[/bold]"));
+        if (s.Italique) pile.Add(("italic", "[italic]", "[/italic]"));
+        if (s.Souligne) pile.Add(("underline", "[underline]", "[/underline]"));
+        if (s.Barre) pile.Add(("strikethrough", "[strikethrough]", "[/strikethrough]"));
+        if (s.Position == StyledPosition.Exposant) pile.Add(("sup", "[sup]", "[/sup]"));
+        else if (s.Position == StyledPosition.Indice) pile.Add(("sub", "[sub]", "[/sub]"));
+        if (s.Code) pile.Add(("code", "[code]", "[/code]"));
+        return pile;
     }
 
     // Échappement §3.1 : doubler les \, échapper les [.
