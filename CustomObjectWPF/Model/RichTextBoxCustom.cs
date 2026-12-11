@@ -5338,10 +5338,25 @@ public class RichTextBoxCustom : Control
                 StyledTextFlowDocument.LireModele(_innerBox.Document));
             _sourceApercuEntree = source;
             _apercuDepuisRiche = true;
+            // TXT-12 (push 240) : la conversion ne lève
+            // TextChanged que si la valeur Text change
+            // vraiment. Document riche dont la forme
+            // canonique égale le texte brut (ex. un
+            // paragraphe nu) : SetCurrentValue est un
+            // no-op, lever quand même comptait un
+            // changement fantôme (même précédent que la
+            // confirmation de bloc sans changement,
+            // TerminerEditionBloc). Source différente
+            // (tableau, styles) : la valeur Text change
+            // de représentation, une levée, comme une
+            // pose externe qui change la DP.
+            bool sourceChange = !string.Equals(
+                Text ?? string.Empty, source,
+                StringComparison.Ordinal);
             _isSyncing = true;
             try { SetCurrentValue(TextProperty, source); }
             finally { _isSyncing = false; }
-            LeverTextChanged(texteChange: true);
+            if (sourceChange) LeverTextChanged(texteChange: true);
         }
         else if (!MarkdownPreview && _apercuDepuisRiche)
         {
@@ -5352,10 +5367,21 @@ public class RichTextBoxCustom : Control
             _sourceApercuEntree = null;
             if (sourceIntacte)
             {
+                // TXT-12 (push 240) : symétrique de
+                // l'entrée — restauration du texte brut
+                // sans levée quand il égale déjà la source
+                // (aller-retour sans aucun changement de
+                // valeur : aucune levée CLR, contrat
+                // TXT-12). Brut différent de la source :
+                // la valeur Text change, une levée.
+                string texteBrut = LireTexteInner();
+                bool brutChange = !string.Equals(
+                    Text ?? string.Empty, texteBrut,
+                    StringComparison.Ordinal);
                 _isSyncing = true;
-                try { SetCurrentValue(TextProperty, LireTexteInner()); }
+                try { SetCurrentValue(TextProperty, texteBrut); }
                 finally { _isSyncing = false; }
-                LeverTextChanged(texteChange: true);
+                if (brutChange) LeverTextChanged(texteChange: true);
             }
         }
         PousserMarkdownTextSiLie();
@@ -8490,7 +8516,19 @@ public class RichTextBoxCustom : Control
     // Selection.Text = "chat\t"). Les fins
     // Paragraph/BlockUIContainer/LineBreak sont donc
     // converties directement, comme GetTextInternal
-    // (PlainConvertParagraphEnd) ; les autres symboles gardent
+    // (PlainConvertParagraphEnd) ; les symboles de structure
+    // de tableau (Table/TableRowGroup/TableRow/TableCell,
+    // débuts et fins) rendent "" directement, comme
+    // GetTextInternal les saute : relus par un TextRange
+    // borné au symbole, ils ne sont pas locaux — le
+    // constructeur passe par SelectPrivate ->
+    // BuildTableRange, qui normalise les bornes vers les
+    // cellules voisines et construit une sélection de
+    // cellules ; le .Text relu duplique alors le texte des
+    // cellules (segment marqueur Symboles=1 au texte long,
+    // occurrences trouvées dans du texte dupliqué, bornes
+    // écrasées par PointerVersIndex sur les arêtes du
+    // symbole). Les autres symboles gardent
     // la relecture TextRange (espace d'élément embarqué,
     // \r\n d'AnchoredBlock, "" structurel).
     private static string MarqueurSymbole(
@@ -8504,6 +8542,14 @@ public class RichTextBoxCustom : Control
                 return SeparateurFinParagraphe(bloc, suivant);
             if (pointeur.Parent is LineBreak)
                 return "\r\n";
+            if (pointeur.Parent is Table or TableRowGroup or TableRow or TableCell)
+                return "";
+        }
+        else if (contexte == TextPointerContext.ElementStart)
+        {
+            if (pointeur.GetAdjacentElement(LogicalDirection.Forward)
+                is Table or TableRowGroup or TableRow or TableCell)
+                return "";
         }
         return new TextRange(pointeur, suivant).Text;
     }
@@ -8574,11 +8620,21 @@ public class RichTextBoxCustom : Control
                     // début et l'index visé) et la carte n'a
                     // pas changé — avancer depuis lui coûte
                     // seulement le delta restant.
+                    // Le pointeur doit aussi être à l'intérieur
+                    // du segment (CompareTo) : un pointeur
+                    // résolu sur un segment marqueur précédent
+                    // (fin d'un \r\n de fin de rangée) porte
+                    // l'index du début du segment suivant tout
+                    // en étant avant son Debut de plusieurs
+                    // symboles structurels ; avancer en
+                    // symboles depuis lui tomberait dans la
+                    // structure du tableau, pas dans le texte.
                     resultat = _pointeurResolu != null
                         && _versionPointeurResolu == _carteVersion
                         && ReferenceEquals(_documentPointeurResolu, boite.Document)
                         && _indexPointeurResolu >= segment.IndexDebut
                         && _indexPointeurResolu <= index
+                        && _pointeurResolu.CompareTo(segment.Debut) >= 0
                         ? _pointeurResolu.GetPositionAtOffset(index - _indexPointeurResolu)
                         : segment.Debut.GetPositionAtOffset(delta);
                     indexResultat = index;

@@ -521,10 +521,31 @@ internal static class StyledTextFlowDocument
             // modèles qui ne diffèrent que par un tableau
             // contre sa dégradation texte-seul sont le même
             // contenu pour la vue posée, le document riche
-            // survit à la repose de sa propre vue. Un
-            // contrôle neuf (STY-08) n'a aucun tableau à
-            // préserver : ses modèles diffèrent par tout le
-            // reste et le remplacement a lieu.
+            // survit à la repose de sa propre vue.
+            // Push 240 (STY-08, journal 274) : la
+            // dégradation ne ponte qu'un tableau contre sa
+            // forme texte-seul — exactement un des deux
+            // modèles porte un StyledTableau. Dégrader les
+            // deux côtés quand les deux portent un tableau
+            // effaçait les différences internes aux
+            // cellules (TexteCelluleDegradee perd tous les
+            // styles) : la repose MarkdownText de la
+            // canonique dégradée « | x\`y\|z | » jugeait le
+            // modèle vivant (cellule code, Run Consolas)
+            // égal au modèle parsé (cellule texte échappé)
+            // et le code survivait à tort. Deux tableaux se
+            // comparent cellule à cellule (comparaison
+            // normalisée ci-dessus) ; aucun tableau des
+            // deux côtés, DegraderTableaux serait
+            // l'identité et le verdict est déjà rendu. Le
+            // parseur StyledText ne produit jamais de
+            // StyledTableau (seul LireModele en crée,
+            // depuis un Table WPF) : la repose StyledText
+            // d'un document tableau reste le cas
+            // « exactement un côté » et le tableau survit
+            // (STY-25).
+            if (ContientTableau(a) == ContientTableau(b))
+                return false;
             return ModelesEgaux(
                 NormaliserModele(DegraderTableaux(a)),
                 NormaliserModele(DegraderTableaux(b)));
@@ -532,6 +553,33 @@ internal static class StyledTextFlowDocument
         catch (Exception)
         {
             return ModelesEgaux(a, b);
+        }
+    }
+
+    // Un StyledTableau quelque part dans le modèle,
+    // citations dépliées (même récursion que
+    // DegraderBloc : un tableau en citation dégrade
+    // aussi en paragraphe texte-seul).
+    private static bool ContientTableau(StyledDocument? modele)
+    {
+        if (modele == null) return false;
+        foreach (StyledBlock bloc in modele.Blocs)
+            if (BlocContientTableau(bloc)) return true;
+        return false;
+    }
+
+    private static bool BlocContientTableau(StyledBlock bloc)
+    {
+        switch (bloc)
+        {
+            case StyledTableau:
+                return true;
+            case StyledCitation citation:
+                foreach (StyledBlock interne in citation.Blocs)
+                    if (BlocContientTableau(interne)) return true;
+                return false;
+            default:
+                return false;
         }
     }
 
