@@ -1,6 +1,6 @@
 // ============================================================================
 // CustomObjectWPF — version de la librairie (un seul endroit)
-// VERSION : 59
+// VERSION : 60
 // RÈGLE : incrémenter VERSION de 1 à CHAQUE livraison qui modifie la librairie
 // (même une petite), et ajouter une ligne dans l'historique ci-dessous.
 // Ça permet de savoir quelle version de la librairie on a sous les yeux.
@@ -616,6 +616,10 @@
 //        Tests : console 287 OK, harnais 197 scénarios
 //        (dont UIA-01..08, DSG-01, TXT-19/20). Détails :
 //        Log-v59.txt.
+//   v60 (2026-12-11) — RichTextBox : parseur StyledText pur +
+//        sérialiseur canonique (fichiers internes, étapes 1-2
+//        de la v60 ; aucune DP branchée encore, API publique
+//        inchangée). Détails : spec v60 amendée D1-D5.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;
@@ -628,6 +632,6 @@ namespace CustomObjectWPF.Model;
 public static class LibraryVersion
 {
     /// <summary>Version.</summary>
-    public const int Version = 59;
+    public const int Version = 60;
 }
 
