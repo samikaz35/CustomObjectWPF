@@ -1928,6 +1928,48 @@ public sealed class PerfBindings10000 : ScenarioBase
             : -1;
     }
 
+    // Piège v3 (push 222) : index et pauses du dernier GC via
+    // GC.GetGCMemoryInfo() (cible net10.0-windows du
+    // StressTest : Index + PauseDurations disponibles).
+    // GetGCMemoryInfo ne décrit que le DERNIER GC terminé :
+    // lu aux bornes d'un bloc, l'avancement de Index dit
+    // combien de GC le bloc a vus, et PauseDurations donne
+    // les pauses du dernier d'entre eux. Index inchangé =
+    // aucune pause dans le bloc (0 journalisé) ; Index +1 =
+    // mesure complète du bloc ; Index > +1 = seules les
+    // pauses du dernier GC sont mesurables, la somme
+    // journalisée est une borne inférieure et dGcIdx nomme
+    // le nombre de GC du bloc (dGC0/1/2 déjà journalisés
+    // sur les segments). Échec ou incohérence (Index en
+    // recul) journalisés en -1, jamais d'exception vers le
+    // Dispatcher : le chemin de mesure ne peut pas faire
+    // échouer le scénario. Lectures aux bornes de bloc
+    // seulement, aucune allocation dans la boucle de poses.
+    private static long LireIndexGcPiege()
+    {
+        try { return GC.GetGCMemoryInfo().Index; }
+        catch { return -1; }
+    }
+
+    private static (double SommeMs, double MaxMs, long DGcIdx) LireDeltaPausesGcPiege(long indexAvant)
+    {
+        try
+        {
+            var info = GC.GetGCMemoryInfo();
+            if (indexAvant < 0 || info.Index < indexAvant) return (-1, -1, -1);
+            long dGcIdx = info.Index - indexAvant;
+            if (dGcIdx == 0) return (0, 0, 0);
+            double sommeMs = 0, maxMs = 0;
+            foreach (var pause in info.PauseDurations)
+            {
+                double ms = pause.TotalMilliseconds;
+                if (ms > 0) { sommeMs += ms; if (ms > maxMs) maxMs = ms; }
+            }
+            return (sommeMs, maxMs, dGcIdx);
+        }
+        catch { return (-1, -1, -1); }
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var source = new SourceLieeStress();
@@ -2004,6 +2046,37 @@ public sealed class PerfBindings10000 : ScenarioBase
         //    à la même source) reproduit des stalls > 1 000 ms
         //    avec la même signature R1-R4 → parité native/harnais ;
         //    sinon chemin librairie.
+        // Piège v3 (push 222, journal-seul, harnais seul) : au
+        // journal 227 (push 221), lecture R1+R5 — stalls seg1
+        // blocs 8/13/18 sync 14 259/13 602/10 673 ms,
+        // cpuThread 47/16/32 ms (0,12-0,33 % du wall), cpuProc
+        // 4 594/31/62 ms (blocs 13/18 : processus entier en
+        // attente), témoin natif texte bloc 1 sync 21 471 ms
+        // même signature, sonde texte-seul bloc 1 sync
+        // 19 073 ms ; heap ~44 Mo → ~31 Mo à chaque stall
+        // (dGC0=1, dGC1=1 aux blocs 13/18) : le seuil GC
+        // (~14 Mo à ~2,16 Mo/bloc) explique les indices fixes.
+        // Au 226 la lecture était R2 (cpuProc ~100 %). Reste
+        // NON nommé : le waiter exact — (a) pause GC dont le
+        // thread est affamé par l'hôte, ou (b) déscheduling
+        // hôte du fil UI hors GC. La v3 ajoute par bloc
+        // pauseGcMs (somme des pauses du dernier GC du bloc),
+        // pauseGcMaxMs et dGcIdx ; si dGcIdx > 1, pauseGcMs
+        // est une borne inférieure (pauses des GC intermédiaires
+        // non mesurables). Seuils pré-enregistrés (bloc en
+        // stall, wall = sync du bloc) :
+        // R6 waiter GC : pauseGcMs ≥ 75 % du wall → l'attente
+        //    du bloc est la pause GC elle-même ; vaut aussi en
+        //    borne inférieure (dGcIdx > 1).
+        // R7 déscheduling hôte hors GC : pauseGcMs < 25 % du
+        //    wall avec mesure complète (dGcIdx ≤ 1) ET
+        //    signature R1 (cpuThread < 25 %, cpuProc < 50 %) →
+        //    le fil attendait hors pause GC.
+        // Entre les deux (25-75 %, ou dGcIdx > 1 sans R6, ou
+        // lecture en échec -1) : lecture mixte nommée, aucune
+        // conclusion forcée. Aucun maillon librairie dans les
+        // deux branches : la v3 nomme le waiter pour la
+        // décision règle A révisée de Samuel.
         // Poses, pompes, assertions et seuils inchangés.
         var swScenarioPiege = Stopwatch.StartNew();
         long layoutsPiege = 0, rendusPiege = 0;
@@ -2021,6 +2094,7 @@ public sealed class PerfBindings10000 : ScenarioBase
         long cpuThread0Piege = LireCpuThreadMs();
         long cpuProc0Piege = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
         long alloc0Piege = GC.GetTotalAllocatedBytes(false);
+        long gcIdx0Piege = LireIndexGcPiege();
         long maxPoseTicksPiege = 0;
         int maxPoseIdxPiege = -1;
         var swBlocPiege = Stopwatch.StartNew();
@@ -2032,6 +2106,7 @@ public sealed class PerfBindings10000 : ScenarioBase
             cpuThread0Piege = LireCpuThreadMs();
             cpuProc0Piege = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
             alloc0Piege = GC.GetTotalAllocatedBytes(false);
+            gcIdx0Piege = LireIndexGcPiege();
             maxPoseTicksPiege = 0; maxPoseIdxPiege = -1;
             swBlocPiege.Restart();
         }
@@ -2039,6 +2114,11 @@ public sealed class PerfBindings10000 : ScenarioBase
         async Task PompeBlocPiege(string segment, int bloc, int evenements)
         {
             long syncMs = swBlocPiege.ElapsedMilliseconds;
+            // Pauses GC v3 lues en premier, avant les lectures
+            // CPU qui allouent (GetCurrentProcess) : l'intervalle
+            // mesuré colle au plus près au bloc de poses, même
+            // fenêtre que sync, avant la pompe.
+            var (pauseGcMs, pauseGcMaxMs, dGcIdx) = LireDeltaPausesGcPiege(gcIdx0Piege);
             // Métriques v2 lues ici, à la fin du bloc de poses et
             // avant la pompe : cpuThread/cpuProc/alloc couvrent le
             // même intervalle que sync, heap est le tas en fin de
@@ -2052,7 +2132,7 @@ public sealed class PerfBindings10000 : ScenarioBase
             var swPompe = Stopwatch.StartNew();
             await ctx.PomperAsync();
             swPompe.Stop();
-            ctx.Journal($"PIEGE-PERF09 {segment} bloc {bloc} : sync={syncMs} ms, pompe={swPompe.ElapsedMilliseconds} ms, dGC0={GC.CollectionCount(0) - gc0Piege}, dGC1={GC.CollectionCount(1) - gc1Piege}, dGC2={GC.CollectionCount(2) - gc2Piege}, layouts={layoutsPiege - lay0Piege}, rendus={rendusPiege - ren0Piege}, evenements={evenements - ev0Piege}, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxPoseIdxPiege}, allocKo={allocKo}, heapKo={heapKo}");
+            ctx.Journal($"PIEGE-PERF09 {segment} bloc {bloc} : sync={syncMs} ms, pompe={swPompe.ElapsedMilliseconds} ms, dGC0={GC.CollectionCount(0) - gc0Piege}, dGC1={GC.CollectionCount(1) - gc1Piege}, dGC2={GC.CollectionCount(2) - gc2Piege}, layouts={layoutsPiege - lay0Piege}, rendus={rendusPiege - ren0Piege}, evenements={evenements - ev0Piege}, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxPoseIdxPiege}, allocKo={allocKo}, heapKo={heapKo}, pauseGcMs={pauseGcMs:0.0}, pauseGcMaxMs={pauseGcMaxMs:0.0}, dGcIdx={dGcIdx}");
             ResetBlocPiege(evenements);
         }
 
@@ -2152,15 +2232,16 @@ public sealed class PerfBindings10000 : ScenarioBase
 
         // Ligne de bloc v2 partagée par les sondes et le témoin
         // natif : mêmes métriques que les blocs des segments, pour
-        // appliquer R1-R5 à l'identique partout.
-        void JournalBlocSondePiege(string nom, int bloc, long syncTicksBloc, long cpuThread0, long cpuProc0, long alloc0, long maxTicks, int maxIdx)
+        // appliquer R1-R7 à l'identique partout.
+        void JournalBlocSondePiege(string nom, int bloc, long syncTicksBloc, long cpuThread0, long cpuProc0, long alloc0, long gcIdx0, long maxTicks, int maxIdx)
         {
             double syncMsBloc = syncTicksBloc * 1000.0 / Stopwatch.Frequency;
+            var (pauseGcMs, pauseGcMaxMs, dGcIdx) = LireDeltaPausesGcPiege(gcIdx0);
             long cpuThreadMs = LireCpuThreadMs() - cpuThread0;
             long cpuProcMs = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0;
             double maxPoseMs = maxTicks * 1000.0 / Stopwatch.Frequency;
             long allocKo = (GC.GetTotalAllocatedBytes(false) - alloc0) / 1024;
-            ctx.Journal($"PIEGE-PERF09 sonde {nom} bloc {bloc} : sync={syncMsBloc:0} ms, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxIdx}, allocKo={allocKo}");
+            ctx.Journal($"PIEGE-PERF09 sonde {nom} bloc {bloc} : sync={syncMsBloc:0} ms, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxIdx}, allocKo={allocKo}, pauseGcMs={pauseGcMs:0.0}, pauseGcMaxMs={pauseGcMaxMs:0.0}, dGcIdx={dGcIdx}");
         }
 
         async Task SondePiege(string nom, Action detacher, Action rattacher, Action<int> poser)
@@ -2179,6 +2260,7 @@ public sealed class PerfBindings10000 : ScenarioBase
             long cpuThread0 = LireCpuThreadMs();
             long cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
             long alloc0 = GC.GetTotalAllocatedBytes(false);
+            long gcIdx0 = LireIndexGcPiege();
             for (int i = 0; i < 1000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
@@ -2190,12 +2272,13 @@ public sealed class PerfBindings10000 : ScenarioBase
                 if (dtPose > maxTicksBloc) { maxTicksBloc = dtPose; maxIdxBloc = i; }
                 if (i % 500 == 499)
                 {
-                    JournalBlocSondePiege(nom, i / 500, syncTicksBloc, cpuThread0, cpuProc0, alloc0, maxTicksBloc, maxIdxBloc);
+                    JournalBlocSondePiege(nom, i / 500, syncTicksBloc, cpuThread0, cpuProc0, alloc0, gcIdx0, maxTicksBloc, maxIdxBloc);
                     await ctx.PomperAsync();
                     syncTicksBloc = 0; maxTicksBloc = 0; maxIdxBloc = -1;
                     cpuThread0 = LireCpuThreadMs();
                     cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
                     alloc0 = GC.GetTotalAllocatedBytes(false);
+                    gcIdx0 = LireIndexGcPiege();
                 }
             }
             await ctx.PomperAsync();
@@ -2238,6 +2321,7 @@ public sealed class PerfBindings10000 : ScenarioBase
                 long cpuThread0 = LireCpuThreadMs();
                 long cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
                 long alloc0 = GC.GetTotalAllocatedBytes(false);
+                long gcIdx0 = LireIndexGcPiege();
                 for (int i = 0; i < 1000; i++)
                 {
                     ctx.Annulation.ThrowIfCancellationRequested();
@@ -2248,12 +2332,13 @@ public sealed class PerfBindings10000 : ScenarioBase
                     if (dtPose > maxTicksBloc) { maxTicksBloc = dtPose; maxIdxBloc = i; }
                     if (i % 500 == 499)
                     {
-                        JournalBlocSondePiege(nom, i / 500, syncTicksBloc, cpuThread0, cpuProc0, alloc0, maxTicksBloc, maxIdxBloc);
+                        JournalBlocSondePiege(nom, i / 500, syncTicksBloc, cpuThread0, cpuProc0, alloc0, gcIdx0, maxTicksBloc, maxIdxBloc);
                         await ctx.PomperAsync();
                         syncTicksBloc = 0; maxTicksBloc = 0; maxIdxBloc = -1;
                         cpuThread0 = LireCpuThreadMs();
                         cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
                         alloc0 = GC.GetTotalAllocatedBytes(false);
+                        gcIdx0 = LireIndexGcPiege();
                     }
                 }
             }
