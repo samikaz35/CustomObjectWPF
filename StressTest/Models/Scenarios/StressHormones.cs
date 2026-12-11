@@ -2775,6 +2775,68 @@ public sealed class HormTempeteEvenements : ScenarioBase
     // l'appui (×8 le max) : signalé, conservé comme garde.
     public override long SeuilLentMs => 60000;
 
+    // Piège HORM-18 (push 235) : lecture du temps CPU du
+    // thread courant (kernel+user) via kernel32, réplique
+    // à l'identique des helpers privés de PERF-09
+    // (Performance.cs, piège v2 push 220 / v3 push 222 ;
+    // même précédent de réplique locale :
+    // Personnalisation.cs, TexteStyleV60.cs). Les helpers
+    // PERF-09 sont privés à leur classe, aucun helper
+    // partagé n'existe dans ScenarioBase : réplique locale
+    // plutôt que toucher un autre fichier. GetThreadTimes
+    // rend des FILETIME (intervalles de 100 ns) ; la somme
+    // kernel+user convertie en ms donne le CPU réellement
+    // consommé par CE thread, à opposer au temps mural
+    // (wall) de la série : discriminant entre « le thread
+    // travaillait » et « le thread attendait du CPU ».
+    // Échec de lecture journalisé en -1, jamais
+    // d'exception vers le Dispatcher.
+    [DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetThreadTimes(IntPtr thread, out long creation, out long exit, out long kernel, out long user);
+
+    [DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    private static long LireCpuThreadMsHorm18()
+    {
+        return GetThreadTimes(GetCurrentThread(), out _, out _, out long kernel, out long user)
+            ? (kernel + user) / 10000
+            : -1;
+    }
+
+    // Pauses GC (réplique PERF-09 v3) : index et pauses du
+    // dernier GC via GC.GetGCMemoryInfo(). GetGCMemoryInfo
+    // ne décrit que le DERNIER GC terminé : Index inchangé
+    // = aucune pause dans la série (0) ; Index +1 = mesure
+    // complète ; Index > +1 = seules les pauses du dernier
+    // GC sont mesurables, la somme est une borne
+    // inférieure et dGcIdx nomme le nombre de GC de la
+    // série. Échec ou incohérence journalisés en -1.
+    private static long LireIndexGcHorm18()
+    {
+        try { return GC.GetGCMemoryInfo().Index; }
+        catch { return -1; }
+    }
+
+    private static (double SommeMs, double MaxMs, long DGcIdx) LireDeltaPausesGcHorm18(long indexAvant)
+    {
+        try
+        {
+            var info = GC.GetGCMemoryInfo();
+            if (indexAvant < 0 || info.Index < indexAvant) return (-1, -1, -1);
+            long dGcIdx = info.Index - indexAvant;
+            if (dGcIdx == 0) return (0, 0, 0);
+            double sommeMs = 0, maxMs = 0;
+            foreach (var pause in info.PauseDurations)
+            {
+                double ms = pause.TotalMilliseconds;
+                if (ms > 0) { sommeMs += ms; if (ms > maxMs) maxMs = ms; }
+            }
+            return (sommeMs, maxMs, dGcIdx);
+        }
+        catch { return (-1, -1, -1); }
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var slider = new SliderCustom { Minimum = 0, Maximum = 100, Width = 300 };
@@ -2833,7 +2895,8 @@ public sealed class HormTempeteEvenements : ScenarioBase
             if (i % 250 == 249) await ctx.PomperAsync();
         }
         await ctx.PomperAsync();
-        ctx.Journal($"10 000 poses en {chrono.ElapsedMilliseconds} ms");
+        long dureeJugeMs = chrono.ElapsedMilliseconds;
+        ctx.Journal($"10 000 poses en {dureeJugeMs} ms");
 
         foreach (var (nom, compteur) in compteurs)
         {
@@ -2845,5 +2908,299 @@ public sealed class HormTempeteEvenements : ScenarioBase
             ctx.Verifier(recus >= posesParControle - tolerance && recus <= posesParControle,
                 $"{nom} : {recus} événements pour {posesParControle} poses (perte ou doublon)");
         }
+
+        // =====================================================================
+        // Piège discriminant HORM-18 (journal-seul, push 235)
+        //
+        // Question (journal 269) : HORM-18 Lent à 76 918 ms
+        // (plafond 60 000) contre 9 323 / 9 791 / 9 206 ms aux
+        // journaux 266-268 (×8,3), compteurs exacts, aucun
+        // chemin du push 234 ne touche les 8 contrôles à
+        // événements, shard3 sans ralentissement global. Le
+        // journal ne donne aucun split par contrôle : le
+        // mécanisme est innommable depuis le journal seul.
+        //
+        // Structure : APRÈS toutes les assertions jugées,
+        // chaque contrôle rejoue isolément ses 1 250 poses
+        // (mêmes alternances/valeurs que la partie jugée,
+        // réinitialisation hors chrono sur l'état initial
+        // jugé, pompe tous les 250 poses + pompe finale
+        // incluses dans le wall de la série), puis un témoin
+        // natif (Slider WPF, 1 250 poses 25/75). Par série :
+        // wall, sync (poses seules), pompe, cpuThread
+        // (GetThreadTimes, réplique PERF-09 v2), cpuProc,
+        // pauses GC (GetGCMemoryInfo, réplique PERF-09 v3,
+        // borne inférieure si dGcIdx > 1), dGC0/1/2, alloc,
+        // pose la plus lente, événements reçus. Les handlers
+        // compteurs jugés restent branchés : le delta par
+        // série prouve que les poses ont levé leurs
+        // événements, sans toucher aux assertions fermées.
+        //
+        // Seuils pré-enregistrés (journalisés avant toute
+        // mesure, ligne PIEGE-HORM18 seuils) : historique
+        // jugé ≈ 9 300 ms ; excès jugé = durée jugée −
+        // historique ; LEVIER si un contrôle isolé ≥ 50 %
+        // de l'excès jugé, qualifié par son cpuThread
+        // (≥ 75 % de son wall = travail CPU librairie,
+        // < 25 % = attente hôte/GC, pauses GC ≥ 75 % =
+        // waiter GC ; seuils R1/R6 de PERF-09) ; ÉPISODE
+        // HÔTE si total piège ≥ 2× historique, aucun
+        // contrôle ≥ 50 % de l'excès jugé et cpuThread
+        // total < 25 % du wall piège ; NON REPRODUIT si
+        // total piège ≤ 1,5× historique avec excès jugé
+        // > 0 ; PARITÉ si le coût/pose du Slider natif est
+        // dans ±20 % du coût/pose SliderCustom. La ligne
+        // PIEGE-HORM18 LECTURE applique ces seuils.
+        //
+        // Limites nommées : les séries isolées ne
+        // reproduisent pas une interaction de
+        // l'entrelacement jugé (8 contrôles invalidés
+        // ensemble, pompe tous les 2 000 poses jugées
+        // contre 250 poses ici) — la lecture NON REPRODUIT
+        // couvre transitoire hôte ET interaction ;
+        // cpuThread ne voit pas le thread de rendu (cpuProc
+        // journalisé en croisement) ; aucun split historique
+        // par contrôle n'existe, la part d'excès se lit donc
+        // sur le coût isolé entier du contrôle, pas sur son
+        // excès propre.
+        //
+        // Le piège ne peut pas faire échouer le scénario :
+        // aucune assertion, exceptions absorbées et
+        // journalisées par série (l'annulation du runner
+        // remonte), bornes de démarrage 180 s / abandon
+        // 210 s sous le Timeout 240 s (une série abandonnée
+        // rend la lecture partielle, jamais un Gel fabriqué
+        // par le piège), état post-jugé restauré et témoin
+        // retiré dans tous les cas, temps total exclu de la
+        // durée jugée (ExclureTempsJournalSeul, patron
+        // PERF-09/TXT-03). Poses, pompes, assertions et
+        // plafond 60 000 de la partie jugée inchangés.
+        // =====================================================================
+        async Task PiegeHorm18Async()
+        {
+            var chronoPiege = Stopwatch.StartNew();
+            const long historiqueMs = 9300;
+            ctx.Journal($"PIEGE-HORM18 seuils pre-enregistres : historique juge = {historiqueMs} ms (journaux 266-268 : 9323/9791/9206) ; exces juge = duree jugee - historique ; LEVIER si un controle isole >= 50 % de l'exces juge, qualifie par son cpuThread (>= 75 % de son wall = travail CPU librairie, < 25 % = attente hote/GC, pauses GC >= 75 % = waiter GC ; seuils R1/R6 PERF-09) ; EPISODE HOTE si total piege >= 2x historique, aucun controle >= 50 % de l'exces juge et cpuThread total < 25 % du wall piege ; NON REPRODUIT si total piege <= 1,5x historique avec exces juge > 0 ; PARITE si cout/pose du Slider natif dans +/-20 % du cout/pose SliderCustom ; series isolees de {posesParControle} poses par controle, memes alternances que la partie jugee, pompe tous les 250 poses incluse dans le wall de la serie ; bornes piege : demarrage serie <= 180 s, abandon serie > 210 s (Timeout scenario 240 s) ; journal-seul, aucune assertion, temps exclu de la duree jugee");
+            ctx.Journal($"PIEGE-HORM18 debut : duree jugee={dureeJugeMs} ms, exces juge={dureeJugeMs - historiqueMs} ms (plafond juge 60000 ms inchange)");
+
+            var sliderAvant = slider.Value;
+            var ratingAvant = rating.Value;
+            var numericAvant = numeric.Value;
+            var texteAvant = texte.Text;
+            var cocheAvant = coche.IsChecked;
+            var comboAvant = combo.SelectedIndex;
+            var paginationAvant = pagination.CurrentPage;
+            var segmenteAvant = segmente.SelectedIndex;
+            Controls.Slider? sliderNatif = null;
+
+            var resultats = new List<(string Nom, long WallMs, long CpuThreadMs, double PauseGcMs)>();
+
+            async Task<(long WallMs, long CpuThreadMs, double PauseGcMs)?> MesurerSerieHorm18(string nom, Action reinitialiser, Action<int> poser, Func<int> lireEvenements)
+            {
+                if (chrono.ElapsedMilliseconds > 180000)
+                {
+                    ctx.Journal($"PIEGE-HORM18 {nom} : serie sautee (scenario a {chrono.ElapsedMilliseconds} ms, borne de demarrage 180000 ms sous Timeout 240 s)");
+                    return null;
+                }
+                try
+                {
+                    reinitialiser();
+                    await ctx.PomperAsync();
+                    int ev0 = lireEvenements();
+                    long cpu0 = LireCpuThreadMsHorm18();
+                    long cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                    long alloc0 = GC.GetTotalAllocatedBytes(false);
+                    long gcIdx0 = LireIndexGcHorm18();
+                    int gc00 = GC.CollectionCount(0), gc10 = GC.CollectionCount(1), gc20 = GC.CollectionCount(2);
+                    long syncTicks = 0, pompeTicks = 0, maxTicks = 0;
+                    int maxIdx = -1;
+                    var sw = Stopwatch.StartNew();
+                    for (int i = 0; i < posesParControle; i++)
+                    {
+                        if (i % 250 == 0)
+                        {
+                            ctx.Annulation.ThrowIfCancellationRequested();
+                            if (chrono.ElapsedMilliseconds > 210000)
+                            {
+                                ctx.Journal($"PIEGE-HORM18 {nom} : serie abandonnee a la pose {i} (scenario a {chrono.ElapsedMilliseconds} ms, borne d'abandon 210000 ms) — lecture partielle");
+                                return null;
+                            }
+                        }
+                        long t0 = Stopwatch.GetTimestamp();
+                        poser(i);
+                        long dt = Stopwatch.GetTimestamp() - t0;
+                        syncTicks += dt;
+                        if (dt > maxTicks) { maxTicks = dt; maxIdx = i; }
+                        if (i % 250 == 249)
+                        {
+                            long p0 = Stopwatch.GetTimestamp();
+                            await ctx.PomperAsync();
+                            pompeTicks += Stopwatch.GetTimestamp() - p0;
+                        }
+                    }
+                    long pFinal = Stopwatch.GetTimestamp();
+                    await ctx.PomperAsync();
+                    pompeTicks += Stopwatch.GetTimestamp() - pFinal;
+                    sw.Stop();
+                    // Pauses GC lues en premier, avant les
+                    // lectures CPU qui allouent (leçon PERF-09
+                    // v3) : l'intervalle mesuré colle au plus
+                    // près à la série.
+                    var (pauseGcMs, pauseGcMaxMs, dGcIdx) = LireDeltaPausesGcHorm18(gcIdx0);
+                    long cpuThreadMs = LireCpuThreadMsHorm18() - cpu0;
+                    long cpuProcMs = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0;
+                    long allocKo = (GC.GetTotalAllocatedBytes(false) - alloc0) / 1024;
+                    long wallMs = sw.ElapsedMilliseconds;
+                    double syncMs = syncTicks * 1000.0 / Stopwatch.Frequency;
+                    double pompeMs = pompeTicks * 1000.0 / Stopwatch.Frequency;
+                    double maxPoseMs = maxTicks * 1000.0 / Stopwatch.Frequency;
+                    double cpuPct = cpuThreadMs >= 0 && wallMs > 0 ? cpuThreadMs * 100.0 / wallMs : -1;
+                    int evenements = lireEvenements() - ev0;
+                    ctx.Journal($"PIEGE-HORM18 {nom} : wall={wallMs} ms, sync={syncMs:0} ms, pompe={pompeMs:0} ms, cpuThreadMs={cpuThreadMs}, cpuThreadPct={cpuPct:0.0}, cpuProcMs={cpuProcMs}, pauseGcMs={pauseGcMs:0.0}, pauseGcMaxMs={pauseGcMaxMs:0.0}, dGcIdx={dGcIdx}, dGC0={GC.CollectionCount(0) - gc00}, dGC1={GC.CollectionCount(1) - gc10}, dGC2={GC.CollectionCount(2) - gc20}, allocKo={allocKo}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxIdx}, evenements={evenements}/{posesParControle} poses, coutParPoseMs={wallMs / (double)posesParControle:0.000}");
+                    return (wallMs, cpuThreadMs, pauseGcMs);
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-HORM18 {nom} : serie interrompue par l'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scenario inchange");
+                    return null;
+                }
+            }
+
+            void Ajouter(string nom, (long WallMs, long CpuThreadMs, double PauseGcMs)? resultat)
+            {
+                if (resultat.HasValue) resultats.Add((nom, resultat.Value.WallMs, resultat.Value.CpuThreadMs, resultat.Value.PauseGcMs));
+            }
+
+            try
+            {
+                Ajouter("Slider", await MesurerSerieHorm18("Slider", () => slider.Value = 0, i => slider.Value = (i % 2 == 0) ? 25 : 75, () => compteurs["Slider"].Valeur));
+                Ajouter("Rating", await MesurerSerieHorm18("Rating", () => rating.Value = 0, i => rating.Value = (i % 2 == 0) ? 2 : 4, () => compteurs["Rating"].Valeur));
+                Ajouter("Numeric", await MesurerSerieHorm18("Numeric", () => numeric.Value = 0, i => numeric.Value = (i % 2 == 0) ? 100 : 200, () => compteurs["Numeric"].Valeur));
+                Ajouter("Texte", await MesurerSerieHorm18("Texte", () => texte.Text = "", i => texte.Text = (i % 2 == 0) ? "pair" : "impair", () => compteurs["Texte"].Valeur));
+                Ajouter("CheckBox", await MesurerSerieHorm18("CheckBox", () => coche.IsChecked = false, i => coche.IsChecked = i % 2 == 0, () => compteurs["CheckBox"].Valeur));
+                Ajouter("ComboBox", await MesurerSerieHorm18("ComboBox", () => combo.SelectedIndex = 0, i => combo.SelectedIndex = i % 4, () => compteurs["ComboBox"].Valeur));
+                Ajouter("Pagination", await MesurerSerieHorm18("Pagination", () => pagination.CurrentPage = 1, i => pagination.CurrentPage = (i % 20) + 1, () => compteurs["Pagination"].Valeur));
+                Ajouter("Segmented", await MesurerSerieHorm18("Segmented", () => segmente.SelectedIndex = 0, i => segmente.SelectedIndex = i % 3, () => compteurs["Segmented"].Valeur));
+
+                // Témoin natif : Slider WPF, mêmes poses
+                // valeur que SliderCustom (25/75), création
+                // et premier layout hors chrono de série.
+                long natifWallMs = -1;
+                var temoin = new Controls.Slider { Minimum = 0, Maximum = 100, Width = 300 };
+                sliderNatif = temoin;
+                int evNatif = 0;
+                temoin.ValueChanged += (_, _) => evNatif++;
+                panneau.Children.Add(temoin);
+                await ctx.PomperAsync();
+                var rNatif = await MesurerSerieHorm18("TemoinNatifSlider", () => temoin.Value = 0, i => temoin.Value = (i % 2 == 0) ? 25 : 75, () => evNatif);
+                if (rNatif.HasValue) natifWallMs = rNatif.Value.WallMs;
+
+                long excesJuge = dureeJugeMs - historiqueMs;
+                long totalPiege = resultats.Sum(r => r.WallMs);
+                long excesPiege = totalPiege - historiqueMs;
+                bool complet = resultats.Count == 8;
+                long cpuTotalMs = resultats.All(r => r.CpuThreadMs >= 0) ? resultats.Sum(r => r.CpuThreadMs) : -1;
+                double cpuPctTotal = cpuTotalMs >= 0 && totalPiege > 0 ? cpuTotalMs * 100.0 / totalPiege : -1;
+                double pauseTotalMs = resultats.All(r => r.PauseGcMs >= 0) ? resultats.Sum(r => r.PauseGcMs) : -1;
+                double pausePctTotal = pauseTotalMs >= 0 && totalPiege > 0 ? pauseTotalMs * 100.0 / totalPiege : -1;
+                string cpuTotalTexte = cpuPctTotal < 0 ? "en echec" : cpuPctTotal.ToString("0.0") + " %";
+                string pauseTotalTexte = pausePctTotal < 0 ? "en echec" : pausePctTotal.ToString("0.0") + " %";
+
+                var trouveSlider = resultats.Find(r => r.Nom == "Slider");
+                long sliderWallMs = trouveSlider.Nom == null ? -1 : trouveSlider.WallMs;
+                bool parite = false;
+                string pariteTexte;
+                if (natifWallMs >= 0 && sliderWallMs > 0)
+                {
+                    double ecartPct = (natifWallMs - sliderWallMs) * 100.0 / sliderWallMs;
+                    parite = Math.Abs(ecartPct) <= 20.0;
+                    pariteTexte = parite ? $"PARITE (ecart {ecartPct:0.0} %, seuil +/-20 %)" : $"HORS PARITE (ecart {ecartPct:0.0} %, seuil +/-20 %)";
+                    ctx.Journal($"PIEGE-HORM18 temoin-natif : SliderCustom={sliderWallMs / (double)posesParControle:0.000} ms/pose, Slider natif={natifWallMs / (double)posesParControle:0.000} ms/pose, ecart={ecartPct:0.0} % -> {pariteTexte}");
+                }
+                else pariteTexte = "temoin natif non mesurable (serie sautee ou SliderCustom absent)";
+
+                string lecture;
+                if (!complet)
+                {
+                    lecture = $"PARTIELLE : {resultats.Count}/8 controles mesures (borne piege 180 s / abandon 210 s) : aucune attribution tranchee, relire les lignes par controle mesurees";
+                }
+                else
+                {
+                    var dominant = resultats.OrderByDescending(r => r.WallMs).First();
+                    double partExcesJugePct = excesJuge > 0 ? dominant.WallMs * 100.0 / excesJuge : 0;
+                    double partTotalPct = totalPiege > 0 ? dominant.WallMs * 100.0 / totalPiege : 0;
+                    double cpuPctDom = dominant.CpuThreadMs >= 0 && dominant.WallMs > 0 ? dominant.CpuThreadMs * 100.0 / dominant.WallMs : -1;
+                    if (excesJuge <= 0)
+                    {
+                        lecture = $"JUGE SANS EXCES : duree jugee {dureeJugeMs} ms <= historique {historiqueMs} ms, episode 269 non reproduit ce run ; piege = premiere reference par controle, dominant {dominant.Nom} ({partTotalPct:0.0} % du total piege)";
+                    }
+                    else if (dominant.WallMs * 2 >= excesJuge)
+                    {
+                        string qual;
+                        if (dominant.CpuThreadMs < 0) qual = "cpuThread en echec sur ce controle : qualification CPU impossible, lecture mixte";
+                        else if (dominant.PauseGcMs >= 0 && dominant.PauseGcMs >= dominant.WallMs * 0.75) qual = $"pauses GC {dominant.PauseGcMs:0} ms >= 75 % de son wall : waiter GC sur ce controle, cout librairie non prouve";
+                        else if (cpuPctDom >= 75) qual = $"cpuThread {cpuPctDom:0.0} % de son wall (>= 75 %) : travail CPU sur ce controle -> LEVIER LIBRAIRIE {dominant.Nom}";
+                        else if (cpuPctDom < 25) qual = $"cpuThread {cpuPctDom:0.0} % de son wall (< 25 %) : attente hote/GC concentree sur sa fenetre, levier librairie non prouve malgre la part d'exces";
+                        else qual = $"cpuThread {cpuPctDom:0.0} % de son wall (25-75 %) : lecture mixte sur ce controle";
+                        lecture = $"CONTROLE >= 50 % DE L'EXCES JUGE : {dominant.Nom} wall={dominant.WallMs} ms = {partExcesJugePct:0.0} % de l'exces juge ; {qual}";
+                        if (dominant.Nom == "Slider" && parite) lecture += " ; temoin natif en parite : cout Slider non specifique librairie";
+                    }
+                    else if (totalPiege * 2 <= historiqueMs * 3)
+                    {
+                        lecture = $"EPISODE NON REPRODUIT dans la fenetre piege : total piege {totalPiege} ms <= 1,5x historique alors que l'exces juge = {excesJuge} ms -> transitoire pendant la partie jugee ou interaction de l'entrelacement des 8 controles (non reproduite en series isolees) ; aucun levier par controle prouve";
+                    }
+                    else if (pausePctTotal >= 75)
+                    {
+                        lecture = $"WAITER GC : ralentissement distribue (aucun controle >= 50 % de l'exces juge), pauses GC {pausePctTotal:0.0} % du wall piege (>= 75 %) -> l'attente est la pause GC";
+                    }
+                    else if (cpuPctTotal >= 0 && cpuPctTotal < 25)
+                    {
+                        lecture = totalPiege >= historiqueMs * 2
+                            ? $"EPISODE HOTE : ralentissement distribue (aucun controle >= 50 % de l'exces juge, total piege >= 2x historique), cpuThread total {cpuPctTotal:0.0} % du wall (< 25 %, quasi nul) -> thread prive de CPU, aucun maillon librairie"
+                            : $"LECTURE MIXTE : ralentissement distribue modere (total piege entre 1,5x et 2x historique), cpuThread total {cpuPctTotal:0.0} % du wall (< 25 %) : attente hote possible, seuil episode hote (2x) non atteint";
+                    }
+                    else if (cpuPctTotal >= 75)
+                    {
+                        lecture = $"TRAVAIL CPU DISTRIBUE : aucun controle >= 50 % de l'exces juge, cpuThread total {cpuPctTotal:0.0} % du wall (>= 75 %) -> cout CPU reparti librairie/harnais, dominant {dominant.Nom} ({partTotalPct:0.0} % du total piege), pas de levier unique";
+                    }
+                    else
+                    {
+                        lecture = $"LECTURE MIXTE : aucun seuil tranche (cpuThread total {cpuTotalTexte} du wall, dominant {dominant.Nom} = {partExcesJugePct:0.0} % de l'exces juge) -> relire les lignes par controle";
+                    }
+                }
+                ctx.Journal($"PIEGE-HORM18 LECTURE : {lecture} ; juge={dureeJugeMs} ms, historique={historiqueMs} ms, exces juge={excesJuge} ms, total piege 8 controles={totalPiege} ms, exces piege={excesPiege} ms, cpuThread total={cpuTotalTexte}, pauses GC totales={pauseTotalTexte}, temoin natif : {pariteTexte}");
+            }
+            catch (OperationCanceledException) { throw; }
+            catch (Exception ex)
+            {
+                ctx.Journal($"PIEGE-HORM18 interrompu par l'instrument ({ex.GetType().Name} : {ex.Message}) — verdict du scenario inchange");
+            }
+            finally
+            {
+                try
+                {
+                    if (sliderNatif != null) panneau.Children.Remove(sliderNatif);
+                    slider.Value = sliderAvant;
+                    rating.Value = ratingAvant;
+                    numeric.Value = numericAvant;
+                    texte.Text = texteAvant;
+                    coche.IsChecked = cocheAvant;
+                    combo.SelectedIndex = comboAvant;
+                    pagination.CurrentPage = paginationAvant;
+                    segmente.SelectedIndex = segmenteAvant;
+                    await ctx.PomperAsync();
+                    ctx.Journal("PIEGE-HORM18 restauration : valeurs post-jugees restaurees, temoin natif retire");
+                }
+                catch (OperationCanceledException) { throw; }
+                catch (Exception ex)
+                {
+                    ctx.Journal($"PIEGE-HORM18 restauration interrompue ({ex.GetType().Name} : {ex.Message}) — verdict du scenario inchange");
+                }
+            }
+            ctx.ExclureTempsJournalSeul(chronoPiege.ElapsedMilliseconds, "piège discriminant HORM-18");
+        }
+
+        await PiegeHorm18Async();
     }
 }

@@ -733,6 +733,24 @@
 //        (alignements résolus par colonne, chemin rapide
 //        cellule texte, boucle indexée) ; piège v3 et
 //        plafond 4 000 inchangés.
+//        Lot correctif journal 269 (push 235) : STY-08
+//        repose dégradée sans effet — la DP déjà alignée
+//        sur la canonique dégradée ne levait aucun
+//        callback, le court-circuit du 234 n'était jamais
+//        atteint : les setters StyledText/MarkdownText
+//        appliquent explicitement une pose égale à la
+//        valeur DP courante (le court-circuit interne
+//        décide, remplacement si modèles différents) ;
+//        STY-10 pose équivalente créant une unité
+//        fantôme — comparaison des modèles rendue
+//        symétrique (le modèle vivant est relu par le
+//        même pipeline détaché que le côté pose avant
+//        ModelesEgaux) ; pièges journal-seul PERF-09
+//        (témoin natif entrelacé avant/après seg1,
+//        lecture règle A révisée) et HORM-18 (split par
+//        contrôle + témoin natif, seuils pré-enregistrés),
+//        plafonds et assertions inchangés ; STY-15 sans
+//        changement (décision Lent OK en attente).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;

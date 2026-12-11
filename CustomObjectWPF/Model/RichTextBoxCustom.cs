@@ -980,7 +980,39 @@ public class RichTextBoxCustom : Control
             AlignerValeurStyledText(canonique);
             return canonique;
         }
-        set => SetValue(StyledTextProperty, value ?? string.Empty);
+        set
+        {
+            string valeur = value ?? string.Empty;
+            // Push 235 (STY-08, contournement DP) : reposer
+            // la valeur déjà portée par la DP ne lève aucun
+            // callback (le moteur DP ne notifie pas une
+            // valeur égale) — or la DP est alignée sur la
+            // forme canonique après chaque pose et chaque
+            // lecture, donc la repose get→set de la
+            // canonique contournait AppliquerStyledTextInterne
+            // et son court-circuit durci (un document tableau
+            // gardait son tableau sous sa dégradation D2).
+            // La pose explicite laisse le court-circuit
+            // interne décider : remplacement si les modèles
+            // diffèrent, aucun remplacement s'ils sont
+            // vraiment égaux. Une valeur différente passe
+            // par SetValue : un seul callback, une seule
+            // application. Sous _isSyncing, le garde du
+            // callback s'applique : aucune réentrance.
+            // Avant le template, AppliquerStyledText suit
+            // le même chemin
+            // d'attente que le callback. Limite nommée : une
+            // poussée Binding égale à la DP reste sans
+            // callback (parité du moteur DP).
+            if (!_isSyncing && string.Equals(valeur,
+                    GetValue(StyledTextProperty) as string,
+                    StringComparison.Ordinal))
+            {
+                AppliquerStyledText(valeur);
+                return;
+            }
+            SetValue(StyledTextProperty, valeur);
+        }
     }
 
     /// <summary>Vue Markdown standard du document (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant (la source courante en mode aperçu Markdown).</summary>
@@ -994,7 +1026,40 @@ public class RichTextBoxCustom : Control
             AlignerValeurMarkdownText(canonique);
             return canonique;
         }
-        set => SetValue(MarkdownTextProperty, value ?? string.Empty);
+        set
+        {
+            string valeur = value ?? string.Empty;
+            // Push 235 (STY-08, contournement DP) : reposer
+            // la valeur déjà portée par la DP ne lève aucun
+            // callback (le moteur DP ne notifie pas une
+            // valeur égale) — or la DP est alignée sur la
+            // forme canonique après chaque pose et chaque
+            // lecture, donc la repose get→set de la
+            // canonique dégradée contournait
+            // AppliquerMarkdownTextInterne et son
+            // court-circuit durci : le Run code de la
+            // première pose survivait (journal 269). La pose
+            // explicite laisse le court-circuit interne
+            // décider : remplacement si les modèles
+            // diffèrent, aucun remplacement s'ils sont
+            // vraiment égaux. Une valeur différente passe
+            // par SetValue : un seul callback, une seule
+            // application. Sous _isSyncing, le garde du
+            // callback s'applique : aucune réentrance.
+            // Avant le template, AppliquerMarkdownText suit
+            // le même chemin
+            // d'attente que le callback. Limite nommée : une
+            // poussée Binding égale à la DP reste sans
+            // callback (parité du moteur DP).
+            if (!_isSyncing && string.Equals(valeur,
+                    GetValue(MarkdownTextProperty) as string,
+                    StringComparison.Ordinal))
+            {
+                AppliquerMarkdownText(valeur);
+                return;
+            }
+            SetValue(MarkdownTextProperty, valeur);
+        }
     }
 
     /// <summary>Affiche la barre d'outils de mise en forme au-dessus du texte.</summary>
@@ -2391,10 +2456,12 @@ public class RichTextBoxCustom : Control
         // tableaux en texte seul (D2), donc un document
         // tableau et sa dégradation partagent la même
         // chaîne ; le court-circuit exige aussi des modèles
-        // égaux, relus des deux côtés par LireModele.
+        // égaux, relus des deux côtés par LireModele et
+        // normalisés symétriquement (push 235, STY-10 :
+        // ModelesEgauxNormalises).
         if (string.Equals(LireStyledTextCanonique(), canoniqueModele,
                 StringComparison.Ordinal)
-            && StyledTextFlowDocument.ModelesEgaux(
+            && StyledTextFlowDocument.ModelesEgauxNormalises(
                 StyledTextFlowDocument.LireModele(_innerBox.Document),
                 StyledTextFlowDocument.LireModele(nouveauDoc)))
         {
@@ -2666,10 +2733,14 @@ public class RichTextBoxCustom : Control
         // forme dégradée laissait le Run code de la première
         // pose dans le document. Le court-circuit exige les
         // deux égalités ; modèles relus des deux côtés par
-        // LireModele (normalisation symétrique).
+        // LireModele et normalisés symétriquement (push
+        // 235, STY-10 : ModelesEgauxNormalises — la lecture
+        // du document vivant hébergé, après Undo/Redo
+        // natifs, ne normalisait pas comme celle du
+        // document détaché de la pose).
         if (string.Equals(LireMarkdownTextCanonique(), canoniqueModele,
                 StringComparison.Ordinal)
-            && StyledTextFlowDocument.ModelesEgaux(
+            && StyledTextFlowDocument.ModelesEgauxNormalises(
                 StyledTextFlowDocument.LireModele(_innerBox.Document),
                 modeleNouveau))
         {

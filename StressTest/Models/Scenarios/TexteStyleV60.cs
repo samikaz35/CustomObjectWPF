@@ -234,6 +234,129 @@ internal static class StyAide
                 total += rangee.Cells.Count;
         return total;
     }
+
+    /// <summary>
+    /// Dump journal-seul d'un document pour les pièges
+    /// STY-08/STY-10 (push 235) : par paragraphe et par
+    /// run, texte, valeurs effectives (police, taille,
+    /// gras, italique, couleurs) et valeurs locales
+    /// présentes — la face qui distingue un document
+    /// vivant hébergé (valeurs locales restaurées par
+    /// Undo/Redo natifs) d'un document frais construit par
+    /// le renderer. Lecture seule, aucun effet sur le
+    /// document.
+    /// </summary>
+    public static string DumpDocument(FlowDocument? doc)
+    {
+        var sb = new StringBuilder();
+        if (doc == null) return "(document null)";
+        foreach (Block bloc in doc.Blocks) DumpBloc(bloc, sb, 0);
+        return sb.ToString();
+    }
+
+    private static void DumpBloc(Block bloc, StringBuilder sb, int profondeur)
+    {
+        string retrait = new string(' ', profondeur * 2);
+        switch (bloc)
+        {
+            case Paragraph p:
+                sb.Append(retrait).Append("P locals[").Append(Locaux(p))
+                  .Append("] eff[").Append(Effectifs(p))
+                  .Append("] align=").Append(p.TextAlignment).Append('\n');
+                DumpInlines(p.Inlines, sb, profondeur + 1);
+                break;
+            case Section s:
+                sb.Append(retrait).Append("Section locals[").Append(Locaux(s)).Append("]\n");
+                foreach (Block enfant in s.Blocks) DumpBloc(enfant, sb, profondeur + 1);
+                break;
+            case List liste:
+                sb.Append(retrait).Append("List ").Append(liste.MarkerStyle).Append('\n');
+                foreach (ListItem item in liste.ListItems)
+                    foreach (Block enfant in item.Blocks) DumpBloc(enfant, sb, profondeur + 1);
+                break;
+            case Table table:
+                sb.Append(retrait).Append("Table\n");
+                foreach (TableRowGroup groupe in table.RowGroups)
+                    foreach (TableRow rangee in groupe.Rows)
+                        foreach (TableCell cellule in rangee.Cells)
+                        {
+                            sb.Append(retrait).Append(" Cellule locals[")
+                              .Append(Locaux(cellule)).Append("]\n");
+                            foreach (Block enfant in cellule.Blocks)
+                                DumpBloc(enfant, sb, profondeur + 2);
+                        }
+                break;
+            default:
+                sb.Append(retrait).Append(bloc.GetType().Name).Append('\n');
+                break;
+        }
+    }
+
+    private static void DumpInlines(InlineCollection inlines, StringBuilder sb, int profondeur)
+    {
+        string retrait = new string(' ', profondeur * 2);
+        foreach (Inline inline in inlines)
+        {
+            switch (inline)
+            {
+                case Run run:
+                    sb.Append(retrait).Append("Run <").Append(run.Text)
+                      .Append("> locals[").Append(Locaux(run))
+                      .Append("] eff[").Append(Effectifs(run)).Append("]\n");
+                    break;
+                case LineBreak:
+                    sb.Append(retrait).Append("LineBreak\n");
+                    break;
+                case Hyperlink lien:
+                    sb.Append(retrait).Append("Hyperlink <").Append(lien.NavigateUri)
+                      .Append("> locals[").Append(Locaux(lien)).Append("]\n");
+                    DumpInlines(lien.Inlines, sb, profondeur + 1);
+                    break;
+                case Span span:
+                    sb.Append(retrait).Append("Span locals[").Append(Locaux(span)).Append("]\n");
+                    DumpInlines(span.Inlines, sb, profondeur + 1);
+                    break;
+                default:
+                    sb.Append(retrait).Append(inline.GetType().Name).Append('\n');
+                    break;
+            }
+        }
+    }
+
+    // Valeurs locales présentes sur un TextElement (face
+    // Undo/Redo : les valeurs restaurées par le
+    // TextEditor natif arrivent en locales).
+    private static string Locaux(TextElement element)
+    {
+        var parties = new List<string>();
+        void Ajouter(string nom, DependencyProperty propriete)
+        {
+            object? valeur = element.ReadLocalValue(propriete);
+            if (valeur == DependencyProperty.UnsetValue) return;
+            parties.Add(nom + "=" + ((valeur is Brush pinceau ? Hex(pinceau) : valeur?.ToString()) ?? "(null)"));
+        }
+        Ajouter("police", TextElement.FontFamilyProperty);
+        Ajouter("taille", TextElement.FontSizeProperty);
+        Ajouter("gras", TextElement.FontWeightProperty);
+        Ajouter("ital", TextElement.FontStyleProperty);
+        Ajouter("couleur", TextElement.ForegroundProperty);
+        Ajouter("fond", TextElement.BackgroundProperty);
+        Ajouter("decor", Inline.TextDecorationsProperty);
+        return string.Join(" ", parties);
+    }
+
+    private static string Effectifs(TextElement element)
+    {
+        string? police = (element.GetValue(TextElement.FontFamilyProperty) as FontFamily)?.Source;
+        double taille = element.GetValue(TextElement.FontSizeProperty) is double t ? t : -1;
+        bool gras = element.GetValue(TextElement.FontWeightProperty) is FontWeight poids
+            && poids.ToOpenTypeWeight() >= 700;
+        bool ital = element.GetValue(TextElement.FontStyleProperty) is FontStyle style
+            && style == FontStyles.Italic;
+        string? couleur = Hex(element.GetValue(TextElement.ForegroundProperty) as Brush);
+        string? fond = Hex(element.GetValue(TextElement.BackgroundProperty) as Brush);
+        return $"police={police} taille={taille} gras={gras} ital={ital} couleur={couleur} fond={fond}";
+    }
 }
 
 // =====================================================================
@@ -1512,6 +1635,64 @@ public sealed class StyConversionsCroisees : ScenarioBase
         Exiger(StyAide.RunContenant(StyAide.Runs(rtb.Document), "x`y|z")?.Police != "Consolas",
             "cellule dégradée : code survit à tort (dégradation documentée attendue)");
 
+        // Piège journal-seul push 235 (STY-08) : tranche au
+        // journal 270 si le correctif échoue —
+        // contournement DP (repose égale à la DP alignée,
+        // aucun callback) contre modèles jugés égaux à
+        // tort. Seuils pré-enregistrés : témoin A (pose
+        // code, lecture canonique, repose exacte) code
+        // survit ET témoin B (même séquence, repose
+        // dégradée + saut, DP différente donc callback)
+        // code remplacé -> contournement DP confirmé ;
+        // code survit aux deux -> court-circuit atteint
+        // mais modèles égaux à tort (les dumps nomment le
+        // champ) ; code remplacé aux deux -> correctif
+        // prouvé. Journal-seul, temps exclu, verdict
+        // inchangé (assertions déjà enregistrées ci-dessus,
+        // témoins séparés du document jugé).
+        var chronoPiegeSty08 = System.Diagnostics.Stopwatch.StartNew();
+        var temoinsSty08 = new List<RichTextBoxCustom>();
+        try
+        {
+            ctx.Journal("PIEGE-STY08 seuils pré-enregistrés : A code survit + B code remplacé -> contournement DP ; A+B code survit -> modèles égaux à tort ; A+B code remplacé -> correctif prouvé ; journal-seul, temps exclu");
+            async Task<(bool CodeSurvit, string Dump, string DpAvantRepose, bool CanUndoAvant, bool CanUndoApres)> TemoinSty08(bool reposeExacte)
+            {
+                RichTextBoxCustom temoin = await StyAide.NouveauAsync(ctx);
+                temoinsSty08.Add(temoin);
+                RichTextBox? interneTemoin = TxtAide.BoiteInterne(temoin);
+                temoin.MarkdownText = "| a |\n| --- |\n| ``x`y|z`` |";
+                await ctx.PomperAsync();
+                string canoniqueTemoin = temoin.MarkdownText;
+                string dpAvant = temoin.GetValue(RichTextBoxCustom.MarkdownTextProperty) as string ?? "(null)";
+                bool canUndoAvant = interneTemoin?.CanUndo ?? false;
+                temoin.MarkdownText = reposeExacte ? canoniqueTemoin : canoniqueTemoin + "\n";
+                await ctx.PomperAsync();
+                bool survit = StyAide.RunContenant(StyAide.Runs(temoin.Document), "x`y|z")?.Police == "Consolas";
+                return (survit, StyAide.DumpDocument(temoin.Document), dpAvant,
+                    canUndoAvant, interneTemoin?.CanUndo ?? false);
+            }
+            var temoinA08 = await TemoinSty08(reposeExacte: true);
+            ctx.Journal($"PIEGE-STY08-A repose exacte : codeSurvit={temoinA08.CodeSurvit} dpAvantRepose=<{temoinA08.DpAvantRepose}> canUndo {temoinA08.CanUndoAvant}->{temoinA08.CanUndoApres}\n{temoinA08.Dump}");
+            var temoinB08 = await TemoinSty08(reposeExacte: false);
+            ctx.Journal($"PIEGE-STY08-B repose dégradée+saut : codeSurvit={temoinB08.CodeSurvit} dpAvantRepose=<{temoinB08.DpAvantRepose}> canUndo {temoinB08.CanUndoAvant}->{temoinB08.CanUndoApres}\n{temoinB08.Dump}");
+            string lectureSty08 = temoinA08.CodeSurvit && !temoinB08.CodeSurvit ? "contournement DP confirmé"
+                : temoinA08.CodeSurvit && temoinB08.CodeSurvit ? "modèles égaux à tort (court-circuit atteint)"
+                : !temoinA08.CodeSurvit && !temoinB08.CodeSurvit ? "correctif prouvé"
+                : "lecture inversée (A remplacé, B survit) — mécanisme à re-nommer";
+            ctx.Journal($"PIEGE-STY08-LECTURE {lectureSty08}");
+            ctx.Journal($"PIEGE-STY08-VIVANT dump du document jugé :\n{StyAide.DumpDocument(rtb.Document)}");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-STY08 échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+        }
+        finally
+        {
+            foreach (RichTextBoxCustom temoin in temoinsSty08) ctx.Zone.Children.Remove(temoin);
+        }
+        ctx.ExclureTempsJournalSeul(chronoPiegeSty08.ElapsedMilliseconds, "piège STY-08 discriminant DP/modèles (push 235)");
+
         ctx.Zone.Children.Remove(neufStyled);
         ctx.Zone.Children.Remove(neufMd);
         ctx.Zone.Children.Remove(neufEchappe);
@@ -1828,6 +2009,64 @@ public sealed class StyUndo : ScenarioBase
             $"pose Markdown équivalente : Undo ramène <{rtbMd.MarkdownText}>, attendu A (aucune unité fantôme)");
         rtbMd.Redo();
         await ctx.PomperAsync();
+
+        // Piège journal-seul push 235 (STY-10) : nomme le
+        // champ qui rendait les modèles différents à tort
+        // (document vivant après Undo/Redo natifs contre
+        // document frais du renderer) et tranche au
+        // journal 270 si la normalisation symétrique
+        // échoue. Seuils pré-enregistrés : témoin A
+        // (séquence jugée **A** -> *B* -> Undo -> Redo ->
+        // repose équivalente -> Undo) Undo ramène **A** ->
+        // aucune unité fantôme, correctif prouvé ; Undo
+        // ramène *B* -> fantôme persistante, le champ
+        // divergent est celui qui diffère entre les dumps
+        // A-après-Redo et B-direct (locaux restaurés par
+        // Undo/Redo contre locaux du renderer).
+        // Journal-seul, temps exclu, verdict inchangé
+        // (témoins séparés du document jugé).
+        var chronoPiegeSty10 = System.Diagnostics.Stopwatch.StartNew();
+        var temoinsSty10 = new List<RichTextBoxCustom>();
+        try
+        {
+            ctx.Journal("PIEGE-STY10 seuils pré-enregistrés : Undo témoin A ramène **A** -> correctif prouvé ; ramène *B* -> fantôme, champ divergent = écart dump A-après-Redo vs B-direct ; journal-seul, temps exclu");
+            RichTextBoxCustom temoinA10 = await StyAide.NouveauAsync(ctx);
+            temoinsSty10.Add(temoinA10);
+            RichTextBox? interneA10 = TxtAide.BoiteInterne(temoinA10);
+            temoinA10.MarkdownText = "**A**";
+            await ctx.PomperAsync();
+            temoinA10.MarkdownText = "*B*";
+            await ctx.PomperAsync();
+            temoinA10.Undo();
+            await ctx.PomperAsync();
+            temoinA10.Redo();
+            await ctx.PomperAsync();
+            ctx.Journal($"PIEGE-STY10-A après Redo : dp=<{temoinA10.GetValue(RichTextBoxCustom.MarkdownTextProperty)}> canUndo={interneA10?.CanUndo} canRedo={interneA10?.CanRedo}\n{StyAide.DumpDocument(temoinA10.Document)}");
+            RichTextBoxCustom temoinB10 = await StyAide.NouveauAsync(ctx);
+            temoinsSty10.Add(temoinB10);
+            temoinB10.MarkdownText = "*B*";
+            await ctx.PomperAsync();
+            ctx.Journal($"PIEGE-STY10-B direct :\n{StyAide.DumpDocument(temoinB10.Document)}");
+            temoinA10.MarkdownText = "*B*\n\n\n";
+            await ctx.PomperAsync();
+            ctx.Journal($"PIEGE-STY10-A après repose équivalente : canUndo={interneA10?.CanUndo}\n{StyAide.DumpDocument(temoinA10.Document)}");
+            temoinA10.Undo();
+            await ctx.PomperAsync();
+            string apresUndo10 = temoinA10.MarkdownText;
+            ctx.Journal($"PIEGE-STY10-LECTURE Undo après repose équivalente ramène <{apresUndo10}> : {(apresUndo10 == "**A**" ? "aucune unité fantôme, correctif prouvé" : "unité fantôme persistante — champ divergent à lire dans les dumps A/B ci-dessus")}");
+            ctx.Journal($"PIEGE-STY10-VIVANT dump du document jugé :\n{StyAide.DumpDocument(rtbMd.Document)}");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-STY10 échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+        }
+        finally
+        {
+            foreach (RichTextBoxCustom temoin in temoinsSty10) ctx.Zone.Children.Remove(temoin);
+        }
+        ctx.ExclureTempsJournalSeul(chronoPiegeSty10.ElapsedMilliseconds, "piège STY-10 discriminant modèles Undo/Redo (push 235)");
+
         // La pose Markdown ne fusionne pas avec la frappe précédente.
         rtbMd.Text = "base";
         await ctx.PomperAsync();

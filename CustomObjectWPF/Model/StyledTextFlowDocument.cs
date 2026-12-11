@@ -450,6 +450,54 @@ internal static class StyledTextFlowDocument
         return BlocsEgaux(a.Blocs, b.Blocs);
     }
 
+    /// <summary>
+    /// Égalité de modèles après normalisation symétrique
+    /// (push 235, STY-10) : le modèle du document vivant est
+    /// relu sur un document hébergé (valeurs effectives
+    /// résolues par l'arbre du contrôle, valeurs locales
+    /// restaurées par les Undo/Redo natifs), celui de la
+    /// pose sur un document détaché construit par le
+    /// renderer — les deux lectures ne normalisent pas
+    /// pareil et une pose équivalente pouvait être jugée
+    /// différente (unité Undo fantôme au journal 269). Les
+    /// deux modèles repassent donc par le même pipeline
+    /// détaché (ConstruireBlocs puis LireModele) avant
+    /// comparaison : même construction, mêmes défauts, même
+    /// lecture. Le code survit à la normalisation
+    /// (ConstruireRun pose Consolas + fond de code,
+    /// LireStyleRun relit Code) : la dégradation
+    /// code→texte de STY-08 reste détectée et le code+pipe
+    /// GFM du push 233 garde des modèles égaux. Un échec de
+    /// normalisation retombe sur la comparaison directe du
+    /// push 234.
+    /// </summary>
+    internal static bool ModelesEgauxNormalises(StyledDocument? a, StyledDocument? b)
+    {
+        try
+        {
+            return ModelesEgaux(NormaliserModele(a), NormaliserModele(b));
+        }
+        catch (Exception)
+        {
+            return ModelesEgaux(a, b);
+        }
+    }
+
+    // Repasse un modèle par le pipeline détaché
+    // construction → lecture : le modèle rendu est celui
+    // que LireModele produit pour un document construit
+    // par ConstruireBlocs, jamais hébergé.
+    private static StyledDocument? NormaliserModele(StyledDocument? modele)
+    {
+        if (modele == null) return null;
+        var document = new FlowDocument();
+        foreach (Block bloc in ConstruireBlocs(modele))
+            document.Blocks.Add(bloc);
+        if (document.Blocks.Count == 0)
+            document.Blocks.Add(new Paragraph());
+        return LireModele(document);
+    }
+
     private static bool BlocsEgaux(List<StyledBlock> a, List<StyledBlock> b)
     {
         if (a.Count != b.Count) return false;
