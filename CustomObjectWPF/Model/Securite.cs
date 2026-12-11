@@ -714,6 +714,25 @@ internal static class SelectionSelectorGarde
         public bool DiffereActif;
     }
 
+    // Compteurs diag journal-seul (piège L4B-04 v2 segmenté,
+    // 2026-12-10) : appels coercitions gardées, itérations
+    // EstImplique (balayage ContainerFromIndex par item),
+    // balayages IndexReference/IndexEgal, accès VueSure
+    // (IndexOf/Contains/énumérations/GetItemAt) — lus par
+    // réflexion par le piège harnais ; aucun effet observable.
+    internal static long DiagCoercionIndexAppels;
+    internal static long DiagCoercionItemAppels;
+    internal static long DiagCoercionValeurAppels;
+    internal static long DiagEstImpliqueAppels;
+    internal static long DiagEstImpliqueIterations;
+    internal static long DiagIndexReferenceAppels;
+    internal static long DiagIndexReferenceBalayages;
+    internal static long DiagVueIndexOfAppels;
+    internal static long DiagVueIndexOfBalayages;
+    internal static long DiagVueEnumerations;
+    internal static long DiagVueGetItemAtAppels;
+    internal static long DiagVueCountAppels;
+
     private static readonly ConditionalWeakTable<Selector, Etat> Etats = new();
     private static readonly ConditionalWeakTable<ItemContainerGenerator, Selector> Generateurs = new();
     private static readonly ConditionalWeakTable<ItemCollection, Selector> Collections = new();
@@ -1112,10 +1131,14 @@ internal static class SelectionSelectorGarde
             PoserGroupementActif(true);
         }
 
-        public override int Count => PassthroughVivant ? _liste.Count : _instantane.Count;
+        public override int Count
+        {
+            get { DiagVueCountAppels++; return PassthroughVivant ? _liste.Count : _instantane.Count; }
+        }
 
         public override object GetItemAt(int index)
         {
+            DiagVueGetItemAtAppels++;
             if (PassthroughVivant)
             {
                 if (index < 0 || index >= _liste.Count)
@@ -1133,6 +1156,7 @@ internal static class SelectionSelectorGarde
 
         protected override IEnumerator GetEnumerator()
         {
+            DiagVueEnumerations++;
             // Copie dans les deux modes : une mutation
             // pendant l'énumération (génération de
             // conteneurs) ne doit jamais lever.
@@ -1147,15 +1171,20 @@ internal static class SelectionSelectorGarde
 
         private int IndexSure(object item)
         {
+            DiagVueIndexOfAppels++;
             // Lecture par la surface vivante (passthrough
             // ou instantané) : IndexOf/Contains suivent
             // Count/GetItemAt dans les deux modes.
             int compte = Count;
             for (int i = 0; i < compte; i++)
+            {
+                DiagVueIndexOfBalayages++;
                 if (ReferenceEquals(GetItemAt(i), item)) return i;
+            }
             if (item == null) return -1;
             for (int i = 0; i < compte; i++)
             {
+                DiagVueIndexOfBalayages++;
                 object? candidat = GetItemAt(i);
                 if (candidat == null) continue;
                 // Routé par BornesSecurite : Equals statique
@@ -1646,6 +1675,7 @@ internal static class SelectionSelectorGarde
 
     private static object? CoerceSelectedItem(DependencyObject d, object? baseValue)
     {
+        DiagCoercionItemAppels++;
         if (d is not Selector s) return baseValue;
         if (EtatPour(s).PoseEnCours || ChangementEtrangerActif(s)) return baseValue;
         if (baseValue == null)
@@ -1678,6 +1708,7 @@ internal static class SelectionSelectorGarde
 
     private static object? CoerceSelectedIndex(DependencyObject d, object? baseValue)
     {
+        DiagCoercionIndexAppels++;
         if (d is not Selector s) return baseValue;
         object? resultat = CoerceSelectedIndexInterne(s, baseValue);
         JournaliserEcriture(s,
@@ -1733,6 +1764,7 @@ internal static class SelectionSelectorGarde
 
     private static object? CoerceSelectedValue(DependencyObject d, object? baseValue)
     {
+        DiagCoercionValeurAppels++;
         if (d is not Selector s) return baseValue;
         if (EtatPour(s).PoseEnCours || ChangementEtrangerActif(s)) return baseValue;
         int compte = CompteItems(s);
@@ -1788,6 +1820,7 @@ internal static class SelectionSelectorGarde
 
     private static int IndexReference(Selector s, object? item)
     {
+        DiagIndexReferenceAppels++;
         if (item == null) return -1;
         Etat etat = EtatPour(s);
         Dictionary<object, int> cache = etat.CacheIndexReference ??=
@@ -1805,6 +1838,7 @@ internal static class SelectionSelectorGarde
         if (compte < 0) return -1;
         for (int i = 0; i < compte; i++)
         {
+            DiagIndexReferenceBalayages++;
             object? candidat = ItemAIndex(s, i, out bool ok);
             if (ok && ReferenceEquals(candidat, item))
             {
@@ -1953,6 +1987,7 @@ internal static class SelectionSelectorGarde
     /// <summary>Vrai si un chemin natif de sélection peut appeler un Equals/GetHashCode/getter hostile (voir résumé de classe).</summary>
     internal static bool EstImplique(Selector s, object? valeur, object? cible)
     {
+        DiagEstImpliqueAppels++;
         try
         {
             if (ItemHostileSelection(valeur)) return true;
@@ -1975,6 +2010,7 @@ internal static class SelectionSelectorGarde
             AjouterPremier(cible);
             foreach (object? o in stockage) AjouterPremier(o);
             foreach (object? o in differe) AjouterPremier(o);
+            DiagEstImpliqueIterations += compte;
             for (int i = 0; i < compte; i++)
             {
                 bool realise;

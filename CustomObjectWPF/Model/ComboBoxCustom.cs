@@ -1690,6 +1690,13 @@ public class ComboBoxCustom : Control
 
     private void RequestIndex(int index)
     {
+        long diagT0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { RequestIndexInterne(index); }
+        finally { DiagTicksRequeteIndex += System.Diagnostics.Stopwatch.GetTimestamp() - diagT0; }
+    }
+
+    private void RequestIndexInterne(int index)
+    {
         if (index >= 0) ResynchroniserSiDetache();
         object? oldItem = SelectedItem;
         if (index < 0)
@@ -1864,6 +1871,8 @@ public class ComboBoxCustom : Control
 
     private void SyncSelection(object? newItem, object? oldItem, int newIndex, object? newValue, bool comparerIndex = false)
     {
+        DiagPosesSyncSelection++;
+        long diagT0 = System.Diagnostics.Stopwatch.GetTimestamp();
         int ancienIndex = _dernierIndexSynchronise;
         _isSyncingSelection = true;
         try
@@ -1893,6 +1902,7 @@ public class ComboBoxCustom : Control
         {
             _isSyncingSelection = false;
         }
+        DiagTicksPoseDp += System.Diagnostics.Stopwatch.GetTimestamp() - diagT0;
         _dernierIndexSynchronise = newIndex;
         // Une sélection présente ou effacée n'est plus une
         // absence prouvée (re-vérification INCC faible) : les
@@ -1900,7 +1910,9 @@ public class ComboBoxCustom : Control
         // après cet appel.
         if (newItem == null || newIndex >= 0) _selectionAbsenteSansEgal = false;
 
+        long diagT1 = System.Diagnostics.Stopwatch.GetTimestamp();
         RefreshDisplayText();
+        DiagTicksPoseAffichage += System.Diagnostics.Stopwatch.GetTimestamp() - diagT1;
 
         bool elementChange = !BornesSecurite.EgalSur(oldItem, newItem);
         bool indexChange = comparerIndex && ancienIndex != newIndex;
@@ -1912,10 +1924,12 @@ public class ComboBoxCustom : Control
             // l'événement annonce un ajout, pas un
             // remplacement de l'item par lui-même.
             bool apparition = !elementChange && ancienIndex < 0 && newIndex >= 0;
+            long diagT2 = System.Diagnostics.Stopwatch.GetTimestamp();
             RaiseEvent(new SelectionChangedEventArgs(
                 Selector.SelectionChangedEvent,
                 apparition || oldItem == null ? new List<object>() : new List<object> { oldItem },
                 newItem == null ? new List<object>() : new List<object> { newItem }));
+            DiagTicksPoseEvenement += System.Diagnostics.Stopwatch.GetTimestamp() - diagT2;
         }
         // Événements UIA de sélection (audit UIA 2026-12-05,
         // équipe D) : le motif Selection du peer doit
@@ -1925,12 +1939,16 @@ public class ComboBoxCustom : Control
         // (l'état effectif a changé, le client relit l'état).
         if (elementChange || indexChange)
         {
+            long diagT3 = System.Diagnostics.Stopwatch.GetTimestamp();
             (FrameworkElementAutomationPeer.FromElement(this) as ComboBoxCustomAutomationPeer)
                 ?.LeverChangementSelectionUIA(ancienIndex, newIndex);
+            DiagTicksPoseUiaSelection += System.Diagnostics.Stopwatch.GetTimestamp() - diagT3;
         }
         // Le nom de repli du bouton du champ suit la
         // sélection (balayage anomalies latentes 2026-12-05).
+        long diagT4 = System.Diagnostics.Stopwatch.GetTimestamp();
         NommerBoutonChampUIA();
+        DiagTicksPoseNomBouton += System.Diagnostics.Stopwatch.GetTimestamp() - diagT4;
     }
 
     // Nom du bouton du champ focalisé : TransmettreNomUia ne
@@ -4078,6 +4096,14 @@ public class ComboBoxCustom : Control
     // ignoré par ListBox_SelectionChanged).
     private void SyncListBoxHighlight(bool defiler = false)
     {
+        long diagT0 = System.Diagnostics.Stopwatch.GetTimestamp();
+        try { SyncListBoxHighlightInterne(defiler); }
+        finally { DiagTicksPoseSurlignage += System.Diagnostics.Stopwatch.GetTimestamp() - diagT0; }
+    }
+
+    private void SyncListBoxHighlightInterne(bool defiler)
+    {
+        DiagSurlignageAppels++;
         if (_listBox == null) return;
         // Liste fermée (L4B-04, run 87032df) : le
         // surlignage est invisible et l'ouverture le
@@ -4088,7 +4114,7 @@ public class ComboBoxCustom : Control
         // O(n²) sur 10 000 Add avec sélection suivante
         // (GEL 60 s). Un template sans PART_Popup (liste
         // inline toujours visible) garde la pose.
-        if (_popup != null && !IsDropDownOpen) return;
+        if (_popup != null && !IsDropDownOpen) { DiagSurlignageRetoursFerme++; return; }
         // Liste sans source (template consommateur sans
         // PART_ListBox lié) : aucun surlignage à poser.
         if (_listBox.ItemsSource == null) return;
@@ -4202,8 +4228,10 @@ public class ComboBoxCustom : Control
         catch { indexActuel = -2; }
         if (indexActuel != positionVue)
         {
+            DiagSurlignagePosesListe++;
             bool etaitEnSynchro = _isSyncingSelection;
             _isSyncingSelection = true;
+            long diagT0 = System.Diagnostics.Stopwatch.GetTimestamp();
             try
             {
                 _listBox.SelectedIndex = positionVue;
@@ -4244,6 +4272,7 @@ public class ComboBoxCustom : Control
             }
             finally
             {
+                DiagTicksPoseListeNative += System.Diagnostics.Stopwatch.GetTimestamp() - diagT0;
                 _isSyncingSelection = etaitEnSynchro;
             }
             MaterialiserIndexListeInterne();
@@ -5008,6 +5037,8 @@ public class ComboBoxCustom : Control
             || _compteVueCarte != _listBox.Items.Count
             || _compteCacheCarte != _itemsCache.Count)
         {
+            DiagCarteVueReconstructions++;
+            long diagT0 = System.Diagnostics.Stopwatch.GetTimestamp();
             _carteVueFiltre = new System.Collections.Generic.Dictionary<object, int>(
                 System.Collections.Generic.ReferenceEqualityComparer.Instance);
             var filesVue = new System.Collections.Generic.Dictionary<object, System.Collections.Generic.Queue<int>>(
@@ -5037,6 +5068,7 @@ public class ComboBoxCustom : Control
             _versionCarteVue = _versionCacheUIA;
             _compteVueCarte = _listBox.Items.Count;
             _compteCacheCarte = _itemsCache.Count;
+            DiagTicksCarteVue += System.Diagnostics.Stopwatch.GetTimestamp() - diagT0;
         }
         object? cible = _itemsCache[indexCache];
         return cible != null && _carteVueFiltre.TryGetValue(cible, out int vue) ? vue : -1;
@@ -5443,6 +5475,35 @@ public class ComboBoxCustom : Control
     internal static long DiagRealisationsNouvelles;
     internal static long DiagSondesStyle;
     internal static long DiagFastPathStyleLibrairie;
+
+    // Compteurs diag journal-seul (piège L4B-04 v2 segmenté,
+    // 2026-12-10) : décomposition du temps de pose
+    // SelectedIndex par segment (ticks Stopwatch accumulés,
+    // lus par réflexion par le piège harnais ; aucun effet
+    // observable hors le temps de lecture d'horloge).
+    // Segments : requête (RequestIndex total), poses DP de
+    // SyncSelection, affichage (RefreshDisplayText hors
+    // surlignage, texte DP inclus), surlignage
+    // (SyncListBoxHighlight total), pose native liste
+    // interne (_listBox.SelectedIndex), événement
+    // SelectionChanged, levée UIA sélection, nom bouton
+    // champ, carte vue filtre (reconstructions + ticks).
+    // Le résidu (pose harnais - requête) borne le moteur
+    // DP natif et le harnais.
+    internal static long DiagTicksRequeteIndex;
+    internal static long DiagTicksPoseDp;
+    internal static long DiagTicksPoseAffichage;
+    internal static long DiagTicksPoseSurlignage;
+    internal static long DiagTicksPoseListeNative;
+    internal static long DiagTicksPoseEvenement;
+    internal static long DiagTicksPoseUiaSelection;
+    internal static long DiagTicksPoseNomBouton;
+    internal static long DiagTicksCarteVue;
+    internal static long DiagCarteVueReconstructions;
+    internal static long DiagSurlignageAppels;
+    internal static long DiagSurlignageRetoursFerme;
+    internal static long DiagSurlignagePosesListe;
+    internal static long DiagPosesSyncSelection;
 
     private bool? SondeStyleConteneur(object? item)
     {

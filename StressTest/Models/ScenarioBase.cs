@@ -793,6 +793,193 @@ public sealed class ContexteScenario
                     ? "T1 : G >= 3x D, F plat ⇒ reconstructions dominantes (occurrences/indices/élagage par version)"
                     : "T1 : ni F ni G >= 3x D ⇒ poses plates à versions stables et peers connectés ; le coût de A vient de la combinaison Add+pose (lire les compteurs de A par bloc)";
         Journal($"L4B04-PIEGE lecture D/F/G pré-enregistrée : {lectureDFG} ; D={poseD:F1} µs/pose ({posesD} poses, {syncD} ms), F={poseF:F1} µs/pose ({posesF} poses, {syncF} ms), G={poseG:F1} µs/pose ({posesG} poses, {syncG} ms) ; budgets dépassés D={budgetD} F={budgetF} G={budgetG}.");
+
+        // Variantes H/H2/N (piège L4B-04 v2 segmenté,
+        // 2026-12-10) : au journal 219, les 4 passes comptées
+        // sont fermées (marches +0, reconstructions +0/ext,
+        // élagages sautés) et la pose reste O(n) après Add
+        // (4 022 µs/it bloc 9000-9999, G 4 506 µs/pose à
+        // n=10 000, D/F plats). H/H2 décomposent le temps de
+        // pose par segment librairie (ticks Diag journal-seul,
+        // surlignage inclus dans affichage) ; H2 sans peer ni
+        // client (forme jugée) ; N = témoin natif ComboBox
+        // WPF (parité native). Aucune assertion touchée.
+        Journal("L4B04-PIEGE seuils H/H2/N pré-enregistrés : P1 segment >= 50 % des ticks pose du dernier bloc H ou H2 ⇒ passe nommée = ce segment ; P2 résidu (pose harnais - requête librairie) >= 50 % ⇒ passe hors requête (moteur DP natif/pose CLR, croiser N) ; P3 témoin natif N : pose dernier bloc >= 1000 µs/it ET ratio dernier/premier >= 3 ⇒ pente native comparable (parité native candidate), pose dernier bloc <= 100 µs/it ⇒ natif plat, parité native réfutée pour cette forme ; P4 VueSure : balayages IndexOf/pose >= n/2 ou énumérations/pose >= 1 ⇒ passe VueSure/ItemCollection nommée ; P5 EstImplique itérations/pose >= n/2 ⇒ passe coercitions liste interne nommée (croiser poses liste native/pose) ; P6 carte vue reconstructions/pose >= 0,5 ⇒ passe IndexVueFiltre nommée ; P7 H plat et H2 coûteux (ou inverse) ⇒ passe liée à la présence du peer/client UIA ; H ≈ H2 coûteux ⇒ passe dans le chemin commun hors UIA.");
+
+        (long Requete, long Dp, long Affichage, long Surlignage, long ListeNative, long Evenement, long UiaSel, long NomBouton, long CarteVue, long CarteReconstr, long SurlAppels, long SurlFerme, long SurlPoses, long CoercIndex, long CoercItem, long CoercValeur, long EstImplIter, long VueIndexOfBal, long VueEnum, long VueGetItemAt, long VueCount, long IdxRefBal) LireSegments()
+        {
+            try
+            {
+                var tc = typeof(CustomObjectWPF.Model.ComboBoxCustom);
+                long Lc(string nom) => tc.GetField(nom,
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetValue(null) is long v ? v : -1;
+                var tg = tc.Assembly.GetType("CustomObjectWPF.Model.SelectionSelectorGarde");
+                long Lg(string nom) => tg?.GetField(nom,
+                    System.Reflection.BindingFlags.Public | System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Static)
+                    ?.GetValue(null) is long v ? v : -1;
+                return (Lc("DiagTicksRequeteIndex"), Lc("DiagTicksPoseDp"), Lc("DiagTicksPoseAffichage"),
+                    Lc("DiagTicksPoseSurlignage"), Lc("DiagTicksPoseListeNative"), Lc("DiagTicksPoseEvenement"),
+                    Lc("DiagTicksPoseUiaSelection"), Lc("DiagTicksPoseNomBouton"), Lc("DiagTicksCarteVue"),
+                    Lc("DiagCarteVueReconstructions"), Lc("DiagSurlignageAppels"), Lc("DiagSurlignageRetoursFerme"),
+                    Lc("DiagSurlignagePosesListe"), Lg("DiagCoercionIndexAppels"), Lg("DiagCoercionItemAppels"),
+                    Lg("DiagCoercionValeurAppels"), Lg("DiagEstImpliqueIterations"), Lg("DiagVueIndexOfBalayages"),
+                    Lg("DiagVueEnumerations"), Lg("DiagVueGetItemAtAppels"), Lg("DiagVueCountAppels"),
+                    Lg("DiagIndexReferenceBalayages"));
+            }
+            catch { return (-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1); }
+        }
+
+        double UsParPose(long deltaTicks, int poses) => poses > 0 ? deltaTicks * 1000000.0 / Stopwatch.Frequency / poses : -1;
+
+        async Task<(double PoseDernierBlocUs, double PartMaxSegment, string SegmentMax)> VarianteSegmenteeAsync(string nom, bool avecPeerClient)
+        {
+            var source = new System.Collections.ObjectModel.ObservableCollection<string>();
+            var combo = new CustomObjectWPF.Model.ComboBoxCustom { Width = 280, ItemsSource = source };
+            Zone.Children.Add(combo);
+            var compteurs = new CompteursUiaPiege();
+            try
+            {
+                await PomperAsync();
+                combo.ApplyTemplate();
+                if (avecPeerClient)
+                {
+                    UIElementAutomationPeer.CreatePeerForElement(combo);
+                    compteurs.Brancher(combo, "L4B04-PIEGE");
+                }
+                Journal($"L4B04-PIEGE variante {nom} : peer/client={(avecPeerClient ? compteurs.Etat : "absents (forme jugée)")}");
+                long blocPoseTicks = 0;
+                double posePremierUs = -1, poseDernierUs = -1, partMax = -1;
+                string segmentMax = "aucun";
+                var segBloc = LireSegments();
+                var chrono = Stopwatch.StartNew();
+                for (int i = 0; i < 10000; i++)
+                {
+                    source.Add("Item " + i);
+                    long t0 = Stopwatch.GetTimestamp();
+                    combo.SelectedIndex = source.Count - 1;
+                    long t1 = Stopwatch.GetTimestamp();
+                    blocPoseTicks += t1 - t0;
+                    if (i % 1000 == 999)
+                    {
+                        double poseUs = UsParPose(blocPoseTicks, 1000);
+                        if (posePremierUs < 0) posePremierUs = poseUs;
+                        poseDernierUs = poseUs;
+                        var seg = LireSegments();
+                        double requeteUs = UsParPose(seg.Requete - segBloc.Requete, 1000);
+                        double dpUs = UsParPose(seg.Dp - segBloc.Dp, 1000);
+                        double affUs = UsParPose(seg.Affichage - segBloc.Affichage, 1000);
+                        double surlUs = UsParPose(seg.Surlignage - segBloc.Surlignage, 1000);
+                        double listeUs = UsParPose(seg.ListeNative - segBloc.ListeNative, 1000);
+                        double evtUs = UsParPose(seg.Evenement - segBloc.Evenement, 1000);
+                        double uiaUs = UsParPose(seg.UiaSel - segBloc.UiaSel, 1000);
+                        double nomUs = UsParPose(seg.NomBouton - segBloc.NomBouton, 1000);
+                        double carteUs = UsParPose(seg.CarteVue - segBloc.CarteVue, 1000);
+                        double residuUs = poseUs - requeteUs;
+                        var segments = new (string Nom, double Us)[]
+                        {
+                            ("requête", requeteUs), ("poses DP", dpUs), ("affichage", affUs),
+                            ("surlignage", surlUs), ("liste native", listeUs), ("événement", evtUs),
+                            ("UIA sélection", uiaUs), ("nom bouton", nomUs), ("carte vue", carteUs),
+                            ("résidu hors requête", residuUs),
+                        };
+                        (string segNom, double segUs) = segments.OrderByDescending(s => s.Us).First();
+                        partMax = poseUs > 0 ? segUs / poseUs : -1;
+                        segmentMax = segNom;
+                        Journal($"L4B04-PIEGE {nom} bloc {i - 999}-{i} : pose harnais {poseUs:F1} µs/it ; segments µs/pose : requête {requeteUs:F1}, DP {dpUs:F1}, affichage {affUs:F1} (surlignage {surlUs:F1} inclus), liste native {listeUs:F1}, événement {evtUs:F1}, UIA sélection {uiaUs:F1}, nom bouton {nomUs:F1}, carte vue {carteUs:F1}, résidu hors requête {residuUs:F1} ; segment max {segNom} ({partMax * 100:F0} %) ; compteurs/pose : surlignage appels {(seg.SurlAppels - segBloc.SurlAppels) / 1000.0:F2}, retours fermé {(seg.SurlFerme - segBloc.SurlFerme) / 1000.0:F2}, poses liste {(seg.SurlPoses - segBloc.SurlPoses) / 1000.0:F2}, coercitions index/item/valeur {(seg.CoercIndex - segBloc.CoercIndex) / 1000.0:F2}/{(seg.CoercItem - segBloc.CoercItem) / 1000.0:F2}/{(seg.CoercValeur - segBloc.CoercValeur) / 1000.0:F2}, EstImplique itér. {(seg.EstImplIter - segBloc.EstImplIter) / 1000.0:F1}, carte reconstr. {(seg.CarteReconstr - segBloc.CarteReconstr) / 1000.0:F2}, VueSure IndexOf balayages {(seg.VueIndexOfBal - segBloc.VueIndexOfBal) / 1000.0:F1}, énumérations {(seg.VueEnum - segBloc.VueEnum) / 1000.0:F2}, GetItemAt {(seg.VueGetItemAt - segBloc.VueGetItemAt) / 1000.0:F1}, Count {(seg.VueCount - segBloc.VueCount) / 1000.0:F1}, IndexReference balayages {(seg.IdxRefBal - segBloc.IdxRefBal) / 1000.0:F1} ; écoulé {chrono.ElapsedMilliseconds} ms");
+                        segBloc = seg;
+                        blocPoseTicks = 0;
+                    }
+                }
+                chrono.Stop();
+                Journal($"L4B04-PIEGE {nom} synthèse : pose premier bloc {posePremierUs:F1} µs/it, dernier bloc {poseDernierUs:F1} µs/it, segment max dernier bloc {segmentMax} ({partMax * 100:F0} %), sync {chrono.ElapsedMilliseconds} ms");
+                return (poseDernierUs, partMax, segmentMax);
+            }
+            finally
+            {
+                compteurs.Debrancher();
+                Zone.Children.Remove(combo);
+            }
+        }
+
+        (double poseH, double partH, string segH) = await VarianteSegmenteeAsync("H segmentée peer+client", avecPeerClient: true);
+        (double poseH2, double partH2, string segH2) = await VarianteSegmenteeAsync("H2 segmentée sans peer ni client", avecPeerClient: false);
+
+        // Témoin natif N : ComboBox WPF plain, mêmes formes
+        // (Add + pose dernier, puis Add + poses 0/1 à
+        // n=10 000), aucun compteur librairie.
+        async Task<(double PoseDernierUs, double Ratio)> VarianteNativeAsync()
+        {
+            var source = new System.Collections.ObjectModel.ObservableCollection<string>();
+            var natif = new ComboBox { Width = 280, ItemsSource = source };
+            Zone.Children.Add(natif);
+            try
+            {
+                await PomperAsync();
+                natif.ApplyTemplate();
+                long blocPoseTicks = 0;
+                double premierUs = -1, dernierUs = -1;
+                var chrono = Stopwatch.StartNew();
+                for (int i = 0; i < 10000; i++)
+                {
+                    source.Add("Item " + i);
+                    long t0 = Stopwatch.GetTimestamp();
+                    natif.SelectedIndex = source.Count - 1;
+                    long t1 = Stopwatch.GetTimestamp();
+                    blocPoseTicks += t1 - t0;
+                    if (i % 1000 == 999)
+                    {
+                        double poseUs = UsParPose(blocPoseTicks, 1000);
+                        if (premierUs < 0) premierUs = poseUs;
+                        dernierUs = poseUs;
+                        Journal($"L4B04-PIEGE N témoin natif bloc {i - 999}-{i} : pose {poseUs:F1} µs/it, écoulé {chrono.ElapsedMilliseconds} ms");
+                        blocPoseTicks = 0;
+                    }
+                }
+                double ratioSuivante = premierUs > 0 ? dernierUs / premierUs : -1;
+                Journal($"L4B04-PIEGE N témoin natif sélection suivante : premier bloc {premierUs:F1} µs/it, dernier bloc {dernierUs:F1} µs/it, ratio {ratioSuivante:F2}");
+                long bloc01Ticks = 0;
+                int poses01 = 0;
+                double dernier01Us = -1;
+                bool budget01 = false;
+                for (int i = 0; i < 10000 && !budget01; i++)
+                {
+                    source.Add("Item " + (10000 + i));
+                    long t0 = Stopwatch.GetTimestamp();
+                    natif.SelectedIndex = i % 2 == 0 ? 1 : 0;
+                    long t1 = Stopwatch.GetTimestamp();
+                    bloc01Ticks += t1 - t0;
+                    poses01++;
+                    if (poses01 >= 1000)
+                    {
+                        dernier01Us = UsParPose(bloc01Ticks, poses01);
+                        Journal($"L4B04-PIEGE N témoin natif Add+poses 0/1 bloc {i - 999}-{i} : pose {dernier01Us:F1} µs/pose, écoulé {chrono.ElapsedMilliseconds} ms");
+                        bloc01Ticks = 0;
+                        poses01 = 0;
+                    }
+                    if (chrono.ElapsedMilliseconds > 40000) budget01 = true;
+                }
+                chrono.Stop();
+                Journal($"L4B04-PIEGE N témoin natif synthèse : sélection suivante dernier bloc {dernierUs:F1} µs/it (ratio {ratioSuivante:F2}), Add+poses 0/1 dernier bloc {dernier01Us:F1} µs/pose, budget dépassé={budget01}, sync {chrono.ElapsedMilliseconds} ms");
+                return (dernierUs, ratioSuivante);
+            }
+            finally
+            {
+                Zone.Children.Remove(natif);
+            }
+        }
+
+        (double poseN, double ratioN) = await VarianteNativeAsync();
+        string lectureHN = partH >= 0.5 || partH2 >= 0.5
+            ? $"P1 : segment dominant nommé (H {segH} {partH * 100:F0} %, H2 {segH2} {partH2 * 100:F0} %)"
+            : "P1 : aucun segment >= 50 % au dernier bloc (lire les blocs H/H2 segment par segment)";
+        string lectureN = poseN >= 1000 && ratioN >= 3
+            ? "P3 : pente native comparable (parité native candidate, à documenter par les blocs N)"
+            : poseN <= 100
+                ? "P3 : témoin natif plat (parité native réfutée pour cette forme)"
+                : "P3 : témoin natif intermédiaire (lire les blocs N)";
+        Journal($"L4B04-PIEGE lecture H/H2/N pré-enregistrée : {lectureHN} ; {lectureN} ; H dernier bloc {poseH:F1} µs/it, H2 {poseH2:F1} µs/it, N {poseN:F1} µs/it (ratio {ratioN:F2}) ; aucune assertion, aucun plafond touché.");
+
         Journal($"L4B04-PIEGE synthèse : A sync={syncA} ms (Add {addA} + poses {poseA}, pompe {pompeA}, ratio pose {ratioA:F2}) ; B sync={syncB} ms (Add {addB} + poses {poseB}, pompe {pompeB}, ratio pose {ratioB:F2}) ; C sync={syncC} ms (Add {addC}, pompe {pompeC})");
         string lecture = syncB <= 3000 && syncB * 100 <= syncA * 15
             ? "S1 : variante /100 effondrée ⇒ tempête d'invalidations par itération prouvée, levier coalescence des invalidations de sélection pendant les rafales d'Add"
