@@ -388,52 +388,65 @@ internal static class MarkdownSerializer
                 segments.RemoveAt(i + 1);
             }
         }
-        // Emphase en début de bloc : si le premier contenu du
-        // bloc est une emphase dont le texte commence par un
-        // blanc (ou tout-blanc), l'ouvreur émis tombe en début
-        // de ligne suivi d'un espace — la protection de début
-        // de ligne l'échappe (risque de liste) et casse la
-        // paire : la relecture rend le texte littéral,
-        // l'aller-retour oscille (fuzz v60 étendu, push 231 :
-        // « > \t* *> »). Le blanc de tête sort donc de
-        // l'emphase en début de bloc seulement ; partout
-        // ailleurs le parseur referme la paire telle quelle
-        // (« **gras *****ital***** suite** » reste stable).
+        // Blancs de bord d'emphase (défaut B, journal 266) :
+        // un marqueur d'emphase collé à un blanc intérieur
+        // (« petit** gras** », « **gras **suite ») n'est pas
+        // relu comme emphase par CommonMark/GitHub —
+        // l'ouvreur suivi d'un blanc n'est pas « left-
+        // flanking », le fermeur précédé d'un blanc n'est
+        // pas « right-flanking ». Le parseur maison, lui,
+        // refermait la paire telle quelle : la forme était
+        // stable chez nous mais morte dehors. Les blancs de
+        // tête ET de queue de tout segment d'emphase (gras,
+        // italique, barré — hors code, dont les blancs sont
+        // du contenu, et hors lien, dont le libellé garde
+        // ses blancs) sortent donc des marqueurs vers des
+        // segments plain adjacents, partout dans le bloc,
+        // pas seulement en début de bloc (le cas de début
+        // de bloc du push 231 est un cas particulier : le
+        // blanc plain de tête est ensuite élagué par
+        // ElaguerBords). Un segment d'emphase tout-blanc
+        // devient plain. La forme émise (« petit **gras**
+        // suite ») est standard-valide et canonique : la
+        // relecture rend les blancs en segments plain, donc
+        // la re-sérialisation redonne la même chaîne.
         {
-            bool EstBlanc(char c) => c == ' ' || c == '\t';
-            for (int i = 0; i < segments.Count; i++)
+            bool EstBlanc(char c) => char.IsWhiteSpace(c);
+            var normalises = new List<(string Texte, StyleMarkdown Style)>();
+            var stylePlain = new StyleMarkdown(new StyledStyle());
+            void AjouterNormalise(string texteSeg, StyleMarkdown styleSeg)
             {
-                (string texte, StyleMarkdown style) = segments[i];
-                bool toutBlanc = texte.Length > 0;
-                for (int k = 0; toutBlanc && k < texte.Length; k++)
-                    toutBlanc = EstBlanc(texte[k]);
-                if (toutBlanc && !style.Code && style.Lien == null
-                    && (style.Gras || style.Italique || style.Barre))
+                if (texteSeg.Length == 0) return;
+                if (normalises.Count > 0
+                    && normalises[normalises.Count - 1].Style.Equals(styleSeg))
+                    normalises[normalises.Count - 1] =
+                        (normalises[normalises.Count - 1].Texte + texteSeg, styleSeg);
+                else
+                    normalises.Add((texteSeg, styleSeg));
+            }
+            foreach ((string texte, StyleMarkdown style) in segments)
+            {
+                bool emphase = !style.Code && style.Lien == null
+                    && (style.Gras || style.Italique || style.Barre);
+                if (!emphase)
                 {
-                    segments[i] = (texte, new StyleMarkdown(new StyledStyle()));
+                    AjouterNormalise(texte, style);
                     continue;
                 }
-                if (toutBlanc) continue;
-                if (!style.Code && style.Lien == null
-                    && (style.Gras || style.Italique || style.Barre)
-                    && texte.Length > 0 && EstBlanc(texte[0]))
+                int debut = 0;
+                while (debut < texte.Length && EstBlanc(texte[debut])) debut++;
+                if (debut == texte.Length)
                 {
-                    int debut = 0;
-                    while (debut < texte.Length && EstBlanc(texte[debut])) debut++;
-                    segments[i] = (texte.Substring(debut), style);
-                    segments.Insert(i, (texte.Substring(0, debut),
-                        new StyleMarkdown(new StyledStyle())));
+                    AjouterNormalise(texte, stylePlain);
+                    continue;
                 }
-                break;
+                int fin = texte.Length;
+                while (fin > debut && EstBlanc(texte[fin - 1])) fin--;
+                if (debut > 0) AjouterNormalise(texte.Substring(0, debut), stylePlain);
+                AjouterNormalise(texte.Substring(debut, fin - debut), style);
+                if (fin < texte.Length) AjouterNormalise(texte.Substring(fin), stylePlain);
             }
-            for (int i = segments.Count - 2; i >= 0; i--)
-            {
-                if (segments[i].Style.Equals(segments[i + 1].Style))
-                {
-                    segments[i] = (segments[i].Texte + segments[i + 1].Texte, segments[i].Style);
-                    segments.RemoveAt(i + 1);
-                }
-            }
+            segments = normalises;
         }
         ElaguerBords(segments);
         var sb = new StringBuilder();

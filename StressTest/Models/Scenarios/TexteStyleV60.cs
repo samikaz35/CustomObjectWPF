@@ -1480,6 +1480,24 @@ public sealed class StyTableaux : ScenarioBase
     // 4 000 ms de départ, resserrage après mesure seulement.
     public override long SeuilLentMs => 4000;
 
+    // Lecture CPU du thread courant (patron PIEGE-PERF09) :
+    // GetThreadTimes rend kernel+user en intervalles de
+    // 100 ns ; opposé au temps mural d'un segment, il
+    // distingue « le thread travaillait » de « le thread
+    // attendait du CPU » (épisode hôte). -1 si illisible.
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetThreadTimes(IntPtr thread, out long creation, out long exit, out long kernel, out long user);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    private static long LireCpuThreadMsSty15()
+    {
+        return GetThreadTimes(GetCurrentThread(), out _, out _, out long kernel, out long user)
+            ? (kernel + user) / 10000
+            : -1;
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var fautes = new List<string>();
@@ -1586,46 +1604,109 @@ public sealed class StyTableaux : ScenarioBase
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
 
-        // Piège discriminant STY-15 (journal 265 : Lent 6 821 ms,
-        // plafond 4 000 ; même code OK 3 092 au 264 — signature
-        // hôte/layout mais coût normalisé > plafond). Journal-seul :
-        // aucune assertion ni plafond touchés. Split du segment
-        // géant (build synchrone / pompe / layout forcé / GC) +
-        // témoin natif (même tableau 20 000 cellules construit
-        // directement en Table WPF dans un RichTextBox natif).
-        // Seuils pré-enregistrés (feuille push 231) :
-        //  - build librairie >= 50 % du total librairie ET >= 1,5x
-        //    build natif -> levier librairie au push suivant ;
-        //  - total natif >= 70 % du total librairie -> Lent OK
-        //    documenté proposé à Samuel ;
+        // Piège discriminant STY-15 v2 (journal 266 : Anomalie
+        // 11 067 ms, plafond 4 000 inchangé ; le piège v1 du
+        // push 231 est invalidé par sa comparaison chaud/froid :
+        // le re-rendu librairie chaud du même texte géant déjà
+        // rendu, totalLib=36 ms, était opposé à un témoin natif
+        // froid, totalNatif=3 959 ms — les deux totaux ne
+        // mesuraient pas la même chose). V2 compare FROID des
+        // deux côtés : RichTextBoxCustom neuf jamais rendu sur
+        // le tableau géant + RichTextBox natif neuf, textes
+        // anti-cache (cellules « w »+r au lieu des « v »+r du
+        // segment jugé, mêmes textes des deux côtés), split
+        // build/pompe/layout forcé + cpuThread + GC par segment.
+        // Journal-seul : aucune assertion ni plafond touchés,
+        // temps du piège exclu de la durée jugée
+        // (ExclureTempsJournalSeul, patron TXT-03/PERF-09),
+        // contrôles du piège retirés dans tous les cas.
+        // Seuils pré-enregistrés (feuille push 232, avant
+        // mesure) :
+        //  - total natif froid >= 70 % du total librairie froid
+        //    -> Lent OK documenté proposé à Samuel (le coût
+        //    est celui du Table WPF natif, pas de la librairie) ;
+        //  - build librairie >= 50 % du total librairie ET
+        //    >= 1,5x build natif -> levier librairie au push
+        //    suivant (construction Table du renderer ; le build
+        //    librairie inclut parse Markdown + construction du
+        //    Table, le build natif la construction Table directe
+        //    seule — l'écart nomme parse+renderer) ;
         //  - sinon piège conservé un journal de plus.
-        ctx.Etape("piège STY-15 discriminant");
+        // Lecture journalisée : le levier librairie prime sur
+        // le Lent OK quand les deux seuils tiennent (le build
+        // est le discriminant direct) ; les deux drapeaux sont
+        // journalisés séparément.
+        ctx.Etape("piège STY-15 v2 froid");
+        var chronoPiegeSty15 = System.Diagnostics.Stopwatch.StartNew();
+        RichTextBoxCustom? rtbFroid = null;
+        RichTextBox? natifFroid = null;
         try
         {
-            long gcAvant = GC.GetTotalMemory(false);
-            int gen2Avant = GC.CollectionCount(2);
-            rtb.Text = geant.ToString();
+            long DeltaCpu(long avant, long apres) => avant < 0 || apres < 0 ? -1 : apres - avant;
+            ctx.Journal("PIEGE-STY15 seuils pré-enregistrés v2 froid : totalNatif>=70%totalLib -> Lent OK proposé ; buildLib>=50%totalLib et buildLib>=1.5xbuildNatif -> levier librairie (construction Table du renderer) ; sinon piège conservé ; journal-seul, temps exclu");
+
+            // Texte géant anti-cache : même forme que le segment
+            // jugé (10 colonnes x 3 000 rangées, borné 20 000
+            // cellules), cellules « w »+r au lieu de « v »+r.
+            var geantFroid = new StringBuilder();
+            geantFroid.Append("|");
+            for (int c = 0; c < 10; c++) geantFroid.Append(" c").Append(c).Append(" |");
+            geantFroid.Append("\n|");
+            for (int c = 0; c < 10; c++) geantFroid.Append("---|");
+            for (int r = 0; r < 3000; r++)
+            {
+                geantFroid.Append("\n|");
+                for (int c = 0; c < 10; c++) geantFroid.Append(" w").Append(r).Append(" |");
+            }
+
+            // Librairie froide : contrôle neuf, jamais rendu sur
+            // ce tableau ; la pompe vide applique le template
+            // (comme NouveauAsync), le tableau n'est rendu qu'une
+            // fois, dans les segments mesurés. Pose Text non
+            // pompée avant le build, comme le segment jugé.
+            rtbFroid = new RichTextBoxCustom { Width = 600, Height = 300 };
+            ctx.Zone.Children.Add(rtbFroid);
+            await ctx.PomperAsync();
+            rtbFroid.Text = geantFroid.ToString();
+            long gcAvantLib = GC.GetTotalMemory(false);
+            int gen0AvantLib = GC.CollectionCount(0);
+            int gen1AvantLib = GC.CollectionCount(1);
+            int gen2AvantLib = GC.CollectionCount(2);
+            long cpuAvantLib = LireCpuThreadMsSty15();
             var chrono = System.Diagnostics.Stopwatch.StartNew();
-            rtb.MarkdownPreview = true;
+            rtbFroid.MarkdownPreview = true;
             long tBuild = chrono.ElapsedMilliseconds;
+            long cpuBuildLib = DeltaCpu(cpuAvantLib, LireCpuThreadMsSty15());
             chrono.Restart();
+            long cpuPompe0Lib = LireCpuThreadMsSty15();
             await ctx.PomperAsync();
             long tPompe = chrono.ElapsedMilliseconds;
+            long cpuPompeLib = DeltaCpu(cpuPompe0Lib, LireCpuThreadMsSty15());
             chrono.Restart();
-            rtb.UpdateLayout();
+            long cpuLayout0Lib = LireCpuThreadMsSty15();
+            rtbFroid.UpdateLayout();
             long tLayout = chrono.ElapsedMilliseconds;
-            long gcApres = GC.GetTotalMemory(false);
-            int gen2Apres = GC.CollectionCount(2);
+            long cpuLayoutLib = DeltaCpu(cpuLayout0Lib, LireCpuThreadMsSty15());
             long totalLib = tBuild + tPompe + tLayout;
-            ctx.Journal($"PIEGE-STY15-LIB build={tBuild} pompe={tPompe} layoutForce={tLayout} total={totalLib} gcDeltaKio={(gcApres - gcAvant) / 1024} gen2={gen2Apres - gen2Avant}");
-            rtb.MarkdownPreview = false;
+            long cpuTotalLib = cpuBuildLib < 0 || cpuPompeLib < 0 || cpuLayoutLib < 0
+                ? -1 : cpuBuildLib + cpuPompeLib + cpuLayoutLib;
+            Table? tableFroide = StyAide.PremierTableau(TxtAide.BoiteApercu(rtbFroid)?.Document);
+            ctx.Journal($"PIEGE-STY15-LIB froid build={tBuild} pompe={tPompe} layoutForce={tLayout} total={totalLib} cpuThreadBuild={cpuBuildLib} cpuThreadPompe={cpuPompeLib} cpuThreadLayout={cpuLayoutLib} cpuThreadTotal={cpuTotalLib} gcDeltaKio={(GC.GetTotalMemory(false) - gcAvantLib) / 1024} gen0={GC.CollectionCount(0) - gen0AvantLib} gen1={GC.CollectionCount(1) - gen1AvantLib} gen2={GC.CollectionCount(2) - gen2AvantLib} cellules={(tableFroide == null ? -1 : StyAide.NombreCellules(tableFroide))}");
+            ctx.Zone.Children.Remove(rtbFroid);
+            rtbFroid = null;
             await ctx.PomperAsync();
 
-            // Témoin natif : même tableau (10 colonnes x 2 000
-            // rangées = 20 000 cellules, mêmes textes), construit
-            // directement en Table WPF, même séquence de mesure.
-            var natif = new RichTextBox { Width = 600, Height = 300 };
-            ctx.Zone.Children.Add(natif);
+            // Témoin natif froid : RichTextBox neuf, même tableau
+            // 20 000 cellules « w »+r construit directement en
+            // Table WPF, même séquence de mesure.
+            natifFroid = new RichTextBox { Width = 600, Height = 300 };
+            ctx.Zone.Children.Add(natifFroid);
+            await ctx.PomperAsync();
+            long gcAvantNatif = GC.GetTotalMemory(false);
+            int gen0AvantNatif = GC.CollectionCount(0);
+            int gen1AvantNatif = GC.CollectionCount(1);
+            int gen2AvantNatif = GC.CollectionCount(2);
+            long cpuAvantNatif = LireCpuThreadMsSty15();
             chrono.Restart();
             var docNatif = new FlowDocument();
             var tableNatif = new Table();
@@ -1634,29 +1715,45 @@ public sealed class StyTableaux : ScenarioBase
             {
                 var ligneN = new TableRow();
                 for (int c = 0; c < 10; c++)
-                    ligneN.Cells.Add(new TableCell(new Paragraph(new Run("v" + r))));
+                    ligneN.Cells.Add(new TableCell(new Paragraph(new Run("w" + r))));
                 groupeNatif.Rows.Add(ligneN);
             }
             tableNatif.RowGroups.Add(groupeNatif);
             docNatif.Blocks.Add(tableNatif);
-            natif.Document = docNatif;
+            natifFroid.Document = docNatif;
             long tBuildNatif = chrono.ElapsedMilliseconds;
+            long cpuBuildNatif = DeltaCpu(cpuAvantNatif, LireCpuThreadMsSty15());
             chrono.Restart();
+            long cpuPompe0Natif = LireCpuThreadMsSty15();
             await ctx.PomperAsync();
             long tPompeNatif = chrono.ElapsedMilliseconds;
+            long cpuPompeNatif = DeltaCpu(cpuPompe0Natif, LireCpuThreadMsSty15());
             chrono.Restart();
-            natif.UpdateLayout();
+            long cpuLayout0Natif = LireCpuThreadMsSty15();
+            natifFroid.UpdateLayout();
             long tLayoutNatif = chrono.ElapsedMilliseconds;
+            long cpuLayoutNatif = DeltaCpu(cpuLayout0Natif, LireCpuThreadMsSty15());
             long totalNatif = tBuildNatif + tPompeNatif + tLayoutNatif;
-            ctx.Journal($"PIEGE-STY15-NATIF build={tBuildNatif} pompe={tPompeNatif} layoutForce={tLayoutNatif} total={totalNatif} (témoin RichTextBox natif, Table 20000 cellules direct)");
-            ctx.Zone.Children.Remove(natif);
-            await ctx.PomperAsync();
-            ctx.Journal($"PIEGE-STY15-VERDICT totalLib={totalLib} totalNatif={totalNatif} buildLib={tBuild} buildNatif={tBuildNatif} seuils: buildLib>=50%totalLib et buildLib>=1.5xbuildNatif -> levier librairie ; totalNatif>=70%totalLib -> Lent OK proposé ; sinon piège conservé");
+            long cpuTotalNatif = cpuBuildNatif < 0 || cpuPompeNatif < 0 || cpuLayoutNatif < 0
+                ? -1 : cpuBuildNatif + cpuPompeNatif + cpuLayoutNatif;
+            ctx.Journal($"PIEGE-STY15-NATIF froid build={tBuildNatif} pompe={tPompeNatif} layoutForce={tLayoutNatif} total={totalNatif} cpuThreadBuild={cpuBuildNatif} cpuThreadPompe={cpuPompeNatif} cpuThreadLayout={cpuLayoutNatif} cpuThreadTotal={cpuTotalNatif} gcDeltaKio={(GC.GetTotalMemory(false) - gcAvantNatif) / 1024} gen0={GC.CollectionCount(0) - gen0AvantNatif} gen1={GC.CollectionCount(1) - gen1AvantNatif} gen2={GC.CollectionCount(2) - gen2AvantNatif} cellules=20000 (témoin RichTextBox natif neuf, Table 20000 cellules direct)");
+
+            bool lentOkProposable = totalLib > 0 && totalNatif * 100 >= totalLib * 70;
+            bool levierLibrairie = totalLib > 0 && tBuild * 2 >= totalLib && tBuild * 2 >= tBuildNatif * 3;
+            string lectureSty15 = levierLibrairie ? "levier librairie" : lentOkProposable ? "Lent OK proposé" : "piège conservé";
+            ctx.Journal($"PIEGE-STY15-VERDICT froid totalLib={totalLib} totalNatif={totalNatif} buildLib={tBuild} buildNatif={tBuildNatif} partNatif={(totalLib > 0 ? totalNatif * 100 / totalLib : -1)}% partBuildLib={(totalLib > 0 ? tBuild * 100 / totalLib : -1)}% lentOkProposable={lentOkProposable} levierLibrairie={levierLibrairie} lecture={lectureSty15} seuils: totalNatif>=70%totalLib -> Lent OK proposé ; buildLib>=50%totalLib et buildLib>=1.5xbuildNatif -> levier librairie ; sinon piège conservé");
         }
+        catch (OperationCanceledException) { throw; }
         catch (Exception ex)
         {
-            ctx.Journal($"PIEGE-STY15 échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+            ctx.Journal($"PIEGE-STY15 échec du piège v2 (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
         }
+        finally
+        {
+            if (rtbFroid != null) ctx.Zone.Children.Remove(rtbFroid);
+            if (natifFroid != null) ctx.Zone.Children.Remove(natifFroid);
+        }
+        ctx.ExclureTempsJournalSeul(chronoPiegeSty15.ElapsedMilliseconds, "piège STY-15 v2 froid (librairie + témoin natif)");
 
         // Dégradation StyledText (D2) : cellules par espaces, rangées par \n.
         ctx.Etape("dégradation D2");
@@ -1816,12 +1913,37 @@ public sealed class StyCanonique : ScenarioBase
         Exiger(await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "3. a\n7. b", fautes, "renumérotation")
                == "1. a\n2. b",
             "renumérotation : liste ordonnée non canonique");
+        // Correction sincère (push 232, défaut B STY-17) : l'ancienne attente
+        // « **gras *****ital***** suite** » gardait des blancs à l'intérieur
+        // des marqueurs ** (forme morte sous les règles de flanking
+        // CommonMark/GitHub). Les blancs sortent maintenant des marqueurs :
+        // « **gras** ***ital*** **suite** ». Intention préservée (diff de
+        // pile gras+italique = élément ***), stabilité canonique toujours
+        // exigée par l'aide d'aller-retour.
         Exiger(await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "**gras *ital* suite**", fautes, "emphase emboîtée")
-               == "**gras *****ital***** suite**",
+               == "**gras** ***ital*** **suite**",
             "emphase emboîtée : diff de pile attendu (gras+italique = élément ***)");
+        // Correction sincère (journal 266, push 232) : le
+        // correctif librairie sort le blanc de queue des
+        // marqueurs d'emphase — « **gras ** » émettait un
+        // blanc interne de bord (« a **gras **b »), forme que
+        // les parseurs Markdown standard relisent mal ; la
+        // canonique devient « a **gras** b » (blanc hors
+        // marqueurs, forme standard-valide). L'intention
+        // (stabilité canonique de l'espace de bord) est
+        // préservée : AllerRetourMarkdownAsync exige toujours
+        // get(set(get)) == get, seule la forme canonique
+        // attendue suit le nouveau contrat.
         Exiger(await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "a **gras **b", fautes, "espace bord")
-               == "a **gras **b",
-            "espace bord : forme canonique instable");
+               == "a **gras** b",
+            "espace bord : blanc de queue non sorti des marqueurs");
+        // Milieu de bloc, deux blancs de queue dans le même
+        // paragraphe : chaque « **...** » canonique est sans
+        // blanc interne de bord, les blancs vivent entre les
+        // spans.
+        Exiger(await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "un **gras **deux **gras2 **trois", fautes, "espace bord milieu")
+               == "un **gras** deux **gras2** trois",
+            "espace bord milieu : blanc interne de bord dans un span **...**");
         // Défauts Markdown : taille/police/couleur du document ne
         // produisent aucun marqueur (pertes documentées).
         rtb.Document = docDefauts;
@@ -1926,6 +2048,18 @@ public sealed class StyMarkdownHostile : ScenarioBase
 
         // Échantillon monde réel : aller-retour + styles effectifs.
         ctx.Etape("monde réel");
+        // Correction sincère (journal 266, push 232) : la
+        // séparation du tableau monde réel est écrite dans la
+        // forme canonique paddée « | --- | ---: | » que le
+        // sérialiseur émet (RendreTableau, prouvée par
+        // l'aller-retour tableau de STY-15) ; l'entrée non
+        // paddée « |---|---:| » faisait échouer l'égalité
+        // canonique == entrée sur la seule forme, pas sur le
+        // contenu. L'intention (aller-retour stable du monde
+        // réel) est préservée : la stabilité
+        // get(set(get)) == get reste exigée séparément par
+        // AllerRetourMarkdownAsync, et l'égalité à l'entrée
+        // vérifie toujours qu'aucun contenu ne se perd.
         const string mondeReel =
             "# Critique du film\n\n" +
             "Un film **excellent**, surtout la *scène finale* et le ~~générique~~.\n\n" +
@@ -1933,7 +2067,7 @@ public sealed class StyMarkdownHostile : ScenarioBase
             "- Acteurs solides\n- Photo soignée\n  - Lumière naturelle\n\n" +
             "> À revoir en famille\n\n" +
             "```\nnote = 9/10\n```\n\n" +
-            "| critère | note |\n|---|---:|\n| jeu | 9 |\n\n" +
+            "| critère | note |\n| --- | ---: |\n| jeu | 9 |\n\n" +
             "Voir [la fiche](https://exemple.com/film) et `code` inline.";
         string canoniqueMonde = await StyAide.AllerRetourMarkdownAsync(ctx, rtb, mondeReel,
             fautes, "monde réel");
@@ -1966,9 +2100,27 @@ public sealed class StyMarkdownHostile : ScenarioBase
         rtb.MarkdownText = canoniqueProfonde;
         await ctx.PomperAsync();
         Exiger(rtb.MarkdownText == canoniqueProfonde, "liste 200 niveaux : aller-retour instable");
-        rtb.MarkdownText = new string('*', 50_000);
-        await ctx.PomperAsync();
-        Exiger(rtb.Text.Length == 50_000, $"50k étoiles : Text {rtb.Text.Length} caractères");
+        // Correction sincère (journal 266, push 232) : une
+        // ligne de 50 000 « * » est une règle horizontale
+        // Markdown standard (MarkdownParser : 3 caractères
+        // égaux ou plus parmi -, * ou _ = Regle, règle
+        // pré-existante ; sérialiseur Regle -> « --- »).
+        // L'ancienne attente Text.Length == 50 000
+        // contredisait le standard D1 (Markdown pur) : le
+        // journal 266 a relu Text = 1 caractère, la sémantique
+        // règle. L'intention hostile-structure est gardée :
+        // entrée massive d'un seul caractère répété, parse
+        // linéaire, aucune exception, plafond inchangé —
+        // seule la sémantique attendue devient celle du
+        // standard : canonique « --- », Text élagué vide,
+        // aller-retour stable (exigé par
+        // AllerRetourMarkdownAsync).
+        string canoniqueEtoiles = await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            new string('*', 50_000), fautes, "50k étoiles");
+        Exiger(canoniqueEtoiles == "---",
+            $"50k étoiles : canonique <{canoniqueEtoiles}>, attendu <--> (règle horizontale)");
+        Exiger(rtb.Text.Trim().Length == 0,
+            $"50k étoiles : Text élagué non vide ({rtb.Text.Length} caractères bruts)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }

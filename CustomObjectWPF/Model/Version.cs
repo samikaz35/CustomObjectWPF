@@ -694,6 +694,14 @@
 //        (Lent 6 821 au 265 : split build/pompe/layout/GC
 //        + témoin natif 20 000 cellules, seuils
 //        pré-enregistrés, plafond et assertions inchangés).
+//        Lot correctif journal 266 (push 232) : STY-15
+//        dégradation StyledText des tableaux en texte seul
+//        (D2 : styles perdus, perte documentée) ; STY-17
+//        blancs de tête et de queue sortis des marqueurs
+//        d'emphase partout (forme standard-valide, défaut B) ;
+//        STY-16 invalidation du cache MarkdownText aux
+//        bascules de mode d'affichage. Corrections sincères
+//        STY-13/17 et pièges PERSO-06/STY-15 v2 côté harnais.
 // ============================================================================
 
 namespace CustomObjectWPF.Model;

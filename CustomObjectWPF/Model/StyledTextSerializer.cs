@@ -68,15 +68,20 @@ internal static class StyledTextSerializer
                 }
             case StyledTableau tableau:
                 // Dégradation D2 (lot correctif STY-15,
-                // journal 263) : StyledText n'a aucune balise
-                // tableau — le tableau lu depuis un document
-                // se dégrade en texte seul : cellules d'une
+                // journal 263 ; texte seul strict au journal
+                // 266) : StyledText n'a aucune balise tableau
+                // — le tableau lu depuis un document se
+                // dégrade en texte seul : cellules d'une
                 // rangée jointes par un espace, rangées par
                 // un saut de ligne, styles des cellules
-                // conservés. Rangées vides omises (une ligne
-                // vide relirait un nouveau bloc). Sans ce cas,
-                // le tableau disparaissait de la lecture
-                // StyledText (chaîne vide au 263).
+                // perdus (perte documentée D2 : aucun tag de
+                // style, de lien ni de code n'est émis, le
+                // texte des runs part échappé comme partout,
+                // un saut de ligne interne à une cellule
+                // devient un espace). Rangées vides omises
+                // (une ligne vide relirait un nouveau bloc).
+                // Sans ce cas, le tableau disparaissait de la
+                // lecture StyledText (chaîne vide au 263).
                 {
                     var sb = new StringBuilder();
                     EcrireRangeeTableau(sb, tableau.Entete);
@@ -102,6 +107,16 @@ internal static class StyledTextSerializer
         }
     }
 
+    // Rangée dégradée D2 : texte seul des cellules. Les
+    // styles, liens et codes des runs ne sont pas émis
+    // (perte documentée) ; le texte part échappé selon les
+    // règles du sérialiseur (\\ et \[ doublés/échappés par
+    // Echapper), et un saut de ligne interne à une cellule
+    // devient un espace — sinon il se confondrait avec le
+    // saut qui sépare les rangées. Passer par EcrireInlines
+    // émettait les tags de style ([bold], [link=...]...) :
+    // la relecture rendait un paragraphe stylé, pas le
+    // texte seul promis par D2 (journal 266).
     private static void EcrireRangeeTableau(
         StringBuilder sb, List<List<StyledInline>> cellules)
     {
@@ -109,7 +124,21 @@ internal static class StyledTextSerializer
         foreach (List<StyledInline> cellule in cellules)
         {
             var texteCellule = new StringBuilder();
-            EcrireInlines(texteCellule, cellule);
+            foreach (StyledInline inline in cellule)
+            {
+                if (inline is StyledRun run)
+                {
+                    string texteRun = run.Texte
+                        .Replace("\r\n", " ")
+                        .Replace('\n', ' ')
+                        .Replace('\r', ' ');
+                    Echapper(texteCellule, texteRun);
+                }
+                else
+                {
+                    texteCellule.Append(' ');
+                }
+            }
             string texte = texteCellule.ToString().Trim();
             if (texte.Length == 0) continue;
             if (ligne.Length > 0) ligne.Append(' ');

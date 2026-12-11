@@ -5139,6 +5139,17 @@ public class RichTextBoxCustom : Control
         // Bascule pendant l'édition d'un bloc : on confirme
         // l'édition d'abord, le travail tapé n'est pas perdu.
         if (_editionEnCours) TerminerEditionBloc(annuler: false);
+        // Le sens du cache MarkdownText change avec le mode
+        // (en aperçu : la source Text ; hors aperçu : la
+        // forme canonique du document) : sans invalidation,
+        // la bascule servait la valeur de l'autre mode —
+        // au retour en aperçu, la forme canonique périmée
+        // au lieu de la source (STY-16, journal 266). On
+        // invalide après la confirmation d'édition (la
+        // source confirmée est finale) et on remonte la
+        // valeur recalculée aux consommateurs liés.
+        _markdownCache = null;
+        PousserMarkdownTextSiLie();
         // Source et aperçu ne partagent pas les mêmes offsets de
         // recherche (la source porte les marqueurs Markdown, le
         // rendu non) : la position mémorisée repart de zéro.

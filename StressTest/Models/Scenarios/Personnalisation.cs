@@ -500,9 +500,70 @@ public sealed class Perso06DroiteAGauche : ScenarioBase
     public override string Description =>
         "Panneau complet en RTL : layout sans crash, alignements journalisés, valeurs intactes, retour LTR propre.";
 
+    // Piège PERSO-06 (journal 266 : Lent 2 073 ms, plafond
+    // absolu 2 000 inchangé) : discriminant hôte vs
+    // librairie du premier layout RTL. Journal-seul :
+    // assertions et plafond inchangés — les Verifier
+    // ci-dessous sont ceux du scénario jugé, mot pour mot ;
+    // le piège ajoute le split création / pose RTL / pompe
+    // layout / retour LTR (temps mural + cpuThread + GC par
+    // segment, patron PIEGE-PERF09/TXT) sur la séquence
+    // jugée elle-même, puis un témoin natif (panneau de 8
+    // contrôles natifs équivalents, même séquence RTL) dont
+    // le temps est exclu de la durée jugée
+    // (ExclureTempsJournalSeul). La pose RTL est séparée de
+    // la création sans changer l'état jugé : le panneau est
+    // créé en LTR puis posé RTL avant toute pompe/layout,
+    // donc avant le premier layout mesuré — même état RTL
+    // au premier rendu qu'avec un panneau créé RTL.
+    // Équivalents natifs : Button, TextBox, Slider,
+    // ComboBox, ProgressBar (plage d'affichage pour
+    // Rating, sans équivalent étoiles natif), TextBox
+    // « 12.5 » (saisie pour NumericUpDown, sans équivalent
+    // natif WPF), DatePicker, CheckBox.
+    // Seuils pré-enregistrés (feuille push 232, avant
+    // mesure) :
+    //  - épisode hôte : pompe layout librairie stallée
+    //    (mur >= 50 % du total librairie et cpuThread
+    //    <= 10 % du mur du segment) ET pompe layout du
+    //    témoin natif stallée de la même façon dans la
+    //    foulée (même fenêtre d'exécution) -> le thread
+    //    attendait du CPU des deux côtés, pas un coût
+    //    librairie ;
+    //  - levier librairie : CPU layout librairie dominant
+    //    (cpuThread pompe layout + retour LTR >= 50 % du
+    //    cpuThread total librairie, et cpuThread >= 50 %
+    //    du mur de ces segments) ET témoin natif rapide
+    //    (total natif <= 50 % du total librairie) -> coût
+    //    propre des templates/layout librairie, levier au
+    //    push suivant ;
+    //  - sinon piège conservé un journal de plus.
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetThreadTimes(IntPtr thread, out long creation, out long exit, out long kernel, out long user);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    private static long LireCpuThreadMsPerso06()
+    {
+        return GetThreadTimes(GetCurrentThread(), out _, out _, out long kernel, out long user)
+            ? (kernel + user) / 10000
+            : -1;
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
-        var panneau = new StackPanel { FlowDirection = FlowDirection.RightToLeft };
+        long DeltaCpu(long avant, long apres) => avant < 0 || apres < 0 ? -1 : apres - avant;
+
+        // Segment création : construction des 8 contrôles +
+        // panneau + ajouts (synchrone, aucun layout encore).
+        var chrono = System.Diagnostics.Stopwatch.StartNew();
+        long cpu0 = LireCpuThreadMsPerso06();
+        long gc0 = GC.GetTotalMemory(false);
+        int gen00 = GC.CollectionCount(0);
+        int gen10 = GC.CollectionCount(1);
+        int gen20 = GC.CollectionCount(2);
+        var panneau = new StackPanel();
         var bouton = new ButtonCustom { Content = "زر", Width = 200 };
         var tb = new TextBoxCustom { Width = 200, Text = "نص" };
         // Maximum explicite : le défaut WPF de Slider est 10 —
@@ -517,8 +578,43 @@ public sealed class Perso06DroiteAGauche : ScenarioBase
         FrameworkElement[] tous = { bouton, tb, slider, combo, rating, numerique, date, coche };
         foreach (FrameworkElement c in tous) panneau.Children.Add(c);
         ctx.Zone.Children.Add(panneau);
-        await ctx.PomperAsync();
+        long tCreation = chrono.ElapsedMilliseconds;
+        long cpuCreation = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+        ctx.Journal($"PIEGE-PERSO06-LIB creation={tCreation} cpuThread={cpuCreation} gcDeltaKio={(GC.GetTotalMemory(false) - gc0) / 1024} gen0={GC.CollectionCount(0) - gen00} gen1={GC.CollectionCount(1) - gen10} gen2={GC.CollectionCount(2) - gen20}");
 
+        // Segment pose RTL : setter synchrone, avant tout layout.
+        chrono.Restart();
+        cpu0 = LireCpuThreadMsPerso06();
+        gc0 = GC.GetTotalMemory(false);
+        gen00 = GC.CollectionCount(0);
+        gen10 = GC.CollectionCount(1);
+        gen20 = GC.CollectionCount(2);
+        panneau.FlowDirection = FlowDirection.RightToLeft;
+        long tPoseRtl = chrono.ElapsedMilliseconds;
+        long cpuPoseRtl = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+        ctx.Journal($"PIEGE-PERSO06-LIB poseRTL={tPoseRtl} cpuThread={cpuPoseRtl} gcDeltaKio={(GC.GetTotalMemory(false) - gc0) / 1024} gen0={GC.CollectionCount(0) - gen00} gen1={GC.CollectionCount(1) - gen10} gen2={GC.CollectionCount(2) - gen20}");
+
+        // Segment pompe layout : premier layout RTL (pompe +
+        // layout forcé de clôture).
+        chrono.Restart();
+        cpu0 = LireCpuThreadMsPerso06();
+        gc0 = GC.GetTotalMemory(false);
+        gen00 = GC.CollectionCount(0);
+        gen10 = GC.CollectionCount(1);
+        gen20 = GC.CollectionCount(2);
+        await ctx.PomperAsync();
+        long tPompe = chrono.ElapsedMilliseconds;
+        chrono.Restart();
+        panneau.UpdateLayout();
+        long tLayoutForce = chrono.ElapsedMilliseconds;
+        long tPompeLayout = tPompe + tLayoutForce;
+        long cpuPompeLayout = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+        ctx.Journal($"PIEGE-PERSO06-LIB pompeLayout={tPompeLayout} pompe={tPompe} layoutForce={tLayoutForce} cpuThread={cpuPompeLayout} gcDeltaKio={(GC.GetTotalMemory(false) - gc0) / 1024} gen0={GC.CollectionCount(0) - gen00} gen1={GC.CollectionCount(1) - gen10} gen2={GC.CollectionCount(2) - gen20}");
+
+        // Vérifications jugées sous RTL (inchangées) ; segment
+        // journalisé pour réconcilier le total librairie.
+        chrono.Restart();
+        cpu0 = LireCpuThreadMsPerso06();
         foreach (FrameworkElement c in tous)
         {
             Point pos = c.TranslatePoint(new Point(0, 0), panneau);
@@ -530,12 +626,134 @@ public sealed class Perso06DroiteAGauche : ScenarioBase
         ctx.Journal($"Valeurs sous RTL : slider={slider.Value}, rating={rating.Value}, numerique={numerique.Value}.");
         ctx.Verifier(slider.Value == 30 && rating.Value == 4 && numerique.Value == 12.5,
             $"Les valeurs ne doivent pas changer sous RTL (slider={slider.Value}, rating={rating.Value}, numerique={numerique.Value}).");
+        long tVerifs = chrono.ElapsedMilliseconds;
+        long cpuVerifs = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+        ctx.Journal($"PIEGE-PERSO06-LIB verifs={tVerifs} cpuThread={cpuVerifs}");
 
+        // Segment retour LTR : pose + pompe + layout forcé,
+        // puis vérifications jugées du retour (inchangées).
+        chrono.Restart();
+        cpu0 = LireCpuThreadMsPerso06();
+        gc0 = GC.GetTotalMemory(false);
+        gen00 = GC.CollectionCount(0);
+        gen10 = GC.CollectionCount(1);
+        gen20 = GC.CollectionCount(2);
         panneau.FlowDirection = FlowDirection.LeftToRight;
+        long tPoseLtr = chrono.ElapsedMilliseconds;
+        chrono.Restart();
         await ctx.PomperAsync();
+        long tPompeLtr = chrono.ElapsedMilliseconds;
         ctx.Journal("Retour LTR : layout pompé.");
+        chrono.Restart();
+        panneau.UpdateLayout();
+        long tLayoutLtr = chrono.ElapsedMilliseconds;
+        long tRetour = tPoseLtr + tPompeLtr + tLayoutLtr;
+        long cpuRetour = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+        ctx.Journal($"PIEGE-PERSO06-LIB retourLTR={tRetour} pose={tPoseLtr} pompe={tPompeLtr} layoutForce={tLayoutLtr} cpuThread={cpuRetour} gcDeltaKio={(GC.GetTotalMemory(false) - gc0) / 1024} gen0={GC.CollectionCount(0) - gen00} gen1={GC.CollectionCount(1) - gen10} gen2={GC.CollectionCount(2) - gen20}");
         foreach (FrameworkElement c in tous)
             ctx.Verifier(c.IsVisible && c.ActualWidth > 0, $"{c.GetType().Name} doit survivre au retour LTR.");
+
+        long totalLib = tCreation + tPoseRtl + tPompeLayout + tVerifs + tRetour;
+        long cpuTotalLib = cpuCreation < 0 || cpuPoseRtl < 0 || cpuPompeLayout < 0 || cpuVerifs < 0 || cpuRetour < 0
+            ? -1 : cpuCreation + cpuPoseRtl + cpuPompeLayout + cpuVerifs + cpuRetour;
+        ctx.Journal($"PIEGE-PERSO06-LIB total={totalLib} cpuThreadTotal={cpuTotalLib} creation={tCreation} poseRTL={tPoseRtl} pompeLayout={tPompeLayout} verifs={tVerifs} retourLTR={tRetour}");
+
+        // Témoin natif : panneau de 8 contrôles natifs
+        // équivalents, même séquence création / pose RTL /
+        // pompe layout / retour LTR. Journal-seul : aucune
+        // assertion sur le témoin, temps exclu de la durée
+        // jugée, panneau retiré dans tous les cas.
+        var chronoNatifTotal = System.Diagnostics.Stopwatch.StartNew();
+        StackPanel? panneauNatif = null;
+        try
+        {
+            ctx.Journal("PIEGE-PERSO06 seuils pré-enregistrés : pompeLayout stallée (mur>=50%total, cpuThread<=10%mur) des deux côtés -> épisode hôte ; cpuThread layout librairie dominant (>=50%cpuTotalLib et >=50%mur layout) et totalNatif<=50%totalLib -> levier librairie ; sinon piège conservé ; journal-seul, témoin exclu");
+            chrono.Restart();
+            cpu0 = LireCpuThreadMsPerso06();
+            gc0 = GC.GetTotalMemory(false);
+            gen00 = GC.CollectionCount(0);
+            gen10 = GC.CollectionCount(1);
+            gen20 = GC.CollectionCount(2);
+            panneauNatif = new StackPanel();
+            FrameworkElement[] tousNatif =
+            {
+                new Controls.Button { Content = "زر", Width = 200 },
+                new Controls.TextBox { Width = 200, Text = "نص" },
+                new Controls.Slider { Width = 200, Minimum = 0, Maximum = 100, Value = 30 },
+                new Controls.ComboBox { Width = 200, ItemsSource = new[] { "واحد", "اثنان" }, SelectedIndex = 1 },
+                new Controls.ProgressBar { Minimum = 0, Maximum = 5, Value = 4 },
+                new Controls.TextBox { Width = 200, Text = "12.5" },
+                new Controls.DatePicker { Width = 200, SelectedDate = new DateTime(2025, 6, 1) },
+                new Controls.CheckBox { Content = "خيار", IsChecked = true }
+            };
+            foreach (FrameworkElement c in tousNatif) panneauNatif.Children.Add(c);
+            ctx.Zone.Children.Add(panneauNatif);
+            long tCreationNatif = chrono.ElapsedMilliseconds;
+            long cpuCreationNatif = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+            ctx.Journal($"PIEGE-PERSO06-NATIF creation={tCreationNatif} cpuThread={cpuCreationNatif} gcDeltaKio={(GC.GetTotalMemory(false) - gc0) / 1024} gen0={GC.CollectionCount(0) - gen00} gen1={GC.CollectionCount(1) - gen10} gen2={GC.CollectionCount(2) - gen20}");
+
+            chrono.Restart();
+            cpu0 = LireCpuThreadMsPerso06();
+            panneauNatif.FlowDirection = FlowDirection.RightToLeft;
+            long tPoseRtlNatif = chrono.ElapsedMilliseconds;
+            long cpuPoseRtlNatif = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+            ctx.Journal($"PIEGE-PERSO06-NATIF poseRTL={tPoseRtlNatif} cpuThread={cpuPoseRtlNatif}");
+
+            chrono.Restart();
+            cpu0 = LireCpuThreadMsPerso06();
+            gc0 = GC.GetTotalMemory(false);
+            gen00 = GC.CollectionCount(0);
+            gen10 = GC.CollectionCount(1);
+            gen20 = GC.CollectionCount(2);
+            await ctx.PomperAsync();
+            long tPompeNatif = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            panneauNatif.UpdateLayout();
+            long tLayoutNatif = chrono.ElapsedMilliseconds;
+            long tPompeLayoutNatif = tPompeNatif + tLayoutNatif;
+            long cpuPompeLayoutNatif = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+            ctx.Journal($"PIEGE-PERSO06-NATIF pompeLayout={tPompeLayoutNatif} pompe={tPompeNatif} layoutForce={tLayoutNatif} cpuThread={cpuPompeLayoutNatif} gcDeltaKio={(GC.GetTotalMemory(false) - gc0) / 1024} gen0={GC.CollectionCount(0) - gen00} gen1={GC.CollectionCount(1) - gen10} gen2={GC.CollectionCount(2) - gen20}");
+
+            chrono.Restart();
+            cpu0 = LireCpuThreadMsPerso06();
+            panneauNatif.FlowDirection = FlowDirection.LeftToRight;
+            long tPoseLtrNatif = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            await ctx.PomperAsync();
+            long tPompeLtrNatif = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            panneauNatif.UpdateLayout();
+            long tLayoutLtrNatif = chrono.ElapsedMilliseconds;
+            long tRetourNatif = tPoseLtrNatif + tPompeLtrNatif + tLayoutLtrNatif;
+            long cpuRetourNatif = DeltaCpu(cpu0, LireCpuThreadMsPerso06());
+            ctx.Journal($"PIEGE-PERSO06-NATIF retourLTR={tRetourNatif} pose={tPoseLtrNatif} pompe={tPompeLtrNatif} layoutForce={tLayoutLtrNatif} cpuThread={cpuRetourNatif}");
+
+            long totalNatif = tCreationNatif + tPoseRtlNatif + tPompeLayoutNatif + tRetourNatif;
+            long cpuTotalNatif = cpuCreationNatif < 0 || cpuPoseRtlNatif < 0 || cpuPompeLayoutNatif < 0 || cpuRetourNatif < 0
+                ? -1 : cpuCreationNatif + cpuPoseRtlNatif + cpuPompeLayoutNatif + cpuRetourNatif;
+            ctx.Journal($"PIEGE-PERSO06-NATIF total={totalNatif} cpuThreadTotal={cpuTotalNatif} creation={tCreationNatif} poseRTL={tPoseRtlNatif} pompeLayout={tPompeLayoutNatif} retourLTR={tRetourNatif} (témoin 8 contrôles natifs, même séquence RTL)");
+
+            bool stallLib = totalLib > 0 && tPompeLayout * 2 >= totalLib
+                && cpuPompeLayout >= 0 && cpuPompeLayout * 10 <= tPompeLayout;
+            bool stallNatif = totalNatif > 0 && tPompeLayoutNatif * 2 >= totalNatif
+                && cpuPompeLayoutNatif >= 0 && cpuPompeLayoutNatif * 10 <= tPompeLayoutNatif;
+            bool episodeHote = stallLib && stallNatif;
+            long cpuLayoutLib = cpuPompeLayout < 0 || cpuRetour < 0 ? -1 : cpuPompeLayout + cpuRetour;
+            long murLayoutLib = tPompeLayout + tRetour;
+            bool levierLibrairie = cpuLayoutLib >= 0 && cpuTotalLib > 0
+                && cpuLayoutLib * 2 >= cpuTotalLib && cpuLayoutLib * 2 >= murLayoutLib
+                && totalLib > 0 && totalNatif * 2 <= totalLib;
+            string lecturePerso06 = episodeHote ? "épisode hôte" : levierLibrairie ? "levier librairie" : "piège conservé";
+            ctx.Journal($"PIEGE-PERSO06-VERDICT totalLib={totalLib} totalNatif={totalNatif} pompeLayoutLib={tPompeLayout} cpuPompeLayoutLib={cpuPompeLayout} pompeLayoutNatif={tPompeLayoutNatif} cpuPompeLayoutNatif={cpuPompeLayoutNatif} cpuLayoutLib={cpuLayoutLib} cpuTotalLib={cpuTotalLib} stallLib={stallLib} stallNatif={stallNatif} episodeHote={episodeHote} levierLibrairie={levierLibrairie} lecture={lecturePerso06} seuils: stall des deux côtés -> épisode hôte ; cpu layout librairie dominant et natif rapide -> levier librairie ; sinon piège conservé");
+        }
+        catch (OperationCanceledException) { throw; }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-PERSO06 échec du témoin natif (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+        }
+        if (panneauNatif != null) ctx.Zone.Children.Remove(panneauNatif);
+        await ctx.PomperAsync();
+        ctx.ExclureTempsJournalSeul(chronoNatifTotal.ElapsedMilliseconds, "piège PERSO-06 témoin natif");
     }
 }
 
