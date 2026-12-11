@@ -681,6 +681,19 @@
 //        différée d'un tick Background coalescé (le recalcul
 //        lit IsVisible du X ; le StructureChanged est levé
 //        par le recalcul lui-même, sources WPF).
+//        Étape 5 v60 (push 231) : DP publique MarkdownText
+//        (TwoWay, même patron que StyledText : troncature
+//        MaxPasteTextChars alignée paire de substitution,
+//        remplacement en place une unité Undo, cache, pose
+//        avant template gardée, ordre des poses respecté)
+//        branchée sur le sérialiseur Markdown canonique
+//        (aller-retour stable, tableaux GFM ré-émis avec
+//        alignements) ; titres 4-6 rendus ; scénarios
+//        STY-13/16 et moitiés MarkdownText (dénominateur
+//        319) ; piège discriminant STY-15 journal-seul
+//        (Lent 6 821 au 265 : split build/pompe/layout/GC
+//        + témoin natif 20 000 cellules, seuils
+//        pré-enregistrés, plafond et assertions inchangés).
 // ============================================================================
 
 namespace CustomObjectWPF.Model;

@@ -239,6 +239,43 @@ public class RichTextBoxCustom : Control
                 CoerceTextValue));
 
     /// <summary>
+    /// Vue Markdown standard du document (nouveau v60) :
+    /// titres #, gras/italique/barré, code, listes
+    /// imbriquées, citations, liens, règles --- et tableaux
+    /// GFM affichés pour vrai. Poser MarkdownText remplace
+    /// le document par le Markdown décrit (une unité Undo,
+    /// comme poser Text) ; la lecture rend la forme
+    /// canonique du document courant — poser puis relire
+    /// peut donc normaliser la chaîne (titres en #, listes
+    /// renumérotées, tableaux ré-émis avec leurs
+    /// alignements), et poser(relire) est stable. En mode
+    /// aperçu Markdown, la lecture rend la source courante
+    /// (Text) et la pose remplace la source puis re-rend
+    /// l'aperçu : une seule vérité. Lié TwoWay par défaut,
+    /// même mécanisme que StyledText. Règles : jamais
+    /// d'exception ; liens http, https et mailto seulement
+    /// (un autre schéma perd le lien, le texte reste) ; HTML
+    /// inline lu comme texte littéral ; images dégradées en
+    /// texte alternatif ; l'entrée est tronquée à
+    /// MaxPasteTextChars avant lecture. Pertes documentées :
+    /// police, couleur, taille, souligné, surlignage,
+    /// exposant/indice et alignement ne survivent pas à
+    /// MarkdownText (StyledText les conserve) ; un saut de
+    /// ligne dans un paragraphe devient un espace. null est
+    /// ramené à "" (coercition, comme Text).
+    /// </summary>
+    public static readonly DependencyProperty MarkdownTextProperty =
+        DependencyProperty.Register(
+            nameof(MarkdownText),
+            typeof(string),
+            typeof(RichTextBoxCustom),
+            new FrameworkPropertyMetadata(
+                string.Empty,
+                FrameworkPropertyMetadataOptions.BindsTwoWayByDefault,
+                OnMarkdownTextChanged,
+                CoerceTextValue));
+
+    /// <summary>
     /// Affiche la barre d'outils de mise en forme au-dessus du texte.
     /// Faux par défaut : le contrôle ressemble à un RichTextBox normal.
     /// </summary>
@@ -946,6 +983,20 @@ public class RichTextBoxCustom : Control
         set => SetValue(StyledTextProperty, value ?? string.Empty);
     }
 
+    /// <summary>Vue Markdown standard du document (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant (la source courante en mode aperçu Markdown).</summary>
+    [Category("Données")]
+    [Description("Vue Markdown standard du document (nouveau v60) : poser remplace le document (une unité Undo), lire rend la forme canonique du document courant (la source courante en mode aperçu Markdown).")]
+    public string MarkdownText
+    {
+        get
+        {
+            string canonique = LireMarkdownTextCanonique();
+            AlignerValeurMarkdownText(canonique);
+            return canonique;
+        }
+        set => SetValue(MarkdownTextProperty, value ?? string.Empty);
+    }
+
     /// <summary>Affiche la barre d'outils de mise en forme au-dessus du texte.</summary>
     [Category("Comportement")]
     [Description("Affiche la barre d'outils de mise en forme au-dessus du texte.")]
@@ -1555,14 +1606,23 @@ public class RichTextBoxCustom : Control
     // mutation coûte O(1), jamais de valeur périmée.
     private string? _styledCache;
 
-    // Pose StyledText avant l'application du template (XAML,
-    // leçon v52 : le callback part avant _innerBox) : gardée
-    // ici et appliquée à la fin du premier OnApplyTemplate,
-    // comme la base initiale de Text. _poseStyleApresTexte
-    // retient l'ordre des poses d'avant template : la
-    // dernière pose (Text, Document ou StyledText) gagne.
+    // Cache de la vue MarkdownText (v60) : même discipline
+    // que _styledCache, invalidé aux mêmes points. En mode
+    // aperçu Markdown, la valeur cachée est la source
+    // courante (Text) ; hors aperçu, la forme canonique du
+    // document.
+    private string? _markdownCache;
+
+    // Poses StyledText/MarkdownText avant l'application du
+    // template (XAML, leçon v52 : le callback part avant
+    // _innerBox) : gardées ici et appliquées à la fin du
+    // premier OnApplyTemplate, comme la base initiale de
+    // Text. _poseEnAttente retient l'ordre des poses
+    // d'avant template : la dernière pose gagne (0 = Text
+    // ou Document, 1 = StyledText, 2 = MarkdownText).
     private string? _styledEnAttente;
-    private bool _poseStyleApresTexte;
+    private string? _markdownEnAttente;
+    private int _poseEnAttente;
 
     // Carte des bords du splice : positions symboles et deltas
     // caractères (chars - 1) des bords non-texte du document
@@ -2145,8 +2205,9 @@ public class RichTextBoxCustom : Control
             // StyledText suit le nouveau texte.
             if (poseExterne && c._innerBox == null)
             {
-                c._poseStyleApresTexte = false;
+                c._poseEnAttente = 0;
                 c._styledCache = null;
+                c._markdownCache = null;
             }
             bool compteursFaits = c.SyncTextToInner();
             // Les compteurs viennent de Text : on les recalcule meme si
@@ -2312,8 +2373,9 @@ public class RichTextBoxCustom : Control
             // Avant le template (leçon v52) : la pose est
             // gardée et appliquée au premier OnApplyTemplate.
             _styledEnAttente = valeur;
-            _poseStyleApresTexte = true;
+            _poseEnAttente = 1;
             _styledCache = null;
+            _markdownCache = null;
             return;
         }
         string tronquee = TronquerStyledText(valeur, MaxPasteTextChars);
@@ -2394,6 +2456,7 @@ public class RichTextBoxCustom : Control
             _documentTexteBrut = false;
             _texteCache = nouveauTexte;
             _styledCache = null;
+            _markdownCache = null;
             _positionRecherche = -1;
             ReconstruireCarteBords();
             // SetCurrentValue : les Bindings Text/Document
@@ -2499,6 +2562,348 @@ public class RichTextBoxCustom : Control
         AlignerValeurStyledText(LireStyledTextCanonique());
     }
 
+    // Pose externe de MarkdownText (code, XAML, Binding) : le
+    // document est remplacé par le Markdown décrit. Pose
+    // interne (forme canonique remontée sous _isSyncing) :
+    // l'appelant a déjà synchronisé, rien à faire.
+    private static void OnMarkdownTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        if (d is not RichTextBoxCustom c) return;
+        if (c._isSyncing) return;
+        c.AppliquerMarkdownText(e.NewValue as string ?? string.Empty);
+    }
+
+    private void AppliquerMarkdownText(string valeur)
+    {
+        EntrerFenetrePose();
+        try { AppliquerMarkdownTextInterne(valeur); }
+        finally { SortirFenetrePose(); }
+    }
+
+    // Remplace le document par le Markdown posé : même patron
+    // que AppliquerStyledTextInterne (contenu remplacé en
+    // place sous BeginChange — une unité Undo, historique
+    // préservé ; pose initiale non enregistrée). En mode
+    // aperçu Markdown, la source (Text) est remplacée et
+    // l'aperçu re-rendu : une seule vérité. Même contenu
+    // canonique que le document courant : aucun remplacement
+    // (l'historique survit). Entrée tronquée à
+    // MaxPasteTextChars avant le parseur, qui ne lève jamais.
+    private void AppliquerMarkdownTextInterne(string valeur)
+    {
+        if (_innerBox == null)
+        {
+            // Avant le template (leçon v52) : la pose est
+            // gardée et appliquée au premier OnApplyTemplate.
+            _markdownEnAttente = valeur;
+            _poseEnAttente = 2;
+            _markdownCache = null;
+            return;
+        }
+        string tronquee = TronquerStyledText(valeur, MaxPasteTextChars);
+        if (MarkdownPreview)
+        {
+            AppliquerMarkdownSource(tronquee);
+            return;
+        }
+        FlowDocument nouveauDoc;
+        string canoniqueModele;
+        try
+        {
+            nouveauDoc = MarkdownRenderer.Render(MarkdownParser.Parse(tronquee));
+            canoniqueModele = MarkdownSerializer.Serialize(
+                StyledTextFlowDocument.LireModele(nouveauDoc));
+        }
+        catch (Exception)
+        {
+            // Le parseur et le rendu ne lèvent pas sur une
+            // entrée string ; repli défensif : document vide.
+            nouveauDoc = new FlowDocument();
+            canoniqueModele = string.Empty;
+        }
+        if (nouveauDoc.Blocks.Count == 0)
+            nouveauDoc.Blocks.Add(new Paragraph());
+        if (string.Equals(LireMarkdownTextCanonique(), canoniqueModele,
+                StringComparison.Ordinal))
+        {
+            if (_editionEnCours)
+            {
+                _editionEnCours = false;
+                _editeurBloc = null;
+            }
+            AlignerValeurMarkdownText(canoniqueModele);
+            return;
+        }
+        string nouveauTexte = LireTexteDocument(nouveauDoc);
+        string ancienTexte = LireTexteInner();
+        bool texteChange = ancienTexte != nouveauTexte;
+        _positionRecherche = -1;
+        if (_editionEnCours)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
+        }
+        _isSyncing = true;
+        try
+        {
+            if (nouveauTexte.Length > 50000)
+                PreparerBarrePourGrosDocument(_innerBox, texteEntrant: nouveauTexte);
+            DebutRemplacementPilote(_innerBox);
+            try
+            {
+                if (_documentInterne)
+                {
+                    FlowDocument document = _innerBox.Document;
+                    bool documentVierge =
+                        ancienTexte.TrimEnd('\r', '\n').Length == 0
+                        && !_innerBox.CanUndo && !_innerBox.CanRedo;
+                    bool poseInitiale = !_premiereSynchronisationFaite
+                        || documentVierge;
+                    bool undoAvant = _innerBox.IsUndoEnabled;
+                    if (poseInitiale) _innerBox.IsUndoEnabled = false;
+                    _innerBox.BeginChange();
+                    try
+                    {
+                        document.Blocks.Clear();
+                        var blocs = new List<Block>(nouveauDoc.Blocks);
+                        nouveauDoc.Blocks.Clear();
+                        foreach (Block bloc in blocs)
+                            document.Blocks.Add(bloc);
+                    }
+                    finally
+                    {
+                        _innerBox.EndChange();
+                        if (poseInitiale) _innerBox.IsUndoEnabled = undoAvant;
+                    }
+                    _innerBox.CaretPosition =
+                        document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)
+                        ?? document.ContentStart;
+                }
+                else
+                {
+                    _innerBox.Document = nouveauDoc;
+                    _documentInterne = true;
+                }
+            }
+            finally
+            {
+                FinRemplacementPilote(_innerBox);
+            }
+            _documentTexteBrut = false;
+            _texteCache = nouveauTexte;
+            _styledCache = null;
+            _markdownCache = null;
+            _positionRecherche = -1;
+            ReconstruireCarteBords();
+            if (texteChange) SetCurrentValue(TextProperty, nouveauTexte);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        SetCurrentValue(DocumentProperty, _innerBox.Document);
+        InvaliderCarteRecherche();
+        RefreshCounts();
+        RefreshWatermark();
+        AlignerValeurMarkdownText(LireMarkdownTextCanonique());
+        PousserStyledTextSiLie();
+        LeverTextChanged(texteChange: texteChange);
+    }
+
+    // Branche aperçu : MarkdownText est la source. Même
+    // contenu canonique que la source courante : la source
+    // n'est pas touchée (aucune unité Undo), l'aperçu est
+    // re-rendu. Sinon la source est remplacée en place (une
+    // unité Undo dans l'éditeur source, comme une pose de
+    // Text) et l'aperçu suit.
+    private void AppliquerMarkdownSource(string tronquee)
+    {
+        if (_innerBox == null) return;
+        string sourceActuelle = Text ?? string.Empty;
+        if (string.Equals(
+                CanoniqueMarkdownDepuisSource(tronquee),
+                CanoniqueMarkdownDepuisSource(sourceActuelle),
+                StringComparison.Ordinal))
+        {
+            if (_editionEnCours)
+            {
+                _editionEnCours = false;
+                _editeurBloc = null;
+            }
+            AlignerValeurMarkdownText(sourceActuelle);
+            RendreApercu();
+            return;
+        }
+        string ancienTexte = LireTexteInner();
+        bool texteChange = ancienTexte != tronquee;
+        _positionRecherche = -1;
+        if (_editionEnCours)
+        {
+            _editionEnCours = false;
+            _editeurBloc = null;
+        }
+        _isSyncing = true;
+        try
+        {
+            if (tronquee.Length > 50000)
+                PreparerBarrePourGrosDocument(_innerBox, texteEntrant: tronquee);
+            DebutRemplacementPilote(_innerBox);
+            try
+            {
+                if (_documentInterne)
+                {
+                    FlowDocument document = _innerBox.Document;
+                    bool documentVierge =
+                        ancienTexte.TrimEnd('\r', '\n').Length == 0
+                        && !_innerBox.CanUndo && !_innerBox.CanRedo;
+                    bool poseInitiale = !_premiereSynchronisationFaite
+                        || documentVierge;
+                    bool undoAvant = _innerBox.IsUndoEnabled;
+                    if (poseInitiale) _innerBox.IsUndoEnabled = false;
+                    _innerBox.BeginChange();
+                    try
+                    {
+                        document.Blocks.Clear();
+                        document.Blocks.Add(new Paragraph(new Run(tronquee)));
+                    }
+                    finally
+                    {
+                        _innerBox.EndChange();
+                        if (poseInitiale) _innerBox.IsUndoEnabled = undoAvant;
+                    }
+                    _innerBox.CaretPosition =
+                        document.ContentStart.GetInsertionPosition(LogicalDirection.Forward)
+                        ?? document.ContentStart;
+                }
+                else
+                {
+                    _innerBox.Document = new FlowDocument(new Paragraph(new Run(tronquee)));
+                    _documentInterne = true;
+                }
+            }
+            finally
+            {
+                FinRemplacementPilote(_innerBox);
+            }
+            _documentTexteBrut = true;
+            _texteCache = tronquee;
+            _styledCache = null;
+            _markdownCache = null;
+            _positionRecherche = -1;
+            ReconstruireCarteBords();
+            if (texteChange) SetCurrentValue(TextProperty, tronquee);
+        }
+        finally
+        {
+            _isSyncing = false;
+        }
+        SetCurrentValue(DocumentProperty, _innerBox.Document);
+        InvaliderCarteRecherche();
+        RefreshCounts();
+        RefreshWatermark();
+        RendreApercu();
+        AlignerValeurMarkdownText(tronquee);
+        PousserStyledTextSiLie();
+        LeverTextChanged(texteChange: texteChange);
+    }
+
+    // Forme canonique Markdown d'une source (parse -> rendu
+    // -> lecture -> sérialisation) : la comparaison de
+    // contenu de la branche aperçu. Ne lève jamais.
+    private static string CanoniqueMarkdownDepuisSource(string source)
+    {
+        try
+        {
+            return MarkdownSerializer.Serialize(
+                StyledTextFlowDocument.LireModele(
+                    MarkdownRenderer.Render(MarkdownParser.Parse(source))));
+        }
+        catch (Exception)
+        {
+            return string.Empty;
+        }
+    }
+
+    // Forme canonique MarkdownText du document courant,
+    // cachée dans _markdownCache (invalidé à chaque
+    // mutation). En mode aperçu, c'est la source courante
+    // (Text). Ne lève jamais.
+    private string LireMarkdownTextCanonique()
+    {
+        if (_markdownCache != null) return _markdownCache;
+        string canonique;
+        try
+        {
+            if (MarkdownPreview && _innerBox != null)
+            {
+                canonique = Text ?? string.Empty;
+            }
+            else
+            {
+                FlowDocument? doc = _innerBox?.Document ?? Document;
+                if (doc != null)
+                {
+                    canonique = MarkdownSerializer.Serialize(
+                        StyledTextFlowDocument.LireModele(doc));
+                }
+                else if (_markdownEnAttente != null)
+                {
+                    canonique = CanoniqueMarkdownDepuisSource(
+                        TronquerStyledText(_markdownEnAttente, MaxPasteTextChars));
+                }
+                else if (_styledEnAttente != null)
+                {
+                    canonique = MarkdownSerializer.Serialize(
+                        StyledTextParser.Parse(
+                            TronquerStyledText(_styledEnAttente, MaxPasteTextChars)));
+                }
+                else
+                {
+                    // Avant le template, sans document : la vue
+                    // Markdown du texte posé (un paragraphe brut).
+                    string texte = Text ?? string.Empty;
+                    var modele = new StyledDocument();
+                    if (texte.Length > 0)
+                    {
+                        var paragraphe = new StyledParagraphe();
+                        paragraphe.Inlines.Add(new StyledRun(texte, new StyledStyle()));
+                        modele.Blocs.Add(paragraphe);
+                    }
+                    canonique = MarkdownSerializer.Serialize(modele);
+                }
+            }
+        }
+        catch (Exception)
+        {
+            canonique = string.Empty;
+        }
+        _markdownCache = canonique;
+        return canonique;
+    }
+
+    // Pose la forme canonique dans la DP sans détruire un
+    // Binding (SetCurrentValue sous _isSyncing).
+    private void AlignerValeurMarkdownText(string canonique)
+    {
+        if (string.Equals(canonique, (string)GetValue(MarkdownTextProperty),
+                StringComparison.Ordinal))
+            return;
+        bool avant = _isSyncing;
+        _isSyncing = true;
+        try { SetCurrentValue(MarkdownTextProperty, canonique); }
+        finally { _isSyncing = avant; }
+    }
+
+    // Remontée MarkdownText après une mutation du document :
+    // seulement quand un Binding observe la propriété.
+    private void PousserMarkdownTextSiLie()
+    {
+        if (_innerBox == null) return;
+        if (BindingOperations.GetBindingExpressionBase(this, MarkdownTextProperty) == null)
+            return;
+        AlignerValeurMarkdownText(LireMarkdownTextCanonique());
+    }
+
     private static void OnSearchTextChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         // Le texte recherché a changé : la prochaine recherche repart
@@ -2525,9 +2930,10 @@ public class RichTextBoxCustom : Control
     {
         if (d is not RichTextBoxCustom c) return;
         // Pose d'avant template : Document gagne sur un
-        // StyledText posé avant lui (ordre des poses).
+        // StyledText/MarkdownText posé avant lui (ordre des
+        // poses).
         if (!c._isSyncing && c._innerBox == null)
-            c._poseStyleApresTexte = false;
+            c._poseEnAttente = 0;
         if (e.NewValue is not FlowDocument doc)
         {
             // Document mis a null : effacement (TXT-07 R).
@@ -2736,6 +3142,7 @@ public class RichTextBoxCustom : Control
             // levait.
             _texteCache = doc != null || effacement ? nouveauTexte : null;
             _styledCache = null;
+            _markdownCache = null;
             ReconstruireCarteBords();
             texteChange = Text != nouveauTexte;
             // SetCurrentValue : Text est TwoWay par défaut, un SetValue
@@ -2774,6 +3181,7 @@ public class RichTextBoxCustom : Control
         RefreshWatermark();
         if (MarkdownPreview) RendreApercu();
         PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         if (texteChange) LeverTextChanged();
         else if (documentRemplace) LeverTextChanged(texteChange: false);
         if (_innerBox != null) PiegeMax04Noter(_innerBox, "finCallbackDocument");
@@ -3861,6 +4269,7 @@ public class RichTextBoxCustom : Control
             _documentTexteBrut = true;
             _texteCache = texte;
             _styledCache = null;
+            _markdownCache = null;
             _positionRecherche = -1;
             ReconstruireCarteBords();
         }
@@ -3883,6 +4292,7 @@ public class RichTextBoxCustom : Control
         // En aperçu, le rendu suit Text.
         if (MarkdownPreview) RendreApercu();
         PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         return true;
     }
 
@@ -3960,6 +4370,7 @@ public class RichTextBoxCustom : Control
         }
         _texteCache = texte;
         _styledCache = null;
+        _markdownCache = null;
         if (bordsAvant != null && prefixeAvant != null && symbolesInsertion >= 0)
         {
             for (int i = 0; i < bordsAvant.Count; i++)
@@ -4001,6 +4412,7 @@ public class RichTextBoxCustom : Control
         if (editionAbandonnee) RefreshCounts();
         else AppliquerCompteursAjout(ancien, texte, suffixe);
         PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         return true;
     }
 
@@ -4087,6 +4499,7 @@ public class RichTextBoxCustom : Control
                 string? texteAvantSync = _texteCache;
                 _texteCache = null;
                 _styledCache = null;
+                _markdownCache = null;
                 InvaliderCarteBords();
                 // Mutation imbriquée (formatage inclus) : la
                 // carte de recherche et le cache pointeur P1
@@ -4137,6 +4550,7 @@ public class RichTextBoxCustom : Control
             _documentInterne = false;
             _texteCache = null;
             _styledCache = null;
+            _markdownCache = null;
             string relu = LireTexteInner();
             _isSyncing = true;
             try
@@ -4161,6 +4575,7 @@ public class RichTextBoxCustom : Control
             RefreshBarreOutils();
             if (MarkdownPreview) RendreApercu();
             PousserStyledTextSiLie();
+            PousserMarkdownTextSiLie();
             LeverTextChanged();
             return;
         }
@@ -4179,9 +4594,11 @@ public class RichTextBoxCustom : Control
             // Le texte ne bouge pas, la vue stylée si (gras,
             // couleur...) : cache invalidé et remontée.
             _styledCache = null;
+            _markdownCache = null;
             _positionRecherche = positionAvant;
             RefreshBarreOutils();
             PousserStyledTextSiLie();
+            PousserMarkdownTextSiLie();
             LeverTextChanged(texteChange: false);
             return;
         }
@@ -4203,6 +4620,7 @@ public class RichTextBoxCustom : Control
         // par scission de Run inclus) : la vue stylée est à
         // recalculer, remontée en fin de chemin.
         _styledCache = null;
+        _markdownCache = null;
 
         string ancienTexte = Text ?? string.Empty;
         int anciensMots = WordCount;
@@ -4316,6 +4734,7 @@ public class RichTextBoxCustom : Control
         RefreshBarreOutils();
         if (MarkdownPreview) RendreApercu();
         PousserStyledTextSiLie();
+        PousserMarkdownTextSiLie();
         LeverTextChanged(texteChange: !formatageSeul);
     }
 
@@ -8147,6 +8566,7 @@ public class RichTextBoxCustom : Control
         // repart de zéro (SyncTextToInner le réalimente).
         _texteCache = null;
         _styledCache = null;
+        _markdownCache = null;
         InvaliderCarteBords();
         // État initial : le document et le texte posés en XAML/code
         // avant le chargement doivent remplir le champ interne.
@@ -8218,16 +8638,22 @@ public class RichTextBoxCustom : Control
             }
         }
         SyncTextToInner();
-        // Pose StyledText d'avant template (v60) : appliquée
-        // seulement si c'était la dernière pose (Text ou
-        // Document posé après gagne) et avant l'établissement
-        // de la base — la pose initiale n'est pas une unité
-        // Undo, comme celle de Text.
+        // Poses StyledText/MarkdownText d'avant template
+        // (v60) : appliquée seulement si c'était la dernière
+        // pose (Text ou Document posé après gagne) et avant
+        // l'établissement de la base — la pose initiale n'est
+        // pas une unité Undo, comme celle de Text.
         if (_styledEnAttente != null)
         {
             string enAttente = _styledEnAttente;
             _styledEnAttente = null;
-            if (_poseStyleApresTexte) AppliquerStyledText(enAttente);
+            if (_poseEnAttente == 1) AppliquerStyledText(enAttente);
+        }
+        if (_markdownEnAttente != null)
+        {
+            string enAttente = _markdownEnAttente;
+            _markdownEnAttente = null;
+            if (_poseEnAttente == 2) AppliquerMarkdownText(enAttente);
         }
         // La base initiale est établie (TXT-07) : les poses
         // différentes suivantes sont des unités Undo.

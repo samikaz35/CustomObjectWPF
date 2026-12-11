@@ -143,11 +143,17 @@ public static class MarkdownRenderer
 
     private static Paragraph CreerTitre(HeadingBlock bloc, OptionsEffectives options)
     {
+        // Niveaux 4-6 (étape 5) : tailles fixes décroissantes,
+        // sous la taille du niveau 3 par défaut — un ######
+        // reste sous 20 (scénario TXT existant).
         double taille = bloc.Level switch
         {
             1 => options.TailleTitre1,
             2 => options.TailleTitre2,
-            _ => options.TailleTitre3
+            3 => options.TailleTitre3,
+            4 => 14,
+            5 => 13,
+            _ => 12
         };
         var para = new Paragraph
         {

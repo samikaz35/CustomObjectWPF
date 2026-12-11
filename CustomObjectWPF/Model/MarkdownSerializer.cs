@@ -32,9 +32,11 @@ namespace CustomObjectWPF.Model;
 /// <summary>
 /// Sérialiseur canonique modèle → Markdown (v60, étape 5).
 /// Forme déterministe : titres ATX, listes renumérotées en
-/// suite réelle, tableaux GFM avec alignements, emphases
-/// *** / ** / * / ~~ emboîtées dans un ordre fixe, espaces
-/// de bord sortis des marqueurs d'emphase.
+/// suite réelle, tableaux GFM avec alignements, marqueurs
+/// d'emphase émis par diff de pile (barré, gras, italique,
+/// lien, code — seuls les marqueurs qui changent entre deux
+/// segments se ferment/s'ouvrent, même principe que le
+/// sérialiseur StyledText corrigé au lot STY-17).
 /// </summary>
 internal static class MarkdownSerializer
 {
@@ -318,10 +320,13 @@ internal static class MarkdownSerializer
         public override int GetHashCode() => HashCode.Combine(Gras, Italique, Barre, Code, Lien);
     }
 
-    // Rend les inlines : sauts de ligne en espaces (saut doux
-    // Markdown), runs adjacents de même style Markdown
-    // fusionnés, espaces de bord sortis des marqueurs
-    // d'emphase (un « * x* » se lirait comme une liste).
+    // Rend les inlines par diff de pile : sauts de ligne en
+    // espaces (saut doux Markdown), runs adjacents de même
+    // style Markdown fusionnés, espaces de bord du bloc
+    // élagués (hors segments de code), puis émission par
+    // pile de marqueurs — seuls les marqueurs qui changent
+    // entre deux segments se ferment/s'ouvrent (« ~~a **b**
+    // c~~ », jamais « ~~a~~ **~~b~~** »).
     private static string RendreInlines(List<StyledInline> inlines, bool cellule)
     {
         var segments = new List<(string Texte, StyleMarkdown Style)>();
@@ -383,87 +388,199 @@ internal static class MarkdownSerializer
                 segments.RemoveAt(i + 1);
             }
         }
+        // Emphase en début de bloc : si le premier contenu du
+        // bloc est une emphase dont le texte commence par un
+        // blanc (ou tout-blanc), l'ouvreur émis tombe en début
+        // de ligne suivi d'un espace — la protection de début
+        // de ligne l'échappe (risque de liste) et casse la
+        // paire : la relecture rend le texte littéral,
+        // l'aller-retour oscille (fuzz v60 étendu, push 231 :
+        // « > \t* *> »). Le blanc de tête sort donc de
+        // l'emphase en début de bloc seulement ; partout
+        // ailleurs le parseur referme la paire telle quelle
+        // (« **gras *****ital***** suite** » reste stable).
+        {
+            bool EstBlanc(char c) => c == ' ' || c == '\t';
+            for (int i = 0; i < segments.Count; i++)
+            {
+                (string texte, StyleMarkdown style) = segments[i];
+                bool toutBlanc = texte.Length > 0;
+                for (int k = 0; toutBlanc && k < texte.Length; k++)
+                    toutBlanc = EstBlanc(texte[k]);
+                if (toutBlanc && !style.Code && style.Lien == null
+                    && (style.Gras || style.Italique || style.Barre))
+                {
+                    segments[i] = (texte, new StyleMarkdown(new StyledStyle()));
+                    continue;
+                }
+                if (toutBlanc) continue;
+                if (!style.Code && style.Lien == null
+                    && (style.Gras || style.Italique || style.Barre)
+                    && texte.Length > 0 && EstBlanc(texte[0]))
+                {
+                    int debut = 0;
+                    while (debut < texte.Length && EstBlanc(texte[debut])) debut++;
+                    segments[i] = (texte.Substring(debut), style);
+                    segments.Insert(i, (texte.Substring(0, debut),
+                        new StyleMarkdown(new StyledStyle())));
+                }
+                break;
+            }
+            for (int i = segments.Count - 2; i >= 0; i--)
+            {
+                if (segments[i].Style.Equals(segments[i + 1].Style))
+                {
+                    segments[i] = (segments[i].Texte + segments[i + 1].Texte, segments[i].Style);
+                    segments.RemoveAt(i + 1);
+                }
+            }
+        }
+        ElaguerBords(segments);
         var sb = new StringBuilder();
+        var pile = new List<Marqueur>();
         for (int i = 0; i < segments.Count; i++)
         {
-            bool suivantEstLien = i + 1 < segments.Count && segments[i + 1].Style.Lien != null;
-            EcrireSegment(sb, segments[i].Texte, segments[i].Style, cellule, suivantEstLien);
+            (string texte, StyleMarkdown style) = segments[i];
+            List<Marqueur> cible = PileCible(style, texte, cellule);
+            int commun = 0;
+            while (commun < pile.Count && commun < cible.Count
+                   && pile[commun].Equals(cible[commun]))
+                commun++;
+            for (int j = pile.Count - 1; j >= commun; j--)
+                sb.Append(pile[j].Fermeture);
+            for (int j = commun; j < cible.Count; j++)
+                sb.Append(cible[j].Ouverture);
+            pile = cible;
+            string rendu;
+            if (style.Code && !CodeDegrade(texte, cellule))
+                rendu = texte;
+            else if (style.Lien != null)
+                rendu = EchapperEtiquette(texte, cellule);
+            else
+                rendu = EchapperTexte(texte, cellule);
+            // Un ! collé au lien suivant se relirait comme une
+            // image (![alt](url) dégradée en alt) : il part
+            // échappé (fuzz v60, vérification exhaustive
+            // 2026-12-11). Collé = aucune fermeture ne
+            // s'interpose et le premier marqueur ouvert par
+            // le segment suivant est le lien.
+            if (rendu.EndsWith("!", StringComparison.Ordinal) && i + 1 < segments.Count)
+            {
+                List<Marqueur> suivante = PileCible(
+                    segments[i + 1].Style, segments[i + 1].Texte, cellule);
+                int communSuiv = 0;
+                while (communSuiv < pile.Count && communSuiv < suivante.Count
+                       && pile[communSuiv].Equals(suivante[communSuiv]))
+                    communSuiv++;
+                if (communSuiv == pile.Count && suivante.Count > communSuiv
+                    && suivante[communSuiv].Ouverture == "[")
+                    rendu = rendu.Substring(0, rendu.Length - 1) + "\\!";
+            }
+            sb.Append(rendu);
         }
+        for (int j = pile.Count - 1; j >= 0; j--)
+            sb.Append(pile[j].Fermeture);
         return sb.ToString();
     }
 
-    private static void EcrireSegment(
-        StringBuilder sb, string texte, StyleMarkdown style, bool cellule,
-        bool suivantEstLien = false)
+    // Élagage des espaces de bord du bloc : le parseur élague
+    // les paragraphes, titres et cellules — les émettre
+    // casserait la stabilité. Les segments de code gardent
+    // leur contenu verbatim (leurs espaces de bord sont du
+    // contenu) : l'élagage s'arrête devant eux.
+    private static void ElaguerBords(List<(string Texte, StyleMarkdown Style)> segments)
     {
-        if (style.Code)
+        while (segments.Count > 0)
         {
-            // L'emphase d'un code survit (**`x`**) : le
-            // parseur la relit par récursion. Sans elle, deux
-            // codes adjacents d'emphases différentes se
-            // rendaient en clôtures collées que la relecture
-            // fusionnait en un seul code (fuzz v60,
-            // vérification exhaustive 2026-12-11).
-            string code = RendreCode(texte, cellule);
-            if (style.Barre) code = "~~" + code + "~~";
-            if (style.Gras && style.Italique) code = "***" + code + "***";
-            else if (style.Gras) code = "**" + code + "**";
-            else if (style.Italique) code = "*" + code + "*";
-            sb.Append(code);
-            return;
+            (string texte, StyleMarkdown style) = segments[0];
+            if (style.Code) break;
+            string elague = texte.TrimStart(' ');
+            if (elague.Length == 0) { segments.RemoveAt(0); continue; }
+            segments[0] = (elague, style);
+            break;
         }
-        // Espaces de bord hors marqueurs : « **x** » entouré
-        // d'espaces, jamais « ** x ** » en tête de ligne.
-        int debut = 0;
-        while (debut < texte.Length && texte[debut] == ' ') debut++;
-        int fin = texte.Length;
-        while (fin > debut && texte[fin - 1] == ' ') fin--;
-        if (debut == fin)
+        while (segments.Count > 0)
         {
-            sb.Append(texte);
-            return;
+            (string texte, StyleMarkdown style) = segments[segments.Count - 1];
+            if (style.Code) break;
+            string elague = texte.TrimEnd(' ');
+            if (elague.Length == 0) { segments.RemoveAt(segments.Count - 1); continue; }
+            segments[segments.Count - 1] = (elague, style);
+            break;
         }
-        sb.Append(texte, 0, debut);
-        string coeur = texte.Substring(debut, fin - debut);
-        string rendu;
-        if (style.Lien != null)
-        {
-            // Le libellé d'un lien est du texte brut : le code
-            // éventuel du run est perdu, le lien survit.
-            rendu = "[" + EchapperEtiquette(coeur, cellule) + "](" + EncoderUrl(style.Lien) + ")";
-        }
-        else
-        {
-            rendu = EchapperTexte(coeur, cellule);
-        }
-        if (style.Barre) rendu = "~~" + rendu + "~~";
-        if (style.Gras && style.Italique) rendu = "***" + rendu + "***";
-        else if (style.Gras) rendu = "**" + rendu + "**";
-        else if (style.Italique) rendu = "*" + rendu + "*";
-        // Un ! collé au lien suivant se relirait comme une
-        // image (![alt](url) dégradée en alt) : il part
-        // échappé (fuzz v60, vérification exhaustive
-        // 2026-12-11). Le ! est le dernier caractère du
-        // cœur ou des espaces de queue — sans espace entre
-        // lui et le lien, sinon ce n'est pas une image.
-        if (suivantEstLien && fin == texte.Length && rendu.EndsWith("!", StringComparison.Ordinal))
-            rendu = rendu.Substring(0, rendu.Length - 1) + "\\!";
-        sb.Append(rendu);
-        sb.Append(texte, fin, texte.Length - fin);
     }
 
-    // Code inline : clôture d'un accent grave de plus que la
-    // plus longue suite du contenu ; bordé d'un espace quand
-    // le contenu commence/finit par un accent grave ou par un
-    // espace des deux côtés (le parseur retire alors un
-    // espace de chaque bord).
-    private static string RendreCode(string texte, bool cellule)
+    // Un marqueur de la pile : jetons d'ouverture et de
+    // fermeture. L'identité (Equals) dit si le marqueur reste
+    // ouvert entre deux segments — pour un lien, l'URL fait
+    // partie de l'identité ; pour le code, la clôture
+    // calculée sur le contenu du segment.
+    private readonly struct Marqueur : IEquatable<Marqueur>
     {
-        // En cellule, un code portant à la fois un accent grave
-        // et un pipe dégrade en texte échappé : la découpe des
-        // cellules ne suit pas les clôtures multiples.
-        if (cellule && texte.IndexOf('|') >= 0 && texte.IndexOf('`') >= 0)
-            return EchapperTexte(texte, cellule: true);
+        internal readonly string Ouverture;
+        internal readonly string Fermeture;
+
+        internal Marqueur(string ouverture, string fermeture)
+        {
+            Ouverture = ouverture;
+            Fermeture = fermeture;
+        }
+
+        public bool Equals(Marqueur autre)
+            => Ouverture == autre.Ouverture && Fermeture == autre.Fermeture;
+
+        public override bool Equals(object? obj) => obj is Marqueur autre && Equals(autre);
+        public override int GetHashCode() => HashCode.Combine(Ouverture, Fermeture);
+    }
+
+    // Pile cible d'un segment, extérieur -> intérieur : barré,
+    // emphase, lien, code. Gras+italique est UN élément de
+    // pile (« *** ») : émis en « ** » puis « * », la
+    // fermeture « *** » serait volée par la recherche de
+    // fermeture du gras (première « ** » rencontrée =
+    // fermeture italique + premier astérisque du gras) et
+    // l'italique intérieur se relirait en texte littéral —
+    // aller-retour instable (fuzz v60, étape 5). Le barré
+    // extérieur garde « ~~a **b**~~ » stable ; l'emphase
+    // d'un code survit (**`x`**) — sans elle, deux codes
+    // adjacents d'emphases différentes se rendaient en
+    // clôtures collées que la relecture fusionnait en un
+    // seul code (fuzz v60, vérification exhaustive
+    // 2026-12-11).
+    private static List<Marqueur> PileCible(StyleMarkdown style, string texte, bool cellule)
+    {
+        var pile = new List<Marqueur>();
+        if (style.Barre) pile.Add(new Marqueur("~~", "~~"));
+        if (style.Gras && style.Italique) pile.Add(new Marqueur("***", "***"));
+        else if (style.Gras) pile.Add(new Marqueur("**", "**"));
+        else if (style.Italique) pile.Add(new Marqueur("*", "*"));
+        if (style.Lien != null)
+            pile.Add(new Marqueur("[", "](" + EncoderUrl(style.Lien) + ")"));
+        else if (style.Code && !CodeDegrade(texte, cellule))
+        {
+            (string ouverture, string fermeture) = ClotureCodeInline(texte);
+            pile.Add(new Marqueur(ouverture, fermeture));
+        }
+        return pile;
+    }
+
+    // En cellule, un code portant à la fois un accent grave
+    // et un pipe dégrade en texte échappé : la découpe des
+    // cellules ne suit pas les clôtures multiples.
+    private static bool CodeDegrade(string texte, bool cellule)
+        => cellule && texte.IndexOf('|') >= 0 && texte.IndexOf('`') >= 0;
+
+    // Clôture d'un code inline : un accent grave de plus que
+    // la plus longue suite du contenu ; bordé d'un espace
+    // quand le contenu commence/finit par un accent grave ou
+    // par un espace des deux côtés (le parseur retire alors
+    // un espace de chaque bord). Bordure seulement si le
+    // parseur la retire à la relecture (contenu non fait que
+    // d'espaces) : un code tout-espaces bordé grossirait de
+    // deux espaces à chaque aller-retour (fuzz v60,
+    // vérification exhaustive 2026-12-11).
+    private static (string Ouverture, string Fermeture) ClotureCodeInline(string texte)
+    {
         int max = 0, suite = 0;
         foreach (char c in texte)
         {
@@ -471,22 +588,12 @@ internal static class MarkdownSerializer
             if (suite > max) max = suite;
         }
         string cloture = new string('`', max + 1);
-        // Bordure d'espaces seulement si le parseur la retire
-        // à la relecture (contenu non fait que d'espaces) :
-        // un code tout-espaces bordé grossirait de deux
-        // espaces à chaque aller-retour.
         bool border = texte.Trim().Length > 0
                       && (texte.StartsWith("`", StringComparison.Ordinal)
                           || texte.EndsWith("`", StringComparison.Ordinal)
                           || (texte.StartsWith(" ", StringComparison.Ordinal)
                               && texte.EndsWith(" ", StringComparison.Ordinal)));
-        var sb = new StringBuilder();
-        sb.Append(cloture);
-        if (border) sb.Append(' ');
-        sb.Append(texte);
-        if (border) sb.Append(' ');
-        sb.Append(cloture);
-        return sb.ToString();
+        return border ? (cloture + " ", " " + cloture) : (cloture, cloture);
     }
 
     // Échappements Markdown du texte : antislash d'abord,
@@ -532,10 +639,22 @@ internal static class MarkdownSerializer
         return sb.ToString();
     }
 
-    // URL émise : parenthèses et espaces encodés (le parseur
-    // ferme l'URL à la première parenthèse fermante).
+    // URL émise : forme canonique — une URL racine
+    // http/https sans requête ni fragment perd son slash
+    // final (AbsoluteUri l'ajoute : « https://e.ca » ne doit
+    // pas devenir « https://e.ca/ », même règle que le
+    // correctif STY-01) ; parenthèses et espaces encodés
+    // (le parseur ferme l'URL à la première parenthèse
+    // fermante).
     private static string EncoderUrl(string url)
-        => url.Replace(" ", "%20").Replace("(", "%28").Replace(")", "%29");
+    {
+        string canonique = url;
+        if (Uri.TryCreate(url, UriKind.Absolute, out Uri? uri)
+            && (uri.Scheme == "http" || uri.Scheme == "https")
+            && uri.AbsolutePath == "/" && uri.Query.Length == 0 && uri.Fragment.Length == 0)
+            canonique = uri.GetLeftPart(UriPartial.Authority);
+        return canonique.Replace(" ", "%20").Replace("(", "%28").Replace(")", "%29");
+    }
 
     // Un paragraphe ne doit pas commencer par une forme que
     // le parseur lirait comme un autre bloc (titre, citation,

@@ -62,7 +62,7 @@ public sealed class ScenarioRunner
         "VAL-61", "VAL-62", "VAL-63", "VIE-15", "VIE-16",
         // v60 STY partie 1 (push 227) : entrées hostiles StyledText/
         // tableaux — filet Dispatcher 0 exigé (spec v60 §7).
-        "STY-04", "STY-05", "STY-11", "STY-15"
+        "STY-04", "STY-05", "STY-11", "STY-13", "STY-15"
     };
 
     public ScenarioRunner(JournalService journal)

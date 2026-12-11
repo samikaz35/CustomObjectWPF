@@ -17,12 +17,13 @@ namespace StressTest.Models.Scenarios;
 //
 // Partie 1 (push 227) : les scénarios qui exercent la surface déjà
 // livrée — parseur/sérialiseur StyledText (push 224), DP StyledText
-// branchée (push 225), tableaux GFM (push 226). Les scénarios qui
-// exigent MarkdownText (étape 5) et la cohérence des trois vues
-// (étape 6) arrivent avec leurs pushes : STY-13 et STY-16 à
-// l'étape 5, STY-06 et STY-08 à l'étape 6 ; les moitiés MarkdownText
-// de STY-07/09/10/14/15/17 s'ajoutent alors sans changer les
-// assertions d'intention déjà posées ici.
+// branchée (push 225), tableaux GFM (push 226). Partie 2 (push 228,
+// étape 5) : STY-13 (MarkdownText hostile + aller-retour) et
+// STY-16 (mode Markdown, une seule vérité) s'ajoutent, et les
+// moitiés MarkdownText de STY-07/09/10/14/15/17 complètent les
+// scénarios existants sans changer leurs assertions d'intention.
+// Restent pour l'étape 6 : STY-06 (cohérence trois vues) et
+// STY-08 (conversions croisées).
 //
 // Référence : spec v60 amendée (SPEC-AMENDEE-V60.md) et plan
 // SCENARIOS-STRESS-V60.md. Assertions d'intention : aller-retour
@@ -84,6 +85,26 @@ internal static class StyAide
         string relu = rtb.StyledText;
         if (relu != canonique)
             fautes.Add($"{cas} : aller-retour instable, canonique <{canonique}> relu <{relu}>");
+        return canonique;
+    }
+
+    /// <summary>
+    /// Pose MarkdownText, relit la forme canonique, repose la
+    /// forme canonique, relit : exige la stabilité
+    /// get(set(get)) == get. Retourne la forme canonique.
+    /// </summary>
+    public static async Task<string> AllerRetourMarkdownAsync(
+        ContexteScenario ctx, RichTextBoxCustom rtb, string pose,
+        List<string> fautes, string cas)
+    {
+        rtb.MarkdownText = pose;
+        await ctx.PomperAsync();
+        string canonique = rtb.MarkdownText;
+        rtb.MarkdownText = canonique;
+        await ctx.PomperAsync();
+        string relu = rtb.MarkdownText;
+        if (relu != canonique)
+            fautes.Add($"{cas} : aller-retour Markdown instable, canonique <{canonique}> relu <{relu}>");
         return canonique;
     }
 
@@ -749,12 +770,12 @@ public sealed class StyCompteurs : ScenarioBase
 {
     public override string Id => "STY-07";
     public override string Groupe => "Texte stylé v60";
-    public override string Titre => "StyledText : compteurs lettres/mots toujours sur Text";
+    public override string Titre => "StyledText/MarkdownText : compteurs lettres/mots toujours sur Text";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
-        "Même texte brut posé par Text, StyledText (styles variés) et Document : " +
-        "WordCount/CharacterCount identiques après chaque pose, toujours calculés " +
-        "sur Text. (La pose MarkdownText s'ajoute à l'étape 5, même assertion.)";
+        "Même texte brut posé par Text, StyledText (styles variés), MarkdownText " +
+        "et Document : WordCount/CharacterCount identiques après chaque pose, " +
+        "toujours calculés sur Text.";
 
     // Plafond : poses courtes ; coût dominant = pompes et recalcul
     // des compteurs sur quelques dizaines de caractères ; 2 000 ms.
@@ -790,6 +811,13 @@ public sealed class StyCompteurs : ScenarioBase
         Exiger(rtb.WordCount == mots && rtb.CharacterCount == caracteres,
             $"pose Document : compteurs {rtb.WordCount}/{rtb.CharacterCount}, attendu {mots}/{caracteres}");
 
+        // Pose MarkdownText du même texte brut : mêmes compteurs.
+        await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "**un** deux trois quatre", fautes, "pose Markdown");
+        Exiger(rtb.Text == brut, $"pose Markdown : Text <{rtb.Text}>");
+        Exiger(rtb.WordCount == mots && rtb.CharacterCount == caracteres,
+            $"pose Markdown : compteurs {rtb.WordCount}/{rtb.CharacterCount}, attendu {mots}/{caracteres}");
+
         // Multi-paragraphe + emoji : les compteurs suivent Text, pas les balises.
         await StyAide.AllerRetourAsync(ctx, rtb,
             "[h1]Titre un[/h1]\n\nCorps ☕ [bold]gras[/bold] fin", fautes, "multi-paragraphe");
@@ -798,6 +826,13 @@ public sealed class StyCompteurs : ScenarioBase
         Exiger(rtb.WordCount == 6, $"multi-paragraphe : WordCount {rtb.WordCount}, attendu 6");
         Exiger(rtb.CharacterCount == texteAttendu.Length,
             $"multi-paragraphe : CharacterCount {rtb.CharacterCount}, attendu {texteAttendu.Length} (unités UTF-16 de Text)");
+
+        // Même multi-paragraphe par MarkdownText : Text et compteurs identiques.
+        await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "# Titre un\n\nCorps ☕ **gras** fin", fautes, "multi-paragraphe Markdown");
+        Exiger(rtb.Text == texteAttendu, $"multi-paragraphe Markdown : Text <{rtb.Text}>");
+        Exiger(rtb.WordCount == 6 && rtb.CharacterCount == texteAttendu.Length,
+            $"multi-paragraphe Markdown : compteurs {rtb.WordCount}/{rtb.CharacterCount}");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -811,14 +846,13 @@ public sealed class StyBinding : ScenarioBase
 {
     public override string Id => "STY-09";
     public override string Groupe => "Texte stylé v60";
-    public override string Titre => "StyledText : Binding TwoWay vivant, pose source, null, notifications bornées";
+    public override string Titre => "StyledText/MarkdownText : Binding TwoWay vivant, pose source, null, notifications bornées";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
-        "Source liée TwoWay à StyledText : la frappe met à jour la source sans " +
-        "détruire le Binding (SetCurrentValue, jamais SetValue), la pose depuis " +
-        "la source remplace le document, null donne un document vide, et le " +
-        "nombre de notifications reste borné (aucune boucle). (Binding " +
-        "MarkdownText ajouté à l'étape 5, mêmes assertions.)";
+        "Sources liées TwoWay à StyledText puis à MarkdownText : la frappe met " +
+        "à jour la source sans détruire le Binding (SetCurrentValue, jamais " +
+        "SetValue), la pose depuis la source remplace le document, null donne " +
+        "un document vide, et le nombre de notifications reste borné (aucune boucle).";
 
     // Plafond : cycles Binding/frappe courts ; coût dominant =
     // pompes de synchronisation ; 2 000 ms.
@@ -839,7 +873,21 @@ public sealed class StyBinding : ScenarioBase
             }
         }
 
+        private string? _markdown;
+        public string? Markdown
+        {
+            get => _markdown;
+            set
+            {
+                if (_markdown == value) return;
+                _markdown = value;
+                NotificationsMarkdown++;
+                PropertyChanged?.Invoke(this, new PropertyChangedEventArgs(nameof(Markdown)));
+            }
+        }
+
         public int Notifications;
+        public int NotificationsMarkdown;
         public event PropertyChangedEventHandler? PropertyChanged;
     }
 
@@ -942,6 +990,53 @@ public sealed class StyBinding : ScenarioBase
         Exiger(source.Styled == "reprise", $"reprise après null : source <{source.Styled}>");
 
         BindingOperations.ClearBinding(rtb, RichTextBoxCustom.StyledTextProperty);
+
+        // Moitié MarkdownText : mêmes assertions sur la vue Markdown.
+        ctx.Etape("binding MarkdownText");
+        var sourceMd = new SourceLiee { Markdown = "départ **gras**" };
+        rtb.SetBinding(RichTextBoxCustom.MarkdownTextProperty,
+            new Binding(nameof(SourceLiee.Markdown)) { Source = sourceMd, Mode = BindingMode.TwoWay });
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "départ gras", $"binding Markdown initial : Text <{rtb.Text}>");
+        int avantMd = sourceMd.NotificationsMarkdown;
+        TxtAide.InsererFin(interne!, " ajouté");
+        await ctx.PomperAsync();
+        // Parité native (même discriminant que la moitié
+        // StyledText ci-dessus, lot correctif STY-09) :
+        // l'insertion en fin hérite du gras du run
+        // précédent, comme le RichTextBox natif — la forme
+        // canonique attendue suit l'héritage lu dans le
+        // document.
+        bool grasMd =
+            StyAide.RunContenant(StyAide.Runs(rtb.Document), "ajouté")?.Gras ?? false;
+        string attenduMd = grasMd
+            ? "départ **gras ajouté**"
+            : "départ **gras** ajouté";
+        ctx.Journal($"frappe Markdown : source <{sourceMd.Markdown}>, notifications {sourceMd.NotificationsMarkdown - avantMd}, grasHérite={grasMd}");
+        Exiger(sourceMd.Markdown == attenduMd,
+            $"frappe Markdown : source <{sourceMd.Markdown}>, attendu forme canonique à jour <{attenduMd}>");
+        Exiger(sourceMd.NotificationsMarkdown - avantMd <= 3,
+            $"frappe Markdown : {sourceMd.NotificationsMarkdown - avantMd} notifications, attendu ≤ 3 (boucle ?)");
+        int stableMd = sourceMd.NotificationsMarkdown;
+        await ctx.PomperAsync();
+        Exiger(sourceMd.NotificationsMarkdown == stableMd,
+            "frappe Markdown : notifications continues après pompe (boucle)");
+        Exiger(BindingOperations.GetBindingExpression(rtb, RichTextBoxCustom.MarkdownTextProperty) != null,
+            "binding Markdown détruit par la synchronisation");
+        sourceMd.Markdown = "# Depuis la source";
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "Depuis la source" &&
+               Math.Abs((StyAide.Paragraphes(rtb.Document).FirstOrDefault()?.FontSize ?? 0) - 24) < 0.01,
+            $"pose source Markdown : Text <{rtb.Text}> ou titre absent");
+        sourceMd.Markdown = null;
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == string.Empty && rtb.MarkdownText == string.Empty,
+            $"source Markdown null : Text <{rtb.Text}> MarkdownText <{rtb.MarkdownText}>");
+        TxtAide.InsererFin(interne!, "reprise");
+        await ctx.PomperAsync();
+        Exiger(sourceMd.Markdown == "reprise", $"reprise Markdown après null : source <{sourceMd.Markdown}>");
+        BindingOperations.ClearBinding(rtb, RichTextBoxCustom.MarkdownTextProperty);
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -954,14 +1049,14 @@ public sealed class StyUndo : ScenarioBase
 {
     public override string Id => "STY-10";
     public override string Groupe => "Texte stylé v60";
-    public override string Titre => "StyledText : un set = une unité Undo, redo, pose identique sans unité";
+    public override string Titre => "StyledText/MarkdownText : un set = une unité Undo, redo, pose identique sans unité";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
-        "Pose StyledText B sur document A : un seul Undo ramène A entier (styles " +
-        "compris), Redo ramène B. La pose ne fusionne pas avec la frappe " +
-        "précédente. Reposer le même contenu canonique n'ajoute aucune unité " +
-        "Undo. Pose initiale non enregistrée. (Pose MarkdownText ajoutée à " +
-        "l'étape 5, mêmes assertions.)";
+        "Pose StyledText puis MarkdownText B sur document A : un seul Undo " +
+        "ramène A entier (styles compris), Redo ramène B. La pose ne fusionne " +
+        "pas avec la frappe précédente. Reposer le même contenu canonique " +
+        "(y compris sous une forme non canonique équivalente) n'ajoute aucune " +
+        "unité Undo. Pose initiale non enregistrée.";
 
     // Plafond : quelques poses/undo courts ; coût dominant =
     // reconstruction du document à chaque pose ; 2 000 ms.
@@ -1023,6 +1118,45 @@ public sealed class StyUndo : ScenarioBase
         rtb.Undo();
         await ctx.PomperAsync();
         Exiger(rtb.Text == "base", $"frappe+pose : 2e Undo ramène Text <{rtb.Text}>, attendu <base>");
+
+        // Moitié MarkdownText : mêmes assertions sur la vue Markdown.
+        ctx.Etape("MarkdownText undo redo");
+        RichTextBoxCustom rtbMd = await StyAide.NouveauAsync(ctx);
+        RichTextBox? interneMd = TxtAide.BoiteInterne(rtbMd);
+        Exiger(interneMd != null, "boîte interne Markdown introuvable");
+        rtbMd.MarkdownText = "**A**";
+        await ctx.PomperAsync();
+        Exiger(interneMd!.CanUndo == false, "pose initiale Markdown : CanUndo vrai, attendu pose non enregistrée");
+        rtbMd.MarkdownText = "*B*";
+        await ctx.PomperAsync();
+        Exiger(rtbMd.MarkdownText == "*B*", "set Markdown B : lecture différente");
+        rtbMd.Undo();
+        await ctx.PomperAsync();
+        Exiger(rtbMd.MarkdownText == "**A**",
+            $"Undo Markdown unique : <{rtbMd.MarkdownText}>, attendu A entier en une unité");
+        rtbMd.Redo();
+        await ctx.PomperAsync();
+        Exiger(rtbMd.MarkdownText == "*B*", $"Redo Markdown : <{rtbMd.MarkdownText}>, attendu B");
+        // Même contenu canonique sous forme non canonique : aucune unité.
+        rtbMd.MarkdownText = "*B*\n\n\n";
+        await ctx.PomperAsync();
+        rtbMd.Undo();
+        await ctx.PomperAsync();
+        Exiger(rtbMd.MarkdownText == "**A**",
+            $"pose Markdown équivalente : Undo ramène <{rtbMd.MarkdownText}>, attendu A (aucune unité fantôme)");
+        rtbMd.Redo();
+        await ctx.PomperAsync();
+        // La pose Markdown ne fusionne pas avec la frappe précédente.
+        rtbMd.Text = "base";
+        await ctx.PomperAsync();
+        TxtAide.InsererFin(interneMd, "!");
+        await ctx.PomperAsync();
+        rtbMd.MarkdownText = "**nouveau**";
+        await ctx.PomperAsync();
+        rtbMd.Undo();
+        await ctx.PomperAsync();
+        Exiger(rtbMd.Text == "base!",
+            $"frappe+pose Markdown : Undo ramène Text <{rtbMd.Text}>, attendu <base!> (pose seule défaite)");
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
@@ -1225,14 +1359,14 @@ public sealed class StyAdjacents : ScenarioBase
 {
     public override string Id => "STY-14";
     public override string Groupe => "Texte stylé v60";
-    public override string Titre => "StyledText : recherche, zoom et aperçu Markdown inchangés après pose";
+    public override string Titre => "StyledText/MarkdownText : recherche, zoom et aperçu Markdown inchangés après pose";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
-        "Après pose StyledText : FindNext trouve chaque occurrence dans le texte " +
-        "stylé (mêmes comptes que sur texte brut équivalent), le zoom ne change " +
-        "pas les chaînes relues, la bascule aperçu Markdown rend le tableau et " +
-        "le retour en édition restitue la vue stylée intacte. (Pose " +
-        "MarkdownText ajoutée à l'étape 5.)";
+        "Après poses StyledText et MarkdownText : FindNext trouve chaque " +
+        "occurrence dans le texte stylé (mêmes comptes que sur texte brut " +
+        "équivalent), le zoom ne change pas les chaînes relues, la bascule " +
+        "aperçu Markdown rend le tableau et le retour en édition restitue " +
+        "les vues intactes.";
 
     // Plafond : plusieurs sous-cycles UI (recherche ×4, zoom ×2,
     // bascules aperçu) ; coût dominant = rendus d'aperçu ; 3 000 ms.
@@ -1262,16 +1396,26 @@ public sealed class StyAdjacents : ScenarioBase
         Exiger(rtb.FindPrevious() && TxtAide.TexteSelection(rtb) == "chat",
             "FindPrevious : occurrence précédente non retrouvée");
 
+        // Même recherche après pose MarkdownText.
+        ctx.Etape("recherche Markdown");
+        await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "# le chat dort\n\nle **chat** mange, le *chat* ronronne",
+            fautes, "pose Markdown recherche");
+        int markdown = CompterOccurrences(ctx, rtb, "chat");
+        Exiger(markdown == reference, $"recherche Markdown : {markdown} occurrences, attendu {reference}");
+
         // Zoom : aucun effet sur les chaînes relues.
         ctx.Etape("zoom");
         string avantZoom = rtb.StyledText;
+        string avantZoomMd = rtb.MarkdownText;
         rtb.Zoom = 2.0;
         await ctx.PomperAsync();
-        Exiger(rtb.StyledText == avantZoom, "zoom 2.0 : StyledText modifié");
+        Exiger(rtb.StyledText == avantZoom && rtb.MarkdownText == avantZoomMd,
+            "zoom 2.0 : StyledText ou MarkdownText modifié");
         rtb.Zoom = 0.5;
         await ctx.PomperAsync();
-        Exiger(rtb.StyledText == avantZoom && rtb.Text.Contains("chat"),
-            "zoom 0.5 : StyledText ou Text modifié");
+        Exiger(rtb.StyledText == avantZoom && rtb.MarkdownText == avantZoomMd && rtb.Text.Contains("chat"),
+            "zoom 0.5 : StyledText, MarkdownText ou Text modifié");
         rtb.Zoom = 1.0;
         await ctx.PomperAsync();
 
@@ -1323,7 +1467,8 @@ public sealed class StyTableaux : ScenarioBase
         "formés (séparation absente, rangées incohérentes, >64 colonnes) = texte " +
         "littéral ; géant borné à 20 000 cellules sans exception ; lecture " +
         "StyledText d'un document avec tableau = texte seul documenté (D2) ; " +
-        "compteurs sur Text inchangés. (Aller-retour MarkdownText à l'étape 5.) " +
+        "aller-retour MarkdownText du tableau (GFM canonique, alignements, " +
+        "\\| restitué) ; compteurs sur Text inchangés. " +
         "Filet Dispatcher 0 (ensemble hostile).";
 
     public override bool Dangereux => true;
@@ -1441,6 +1586,78 @@ public sealed class StyTableaux : ScenarioBase
         rtb.MarkdownPreview = false;
         await ctx.PomperAsync();
 
+        // Piège discriminant STY-15 (journal 265 : Lent 6 821 ms,
+        // plafond 4 000 ; même code OK 3 092 au 264 — signature
+        // hôte/layout mais coût normalisé > plafond). Journal-seul :
+        // aucune assertion ni plafond touchés. Split du segment
+        // géant (build synchrone / pompe / layout forcé / GC) +
+        // témoin natif (même tableau 20 000 cellules construit
+        // directement en Table WPF dans un RichTextBox natif).
+        // Seuils pré-enregistrés (feuille push 231) :
+        //  - build librairie >= 50 % du total librairie ET >= 1,5x
+        //    build natif -> levier librairie au push suivant ;
+        //  - total natif >= 70 % du total librairie -> Lent OK
+        //    documenté proposé à Samuel ;
+        //  - sinon piège conservé un journal de plus.
+        ctx.Etape("piège STY-15 discriminant");
+        try
+        {
+            long gcAvant = GC.GetTotalMemory(false);
+            int gen2Avant = GC.CollectionCount(2);
+            rtb.Text = geant.ToString();
+            var chrono = System.Diagnostics.Stopwatch.StartNew();
+            rtb.MarkdownPreview = true;
+            long tBuild = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            await ctx.PomperAsync();
+            long tPompe = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            rtb.UpdateLayout();
+            long tLayout = chrono.ElapsedMilliseconds;
+            long gcApres = GC.GetTotalMemory(false);
+            int gen2Apres = GC.CollectionCount(2);
+            long totalLib = tBuild + tPompe + tLayout;
+            ctx.Journal($"PIEGE-STY15-LIB build={tBuild} pompe={tPompe} layoutForce={tLayout} total={totalLib} gcDeltaKio={(gcApres - gcAvant) / 1024} gen2={gen2Apres - gen2Avant}");
+            rtb.MarkdownPreview = false;
+            await ctx.PomperAsync();
+
+            // Témoin natif : même tableau (10 colonnes x 2 000
+            // rangées = 20 000 cellules, mêmes textes), construit
+            // directement en Table WPF, même séquence de mesure.
+            var natif = new RichTextBox { Width = 600, Height = 300 };
+            ctx.Zone.Children.Add(natif);
+            chrono.Restart();
+            var docNatif = new FlowDocument();
+            var tableNatif = new Table();
+            var groupeNatif = new TableRowGroup();
+            for (int r = 0; r < 2000; r++)
+            {
+                var ligneN = new TableRow();
+                for (int c = 0; c < 10; c++)
+                    ligneN.Cells.Add(new TableCell(new Paragraph(new Run("v" + r))));
+                groupeNatif.Rows.Add(ligneN);
+            }
+            tableNatif.RowGroups.Add(groupeNatif);
+            docNatif.Blocks.Add(tableNatif);
+            natif.Document = docNatif;
+            long tBuildNatif = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            await ctx.PomperAsync();
+            long tPompeNatif = chrono.ElapsedMilliseconds;
+            chrono.Restart();
+            natif.UpdateLayout();
+            long tLayoutNatif = chrono.ElapsedMilliseconds;
+            long totalNatif = tBuildNatif + tPompeNatif + tLayoutNatif;
+            ctx.Journal($"PIEGE-STY15-NATIF build={tBuildNatif} pompe={tPompeNatif} layoutForce={tLayoutNatif} total={totalNatif} (témoin RichTextBox natif, Table 20000 cellules direct)");
+            ctx.Zone.Children.Remove(natif);
+            await ctx.PomperAsync();
+            ctx.Journal($"PIEGE-STY15-VERDICT totalLib={totalLib} totalNatif={totalNatif} buildLib={tBuild} buildNatif={tBuildNatif} seuils: buildLib>=50%totalLib et buildLib>=1.5xbuildNatif -> levier librairie ; totalNatif>=70%totalLib -> Lent OK proposé ; sinon piège conservé");
+        }
+        catch (Exception ex)
+        {
+            ctx.Journal($"PIEGE-STY15 échec du piège (journal-seul, verdict inchangé) : {ex.GetType().Name} {ex.Message}");
+        }
+
         // Dégradation StyledText (D2) : cellules par espaces, rangées par \n.
         ctx.Etape("dégradation D2");
         var docTable = new FlowDocument();
@@ -1461,6 +1678,40 @@ public sealed class StyTableaux : ScenarioBase
             $"dégradation D2 : StyledText <{rtb.StyledText}>, attendu <A1 B1\\nA2 B2>");
         Exiger(rtb.WordCount == 4, $"dégradation D2 : WordCount {rtb.WordCount}, attendu 4 (sur Text)");
 
+        // Aller-retour MarkdownText : le tableau se pose, se relit en
+        // GFM canonique et se repose à l'identique ; StyledText du même
+        // document dégrade en texte seul.
+        ctx.Etape("aller-retour MarkdownText tableau");
+        string canoniqueTable = await StyAide.AllerRetourMarkdownAsync(ctx, rtb, source,
+            fautes, "tableau MarkdownText");
+        Exiger(canoniqueTable ==
+            "| nom | prix | note |\n| --- | :---: | ---: |\n" +
+            "| **chat** | 10 | [site](https://exemple.com) |\n" +
+            "| chien \\| loup | `code` | 9 |",
+            $"tableau MarkdownText : canonique <{canoniqueTable}>");
+        Table? tableMd = StyAide.PremierTableau(rtb.Document);
+        Exiger(tableMd != null && tableMd.Columns.Count == 3,
+            "tableau MarkdownText : Table absente du document");
+        if (tableMd != null)
+        {
+            TableRowGroup? groupeDoc2 = tableMd.RowGroups.FirstOrDefault();
+            Paragraph? centreDoc = groupeDoc2?.Rows[1].Cells[1].Blocks.OfType<Paragraph>().FirstOrDefault();
+            Paragraph? droiteDoc = groupeDoc2?.Rows[1].Cells[2].Blocks.OfType<Paragraph>().FirstOrDefault();
+            Exiger(centreDoc?.TextAlignment == TextAlignment.Center
+                   && droiteDoc?.TextAlignment == TextAlignment.Right,
+                "tableau MarkdownText : alignements perdus dans le document");
+        }
+        Exiger(rtb.StyledText == "nom prix note\nchat 10 site\nchien | loup code 9",
+            $"tableau MarkdownText : dégradation StyledText <{rtb.StyledText}>");
+        Exiger(rtb.WordCount == 11, $"tableau MarkdownText : WordCount {rtb.WordCount}, attendu 11");
+
+        // Mal formé par MarkdownText : aucun tableau, texte littéral.
+        rtb.MarkdownText = "| a | b |\n| 1 | 2 |";
+        await ctx.PomperAsync();
+        Exiger(StyAide.PremierTableau(rtb.Document) == null,
+            "mal formé MarkdownText : tableau créé à tort");
+        Exiger(rtb.Text.Contains("|"), "mal formé MarkdownText : pipes littéraux absents");
+
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
 }
@@ -1473,14 +1724,14 @@ public sealed class StyCanonique : ScenarioBase
 {
     public override string Id => "STY-17";
     public override string Groupe => "Texte stylé v60";
-    public override string Titre => "StyledText canonique : runs fusionnés, ordre fixe, défauts non émis";
+    public override string Titre => "Canonique StyledText/MarkdownText : runs fusionnés, ordre fixe, défauts non émis";
     public override string Controle => "RichTextBoxCustom";
     public override string Description =>
         "Deux documents visuellement identiques construits différemment (runs " +
         "adjacents de même style, ordres de pose différents, valeurs égales au " +
-        "défaut posées explicitement) donnent la même chaîne StyledText : runs " +
-        "fusionnés, ordre fixe des balises, défauts non émis, tailles sans zéros " +
-        "inutiles. (Moitié MarkdownText à l'étape 5.)";
+        "défaut posées explicitement) donnent la même chaîne StyledText et la " +
+        "même chaîne MarkdownText : runs fusionnés, ordre fixe, défauts non " +
+        "émis, listes renumérotées, titres en #.";
 
     // Plafond : constructions courtes ; coût dominant = sérialisations
     // répétées ; 2 000 ms.
@@ -1552,6 +1803,309 @@ public sealed class StyCanonique : ScenarioBase
         rtb.StyledText = get1;
         await ctx.PomperAsync();
         Exiger(rtb.StyledText == get1, "riche : get(set(get)) != get");
+
+        // Moitié MarkdownText : même discipline canonique.
+        ctx.Etape("canonique Markdown");
+        Exiger(await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "**a****b**", fautes, "fusion Markdown")
+               == "**ab**",
+            "fusion Markdown : runs adjacents non fusionnés");
+        rtb.Document = docFusion;
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownText == "**ab**",
+            $"fusion document Markdown : <{rtb.MarkdownText}>, attendu <**ab**>");
+        Exiger(await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "3. a\n7. b", fautes, "renumérotation")
+               == "1. a\n2. b",
+            "renumérotation : liste ordonnée non canonique");
+        Exiger(await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "**gras *ital* suite**", fautes, "emphase emboîtée")
+               == "**gras *****ital***** suite**",
+            "emphase emboîtée : diff de pile attendu (gras+italique = élément ***)");
+        Exiger(await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "a **gras **b", fautes, "espace bord")
+               == "a **gras **b",
+            "espace bord : forme canonique instable");
+        // Défauts Markdown : taille/police/couleur du document ne
+        // produisent aucun marqueur (pertes documentées).
+        rtb.Document = docDefauts;
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownText == "normal gros petit **gras-span** rouge",
+            $"défauts Markdown : <{rtb.MarkdownText}>");
+        // get(set(get)) == get sur un échantillon riche.
+        const string richeMd =
+            "## Critique\n\nUn film **excellent**, note : 9/10.\n\n" +
+            "- Acteurs\n- À revoir\n\nChemin : C:\\\\Films et \\[font=Arial] en texte";
+        string getMd1 = await StyAide.AllerRetourMarkdownAsync(ctx, rtb, richeMd, fautes, "riche Markdown");
+        Exiger(getMd1 == richeMd, $"riche Markdown : canonique <{getMd1}>");
+        rtb.MarkdownText = getMd1;
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownText == getMd1, "riche Markdown : get(set(get)) != get");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+}
+
+// =====================================================================
+// STY-13 — MarkdownText hostile et aller-retour monde réel
+// =====================================================================
+
+public sealed class StyMarkdownHostile : ScenarioBase
+{
+    public override string Id => "STY-13";
+    public override string Groupe => "Texte stylé v60";
+    public override string Titre => "MarkdownText : hostile (javascript, HTML, images), aller-retour monde réel";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Markdown hostile posé par MarkdownText : liens javascript:/ftp: sans " +
+        "lien (texte conservé), HTML inline littéral visible, images dégradées " +
+        "en texte alternatif, emphases non fermées littérales, titres invalides " +
+        "en paragraphes, tableau sans séparation littéral — jamais d'exception. " +
+        "Échantillon monde réel (titres, listes imbriquées, citation, code, " +
+        "tableau, barré) : aller-retour stable et styles effectifs vérifiés. " +
+        "Filet Dispatcher 0 (ensemble hostile).";
+
+    public override bool Dangereux => true;
+    public override TimeSpan Timeout => TimeSpan.FromSeconds(60);
+
+    // Plafond : plusieurs poses hostiles dont 100 000 crochets
+    // (parse linéaire) + aller-retour riche ; coût dominant =
+    // constructions de documents et rendus ; 3 000 ms de départ.
+    public override long SeuilLentMs => 3000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        RichTextBoxCustom rtb = await StyAide.NouveauAsync(ctx);
+
+        // Liens hostiles : texte conservé, aucun Hyperlink.
+        ctx.Etape("liens hostiles");
+        await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "[x](javascript:alert(1)) et [y](ftp://exemple.com) et [z](https://exemple.com)",
+            fautes, "liens hostiles");
+        List<StyAide.RunEffectif> runsLiens = StyAide.Runs(rtb.Document);
+        Exiger(StyAide.RunContenant(runsLiens, "x")?.Lien == null, "javascript: lien créé à tort");
+        Exiger(StyAide.RunContenant(runsLiens, "y")?.Lien == null, "ftp: lien créé à tort");
+        Exiger(StyAide.RunContenant(runsLiens, "z")?.Lien != null, "https: lien absent");
+        Exiger(rtb.Text.Contains("x") && rtb.Text.Contains("y"), "liens hostiles : texte perdu");
+
+        // HTML inline : texte littéral visible, aucun souligné créé.
+        ctx.Etape("HTML littéral");
+        await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "<u>souligné</u> et <script>alert(1)</script>", fautes, "HTML");
+        Exiger(rtb.Text.Contains("<u>souligné</u>"), $"HTML : Text <{rtb.Text}>");
+        Exiger(StyAide.Runs(rtb.Document).All(r => !r.Souligne), "HTML : souligné créé à tort");
+
+        // Images : texte alternatif seul, aucun lien, aucune requête.
+        ctx.Etape("images");
+        await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "avant ![affiche du film](https://exemple.com/i.png) après", fautes, "image alt");
+        Exiger(rtb.Text == "avant affiche du film après", $"image alt : Text <{rtb.Text}>");
+        Exiger(StyAide.Runs(rtb.Document).All(r => r.Lien == null), "image : lien créé à tort");
+        rtb.MarkdownText = "![](https://exemple.com/i.png)";
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == string.Empty, $"image alt vide : Text <{rtb.Text}>");
+
+        // Emphases et titres invalides : littéraux.
+        ctx.Etape("marqueurs invalides");
+        string canoniqueNonFerme = await StyAide.AllerRetourMarkdownAsync(ctx, rtb,
+            "**gras sans fin et *italique sans fin", fautes, "non fermés");
+        Exiger(rtb.Text == "**gras sans fin et *italique sans fin",
+            $"non fermés : Text <{rtb.Text}>");
+        Exiger(canoniqueNonFerme == "\\*\\*gras sans fin et \\*italique sans fin",
+            $"non fermés : canonique <{canoniqueNonFerme}>");
+        await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "#SansEspace", fautes, "titre sans espace");
+        Exiger(Math.Abs((StyAide.Paragraphes(rtb.Document).FirstOrDefault()?.FontSize ?? 0) - 24) > 0.01,
+            "titre sans espace : rendu comme titre");
+        await StyAide.AllerRetourMarkdownAsync(ctx, rtb, "####### sept", fautes, "sept dièses");
+        Exiger(rtb.Text == "####### sept", $"sept dièses : Text <{rtb.Text}>");
+
+        // Tableau sans séparation : littéral.
+        rtb.MarkdownText = "| a | b |\n| 1 | 2 |";
+        await ctx.PomperAsync();
+        Exiger(StyAide.PremierTableau(rtb.Document) == null, "tableau sans séparation : Table créée");
+        Exiger(rtb.Text.Contains("|"), "tableau sans séparation : pipes absents");
+
+        // Échantillon monde réel : aller-retour + styles effectifs.
+        ctx.Etape("monde réel");
+        const string mondeReel =
+            "# Critique du film\n\n" +
+            "Un film **excellent**, surtout la *scène finale* et le ~~générique~~.\n\n" +
+            "## Points forts\n\n" +
+            "- Acteurs solides\n- Photo soignée\n  - Lumière naturelle\n\n" +
+            "> À revoir en famille\n\n" +
+            "```\nnote = 9/10\n```\n\n" +
+            "| critère | note |\n|---|---:|\n| jeu | 9 |\n\n" +
+            "Voir [la fiche](https://exemple.com/film) et `code` inline.";
+        string canoniqueMonde = await StyAide.AllerRetourMarkdownAsync(ctx, rtb, mondeReel,
+            fautes, "monde réel");
+        Exiger(canoniqueMonde == mondeReel, $"monde réel : canonique <{canoniqueMonde}>");
+        List<StyAide.RunEffectif> runsMonde = StyAide.Runs(rtb.Document);
+        Exiger(StyAide.RunContenant(runsMonde, "excellent")?.Gras == true, "monde réel : gras absent");
+        Exiger(StyAide.RunContenant(runsMonde, "scène finale")?.Italique == true, "monde réel : italique absent");
+        Exiger(ContientBarre(rtb.Document, "générique"), "monde réel : barré absent");
+        Exiger(StyAide.RunContenant(runsMonde, "fiche")?.Lien != null, "monde réel : lien absent");
+        Exiger(StyAide.RunContenant(runsMonde, "code")?.Police?.Contains("Consolas") == true,
+            "monde réel : code inline sans police code");
+        List<Paragraph> paragraphes = StyAide.Paragraphes(rtb.Document);
+        Exiger(paragraphes.Any(p => Math.Abs(p.FontSize - 24) < 0.01), "monde réel : titre 1 absent");
+        Exiger(paragraphes.Any(p => Math.Abs(p.FontSize - 20) < 0.01), "monde réel : titre 2 absent");
+        Exiger(StyAide.PremierTableau(rtb.Document) != null, "monde réel : tableau absent");
+        Exiger(rtb.StyledText.Contains("[h1]Critique du film[/h1]"),
+            $"monde réel : StyledText croisé <{rtb.StyledText}>");
+
+        // Hostile structure : linéaire, aucune exception, texte survit.
+        ctx.Etape("hostile structure");
+        rtb.MarkdownText = new string('[', 100_000) + "](x)\n\nParagraphe normal.";
+        await ctx.PomperAsync();
+        Exiger(rtb.Text.Contains("Paragraphe normal"), "100k crochets : paragraphe suivant perdu");
+        var sbListe = new StringBuilder();
+        for (int i = 0; i < 200; i++) sbListe.Append(new string(' ', i * 2)).Append("- x\n");
+        rtb.MarkdownText = sbListe.ToString();
+        await ctx.PomperAsync();
+        Exiger(rtb.Text.Contains("x"), "liste 200 niveaux : texte perdu");
+        string canoniqueProfonde = rtb.MarkdownText;
+        rtb.MarkdownText = canoniqueProfonde;
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownText == canoniqueProfonde, "liste 200 niveaux : aller-retour instable");
+        rtb.MarkdownText = new string('*', 50_000);
+        await ctx.PomperAsync();
+        Exiger(rtb.Text.Length == 50_000, $"50k étoiles : Text {rtb.Text.Length} caractères");
+
+        ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
+    }
+
+    // Barré présent sur un run ou un Span ancêtre (le rendu
+    // Markdown pose la décoration sur le Span).
+    private static bool ContientBarre(FlowDocument? doc, string texte)
+    {
+        if (doc == null) return false;
+        bool Trouve(InlineCollection inlines, bool barreAncetre)
+        {
+            foreach (Inline inline in inlines)
+            {
+                bool barre = barreAncetre
+                    || (inline.TextDecorations?.Any(d => d.Location == TextDecorationLocation.Strikethrough) == true);
+                switch (inline)
+                {
+                    case Run run when barre && run.Text.Contains(texte): return true;
+                    case Span span when Trouve(span.Inlines, barre): return true;
+                    case Hyperlink lien when Trouve(lien.Inlines, barre): return true;
+                }
+            }
+            return false;
+        }
+        foreach (Block bloc in doc.Blocks)
+        {
+            if (bloc is Paragraph p && Trouve(p.Inlines, false)) return true;
+            if (bloc is Section s)
+                foreach (Block enfant in s.Blocks)
+                    if (enfant is Paragraph pe && Trouve(pe.Inlines, false)) return true;
+        }
+        return false;
+    }
+}
+
+// =====================================================================
+// STY-16 — Mode Markdown existant, une seule vérité
+// =====================================================================
+
+public sealed class StyModeMarkdown : ScenarioBase
+{
+    public override string Id => "STY-16";
+    public override string Groupe => "Texte stylé v60";
+    public override string Titre => "MarkdownText en mode aperçu : source, re-rendu, une seule vérité";
+    public override string Controle => "RichTextBoxCustom";
+    public override string Description =>
+        "Mode aperçu Markdown actif : MarkdownText lit la source courante " +
+        "(Text), sa pose remplace la source et re-rend l'aperçu (tableau " +
+        "inclus), la frappe dans la source met à jour MarkdownText et " +
+        "l'aperçu, une pose canoniquement égale ne touche ni la source ni " +
+        "l'Undo, et la bascule hors aperçu restitue une vue Markdown stable.";
+
+    // Plafond : poses et rendus d'aperçu répétés ; coût
+    // dominant = rendus Markdown (tableau inclus) ; 3 000 ms.
+    public override long SeuilLentMs => 3000;
+
+    public override async Task ExecuterAsync(ContexteScenario ctx)
+    {
+        var fautes = new List<string>();
+        void Exiger(bool condition, string message) { if (!condition) fautes.Add(message); }
+
+        RichTextBoxCustom rtb = await StyAide.NouveauAsync(ctx);
+        RichTextBox? interne = TxtAide.BoiteInterne(rtb);
+        Exiger(interne != null, "boîte interne introuvable");
+
+        // Lecture en aperçu : la source courante.
+        ctx.Etape("lecture source");
+        rtb.Text = "# Titre\n\npara **gras**";
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownText == rtb.Text,
+            $"lecture aperçu : MarkdownText <{rtb.MarkdownText}> != source <{rtb.Text}>");
+        Exiger(TxtAide.TexteApercu(rtb).Contains("Titre"), "aperçu initial : titre absent");
+
+        // Pose en aperçu : source remplacée, aperçu re-rendu, tableau vrai.
+        ctx.Etape("pose en aperçu");
+        rtb.MarkdownText = "# Autre\n\n| a | b |\n|---|---:|\n| 1 | 2 |";
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == "# Autre\n\n| a | b |\n|---|---:|\n| 1 | 2 |",
+            $"pose aperçu : source <{rtb.Text}>");
+        Exiger(rtb.MarkdownText == rtb.Text, "pose aperçu : MarkdownText != source");
+        FlowDocument? apercu = TxtAide.BoiteApercu(rtb)?.Document;
+        Exiger(StyAide.PremierTableau(apercu) != null, "pose aperçu : tableau non rendu");
+        Exiger(TxtAide.TexteApercu(rtb).Contains("Autre"), "pose aperçu : titre absent de l'aperçu");
+        Exiger(apercu != null && apercu.Blocks.Count == 2,
+            $"pose aperçu : {apercu?.Blocks.Count} blocs rendus, attendu 2 (titre + tableau)");
+
+        // Frappe dans la source : MarkdownText et aperçu suivent.
+        ctx.Etape("frappe source");
+        string sourceAvantFrappe = rtb.Text;
+        TxtAide.InsererFin(interne!, "\n\najouté **ici**");
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownText == rtb.Text && rtb.Text.Contains("ajouté"),
+            $"frappe source : MarkdownText <{rtb.MarkdownText}>");
+        Exiger(TxtAide.TexteApercu(rtb).Contains("ajouté"), "frappe source : aperçu non re-rendu");
+
+        // Pose canoniquement égale, source différente : ni la
+        // source ni l'Undo ne bougent (Undo défait la frappe).
+        ctx.Etape("pose équivalente");
+        string sourceApresFrappe = rtb.Text;
+        rtb.MarkdownText = "# Autre\n\n|a|b|\n|---|---:|\n|1|2|\n\najouté **ici**\n\n";
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == sourceApresFrappe,
+            $"pose équivalente : source modifiée <{rtb.Text}>");
+        rtb.Undo();
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == sourceAvantFrappe,
+            $"pose équivalente : Undo ramène <{rtb.Text}>, attendu la source d'avant frappe (aucune unité fantôme)");
+        rtb.Redo();
+        await ctx.PomperAsync();
+        Exiger(rtb.Text == sourceApresFrappe, $"Redo : source <{rtb.Text}>");
+
+        // Bascule hors aperçu : le document reste le document
+        // source ; MarkdownText le sérialise comme document
+        // (la source lue comme texte littéral, forme
+        // canonique stable), et reposer cette forme convertit
+        // le document en document rendu — point fixe ensuite.
+        ctx.Etape("bascule");
+        rtb.MarkdownPreview = false;
+        await ctx.PomperAsync();
+        string horsApercu = rtb.MarkdownText;
+        Exiger(horsApercu.Contains("Autre") && horsApercu.Contains("ajouté"),
+            $"hors aperçu : sérialisation du document source <{horsApercu}>");
+        rtb.MarkdownText = horsApercu;
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownText == horsApercu, "hors aperçu : aller-retour Markdown instable");
+        Exiger(rtb.Text.Contains("ajouté"), $"hors aperçu : Text <{rtb.Text}>");
+        // Retour en aperçu : la source redevient Text (le
+        // texte du document rendu), MarkdownText la reflète
+        // et l'aperçu la re-rend.
+        rtb.MarkdownPreview = true;
+        await ctx.PomperAsync();
+        Exiger(rtb.MarkdownText == rtb.Text, "retour aperçu : MarkdownText != source");
+        Exiger(TxtAide.TexteApercu(rtb).Contains("Autre"), "retour aperçu : titre absent");
+        Exiger(TxtAide.TexteApercu(rtb).Contains("ajouté"), "retour aperçu : texte absent");
+        rtb.MarkdownPreview = false;
+        await ctx.PomperAsync();
 
         ctx.Verifier(fautes.Count == 0, string.Join(" | ", fautes));
     }
