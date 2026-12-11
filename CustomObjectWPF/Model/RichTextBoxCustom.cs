@@ -1835,6 +1835,22 @@ public class RichTextBoxCustom : Control
     private readonly HashSet<ScrollViewer> _moletteListesAttachee = new();
 
     // --- Aperçu Markdown éditable ---
+    // Entrée en aperçu depuis un document riche (STY-25,
+    // journal 273) : l'aperçu rend la source Markdown, or
+    // Text porte alors le texte brut du document (un
+    // tableau y perd ses pipes, l'aperçu ne rendait aucun
+    // Table). À l'entrée, Text devient la forme canonique
+    // MarkdownText du document (source de l'aperçu, le
+    // document riche reste intact dans le champ interne) ;
+    // à la sortie, si la source n'a pas bougé, Text
+    // redevient le texte brut du document riche — vues
+    // intactes, aucune unité Undo. Source modifiée en
+    // aperçu (édition de bloc, pose) : les chemins
+    // existants ont déjà converti le document en source,
+    // la sortie garde la sémantique source (STY-06).
+    private bool _apercuDepuisRiche;
+    private string? _sourceApercuEntree;
+
     // Correspondance bloc rendu ↔ source du dernier rendu de
     // l'aperçu (remplie par RendreApercu via MarkdownParser/MarkdownRenderer).
     private List<BlocSource> _blocsApercu = new();
@@ -5307,6 +5323,41 @@ public class RichTextBoxCustom : Control
         // source confirmée est finale) et on remonte la
         // valeur recalculée aux consommateurs liés.
         _markdownCache = null;
+        // Conversion aperçu-depuis-riche (STY-25) : voir les
+        // champs _apercuDepuisRiche. À l'entrée, la source
+        // canonique du document riche remplace Text (sous
+        // _isSyncing : le champ interne garde le document
+        // riche, seul le DP Text porte la source, comme en
+        // mode aperçu ordinaire). À la sortie sans
+        // modification de source, Text redevient le texte
+        // brut du document riche.
+        if (MarkdownPreview && !_apercuDepuisRiche
+            && !_documentTexteBrut && _innerBox != null)
+        {
+            string source = MarkdownSerializer.Serialize(
+                StyledTextFlowDocument.LireModele(_innerBox.Document));
+            _sourceApercuEntree = source;
+            _apercuDepuisRiche = true;
+            _isSyncing = true;
+            try { SetCurrentValue(TextProperty, source); }
+            finally { _isSyncing = false; }
+            LeverTextChanged(texteChange: true);
+        }
+        else if (!MarkdownPreview && _apercuDepuisRiche)
+        {
+            bool sourceIntacte = string.Equals(
+                Text ?? string.Empty, _sourceApercuEntree,
+                StringComparison.Ordinal);
+            _apercuDepuisRiche = false;
+            _sourceApercuEntree = null;
+            if (sourceIntacte)
+            {
+                _isSyncing = true;
+                try { SetCurrentValue(TextProperty, LireTexteInner()); }
+                finally { _isSyncing = false; }
+                LeverTextChanged(texteChange: true);
+            }
+        }
         PousserMarkdownTextSiLie();
         // Source et aperçu ne partagent pas les mêmes offsets de
         // recherche (la source porte les marqueurs Markdown, le
@@ -8380,13 +8431,14 @@ public class RichTextBoxCustom : Control
         var texte = new StringBuilder();
         // Marche des symboles alignée sur GetTextInternal : chaque
         // symbole non-texte contribue exactement les caractères que
-        // TextRange.Text produit pour lui (marqueurs de liste, \t de
-        // cellule, \r\n de LineBreak/BlockUIContainer/AnchoredBlock,
-        // espace d'élément embarqué, marqueur AccessText), relus par
-        // un TextRange borné au symbole au lieu de recopier les
-        // règles à la main. La marche est itérative (aucune
-        // récursion sur la profondeur) et plafonnée : au-delà, la
-        // carte couvre le préfixe mappé.
+        // TextRange.Text produit pour lui (\t de cellule, \r\n de
+        // LineBreak/BlockUIContainer/AnchoredBlock, espace
+        // d'élément embarqué). La conversion passe par
+        // MarqueurSymbole : un TextRange borné au symbole suffit
+        // hors fins de paragraphe/LineBreak, dont la normalisation
+        // WPF écrase le segment à "" (voir MarqueurSymbole). La
+        // marche est itérative (aucune récursion sur la profondeur)
+        // et plafonnée : au-delà, la carte couvre le préfixe mappé.
         const int PlafondElements = 1_000_000;
         int elements = 0;
         TextPointer pointeur = boite.Document.ContentStart;
@@ -8410,7 +8462,7 @@ public class RichTextBoxCustom : Control
             }
             else
             {
-                string marqueur = new TextRange(pointeur, suivant).Text;
+                string marqueur = MarqueurSymbole(pointeur, suivant, contexte);
                 if (marqueur.Length > 0)
                 {
                     segments.Add(new SegmentTexte(pointeur, texte.Length, marqueur, 1));
@@ -8425,6 +8477,54 @@ public class RichTextBoxCustom : Control
         _carteTexteCache = texte.ToString();
         _carteSegmentsCache = segments;
         return (_carteTexteCache, segments);
+    }
+
+    // Marqueur plain-text d'un symbole non-texte. Un TextRange
+    // borné au symbole ne suffit pas : sa normalisation
+    // (CreateNormalizedTextSegment) écrase le segment des fins
+    // de paragraphe/LineBreak (début normalisé Forward >= fin
+    // normalisée Backward -> segment vide), donc aucun
+    // séparateur \t/\r\n n'entrait dans la carte et la fin
+    // d'une occurrence en fin de cellule/paragraphe retombait
+    // sur le Run suivant (sélection de cellule entière,
+    // Selection.Text = "chat\t"). Les fins
+    // Paragraph/BlockUIContainer/LineBreak sont donc
+    // converties directement, comme GetTextInternal
+    // (PlainConvertParagraphEnd) ; les autres symboles gardent
+    // la relecture TextRange (espace d'élément embarqué,
+    // \r\n d'AnchoredBlock, "" structurel).
+    private static string MarqueurSymbole(
+        TextPointer pointeur, TextPointer suivant, TextPointerContext contexte)
+    {
+        if (contexte == TextPointerContext.ElementEnd)
+        {
+            if (pointeur.Parent is Paragraph paragraphe)
+                return SeparateurFinParagraphe(paragraphe, suivant);
+            if (pointeur.Parent is BlockUIContainer bloc)
+                return SeparateurFinParagraphe(bloc, suivant);
+            if (pointeur.Parent is LineBreak)
+                return "\r\n";
+        }
+        return new TextRange(pointeur, suivant).Text;
+    }
+
+    private static string SeparateurFinParagraphe(TextElement bloc, TextPointer apresFin)
+    {
+        // Premier bloc de sa collection et fin de cellule juste
+        // après : \t si une cellule suit, \r\n si la rangée
+        // finit (PlainConvertParagraphEnd).
+        if (apresFin.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.ElementEnd
+            && apresFin.Parent is TableCell cellule
+            && cellule.Blocks.FirstBlock == bloc)
+        {
+            TextPointer? apresCellule =
+                apresFin.GetNextContextPosition(LogicalDirection.Forward);
+            return apresCellule != null
+                && apresCellule.GetPointerContext(LogicalDirection.Forward) == TextPointerContext.ElementStart
+                ? "\t"
+                : "\r\n";
+        }
+        return "\r\n";
     }
 
     /// <summary>
@@ -10681,7 +10781,7 @@ public class RichTextBoxCustom : Control
                 // tout formatage, une seule unité
                 // d'annulation comme le collage natif.
                 e.CancelCommand();
-                cible.Selection.Text = secoursInstance;
+                InsererTextePlainAssaini(cible, secoursInstance);
                 return;
             }
             if (decision.KeepBitmap && payload.Bitmap != null
@@ -10780,7 +10880,7 @@ public class RichTextBoxCustom : Control
                     // pu s'insérer (Load RTF en échec des deux
                     // côtés) mais le compte réel pur tient
                     // dans le plafond : texte extrait du RTF.
-                    cible.Selection.Text = secoursRtf;
+                    InsererTextePlainAssaini(cible, secoursRtf);
                     insereManuel = LongueurTexteCible(cible)
                         - avantManuel + supprimesManuel;
                 }
@@ -10791,6 +10891,32 @@ public class RichTextBoxCustom : Control
                         insereManuel, MaxPasteTextChars, e.IsDragDrop);
                 }
                 return;
+            }
+            // Repli texte après écart d'un format riche
+            // (STY-25, journal 273) : le collage natif du
+            // texte assaini héritait du formatage du run au
+            // curseur — coller le repli texte d'un XAML refusé
+            // après un [bold] absorbait le texte collé dans
+            // le gras ([bold]protégéTEXTE[/bold]). L'insertion
+            // assainie pose le texte sans formatage hérité :
+            // le contenu stylé d'origine garde ses bornes.
+            // Un collage texte-seul sans format riche écarté
+            // garde le chemin natif (parité frappe).
+            bool richeEcarte = decision.XamlRefused
+                || (input.HasRtf && !decision.KeepRtf)
+                || (input.HasXamlPackage && !decision.KeepXamlPackage);
+            bool prefereTexte = formatPrefere == DataFormats.UnicodeText
+                || formatPrefere == DataFormats.Text;
+            if (richeEcarte && prefereTexte)
+            {
+                string? texteRepli = formatPrefere == DataFormats.UnicodeText
+                    ? payload.UnicodeText : payload.Text;
+                if (texteRepli != null)
+                {
+                    e.CancelCommand();
+                    InsererTextePlainAssaini(cible, texteRepli);
+                    return;
+                }
             }
             // Toujours reconstruire : même sans format écarté, l'objet
             // d'origine ne passe plus tel quel. Le TextEditor relisait
@@ -11112,6 +11238,151 @@ public class RichTextBoxCustom : Control
     // essayé). Le bloc de changement de l'appelant (Paste ou
     // dépôt) groupe l'annulation ; le curseur finit après le
     // contenu inséré, comme le collage natif.
+    // Insertion d'un texte assaini sans héritage de
+    // formatage (STY-25, journal 273) : Selection.Text
+    // insère dans le run au curseur et le texte collé
+    // prenait son formatage (gras absorbé). Ici le texte
+    // est inséré puis la plage insérée est découpée aux
+    // bornes (ApplyPropertyValue) et chaque run inséré
+    // perd ses locaux de formatage : il hérite du
+    // paragraphe (un titre reste gras visuellement, sans
+    // [bold] explicite), sauf quand un Inline ancêtre
+    // (Span gras du rendu Markdown, Hyperlink) imposerait
+    // le sien — un local neutre le contre alors. Une
+    // seule unité Undo (BeginChange). Échec de la
+    // neutralisation : le texte reste inséré (repli
+    // natif), jamais de perte de contenu.
+    private static void InsererTextePlainAssaini(
+        Controls.RichTextBox cible, string texte)
+    {
+        cible.BeginChange();
+        try
+        {
+            TextPointer debut = cible.Selection.Start
+                .GetPositionAtOffset(0, LogicalDirection.Backward);
+            cible.Selection.Text = texte;
+            TextPointer fin = cible.Selection.End
+                .GetPositionAtOffset(0, LogicalDirection.Forward);
+            if (fin.CompareTo(debut) <= 0)
+                fin = cible.CaretPosition
+                    .GetPositionAtOffset(0, LogicalDirection.Forward);
+            if (fin.CompareTo(debut) > 0)
+                NeutraliserFormatagePlage(debut, fin);
+            cible.CaretPosition = fin;
+        }
+        finally
+        {
+            cible.EndChange();
+        }
+    }
+
+    private static void NeutraliserFormatagePlage(
+        TextPointer debut, TextPointer fin)
+    {
+        try
+        {
+            var plage = new TextRange(debut, fin);
+            // Découpe les runs aux bornes de la plage : le
+            // texte inséré devient des runs isolés, les runs
+            // voisins gardent leur formatage.
+            plage.ApplyPropertyValue(
+                TextElement.FontWeightProperty, FontWeights.Normal);
+            var runs = new System.Collections.Generic.List<Run>();
+            TextPointer? pointeur = debut
+                .GetPositionAtOffset(0, LogicalDirection.Forward);
+            while (pointeur != null && pointeur.CompareTo(fin) < 0)
+            {
+                if (pointeur.GetPointerContext(LogicalDirection.Forward)
+                        == TextPointerContext.Text
+                    && pointeur.Parent is Run run)
+                {
+                    runs.Add(run);
+                }
+                pointeur = pointeur.GetNextContextPosition(
+                    LogicalDirection.Forward);
+            }
+            DependencyProperty[] proprietes =
+            {
+                TextElement.FontWeightProperty,
+                TextElement.FontStyleProperty,
+                TextElement.FontFamilyProperty,
+                TextElement.FontSizeProperty,
+                TextElement.ForegroundProperty,
+                TextElement.BackgroundProperty,
+                Inline.TextDecorationsProperty,
+                Inline.BaselineAlignmentProperty
+            };
+            foreach (Run run in runs)
+            {
+                Paragraph? paragraphe = run.Parent is Paragraph p
+                    ? p : AncetreParagraphe(run);
+                foreach (DependencyProperty propriete in proprietes)
+                {
+                    if (AncetreInlineLocal(run, propriete))
+                    {
+                        object? neutre = ValeurNeutre(propriete, paragraphe);
+                        if (neutre != null) run.SetValue(propriete, neutre);
+                        else run.ClearValue(propriete);
+                    }
+                    else
+                    {
+                        run.ClearValue(propriete);
+                    }
+                }
+            }
+        }
+        catch (Exception)
+        {
+            // Plage périmée ou document hostile : le texte
+            // inséré reste, formatage natif conservé.
+        }
+    }
+
+    private static Paragraph? AncetreParagraphe(DependencyObject element)
+    {
+        DependencyObject? courant = element;
+        while (courant != null)
+        {
+            if (courant is Paragraph paragraphe) return paragraphe;
+            courant = courant is FrameworkContentElement fce
+                ? fce.Parent
+                : courant is FrameworkElement fe ? fe.Parent : null;
+        }
+        return null;
+    }
+
+    // Vrai si un Inline ancêtre du run (Span, Hyperlink,
+    // Bold...) porte un local pour la propriété : sans
+    // local neutre sur le run, l'héritage de l'ancêtre
+    // formaterait le texte assaini.
+    private static bool AncetreInlineLocal(
+        Run run, DependencyProperty propriete)
+    {
+        DependencyObject? courant = run.Parent;
+        while (courant is Inline element)
+        {
+            if (element.ReadLocalValue(propriete)
+                    != DependencyProperty.UnsetValue)
+                return true;
+            courant = element.Parent;
+        }
+        return false;
+    }
+
+    private static object? ValeurNeutre(
+        DependencyProperty propriete, Paragraph? paragraphe)
+    {
+        if (propriete == TextElement.FontWeightProperty)
+            return FontWeights.Normal;
+        if (propriete == TextElement.FontStyleProperty)
+            return FontStyles.Normal;
+        if (propriete == Inline.TextDecorationsProperty)
+            return new TextDecorationCollection();
+        if (propriete == Inline.BaselineAlignmentProperty)
+            return BaselineAlignment.Baseline;
+        return paragraphe?.GetValue(propriete);
+    }
+
     private static void InsererColleAssaini(
         Controls.RichTextBox cible, PastePayload payload, PasteDecision decision,
         System.Collections.Generic.HashSet<string> formatsRefuses, int plafondTexte)
@@ -11152,13 +11423,13 @@ public class RichTextBoxCustom : Control
         if (!insere && decision.KeepUnicodeText && payload.UnicodeText != null
             && payload.UnicodeText.Length <= plafondTexte)
         {
-            cible.Selection.Text = payload.UnicodeText;
+            InsererTextePlainAssaini(cible, payload.UnicodeText);
             insere = true;
         }
         else if (!insere && decision.KeepText && payload.Text != null
             && payload.Text.Length <= plafondTexte)
         {
-            cible.Selection.Text = payload.Text;
+            InsererTextePlainAssaini(cible, payload.Text);
             insere = true;
         }
         if (!insere && decision.KeepBitmap && payload.Bitmap != null)

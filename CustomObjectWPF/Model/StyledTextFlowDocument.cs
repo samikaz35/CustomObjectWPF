@@ -507,12 +507,109 @@ internal static class StyledTextFlowDocument
         if (ModelesEgaux(a, b)) return true;
         try
         {
-            return ModelesEgaux(NormaliserModele(a), NormaliserModele(b));
+            if (ModelesEgaux(NormaliserModele(a), NormaliserModele(b)))
+                return true;
+            // Égalité modulo dégradation D2 (STY-25, journal
+            // 273) : StyledText ne représente pas les
+            // tableaux — reposer la vue StyledText d'un
+            // document tableau opposait le StyledTableau relu
+            // aux paragraphes dégradés parsés, la porte
+            // jugeait « différent » et le remplacement
+            // détruisait le tableau (zoom et aperçu fautifs
+            // en aval). Les portes d'appel exigent déjà
+            // l'égalité des chaînes canoniques : deux
+            // modèles qui ne diffèrent que par un tableau
+            // contre sa dégradation texte-seul sont le même
+            // contenu pour la vue posée, le document riche
+            // survit à la repose de sa propre vue. Un
+            // contrôle neuf (STY-08) n'a aucun tableau à
+            // préserver : ses modèles diffèrent par tout le
+            // reste et le remplacement a lieu.
+            return ModelesEgaux(
+                NormaliserModele(DegraderTableaux(a)),
+                NormaliserModele(DegraderTableaux(b)));
         }
         catch (Exception)
         {
             return ModelesEgaux(a, b);
         }
+    }
+
+    // Dégrade chaque StyledTableau en le paragraphe que le
+    // parseur StyledText produit pour sa forme dégradée D2
+    // (cellules jointes par un espace, rangées par un saut
+    // de ligne, styles perdus, rangées vides omises — même
+    // texte que EcrireRangeeTableau du sérialiseur, relu
+    // sans échappement). Récursif dans les citations.
+    private static StyledDocument? DegraderTableaux(StyledDocument? modele)
+    {
+        if (modele == null) return null;
+        var copie = new StyledDocument();
+        foreach (StyledBlock bloc in modele.Blocs)
+            copie.Blocs.Add(DegraderBloc(bloc));
+        return copie;
+    }
+
+    private static StyledBlock DegraderBloc(StyledBlock bloc)
+    {
+        switch (bloc)
+        {
+            case StyledTableau tableau:
+            {
+                var paragraphe = new StyledParagraphe();
+                bool premiere = true;
+                void Rangee(List<List<StyledInline>> cellules)
+                {
+                    var sb = new StringBuilder();
+                    foreach (List<StyledInline> cellule in cellules)
+                    {
+                        string texte = TexteCelluleDegradee(cellule);
+                        if (texte.Length == 0) continue;
+                        if (sb.Length > 0) sb.Append(' ');
+                        sb.Append(texte);
+                    }
+                    if (sb.Length == 0) return;
+                    if (!premiere)
+                        paragraphe.Inlines.Add(StyledInline.SautDeLigne);
+                    paragraphe.Inlines.Add(
+                        new StyledRun(sb.ToString(), new StyledStyle()));
+                    premiere = false;
+                }
+                Rangee(tableau.Entete);
+                foreach (List<List<StyledInline>> rangee in tableau.Rangees)
+                    Rangee(rangee);
+                return paragraphe;
+            }
+            case StyledCitation citation:
+            {
+                var copie = new StyledCitation();
+                foreach (StyledBlock interne in citation.Blocs)
+                    copie.Blocs.Add(DegraderBloc(interne));
+                return copie;
+            }
+            default:
+                return bloc;
+        }
+    }
+
+    private static string TexteCelluleDegradee(List<StyledInline> cellule)
+    {
+        var sb = new StringBuilder();
+        foreach (StyledInline inline in cellule)
+        {
+            if (inline is StyledRun run)
+            {
+                sb.Append(run.Texte
+                    .Replace("\r\n", " ")
+                    .Replace('\n', ' ')
+                    .Replace('\r', ' '));
+            }
+            else
+            {
+                sb.Append(' ');
+            }
+        }
+        return sb.ToString().Trim();
     }
 
     // Repasse un modèle par le pipeline détaché
@@ -732,12 +829,14 @@ internal static class StyledTextFlowDocument
             string texte = LireTexteCode(p);
             return new List<StyledBlock> { new StyledCodeBlock { Texte = texte } };
         }
+        int niveauTitre = DetecterTitre(defauts);
         var paragraphe = new StyledParagraphe
         {
-            NiveauTitre = DetecterTitre(defauts),
+            NiveauTitre = niveauTitre,
             Alignement = DepuisAlignement(p.TextAlignment)
         };
-        LireInlines(p.Inlines, defauts, lien: null, profondeur: 0, etat, paragraphe.Inlines);
+        LireInlines(p.Inlines, defauts, lien: null, profondeur: 0, etat,
+            paragraphe.Inlines, titre: niveauTitre > 0);
         ElaguerSauts(paragraphe.Inlines);
         if (paragraphe.Inlines.Count == 0) return new List<StyledBlock>();
         bool queDuBlanc = true;
@@ -1003,7 +1102,8 @@ internal static class StyledTextFlowDocument
         string? lien,
         int profondeur,
         EtatLecture etat,
-        List<StyledInline> sortie)
+        List<StyledInline> sortie,
+        bool titre = false)
     {
         foreach (Inline inline in inlines)
         {
@@ -1021,7 +1121,7 @@ internal static class StyledTextFlowDocument
                     case Run run:
                     {
                         etat.InlinesRestants--;
-                        StyledStyle style = LireStyleRun(run, defauts, lien);
+                        StyledStyle style = LireStyleRun(run, defauts, lien, titre);
                         AjouterTexteAvecSauts(sortie, run.Text ?? string.Empty, style);
                         break;
                     }
@@ -1034,7 +1134,7 @@ internal static class StyledTextFlowDocument
                         string? lienInterne = LienAutorise(hyperlien.NavigateUri);
                         if (profondeur < ProfondeurMax)
                             LireInlines(hyperlien.Inlines, defauts, lienInterne,
-                                profondeur + 1, etat, sortie);
+                                profondeur + 1, etat, sortie, titre);
                         else
                             AjouterTexteDegrade(sortie, hyperlien, lienInterne);
                         break;
@@ -1042,7 +1142,7 @@ internal static class StyledTextFlowDocument
                     case Span span:
                         if (profondeur < ProfondeurMax)
                             LireInlines(span.Inlines, defauts, lien,
-                                profondeur + 1, etat, sortie);
+                                profondeur + 1, etat, sortie, titre);
                         else
                             AjouterTexteDegrade(sortie, span, lien);
                         break;
@@ -1106,13 +1206,23 @@ internal static class StyledTextFlowDocument
     }
 
     private static StyledStyle LireStyleRun(
-        Run run, DefautsParagraphe defauts, string? lien)
+        Run run, DefautsParagraphe defauts, string? lien, bool titre)
     {
         var style = new StyledStyle { Lien = lien };
+        // Gras et italique explicites : la valeur locale (run
+        // ou Inline ancêtre) fait foi avant l'écart au
+        // paragraphe. Un titre pose Bold sur le paragraphe
+        // (ConstruireParagraphe) et une citation pose Italic
+        // sur la Section : l'écart seul effaçait un [bold]
+        // explicite en titre (STY-21, journal 273) et un
+        // [italic] explicite en citation, alors que le
+        // document distingue encore l'explicite (local) de
+        // l'imposé (hérité). Sans local, l'écart historique
+        // s'applique (dégradations documentées inchangées).
         bool gras = EstGras(run.GetValue(TextElement.FontWeightProperty));
-        style.Gras = gras && !defauts.Gras;
+        style.Gras = GrasLocal(run) ?? (gras && !defauts.Gras);
         bool italique = EstItalique(run.GetValue(TextElement.FontStyleProperty));
-        style.Italique = italique && !defauts.Italique;
+        style.Italique = ItaliqueLocal(run) ?? (italique && !defauts.Italique);
 
         string? police = NomPolice(run.GetValue(TextElement.FontFamilyProperty));
         double taille = LireTaille(run.GetValue(TextElement.FontSizeProperty));
@@ -1134,7 +1244,13 @@ internal static class StyledTextFlowDocument
             if (!string.Equals(surlignage, defauts.Surlignage, StringComparison.Ordinal))
                 style.Surlignage = surlignage;
         }
-        if (Math.Abs(taille - defauts.Taille) > 0.001)
+        // Taille explicite égale à l'échelle du titre : le
+        // local la distingue de l'héritage (même collision
+        // que le gras, STY-21) ; hors titre, l'écart suffit.
+        double? tailleLocale = titre ? TailleLocale(run) : null;
+        if (tailleLocale.HasValue)
+            style.Taille = tailleLocale.Value;
+        else if (Math.Abs(taille - defauts.Taille) > 0.001)
             style.Taille = taille;
         // Le bleu par défaut d'un lien n'est pas une couleur
         // explicite (convention MarkdownRenderer).
@@ -1294,6 +1410,46 @@ internal static class StyledTextFlowDocument
             courant = element.Parent;
         }
         if (!localeVue) LireDecorations(run, out souligne, out barre);
+    }
+
+    // Gras posé localement (run ou Inline ancêtre : Span
+    // gras du rendu Markdown, Hyperlink) : null si aucun
+    // local, l'écart au paragraphe décide alors. Même
+    // patron que SouligneLocal et LirePosition.
+    private static bool? GrasLocal(Inline inline)
+    {
+        DependencyObject? courant = inline;
+        while (courant is Inline element)
+        {
+            object? locale = element.ReadLocalValue(TextElement.FontWeightProperty);
+            if (locale is FontWeight) return EstGras(locale);
+            courant = element.Parent;
+        }
+        return null;
+    }
+
+    private static bool? ItaliqueLocal(Inline inline)
+    {
+        DependencyObject? courant = inline;
+        while (courant is Inline element)
+        {
+            object? locale = element.ReadLocalValue(TextElement.FontStyleProperty);
+            if (locale is FontStyle) return EstItalique(locale);
+            courant = element.Parent;
+        }
+        return null;
+    }
+
+    private static double? TailleLocale(Inline inline)
+    {
+        DependencyObject? courant = inline;
+        while (courant is Inline element)
+        {
+            object? locale = element.ReadLocalValue(TextElement.FontSizeProperty);
+            if (locale is double taille) return taille;
+            courant = element.Parent;
+        }
+        return null;
     }
 
     // Souligné posé localement (run ou Span ancêtre) : le
