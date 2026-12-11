@@ -1909,6 +1909,25 @@ public sealed class PerfBindings10000 : ScenarioBase
         "puis sens inverse (le Slider écrit dans la source ×1000) et boucle texte ×10 000.";
     public override TimeSpan Timeout => TimeSpan.FromSeconds(90);
 
+    // Piège v2 (push 220) : lecture du temps CPU du thread courant
+    // (kernel+user) via kernel32. GetThreadTimes rend des FILETIME
+    // (intervalles de 100 ns) ; la somme kernel+user convertie en
+    // ms donne le CPU réellement consommé par CE thread, à opposer
+    // au temps mural (wall) du bloc : c'est le discriminant entre
+    // « le thread travaillait » et « le thread attendait du CPU ».
+    [System.Runtime.InteropServices.DllImport("kernel32.dll", SetLastError = true)]
+    private static extern bool GetThreadTimes(IntPtr thread, out long creation, out long exit, out long kernel, out long user);
+
+    [System.Runtime.InteropServices.DllImport("kernel32.dll")]
+    private static extern IntPtr GetCurrentThread();
+
+    private static long LireCpuThreadMs()
+    {
+        return GetThreadTimes(GetCurrentThread(), out _, out _, out long kernel, out long user)
+            ? (kernel + user) / 10000
+            : -1;
+    }
+
     public override async Task ExecuterAsync(ContexteScenario ctx)
     {
         var source = new SourceLieeStress();
@@ -1957,6 +1976,35 @@ public sealed class PerfBindings10000 : ScenarioBase
         // catastrophiques isolés = rafales CPU ; pompe ×10 =
         // layout/rendu. Les sondes d'isolation en fin de
         // scénario nomment le contrôle dominant.
+        // Piège v2 (push 220, journal-seul, harnais seul) : aux
+        // journaux 220/221/223/225, les stalls du seg1 tombent sur
+        // les mêmes blocs 8/13/18 (sync 1 651 à 14 565 ms, blocs
+        // voisins 8-24 ms) avec un travail compté identique
+        // (événements, layouts, rendus) et des pompes de 1-16 ms :
+        // les indices de stalls sont devenus fixes, la règle A de
+        // Samuel (2026-12-09) rouvre PERF-09. Le journal v1 ne dit
+        // pas QUI consomme le temps des blocs en stall. La v2
+        // oppose, par bloc : temps mural sync, CPU du thread
+        // (GetThreadTimes), CPU du processus, pose la plus lente
+        // (maxPose + indice), allocations et tas GC. Seuils
+        // d'interprétation pré-enregistrés (bloc wall > 1 000 ms) :
+        // R1 déscheduling hôte : cpuThread < 25 % du wall et
+        //    cpuProc < 50 % du wall → thread privé de CPU, aucun
+        //    maillon librairie.
+        // R2 threads arrière-plan : cpuProc − cpuThread > 50 % du
+        //    wall → GC/finalizer/rendu dominant ; croiser allocKo
+        //    et les compteurs GC du bloc.
+        // R3 pose unique bloquante : cpuThread ≥ 75 % du wall et
+        //    maxPose ≥ 75 % du wall → une pose bloque ; la sonde
+        //    du contrôle concerné nomme le chemin.
+        // R4 travail distribué : cpuThread ≥ 75 % du wall et
+        //    maxPose < 25 % du wall → coût par pose ; les sondes
+        //    nomment le contrôle dominant (ms/pose sync).
+        // R5 parité : le témoin natif (Slider + TextBox WPF liés
+        //    à la même source) reproduit des stalls > 1 000 ms
+        //    avec la même signature R1-R4 → parité native/harnais ;
+        //    sinon chemin librairie.
+        // Poses, pompes, assertions et seuils inchangés.
         var swScenarioPiege = Stopwatch.StartNew();
         long layoutsPiege = 0, rendusPiege = 0;
         panneau.LayoutUpdated += (_, _) => layoutsPiege++;
@@ -1966,22 +2014,45 @@ public sealed class PerfBindings10000 : ScenarioBase
         long gc0Piege = GC.CollectionCount(0), gc1Piege = GC.CollectionCount(1), gc2Piege = GC.CollectionCount(2);
         long lay0Piege = layoutsPiege, ren0Piege = rendusPiege;
         int ev0Piege = 0;
+        // État v2 par bloc (remis à zéro à chaque bloc) : bases CPU
+        // thread/processus et allocations, pose synchrone la plus
+        // lente du bloc et son indice. GetTimestamp ne lève pas et
+        // n'alloue pas : le timing ne peut pas fausser les poses.
+        long cpuThread0Piege = LireCpuThreadMs();
+        long cpuProc0Piege = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+        long alloc0Piege = GC.GetTotalAllocatedBytes(false);
+        long maxPoseTicksPiege = 0;
+        int maxPoseIdxPiege = -1;
         var swBlocPiege = Stopwatch.StartNew();
 
         void ResetBlocPiege(int evenements)
         {
             gc0Piege = GC.CollectionCount(0); gc1Piege = GC.CollectionCount(1); gc2Piege = GC.CollectionCount(2);
             lay0Piege = layoutsPiege; ren0Piege = rendusPiege; ev0Piege = evenements;
+            cpuThread0Piege = LireCpuThreadMs();
+            cpuProc0Piege = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+            alloc0Piege = GC.GetTotalAllocatedBytes(false);
+            maxPoseTicksPiege = 0; maxPoseIdxPiege = -1;
             swBlocPiege.Restart();
         }
 
         async Task PompeBlocPiege(string segment, int bloc, int evenements)
         {
             long syncMs = swBlocPiege.ElapsedMilliseconds;
+            // Métriques v2 lues ici, à la fin du bloc de poses et
+            // avant la pompe : cpuThread/cpuProc/alloc couvrent le
+            // même intervalle que sync, heap est le tas en fin de
+            // bloc. Lecture CPU thread en échec (-1) journalisée
+            // telle quelle : le delta négatif nomme l'échec.
+            long cpuThreadMs = LireCpuThreadMs() - cpuThread0Piege;
+            long cpuProcMs = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0Piege;
+            double maxPoseMs = maxPoseTicksPiege * 1000.0 / Stopwatch.Frequency;
+            long allocKo = (GC.GetTotalAllocatedBytes(false) - alloc0Piege) / 1024;
+            long heapKo = GC.GetTotalMemory(false) / 1024;
             var swPompe = Stopwatch.StartNew();
             await ctx.PomperAsync();
             swPompe.Stop();
-            ctx.Journal($"PIEGE-PERF09 {segment} bloc {bloc} : sync={syncMs} ms, pompe={swPompe.ElapsedMilliseconds} ms, dGC0={GC.CollectionCount(0) - gc0Piege}, dGC1={GC.CollectionCount(1) - gc1Piege}, dGC2={GC.CollectionCount(2) - gc2Piege}, layouts={layoutsPiege - lay0Piege}, rendus={rendusPiege - ren0Piege}, evenements={evenements - ev0Piege}");
+            ctx.Journal($"PIEGE-PERF09 {segment} bloc {bloc} : sync={syncMs} ms, pompe={swPompe.ElapsedMilliseconds} ms, dGC0={GC.CollectionCount(0) - gc0Piege}, dGC1={GC.CollectionCount(1) - gc1Piege}, dGC2={GC.CollectionCount(2) - gc2Piege}, layouts={layoutsPiege - lay0Piege}, rendus={rendusPiege - ren0Piege}, evenements={evenements - ev0Piege}, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxPoseIdxPiege}, allocKo={allocKo}, heapKo={heapKo}");
             ResetBlocPiege(evenements);
         }
 
@@ -1991,7 +2062,10 @@ public sealed class PerfBindings10000 : ScenarioBase
             for (int i = 0; i < 10000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
+                long t0Pose = Stopwatch.GetTimestamp();
                 source.Valeur = i % 101;
+                long dtPose = Stopwatch.GetTimestamp() - t0Pose;
+                if (dtPose > maxPoseTicksPiege) { maxPoseTicksPiege = dtPose; maxPoseIdxPiege = i; }
                 if (i % 500 == 499) await PompeBlocPiege("seg1", i / 500, evSlider + evRating + evNumeric);
             }
             await ctx.PomperAsync();
@@ -2017,7 +2091,10 @@ public sealed class PerfBindings10000 : ScenarioBase
             for (int i = 0; i < 1000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
+                long t0Pose = Stopwatch.GetTimestamp();
                 slider.Value = (i * 7 + 1) % 101;
+                long dtPose = Stopwatch.GetTimestamp() - t0Pose;
+                if (dtPose > maxPoseTicksPiege) { maxPoseTicksPiege = dtPose; maxPoseIdxPiege = i; }
                 if (i % 200 == 199) await PompeBlocPiege("inverse", i / 200, evSlider + evRating + evNumeric);
             }
             await ctx.PomperAsync();
@@ -2036,7 +2113,10 @@ public sealed class PerfBindings10000 : ScenarioBase
             for (int i = 0; i < 10000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
+                long t0Pose = Stopwatch.GetTimestamp();
                 source.Texte = $"v{i}";
+                long dtPose = Stopwatch.GetTimestamp() - t0Pose;
+                if (dtPose > maxPoseTicksPiege) { maxPoseTicksPiege = dtPose; maxPoseIdxPiege = i; }
                 if (i % 500 == 499) await PompeBlocPiege("seg3", i / 500, evTexte);
             }
             await ctx.PomperAsync();
@@ -2050,8 +2130,11 @@ public sealed class PerfBindings10000 : ScenarioBase
         // après toutes les assertions du scénario) : coût
         // synchrone par pose avec un seul binding actif à la
         // fois, pour nommer le contrôle dominant si l'épisode
-        // se reproduit. Budget : chaque sonde est sautée si le
-        // scénario a déjà dépassé 40 s (Timeout 90 s).
+        // se reproduit. Budget v2 : chaque sonde est sautée si le
+        // scénario a déjà dépassé 80 s (Timeout 90 s) — relevé de
+        // 40 s pour que les sondes tournent même quand le scénario
+        // est Lent (au journal 225, 50 s, elles étaient toutes
+        // sautées, exactement quand il les fallait).
         CompositionTarget.Rendering -= renduPiege;
 
         void LierSlider() => BindingOperations.SetBinding(slider, SliderCustom.ValueProperty,
@@ -2067,9 +2150,22 @@ public sealed class PerfBindings10000 : ScenarioBase
         void DelierNumeric() => BindingOperations.ClearBinding(numeric, NumericUpDownCustom.ValueProperty);
         void DelierTexte() => BindingOperations.ClearBinding(texte, TextBox.TextProperty);
 
+        // Ligne de bloc v2 partagée par les sondes et le témoin
+        // natif : mêmes métriques que les blocs des segments, pour
+        // appliquer R1-R5 à l'identique partout.
+        void JournalBlocSondePiege(string nom, int bloc, long syncTicksBloc, long cpuThread0, long cpuProc0, long alloc0, long maxTicks, int maxIdx)
+        {
+            double syncMsBloc = syncTicksBloc * 1000.0 / Stopwatch.Frequency;
+            long cpuThreadMs = LireCpuThreadMs() - cpuThread0;
+            long cpuProcMs = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds - cpuProc0;
+            double maxPoseMs = maxTicks * 1000.0 / Stopwatch.Frequency;
+            long allocKo = (GC.GetTotalAllocatedBytes(false) - alloc0) / 1024;
+            ctx.Journal($"PIEGE-PERF09 sonde {nom} bloc {bloc} : sync={syncMsBloc:0} ms, cpuThreadMs={cpuThreadMs}, cpuProcMs={cpuProcMs}, maxPoseMs={maxPoseMs:0.0}, maxPoseIdx={maxIdx}, allocKo={allocKo}");
+        }
+
         async Task SondePiege(string nom, Action detacher, Action rattacher, Action<int> poser)
         {
-            if (swScenarioPiege.ElapsedMilliseconds > 40000)
+            if (swScenarioPiege.ElapsedMilliseconds > 80000)
             {
                 ctx.Journal($"PIEGE-PERF09 sonde {nom} : sautee (scenario a {swScenarioPiege.ElapsedMilliseconds} ms)");
                 return;
@@ -2078,20 +2174,97 @@ public sealed class PerfBindings10000 : ScenarioBase
             await ctx.PomperAsync();
             var sw = Stopwatch.StartNew();
             long syncTicks = 0;
+            long syncTicksBloc = 0, maxTicksBloc = 0;
+            int maxIdxBloc = -1;
+            long cpuThread0 = LireCpuThreadMs();
+            long cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+            long alloc0 = GC.GetTotalAllocatedBytes(false);
             for (int i = 0; i < 1000; i++)
             {
                 ctx.Annulation.ThrowIfCancellationRequested();
-                var swPose = Stopwatch.StartNew();
+                long t0Pose = Stopwatch.GetTimestamp();
                 poser(i);
-                swPose.Stop();
-                syncTicks += swPose.ElapsedTicks;
-                if (i % 500 == 499) await ctx.PomperAsync();
+                long dtPose = Stopwatch.GetTimestamp() - t0Pose;
+                syncTicks += dtPose;
+                syncTicksBloc += dtPose;
+                if (dtPose > maxTicksBloc) { maxTicksBloc = dtPose; maxIdxBloc = i; }
+                if (i % 500 == 499)
+                {
+                    JournalBlocSondePiege(nom, i / 500, syncTicksBloc, cpuThread0, cpuProc0, alloc0, maxTicksBloc, maxIdxBloc);
+                    await ctx.PomperAsync();
+                    syncTicksBloc = 0; maxTicksBloc = 0; maxIdxBloc = -1;
+                    cpuThread0 = LireCpuThreadMs();
+                    cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                    alloc0 = GC.GetTotalAllocatedBytes(false);
+                }
             }
             await ctx.PomperAsync();
             sw.Stop();
             double syncMs = syncTicks * 1000.0 / Stopwatch.Frequency;
             ctx.Journal($"PIEGE-PERF09 sonde {nom} : total={sw.ElapsedMilliseconds} ms, sync={syncMs:0} ms / 1000 poses ({syncMs / 1000.0:0.000} ms/pose sync)");
             rattacher();
+            await ctx.PomperAsync();
+        }
+
+        // Témoin natif v2 (R5, journal-seul, après toutes les
+        // assertions) : Slider et TextBox WPF natifs liés en
+        // TwoWay à la même source, mêmes poses et mêmes métriques
+        // par bloc de 500 que les sondes. Si le témoin reproduit
+        // des stalls > 1 000 ms avec la même signature R1-R4, le
+        // mécanisme est natif/harnais, pas librairie. Aucune
+        // assertion sur le témoin ; contrôles retirés et bindings
+        // nettoyés en fin de sonde, panneau restauré.
+        async Task SondeTemoinNatifPiege()
+        {
+            if (swScenarioPiege.ElapsedMilliseconds > 80000)
+            {
+                ctx.Journal($"PIEGE-PERF09 sonde temoin-natif : sautee (scenario a {swScenarioPiege.ElapsedMilliseconds} ms)");
+                return;
+            }
+            var sliderNatif = new System.Windows.Controls.Slider { Minimum = 0, Maximum = 100, Width = 320 };
+            var texteNatif = new System.Windows.Controls.TextBox { Width = 320 };
+            panneau.Children.Add(sliderNatif);
+            panneau.Children.Add(texteNatif);
+            BindingOperations.SetBinding(sliderNatif, System.Windows.Controls.Slider.ValueProperty,
+                new Binding(nameof(SourceLieeStress.Valeur)) { Source = source, Mode = BindingMode.TwoWay });
+            BindingOperations.SetBinding(texteNatif, System.Windows.Controls.TextBox.TextProperty,
+                new Binding(nameof(SourceLieeStress.Texte)) { Source = source, Mode = BindingMode.TwoWay, UpdateSourceTrigger = UpdateSourceTrigger.PropertyChanged });
+            await ctx.PomperAsync();
+
+            async Task PosesTemoin(string nom, Action<int> poser)
+            {
+                long syncTicksBloc = 0, maxTicksBloc = 0;
+                int maxIdxBloc = -1;
+                long cpuThread0 = LireCpuThreadMs();
+                long cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                long alloc0 = GC.GetTotalAllocatedBytes(false);
+                for (int i = 0; i < 1000; i++)
+                {
+                    ctx.Annulation.ThrowIfCancellationRequested();
+                    long t0Pose = Stopwatch.GetTimestamp();
+                    poser(i);
+                    long dtPose = Stopwatch.GetTimestamp() - t0Pose;
+                    syncTicksBloc += dtPose;
+                    if (dtPose > maxTicksBloc) { maxTicksBloc = dtPose; maxIdxBloc = i; }
+                    if (i % 500 == 499)
+                    {
+                        JournalBlocSondePiege(nom, i / 500, syncTicksBloc, cpuThread0, cpuProc0, alloc0, maxTicksBloc, maxIdxBloc);
+                        await ctx.PomperAsync();
+                        syncTicksBloc = 0; maxTicksBloc = 0; maxIdxBloc = -1;
+                        cpuThread0 = LireCpuThreadMs();
+                        cpuProc0 = (long)Process.GetCurrentProcess().TotalProcessorTime.TotalMilliseconds;
+                        alloc0 = GC.GetTotalAllocatedBytes(false);
+                    }
+                }
+            }
+
+            await PosesTemoin("temoin-natif-valeur", i => source.Valeur = i % 101);
+            await PosesTemoin("temoin-natif-texte", i => source.Texte = $"n{i}");
+            await ctx.PomperAsync();
+            BindingOperations.ClearBinding(sliderNatif, System.Windows.Controls.Slider.ValueProperty);
+            BindingOperations.ClearBinding(texteNatif, System.Windows.Controls.TextBox.TextProperty);
+            panneau.Children.Remove(sliderNatif);
+            panneau.Children.Remove(texteNatif);
             await ctx.PomperAsync();
         }
 
@@ -2115,6 +2288,7 @@ public sealed class PerfBindings10000 : ScenarioBase
             () => { DelierSlider(); DelierRating(); DelierNumeric(); },
             () => { LierSlider(); LierRating(); LierNumeric(); },
             i => source.Texte = $"s{i}");
+        await SondeTemoinNatifPiege();
         ctx.Journal($"PIEGE-PERF09 fin : scenario={swScenarioPiege.ElapsedMilliseconds} ms, GC0={GC.CollectionCount(0)}, GC1={GC.CollectionCount(1)}, GC2={GC.CollectionCount(2)}");
     }
 }
